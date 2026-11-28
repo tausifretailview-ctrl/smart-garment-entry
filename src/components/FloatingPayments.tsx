@@ -84,18 +84,35 @@ import { fetchItemsGrossBySaleId } from "@/utils/fetchItemsGrossBySaleId";
 import { applyRecomputedSalePaymentState } from "@/utils/recomputeSalePaymentState";
 import { invalidateSupplierPaymentViewsAfterMutation } from "@/utils/supplierPaymentViews";
 
+/** Filled in when another screen opens the receipt (Calendar - Planner → Receive payment). */
+export type CustomerReceiptPrefill = {
+  customerId?: string | null;
+  customerName?: string | null;
+  amount?: number | null;
+  method?: "cash" | "bank_transfer" | "cheque" | "upi";
+  chequeNumber?: string | null;
+  note?: string | null;
+};
+
 interface FloatingPaymentsProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Opens on Customer Receipt with these filled in. */
+  prefill?: CustomerReceiptPrefill | null;
+  /** A customer receipt was saved. */
+  onCustomerReceiptSaved?: () => void;
 }
 
-export const FloatingPayments = ({ open, onOpenChange }: FloatingPaymentsProps) => {
+export const FloatingPayments = ({ open, onOpenChange, prefill, onCustomerReceiptSaved }: FloatingPaymentsProps) => {
   const { currentOrganization } = useOrganization();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const orgId = currentOrganization?.id;
 
   const [activeTab, setActiveTab] = useState("customer");
+  useEffect(() => {
+    if (open && prefill) setActiveTab("customer");
+  }, [open, prefill]);
 
   // ─── Receipt Print ───────────────────────────────────────────
   const [showReceipt, setShowReceipt] = useState(false);
@@ -131,6 +148,8 @@ export const FloatingPayments = ({ open, onOpenChange }: FloatingPaymentsProps) 
                 <CustomerPaymentForm
                   organizationId={orgId}
                   dialogOpen={open}
+                  prefill={prefill ?? null}
+                  onSaved={onCustomerReceiptSaved}
                   onShowReceipt={(data) => { setReceiptData(data); setShowReceipt(true); }}
                 />
               )}
@@ -183,10 +202,14 @@ export const FloatingPayments = ({ open, onOpenChange }: FloatingPaymentsProps) 
 function CustomerPaymentForm({
   organizationId,
   dialogOpen,
+  prefill,
+  onSaved,
   onShowReceipt,
 }: {
   organizationId: string;
   dialogOpen: boolean;
+  prefill?: CustomerReceiptPrefill | null;
+  onSaved?: () => void;
   onShowReceipt: (data: any) => void;
 }) {
   const queryClient = useQueryClient();
@@ -207,6 +230,17 @@ function CustomerPaymentForm({
   const [customerSearchOpen, setCustomerSearchOpen] = useState(false);
   const [customerSearchTerm, setCustomerSearchTerm] = useState("");
   const [showSaved, setShowSaved] = useState(false);
+
+  // Opened from another screen with the customer and amount (Calendar - Planner).
+  useEffect(() => {
+    if (!dialogOpen || !prefill) return;
+    setReferenceId(prefill.customerId ?? "");
+    setSelectedInvoiceIds([]);
+    setAmount(prefill.amount != null && prefill.amount > 0 ? String(prefill.amount) : "");
+    setPaymentMethod(prefill.method ?? "cash");
+    setChequeNumber(prefill.chequeNumber ?? "");
+    setDescription(prefill.note ?? "");
+  }, [dialogOpen, prefill]);
 
   // Shared with Accounts Customer Payment tab — RPC reconcile path, cached across screens.
   const { data: customersWithBalance, isLoading: customersWithBalanceLoading } = useQuery({
@@ -661,6 +695,7 @@ function CustomerPaymentForm({
           paymentMethod,
         });
       }
+      onSaved?.();
       resetForm();
     },
     onError: (e: Error) => toast.error(describeReceiptGuardError(e) || e.message),
@@ -690,7 +725,10 @@ function CustomerPaymentForm({
           open={customerSearchOpen}
           onOpenChange={setCustomerSearchOpen}
           selectedId={referenceId || null}
-          selectedLabel={customersWithBalance?.find((c) => c.id === referenceId)?.customer_name || ""}
+          selectedLabel={
+            customersWithBalance?.find((c) => c.id === referenceId)?.customer_name ||
+            (referenceId && referenceId === prefill?.customerId ? prefill?.customerName ?? "" : "")
+          }
           placeholder="Select customer..."
           searchTerm={customerSearchTerm}
           onSearchTermChange={setCustomerSearchTerm}
