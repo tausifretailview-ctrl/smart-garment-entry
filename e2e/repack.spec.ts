@@ -15,7 +15,8 @@ test("Stock Adjustment → Repack: bulk out, packets in, one database step", asy
   backend.onRpc("repack_stock", () => ({ success: true, bill_number: "RPK-20261128-101038", from_stock_after: 2, to_stock_after: 60, to_pur_price: 41.17 }));
 
   await page.goto(`/${E2E_ORG_SLUG}/stock-adjustment`);
-  await page.getByTestId("open-repack").click();
+  // A window tab can keep a hidden copy of the page: use the one on screen.
+  await page.getByTestId("open-repack").filter({ visible: true }).click();
   const dialog = page.getByRole("dialog", { name: "Repack" });
   await expect(dialog).toBeVisible();
 
