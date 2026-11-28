@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  billBalance,
+  chequeTotals,
+  chequeViewOf,
+  chequesInView,
+  groupAutoByDate,
+  isRedAuto,
   defaultTitle,
   entryStateLabel,
   filterEntries,
@@ -118,5 +124,40 @@ describe("Calendar - Planner", () => {
     expect(defaultTitle("collection", "Ramesh Traders")).toBe("Collect payment – Ramesh Traders");
     expect(defaultTitle("cheque", "Ramesh Traders")).toBe("Deposit cheque – Ramesh Traders");
     expect(defaultTitle("task", "Ramesh")).toBe("");
+  });
+
+  it("bills due: balance after payments and sale returns; red from the due date", () => {
+    expect(billBalance({ net_amount: 1000, paid_amount: 300, sale_return_adjust: 200 })).toBe(500);
+    expect(billBalance({ net_amount: 1000, paid_amount: 1200 })).toBe(0);
+    expect(isRedAuto({ date: "2026-12-05" }, "2026-12-05")).toBe(true);
+    expect(isRedAuto({ date: "2026-12-06" }, "2026-12-05")).toBe(false);
+    const byDate = groupAutoByDate([
+      { kind: "quote_follow_up", id: "q", date: "2026-12-05", number: "Q1", customer_id: null, customer_name: "A", amount: 9000 },
+      { kind: "bill_due", id: "b1", date: "2026-12-05", number: "B1", customer_id: null, customer_name: "A", amount: 100 },
+      { kind: "bill_due", id: "b2", date: "2026-12-05", number: "B2", customer_id: null, customer_name: "B", amount: 700 },
+    ]);
+    expect(byDate.get("2026-12-05")!.map((a) => a.id)).toEqual(["b2", "b1", "q"]);
+  });
+
+  it("cheque register: where each cheque is, totals, oldest first", () => {
+    const cheques = [
+      entry({ id: "r2", entry_type: "cheque", cheque_status: "received", entry_date: "2026-12-09", amount: 5000 }),
+      entry({ id: "r1", entry_type: "cheque", cheque_status: "received", entry_date: "2026-12-02", amount: 2000 }),
+      entry({ id: "d", entry_type: "cheque", cheque_status: "deposited", amount: 7000 }),
+      entry({ id: "b", entry_type: "cheque", cheque_status: "bounced", amount: 3000 }),
+      entry({ id: "c", entry_type: "cheque", cheque_status: "cleared", status: "done", amount: 1000 }),
+      entry({ id: "x", entry_type: "cheque", cheque_status: "received", status: "cancelled", amount: 999 }),
+    ];
+    expect(chequeViewOf(cheques[0])).toBe("to_deposit");
+    expect(chequeViewOf(entry({ entry_type: "cheque", cheque_status: null }))).toBe("to_deposit");
+    expect(chequeViewOf(cheques[5])).toBeNull();
+    expect(chequeTotals(cheques)).toEqual({
+      to_deposit: { count: 2, amount: 7000 },
+      deposited: { count: 1, amount: 7000 },
+      bounced: { count: 1, amount: 3000 },
+      cleared: { count: 1, amount: 1000 },
+    });
+    expect(chequesInView(cheques, "to_deposit").map((c) => c.id)).toEqual(["r1", "r2"]);
+    expect(chequesInView(cheques, "all")).toHaveLength(5);
   });
 });

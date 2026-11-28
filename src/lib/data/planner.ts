@@ -396,3 +396,186 @@ export async function searchParties(orgId: string, kind: "customer" | "supplier"
   if (error) return [];
   return (data ?? []).map((r) => ({ id: String(r.id), name: String(r.supplier_name), phone: r.phone ?? null }));
 }
+
+// ── Phase 2: from the shop's own records (read only) ───────────────────────────────────────
+
+/** A bill or quotation shown on the calendar from its own date (not a planner entry). */
+export type PlannerAutoItem = {
+  kind: "bill_due" | "quote_follow_up";
+  id: string;
+  date: string;
+  number: string;
+  customer_id: string | null;
+  customer_name: string;
+  /** Bill: still to receive. Quotation: its value. */
+  amount: number;
+};
+
+export const AUTO_KIND_INFO: Record<PlannerAutoItem["kind"], { label: string; short: string; chip: string; dot: string }> = {
+  bill_due: { label: "Bill due", short: "Bill due", chip: "bg-orange-50 text-orange-800 border-orange-200", dot: "bg-orange-500" },
+  quote_follow_up: { label: "Quotation follow-up", short: "Follow-up", chip: "bg-cyan-50 text-cyan-800 border-cyan-200", dot: "bg-cyan-500" },
+};
+
+/** Still to receive on a bill: net − paid − sale return adjusted (never below 0). */
+export const billBalance = (b: { net_amount?: number | null; paid_amount?: number | null; sale_return_adjust?: number | null }) =>
+  Math.max(0, Number(b.net_amount || 0) - Number(b.paid_amount || 0) - Number(b.sale_return_adjust || 0));
+
+/** Auto items are red from their date on: the bill is unpaid / the follow-up is not done. */
+export const isRedAuto = (a: Pick<PlannerAutoItem, "date">, today: string) => a.date <= today;
+
+/** Unpaid sale bills whose due date is between `from` and `to`. */
+export async function fetchBillsDue(orgId: string, from: string, to: string): Promise<PlannerAutoItem[]> {
+  try {
+    const rows = await fetchAllRows<Record<string, unknown>>(
+      () =>
+        supabase
+          .from("sales")
+          .select("id, sale_number, customer_id, customer_name, net_amount, paid_amount, sale_return_adjust, payment_status, due_date")
+          .eq("organization_id", orgId)
+          .is("deleted_at", null)
+          .eq("is_cancelled", false)
+          .neq("payment_status", "completed")
+          .gte("due_date", from)
+          .lte("due_date", to)
+          .order("due_date")
+          .order("id") as never,
+    );
+    return rows
+      .map((r) => ({
+        kind: "bill_due" as const,
+        id: String(r.id),
+        date: String(r.due_date ?? "").slice(0, 10),
+        number: String(r.sale_number ?? ""),
+        customer_id: (r.customer_id as string | null) ?? null,
+        customer_name: String(r.customer_name ?? ""),
+        amount: billBalance(r as { net_amount?: number; paid_amount?: number; sale_return_adjust?: number }),
+      }))
+      .filter((b) => b.date && b.amount >= 0.5);
+  } catch {
+    return [];
+  }
+}
+
+/** Unpaid sale bills already past their due date (top card). */
+export async function countBillsOverdue(orgId: string, today: string): Promise<number> {
+  const { count, error } = await supabase
+    .from("sales")
+    .select("id", { count: "exact", head: true })
+    .eq("organization_id", orgId)
+    .is("deleted_at", null)
+    .eq("is_cancelled", false)
+    .neq("payment_status", "completed")
+    .lt("due_date", today);
+  return error ? 0 : count ?? 0;
+}
+
+/** Quotations with a follow-up date between `from` and `to` that are not confirmed or cancelled. */
+export async function fetchQuotationFollowUps(orgId: string, from: string, to: string): Promise<PlannerAutoItem[]> {
+  try {
+    const rows = await fetchAllRows<Record<string, unknown>>(
+      () =>
+        supabase
+          .from("quotations")
+          .select("id, quotation_number, customer_id, customer_name, net_amount, follow_up_date, status")
+          .eq("organization_id", orgId)
+          .is("deleted_at", null)
+          .gte("follow_up_date", from)
+          .lte("follow_up_date", to)
+          .order("follow_up_date")
+          .order("id") as never,
+    );
+    return rows
+      .filter((r) => !["confirmed", "cancelled"].includes(String(r.status ?? "")))
+      .map((r) => ({
+        kind: "quote_follow_up" as const,
+        id: String(r.id),
+        date: String(r.follow_up_date ?? "").slice(0, 10),
+        number: String(r.quotation_number ?? ""),
+        customer_id: (r.customer_id as string | null) ?? null,
+        customer_name: String(r.customer_name ?? ""),
+        amount: Number(r.net_amount) || 0,
+      }))
+      .filter((q) => q.date);
+  } catch {
+    // Follow-up dates come with industrial mode's SQL; without it there are none.
+    return [];
+  }
+}
+
+export function groupAutoByDate(items: readonly PlannerAutoItem[]): Map<string, PlannerAutoItem[]> {
+  const out = new Map<string, PlannerAutoItem[]>();
+  for (const a of items) {
+    const list = out.get(a.date) ?? [];
+    list.push(a);
+    out.set(a.date, list);
+  }
+  for (const list of out.values()) list.sort((a, b) => (a.kind === b.kind ? b.amount - a.amount : a.kind === "bill_due" ? -1 : 1));
+  return out;
+}
+
+// ── Cheque register ────────────────────────────────────────────────────────────────────────
+
+export type ChequeView = "to_deposit" | "deposited" | "bounced" | "cleared" | "all";
+
+export const CHEQUE_VIEWS: ReadonlyArray<{ id: ChequeView; label: string }> = [
+  { id: "to_deposit", label: "To deposit" },
+  { id: "deposited", label: "Deposited, not cleared" },
+  { id: "bounced", label: "Bounced" },
+  { id: "cleared", label: "Cleared" },
+  { id: "all", label: "All" },
+];
+
+/** Where a cheque entry is in the register. */
+export function chequeViewOf(e: Pick<PlannerEntry, "cheque_status" | "status">): Exclude<ChequeView, "all"> | null {
+  if (e.status === "cancelled") return null;
+  const cs = e.cheque_status ?? "received";
+  if (cs === "cleared" || e.status === "done") return "cleared";
+  if (cs === "bounced") return "bounced";
+  if (cs === "deposited") return "deposited";
+  return "to_deposit";
+}
+
+export type ChequeTotals = Record<Exclude<ChequeView, "all">, { count: number; amount: number }>;
+
+export function chequeTotals(cheques: readonly PlannerEntry[]): ChequeTotals {
+  const t: ChequeTotals = {
+    to_deposit: { count: 0, amount: 0 },
+    deposited: { count: 0, amount: 0 },
+    bounced: { count: 0, amount: 0 },
+    cleared: { count: 0, amount: 0 },
+  };
+  for (const c of cheques) {
+    const v = chequeViewOf(c);
+    if (!v) continue;
+    t[v].count += 1;
+    t[v].amount += Number(c.amount) || 0;
+  }
+  return t;
+}
+
+/** Cheques in the register view, by cheque date (oldest first: those to act on come first). */
+export function chequesInView(cheques: readonly PlannerEntry[], view: ChequeView): PlannerEntry[] {
+  return cheques
+    .filter((c) => (view === "all" ? chequeViewOf(c) !== null : chequeViewOf(c) === view))
+    .sort((a, b) => a.entry_date.localeCompare(b.entry_date) || a.created_at.localeCompare(b.created_at));
+}
+
+/** Every cheque entry (any date) for the register. null before SQL 80 is run. */
+export async function fetchCheques(orgId: string): Promise<PlannerEntry[] | null> {
+  try {
+    const rows = await fetchAllRows<Record<string, unknown>>(
+      () =>
+        table()
+          .select(COLUMNS)
+          .eq("organization_id", orgId)
+          .eq("entry_type", "cheque")
+          .is("deleted_at", null)
+          .order("entry_date")
+          .order("id") as never,
+    );
+    return rows.map(toEntry);
+  } catch (e) {
+    if (isMissingPlannerTable(e as DbError)) return null;
+    throw new Error((e as { message?: string })?.message || "Could not load cheques");
+  }
+}
