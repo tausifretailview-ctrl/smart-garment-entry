@@ -4,6 +4,9 @@ import { addMonths, format, parseISO } from "date-fns";
 import {
   AlertTriangle,
   Banknote,
+  FileClock,
+  IndianRupee,
+  ReceiptText,
   CalendarDays,
   Check,
   ChevronLeft,
@@ -28,7 +31,23 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { useOrgNavigation } from "@/hooks/useOrgNavigation";
+import { LazyFloatingPayments } from "@/components/lazyFloatingWidgets";
+import type { CustomerReceiptPrefill } from "@/components/FloatingPayments";
 import {
+  AUTO_KIND_INFO,
+  CHEQUE_VIEWS,
+  chequeTotals,
+  chequeViewOf,
+  chequesInView,
+  countBillsOverdue,
+  fetchBillsDue,
+  fetchCheques,
+  fetchQuotationFollowUps,
+  groupAutoByDate,
+  isRedAuto,
+  type ChequeView,
+  type PlannerAutoItem,
   CHEQUE_STATUSES,
   PLANNER_TYPES,
   defaultTitle,
@@ -113,12 +132,16 @@ export default function Planner() {
     return { y: d.getFullYear(), m: d.getMonth() };
   });
   const [selected, setSelected] = useState(today);
-  const [typeFilter, setTypeFilter] = useState<PlannerType | "all">("all");
+  const [typeFilter, setTypeFilter] = useState<PlannerType | PlannerAutoItem["kind"] | "all">("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "done">("all");
   const [who, setWho] = useState<string>("everyone");
   const [whoChosen, setWhoChosen] = useState(false);
   const [editing, setEditing] = useState<{ id?: string; input: PlannerEntryInput } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [tab, setTab] = useState<"calendar" | "cheques">("calendar");
+  const { orgNavigate } = useOrgNavigation();
+  // Quick Payments → Customer Receipt, filled in from a collection / bill (and the entry to mark done).
+  const [receipt, setReceipt] = useState<{ prefill: CustomerReceiptPrefill; doneEntry: PlannerEntry | null } | null>(null);
 
   const weeks = useMemo(() => monthGrid(month.y, month.m), [month]);
   const from = weeks[0][0].iso;
@@ -129,6 +152,24 @@ export default function Planner() {
     enabled: !!orgId,
     queryFn: () => fetchPlannerRange(orgId, from, to),
     staleTime: 30 * 1000,
+  });
+  const { data: billsDue = [] } = useQuery({
+    queryKey: ["planner-bills-due", orgId, from, to],
+    enabled: !!orgId,
+    queryFn: () => fetchBillsDue(orgId, from, to),
+    staleTime: 60 * 1000,
+  });
+  const { data: followUps = [] } = useQuery({
+    queryKey: ["planner-quote-follow-ups", orgId, from, to],
+    enabled: !!orgId,
+    queryFn: () => fetchQuotationFollowUps(orgId, from, to),
+    staleTime: 60 * 1000,
+  });
+  const { data: billsOverdue = 0 } = useQuery({
+    queryKey: ["planner-bills-overdue", orgId, today],
+    enabled: !!orgId,
+    queryFn: () => countBillsOverdue(orgId, today),
+    staleTime: 60 * 1000,
   });
   const { data: employees = [] } = useQuery({
     queryKey: ["planner-employees", orgId],
@@ -153,16 +194,29 @@ export default function Planner() {
   const missingSql = entries === null;
   const all = entries ?? [];
   const shown = useMemo(
-    () => filterEntries(all, { type: typeFilter, status: statusFilter, employeeId }),
+    () =>
+      typeFilter === "bill_due" || typeFilter === "quote_follow_up"
+        ? []
+        : filterEntries(all, { type: typeFilter, status: statusFilter, employeeId }),
     [all, typeFilter, statusFilter, employeeId],
   );
   const byDate = useMemo(() => groupByDate(shown, today), [shown, today]);
+  // Bills and follow-ups belong to no staff and are never "done" here: shown for Everyone, not under Done.
+  const autoShown = useMemo(() => {
+    if (employeeId || statusFilter === "done") return [];
+    const all = [...billsDue, ...followUps];
+    if (typeFilter === "all") return all;
+    return all.filter((a) => a.kind === typeFilter);
+  }, [billsDue, followUps, employeeId, statusFilter, typeFilter]);
+  const autoByDate = useMemo(() => groupAutoByDate(autoShown), [autoShown]);
+  const dayAuto = autoByDate.get(selected) ?? [];
   const summary = useMemo(() => summarize(filterEntries(all, { employeeId }), today), [all, employeeId, today]);
   const empName = useMemo(() => new Map(employees.map((e) => [e.id, e.employee_name])), [employees]);
   const dayList = byDate.get(selected) ?? [];
 
   const reload = () => {
     void queryClient.invalidateQueries({ queryKey: ["planner-entries", orgId] });
+    void queryClient.invalidateQueries({ queryKey: ["planner-cheques", orgId] });
     void queryClient.invalidateQueries({ queryKey: ["planner-due-count", orgId] });
   };
 
@@ -189,6 +243,25 @@ export default function Planner() {
     setSelected(today);
   };
 
+  /** Open Customer Receipt for a collection / cheque entry (a collection is marked done once paid). */
+  const openReceipt = (e: PlannerEntry) =>
+    setReceipt({
+      prefill: {
+        customerId: e.customer_id,
+        customerName: e.party_name,
+        amount: e.amount,
+        method: e.entry_type === "cheque" ? "cheque" : "cash",
+        chequeNumber: e.cheque_number,
+        note: e.title,
+      },
+      doneEntry: e.entry_type === "collection" ? e : null,
+    });
+  const openBillReceipt = (a: PlannerAutoItem) =>
+    setReceipt({
+      prefill: { customerId: a.customer_id, customerName: a.customer_name, amount: a.amount, method: "cash", note: `Bill ${a.number}` },
+      doneEntry: null,
+    });
+
   return (
     <div className="space-y-4 p-3 sm:p-5" data-testid="planner-page">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -212,12 +285,49 @@ export default function Planner() {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <SummaryCard icon={ClipboardList} label="Due today" value={String(summary.dueToday)} tone={summary.dueToday > 0 ? "amber" : "slate"} testId="planner-due-today" />
         <SummaryCard icon={AlertTriangle} label="Overdue" value={String(summary.overdue)} tone={summary.overdue > 0 ? "red" : "slate"} testId="planner-overdue" />
         <SummaryCard icon={Banknote} label="Collections to get" value={money(summary.collectionAmount)} tone="emerald" testId="planner-collections" />
         <SummaryCard icon={Landmark} label="Cheques to deposit" value={String(summary.chequesToDeposit)} tone="violet" testId="planner-cheques" />
+        <SummaryCard icon={FileClock} label="Bills overdue" value={String(billsOverdue)} tone={billsOverdue > 0 ? "red" : "slate"} testId="planner-bills-overdue" />
       </div>
+
+      <div className="flex gap-1 rounded-lg border bg-muted/40 p-1 sm:w-fit" role="tablist" aria-label="Planner view">
+        {(
+          [
+            ["calendar", "Calendar", CalendarDays],
+            ["cheques", "Cheque register", Landmark],
+          ] as const
+        ).map(([id, label, Icon]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={cn(
+              "flex flex-1 items-center justify-center gap-1.5 rounded-md px-4 py-1.5 text-sm font-semibold sm:flex-none",
+              tab === id ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Icon className="h-4 w-4" /> {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "cheques" ? (
+        <ChequeRegister
+          orgId={orgId}
+          today={today}
+          empName={empName}
+          busyId={busyId}
+          onCheque={(e, cs) => void run(e.id, () => updatePlannerStatus(orgId, e, { cheque_status: cs }), `Cheque ${cs}`)}
+          onEdit={(e) => setEditing({ id: e.id, input: toInput(e) })}
+          onReceive={(e) => openReceipt(e)}
+        />
+      ) : (
+      <>
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1">
@@ -235,7 +345,7 @@ export default function Planner() {
           </Button>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Select value={typeFilter} onValueChange={(v) => setTypeFilter(v as PlannerType | "all")}>
+          <Select value={typeFilter} onValueChange={(v) => setTypeFilter(v as PlannerType | PlannerAutoItem["kind"] | "all")}>
             <SelectTrigger className="h-9 w-[170px]" aria-label="Entry type">
               <SelectValue />
             </SelectTrigger>
@@ -246,6 +356,8 @@ export default function Planner() {
                   {t.label}
                 </SelectItem>
               ))}
+              <SelectItem value="bill_due">Bills due (unpaid)</SelectItem>
+              <SelectItem value="quote_follow_up">Quotation follow-ups</SelectItem>
             </SelectContent>
           </Select>
           <Select
@@ -305,7 +417,9 @@ export default function Planner() {
               <div key={week[0].iso} className="grid grid-cols-7 border-t">
                 {week.map((d) => {
                   const list = byDate.get(d.iso) ?? [];
-                  const red = list.filter((e) => isRedEntry(e, today)).length;
+                  const autos = autoByDate.get(d.iso) ?? [];
+                  const red = list.filter((e) => isRedEntry(e, today)).length + autos.filter((a) => isRedAuto(a, today)).length;
+                  const total = list.length + autos.length;
                   const isSel = d.iso === selected;
                   return (
                     <button
@@ -314,7 +428,7 @@ export default function Planner() {
                       onClick={() => setSelected(d.iso)}
                       onDoubleClick={() => !missingSql && setEditing({ input: blankInput(d.iso) })}
                       data-testid={`planner-day-${d.iso}`}
-                      aria-label={`${longDate(d.iso)}${list.length ? `, ${list.length} entries` : ""}${red ? `, ${red} pending` : ""}`}
+                      aria-label={`${longDate(d.iso)}${total ? `, ${total} entries` : ""}${red ? `, ${red} pending` : ""}`}
                       aria-pressed={isSel}
                       className={cn(
                         "relative flex min-h-[64px] flex-col items-stretch gap-1 border-l p-1 text-left align-top transition-colors first:border-l-0 sm:min-h-[112px] sm:p-1.5",
@@ -354,11 +468,28 @@ export default function Planner() {
                             <span className="truncate">{e.title}</span>
                           </span>
                         ))}
-                        {list.length > 3 ? <span className="text-[10px] font-semibold text-muted-foreground">+{list.length - 3} more</span> : null}
+                        {autos.slice(0, Math.max(0, 3 - list.length)).map((a) => (
+                          <span
+                            key={`${a.kind}-${a.id}`}
+                            className={cn(
+                              "flex items-center gap-1 truncate rounded border px-1 py-0.5 text-[11px] font-medium leading-tight",
+                              isRedAuto(a, today) ? "border-red-300 bg-red-50 text-red-700" : AUTO_KIND_INFO[a.kind].chip,
+                            )}
+                          >
+                            <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", isRedAuto(a, today) ? "bg-red-600" : AUTO_KIND_INFO[a.kind].dot)} />
+                            <span className="truncate">
+                              {a.kind === "bill_due" ? "Bill" : "Quote"} {a.number} · {a.customer_name}
+                            </span>
+                          </span>
+                        ))}
+                        {total > 3 ? <span className="text-[10px] font-semibold text-muted-foreground">+{total - 3} more</span> : null}
                       </div>
                       <div className="flex flex-wrap gap-0.5 sm:hidden">
                         {list.slice(0, 4).map((e) => (
                           <span key={e.id} className={cn("h-1.5 w-1.5 rounded-full", isRedEntry(e, today) ? "bg-red-600" : e.status === "done" ? "bg-slate-300" : plannerTypeInfo(e.entry_type).dot)} />
+                        ))}
+                        {autos.slice(0, Math.max(0, 4 - list.length)).map((a) => (
+                          <span key={`${a.kind}-${a.id}`} className={cn("h-1.5 w-1.5 rounded-full", isRedAuto(a, today) ? "bg-red-600" : AUTO_KIND_INFO[a.kind].dot)} />
                         ))}
                       </div>
                     </button>
@@ -373,7 +504,11 @@ export default function Planner() {
           <div className="flex items-center justify-between gap-2">
             <div>
               <div className="text-base font-bold">{longDate(selected)}</div>
-              <div className="text-xs text-muted-foreground">{dayList.length ? `${dayList.length} entr${dayList.length === 1 ? "y" : "ies"}` : "Nothing planned"}</div>
+              <div className="text-xs text-muted-foreground">
+                {dayList.length + dayAuto.length
+                  ? `${dayList.length + dayAuto.length} entr${dayList.length + dayAuto.length === 1 ? "y" : "ies"}`
+                  : "Nothing planned"}
+              </div>
             </div>
             <Button size="sm" variant="outline" onClick={() => setEditing({ input: blankInput(selected) })} disabled={missingSql}>
               <Plus className="mr-1 h-4 w-4" /> Add
@@ -391,13 +526,35 @@ export default function Planner() {
               }
               onCheque={(cs) => void run(e.id, () => updatePlannerStatus(orgId, e, { cheque_status: cs }), `Cheque ${cs}`)}
               onEdit={() => setEditing({ id: e.id, input: toInput(e) })}
+              onReceive={() => openReceipt(e)}
               onRemove={() => {
                 if (!window.confirm(`Remove "${e.title}"?`)) return;
                 void run(e.id, () => removePlannerEntry(orgId, e.id), "Entry removed");
               }}
             />
           ))}
-          {dayList.length === 0 && !missingSql ? (
+          {dayAuto.map((a) => (
+            <AutoCard
+              key={`${a.kind}-${a.id}`}
+              item={a}
+              today={today}
+              onReceive={() => openBillReceipt(a)}
+              onOpen={() => orgNavigate(a.kind === "bill_due" ? "/sales-invoice-dashboard" : "/quotation-dashboard")}
+              onAddTask={() =>
+                setEditing({
+                  input: {
+                    ...blankInput(selected < today ? today : selected),
+                    entry_type: a.kind === "bill_due" ? "collection" : "task",
+                    title: a.kind === "bill_due" ? `Collect payment – ${a.customer_name} (Bill ${a.number})` : `Follow up quotation ${a.number} – ${a.customer_name}`,
+                    customer_id: a.customer_id,
+                    party_name: a.customer_name,
+                    amount: a.kind === "bill_due" ? a.amount : null,
+                  },
+                })
+              }
+            />
+          ))}
+          {dayList.length === 0 && dayAuto.length === 0 && !missingSql ? (
             <button
               type="button"
               onClick={() => setEditing({ input: blankInput(selected) })}
@@ -409,6 +566,25 @@ export default function Planner() {
           ) : null}
         </div>
       </div>
+
+      </>
+      )}
+
+      {receipt ? (
+        <LazyFloatingPayments
+          open
+          onOpenChange={(o) => !o && setReceipt(null)}
+          prefill={receipt.prefill}
+          onCustomerReceiptSaved={() => {
+            const entry = receipt.doneEntry;
+            if (entry && entry.status !== "done") {
+              void run(entry.id, () => updatePlannerStatus(orgId, entry, { status: "done" }), "Payment recorded · collection marked done");
+            }
+            void queryClient.invalidateQueries({ queryKey: ["planner-bills-due", orgId] });
+            void queryClient.invalidateQueries({ queryKey: ["planner-bills-overdue", orgId] });
+          }}
+        />
+      ) : null}
 
       {editing ? (
         <EntryDialog
@@ -471,6 +647,7 @@ function EntryCard({
   onDone,
   onCheque,
   onEdit,
+  onReceive,
   onRemove,
 }: {
   entry: PlannerEntry;
@@ -480,6 +657,8 @@ function EntryCard({
   onDone: () => void;
   onCheque: (cs: ChequeStatus) => void;
   onEdit: () => void;
+  /** Open Customer Receipt filled in (collections and cheques). */
+  onReceive: () => void;
   onRemove: () => void;
 }) {
   const info = plannerTypeInfo(e.entry_type);
@@ -534,6 +713,18 @@ function EntryCard({
       ) : null}
       {e.notes ? <div className="whitespace-pre-wrap text-xs text-muted-foreground">{e.notes}</div> : null}
       <div className="flex flex-wrap gap-1.5 border-t pt-2">
+        {(e.entry_type === "collection" && e.status === "pending") || (e.entry_type === "cheque" && e.status !== "cancelled") ? (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 border-emerald-300 px-2 text-xs text-emerald-700 hover:bg-emerald-50"
+            disabled={busy}
+            onClick={onReceive}
+            aria-label={`Receive payment ${e.title}`}
+          >
+            <IndianRupee className="mr-1 h-3.5 w-3.5" /> Receive payment
+          </Button>
+        ) : null}
         {e.entry_type === "cheque" && e.status !== "cancelled" ? (
           CHEQUE_STATUSES.filter((c) => c.id !== "received" && c.id !== e.cheque_status).map((c) => (
             <Button key={c.id} size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={busy} onClick={() => onCheque(c.id)} aria-label={`${c.label} ${e.title}`}>
@@ -836,5 +1027,226 @@ function EntryDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function AutoCard({
+  item: a,
+  today,
+  onReceive,
+  onOpen,
+  onAddTask,
+}: {
+  item: PlannerAutoItem;
+  today: string;
+  onReceive: () => void;
+  onOpen: () => void;
+  onAddTask: () => void;
+}) {
+  const info = AUTO_KIND_INFO[a.kind];
+  const red = isRedAuto(a, today);
+  const state = a.date < today ? "Overdue" : a.date === today ? "Due today" : a.kind === "bill_due" ? "Due" : "Follow-up";
+  return (
+    <div
+      data-testid="planner-auto"
+      className={cn("space-y-2 rounded-xl border border-dashed p-3", red ? "border-red-300 bg-red-50/60" : "bg-white")}
+    >
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className={cn("rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase", info.chip)}>{info.short}</span>
+        <span
+          data-testid="planner-auto-state"
+          className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold uppercase", red ? "bg-red-600 text-white" : "bg-slate-100 text-slate-600")}
+        >
+          {state}
+        </span>
+        <span className="ml-auto text-[10px] font-semibold uppercase text-muted-foreground">From {a.kind === "bill_due" ? "sale bill" : "quotation"}</span>
+      </div>
+      <div className="font-semibold leading-snug">
+        {a.kind === "bill_due" ? "Bill" : "Quotation"} {a.number} · {a.customer_name}
+      </div>
+      <div className="text-sm text-slate-700">
+        {a.kind === "bill_due" ? "Balance to receive" : "Quotation value"} {money(a.amount)}
+      </div>
+      <div className="flex flex-wrap gap-1.5 border-t pt-2">
+        {a.kind === "bill_due" ? (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 border-emerald-300 px-2 text-xs text-emerald-700 hover:bg-emerald-50"
+            onClick={onReceive}
+            aria-label={`Receive payment bill ${a.number}`}
+          >
+            <IndianRupee className="mr-1 h-3.5 w-3.5" /> Receive payment
+          </Button>
+        ) : null}
+        <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={onAddTask} aria-label={`Add to planner ${a.number}`}>
+          <Plus className="mr-1 h-3.5 w-3.5" /> {a.kind === "bill_due" ? "Plan collection" : "Plan follow-up"}
+        </Button>
+        <Button size="sm" variant="ghost" className="ml-auto h-7 px-2 text-xs" onClick={onOpen}>
+          <ReceiptText className="mr-1 h-3.5 w-3.5" /> Open
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function ChequeRegister({
+  orgId,
+  today,
+  empName,
+  busyId,
+  onCheque,
+  onEdit,
+  onReceive,
+}: {
+  orgId: string;
+  today: string;
+  empName: Map<string, string>;
+  busyId: string | null;
+  onCheque: (e: PlannerEntry, cs: ChequeStatus) => void;
+  onEdit: (e: PlannerEntry) => void;
+  onReceive: (e: PlannerEntry) => void;
+}) {
+  const [view, setView] = useState<ChequeView>("to_deposit");
+  const { data: cheques, isLoading } = useQuery({
+    queryKey: ["planner-cheques", orgId],
+    enabled: !!orgId,
+    queryFn: () => fetchCheques(orgId),
+    staleTime: 30 * 1000,
+  });
+  const list = useMemo(() => chequesInView(cheques ?? [], view), [cheques, view]);
+  const totals = useMemo(() => chequeTotals(cheques ?? []), [cheques]);
+  const listTotal = list.reduce((s, c) => s + (Number(c.amount) || 0), 0);
+
+  if (cheques === null) {
+    return (
+      <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+        Run SQL 80 (Calendar - Planner) in the database to start the cheque register.
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-3" data-testid="cheque-register">
+      <div className="flex flex-wrap gap-2">
+        {CHEQUE_VIEWS.map((v) => {
+          const t = v.id === "all" ? null : totals[v.id];
+          return (
+            <button
+              key={v.id}
+              type="button"
+              aria-pressed={view === v.id}
+              onClick={() => setView(v.id)}
+              data-testid={`cheque-view-${v.id}`}
+              className={cn(
+                "rounded-xl border px-3 py-2 text-left transition-colors",
+                view === v.id ? "border-primary bg-primary/10" : "bg-card hover:bg-muted",
+                v.id === "bounced" && t && t.count > 0 && "border-red-300",
+              )}
+            >
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{v.label}</div>
+              {t ? (
+                <div className="text-sm font-bold tabular-nums">
+                  {t.count} · {money(t.amount)}
+                </div>
+              ) : (
+                <div className="text-sm font-bold tabular-nums">{(cheques ?? []).length}</div>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <div className="overflow-x-auto rounded-2xl border bg-card shadow-sm">
+        <table className="w-full min-w-[760px] text-sm">
+          <thead className="bg-slate-800 text-left text-xs uppercase tracking-wide text-white">
+            <tr>
+              <th className="px-3 py-2">Cheque date</th>
+              <th className="px-3 py-2">Party</th>
+              <th className="px-3 py-2">Cheque no.</th>
+              <th className="px-3 py-2">Bank</th>
+              <th className="px-3 py-2 text-right">Amount</th>
+              <th className="px-3 py-2">Staff</th>
+              <th className="px-3 py-2">Status</th>
+              <th className="px-3 py-2 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {isLoading ? (
+              <tr>
+                <td colSpan={8} className="p-6 text-center">
+                  <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
+                </td>
+              </tr>
+            ) : list.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="p-6 text-center text-muted-foreground">
+                  No cheques here. Add one from the calendar (Add entry → Cheque).
+                </td>
+              </tr>
+            ) : (
+              list.map((c) => {
+                const where = chequeViewOf(c);
+                const late = (where === "to_deposit" && c.entry_date <= today) || where === "bounced";
+                return (
+                  <tr key={c.id} data-testid="cheque-row" className={cn("border-t", late && "bg-red-50/70")}>
+                    <td className={cn("whitespace-nowrap px-3 py-2 font-medium", late && "text-red-700")}>{format(parseISO(c.entry_date), "dd/MM/yyyy")}</td>
+                    <td className="px-3 py-2">{c.party_name || c.title}</td>
+                    <td className="px-3 py-2">{c.cheque_number || "—"}</td>
+                    <td className="px-3 py-2">{c.bank_name || "—"}</td>
+                    <td className="px-3 py-2 text-right font-semibold tabular-nums">{c.amount != null ? money(c.amount) : "—"}</td>
+                    <td className="px-3 py-2 text-xs">{c.assigned_employee_ids.map((id) => empName.get(id) ?? "Staff").join(", ") || "—"}</td>
+                    <td className="px-3 py-2">
+                      <span
+                        className={cn(
+                          "rounded-full px-2 py-0.5 text-[10px] font-bold uppercase",
+                          where === "cleared" ? "bg-emerald-600 text-white" : late ? "bg-red-600 text-white" : "bg-slate-100 text-slate-700",
+                        )}
+                      >
+                        {CHEQUE_VIEWS.find((v) => v.id === where)?.label ?? ""}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex justify-end gap-1">
+                        {CHEQUE_STATUSES.filter((x) => x.id !== "received" && x.id !== (c.cheque_status ?? "received")).map((x) => (
+                          <Button
+                            key={x.id}
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2 text-xs"
+                            disabled={busyId === c.id}
+                            onClick={() => onCheque(c, x.id)}
+                            aria-label={`${x.label} cheque ${c.cheque_number ?? c.title}`}
+                          >
+                            {x.label}
+                          </Button>
+                        ))}
+                        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-emerald-700" onClick={() => onReceive(c)} aria-label={`Receive payment cheque ${c.cheque_number ?? c.title}`}>
+                          <IndianRupee className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => onEdit(c)} aria-label={`Edit cheque ${c.cheque_number ?? c.title}`}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+          {list.length > 0 ? (
+            <tfoot>
+              <tr className="border-t bg-muted/50 font-bold">
+                <td className="px-3 py-2" colSpan={4}>
+                  {list.length} cheque{list.length === 1 ? "" : "s"}
+                </td>
+                <td className="px-3 py-2 text-right tabular-nums" data-testid="cheque-total">
+                  {money(listTotal)}
+                </td>
+                <td colSpan={3} />
+              </tr>
+            </tfoot>
+          ) : null}
+        </table>
+      </div>
+    </div>
   );
 }
