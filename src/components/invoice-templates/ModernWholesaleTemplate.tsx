@@ -61,6 +61,8 @@ interface ModernWholesaleTemplateProps {
   sgstAmount?: number;
   igstAmount?: number;
   taxType?: string;
+  /** Sale Bill "Charges" (transport / freight etc.): not taxed, added after GST. */
+  otherCharges?: number;
   grandTotal: number;
   bankDetails?: {
     bank_name?: string;
@@ -124,6 +126,7 @@ export const ModernWholesaleTemplate: React.FC<ModernWholesaleTemplateProps> = (
   sgstAmount = 0,
   igstAmount = 0,
   taxType,
+  otherCharges = 0,
   grandTotal,
   bankDetails,
   showGSTBreakdown = true,
@@ -249,7 +252,8 @@ export const ModernWholesaleTemplate: React.FC<ModernWholesaleTemplateProps> = (
           hsn: item.hsn,
         })),
         taxType,
-        grandTotal,
+        // Charges are not taxed: leave them out so they don't skew the GST reading of the lines.
+        grandTotal: grandTotal - otherCharges,
         saleReturnAdjust,
         isInterState: igstAmount > 0 && cgstAmount + sgstAmount <= 0,
         targetTax: cgstAmount + sgstAmount + igstAmount,
@@ -730,6 +734,12 @@ export const ModernWholesaleTemplate: React.FC<ModernWholesaleTemplateProps> = (
                 <tr>
                   <td style={{ padding: isA5 ? "1px 2px 1px 0" : "4px 4px 4px 0", whiteSpace: "nowrap" }}>IGST:</td>
                   <td style={{ textAlign: "right", padding: isA5 ? "1px 4px 1px 2px" : "4px 4px 4px 4px" }}>{formatCurrencyWithRs(igstAmount)}</td>
+                </tr>
+              )}
+              {otherCharges > 0.005 && (
+                <tr data-testid="mw-other-charges">
+                  <td style={{ padding: isA5 ? "1px 2px 1px 0" : "4px 4px 4px 0", whiteSpace: "nowrap" }}>Add: Charges:</td>
+                  <td style={{ textAlign: "right", padding: isA5 ? "1px 4px 1px 2px" : "4px 4px 4px 4px" }}>{formatCurrencyWithRs(otherCharges)}</td>
                 </tr>
               )}
               {saleReturnAdjust > 0 && (

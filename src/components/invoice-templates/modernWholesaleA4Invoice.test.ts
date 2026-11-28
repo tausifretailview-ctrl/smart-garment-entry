@@ -80,3 +80,22 @@ describe("ModernWholesaleTemplate A4 pages", () => {
     expect(html).toContain(">31.50<");
   });
 });
+
+describe("ModernWholesaleTemplate Sale Bill charges", () => {
+  it("prints the charges after GST, before the grand total", () => {
+    const html = render(1, { otherCharges: 150, grandTotal: 360 });
+    expect(html).toContain('data-testid="mw-other-charges"');
+    expect(html).toContain("Add: Charges:");
+    expect(html).toContain("150.00");
+    const sgstAt = html.indexOf("SGST:");
+    const chargesAt = html.indexOf("Add: Charges:");
+    const totalAt = html.indexOf("GRAND TOTAL:");
+    expect(sgstAt).toBeGreaterThan(-1);
+    expect(chargesAt).toBeGreaterThan(sgstAt);
+    expect(totalAt).toBeGreaterThan(chargesAt);
+  });
+
+  it("prints no charges row when the bill has none", () => {
+    expect(render(1)).not.toContain("Add: Charges:");
+  });
+});
