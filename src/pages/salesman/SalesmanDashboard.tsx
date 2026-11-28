@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useAuth } from "@/contexts/AuthContext";
@@ -14,10 +15,13 @@ import {
   ChevronRight,
   RefreshCw,
   BookImage,
+  ClipboardList,
 } from "lucide-react";
 import { format } from "date-fns";
 import { useSettings } from "@/hooks/useSettings";
 import { isFieldSalesCatalogueOn } from "@/lib/fieldSalesCatalogue";
+import { fetchPendingUpTo, fsTasksDueKey, todayIso } from "@/lib/data/planner";
+import { cn } from "@/lib/utils";
 
 interface DashboardStats {
   todayOrders: number;
@@ -39,7 +43,15 @@ const SalesmanDashboard = () => {
   const { navigate, getOrgPath } = useOrgNavigation();
   const { currentOrganization } = useOrganization();
   const { user } = useAuth();
-  const { employeeName } = useFieldSalesAccess();
+  const { employeeName, employeeId } = useFieldSalesAccess();
+  // Calendar - Planner: work the shop tagged to this salesman, due today or before.
+  const taskDay = todayIso();
+  const { data: tasksDue } = useQuery({
+    queryKey: fsTasksDueKey(currentOrganization?.id, employeeId, taskDay),
+    enabled: !!currentOrganization?.id && !!employeeId,
+    queryFn: () => fetchPendingUpTo(currentOrganization!.id, taskDay, employeeId, 300),
+    staleTime: 30_000,
+  });
   const { data: settingsData } = useSettings();
   const catalogueOn = isFieldSalesCatalogueOn(
     (settingsData as { sale_settings?: Record<string, unknown> } | null)?.sale_settings,
@@ -180,6 +192,8 @@ const SalesmanDashboard = () => {
         <ChevronRight className="h-5 w-5 shrink-0 text-white/80" />
       </button>
 
+      {tasksDue ? <MyTasksCard entries={tasksDue.entries} total={tasksDue.total} today={taskDay} onOpen={() => navigate("/salesman/tasks")} /> : null}
+
       <div className={quickActions.length === 4 ? "grid grid-cols-2 gap-2" : "grid grid-cols-3 gap-2"}>
         {quickActions.map((action) => {
           const Icon = action.icon;
@@ -256,5 +270,60 @@ const SalesmanDashboard = () => {
     </div>
   );
 };
+
+/** Home: today's and overdue planner work for this salesman; opens My tasks. */
+function MyTasksCard({
+  entries,
+  total,
+  today,
+  onOpen,
+}: {
+  entries: Array<{ id: string; title: string; entry_date: string; party_name: string | null; amount: number | null }>;
+  total: number;
+  today: string;
+  onOpen: () => void;
+}) {
+  const overdue = entries.filter((e) => e.entry_date < today).length;
+  const todays = total - overdue;
+  const rows = [...entries].sort((a, b) => a.entry_date.localeCompare(b.entry_date)).slice(0, 3);
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      data-testid="fs-home-tasks"
+      className={cn(
+        "block w-full rounded-2xl border bg-white p-3 text-left shadow-sm active:bg-slate-50",
+        overdue > 0 ? "border-red-300" : "border-slate-200",
+      )}
+    >
+      <span className="flex items-center gap-2">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-700">
+          <ClipboardList className="h-5 w-5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-bold leading-tight text-slate-900">My tasks</span>
+          <span className="mt-0.5 block text-xs leading-tight text-slate-500">
+            {total === 0 ? "Nothing due today" : `${todays} today`}
+            {overdue > 0 ? <span className="font-bold text-red-600"> · {overdue} overdue</span> : null}
+          </span>
+        </span>
+        <ChevronRight className="h-5 w-5 shrink-0 text-slate-300" />
+      </span>
+      {rows.length > 0 ? (
+        <span className="mt-2 block divide-y divide-slate-100 border-t border-slate-100">
+          {rows.map((e) => (
+            <span key={e.id} className="flex items-center gap-2 py-1.5 text-[13px]">
+              <span className={cn("h-2 w-2 shrink-0 rounded-full", e.entry_date < today ? "bg-red-600" : "bg-orange-400")} />
+              <span className={cn("min-w-0 flex-1 truncate font-medium", e.entry_date < today ? "text-red-700" : "text-slate-800")}>{e.title}</span>
+              {e.amount != null && e.amount > 0 ? (
+                <span className="shrink-0 tabular-nums text-slate-500">₹{e.amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span>
+              ) : null}
+            </span>
+          ))}
+        </span>
+      ) : null}
+    </button>
+  );
+}
 
 export default SalesmanDashboard;

@@ -156,6 +156,7 @@ import {
   SalesmanOrders,
   SalesmanOutstanding,
   SalesmanCatalogue,
+  SalesmanTasks,
   WhatsAppLogs,
   WhatsAppInbox,
   BulkWhatsApp,
@@ -2078,6 +2079,7 @@ export function AppRoutes() {
           <Route path="orders" element={<SalesmanOrders />} />
           <Route path="outstanding" element={<SalesmanOutstanding />} />
           <Route path="catalogue" element={<SalesmanCatalogue />} />
+          <Route path="tasks" element={<SalesmanTasks />} />
         </Route>
       </Route>
 

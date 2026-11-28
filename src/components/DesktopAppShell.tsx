@@ -15,6 +15,7 @@ import { CustomerReviewNotifier } from "@/components/CustomerReviewNotifier";
 import { OrgMoneyRealtimeInvalidation } from "@/hooks/useOrgMoneyRealtimeInvalidation";
 import { LiveStockRefresh } from "@/hooks/useLiveStockRefresh";
 import { AlertPopupHost } from "@/components/alert-popups/AlertPopupHost";
+import { PlannerMorningAlert } from "@/components/planner/PlannerMorningAlert";
 import { OfflineIndicator } from "@/components/mobile/OfflineIndicator";
 import { MobileScanProvider } from "@/contexts/MobileScanContext";
 import { StatusBar } from "@/components/StatusBar";
@@ -86,6 +87,9 @@ export function DesktopAppShell({ children, className }: DesktopAppShellProps) {
             <LiveStockRefresh />
             <IdleMount>
               <AlertPopupHost />
+            </IdleMount>
+            <IdleMount>
+              <PlannerMorningAlert />
             </IdleMount>
             <IdleMount>
               <div className="hidden lg:contents">

@@ -39,6 +39,11 @@ const entry = (over: Partial<PlannerEntry>): PlannerEntry => ({
   assigned_employee_ids: [],
   done_at: null,
   created_at: "2026-11-28T10:00:00Z",
+  repeat_unit: null,
+  repeat_every: 1,
+  repeat_until: null,
+  repeat_anchor: null,
+  series_id: null,
   ...over,
 });
 
@@ -116,11 +121,14 @@ describe("Calendar - Planner", () => {
     const ok: PlannerEntryInput = {
       entry_date: "2026-12-05", entry_time: null, entry_type: "task", title: "Visit", notes: null, customer_id: null,
       supplier_id: null, party_name: null, amount: null, cheque_number: null, bank_name: null, cheque_status: null,
-      priority: "normal", status: "pending", assigned_employee_ids: [],
+      priority: "normal", status: "pending", assigned_employee_ids: [], repeat_unit: null, repeat_every: 1, repeat_until: null,
     };
     expect(validateEntry(ok)).toBeNull();
     expect(validateEntry({ ...ok, title: "  " })).toBe("Write what is to be done");
     expect(validateEntry({ ...ok, amount: -1 })).toBe("Amount must be 0 or more");
+    expect(validateEntry({ ...ok, repeat_unit: "month", repeat_every: 0 })).toBe("Repeat every 1 to 99");
+    expect(validateEntry({ ...ok, repeat_unit: "month", repeat_until: "2026-12-04" })).toBe("Repeat until must be on or after the date");
+    expect(validateEntry({ ...ok, repeat_unit: "month", repeat_until: "2027-03-31" })).toBeNull();
     expect(defaultTitle("collection", "Ramesh Traders")).toBe("Collect payment – Ramesh Traders");
     expect(defaultTitle("cheque", "Ramesh Traders")).toBe("Deposit cheque – Ramesh Traders");
     expect(defaultTitle("task", "Ramesh")).toBe("");
