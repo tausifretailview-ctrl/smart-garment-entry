@@ -36,6 +36,7 @@ import { useWebsiteSections } from "@/hooks/useWebsiteSections";
 import { StoreSizeHelperSettings } from "@/components/website/StoreSizeHelperSettings";
 import { StoreTrialRoomSettings } from "@/components/website/StoreTrialRoomSettings";
 import { StoreSignalsSettings } from "@/components/website/StoreSignalsSettings";
+import { StoreOutOfStockSettings } from "@/components/website/StoreOutOfStockSettings";
 import { StoreRequestsSettings } from "@/components/website/StoreRequestsSettings";
 import { StoreStripsSettings } from "@/components/website/StoreStripsSettings";
 import { activeWebsiteSections } from "@/lib/websiteSections";
@@ -301,6 +302,8 @@ export function WebsiteThemePanel({
                   : "Slideshow is on — turn off"}
             </Button>
           </div>
+
+          <StoreOutOfStockSettings orgId={orgId} />
 
           <StoreStripsSettings orgId={orgId} />
 
