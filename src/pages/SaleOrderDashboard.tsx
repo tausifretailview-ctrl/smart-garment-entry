@@ -21,6 +21,7 @@ import { format } from "date-fns";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { SALE_ORDER_STAGE_BADGE, saleOrderStage, type SaleOrderStageRow } from "@/lib/data/saleOrderStage";
 import { useAuth } from "@/contexts/AuthContext";
 import { markSaleOrdersSeen } from "@/lib/data/newSaleOrders";
 import { dispatchStatusLabel } from "@/lib/data/saleOrderDispatch";
@@ -970,16 +971,14 @@ export default function SaleOrderDashboard() {
     return value;
   };
 
-  const getStatusBadge = (status: string) => {
-    const variants: Record<string, { className: string, label: string }> = {
-      pending: { className: "min-w-[80px] justify-center bg-pink-400 hover:bg-pink-500 text-white", label: "Pending" },
-      partial: { className: "min-w-[80px] justify-center bg-amber-500 hover:bg-amber-600 text-white", label: "Partial" },
-      confirmed: { className: "min-w-[80px] justify-center bg-green-500 hover:bg-green-600 text-white", label: "Confirmed" },
-      invoiced: { className: "min-w-[80px] justify-center bg-green-600 hover:bg-green-700 text-white", label: "Invoiced" },
-      cancelled: { className: "min-w-[80px] justify-center bg-red-500 hover:bg-red-600 text-white", label: "Cancelled" },
-    };
-    const config = variants[status] || { className: "min-w-[80px] justify-center bg-gray-400 text-white", label: status };
-    return <Badge className={config.className}>{config.label}</Badge>;
+  // Where the order stands: Pending → Confirmed (accepted) → Delivered, Partial / Completed by billing.
+  const getStatusBadge = (order: SaleOrderStageRow) => {
+    const config = SALE_ORDER_STAGE_BADGE[saleOrderStage(order)];
+    return (
+      <Badge data-testid="sale-order-status" className={cn("min-w-[80px] justify-center", config.className)}>
+        {config.label}
+      </Badge>
+    );
   };
 
 
@@ -1143,14 +1142,14 @@ export default function SaleOrderDashboard() {
           onClick={() => handleCardClick('confirmed')}
         >
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-1 pt-3 px-3">
-            <CardDescription className="text-base font-medium text-white/80">Confirmed</CardDescription>
+            <CardDescription className="text-base font-medium text-white/80">Completed</CardDescription>
             <div className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center">
               <CheckCircle className="h-4 w-4 text-white" />
             </div>
           </CardHeader>
           <CardContent className="px-3 pb-3 pt-0">
             <div className="text-2xl font-black text-white tabular-nums">{formatKpiValue(stats.confirmed)}</div>
-            <p className="text-sm text-white/65 mt-0.5">Completed</p>
+            <p className="text-sm text-white/65 mt-0.5">All items billed</p>
           </CardContent>
         </Card>
 
@@ -1263,7 +1262,7 @@ export default function SaleOrderDashboard() {
               <SelectItem value="all">All Status</SelectItem>
               <SelectItem value="pending">Pending</SelectItem>
               <SelectItem value="partial">Partial</SelectItem>
-              <SelectItem value="confirmed">Confirmed</SelectItem>
+              <SelectItem value="confirmed">Completed</SelectItem>
               {holdCount != null ? <SelectItem value={SALE_ORDER_HOLD_FILTER}>On Hold</SelectItem> : null}
               <SelectItem value="invoiced">Invoiced</SelectItem>
               <SelectItem value="cancelled">Cancelled</SelectItem>
@@ -1334,7 +1333,7 @@ export default function SaleOrderDashboard() {
                           <div className="text-sm text-muted-foreground">{fulfilledItems}/{totalItems} items</div>
                         </TableCell>
                         <TableCell>
-                          {getStatusBadge(order.status)}
+                          {getStatusBadge(order)}
                           {order.status === "invoiced" && invoicedBillNumbers[order.id] ? (
                             <div className="mt-1 text-xs font-semibold text-green-700" data-testid="sale-order-invoiced-bill">
                               {invoicedBillNumbers[order.id]}

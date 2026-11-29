@@ -58,3 +58,27 @@ test("Sale Order: the On Hold card counts held orders and lists only them", asyn
   await expect(page.getByLabel("Acceptance SO/26-27/2017").filter({ visible: true })).toHaveCount(0);
   await expect(page.getByLabel("Acceptance SO/26-27/2016").filter({ visible: true })).toHaveCount(0);
 });
+
+test("Sale Order status: Accept turns Pending into Confirmed; delivered reads Delivered; all billed reads Completed", async ({ page, backend }) => {
+  // Saves stay in the mock's rows, so the list re-read after Accept shows them.
+  backend.keepInserts("sale_orders");
+  backend.addRows("sale_orders", [
+    ...orders,
+    { ...base, id: "so-4", order_number: "SO/26-27/2014", customer_name: "SHOE PLAZA", net_amount: 4000, created_at: "2026-11-22T09:00:00Z", customer_accepted: true, acceptance_status: "accepted", dispatch_status: "delivered", dispatch_staff: "RAMESH" },
+    { ...base, id: "so-5", order_number: "SO/26-27/2013", customer_name: "KIDS CORNER", net_amount: 3000, created_at: "2026-11-21T09:00:00Z", customer_accepted: true, acceptance_status: "accepted", status: "confirmed" },
+  ]);
+  await page.goto(`/${E2E_ORG_SLUG}/sale-order-dashboard`);
+  const statusOf = (no: string) =>
+    page.locator("tr", { hasText: no }).filter({ visible: true }).getByTestId("sale-order-status");
+  await expect(statusOf("SO/26-27/2017")).toHaveText("Pending", { timeout: 60_000 });
+  await expect(statusOf("SO/26-27/2016")).toHaveText("Confirmed"); // accepted, dispatching
+  await expect(statusOf("SO/26-27/2015")).toHaveText("On Hold");
+  await expect(statusOf("SO/26-27/2014")).toHaveText("Delivered");
+  await expect(statusOf("SO/26-27/2013")).toHaveText("Completed");
+
+  await page.getByLabel("Acceptance SO/26-27/2017").filter({ visible: true }).click();
+  await page.getByRole("option", { name: "Accept" }).click();
+  await expect(page.getByLabel("Acceptance SO/26-27/2017").filter({ visible: true })).toContainText("Accepted");
+  await expect(statusOf("SO/26-27/2017")).toHaveText("Confirmed");
+  await page.screenshot({ path: test.info().outputPath("sale-order-status.png") });
+});
