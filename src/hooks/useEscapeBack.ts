@@ -54,6 +54,7 @@ export const BACK_MAP: Record<string, string> = {
   "daily-tally":              "/",
   "account-tally":            "/",
   "daily-cashier-report":     "/",
+  "pos-shift-report":         "/",
   "daily-sale-analysis":      "/",
   "hourly-sales-analysis":    "/",
   "gst-reports":              "/",

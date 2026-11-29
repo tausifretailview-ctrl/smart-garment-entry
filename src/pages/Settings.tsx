@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, Suspense, type ReactNode } from "react";
 import { kickCashDrawer } from "@/hooks/useCashDrawer";
 import { ScaleBarcodeSettings } from "@/components/settings/ScaleBarcodeSettings";
+import { PosShiftSettings } from "@/components/settings/PosShiftSettings";
 import type { ScaleBarcodeConfig } from "@/lib/scaleBarcode";
 import {
   BUSINESS_TYPE_OPTIONS,
@@ -313,6 +314,8 @@ interface SaleSettings {
   expired_stock_action?: 'off' | 'warn' | 'block';
   /** Weighing-scale label barcodes (src/lib/scaleBarcode.ts). */
   scale_barcode?: ScaleBarcodeConfig;
+  /** Counter shifts (Settings → POS, SQL 82). */
+  pos_shifts?: { enabled: boolean; counters: string[]; require_shift: boolean };
   /** Home opens on the app-icon launcher (Wholesale Dashboard). Default off. */
   wholesale_dashboard?: boolean;
   /** Settings > Product: Industrial mode (Platform Admin feature `industrial_mode` + this switch). */
@@ -5286,6 +5289,15 @@ export default function Settings() {
                     setSettings((prev) => ({
                       ...prev,
                       sale_settings: { ...prev.sale_settings, scale_barcode },
+                    }))
+                  }
+                />
+                <PosShiftSettings
+                  saleSettings={settings.sale_settings}
+                  onChange={(pos_shifts) =>
+                    setSettings((prev) => ({
+                      ...prev,
+                      sale_settings: { ...prev.sale_settings, pos_shifts },
                     }))
                   }
                 />

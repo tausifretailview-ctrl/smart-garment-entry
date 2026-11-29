@@ -447,6 +447,12 @@ export function HeaderMenubar({
               <BarChart3 className="h-3.5 w-3.5 mr-2 opacity-60" />
               Reports Hub
             </MenubarItem>
+            {(organizationRole === "admin" || organizationRole === "manager") && (
+              <MenubarItem {...tabPrefetchProps("pos-shift-report")} onClick={() => orgNavigate("/pos-shift-report")}>
+                <BarChart3 className="h-3.5 w-3.5 mr-2 opacity-60" />
+                Shift Report
+              </MenubarItem>
+            )}
             {can("accounting_reports_view") && (
               <MenubarItem
                 {...tabPrefetchProps("accounting-reports")}

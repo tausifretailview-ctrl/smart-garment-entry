@@ -11,6 +11,8 @@ interface UserPermissions {
   mainMenu: Record<string, boolean>;
   special: Record<string, boolean>;
   columns?: Record<string, boolean>;
+  /** POS discount limit per cashier (User Rights → POS limits). */
+  limits?: { pos_discount_percent?: number | null };
 }
 
 export const useUserPermissions = () => {

@@ -106,6 +106,7 @@ import {
   StockWastage,
   ReorderList,
   ExpiryReport,
+  ShiftReport,
   Planner,
   DuplicatePurchaseBills,
   StockTransfer,
@@ -591,6 +592,18 @@ export function AppRoutes() {
               <Layout>
                 <Planner />
               </Layout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="pos-shift-report"
+          element={
+            <ProtectedRoute>
+              <RoleProtectedRoute allowedRoles={["admin", "manager"]}>
+                <Layout>
+                  <ShiftReport />
+                </Layout>
+              </RoleProtectedRoute>
             </ProtectedRoute>
           }
         />
