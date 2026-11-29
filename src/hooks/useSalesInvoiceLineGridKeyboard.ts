@@ -125,6 +125,13 @@ export interface UseSalesInvoiceLineGridKeyboardOptions {
    * typing (value selected); Enter (or Esc) then sends the cursor back to the search bar.
    */
   editQtyOnAdd?: boolean;
+  /**
+   * Its "Default qty" is 0: Enter on that Qty while it is still empty keeps the cursor there
+   * (the quantity has to be typed) instead of going back to the search bar.
+   */
+  requireQtyOnAdd?: boolean;
+  /** Whether the line has a qty (typed counts, even while its stock check runs). */
+  isQtyEntered?: (itemId: string) => boolean;
   onReturnToSearch?: () => void;
 }
 
@@ -140,6 +147,8 @@ export function useSalesInvoiceLineGridKeyboard({
   onEditSeed,
   getCellEditValue,
   editQtyOnAdd = false,
+  requireQtyOnAdd = false,
+  isQtyEntered,
   onReturnToSearch,
 }: UseSalesInvoiceLineGridKeyboardOptions) {
   const allColumns = useMemo(() => buildAllColumnKeys(showCol), [showCol]);
@@ -339,6 +348,10 @@ export function useSalesInvoiceLineGridKeyboard({
         if (e.key === "Enter") {
           e.preventDefault();
           e.stopPropagation();
+          if (requireQtyOnAdd && returnToSearchRef.current && focus.colKey === "qty") {
+            const entered = isQtyEntered ? isQtyEntered(itemId) : Number(getCellEditValue?.(itemId, "qty")) > 0;
+            if (!entered) return;
+          }
           commitEdit();
           if (returnToSearchRef.current && focus.colKey === "qty") {
             returnToSearchRef.current = false;
@@ -419,6 +432,9 @@ export function useSalesInvoiceLineGridKeyboard({
       onRemoveRow,
       onReturnToSearch,
       snapshotCurrentEditValue,
+      requireQtyOnAdd,
+      isQtyEntered,
+      getCellEditValue,
     ],
   );
 

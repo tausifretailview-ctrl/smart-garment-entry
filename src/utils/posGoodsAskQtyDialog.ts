@@ -48,3 +48,27 @@ export function isSaleFocusQtyAfterAddEnabled(
 ): boolean {
   return saleSettings?.sale_focus_qty_after_add === true;
 }
+
+/**
+ * Settings → Sale → "Default qty" under "Cursor to Qty after adding a product": the qty a newly
+ * added product starts with (1, or 0 for shops that always type the quantity). Default 1.
+ * Only whole numbers 0–999; anything else is 1.
+ */
+export function readSaleFocusQtyDefault(
+  saleSettings?: { sale_focus_qty_default?: number | string | null } | null,
+): number {
+  const raw = saleSettings?.sale_focus_qty_default;
+  if (raw == null || raw === "") return 1;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 0 && n <= 999 ? n : 1;
+}
+
+/**
+ * Settings → Sale → "Hide payment buttons": no Cash / UPI / Mix buttons (and no F1 / F2 / F3)
+ * on the Sale Bill; Save Invoice saves it as credit (payment taken from Payments). Default off.
+ */
+export function isSalePaymentButtonsHidden(
+  saleSettings?: { sale_hide_payment_buttons?: boolean | null } | null,
+): boolean {
+  return saleSettings?.sale_hide_payment_buttons === true;
+}

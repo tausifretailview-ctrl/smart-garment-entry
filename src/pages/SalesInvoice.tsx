@@ -15,6 +15,8 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } fr
 import { describeLines, duplicableSaleItems, linesWithNoStock } from "@/lib/saleDuplicateInvoice";
 import {
   isSaleFocusQtyAfterAddEnabled,
+  isSalePaymentButtonsHidden,
+  readSaleFocusQtyDefault,
   isSaleGoodsAskQtyDialogEnabled,
   saleGoodsQtyDialogOverride,
 } from "@/utils/posGoodsAskQtyDialog";
@@ -1020,6 +1022,7 @@ export default function SalesInvoice() {
       const target = e.target as HTMLElement;
       const isTyping = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable;
       if (isTyping) return;
+      if (hidePaymentButtons) return;
       if (e.key === 'F1') {
         e.preventDefault();
         handlePaymentShortcut('cash');
@@ -1140,6 +1143,10 @@ export default function SalesInvoice() {
   const saleEditQtyOnAdd =
     isSaleFocusQtyAfterAddEnabled((settingsData as any)?.sale_settings) &&
     !isSaleGoodsAskQtyDialogEnabled((settingsData as any)?.sale_settings);
+  // Its "Default qty": what a newly added product starts with (0 = the quantity is typed).
+  const saleAddQtyDefault = saleEditQtyOnAdd ? readSaleFocusQtyDefault((settingsData as any)?.sale_settings) : 1;
+  // Settings → Sale "Hide payment buttons": no Cash / UPI / Mix (nor F1 / F2 / F3).
+  const hidePaymentButtons = isSalePaymentButtonsHidden((settingsData as any)?.sale_settings);
   // Lines view: barcode wise (one line per barcode) or size wise (article × size). Settings →
   // Sale picks the one the bill opens with; the switch above the lines changes it for now.
   const [linesViewPicked, setLinesViewPicked] = useState<SaleBillLinesView | null>(null);
@@ -2761,6 +2768,10 @@ export default function SalesInvoice() {
           : // KG / LTR goods keep their decimals (a scale label's 0.250 kg); pieces stay whole.
             clampQty(options.quantity, { uom: product?.uom, productType: product?.product_type })
         : 1;
+    // A new goods line starts at Settings → Sale "Default qty" (with "Cursor to Qty after adding
+    // a product"); a repeat scan of a line on the bill still adds one.
+    const newLineQty =
+      options?.quantity == null && !isServiceProduct ? saleAddQtyDefault : addQty;
     const descNote = (options?.description || "").trim();
     const displayName = descNote
       ? `${buildProductDisplayName(product)} — ${descNote}`
@@ -2821,7 +2832,7 @@ export default function SalesInvoice() {
           size: variant.size,
           barcode: variant.barcode || '',
           color: variant.color || product.color || '',
-          quantity: addQty,
+          quantity: newLineQty,
           box: '',
           mrp: mrpToUse,
           salePrice: salePrice,
@@ -3221,7 +3232,16 @@ export default function SalesInvoice() {
     );
   };
 
+  // A qty typed in a line's box whose stock check is still running (the box shows it only after).
+  const typedQtyPendingRef = useRef<Map<string, number>>(new Map());
   const updateQuantity = async (id: string, quantity: number) => {
+    try {
+      await applyQuantity(id, quantity);
+    } finally {
+      if (typedQtyPendingRef.current.get(id) === quantity) typedQtyPendingRef.current.delete(id);
+    }
+  };
+  const applyQuantity = async (id: string, quantity: number) => {
     const item = lineItems.find(i => i.id === id);
     const isDecimal = allowsDecimalQty(item);
     if (isDecimal ? quantity <= 0 : quantity < 1) return;
@@ -3264,12 +3284,14 @@ export default function SalesInvoice() {
     const item = lineItems.find(i => i.id === id);
     if (!item) return;
     if (raw.trim() === "") {
+      typedQtyPendingRef.current.delete(id);
       // Transient empty — set to 0 so the input shows blank (value = quantity || "").
       setLineItems(prev => prev.map(li => li.id === id ? calculateLineTotal({ ...li, quantity: 0 }) : li));
       return;
     }
     const parsed = parseQtyValue(raw, item);
     if (parsed == null) return;
+    if (parsed > 0) typedQtyPendingRef.current.set(id, parsed);
     void updateQuantity(id, parsed);
   };
 
@@ -3278,6 +3300,9 @@ export default function SalesInvoice() {
     const item = lineItems.find(i => i.id === id);
     if (!item) return;
     const min = minQtyForUom(item);
+    // A typed qty still being checked sets the line itself (Enter right after typing on a line
+    // that started at Default qty 0 must not put 1 over it).
+    if (typedQtyPendingRef.current.has(id)) return;
     if (!item.quantity || item.quantity < min) {
       void updateQuantity(id, min);
     }
@@ -3587,6 +3612,11 @@ export default function SalesInvoice() {
     // Settings → Sale "Cursor to Qty after adding a product" (the Qty window, when also on,
     // already took the quantity).
     editQtyOnAdd: saleEditQtyOnAdd,
+    // Default qty 0: Enter on the still empty Qty keeps the cursor there (type the quantity).
+    requireQtyOnAdd: saleAddQtyDefault === 0,
+    isQtyEntered: (itemId) =>
+      (typedQtyPendingRef.current.get(itemId) ?? 0) > 0 ||
+      (lineItems.find((li) => li.id === itemId)?.quantity ?? 0) > 0,
     // Back to where the product was picked: the Browse list reopens, else the barcode box.
     onReturnToSearch: () => {
       if (lastAddFromBrowseRef.current) {
@@ -6667,7 +6697,9 @@ Thank you for choosing us!`;
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {/* Payment shortcuts: Cash F1 / UPI F2 / Mix F3 (default = Credit / pay_later) */}
+            {/* Payment shortcuts: Cash F1 / UPI F2 / Mix F3 (default = Credit / pay_later).
+                Settings → Sale "Hide payment buttons" leaves them out. */}
+            {!hidePaymentButtons && (<>
             <Button
               variant="ghost"
               size="sm"
@@ -6728,6 +6760,7 @@ Thank you for choosing us!`;
               </Button>
             )}
             <div className="w-px h-6 bg-slate-700 mx-1" />
+            </>)}
             <Button
               variant="ghost"
               size="sm"

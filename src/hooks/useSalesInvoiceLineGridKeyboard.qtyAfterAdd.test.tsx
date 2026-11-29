@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSalesInvoiceLineGridKeyboard } from "./useSalesInvoiceLineGridKeyboard";
-import { isSaleFocusQtyAfterAddEnabled } from "@/utils/posGoodsAskQtyDialog";
+import { isSaleFocusQtyAfterAddEnabled, isSalePaymentButtonsHidden, readSaleFocusQtyDefault } from "@/utils/posGoodsAskQtyDialog";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -15,6 +15,8 @@ type Api = ReturnType<typeof useSalesInvoiceLineGridKeyboard>;
 function Harness(props: {
   rows: string[];
   editQtyOnAdd: boolean;
+  requireQtyOnAdd?: boolean;
+  qtyRef?: { current: number };
   onReturnToSearch: () => void;
   onCommitQty: (id: string) => void;
   onRevertQty: (id: string, q: number) => void;
@@ -30,8 +32,9 @@ function Harness(props: {
     onCommitQty: props.onCommitQty,
     onRevertQty: props.onRevertQty,
     onRevertNumeric: () => {},
-    getCellEditValue: () => 1,
+    getCellEditValue: () => props.qtyRef?.current ?? 1,
     editQtyOnAdd: props.editQtyOnAdd,
+    requireQtyOnAdd: props.requireQtyOnAdd,
     onReturnToSearch: props.onReturnToSearch,
   });
   props.apiRef.current = grid;
@@ -59,7 +62,8 @@ describe("Sales Invoice: cursor to Qty after adding a product", () => {
     host.remove();
   });
 
-  const setup = (editQtyOnAdd: boolean) => {
+  const setup = (editQtyOnAdd: boolean, opts: { requireQtyOnAdd?: boolean; qty?: number } = {}) => {
+    const qtyRef = { current: opts.qty ?? 1 };
     const onReturnToSearch = vi.fn();
     const onCommitQty = vi.fn();
     const onRevertQty = vi.fn();
@@ -67,7 +71,7 @@ describe("Sales Invoice: cursor to Qty after adding a product", () => {
     const render = (rows: string[]) =>
       act(() => {
         root.render(
-          <Harness rows={rows} editQtyOnAdd={editQtyOnAdd} onReturnToSearch={onReturnToSearch} onCommitQty={onCommitQty} onRevertQty={onRevertQty} apiRef={apiRef} />,
+          <Harness rows={rows} editQtyOnAdd={editQtyOnAdd} requireQtyOnAdd={opts.requireQtyOnAdd} qtyRef={qtyRef} onReturnToSearch={onReturnToSearch} onCommitQty={onCommitQty} onRevertQty={onRevertQty} apiRef={apiRef} />,
         );
       });
     render([]);
@@ -78,7 +82,7 @@ describe("Sales Invoice: cursor to Qty after adding a product", () => {
         const target = host.querySelector("input") ?? host.querySelector("[data-grid-col]")!;
         target.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
       });
-    return { onReturnToSearch, onCommitQty, onRevertQty, apiRef, key };
+    return { onReturnToSearch, onCommitQty, onRevertQty, apiRef, key, qtyRef };
   };
 
   it("opens the added line's Qty for typing; Enter saves it and returns to the search bar", () => {
@@ -89,6 +93,39 @@ describe("Sales Invoice: cursor to Qty after adding a product", () => {
     expect(t.onCommitQty).toHaveBeenCalledWith("item-1");
     expect(t.onReturnToSearch).toHaveBeenCalledTimes(1);
     expect(t.apiRef.current!.isEditing).toBe(false);
+  });
+
+  it("default qty 0: Enter on the empty Qty stays there; once a qty is typed it goes back to search", () => {
+    const t = setup(true, { requireQtyOnAdd: true, qty: 0 });
+    t.key("Enter");
+    expect(t.onCommitQty).not.toHaveBeenCalled();
+    expect(t.onReturnToSearch).not.toHaveBeenCalled();
+    expect(t.apiRef.current!.isCellEditing(0, "qty")).toBe(true);
+    t.qtyRef.current = 5;
+    t.key("Enter");
+    expect(t.onCommitQty).toHaveBeenCalledWith("item-1");
+    expect(t.onReturnToSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it("default qty 1 (as before): Enter on an emptied Qty still goes back to search", () => {
+    const t = setup(true, { qty: 0 });
+    t.key("Enter");
+    expect(t.onCommitQty).toHaveBeenCalledWith("item-1");
+    expect(t.onReturnToSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it("Settings → Sale: Default qty (1 unless a whole number 0–999) and Hide payment buttons", () => {
+    expect(readSaleFocusQtyDefault({})).toBe(1);
+    expect(readSaleFocusQtyDefault(null)).toBe(1);
+    expect(readSaleFocusQtyDefault({ sale_focus_qty_default: 0 })).toBe(0);
+    expect(readSaleFocusQtyDefault({ sale_focus_qty_default: "0" })).toBe(0);
+    expect(readSaleFocusQtyDefault({ sale_focus_qty_default: 6 })).toBe(6);
+    expect(readSaleFocusQtyDefault({ sale_focus_qty_default: "" })).toBe(1);
+    expect(readSaleFocusQtyDefault({ sale_focus_qty_default: -2 })).toBe(1);
+    expect(readSaleFocusQtyDefault({ sale_focus_qty_default: 1.5 })).toBe(1);
+    expect(readSaleFocusQtyDefault({ sale_focus_qty_default: 5000 })).toBe(1);
+    expect(isSalePaymentButtonsHidden({})).toBe(false);
+    expect(isSalePaymentButtonsHidden({ sale_hide_payment_buttons: true })).toBe(true);
   });
 
   it("Esc puts the old Qty back and also returns to the search bar", () => {
