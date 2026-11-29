@@ -2324,9 +2324,15 @@ export default function POSSales() {
     // Tab cache keeps POS mounted while other screens are open — only handle keys on active POS route.
     if (!isPosSalesRoute(location.pathname)) return;
     if (isSaving) return;
+    // F1–F11: a dialog that is closing (data-state="closed" while it fades out) no longer counts, so
+    // F1 right after Esc on a message saves. Every other key (Esc = Clear!) still waits until the
+    // dialog is gone: the Esc that closes a message must never also clear the cart.
+    const fKey = /^F\d{1,2}$/.test(e.key);
     if (
       document.querySelector(
-        '[role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]',
+        fKey
+          ? '[role="dialog"]:not([data-state="closed"]), [role="alertdialog"]:not([data-state="closed"]), [data-radix-popper-content-wrapper]'
+          : '[role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]',
       )
     ) {
       return;

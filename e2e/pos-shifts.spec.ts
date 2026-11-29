@@ -171,16 +171,23 @@ test("a cashier with a 5% discount limit cannot save a bill with 10% off; 5% sav
   await expect(page.locator("[data-pos-cart-row]").filter({ visible: true })).toHaveCount(1);
 
   const flat = page.locator(".pos-sales-footer").filter({ visible: true }).getByText("Flat Disc").locator("..").locator("input");
+  const footer = page.locator(".pos-sales-footer").filter({ visible: true });
   await flat.fill("10");
   await flat.blur();
+  // The bill shows the new discount before the cashier presses F1.
+  await expect(footer).toContainText("−₹10.00");
+  await scan.focus();
   await page.keyboard.press("F1");
   await expect(page.getByText("Discount on this bill is 10% (your limit is 5%). Ask a manager to bill it.").first()).toBeVisible();
   expect(backend.rpcCalls("save_sale_with_items_numbered")).toHaveLength(0);
   await page.screenshot({ path: test.info().outputPath("pos-discount-limit.png") });
+  // Esc closes the message only; the cart is not cleared (Esc is also POS "Clear").
   await page.keyboard.press("Escape");
+  await expect(page.locator("[data-pos-cart-row]").filter({ visible: true })).toHaveCount(1);
 
   await flat.fill("5");
   await flat.blur();
+  await expect(footer).toContainText("−₹5.00");
   // Back in the scan box, like the cashier.
   await scan.focus();
   await page.keyboard.press("F1");
