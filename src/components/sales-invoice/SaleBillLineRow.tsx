@@ -71,7 +71,7 @@ export type SaleBillLineRowProps = {
   editing: boolean;
   showCol: SaleLineGridShowCol;
   showMarkdownCol: boolean;
-  /** Live stock badge under the barcode; null for lines that keep no stock. */
+  /** Live stock badge (its own column after Product); null for lines that keep no stock. */
   stockTone: LiveStockView["tone"] | null;
   stockLabel: string | null;
   stockTitle: string | null;
@@ -189,6 +189,9 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
           <div className="text-xs text-muted-foreground mt-0.5">{item.color}</div>
         )}
       </td>
+      <td className="sale-col-stock text-center px-1 py-2 align-middle">
+        {item.productId ? <SaleLineStockBadge view={stockView} /> : null}
+      </td>
       <td {...cellProps("size", { baseClassName: "text-center px-3 py-2" })}>
         {item.size ? (
           <span className={`inline-block text-[15px] font-bold px-2 py-0.5 rounded ${
@@ -213,11 +216,6 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
       )}
       <td {...cellProps("barcode", { baseClassName: "text-center px-3 py-2" })}>
         <span className="font-mono text-[15px] font-semibold text-blue-600">{item.barcode || <span className="text-slate-300 font-normal">—</span>}</span>
-        {item.productId ? (
-          <span className="block">
-            <SaleLineStockBadge view={stockView} />
-          </span>
-        ) : null}
       </td>
       {showCol.hsn && (
         <td

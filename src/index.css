@@ -4501,6 +4501,14 @@ html.desktop-shell.scale-compact .text-xl {
   font-size: 0.875rem !important;
   font-weight: 600 !important;
 }
+/* Count badges in the menu (planner due, new sale orders): white on red. The menu text rule above
+   painted them in the dark menu colour (dark on red, hard to read). Doubled class = stronger. */
+[data-sidebar="sidebar"] span.sidebar-count-badge.sidebar-count-badge {
+  color: #fff !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  line-height: 1.25rem !important;
+}
 
 /* Dashboard tab return — reserve scrollbar gutter so fields don't shift horizontally */
 main.overflow-auto,
