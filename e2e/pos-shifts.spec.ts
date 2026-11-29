@@ -27,6 +27,12 @@ const shiftSale = (id: string, over: Record<string, unknown>) => ({
   pos_shift_id: "shift-1", ...over,
 });
 
+/** F1 once no list or dialog is open: POS ignores F-keys while one is (e.g. the scan suggestions). */
+async function pressCash(page: import("@playwright/test").Page) {
+  await expect(page.locator('[data-radix-popper-content-wrapper], [role="dialog"]:not([data-state="closed"]), [role="alertdialog"]:not([data-state="closed"])')).toHaveCount(0);
+  await page.keyboard.press("F1");
+}
+
 function shopWithShifts(backend: MockBackend) {
   backend.tables.settings[0].sale_settings = { pos_shifts: { enabled: true, counters: ["Counter 1", "Counter 2"], require_shift: true } };
   backend.addRows("products", [product]).addRows("product_variants", [variant]);
@@ -52,7 +58,7 @@ test("no shift open: billing waits for Open shift, which saves the counter and t
   await scan.fill("8901719110016");
   await scan.press("Enter");
   await expect(page.locator("[data-pos-cart-row]").filter({ visible: true })).toHaveCount(1);
-  await page.keyboard.press("F1");
+  await pressCash(page);
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Bills are made on an open shift.");
   expect(backend.rpcCalls("save_sale_with_items_numbered")).toHaveLength(0);
@@ -68,7 +74,8 @@ test("no shift open: billing waits for Open shift, which saves the counter and t
     opening_cash: 2000,
   });
   // This computer remembers its counter.
-  expect(await page.evaluate((k) => localStorage.getItem(k), `ezzy-pos-counter:${E2E_ORG_ID}`)).toBe("Counter 2");
+  // Saved once the shift is open (after the reply).
+  await expect.poll(() => page.evaluate((k) => localStorage.getItem(k), `ezzy-pos-counter:${E2E_ORG_ID}`)).toBe("Counter 2");
 });
 
 test("open shift: the bill carries the shift; closing counts the cash and shows short", async ({ page, backend }) => {
@@ -91,11 +98,14 @@ test("open shift: the bill carries the shift; closing counts the cash and shows 
   await scan.fill("8901719110016");
   await scan.press("Enter");
   await expect(page.locator("[data-pos-cart-row]").filter({ visible: true })).toHaveCount(1);
-  await page.keyboard.press("F1");
-  await expect(page.getByRole("alertdialog", { name: "Invoice Saved!" })).toBeVisible();
+  await pressCash(page);
+  const saved = page.getByRole("alertdialog", { name: "Invoice Saved!" });
+  await expect(saved).toBeVisible();
   const [save] = backend.rpcCalls("save_sale_with_items_numbered") as Array<{ p_sale: Record<string, unknown> }>;
   expect(save.p_sale).toMatchObject({ pos_shift_id: "shift-1", net_amount: 100, cash_amount: 100 });
-  await page.keyboard.press("Escape");
+  // Done, like the other POS tests; Esc can land before the dialog has focus on a slow machine.
+  await saved.getByRole("button", { name: "Done" }).click();
+  await expect(saved).toHaveCount(0);
 
   // Close: opening ₹1,000 + cash ₹500 = ₹1,500 expected; ₹1,480 counted = short ₹20.
   await chip.getByTestId("pos-shift-close").click();
@@ -177,7 +187,7 @@ test("a cashier with a 5% discount limit cannot save a bill with 10% off; 5% sav
   // The bill shows the new discount before the cashier presses F1.
   await expect(footer).toContainText("−₹10.00");
   await scan.focus();
-  await page.keyboard.press("F1");
+  await pressCash(page);
   await expect(page.getByText("Discount on this bill is 10% (your limit is 5%). Ask a manager to bill it.").first()).toBeVisible();
   expect(backend.rpcCalls("save_sale_with_items_numbered")).toHaveLength(0);
   await page.screenshot({ path: test.info().outputPath("pos-discount-limit.png") });
@@ -190,7 +200,7 @@ test("a cashier with a 5% discount limit cannot save a bill with 10% off; 5% sav
   await expect(footer).toContainText("−₹5.00");
   // Back in the scan box, like the cashier.
   await scan.focus();
-  await page.keyboard.press("F1");
+  await pressCash(page);
   await expect(page.getByRole("alertdialog", { name: "Invoice Saved!" })).toBeVisible();
   expect(backend.rpcCalls("save_sale_with_items_numbered")).toHaveLength(1);
 });
