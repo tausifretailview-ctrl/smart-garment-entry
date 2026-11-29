@@ -85,7 +85,7 @@ export type PurchaseLineRowProps<T extends PurchaseLineRowItem> = PurchaseLineCo
   onRemove: (tempId: string) => void;
   onOpenEdit: (index: number, focusField?: string) => void;
   onImeiCorrection: (item: T, rawBarcode: string) => void;
-  /** Batch & expiry boxes under the description; needs onUpdateText (stable). */
+  /** "Batch / Expiry" tick under the description (boxes when ticked); needs onUpdateText (stable). */
   showBatchExpiry?: boolean;
   onUpdateText?: (tempId: string, field: PurchaseLineTextField, value: string) => void;
 };
@@ -128,6 +128,61 @@ function BatchExpiryInputs({
           className="h-6 w-[8.5rem] min-w-0 rounded border border-slate-200 bg-white px-1 text-[12px] font-semibold text-slate-700"
         />
       </label>
+    </div>
+  );
+}
+
+/**
+ * Small "Batch / Expiry" tick under the description: the boxes show only on the lines that need
+ * them (milk, biscuits), not on every line (jeans). A line that already has a batch or expiry
+ * (an opened bill) shows them ticked. Untick clears them, after asking when something is typed.
+ */
+function BatchExpiryToggle({
+  tempId,
+  productName,
+  batchNo,
+  expiryDate,
+  onUpdateText,
+}: {
+  tempId: string;
+  productName: string;
+  batchNo: string;
+  expiryDate: string;
+  onUpdateText: (tempId: string, field: PurchaseLineTextField, value: string) => void;
+}) {
+  const hasValues = !!(batchNo || expiryDate);
+  const [opened, setOpened] = useState(false);
+  const open = opened || hasValues;
+  return (
+    <div onDoubleClick={(e) => e.stopPropagation()}>
+      <label className="mt-1 inline-flex cursor-pointer select-none items-center gap-1 text-[10px] font-semibold uppercase text-slate-500">
+        <input
+          type="checkbox"
+          aria-label={`Batch and expiry ${productName}`}
+          checked={open}
+          onChange={(e) => {
+            if (e.target.checked) {
+              setOpened(true);
+              return;
+            }
+            if (hasValues && !window.confirm(`Remove the batch and expiry of ${productName}?`)) return;
+            if (batchNo) onUpdateText(tempId, "batch_no", "");
+            if (expiryDate) onUpdateText(tempId, "expiry_date", "");
+            setOpened(false);
+          }}
+          className="h-3 w-3 accent-primary"
+        />
+        Batch / Expiry
+      </label>
+      {open ? (
+        <BatchExpiryInputs
+          tempId={tempId}
+          productName={productName}
+          batchNo={batchNo}
+          expiryDate={expiryDate}
+          onUpdateText={onUpdateText}
+        />
+      ) : null}
     </div>
   );
 }
@@ -219,7 +274,7 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
       >
         <div className="entry-line-product-desc text-[15px] leading-snug font-semibold">{description}</div>
         {showBatchExpiry && onUpdateText ? (
-          <BatchExpiryInputs
+          <BatchExpiryToggle
             tempId={item.temp_id}
             productName={item.product_name}
             batchNo={item.batch_no ?? ""}

@@ -146,6 +146,46 @@ describe("PurchaseLineRow", () => {
   });
 });
 
+describe("PurchaseLineRow batch & expiry", () => {
+  const box = (label: string) => host.querySelector(`[aria-label="${label}"]`) as HTMLInputElement | null;
+
+  it("a small tick only; the batch and expiry boxes show once it is ticked", () => {
+    const onUpdateText = vi.fn();
+    render(props({ showBatchExpiry: true, onUpdateText }));
+    const tick = box("Batch and expiry SHIRT")!;
+    expect(tick.checked).toBe(false);
+    expect(box("Batch no SHIRT")).toBeNull();
+    act(() => tick.click());
+    expect(box("Batch and expiry SHIRT")!.checked).toBe(true);
+    expect(box("Batch no SHIRT")).not.toBeNull();
+    expect(box("Expiry date SHIRT")).not.toBeNull();
+    expect(onUpdateText).not.toHaveBeenCalled();
+  });
+
+  it("a line with a batch or expiry opens ticked; untick asks and clears them", () => {
+    const onUpdateText = vi.fn();
+    render(props({ showBatchExpiry: true, onUpdateText, item: { ...item, batch_no: "B9", expiry_date: "2026-12-03" } }));
+    expect(box("Batch and expiry SHIRT")!.checked).toBe(true);
+    expect(box("Batch no SHIRT")!.value).toBe("B9");
+
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    act(() => box("Batch and expiry SHIRT")!.click());
+    expect(onUpdateText).not.toHaveBeenCalled();
+    act(() => box("Batch and expiry SHIRT")!.click());
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(onUpdateText.mock.calls).toEqual([
+      ["t1", "batch_no", ""],
+      ["t1", "expiry_date", ""],
+    ]);
+    confirm.mockRestore();
+  });
+
+  it("nothing at all when the setting is off", () => {
+    render(props({ showBatchExpiry: false, onUpdateText: vi.fn() }));
+    expect(box("Batch and expiry SHIRT")).toBeNull();
+  });
+});
+
 describe("PurchaseLinesTableHeader", () => {
   it("select-all tick reflects the selection and toggles", () => {
     const onToggleAll = vi.fn();

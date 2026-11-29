@@ -2,6 +2,8 @@ import { SALE_REQUEST_ID_KEY, confirmSameSavedBill, createSaleRequestTracker, sa
 import { saveSaleEditWithLines, SaleLinesNotRestoredError } from "@/lib/data/saveSaleEdit";
 import { SaleLineStockBadge } from "@/components/sales/SaleLineStockBadge";
 import { SaleBillLineRow, type SaleBillRowActions } from "@/components/sales-invoice/SaleBillLineRow";
+import { SaleBillSizeGrid, type SaleBillSizeGridActions } from "@/components/sales-invoice/SaleBillSizeGrid";
+import { SALE_BILL_LINES_VIEWS, readSaleBillLinesView, type SaleBillLinesView } from "@/lib/saleBillSizeGrid";
 import { LIVE_STOCK_REFRESH_MS, fetchVariantStock, qtyByVariant, saleLineLiveStock } from "@/lib/saleLineLiveStock";
 import {
   parseScaleBarcode,
@@ -90,7 +92,7 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { CalendarIcon, Home, Plus, X, Search, Eye, Check, Loader2, Scan, Printer, ChevronLeft, ChevronRight, SkipBack, Lock, FileText, Coins, Trash2, Save, RefreshCw, FileSpreadsheet, FileDown, History as HistoryIcon, BarChart3, CopyPlus } from "lucide-react";
-import { Banknote, Smartphone, Wallet } from "lucide-react";
+import { Banknote, Smartphone, Wallet, Grid3x3, ScanBarcode } from "lucide-react";
 import { MixPaymentDialog } from "@/components/MixPaymentDialog";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import { CameraScanButton } from "@/components/CameraBarcodeScannerDialog";
@@ -1138,6 +1140,11 @@ export default function SalesInvoice() {
   const saleEditQtyOnAdd =
     isSaleFocusQtyAfterAddEnabled((settingsData as any)?.sale_settings) &&
     !isSaleGoodsAskQtyDialogEnabled((settingsData as any)?.sale_settings);
+  // Lines view: barcode wise (one line per barcode) or size wise (article × size). Settings →
+  // Sale picks the one the bill opens with; the switch above the lines changes it for now.
+  const [linesViewPicked, setLinesViewPicked] = useState<SaleBillLinesView | null>(null);
+  const linesView: SaleBillLinesView =
+    linesViewPicked ?? readSaleBillLinesView((settingsData as { sale_settings?: unknown } | null)?.sale_settings);
 
   // Lines restored from a saved bill, draft or duplicate carry no product type, so a
   // service line couldn't take 0.5 qty. Look the type up once per product and fill it in.
@@ -3444,6 +3451,16 @@ export default function SalesInvoice() {
     });
   };
 
+  /** Size wise view: remove all the lines of a row (its sizes) in one change. */
+  const removeItems = (ids: string[]) => {
+    const gone = new Set(ids);
+    requestPaidInvoiceLineEdit(() => {
+      const updatedItems = lineItems.map((item) => (gone.has(item.id) ? blankSaleLine(item) : item));
+      setLineItems(updatedItems);
+      rebuildStagedQtyByVariantRef(updatedItems);
+    });
+  };
+
   /** A line emptied in place (the row stays, as when the user removes it). */
   function blankSaleLine(item: LineItem): LineItem {
     return {
@@ -3618,6 +3635,25 @@ export default function SalesInvoice() {
       updateGSTPercent: (id, pct) => saleRowHandlersRef.current.updateGSTPercent(id, pct),
       removeItem: (id) => saleRowHandlersRef.current.removeItem(id),
       beginEditWithSnapshot: (value) => saleRowHandlersRef.current.beginEditWithSnapshot(value),
+    }),
+    [],
+  );
+
+  const sizeGridHandlersRef = useRef<SaleBillSizeGridActions>({
+    handleQtyInputChange,
+    handleQtyInputBlur,
+    updateSalePrice,
+    updateDiscountPercent,
+    removeItems,
+  });
+  sizeGridHandlersRef.current = { handleQtyInputChange, handleQtyInputBlur, updateSalePrice, updateDiscountPercent, removeItems };
+  const sizeGridActions = useMemo<SaleBillSizeGridActions>(
+    () => ({
+      handleQtyInputChange: (id, raw) => sizeGridHandlersRef.current.handleQtyInputChange(id, raw),
+      handleQtyInputBlur: (id) => sizeGridHandlersRef.current.handleQtyInputBlur(id),
+      updateSalePrice: (id, v) => sizeGridHandlersRef.current.updateSalePrice(id, v),
+      updateDiscountPercent: (id, v) => sizeGridHandlersRef.current.updateDiscountPercent(id, v),
+      removeItems: (ids) => sizeGridHandlersRef.current.removeItems(ids),
     }),
     [],
   );
@@ -6221,8 +6257,37 @@ Thank you for choosing us!`;
               </PopoverContent>
             </Popover>
 
+            {/* Lines view: barcode wise / size wise (default from Settings → Sale). */}
+            <div
+              className="ml-auto flex items-center rounded-lg bg-slate-100 p-1 ring-1 ring-slate-200"
+              role="radiogroup"
+              aria-label="Lines view"
+              data-testid="sale-lines-view"
+            >
+              {SALE_BILL_LINES_VIEWS.map((v) => {
+                const Icon = v.id === "barcode" ? ScanBarcode : Grid3x3;
+                const on = linesView === v.id;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => setLinesViewPicked(v.id)}
+                    className={cn(
+                      "flex h-8 items-center gap-1.5 rounded-md px-3 text-[13px] font-semibold transition-all",
+                      on ? "bg-white text-blue-700 shadow-sm ring-1 ring-slate-200" : "text-slate-500 hover:text-slate-800",
+                    )}
+                  >
+                    <Icon className="h-4 w-4" />
+                    {v.label}
+                  </button>
+                );
+              })}
+            </div>
+
             {/* Total Qty Pill */}
-            <div className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-lg ml-auto cursor-default transition-colors">
+            <div className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-lg cursor-default transition-colors">
               <span className="text-[12px] font-semibold text-white/80">Total Qty</span>
               <span className="text-[18px] font-black text-white tabular-nums font-mono leading-none">
                 {lineItems.reduce((sum, item) => sum + (item.productId ? item.quantity : 0), 0)}
@@ -6236,8 +6301,18 @@ Thank you for choosing us!`;
         <div
           ref={tableContainerRef}
           className="sale-bill-lines-scroll h-full w-full min-w-0 overflow-x-auto overflow-y-auto isolate rounded-lg border border-slate-200 shadow-sm bg-white"
-          onKeyDown={lineGrid.handleGridKeyDown}
+          onKeyDown={linesView === "barcode" ? lineGrid.handleGridKeyDown : undefined}
         >
+         {linesView === "size_grid" ? (
+          <SaleBillSizeGrid
+            lines={displayLineItems}
+            showMrp={!!showCol.mrp}
+            showDiscPercent={!!showCol.disc_percent}
+            showGst={!!showCol.gst}
+            showHsn={!!showCol.hsn}
+            actions={sizeGridActions}
+          />
+         ) : (
          <div className="w-full min-w-full">
           <table
             className="w-full min-w-full table-fixed border-separate border-spacing-0 erp-desktop-table erp-entry-lines-table"
@@ -6368,6 +6443,7 @@ Thank you for choosing us!`;
             </tbody>
           </table>
          </div>
+         )}
         </div>
       </section>
 

@@ -3274,6 +3274,33 @@ export default function Settings() {
                       }
                     />
 
+                    <SettingsField
+                      label="Sale Bill lines view"
+                      htmlFor="sale_bill_lines_view"
+                      help="How the Sale Bill opens: one line per barcode, or one row per article with a qty column per size. The bill can switch between them any time."
+                    >
+                      <Select
+                        value={(settings.sale_settings as any)?.sale_bill_lines_view === "size_grid" ? "size_grid" : "barcode"}
+                        onValueChange={(value) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: {
+                              ...settings.sale_settings,
+                              sale_bill_lines_view: value,
+                            } as any,
+                          })
+                        }
+                      >
+                        <SelectTrigger id="sale_bill_lines_view" data-testid="sale-bill-lines-view-setting">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="barcode">Barcode wise (default)</SelectItem>
+                          <SelectItem value="size_grid">Size wise (article × sizes)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </SettingsField>
+
                     <SettingsToggle
                       label="Cursor to Qty after adding a product"
                       description="Sales Invoice: after a product is added, the cursor goes to its Qty (ready to type, no window). Type the quantity and press Enter to go back to the search bar."

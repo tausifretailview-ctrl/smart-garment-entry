@@ -33,7 +33,11 @@ test("Purchase: batch and expiry typed on the line are saved after the bill", as
   await page.goto(`/${E2E_ORG_SLUG}/purchase-entry`);
   const row = page.locator("tr.purchase-bill-line-row");
   await expect(row).toHaveCount(1, { timeout: 60_000 });
+  // Only a small tick on the line until it is needed.
+  await expect(row.getByLabel("Batch no AMUL MILK 1L")).toHaveCount(0);
+  await row.getByLabel("Batch and expiry AMUL MILK 1L").check();
   await row.getByLabel("Batch no AMUL MILK 1L").fill("B9");
+  await page.screenshot({ path: test.info().outputPath("purchase-batch-tick.png"), clip: { x: 0, y: 0, width: 1600, height: 500 } });
   await row.getByLabel("Batch no AMUL MILK 1L").blur();
   await row.getByLabel("Expiry date AMUL MILK 1L").fill("2026-12-03");
 
