@@ -4,6 +4,11 @@ import { addMonths, format, parseISO } from "date-fns";
 import {
   AlertTriangle,
   Banknote,
+  Bell,
+  BellOff,
+  MessageCircle,
+  Repeat,
+  SkipForward,
   FileClock,
   IndianRupee,
   ReceiptText,
@@ -34,6 +39,8 @@ import { cn } from "@/lib/utils";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { LazyFloatingPayments } from "@/components/lazyFloatingWidgets";
 import type { CustomerReceiptPrefill } from "@/components/FloatingPayments";
+import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
+import { loadMorningAlert, onMorningAlertChange, setMorningAlertOff } from "@/lib/plannerMorningAlert";
 import {
   AUTO_KIND_INFO,
   CHEQUE_VIEWS,
@@ -72,6 +79,19 @@ import {
   type PlannerEntry,
   type PlannerEntryInput,
   type PlannerType,
+  REPEAT_UNITS,
+  autoReminderText,
+  customerReminderText,
+  fetchCustomerPhone,
+  fetchPendingUpTo,
+  fetchRepeatHeads,
+  isPlannerRepeatReady,
+  projectRepeats,
+  repeatLabel,
+  staffDayText,
+  staffWorkLists,
+  whatsAppPhone,
+  type RepeatUnit,
 } from "@/lib/data/planner";
 
 /**
@@ -79,6 +99,8 @@ import {
  * collections, cheque deposits, supplier payments and notes, each tagged with the staff who
  * will do it. Pending work shows red on its day (and after) until it is marked done.
  * Phase 1 is a reminder only: cheques and collections are not posted to the accounts here.
+ * Phase 3: entries can repeat (later dates faded), customers and staff get WhatsApp reminders,
+ * and a morning alert shows the day's work (switch at the top).
  */
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const money = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -101,6 +123,9 @@ const blankInput = (date: string): PlannerEntryInput => ({
   priority: "normal",
   status: "pending",
   assigned_employee_ids: [],
+  repeat_unit: null,
+  repeat_every: 1,
+  repeat_until: null,
 });
 
 const toInput = (e: PlannerEntry): PlannerEntryInput => ({
@@ -119,6 +144,9 @@ const toInput = (e: PlannerEntry): PlannerEntryInput => ({
   priority: e.priority,
   status: e.status,
   assigned_employee_ids: e.assigned_employee_ids,
+  repeat_unit: e.repeat_unit,
+  repeat_every: e.repeat_every,
+  repeat_until: e.repeat_until,
 });
 
 export default function Planner() {
@@ -142,6 +170,9 @@ export default function Planner() {
   const { orgNavigate } = useOrgNavigation();
   // Quick Payments → Customer Receipt, filled in from a collection / bill (and the entry to mark done).
   const [receipt, setReceipt] = useState<{ prefill: CustomerReceiptPrefill; doneEntry: PlannerEntry | null } | null>(null);
+  const [staffListOpen, setStaffListOpen] = useState(false);
+  const { sendWhatsApp } = useWhatsAppSend();
+  const shopName = currentOrganization?.name ?? "";
 
   const weeks = useMemo(() => monthGrid(month.y, month.m), [month]);
   const from = weeks[0][0].iso;
@@ -151,6 +182,13 @@ export default function Planner() {
     queryKey: ["planner-entries", orgId, from, to],
     enabled: !!orgId,
     queryFn: () => fetchPlannerRange(orgId, from, to),
+    staleTime: 30 * 1000,
+  });
+  // Repeats dated before the month on screen whose later dates fall in it (SQL 81).
+  const { data: earlierRepeats = [] } = useQuery({
+    queryKey: ["planner-repeat-heads", orgId, from],
+    enabled: !!orgId && !!entries,
+    queryFn: () => fetchRepeatHeads(orgId, from),
     staleTime: 30 * 1000,
   });
   const { data: billsDue = [] } = useQuery({
@@ -192,14 +230,21 @@ export default function Planner() {
 
   const employeeId = who === "everyone" ? null : who === "mine" ? myIds[0] ?? null : who;
   const missingSql = entries === null;
-  const all = entries ?? [];
+  const all = useMemo(() => entries ?? [], [entries]);
+  // A repeat's later dates, faded (they become entries one at a time as the current one is done).
+  const projected = useMemo(() => projectRepeats([...earlierRepeats, ...all], all, from, to, today), [earlierRepeats, all, from, to, today]);
   const shown = useMemo(
     () =>
       typeFilter === "bill_due" || typeFilter === "quote_follow_up"
         ? []
-        : filterEntries(all, { type: typeFilter, status: statusFilter, employeeId }),
-    [all, typeFilter, statusFilter, employeeId],
+        : filterEntries([...all, ...projected], { type: typeFilter, status: statusFilter, employeeId }),
+    [all, projected, typeFilter, statusFilter, employeeId],
   );
+  /** The real (current) entry of a repeat, for a faded later date. */
+  const repeatHead = (e: PlannerEntry) => {
+    const headId = e.id.split("@")[0];
+    return all.find((x) => x.id === headId) ?? earlierRepeats.find((x) => x.id === headId) ?? null;
+  };
   const byDate = useMemo(() => groupByDate(shown, today), [shown, today]);
   // Bills and follow-ups belong to no staff and are never "done" here: shown for Everyone, not under Done.
   const autoShown = useMemo(() => {
@@ -216,6 +261,7 @@ export default function Planner() {
 
   const reload = () => {
     void queryClient.invalidateQueries({ queryKey: ["planner-entries", orgId] });
+    void queryClient.invalidateQueries({ queryKey: ["planner-repeat-heads", orgId] });
     void queryClient.invalidateQueries({ queryKey: ["planner-cheques", orgId] });
     void queryClient.invalidateQueries({ queryKey: ["planner-due-count", orgId] });
   };
@@ -256,6 +302,19 @@ export default function Planner() {
       },
       doneEntry: e.entry_type === "collection" ? e : null,
     });
+  /** WhatsApp the customer (phone from Customer Master), from WhatsApp Web / the phone's app. */
+  const whatsAppCustomer = async (customerId: string | null, partyName: string | null, text: string | null) => {
+    if (!text) return;
+    const phone = customerId ? whatsAppPhone(await fetchCustomerPhone(orgId, customerId)) : null;
+    if (!phone) {
+      toast.error(`No mobile number for ${partyName?.trim() || "this customer"}`, {
+        description: customerId ? "Add it in Customer Master, then send again." : "Pick the customer from the list in the entry, then send again.",
+      });
+      return;
+    }
+    await sendWhatsApp(phone, text);
+  };
+
   const openBillReceipt = (a: PlannerAutoItem) =>
     setReceipt({
       prefill: { customerId: a.customer_id, customerName: a.customer_name, amount: a.amount, method: "cash", note: `Bill ${a.number}` },
@@ -274,9 +333,15 @@ export default function Planner() {
             <p className="text-xs text-muted-foreground sm:text-sm">Tasks, payment collections, cheque deposits and staff work on dates</p>
           </div>
         </div>
-        <Button onClick={() => setEditing({ input: blankInput(selected) })} disabled={missingSql} data-testid="planner-add">
-          <Plus className="mr-1 h-4 w-4" /> Add entry
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {orgId && user?.id ? <MorningAlertSwitch orgId={orgId} userId={user.id} /> : null}
+          <Button variant="outline" onClick={() => setStaffListOpen(true)} disabled={missingSql} data-testid="planner-staff-whatsapp">
+            <MessageCircle className="mr-1 h-4 w-4 text-emerald-600" /> Send staff their list
+          </Button>
+          <Button onClick={() => setEditing({ input: blankInput(selected) })} disabled={missingSql} data-testid="planner-add">
+            <Plus className="mr-1 h-4 w-4" /> Add entry
+          </Button>
+        </div>
       </div>
 
       {missingSql ? (
@@ -455,16 +520,23 @@ export default function Planner() {
                         {list.slice(0, 3).map((e) => (
                           <span
                             key={e.id}
+                            data-projected={e.projected ? "true" : undefined}
                             className={cn(
                               "flex items-center gap-1 truncate rounded border px-1 py-0.5 text-[11px] font-medium leading-tight",
                               isRedEntry(e, today)
                                 ? "border-red-300 bg-red-50 text-red-700"
-                                : e.status === "done"
-                                  ? "border-transparent text-slate-400 line-through"
-                                  : plannerTypeInfo(e.entry_type).chip,
+                                : e.projected
+                                  ? "border-dashed border-slate-300 text-slate-500 opacity-70"
+                                  : e.status === "done"
+                                    ? "border-transparent text-slate-400 line-through"
+                                    : plannerTypeInfo(e.entry_type).chip,
                             )}
                           >
-                            <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", isRedEntry(e, today) ? "bg-red-600" : plannerTypeInfo(e.entry_type).dot)} />
+                            {e.repeat_unit ? (
+                              <Repeat className="h-2.5 w-2.5 shrink-0" aria-hidden />
+                            ) : (
+                              <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", isRedEntry(e, today) ? "bg-red-600" : plannerTypeInfo(e.entry_type).dot)} />
+                            )}
                             <span className="truncate">{e.title}</span>
                           </span>
                         ))}
@@ -486,7 +558,13 @@ export default function Planner() {
                       </div>
                       <div className="flex flex-wrap gap-0.5 sm:hidden">
                         {list.slice(0, 4).map((e) => (
-                          <span key={e.id} className={cn("h-1.5 w-1.5 rounded-full", isRedEntry(e, today) ? "bg-red-600" : e.status === "done" ? "bg-slate-300" : plannerTypeInfo(e.entry_type).dot)} />
+                          <span
+                            key={e.id}
+                            className={cn(
+                              "h-1.5 w-1.5 rounded-full",
+                              isRedEntry(e, today) ? "bg-red-600" : e.status === "done" || e.projected ? "bg-slate-300" : plannerTypeInfo(e.entry_type).dot,
+                            )}
+                          />
                         ))}
                         {autos.slice(0, Math.max(0, 4 - list.length)).map((a) => (
                           <span key={`${a.kind}-${a.id}`} className={cn("h-1.5 w-1.5 rounded-full", isRedAuto(a, today) ? "bg-red-600" : AUTO_KIND_INFO[a.kind].dot)} />
@@ -521,6 +599,16 @@ export default function Planner() {
               today={today}
               busy={busyId === e.id}
               empName={empName}
+              onEditRepeat={() => {
+                const head = repeatHead(e);
+                if (head) setEditing({ id: head.id, input: toInput(head) });
+              }}
+              onSkip={() => void run(e.id, () => updatePlannerStatus(orgId, e, { status: "cancelled" }), "Skipped · next date added")}
+              onWhatsApp={
+                customerReminderText(e, shopName, today)
+                  ? () => void whatsAppCustomer(e.customer_id, e.party_name, customerReminderText(e, shopName, today))
+                  : undefined
+              }
               onDone={() =>
                 void run(e.id, () => updatePlannerStatus(orgId, e, { status: e.status === "done" ? "pending" : "done" }), e.status === "done" ? "Marked pending" : "Marked done")
               }
@@ -528,7 +616,7 @@ export default function Planner() {
               onEdit={() => setEditing({ id: e.id, input: toInput(e) })}
               onReceive={() => openReceipt(e)}
               onRemove={() => {
-                if (!window.confirm(`Remove "${e.title}"?`)) return;
+                if (!window.confirm(e.repeat_unit ? `Remove "${e.title}"? It stops repeating (use Skip for this date only).` : `Remove "${e.title}"?`)) return;
                 void run(e.id, () => removePlannerEntry(orgId, e.id), "Entry removed");
               }}
             />
@@ -539,6 +627,7 @@ export default function Planner() {
               item={a}
               today={today}
               onReceive={() => openBillReceipt(a)}
+              onWhatsApp={() => void whatsAppCustomer(a.customer_id, a.customer_name, autoReminderText(a, shopName, today))}
               onOpen={() => orgNavigate(a.kind === "bill_due" ? "/sales-invoice-dashboard" : "/quotation-dashboard")}
               onAddTask={() =>
                 setEditing({
@@ -583,6 +672,18 @@ export default function Planner() {
             void queryClient.invalidateQueries({ queryKey: ["planner-bills-due", orgId] });
             void queryClient.invalidateQueries({ queryKey: ["planner-bills-overdue", orgId] });
           }}
+        />
+      ) : null}
+
+      {staffListOpen ? (
+        <StaffListDialog
+          orgId={orgId}
+          day={selected}
+          today={today}
+          shopName={shopName}
+          employees={employees}
+          onSend={(phone, text) => void sendWhatsApp(phone, text)}
+          onClose={() => setStaffListOpen(false)}
         />
       ) : null}
 
@@ -647,6 +748,9 @@ function EntryCard({
   onDone,
   onCheque,
   onEdit,
+  onEditRepeat,
+  onSkip,
+  onWhatsApp,
   onReceive,
   onRemove,
 }: {
@@ -654,6 +758,12 @@ function EntryCard({
   today: string;
   busy: boolean;
   empName: Map<string, string>;
+  /** A faded later date of a repeat: edit the repeat (its current entry). */
+  onEditRepeat: () => void;
+  /** Repeating entry: skip this date (the next one is added). */
+  onSkip: () => void;
+  /** WhatsApp the customer a reminder (collections and cheques). */
+  onWhatsApp?: () => void;
   onDone: () => void;
   onCheque: (cs: ChequeStatus) => void;
   onEdit: () => void;
@@ -664,6 +774,26 @@ function EntryCard({
   const info = plannerTypeInfo(e.entry_type);
   const red = isRedEntry(e, today);
   const state = entryStateLabel(e, today);
+  if (e.projected) {
+    return (
+      <div data-testid="planner-entry-projected" className="space-y-1.5 rounded-xl border border-dashed bg-muted/30 p-3 text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className={cn("rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase opacity-70", info.chip)}>{info.short}</span>
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase">
+            <Repeat className="h-3 w-3" /> {repeatLabel(e)}
+          </span>
+          {e.entry_time ? <span className="ml-auto text-xs font-semibold">{time12(e.entry_time)}</span> : null}
+        </div>
+        <div className="font-semibold leading-snug text-slate-600">{e.title}</div>
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span>Comes up once the earlier date is done</span>
+          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={onEditRepeat} aria-label={`Edit repeat ${e.title}`}>
+            <Pencil className="mr-1 h-3.5 w-3.5" /> Edit repeat
+          </Button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div
       data-testid="planner-entry"
@@ -686,6 +816,11 @@ function EntryCard({
         {e.priority === "high" ? (
           <span className="inline-flex items-center gap-0.5 text-[10px] font-bold uppercase text-red-600">
             <Flag className="h-3 w-3" /> High
+          </span>
+        ) : null}
+        {e.repeat_unit ? (
+          <span className="inline-flex items-center gap-0.5 text-[10px] font-bold uppercase text-slate-500" data-testid="planner-entry-repeat">
+            <Repeat className="h-3 w-3" /> {repeatLabel(e)}
           </span>
         ) : null}
         {e.entry_time ? <span className="ml-auto text-xs font-semibold text-muted-foreground">{time12(e.entry_time)}</span> : null}
@@ -725,6 +860,17 @@ function EntryCard({
             <IndianRupee className="mr-1 h-3.5 w-3.5" /> Receive payment
           </Button>
         ) : null}
+        {onWhatsApp ? (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 border-emerald-300 px-2 text-xs text-emerald-700 hover:bg-emerald-50"
+            onClick={onWhatsApp}
+            aria-label={`WhatsApp reminder ${e.title}`}
+          >
+            <MessageCircle className="mr-1 h-3.5 w-3.5" /> WhatsApp
+          </Button>
+        ) : null}
         {e.entry_type === "cheque" && e.status !== "cancelled" ? (
           CHEQUE_STATUSES.filter((c) => c.id !== "received" && c.id !== e.cheque_status).map((c) => (
             <Button key={c.id} size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={busy} onClick={() => onCheque(c.id)} aria-label={`${c.label} ${e.title}`}>
@@ -744,6 +890,11 @@ function EntryCard({
             {e.status === "done" ? "Undo" : "Done"}
           </Button>
         )}
+        {e.repeat_unit && e.status === "pending" ? (
+          <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={busy} onClick={onSkip} aria-label={`Skip ${e.title}`}>
+            <SkipForward className="mr-1 h-3.5 w-3.5" /> Skip
+          </Button>
+        ) : null}
         <Button size="sm" variant="ghost" className="ml-auto h-7 px-2 text-xs" onClick={onEdit} aria-label={`Edit ${e.title}`}>
           <Pencil className="mr-1 h-3.5 w-3.5" /> Edit
         </Button>
@@ -840,6 +991,7 @@ function EntryDialog({
   const [saving, setSaving] = useState(false);
   const [titleTouched, setTitleTouched] = useState(!!initial.title);
   const set = (patch: Partial<PlannerEntryInput>) => setF((x) => ({ ...x, ...patch }));
+  const repeatReady = isPlannerRepeatReady();
   const partyKind = f.entry_type === "supplier_payment" ? "supplier" : "customer";
   const showAmount = f.entry_type === "collection" || f.entry_type === "cheque" || f.entry_type === "supplier_payment";
 
@@ -998,6 +1150,64 @@ function EntryDialog({
               </div>
             )}
           </div>
+          <div className="space-y-1.5" data-testid="planner-repeat">
+            <Label htmlFor="planner-repeat-unit">Repeat</Label>
+            <div className="flex flex-wrap items-center gap-2">
+              <Select
+                value={f.repeat_unit ?? "none"}
+                onValueChange={(v) => set({ repeat_unit: v === "none" ? null : (v as RepeatUnit) })}
+                disabled={!repeatReady}
+              >
+                <SelectTrigger id="planner-repeat-unit" className="h-9 w-[160px]" aria-label="Repeat">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Does not repeat</SelectItem>
+                  {REPEAT_UNITS.map((u) => (
+                    <SelectItem key={u.id} value={u.id}>
+                      {u.every}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {f.repeat_unit ? (
+                <>
+                  <span className="text-xs text-muted-foreground">every</span>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={99}
+                    className="h-9 w-16"
+                    aria-label="Repeat every"
+                    value={f.repeat_every}
+                    onChange={(e) => set({ repeat_every: Math.max(1, Math.min(99, Number(e.target.value) || 1)) })}
+                  />
+                  <span className="text-xs text-muted-foreground">
+                    {REPEAT_UNITS.find((u) => u.id === f.repeat_unit)?.[f.repeat_every === 1 ? "one" : "many"]}, until
+                  </span>
+                  <Input
+                    type="date"
+                    className="h-9 w-[150px]"
+                    aria-label="Repeat until"
+                    value={f.repeat_until ?? ""}
+                    min={f.entry_date}
+                    onChange={(e) => set({ repeat_until: e.target.value || null })}
+                  />
+                </>
+              ) : null}
+            </div>
+            {!repeatReady ? (
+              <p className="text-xs text-amber-700">Run SQL 81 (Planner repeating entries) in the database to use repeats.</p>
+            ) : f.repeat_unit ? (
+              <p className="text-xs text-muted-foreground">
+                The next date is added when this one is done or skipped.
+                {f.entry_type === "task" || f.entry_type === "other"
+                  ? " A missed task starts again from today."
+                  : " A missed payment still comes date by date."}
+                {f.repeat_until ? "" : " Leave “until” empty to keep repeating."}
+              </p>
+            ) : null}
+          </div>
           <div className="flex items-center justify-between gap-3">
             <button
               type="button"
@@ -1034,12 +1244,14 @@ function AutoCard({
   item: a,
   today,
   onReceive,
+  onWhatsApp,
   onOpen,
   onAddTask,
 }: {
   item: PlannerAutoItem;
   today: string;
   onReceive: () => void;
+  onWhatsApp: () => void;
   onOpen: () => void;
   onAddTask: () => void;
 }) {
@@ -1081,6 +1293,15 @@ function AutoCard({
         ) : null}
         <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={onAddTask} aria-label={`Add to planner ${a.number}`}>
           <Plus className="mr-1 h-3.5 w-3.5" /> {a.kind === "bill_due" ? "Plan collection" : "Plan follow-up"}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-7 border-emerald-300 px-2 text-xs text-emerald-700 hover:bg-emerald-50"
+          onClick={onWhatsApp}
+          aria-label={`WhatsApp reminder ${a.number}`}
+        >
+          <MessageCircle className="mr-1 h-3.5 w-3.5" /> WhatsApp
         </Button>
         <Button size="sm" variant="ghost" className="ml-auto h-7 px-2 text-xs" onClick={onOpen}>
           <ReceiptText className="mr-1 h-3.5 w-3.5" /> Open
@@ -1248,5 +1469,119 @@ function ChequeRegister({
         </table>
       </div>
     </div>
+  );
+}
+
+/** Morning alert on / off for this login on this device (Calendar - Planner phase 3). */
+function MorningAlertSwitch({ orgId, userId }: { orgId: string; userId: string }) {
+  const [off, setOff] = useState(() => loadMorningAlert(orgId, userId).off);
+  useEffect(() => {
+    setOff(loadMorningAlert(orgId, userId).off);
+    return onMorningAlertChange(() => setOff(loadMorningAlert(orgId, userId).off));
+  }, [orgId, userId]);
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-pressed={!off}
+      data-testid="planner-morning-switch"
+      title="Today's work in a small card the first time the app is used each day (this device)"
+      onClick={() => {
+        setMorningAlertOff(orgId, userId, !off);
+        toast.success(off ? "Morning alert on" : "Morning alert off");
+      }}
+      className={cn("h-9", off ? "text-muted-foreground" : "text-rose-600")}
+    >
+      {off ? <BellOff className="mr-1 h-4 w-4" /> : <Bell className="mr-1 h-4 w-4" />}
+      Morning alert {off ? "off" : "on"}
+    </Button>
+  );
+}
+
+/** Each staff member's work for the day (and anything overdue), sent to them on WhatsApp. */
+function StaffListDialog({
+  orgId,
+  day,
+  today,
+  shopName,
+  employees,
+  onSend,
+  onClose,
+}: {
+  orgId: string;
+  day: string;
+  today: string;
+  shopName: string;
+  employees: PlannerEmployee[];
+  onSend: (phone: string, text: string) => void;
+  onClose: () => void;
+}) {
+  const [sent, setSent] = useState<Set<string>>(new Set());
+  const { data, isLoading } = useQuery({
+    queryKey: ["planner-staff-lists", orgId, day],
+    queryFn: () => fetchPendingUpTo(orgId, day, null, 1000),
+    staleTime: 15 * 1000,
+  });
+  const lists = useMemo(() => staffWorkLists(data?.entries ?? [], employees, day, today), [data, employees, day, today]);
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[92vh] max-w-lg overflow-y-auto" data-testid="planner-staff-dialog">
+        <DialogHeader>
+          <DialogTitle>Send staff their list</DialogTitle>
+          <DialogDescription>
+            {day === today ? "Today's" : `${format(parseISO(day), "EEEE d MMM")}'s`} work for each staff member, with anything overdue. Opens
+            WhatsApp with the list written; press send there.
+          </DialogDescription>
+        </DialogHeader>
+        {isLoading ? (
+          <div className="flex h-24 items-center justify-center">
+            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          </div>
+        ) : lists.length === 0 ? (
+          <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+            No pending work is tagged to staff for this day.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {lists.map(({ employee, entries }) => {
+              const phone = whatsAppPhone(employee.phone);
+              const overdue = entries.filter((e) => e.entry_date < today).length;
+              return (
+                <div key={employee.id} className="flex items-center gap-3 rounded-xl border p-3" data-testid="planner-staff-row">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold">{employee.employee_name}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {entries.length} to do{overdue > 0 ? <span className="font-semibold text-red-600"> · {overdue} overdue</span> : null}
+                      {phone ? "" : " · no mobile in Employee Master"}
+                    </div>
+                    <div className="mt-0.5 truncate text-xs text-slate-600">{entries.map((e) => e.title).join(" · ")}</div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant={sent.has(employee.id) ? "outline" : "default"}
+                    className={cn("shrink-0", !sent.has(employee.id) && "bg-emerald-600 hover:bg-emerald-700")}
+                    disabled={!phone}
+                    aria-label={`WhatsApp ${employee.employee_name}`}
+                    onClick={() => {
+                      if (!phone) return;
+                      onSend(phone, staffDayText(employee.employee_name, entries, shopName, day, today));
+                      setSent((x) => new Set(x).add(employee.id));
+                    }}
+                  >
+                    {sent.has(employee.id) ? <Check className="mr-1 h-4 w-4" /> : <MessageCircle className="mr-1 h-4 w-4" />}
+                    {sent.has(employee.id) ? "Sent" : "WhatsApp"}
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

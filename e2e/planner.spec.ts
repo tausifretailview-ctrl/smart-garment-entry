@@ -1,6 +1,6 @@
 import { addDays, format } from "date-fns";
 import { test, expect } from "./support/test";
-import { E2E_ORG_ID, E2E_ORG_SLUG } from "./support/mockBackend";
+import { E2E_ORG_ID, E2E_ORG_SLUG, E2E_USER_ID } from "./support/mockBackend";
 
 /**
  * Calendar - Planner (Nov 2026): tasks, payment collections and cheque deposits on dates, with
@@ -220,6 +220,196 @@ test.describe("Phase 2", () => {
     expect(backend.calls.find((c) => c.kind === "update" && c.name.startsWith("planner_entries"))!.body).toEqual({
       cheque_status: "deposited",
       status: "pending",
+    });
+  });
+});
+
+test.describe("Phase 3", () => {
+  const tomorrow = iso(addDays(new Date(), 1));
+  /** Capture what would open in WhatsApp instead of opening a tab. */
+  const stubWindowOpen = (page: import("@playwright/test").Page) =>
+    page.addInitScript(() => {
+      (window as unknown as { __opened: string[] }).__opened = [];
+      window.open = ((url?: string | URL) => {
+        (window as unknown as { __opened: string[] }).__opened.push(String(url));
+        return null;
+      }) as typeof window.open;
+    });
+  const opened = (page: import("@playwright/test").Page) =>
+    page.evaluate(() => (window as unknown as { __opened: string[] }).__opened.map((u) => decodeURIComponent(u)));
+
+  test("a repeating entry shows its later dates faded, Skip moves it on, and a new one is saved repeating", async ({ page, backend }) => {
+    backend.addRows("employees", []).addRows("planner_entries", [
+      row({ id: "h1", entry_date: today, entry_type: "task", title: "Open shutter and count cash", repeat_unit: "day", repeat_every: 1, repeat_until: null, repeat_anchor: today, series_id: "h1" }),
+    ]);
+    await page.goto(`/${E2E_ORG_SLUG}/planner`);
+    const planner = page.getByTestId("planner-page").filter({ visible: true });
+    const card = planner.getByTestId("planner-entry").filter({ hasText: "Open shutter" });
+    await expect(card.getByTestId("planner-entry-repeat")).toHaveText("Every day", { timeout: 60_000 });
+
+    // Tomorrow: the same work, faded (it becomes an entry once today's is done).
+    if ((await planner.getByTestId(`planner-day-${tomorrow}`).count()) === 0) await planner.getByRole("button", { name: "Next month" }).click();
+    await planner.getByTestId(`planner-day-${tomorrow}`).click();
+    const faded = planner.getByTestId("planner-entry-projected");
+    await expect(faded).toContainText("Open shutter and count cash");
+    await expect(faded).toContainText("Every day");
+    await expect(planner.getByTestId(`planner-day-${tomorrow}`).locator("[data-projected=true]")).toHaveCount(1);
+    await page.screenshot({ path: test.info().outputPath("planner-repeat.png") });
+
+    // Skip today's: cancelled (the database adds tomorrow's).
+    await planner.getByRole("button", { name: "Today" }).click();
+    await card.getByRole("button", { name: "Skip Open shutter and count cash" }).click();
+    await expect
+      .poll(() => backend.calls.filter((c) => c.kind === "update" && c.name === "planner_entries").map((c) => c.body))
+      .toContainEqual({ status: "cancelled" });
+
+    // A new monthly entry is saved with its repeat.
+    await planner.getByTestId("planner-add").click();
+    const dialog = page.getByRole("dialog", { name: "Add to planner" });
+    await dialog.getByRole("radio", { name: "Supplier pay" }).click();
+    await dialog.getByLabel("What is to be done").fill("Shop rent");
+    await dialog.getByLabel("Amount (₹)").fill("30000");
+    await dialog.getByRole("combobox", { name: "Repeat", exact: true }).click();
+    await page.getByRole("option", { name: "Every month" }).click();
+    await expect(dialog).toContainText("A missed payment still comes date by date.");
+    await dialog.getByTestId("planner-save").click();
+    await expect
+      .poll(() => backend.calls.filter((c) => c.kind === "insert" && c.name === "planner_entries").length)
+      .toBe(1);
+    expect(backend.calls.find((c) => c.kind === "insert" && c.name === "planner_entries")!.body).toMatchObject({
+      entry_type: "supplier_payment",
+      // Shops type in capitals.
+      title: expect.stringMatching(/^shop rent$/i),
+      amount: 30000,
+      repeat_unit: "month",
+      repeat_every: 1,
+      repeat_until: null,
+    });
+  });
+
+  test("WhatsApp: a reminder to the customer, and each staff member's list", async ({ page, backend }) => {
+    await stubWindowOpen(page);
+    backend
+      .addRows("employees", [
+        { id: "e1", organization_id: E2E_ORG_ID, employee_name: "JAVED BHAI", designation: "Salesman", phone: "98220 12345", status: "active", user_id: null, deleted_at: null },
+        { id: "e2", organization_id: E2E_ORG_ID, employee_name: "RAJU", designation: null, phone: null, status: "active", user_id: null, deleted_at: null },
+      ])
+      .addRows("customers", [{ id: "cust-1", organization_id: E2E_ORG_ID, customer_name: "RAVI KUMAR", phone: "9876543210", deleted_at: null }])
+      .addRows("planner_entries", [
+        row({ id: "c1", entry_date: yesterday, entry_type: "collection", title: "Collect payment – RAVI KUMAR", customer_id: "cust-1", party_name: "RAVI KUMAR", amount: 999, assigned_employee_ids: ["e1"] }),
+        row({ id: "t1", entry_date: today, entry_type: "task", title: "Visit Mehta Shoes", assigned_employee_ids: ["e1", "e2"] }),
+      ]);
+    await page.goto(`/${E2E_ORG_SLUG}/planner`);
+    const planner = page.getByTestId("planner-page").filter({ visible: true });
+    await planner.getByTestId(`planner-day-${yesterday}`).click({ timeout: 60_000 });
+    await planner.getByRole("button", { name: "WhatsApp reminder Collect payment – RAVI KUMAR" }).click();
+    await expect.poll(() => opened(page)).toHaveLength(1);
+    const [toCustomer] = await opened(page);
+    expect(toCustomer).toContain("https://wa.me/919876543210?text=Hello RAVI KUMAR,");
+    expect(toCustomer).toMatch(/a payment of ₹999 is due since \d+ \w{3} \d{4}\./);
+
+    // The list is for the day picked on the calendar: today's work and anything overdue.
+    await planner.getByTestId(`planner-day-${today}`).click();
+    await planner.getByTestId("planner-staff-whatsapp").click();
+    const dialog = page.getByTestId("planner-staff-dialog");
+    const rows = dialog.getByTestId("planner-staff-row");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.filter({ hasText: "JAVED BHAI" })).toContainText("2 to do · 1 overdue");
+    await expect(rows.filter({ hasText: "RAJU" })).toContainText("no mobile in Employee Master");
+    await expect(dialog.getByRole("button", { name: "WhatsApp RAJU" })).toBeDisabled();
+    await page.screenshot({ path: test.info().outputPath("planner-staff-whatsapp.png") });
+    await dialog.getByRole("button", { name: "WhatsApp JAVED BHAI" }).click();
+    await expect.poll(() => opened(page)).toHaveLength(2);
+    const toStaff = (await opened(page))[1];
+    expect(toStaff).toContain("https://wa.me/919822012345?text=Hello JAVED BHAI,");
+    expect(toStaff).toContain("Your work for today");
+    expect(toStaff).toMatch(/1\. Collect payment – RAVI KUMAR · ₹999 · overdue since/);
+    expect(toStaff).toContain("2. Visit Mehta Shoes");
+    await expect(dialog.getByRole("button", { name: "WhatsApp JAVED BHAI" })).toHaveText("Sent");
+  });
+
+  test("morning alert: today's and overdue work once a day, away from the planner", async ({ page, backend }) => {
+    backend.addRows("employees", []).addRows("planner_entries", [
+      row({ id: "m1", entry_date: yesterday, entry_type: "collection", title: "Collect payment – Gupta Footwear", amount: 18500 }),
+      row({ id: "m2", entry_date: today, entry_type: "task", title: "Send samples to Mehta", priority: "high" }),
+      row({ id: "m3", entry_date: tomorrow, entry_type: "task", title: "Not yet" }),
+    ]);
+    await page.goto(`/${E2E_ORG_SLUG}/settings`);
+    const alert = page.getByTestId("planner-morning-alert");
+    await expect(alert).toBeVisible({ timeout: 60_000 });
+    await expect(alert.getByTestId("planner-morning-stats")).toContainText("Overdue 1");
+    await expect(alert.getByTestId("planner-morning-stats")).toContainText("Today 1");
+    await expect(alert.getByTestId("planner-morning-stats")).toContainText("To collect ₹18,500");
+    const rows = alert.getByTestId("planner-morning-row");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toContainText("Collect payment – Gupta Footwear");
+    await expect(rows.nth(1)).toContainText("Send samples to Mehta");
+    await page.screenshot({ path: test.info().outputPath("planner-morning-alert.png") });
+
+    await alert.getByRole("button", { name: "Open planner" }).click();
+    await expect(page).toHaveURL(new RegExp(`/${E2E_ORG_SLUG}/planner`));
+    await expect(alert).toHaveCount(0);
+    // Seen for today on this device.
+    const stored = await page.evaluate((k) => localStorage.getItem(k), `ezzy-planner-morning:${E2E_ORG_ID}:${E2E_USER_ID}`);
+    expect(JSON.parse(stored!)).toEqual({ off: false, lastDay: today });
+  });
+
+  test.describe("Field Sales", () => {
+    test.use({ viewport: { width: 360, height: 760 } });
+
+    test("My tasks: the salesman's work (overdue, today, coming up), Done, and a reminder of their own", async ({ page, backend }) => {
+      // The morning card is covered above; keep it out of the way here.
+      await page.addInitScript(([k, d]) => localStorage.setItem(k, JSON.stringify({ off: false, lastDay: d })), [
+        `ezzy-planner-morning:${E2E_ORG_ID}:${E2E_USER_ID}`,
+        today,
+      ] as const);
+      backend
+        .addRows("employees", [{ id: "e1", organization_id: E2E_ORG_ID, user_id: E2E_USER_ID, employee_name: "JAVED BHAI", field_sales_access: true, status: "active", deleted_at: null }])
+        .addRows("customers", [{ id: "cust-1", organization_id: E2E_ORG_ID, customer_name: "RAVI KUMAR", phone: "9876543210", deleted_at: null }])
+        .addRows("sale_orders", [])
+        .addRows("planner_entries", [
+          row({ id: "f1", entry_date: yesterday, entry_type: "collection", title: "Collect payment – RAVI KUMAR", customer_id: "cust-1", party_name: "RAVI KUMAR", amount: 999, assigned_employee_ids: ["e1"] }),
+          row({ id: "f2", entry_date: today, entry_type: "task", title: "Visit Mehta Shoes", assigned_employee_ids: ["e1"] }),
+          row({ id: "f3", entry_date: tomorrow, entry_type: "task", title: "Show new samples to Shah", assigned_employee_ids: ["e1"] }),
+          row({ id: "f4", entry_date: today, entry_type: "task", title: "Someone else's work", assigned_employee_ids: ["e9"] }),
+        ]);
+
+      await page.goto(`/${E2E_ORG_SLUG}/salesman`);
+      const home = page.getByTestId("fs-home-tasks");
+      await expect(home).toContainText("1 today", { timeout: 60_000 });
+      await expect(home).toContainText("1 overdue");
+      await expect(home).not.toContainText("Someone else's work");
+      await home.click();
+
+      const tasks = page.getByTestId("fs-tasks");
+      await expect(tasks.getByTestId("fs-tasks-overdue").getByTestId("fs-task")).toHaveCount(1);
+      await expect(tasks.getByTestId("fs-tasks-overdue")).toContainText("RAVI KUMAR · ₹999");
+      await expect(tasks.getByTestId("fs-tasks-today").getByTestId("fs-task")).toHaveCount(1);
+      await expect(tasks.getByTestId("fs-tasks-coming-up")).toContainText("Show new samples to Shah");
+      await expect(tasks).not.toContainText("Someone else's work");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await page.screenshot({ path: test.info().outputPath("field-sales-my-tasks.png") });
+
+      await tasks.getByRole("button", { name: "Done Visit Mehta Shoes" }).click();
+      await expect
+        .poll(() => backend.calls.filter((c) => c.kind === "update" && c.name === "planner_entries").map((c) => c.body))
+        .toContainEqual({ status: "done" });
+
+      await page.getByTestId("fs-task-add").click();
+      const sheet = page.getByTestId("fs-task-sheet");
+      await sheet.getByLabel("What is to be done").fill("Call Shah about the old bill");
+      await sheet.getByTestId("fs-task-save").click();
+      await expect
+        .poll(() => backend.calls.filter((c) => c.kind === "insert" && c.name === "planner_entries").length)
+        .toBe(1);
+      expect(backend.calls.find((c) => c.kind === "insert" && c.name === "planner_entries")!.body).toMatchObject({
+        organization_id: E2E_ORG_ID,
+        entry_type: "task",
+        title: "Call Shah about the old bill",
+        entry_date: today,
+        assigned_employee_ids: ["e1"],
+        status: "pending",
+      });
     });
   });
 });

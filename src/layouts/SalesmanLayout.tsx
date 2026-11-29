@@ -36,6 +36,7 @@ import { FIELD_SALES_SAFE_BOTTOM, FIELD_SALES_SAFE_TOP, useFieldSalesShell } fro
 import { refreshOrgSettingsCache, useSettings } from "@/hooks/useSettings";
 import { useSalesmanLocationTracker } from "@/hooks/useSalesmanLocationTracker";
 import { formatHhmm, resolveTrackingWindow, DEFAULT_TRACKING_END, DEFAULT_TRACKING_START } from "@/lib/salesmanTracking";
+import { PlannerMorningAlert } from "@/components/planner/PlannerMorningAlert";
 
 const LOADING_TIMEOUT = 8000; // 8 seconds max wait
 const INSTALL_BANNER_DISMISSED_KEY = "ezzy-field-sales-install-banner-dismissed";
@@ -63,7 +64,7 @@ const SalesmanLayout = () => {
   const { currentOrganization } = useOrganization();
   const { signOut, user } = useAuth();
   const { isInstalled } = useInstallPrompt();
-  const { hasAccess, employeeName, isLoading } = useFieldSalesAccess();
+  const { hasAccess, employeeName, employeeId, isLoading } = useFieldSalesAccess();
   const { isOnline, pendingActions, isSyncing } = useOfflineSync();
   const [sizeStockOpen, setSizeStockOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
@@ -426,6 +427,8 @@ const SalesmanLayout = () => {
       )}
 
       <SizeStockDialog open={sizeStockOpen} onOpenChange={setSizeStockOpen} />
+      {/* Calendar - Planner: the salesman's work for today, once a day. */}
+      <PlannerMorningAlert variant="field" employeeId={employeeId} />
 
       <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <Outlet />

@@ -40,6 +40,8 @@ export function useFieldSalesAccess() {
   return {
     hasAccess: !!data,
     employeeName: data?.employee_name || null,
+    /** The salesman's Employee Master row (planner entries are tagged with it). */
+    employeeId: data?.id ? String(data.id) : null,
     isLoading: isLoading || orgLoading,
   };
 }

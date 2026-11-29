@@ -13,6 +13,7 @@ import { ShopChatHost } from "@/components/shop-chat/ShopChatHost";
 import { StorefrontEnquiryNotifier } from "@/components/StorefrontEnquiryNotifier";
 import { CustomerReviewNotifier } from "@/components/CustomerReviewNotifier";
 import { AlertPopupHost } from "@/components/alert-popups/AlertPopupHost";
+import { PlannerMorningAlert } from "@/components/planner/PlannerMorningAlert";
 import { OwnerBottomNav } from "@/components/mobile/OwnerBottomNav";
 import { MobileAppHeader } from "@/components/mobile/MobileAppHeader";
 import { PwaInstallBanner } from "@/components/mobile/PwaInstallBanner";
@@ -148,6 +149,9 @@ export const Layout = ({ children }: LayoutProps) => {
             <CustomerReviewNotifier />
             <IdleMount>
               <AlertPopupHost />
+            </IdleMount>
+            <IdleMount>
+              <PlannerMorningAlert />
             </IdleMount>
             <OrgMoneyRealtimeInvalidation />
             <LiveStockRefresh />
