@@ -259,6 +259,62 @@
   line-height: 1.25;
 }
 
+/* MRP column on (Settings → Product "Enable MRP field"): the name on its own line, then
+   QTY · MRP · RATE · AMT under it. Flex, not grid, for html2canvas. */
+.trendzo-pos-thermal-receipt-80mm .tz-items-mrp .tz-items-row-mrp {
+  display: block;
+}
+
+.trendzo-pos-thermal-receipt-80mm .tz-items-mrp .tz-items-figures {
+  display: flex;
+  align-items: flex-start;
+  gap: 1mm;
+  width: 100%;
+}
+
+.trendzo-pos-thermal-receipt-80mm .tz-items-mrp .tz-items-qty-col {
+  flex: 0 0 8mm;
+  width: 8mm;
+}
+
+.trendzo-pos-thermal-receipt-80mm .tz-items-mrp .tz-items-num-col,
+.trendzo-pos-thermal-receipt-80mm .tz-items-mrp .tz-items-head .tz-items-num-col:last-child,
+.trendzo-pos-thermal-receipt-80mm .tz-items-mrp .tz-items-figures .tz-items-num-col:last-child {
+  flex: 0 0 15mm;
+  width: 15mm;
+}
+
+.trendzo-pos-thermal-receipt-80mm .tz-items-mrp .tz-items-figures .tz-items-num-col:last-child,
+.trendzo-pos-thermal-receipt-80mm .tz-items-mrp .tz-items-head .tz-items-num-col:last-child {
+  flex-basis: 17mm;
+  width: 17mm;
+}
+
+.trendzo-pos-thermal-receipt-80mm .tz-items-mrp .tz-items-num {
+  font-size: 12px;
+}
+
+.trendzo-pos-thermal-receipt-80mm.thermal-receipt[data-thermal-paper="58mm"] .tz-items-mrp .tz-items-qty-col {
+  flex-basis: 5mm;
+  width: 5mm;
+}
+
+.trendzo-pos-thermal-receipt-80mm.thermal-receipt[data-thermal-paper="58mm"] .tz-items-mrp .tz-items-num-col {
+  flex-basis: 10mm;
+  width: 10mm;
+}
+
+.trendzo-pos-thermal-receipt-80mm.thermal-receipt[data-thermal-paper="58mm"] .tz-items-mrp .tz-items-figures .tz-items-num-col:last-child,
+.trendzo-pos-thermal-receipt-80mm.thermal-receipt[data-thermal-paper="58mm"] .tz-items-mrp .tz-items-head .tz-items-num-col:last-child {
+  flex-basis: 12mm;
+  width: 12mm;
+}
+
+.trendzo-pos-thermal-receipt-80mm.thermal-receipt[data-thermal-paper="58mm"] .tz-items-mrp .tz-items-num,
+.trendzo-pos-thermal-receipt-80mm.thermal-receipt[data-thermal-paper="58mm"] .tz-items-mrp .tz-items-head {
+  font-size: 10px;
+}
+
 .trendzo-pos-thermal-receipt-80mm .tz-summary {
   font-size: 11px;
   font-weight: 400;
@@ -461,4 +517,13 @@
     max-width: 28mm !important;
     max-height: 28mm !important;
   }
+}
+
+/* 58mm with MRP: little room left of the figures, so tighter gaps and no "ITEM" word. */
+.trendzo-pos-thermal-receipt-80mm.thermal-receipt[data-thermal-paper="58mm"] .tz-items-mrp .tz-items-figures {
+  gap: 0.6mm;
+}
+
+.trendzo-pos-thermal-receipt-80mm.thermal-receipt[data-thermal-paper="58mm"] .tz-items-mrp .tz-items-head .tz-items-item-col {
+  visibility: hidden;
 }

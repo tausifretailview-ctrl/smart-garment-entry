@@ -27,7 +27,10 @@ export interface TrendzoPosThermalItem {
   qty: number;
   rate: number;
   total: number;
+  /** MRP or, when the item has none, its sale price (for "You Saved"). */
   mrp?: number;
+  /** The item's own MRP for the MRP column (blank when it has none). */
+  listMrp?: number | null;
 }
 
 interface GSTRateEntry {
@@ -77,6 +80,8 @@ interface TrendzoPosThermalReceipt80mmProps {
   showYouSaved?: boolean;
   /** Sale settings invoice document title. Blank prints ESTIMATE. */
   documentTitle?: string;
+  /** MRP column before Rate; default: Settings → Product "Enable MRP field" (purchase_settings.show_mrp). */
+  showMrp?: boolean;
 }
 
 const TRENDZO_DEFAULT_TERMS = [
@@ -143,7 +148,7 @@ export const TrendzoPosThermalReceipt80mm = React.forwardRef<
   } = props;
 
   const { data: orgSettings } = useSettings();
-  const [settings, setSettings] = useState<Record<string, unknown> | null>(null);
+  const [settings, setSettings] = useState<Record<string, unknown> | null>(props.settingsOverride ?? null);
   const [qrCodeUrl, setQrCodeUrl] = useState("");
   const invoiceBarcodeRef = useRef<SVGSVGElement | null>(null);
 
@@ -184,6 +189,10 @@ export const TrendzoPosThermalReceipt80mm = React.forwardRef<
     terms_list?: string[];
     declaration_text?: string;
   };
+
+  // Settings → Product "Enable MRP field": an MRP column before Rate.
+  const showMrp =
+    props.showMrp ?? (settings?.purchase_settings as { show_mrp?: boolean } | undefined)?.show_mrp === true;
 
   const businessName = String(settings?.business_name || "STORE NAME").toUpperCase();
   const address = String(settings?.address || "").trim();
@@ -337,26 +346,54 @@ export const TrendzoPosThermalReceipt80mm = React.forwardRef<
 
       <div className="tz-sep-solid" />
 
-      <div className="tz-items">
-        <div className="tz-items-head">
-          <span className="tz-items-item-col">ITEM</span>
-          <span className="tz-items-qty-col">QTY</span>
-          <span className="tz-items-num-col">RATE</span>
-          <span className="tz-items-num-col">AMT</span>
-        </div>
-        {items.map((item) => (
-          <div className="tz-items-row" key={`${item.sr}-${item.particulars}`}>
-            <div className="tz-items-item-col">
-              <div className="tz-item-name">
-                {formatTrendzoThermalItemLine(item.particulars, item.barcode)}
+      {showMrp ? (
+        // MRP on: no room for five columns beside the name on 80mm, so the name takes its own
+        // line and QTY · MRP · RATE · AMT go under it.
+        <div className="tz-items tz-items-mrp" data-testid="tz-items-mrp">
+          <div className="tz-items-head">
+            <span className="tz-items-item-col">ITEM</span>
+            <span className="tz-items-qty-col">QTY</span>
+            <span className="tz-items-num-col">MRP</span>
+            <span className="tz-items-num-col">RATE</span>
+            <span className="tz-items-num-col">AMT</span>
+          </div>
+          {items.map((item) => (
+            <div className="tz-items-row tz-items-row-mrp" key={`${item.sr}-${item.particulars}`}>
+              <div className="tz-item-name">{formatTrendzoThermalItemLine(item.particulars, item.barcode)}</div>
+              <div className="tz-items-figures">
+                <span className="tz-items-item-col" />
+                <span className="tz-items-qty-col tz-items-num">{item.qty}</span>
+                <span className="tz-items-num-col tz-items-num">
+                  {Number(item.listMrp) > 0 ? fmtDec(Number(item.listMrp)) : ""}
+                </span>
+                <span className="tz-items-num-col tz-items-num">{fmtDec(item.rate)}</span>
+                <span className="tz-items-num-col tz-items-num">{fmtDec(item.total)}</span>
               </div>
             </div>
-            <span className="tz-items-qty-col tz-items-num">{item.qty}</span>
-            <span className="tz-items-num-col tz-items-num">{fmtDec(item.rate)}</span>
-            <span className="tz-items-num-col tz-items-num">{fmtDec(item.total)}</span>
+          ))}
+        </div>
+      ) : (
+        <div className="tz-items">
+          <div className="tz-items-head">
+            <span className="tz-items-item-col">ITEM</span>
+            <span className="tz-items-qty-col">QTY</span>
+            <span className="tz-items-num-col">RATE</span>
+            <span className="tz-items-num-col">AMT</span>
           </div>
-        ))}
-      </div>
+          {items.map((item) => (
+            <div className="tz-items-row" key={`${item.sr}-${item.particulars}`}>
+              <div className="tz-items-item-col">
+                <div className="tz-item-name">
+                  {formatTrendzoThermalItemLine(item.particulars, item.barcode)}
+                </div>
+              </div>
+              <span className="tz-items-qty-col tz-items-num">{item.qty}</span>
+              <span className="tz-items-num-col tz-items-num">{fmtDec(item.rate)}</span>
+              <span className="tz-items-num-col tz-items-num">{fmtDec(item.total)}</span>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="tz-sep-dashed" />
 

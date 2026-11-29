@@ -940,6 +940,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
                 rate: item.rate,
                 total: item.total,
                 mrp: item.mrp ?? item.sp,
+                listMrp: item.mrp ?? null,
               }))}
               subTotal={props.subTotal}
               discount={props.discount}
