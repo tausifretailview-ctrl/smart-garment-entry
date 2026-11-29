@@ -258,6 +258,7 @@ function readStockMarker(): StockMarker | null {
 /** First element of the query keys of screens that show stock quantities. */
 export const LIVE_STOCK_QUERY_HEADS = [
   "sale-invoice-live-stock",
+  "sale-older-stock",
   "stock-report",
   "stock-report-global-totals",
   "stock-report-filtered-totals",
