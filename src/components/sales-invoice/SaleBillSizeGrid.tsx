@@ -28,6 +28,16 @@ const money = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDi
 const plain = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 3 });
 
 const TH = "h-12 px-2 text-[13px] font-bold uppercase tracking-[.06em] text-white";
+
+/**
+ * Column widths (rem). A size column is only as wide as a 3-digit qty box, so a whole size group
+ * fits; the product column takes whatever is left. Past the screen's width the lines area
+ * scrolls sideways, with # and Product pinned on the left.
+ */
+const W = { idx: 2.5, product: 13, hsn: 5, size: 3.5, qty: 4.25, mrp: 5.5, rate: 7, disc: 5, gst: 4, amount: 8, action: 2.5 } as const;
+/** Pinned columns: solid backgrounds so the sizes scroll underneath them. */
+const PIN_IDX = "sticky left-0 z-[2]";
+const PIN_PRODUCT = "sticky left-[2.5rem] z-[2] shadow-[1px_0_0_#e2e8f0]";
 const NUM_BOX =
   "h-9 w-full text-right text-[15px] font-semibold tabular-nums bg-white border border-slate-200 shadow-none rounded-sm focus-visible:ring-1 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none";
 
@@ -40,6 +50,9 @@ const NUM_BOX =
 export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp, showDiscPercent, showGst, showHsn, actions }: Props) {
   const grid = useMemo(() => buildSizeGrid(lines), [lines]);
   const sizeCols = grid.columns;
+  const minWidthRem =
+    W.idx + W.product + (showHsn ? W.hsn : 0) + sizeCols.length * W.size + W.qty + (showMrp ? W.mrp : 0) + W.rate +
+    (showDiscPercent ? W.disc : 0) + (showGst ? W.gst : 0) + W.amount + W.action;
 
   if (grid.rows.length === 0) {
     return (
@@ -52,30 +65,49 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp,
 
   return (
     <table
-      className="w-full min-w-full border-separate border-spacing-0 erp-desktop-table erp-entry-lines-table"
+      className="table-fixed border-separate border-spacing-0 erp-desktop-table erp-entry-lines-table"
+      style={{ width: "100%", minWidth: `${minWidthRem}rem` }}
       aria-label="Invoice lines by size"
       data-testid="sale-size-grid"
     >
+      <colgroup>
+        <col style={{ width: `${W.idx}rem` }} />
+        <col style={{ minWidth: `${W.product}rem` }} />
+        {showHsn && <col style={{ width: `${W.hsn}rem` }} />}
+        {sizeCols.map((c) => (
+          <col key={c.key} style={{ width: `${W.size}rem` }} data-testid="sale-size-grid-size-col" />
+        ))}
+        <col style={{ width: `${W.qty}rem` }} />
+        {showMrp && <col style={{ width: `${W.mrp}rem` }} />}
+        <col style={{ width: `${W.rate}rem` }} />
+        {showDiscPercent && <col style={{ width: `${W.disc}rem` }} />}
+        {showGst && <col style={{ width: `${W.gst}rem` }} />}
+        <col style={{ width: `${W.amount}rem` }} />
+        <col style={{ width: `${W.action}rem` }} />
+      </colgroup>
       <thead className="sticky top-0 z-10">
         <tr className="bg-slate-800">
-          <th rowSpan={2} className={cn(TH, "w-10 rounded-tl-lg text-center")}>#</th>
-          <th rowSpan={2} className={cn(TH, "min-w-[14rem] text-left")}>Product</th>
-          {showHsn && <th rowSpan={2} className={cn(TH, "w-20 text-center")}>HSN</th>}
-          <th colSpan={sizeCols.length} className="h-6 border-b border-slate-600 bg-gradient-to-r from-indigo-700 to-blue-700 px-2 text-center text-[11px] font-bold uppercase tracking-[.18em] text-white/90">
-            Size-wise qty
+          <th rowSpan={2} className={cn(TH, PIN_IDX, "rounded-tl-lg bg-slate-800 text-center")}>#</th>
+          <th rowSpan={2} className={cn(TH, PIN_PRODUCT, "bg-slate-800 text-left shadow-[1px_0_0_#334155]")}>Product</th>
+          {showHsn && <th rowSpan={2} className={cn(TH, "text-center")}>HSN</th>}
+          <th colSpan={sizeCols.length} className="h-6 border-b border-slate-600 bg-gradient-to-r from-indigo-700 to-blue-700 px-0 text-center text-[11px] font-bold uppercase tracking-[.18em] text-white/90">
+            {/* Stays in view next to the pinned product column while the sizes scroll. */}
+            <span className="sticky inline-block px-2" style={{ left: `${W.idx + W.product}rem` }}>
+              Size-wise qty
+            </span>
           </th>
-          <th rowSpan={2} className={cn(TH, "w-[4.5rem] text-center")}>Qty</th>
-          {showMrp && <th rowSpan={2} className={cn(TH, "w-24 text-right")}>MRP</th>}
-          <th rowSpan={2} className={cn(TH, "w-28 text-right")}>Rate</th>
-          {showDiscPercent && <th rowSpan={2} className={cn(TH, "w-20 text-right")}>Disc%</th>}
-          {showGst && <th rowSpan={2} className={cn(TH, "w-16 text-center")}>GST%</th>}
-          <th rowSpan={2} className={cn(TH, "w-32 bg-blue-700 text-right")}>Amount</th>
-          <th rowSpan={2} className="w-10 rounded-tr-lg bg-slate-800" aria-hidden="true" />
+          <th rowSpan={2} className={cn(TH, "text-center")}>Qty</th>
+          {showMrp && <th rowSpan={2} className={cn(TH, "text-right")}>MRP</th>}
+          <th rowSpan={2} className={cn(TH, "text-right")}>Rate</th>
+          {showDiscPercent && <th rowSpan={2} className={cn(TH, "text-right")}>Disc%</th>}
+          {showGst && <th rowSpan={2} className={cn(TH, "text-center")}>GST%</th>}
+          <th rowSpan={2} className={cn(TH, "bg-blue-700 text-right")}>Amount</th>
+          <th rowSpan={2} className="rounded-tr-lg bg-slate-800" aria-hidden="true" />
         </tr>
         <tr className="bg-slate-700">
           {sizeCols.map((c) => (
-            <th key={c.key} className="h-8 min-w-[3.75rem] border-l border-slate-600/60 px-1 text-center" data-testid="sale-size-grid-size">
-              <span className="inline-block min-w-[2.25rem] rounded-md bg-white/15 px-1.5 py-0.5 text-[13px] font-extrabold text-white">
+            <th key={c.key} className="h-8 border-l border-slate-600/60 px-0.5 text-center" data-testid="sale-size-grid-size">
+              <span className="inline-block max-w-full break-words rounded-md bg-white/15 px-1 py-0.5 text-[12px] font-extrabold leading-tight text-white">
                 {c.label}
               </span>
             </th>
@@ -87,10 +119,10 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp,
           <tr
             key={row.reactKey}
             data-testid="sale-size-grid-row"
-            className={cn("group transition-colors hover:bg-blue-50/60", i % 2 === 0 ? "bg-white" : "bg-slate-50/70")}
+            className={cn("group transition-colors hover:bg-blue-50", i % 2 === 0 ? "bg-white" : "bg-slate-50")}
           >
-            <td className="border-b border-slate-100 px-2 py-2 text-center text-[14px] text-slate-400">{i + 1}</td>
-            <td className="border-b border-slate-100 px-3 py-2">
+            <td className={cn(PIN_IDX, "border-b border-slate-100 bg-inherit px-2 py-2 text-center text-[14px] text-slate-400")}>{i + 1}</td>
+            <td className={cn(PIN_PRODUCT, "border-b border-slate-100 bg-inherit px-3 py-2")}>
               <div className="text-[14px] font-semibold leading-tight text-slate-900">{row.productName}</div>
               {row.color ? (
                 <span className="mt-1 inline-block rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 ring-1 ring-violet-200">
@@ -103,14 +135,14 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp,
               const cell = row.cells[c.key];
               if (!cell) {
                 return (
-                  <td key={c.key} className="border-b border-l border-slate-100 px-1 text-center text-slate-200" aria-hidden="true">
+                  <td key={c.key} className="border-b border-l border-slate-100 px-0.5 text-center text-slate-200" aria-hidden="true">
                     ·
                   </td>
                 );
               }
               const one = cell.lineIds.length === 1;
               return (
-                <td key={c.key} className="border-b border-l border-slate-100 px-1 py-1.5 text-center" data-testid={`sale-size-grid-cell-${c.key}`}>
+                <td key={c.key} className="border-b border-l border-slate-100 px-0.5 py-1.5 text-center" data-testid={`sale-size-grid-cell-${c.key}`}>
                   {one ? (
                     <Input
                       type="number"
@@ -121,11 +153,11 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp,
                       onChange={(e) => actions.handleQtyInputChange(cell.lineIds[0], e.target.value)}
                       onBlur={() => actions.handleQtyInputBlur(cell.lineIds[0])}
                       onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                      className="mx-auto h-9 w-14 rounded-md border border-amber-200 bg-amber-50/60 px-1 text-center text-[16px] font-bold tabular-nums shadow-none focus-visible:bg-white focus-visible:ring-1 focus-visible:ring-amber-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      className="mx-auto h-9 w-full max-w-[3rem] rounded-md border border-amber-200 bg-amber-50/60 px-1 text-center text-[16px] font-bold tabular-nums shadow-none focus-visible:bg-white focus-visible:ring-1 focus-visible:ring-amber-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                     />
                   ) : (
                     <span
-                      className="inline-block min-w-[2.5rem] rounded-md bg-slate-100 px-1.5 py-1.5 text-[16px] font-bold tabular-nums text-slate-700"
+                      className="inline-block w-full max-w-[3rem] rounded-md bg-slate-100 py-1.5 text-[16px] font-bold tabular-nums text-slate-700"
                       title={`${cell.lineIds.length} lines of this size — change them in the Barcode wise view`}
                     >
                       {plain(cell.qty)}
@@ -201,13 +233,13 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp,
       </tbody>
       <tfoot className="sticky bottom-0 z-10">
         <tr className="bg-slate-900 text-white" data-testid="sale-size-grid-total">
-          <td className="px-2 py-2.5" />
-          <td className="px-3 py-2.5 text-[13px] font-bold uppercase tracking-wider text-slate-300">
+          <td className={cn(PIN_IDX, "bg-slate-900 px-2 py-2.5")} />
+          <td className={cn(PIN_PRODUCT, "bg-slate-900 px-3 py-2.5 text-[13px] font-bold uppercase tracking-wider text-slate-300 shadow-[1px_0_0_#334155]")}>
             Total · {grid.rows.length} article{grid.rows.length === 1 ? "" : "s"}
           </td>
           {showHsn && <td />}
           {sizeCols.map((c) => (
-            <td key={c.key} className="border-l border-slate-700 px-1 py-2.5 text-center text-[15px] font-bold tabular-nums">
+            <td key={c.key} className="border-l border-slate-700 px-0.5 py-2.5 text-center text-[15px] font-bold tabular-nums">
               {grid.totals.bySize[c.key] ? plain(grid.totals.bySize[c.key]) : ""}
             </td>
           ))}
