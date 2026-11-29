@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 
 function formatINR2(value: number): string {
   const parsed = Number(value);
@@ -11,6 +11,8 @@ export type PosShortcutBarProps = {
   lastBillNumber: string | null;
   lastBillQty: number;
   lastBillAmount: number;
+  /** Pinned after Last Bill (counter shift). Pass a stable element so the bar's memo holds. */
+  pinned?: ReactNode;
 };
 
 /**
@@ -22,6 +24,7 @@ export const PosShortcutBar = memo(function PosShortcutBar({
   lastBillNumber,
   lastBillQty,
   lastBillAmount,
+  pinned,
 }: PosShortcutBarProps) {
   const lastBill =
     lastBillNumber != null ? { invoiceNumber: lastBillNumber, qty: lastBillQty, amount: lastBillAmount } : null;
@@ -53,9 +56,12 @@ export const PosShortcutBar = memo(function PosShortcutBar({
         )}
       </div>
 
+      {pinned}
+
       <div className="w-px h-8 bg-slate-600 shrink-0" aria-hidden />
 
-      <div className="flex flex-1 min-w-0 items-center justify-center gap-1 overflow-x-auto whitespace-nowrap">
+      {/* "safe center": centred when the keys fit, from the left (scrollable) when they do not. */}
+      <div className="flex flex-1 min-w-0 items-center [justify-content:safe_center] gap-1 overflow-x-auto whitespace-nowrap">
       {/* Payment methods - amber/yellow */}
       {[
         { key: 'F1', label: 'Cash' },

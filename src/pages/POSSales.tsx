@@ -127,6 +127,9 @@ import { isJwtExpiredError, withJwtRetry } from "@/lib/jwtRetry";
 import { useVisibilityRefetch } from "@/hooks/useVisibilityRefetch";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
+import { requestOpenShift, usePosShift } from "@/hooks/usePosShift";
+import { PosShiftControl } from "@/components/pos/PosShiftControl";
+import { discountLimitProblem, readPosDiscountLimit } from "@/lib/data/posShifts";
 import { usePOS } from "@/contexts/POSContext";
 import { useCustomerBalance } from "@/hooks/useCustomerBalance";
 import { useCustomerSearch, useCustomerBalances } from "@/hooks/useCustomerSearch";
@@ -921,7 +924,13 @@ export default function POSSales() {
   useEntryViewportSync();
   const { user } = useAuth();
   const { currentOrganization, organizationRole } = useOrganization();
-  const { hasSpecialPermission, isAdmin: isFullAccessAdmin } = useUserPermissions();
+  const { hasSpecialPermission, isAdmin: isFullAccessAdmin, permissions: userPermissionsRow } = useUserPermissions();
+  // Counter shifts and the cashier's discount limit (supermarket phase 2, step 4).
+  const posShift = usePosShift();
+  // Counter shift chip in the bottom bar (Settings → POS → Counter shifts; nothing when off). One
+  // element for the life of the screen, so the memoised bar is not redrawn on every keystroke.
+  const posShiftControlEl = useMemo(() => <PosShiftControl />, []);
+  const posDiscountLimit = organizationRole === "admin" ? null : readPosDiscountLimit(userPermissionsRow);
   const { setOnNewSale, setOnClearCart, setOnOpenCashierReport, setOnOpenStockReport, setOnOpenSaleReturn, setOnSaveChanges, setOnEstimatePrint, setHasItems, setIsEditing, setIsSavingChanges } = usePOS();
   const { saveSale, updateSale, holdSale, resumeHeldSale, isSaving } = useSaveSale();
   const { flushScheduledSalesInvalidation } = useDashboardInvalidation();
@@ -5558,6 +5567,30 @@ export default function POSSales() {
   };
 
   /**
+   * Counter shifts / discount limit (Settings → POS → Counter shifts; User Rights → max
+   * discount): no bill without an open shift when one is required, and no discount above the
+   * cashier's limit. Shows its own message; false = do not save.
+   */
+  const passesShiftAndDiscountChecks = (): boolean => {
+    // Editing a saved bill needs no shift; a new or held bill does.
+    if (posShift.blocksBilling && !(currentSaleId && !isHeldSale)) {
+      // The Open shift window says why; an error box on top would hide it.
+      requestOpenShift();
+      return false;
+    }
+    const problem = discountLimitProblem(items, flatDiscountAmount, posDiscountLimit);
+    if (problem) {
+      toast.error("Discount above your limit", { description: problem });
+      return false;
+    }
+    return true;
+  };
+
+  /** The open shift goes on a new bill (an edited bill keeps the shift it was made on). */
+  const withPosShift = <T extends object>(saleData: T): T & { posShiftId?: string | null } =>
+    posShift.shift ? { ...saleData, posShiftId: posShift.shift.id } : saleData;
+
+  /**
    * Checks every F1–F5 and Mix save runs just before saving (same order as before):
    * 1. live stock — when editing, the bill's own original lines count as freed stock; a shortfall
    *    opens the stock dialog;
@@ -5574,7 +5607,8 @@ export default function POSSales() {
       openStockIssueDialog(buildMultipleStockIssues(insufficientItems));
       return false;
     }
-    return validateCartSettlementLocks(items);
+    if (!validateCartSettlementLocks(items)) return false;
+    return passesShiftAndDiscountChecks();
   };
 
   /**
@@ -5689,6 +5723,7 @@ export default function POSSales() {
     if (!validateCartSettlementLocks(items)) {
       return;
     }
+    if (!passesShiftAndDiscountChecks()) return;
 
     const effectiveMethod = forcePaymentMethod || paymentMethod;
     // Mix must go through F6 dialog — never save full paid with zero tender columns.
@@ -5718,10 +5753,10 @@ export default function POSSales() {
 
     await attachSameBillReturnsToCustomer();
     const result = isHeldSale && currentSaleId
-      ? await resumeHeldSale(currentSaleId, saleData, effectiveMethod, undefined, buildPosRuntimeOpts())
+      ? await resumeHeldSale(currentSaleId, withPosShift(saleData), effectiveMethod, undefined, buildPosRuntimeOpts())
       : currentSaleId
       ? await updateSale(currentSaleId, saleData, effectiveMethod, undefined, buildPosRuntimeOpts())
-      : await saveSale(saleData, effectiveMethod, undefined, "pos", buildPosRuntimeOpts());
+      : await saveSale(withPosShift(saleData), effectiveMethod, undefined, "pos", buildPosRuntimeOpts());
     
     if (result) {
       announceOtherDayBill(result);
@@ -5942,11 +5977,11 @@ export default function POSSales() {
     posSaveMark("attach_returns");
     let result;
     if (isHeldSale && currentSaleId) {
-      result = await resumeHeldSale(currentSaleId, saleData, saveMethod, exchangeBreakdown, buildPosRuntimeOpts());
+      result = await resumeHeldSale(currentSaleId, withPosShift(saleData), saveMethod, exchangeBreakdown, buildPosRuntimeOpts());
     } else if (currentSaleId) {
       result = await updateSale(currentSaleId, saleData, saveMethod, exchangeBreakdown, buildPosRuntimeOpts());
     } else {
-      result = await saveSale(saleData, saveMethod, exchangeBreakdown, 'pos', buildPosRuntimeOpts());
+      result = await saveSale(withPosShift(saleData), saveMethod, exchangeBreakdown, 'pos', buildPosRuntimeOpts());
     }
     posSaveMark("save_sale_total");
     
@@ -6132,10 +6167,10 @@ export default function POSSales() {
     await attachSameBillReturnsToCustomer();
     posSaveMark("attach_returns");
     const result = isHeldSale && currentSaleId
-      ? await resumeHeldSale(currentSaleId, saleData, paymentMethodType as any, breakdownForSave, buildPosRuntimeOpts())
+      ? await resumeHeldSale(currentSaleId, withPosShift(saleData), paymentMethodType as any, breakdownForSave, buildPosRuntimeOpts())
       : currentSaleId
       ? await updateSale(currentSaleId, saleData, paymentMethodType as any, breakdownForSave, buildPosRuntimeOpts())
-      : await saveSale(saleData, paymentMethodType as any, breakdownForSave, 'pos', buildPosRuntimeOpts());
+      : await saveSale(withPosShift(saleData), paymentMethodType as any, breakdownForSave, 'pos', buildPosRuntimeOpts());
     posSaveMark("save_sale_total");
     
     if (result) {
@@ -9208,6 +9243,7 @@ export default function POSSales() {
           lastBillNumber={lastCompletedPosHint ? String(lastCompletedPosHint.invoiceNumber) : null}
           lastBillQty={lastCompletedPosHint ? Number(lastCompletedPosHint.qty) : 0}
           lastBillAmount={lastCompletedPosHint ? Number(lastCompletedPosHint.amount) : 0}
+          pinned={posShiftControlEl}
         />
         </div>
 

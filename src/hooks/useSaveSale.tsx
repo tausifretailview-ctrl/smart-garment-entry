@@ -171,7 +171,17 @@ interface SaleData {
     bank_transfer_amount?: number;
     finance_discount?: number;
   } | null;
+  /**
+   * Counter shift open when the bill was made (Settings → POS → Counter shifts, SQL 82). Only
+   * set while a shift is open, so the column is never sent before the SQL is run. The database
+   * copies the counter name from the shift.
+   */
+  posShiftId?: string | null;
 }
+
+/** sales.pos_shift_id for a bill made on an open counter shift; nothing otherwise. */
+const posShiftPatch = (saleData: Pick<SaleData, "posShiftId">) =>
+  saleData.posShiftId ? { pos_shift_id: saleData.posShiftId } : {};
 
 function isPerLineSalesmanEnabled(orgSettings: unknown): boolean {
   const saleSettings = (orgSettings as { sale_settings?: Record<string, unknown> } | null)
@@ -1509,6 +1519,7 @@ export const useSaveSale = () => {
           tax_type: saleData.taxType || "inclusive",
           ...salePrintFirmPatch(saleData.printFirm),
           ...(dcBillNumber ? { is_dc_bill: true } : {}),
+          ...posShiftPatch(saleData),
           created_by: user.id,
           organization_id: currentOrganization.id,
           shop_name: shopName || null,
@@ -2950,6 +2961,7 @@ export const useSaveSale = () => {
           notes: saleData.notes || null,
           tax_type: saleData.taxType || "inclusive",
           ...salePrintFirmPatch(saleData.printFirm),
+          ...posShiftPatch(saleData),
           held_cart_data: null,
           updated_at: new Date().toISOString(),
         },

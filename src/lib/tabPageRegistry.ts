@@ -270,6 +270,12 @@ export const TAB_PAGE_REGISTRY: Record<string, TabPageDef> = {
     layout: "layout",
     roles: ["admin", "manager"],
   },
+  // Counter shifts (supermarket phase 2, step 4).
+  "pos-shift-report": {
+    loader: () => import("@/pages/ShiftReport"),
+    layout: "layout",
+    roles: ["admin", "manager"],
+  },
   "salesman-commission": {
     loader: () => import("@/pages/SalesmanCommission"),
     layout: "fullscreen",

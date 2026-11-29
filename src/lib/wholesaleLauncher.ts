@@ -62,6 +62,7 @@ export const LAUNCHER_TILES: LauncherTile[] = [
   { path: "payments-dashboard", label: "Payments", group: "Accounts", icon: "Wallet", from: "#0d9488", to: "#22c55e", keywords: "receipts payments" },
   { path: "customer-ledger-report", label: "Customer Ledger", group: "Accounts", icon: "BookOpenText", from: "#2563eb", to: "#0891b2", keywords: "statement ledger" },
   { path: "daily-cashier-report", label: "Business Report", group: "Reports", icon: "CalendarRange", from: "#e11d48", to: "#9333ea", keywords: "daily cash report" },
+  { path: "pos-shift-report", label: "Shift Report", group: "Reports", icon: "CalendarRange", from: "#7c3aed", to: "#4f46e5", keywords: "counter shift cashier cash count short excess", roles: ["admin", "manager"] },
   { path: "item-wise-sales", label: "Item-wise Sales", group: "Reports", icon: "ChartColumnBig", from: "#f97316", to: "#db2777", keywords: "product sales report" },
   { path: "settings", label: "Settings", group: "Setup", icon: "Settings", from: "#475569", to: "#1e293b", keywords: "preferences" },
 ];

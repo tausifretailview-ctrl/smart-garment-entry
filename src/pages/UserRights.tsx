@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { Loader2, ChevronDown, ChevronRight, Shield, Users, Save, LayoutDashboard, Package, ShoppingCart, FileText, Truck, Wallet, UserCog, Calculator, Settings, Trash2, Columns } from "lucide-react";
 import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { BackToDashboard } from "@/components/BackToDashboard";
 import { cn } from "@/lib/utils";
 import { applyMenuFallbacksWhenUnset, normalizeStoredMenuPermissions } from "@/lib/menuPermissions";
@@ -351,6 +352,8 @@ const UserRights = () => {
   const [permissions, setPermissions] = useState<Record<string, boolean>>({});
   const [mainMenuEnabled, setMainMenuEnabled] = useState<Record<string, boolean>>({});
   const [specialPermissions, setSpecialPermissions] = useState<Record<string, boolean>>({});
+  /** POS: most discount this user may give on a bill (%); "" = no limit (counter shifts, Nov 2026). */
+  const [posDiscountLimit, setPosDiscountLimit] = useState("");
   const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({});
   const [columnVisibility, setColumnVisibility] = useState<Record<string, boolean>>({});
 
@@ -433,6 +436,8 @@ const UserRights = () => {
       if (special.ai_chatbot === undefined) special.ai_chatbot = true;
       setSpecialPermissions(special);
       setColumnVisibility(perms.columns || {});
+      const limit = (perms.limits as { pos_discount_percent?: unknown } | undefined)?.pos_discount_percent;
+      setPosDiscountLimit(limit == null || limit === "" ? "" : String(limit));
     } else if (selectedUserId) {
       // Use manager defaults if user is a manager, otherwise use basic defaults
       if (selectedUserRole === 'manager') {
@@ -450,6 +455,7 @@ const UserRights = () => {
         setSpecialPermissions({ cancel_invoice: true, delete_records: false, ai_chatbot: true });
       }
       setColumnVisibility({});
+      setPosDiscountLimit("");
     }
   }, [userPermissions, selectedUserId, selectedUserRole]);
 
@@ -465,6 +471,10 @@ const UserRights = () => {
         mainMenu: mainMenuEnabled,
         special: specialPermissions,
         columns: columnVisibility,
+        limits: {
+          pos_discount_percent:
+            posDiscountLimit.trim() === "" ? null : Math.min(99, Math.max(0, Number(posDiscountLimit) || 0)),
+        },
       };
 
       // Upsert avoids insert-vs-update races when the SELECT for an existing row
@@ -752,6 +762,35 @@ const UserRights = () => {
               </div>
             </CardContent>
           </Card>
+
+          {/* POS limits (counter shifts, Nov 2026): owners / admins are never limited. */}
+          {selectedUserRole !== "admin" ? (
+            <Card data-testid="user-rights-pos-limits">
+              <CardHeader>
+                <CardTitle>POS limits</CardTitle>
+                <p className="text-sm text-muted-foreground">
+                  Most discount this user can give on a POS bill (line discounts and flat discount, against MRP). Leave empty for no limit.
+                </p>
+              </CardHeader>
+              <CardContent>
+                <div className="flex max-w-xs items-center gap-2">
+                  <Label htmlFor="pos-discount-limit" className="shrink-0">Max discount on a POS bill</Label>
+                  <Input
+                    id="pos-discount-limit"
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    max={99}
+                    className="w-24"
+                    placeholder="No limit"
+                    value={posDiscountLimit}
+                    onChange={(e) => setPosDiscountLimit(e.target.value)}
+                  />
+                  <span className="text-sm text-muted-foreground">%</span>
+                </div>
+              </CardContent>
+            </Card>
+          ) : null}
 
           {/* Column Visibility */}
           <Card>
