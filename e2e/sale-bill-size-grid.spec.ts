@@ -83,3 +83,46 @@ test("Settings → Sale can open the bill size wise; removing a row takes off al
   await grid.getByRole("button", { name: "Remove SHIRT-TEST-2-TRENZO-SHIRT BLUE" }).click();
   await expect(page.getByTestId("sale-size-grid-empty").filter({ visible: true })).toBeVisible();
 });
+
+test("size columns stay narrow; many sizes scroll sideways with the product kept on the left", async ({ page, backend }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const many = Array.from({ length: 22 }, (_, i) => String(i + 1));
+  const shoe = { ...product, id: "p2", product_name: "SHOES-SPARX", color: "BLACK", category: "SHOES" };
+  const shoeVariants = many.map((size, i) => ({
+    id: `s-${size}`, product_id: "p2", organization_id: E2E_ORG_ID, size, color: "BLACK", barcode: `2000${String(i).padStart(2, "0")}`,
+    sale_price: 1000, mrp: 1000, pur_price: 600, stock_qty: 20, active: true, deleted_at: null, products: shoe,
+  }));
+  backend.tables.settings[0].sale_settings = { sale_bill_lines_view: "size_grid" };
+  backend.addRows("customers", [customer]).addRows("products", [product, shoe]).addRows("product_variants", [...variants, ...shoeVariants]);
+  await page.goto(`/${E2E_ORG_SLUG}/sales-invoice`);
+  const scan = page.getByPlaceholder("Scan barcode...").filter({ visible: true });
+  await expect(scan).toBeVisible({ timeout: 60_000 });
+  const grid = page.getByTestId("sale-size-grid").filter({ visible: true });
+
+  // Two sizes: narrow size columns, the product column takes the room; nothing to scroll.
+  for (const [i, code] of ["100003630", "100003631"].entries()) {
+    await scan.fill(code);
+    await scan.press("Enter");
+    await expect(grid.getByTestId("sale-size-grid-row-qty")).toHaveText(String(i + 1));
+  }
+  const scroller = page.locator(".sale-bill-lines-scroll").filter({ visible: true });
+  for (const th of await grid.getByTestId("sale-size-grid-size").all()) {
+    expect((await th.boundingBox())!.width).toBeLessThan(80);
+  }
+  expect(await scroller.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+
+  // 22 sizes of a shoe: the lines scroll sideways; # and Product stay in place.
+  const shoeQty = grid.getByTestId("sale-size-grid-row").filter({ hasText: "SHOES-SPARX" }).getByTestId("sale-size-grid-row-qty");
+  for (const [i, v] of shoeVariants.entries()) {
+    await scan.fill(v.barcode);
+    await scan.press("Enter");
+    await expect(shoeQty).toHaveText(String(i + 1));
+  }
+  await expect(grid.getByTestId("sale-size-grid-size")).toHaveCount(24); // S, M + 1–22
+  expect(await scroller.evaluate((el) => el.scrollWidth > el.clientWidth + 50)).toBe(true);
+  const productCell = grid.getByTestId("sale-size-grid-row").filter({ hasText: "SHOES-SPARX" }).locator("td").nth(1);
+  const before = (await productCell.boundingBox())!.x;
+  await scroller.evaluate((el) => (el.scrollLeft = el.scrollWidth));
+  await expect.poll(async () => (await productCell.boundingBox())!.x).toBe(before);
+  await page.screenshot({ path: test.info().outputPath("sale-size-grid-scrolled.png") });
+});
