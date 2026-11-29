@@ -108,6 +108,7 @@ import {
   ExpiryReport,
   ShiftReport,
   Planner,
+  AllShops,
   DuplicatePurchaseBills,
   StockTransfer,
   StockTransferEntry,
@@ -592,6 +593,20 @@ export function AppRoutes() {
               <Layout>
                 <Planner />
               </Layout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="all-shops"
+          element={
+            <ProtectedRoute>
+              <RoleProtectedRoute allowedRoles={["admin"]}>
+                <Layout>
+                  <Suspense fallback={<LazyFallback />}>
+                    <AllShops />
+                  </Suspense>
+                </Layout>
+              </RoleProtectedRoute>
             </ProtectedRoute>
           }
         />

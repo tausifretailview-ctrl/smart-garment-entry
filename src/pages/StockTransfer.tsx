@@ -46,6 +46,8 @@ import {
   InsightsTableHeader,
 } from "@/components/business-insights/insightsLayout";
 import { cn } from "@/lib/utils";
+import { fetchPendingTransfers, summarizePendingTransfers } from "@/lib/data/groupShops";
+import { TRANSFERS_TO_ACCEPT_KEY } from "@/hooks/useTransfersToAccept";
 import { invalidateProductDashboardQueries, invalidateStatusBarSummary } from "@/utils/invalidateDashboardQueries";
 import { printStockTransferNote } from "@/utils/stockTransferPrint";
 import {
@@ -179,11 +181,12 @@ const StockTransfer = () => {
       if (error) throw error;
       const rows = (data || []) as TransferRow[];
 
-      // Transfers waiting for this shop always show, whatever the date filter.
+      // Waiting transfers (to accept here, or sent from here and in transit) always show,
+      // whatever the date filter.
       const { data: waiting } = await db
         .from("stock_transfers")
         .select(TRANSFER_SELECT)
-        .eq("to_organization_id", orgId)
+        .or(`from_organization_id.eq.${orgId},to_organization_id.eq.${orgId}`)
         .eq("status", "pending")
         .order("transfer_date", { ascending: false })
         .limit(200);
@@ -199,6 +202,14 @@ const StockTransfer = () => {
     [transfers, orgId, status, direction, search, shopNames, organizations],
   );
   const kpis = useMemo(() => transferKpis(transfers, orgId), [transfers, orgId]);
+  // Waiting transfers whatever the date filter: to accept here, and sent from here (in transit).
+  const { data: pendingRows = [] } = useQuery({
+    queryKey: ["stock-transfers-pending", orgId],
+    enabled: !!orgId,
+    staleTime: 30_000,
+    queryFn: () => fetchPendingTransfers(db as never, orgId),
+  });
+  const pipeline = useMemo(() => summarizePendingTransfers(pendingRows, orgId), [pendingRows, orgId]);
 
   const { data: expandedItems = [], isLoading: itemsLoading } = useQuery({
     queryKey: ["stock-transfer-items", expanded],
@@ -217,6 +228,8 @@ const StockTransfer = () => {
   const afterChange = () => {
     void queryClient.invalidateQueries({ queryKey: ["stock-transfers"] });
     void queryClient.invalidateQueries({ queryKey: ["stock-transfer-items"] });
+    void queryClient.invalidateQueries({ queryKey: ["stock-transfers-pending"] });
+    void queryClient.invalidateQueries({ queryKey: [TRANSFERS_TO_ACCEPT_KEY] });
     invalidateStatusBarSummary(queryClient, orgId);
   };
 
@@ -348,18 +361,43 @@ const StockTransfer = () => {
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 w-full shrink-0">
-          <InsightsKpiCard
-            label="To Receive"
-            value={kpis.toReceive}
-            tone={kpis.toReceive > 0 ? "attention" : "neutral"}
-            sub={kpis.toReceive > 0 ? `${kpis.toReceiveQty} pcs waiting for you to accept` : "Nothing waiting"}
-          />
-          <InsightsKpiCard
-            label="Waiting at other shop"
-            value={kpis.waiting}
-            tone="neutral"
-            sub="Sent, not yet accepted"
-          />
+          {/* Click: list only those transfers. Counted whatever the date filter. */}
+          <button
+            type="button"
+            className="text-left"
+            data-testid="transfers-to-accept-card"
+            onClick={() => setStatus("receive")}
+            title="Show transfers waiting for you to accept"
+          >
+            <InsightsKpiCard
+              label="To Receive"
+              value={pipeline.toAccept.count}
+              tone={pipeline.toAccept.count > 0 ? "critical" : "neutral"}
+              sub={
+                pipeline.toAccept.count > 0
+                  ? `${pipeline.toAccept.qty} pcs · ${money(pipeline.toAccept.value)} waiting for you to accept`
+                  : "Nothing waiting"
+              }
+            />
+          </button>
+          <button
+            type="button"
+            className="text-left"
+            data-testid="transfers-in-transit-card"
+            onClick={() => setStatus("waiting")}
+            title="Show transfers sent from here, not accepted yet"
+          >
+            <InsightsKpiCard
+              label="In transit"
+              value={pipeline.inTransit.count}
+              tone={pipeline.inTransit.count > 0 ? "attention" : "neutral"}
+              sub={
+                pipeline.inTransit.count > 0
+                  ? `${pipeline.inTransit.qty} pcs · ${money(pipeline.inTransit.value)} sent, not accepted yet`
+                  : "Nothing on the way"
+              }
+            />
+          </button>
           <InsightsKpiCard label="Sent" value={kpis.sentQty} sub={`${money(kpis.sentValue)} at cost`} />
           <InsightsKpiCard
             label="Received"
