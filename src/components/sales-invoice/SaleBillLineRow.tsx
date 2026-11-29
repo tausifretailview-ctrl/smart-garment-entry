@@ -7,6 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { SaleLineStockBadge } from "@/components/sales/SaleLineStockBadge";
 import { SaleLineCostPopover } from "@/components/sales-invoice/SaleLineCostPopover";
+import { SaleLineOlderStock } from "@/components/sales-invoice/SaleLineOlderStock";
+import type { OlderStockOption } from "@/lib/data/olderStockSameItem";
 import type { LiveStockView } from "@/lib/saleLineLiveStock";
 import type { SaleLineGridColKey, SaleLineGridShowCol } from "@/hooks/useSalesInvoiceLineGridKeyboard";
 import { GST_SLABS } from "@/utils/gstRegisterUtils";
@@ -57,6 +59,8 @@ export type SaleBillRowActions = {
   updateGSTPercent: (id: string, gstPercent: number) => void;
   removeItem: (id: string) => void;
   beginEditWithSnapshot: (value: string | number) => void;
+  /** Older stock icon: bill `qty` of this line from the older barcode instead. */
+  switchToOlderStock: (lineId: string, variantId: string, qty: number) => void;
 };
 
 export type SaleBillLineRowProps = {
@@ -82,6 +86,8 @@ export type SaleBillLineRowProps = {
   historicalRate: number | null;
   /** Organisation id when this user may see purchase rate / landing cost; null hides the ▲. */
   costOrganizationId?: string | null;
+  /** Older barcodes of the same item with stock (icon in the STOCK column); empty for none. */
+  olderStock?: OlderStockOption[];
   /** Copied bill (Duplicate Invoice): this line needs more than the stock has, so it shows in red. */
   shortOfStock?: boolean;
   /** A sale order is linked: the ORDER QTY column after QTY is shown. */
@@ -104,6 +110,8 @@ export type SaleBillLineRowProps = {
   editInputRef: RefObject<HTMLInputElement | null>;
   actions: SaleBillRowActions;
 };
+
+const NO_OLDER_STOCK: OlderStockOption[] = [];
 
 function gstSelectOptionsFor(current: number): number[] {
   const rate = Number(current) || 0;
@@ -132,6 +140,7 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
   stockTitle,
   historicalRate,
   costOrganizationId = null,
+  olderStock = NO_OLDER_STOCK,
   shortOfStock = false,
   showOrderQtyCol = false,
   orderRequired = null,
@@ -190,7 +199,17 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
         )}
       </td>
       <td className="sale-col-stock text-center px-1 py-2 align-middle">
-        {item.productId ? <SaleLineStockBadge view={stockView} /> : null}
+        {item.productId ? (
+          <span className="inline-flex items-center justify-center gap-1">
+            <SaleLineStockBadge view={stockView} />
+            <SaleLineOlderStock
+              productName={item.productName}
+              lineQty={item.quantity}
+              options={olderStock}
+              onUse={(variantId, qty) => actions.switchToOlderStock(item.id, variantId, qty)}
+            />
+          </span>
+        ) : null}
       </td>
       <td {...cellProps("size", { baseClassName: "text-center px-3 py-2" })}>
         {item.size ? (

@@ -177,6 +177,8 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { expiredStockGate, readExpirySettings, type BatchExpiryDb } from "@/lib/data/batchExpiry";
 import { istCalendarYmd } from "@/lib/localDayBounds";
+import { fetchOlderStockData, boughtOnByVariant, isOlderStockHintOn, olderStockForLine, type OlderStockOption } from "@/lib/data/olderStockSameItem";
+import { useGodownsEnabled } from "@/hooks/useIndustrialMode";
 import { useOpenSettlementVariantIds, SETTLEMENT_LOCK_TOAST_DURATION_MS, settlementLockedAddToast, getSettlementLockedCartItems, settlementLockedSaveToast } from "@/hooks/useOpenSettlementVariantIds";
 import { useStockValidation } from "@/hooks/useStockValidation";
 import {
@@ -2540,7 +2542,14 @@ export default function SalesInvoice() {
     product: any,
     variant: any,
     overridePrice?: { sale_price: number; mrp: number },
-    options?: { skipSizeGrid?: boolean; quantity?: number; description?: string; skipQtyDialog?: boolean },
+    options?: {
+      skipSizeGrid?: boolean;
+      quantity?: number;
+      description?: string;
+      skipQtyDialog?: boolean;
+      /** Runs once the line is on the bill (not when a check stops the add). */
+      afterAdded?: () => void;
+    },
   ) => {
     if (editingInvoiceId && recordedReceiptAmount > 0.005 && !paidLineEditAcknowledgedRef.current) {
       pendingPaidLineEditRef.current = () => {
@@ -2887,6 +2896,8 @@ export default function SalesInvoice() {
     setTimeout(() => {
       tableContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 100);
+
+    options?.afterAdded?.();
 
     // The line is created when React runs the update (after this function), so the cursor is
     // placed from an effect once it exists — reading touchedItemId here was always too early.
@@ -3581,6 +3592,94 @@ export default function SalesInvoice() {
       savedBill: Boolean(editingInvoiceId),
     });
 
+  // Older stock of the same item (Settings → Sale, on by default): after a barcode is added, a
+  // small icon on the line when the same product / size / colour has barcodes bought earlier with
+  // stock (shop or godown). Read for the bill's products only; again when stock changes.
+  const olderStockOn =
+    linesView === "barcode" && isOlderStockHintOn((settingsData as { sale_settings?: unknown } | null)?.sale_settings);
+  const godownsOn = useGodownsEnabled();
+  const olderStockProductKey = useMemo(
+    () =>
+      [...new Set(lineItems.filter((l) => l.productId && l.variantId && l.productType !== "service").map((l) => l.productId))]
+        .sort()
+        .join(","),
+    [lineItems],
+  );
+  const { data: olderStockData } = useQuery({
+    queryKey: ["sale-older-stock", currentOrganization?.id, olderStockProductKey, godownsOn],
+    enabled: Boolean(olderStockOn && currentOrganization?.id && olderStockProductKey),
+    staleTime: 30_000,
+    placeholderData: (prev) => prev,
+    queryFn: () => fetchOlderStockData(supabase, currentOrganization!.id, olderStockProductKey.split(","), godownsOn),
+  });
+  // Same array per line while its options do not change, so line rows are not redrawn.
+  const olderStockCacheRef = useRef<Map<string, { key: string; options: OlderStockOption[] }>>(new Map());
+  const olderStockByLine = useMemo(() => {
+    const out = new Map<string, OlderStockOption[]>();
+    if (!olderStockOn || !olderStockData) return out;
+    const today = istCalendarYmd();
+    const bought = boughtOnByVariant(olderStockData.batches);
+    const onBill = (variantId: string) => (billQtyByVariant.get(variantId) ?? 0) - editFreedQty(variantId);
+    const cache = olderStockCacheRef.current;
+    for (const line of lineItems) {
+      if (!line.productId || !line.variantId) continue;
+      const options = olderStockForLine(line, olderStockData, today, onBill, bought);
+      if (options.length === 0) continue;
+      const key = options.map((o) => `${o.variantId}:${o.stockLeft}:${o.shopQty}:${o.places.map((p) => p.qty).join("/")}`).join("|");
+      const prev = cache.get(line.id);
+      if (prev && prev.key === key) out.set(line.id, prev.options);
+      else {
+        cache.set(line.id, { key, options });
+        out.set(line.id, options);
+      }
+    }
+    return out;
+    // editFreedQty reads refs of the bill being edited; lineItems / billQtyByVariant cover changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [olderStockOn, olderStockData, lineItems, billQtyByVariant]);
+
+  /** Older stock icon → "Use this": bill `qty` of the line from the older barcode instead. */
+  const switchToOlderStock = async (lineId: string, variantId: string, qty: number) => {
+    const line = lineItems.find((l) => l.id === lineId);
+    if (!line || !currentOrganization?.id || !(qty > 0)) return;
+    const { data, error } = await supabase
+      .from("product_variants")
+      .select(`
+        id, barcode, size, color, stock_qty, sale_price, mrp, pur_price, product_id, active,
+        last_purchase_sale_price, last_purchase_mrp, last_purchase_date,
+        products!inner(
+          id, product_name, brand, hsn_code, gst_per, sale_gst_percent, purchase_gst_percent,
+          category, style, color, product_type, organization_id, size_group_id,
+          sale_discount_type, sale_discount_value, uom, status, deleted_at
+        )
+      `)
+      .eq("id", variantId)
+      .eq("organization_id", currentOrganization.id)
+      .maybeSingle();
+    const row = data as { products?: unknown } | null;
+    if (error || !row?.products) {
+      toast({ variant: "destructive", title: "Could not open that barcode", description: error?.message ?? "Try scanning it instead." });
+      return;
+    }
+    await addProductToInvoice(row.products, row, undefined, {
+      skipSizeGrid: true,
+      skipQtyDialog: true,
+      quantity: qty,
+      // Only once the older barcode is on the bill: take the same qty off this line.
+      afterAdded: () => {
+        setLineItems((prev) => {
+          const next = prev.map((it) => {
+            if (it.id !== lineId) return it;
+            const left = Math.round((it.quantity - qty) * 1000) / 1000;
+            return left > 0 ? calculateLineTotal({ ...it, quantity: left }) : blankSaleLine(it);
+          });
+          rebuildStagedQtyByVariantRef(next);
+          return next;
+        });
+      },
+    });
+  };
+
   const lineGrid = useSalesInvoiceLineGridKeyboard({
     showCol,
     displayRowCount: displayLineItems.length,
@@ -3649,6 +3748,7 @@ export default function SalesInvoice() {
     updateGSTPercent,
     removeItem,
     beginEditWithSnapshot: lineGrid.beginEditWithSnapshot,
+    switchToOlderStock: (lineId, variantId, qty) => void switchToOlderStock(lineId, variantId, qty),
   };
   const saleRowHandlersRef = useRef(saleRowHandlers);
   saleRowHandlersRef.current = saleRowHandlers;
@@ -3667,6 +3767,7 @@ export default function SalesInvoice() {
       updateGSTPercent: (id, pct) => saleRowHandlersRef.current.updateGSTPercent(id, pct),
       removeItem: (id) => saleRowHandlersRef.current.removeItem(id),
       beginEditWithSnapshot: (value) => saleRowHandlersRef.current.beginEditWithSnapshot(value),
+      switchToOlderStock: (lineId, variantId, qty) => saleRowHandlersRef.current.switchToOlderStock(lineId, variantId, qty),
     }),
     [],
   );
@@ -6356,7 +6457,7 @@ Thank you for choosing us!`;
               <tr ref={lineTableHeadRowRef} className="bg-slate-800 border-b-2 border-blue-600">
                 <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-10 rounded-tl-lg">#</th>
                 <th className="col-product text-left text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3">PRODUCT</th>
-                <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-1 w-[7.5rem]" title="Live stock of the barcode (screen only, not printed)">STOCK</th>
+                <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-1 w-[9.5rem]" title="Live stock of the barcode (screen only, not printed). The clock icon: older stock of the same item.">STOCK</th>
                 <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-20">SIZE</th>
                 {showCol.color && <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-36">{colorColLabel}</th>}
                 <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-24">BARCODE</th>
@@ -6425,6 +6526,7 @@ Thank you for choosing us!`;
                           : null
                       }
                       costOrganizationId={saleLineCostOrgId}
+                      olderStock={olderStockByLine.get(item.id)}
                       shortOfStock={!!duplicateOf && stock?.tone === "out"}
                       showOrderQtyCol={showOrderQtyCol}
                       orderRequired={orderNeed ? orderNeed.required : null}

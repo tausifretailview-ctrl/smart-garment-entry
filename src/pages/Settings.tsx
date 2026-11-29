@@ -3365,6 +3365,22 @@ export default function Settings() {
                     />
 
                     <SettingsToggle
+                      label="Suggest older stock of the same item"
+                      description="Sales Invoice: after a barcode is added, a small clock icon on the line when the same item (size, colour) has barcodes bought earlier still in stock, in the shop or a godown. Click it to see them and switch the line to the older barcode."
+                      id="sale_older_stock_hint"
+                      checked={(settings.sale_settings as any)?.sale_older_stock_hint !== false}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            sale_older_stock_hint: checked,
+                          } as any,
+                        })
+                      }
+                    />
+
+                    <SettingsToggle
                       label="Ask quantity after selecting a product"
                       description="Sales Invoice: after a product is picked or scanned, a Qty window opens (like service products) before it is added. Off = added with Qty 1."
                       id="sale_goods_ask_qty_dialog"
