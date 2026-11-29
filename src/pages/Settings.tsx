@@ -3317,6 +3317,53 @@ export default function Settings() {
                       }
                     />
 
+                    {(settings.sale_settings as any)?.sale_focus_qty_after_add === true && (
+                      <SettingsField
+                        label="Default qty"
+                        htmlFor="sale_focus_qty_default"
+                        help="The qty a newly added product starts with. 1 = ready to bill; 0 = the Qty box is empty and Enter waits until a quantity is typed."
+                      >
+                        <Input
+                          id="sale_focus_qty_default"
+                          data-testid="sale-focus-qty-default"
+                          type="number"
+                          min={0}
+                          max={999}
+                          step={1}
+                          className="w-28"
+                          value={(settings.sale_settings as any)?.sale_focus_qty_default ?? 1}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            const n = Math.trunc(Number(raw));
+                            setSettings({
+                              ...settings,
+                              sale_settings: {
+                                ...settings.sale_settings,
+                                // Empty while typing; whole numbers 0–999.
+                                sale_focus_qty_default: raw === "" ? "" : Math.min(999, Math.max(0, Number.isFinite(n) ? n : 1)),
+                              } as any,
+                            });
+                          }}
+                        />
+                      </SettingsField>
+                    )}
+
+                    <SettingsToggle
+                      label="Hide payment buttons (Cash / UPI / Mix)"
+                      description="Sales Invoice: no Cash F1, UPI F2 and Mix F3 buttons. Bills save as credit with Save Invoice; take the payment from Payments."
+                      id="sale_hide_payment_buttons"
+                      checked={(settings.sale_settings as any)?.sale_hide_payment_buttons === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            sale_hide_payment_buttons: checked,
+                          } as any,
+                        })
+                      }
+                    />
+
                     <SettingsToggle
                       label="Ask quantity after selecting a product"
                       description="Sales Invoice: after a product is picked or scanned, a Qty window opens (like service products) before it is added. Off = added with Qty 1."
