@@ -10,6 +10,7 @@ const added = vi.fn();
 vi.mock("@/contexts/OrganizationContext", () => ({ useOrganization: () => ({ currentOrganization: { id: "org-1" } }) }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "u-1" } }) }));
 vi.mock("@/components/BackToDashboard", () => ({ BackToDashboard: () => null }));
+vi.mock("@/hooks/useOrgNavigation", () => ({ useOrgNavigation: () => ({ orgNavigate: vi.fn() }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/data/transporters", async (orig) => {
   const real = await orig<typeof import("@/lib/data/transporters")>();

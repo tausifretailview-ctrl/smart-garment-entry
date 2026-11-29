@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { istCalendarYmd } from "@/lib/localDayBounds";
 import { cachedAreaName, coordsLabel, lookupAreaName } from "@/lib/reverseGeocode";
 import { SalesmanLiveMap, type MapSalesman } from "@/components/salesman/SalesmanLiveMap";
+import { WorkspacePage } from "@/components/workspace/WorkspacePage";
 import {
   formatHhmm,
   googleMapsPointUrl,
@@ -95,7 +96,7 @@ function DayTrail({
   const routeUrl = googleMapsRouteUrl(stops);
 
   return (
-    <div className="mt-3 rounded-lg border bg-slate-50 p-3" data-testid="salesman-trail">
+    <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3" data-testid="salesman-trail">
       <div className="flex flex-wrap items-center gap-2">
         <label className="text-xs font-semibold text-slate-600" htmlFor={`trail-day-${userId}`}>Day</label>
         <Input
@@ -120,9 +121,9 @@ function DayTrail({
       ) : stops.length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">No location on this day.</p>
       ) : (
-        <ol className="mt-2 space-y-1.5">
+        <ol className="mt-2 overflow-hidden rounded-md border border-slate-200 bg-white">
           {stops.map((s, i) => (
-            <li key={`${s.from}-${i}`} className="flex items-start gap-2 text-sm">
+            <li key={`${s.from}-${i}`} className="flex items-start gap-2 border-b border-slate-100 px-2.5 py-2 text-sm last:border-b-0 even:bg-slate-50/80 hover:bg-sky-50/70">
               <span className="w-36 shrink-0 whitespace-nowrap tabular-nums text-slate-600">
                 {istTime(s.from)}{s.to !== s.from ? `–${istTime(s.to)}` : ""}
                 {stopDurationLabel(s.from, s.to) ? (
@@ -202,20 +203,22 @@ export default function SalesmanLocations() {
   const missingSql = !!error && /get_salesman_live_locations|could not find the function/i.test(String((error as Error).message));
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-4 p-4" data-testid="salesman-locations-page">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-xl font-bold"><MapPin className="h-5 w-5 text-emerald-600" /> Salesman Location</h1>
-          <p className="text-sm text-muted-foreground">
-            {window
-              ? `Shared by the Field Sales app between ${formatHhmm(hours.start || "10:00")} and ${formatHhmm(hours.end || "20:00")}. Kept 7 days.`
-              : "Tracking is off. Turn it on in Settings > Sale > Salesman live location."}
-          </p>
-        </div>
-        <Button variant="outline" size="sm" className="gap-1.5" onClick={() => orgNavigate("/settings")}>
+    <WorkspacePage
+      testId="salesman-locations-page"
+      icon={MapPin}
+      title="Salesman Location"
+      subtitle={
+        window
+          ? `Shared by the Field Sales app between ${formatHhmm(hours.start || "10:00")} and ${formatHhmm(hours.end || "20:00")}. Kept 7 days.`
+          : "Tracking is off. Turn it on in Settings > Sale > Salesman live location."
+      }
+      bodyClassName="gap-3"
+      actions={
+        <Button variant="outline" size="sm" className="h-9 gap-1.5 text-sm" onClick={() => orgNavigate("/settings")}>
           <Settings2 className="h-4 w-4" /> Settings
         </Button>
-      </div>
+      }
+    >
 
       {missingSql ? (
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
@@ -231,7 +234,7 @@ export default function SalesmanLocations() {
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="lg:sticky lg:top-2 lg:self-start">
           <SalesmanLiveMap
-            className="h-[60vh] min-h-[320px] max-h-[720px] w-full overflow-hidden rounded-xl border shadow-sm"
+            className="h-[60vh] min-h-[320px] max-h-[720px] w-full overflow-hidden rounded-lg border border-slate-200 shadow-sm"
             salesmen={mapSalesmen}
             selectedUserId={openTrail}
             trail={openTrail ? trail : []}
@@ -250,10 +253,18 @@ export default function SalesmanLocations() {
             const has = r.lat !== null && r.lng !== null && !!r.recorded_at;
             const live = has && Date.now() - Date.parse(r.recorded_at as string) <= LIVE_WITHIN_MS;
             return (
-              <li key={r.user_id} className="rounded-xl border bg-white p-3 shadow-sm" data-testid="salesman-location-row">
+              <li
+                key={r.user_id}
+                className={cn(
+                  "rounded-lg border border-l-[3px] border-slate-200 bg-white p-3 shadow-sm transition-colors hover:bg-sky-50/40",
+                  live ? "border-l-emerald-500" : has ? "border-l-amber-400" : "border-l-slate-300",
+                  openTrail === r.user_id && "ring-1 ring-teal-500/40",
+                )}
+                data-testid="salesman-location-row"
+              >
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", live ? "bg-emerald-500" : has ? "bg-amber-400" : "bg-slate-300")} />
-                  <span className="font-semibold">{r.employee_name}</span>
+                  <span className="text-[15px] font-bold text-slate-900">{r.employee_name}</span>
                   <span className={cn("text-xs font-medium", live ? "text-emerald-700" : "text-muted-foreground")}>
                     {!has
                       ? "No location yet"
@@ -300,6 +311,6 @@ export default function SalesmanLocations() {
       {dataUpdatedAt > 0 && !error && (
         <p className="text-[11px] text-muted-foreground">Updated {istTime(new Date(dataUpdatedAt).toISOString())}; refreshes every minute.</p>
       )}
-    </div>
+    </WorkspacePage>
   );
 }

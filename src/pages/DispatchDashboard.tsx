@@ -6,7 +6,14 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useSettings } from "@/hooks/useSettings";
-import { BackToDashboard } from "@/components/BackToDashboard";
+import { WorkspacePage } from "@/components/workspace/WorkspacePage";
+import {
+  INSIGHTS_BODY_CELL,
+  INSIGHTS_BODY_CELL_NUM,
+  INSIGHTS_BODY_ROW,
+  INSIGHTS_NEUTRAL_TH,
+  InsightsPanel,
+} from "@/components/business-insights/insightsLayout";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -167,75 +174,89 @@ const DispatchDashboard = () => {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 p-3 overflow-y-auto">
-      <div className="flex flex-wrap items-center gap-2">
-        <BackToDashboard />
-        <Truck className="h-5 w-5 text-primary" />
-        <h1 className="text-xl font-bold mr-auto">Dispatch</h1>
+    <WorkspacePage
+      icon={Truck}
+      title="Dispatch"
+      subtitle="Accepted sale orders. Check the items, download or print them, press Start with the staff who dispatches, then Delivered."
+      back={{ label: "Sale Orders", to: "/sale-order-dashboard" }}
+      scrollBody={false}
+      actions={
         <div className="relative">
-          <Search className="pointer-events-none absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Order no, customer, staff, bill no"
-            className="h-9 w-64 pl-8"
+            className="h-9 w-64 border-slate-200 bg-white pl-8 text-sm"
             aria-label="Search dispatch"
           />
         </div>
-      </div>
-      <p className="text-sm text-muted-foreground">
-        Accepted sale orders. Check the items, download or print them, press Start with the staff who dispatches, then
-        Delivered.
-      </p>
-
-      <div className="flex flex-wrap gap-2" role="tablist">
+      }
+    >
+      <div className="flex shrink-0 flex-wrap gap-2" role="tablist">
         {DISPATCH_TABS.map((t) => {
           const n = t.value === "all" ? null : counts?.[t.value];
+          const active = tab === t.value;
           return (
             <Button
               key={t.value}
               type="button"
               role="tab"
-              aria-selected={tab === t.value}
-              variant={tab === t.value ? "default" : "outline"}
+              aria-selected={active}
+              variant="outline"
               size="sm"
               onClick={() => setTab(t.value)}
               data-testid={`dispatch-tab-${t.value}`}
+              className={cn(
+                "h-9 px-4 text-sm font-semibold",
+                active
+                  ? "border-slate-700 bg-slate-700 text-white hover:bg-slate-700 hover:text-white"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+              )}
             >
               {t.label}
-              {n != null ? <span className="ml-1.5 rounded-full bg-background/80 px-1.5 text-xs font-bold text-foreground">{n}</span> : null}
+              {n != null ? (
+                <span
+                  className={cn(
+                    "ml-1.5 rounded-full px-1.5 text-xs font-bold tabular-nums",
+                    active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-700",
+                  )}
+                >
+                  {n}
+                </span>
+              ) : null}
             </Button>
           );
         })}
       </div>
 
       {missingSql ? (
-        <p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-sm text-amber-900">
+        <p className="shrink-0 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           Run SQL 76 (dispatch) in the database first.
         </p>
       ) : null}
-      {error ? <p className="text-sm text-destructive">{(error as Error).message}</p> : null}
-      {isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
+      {error ? <p className="shrink-0 text-sm text-destructive">{(error as Error).message}</p> : null}
+      {isLoading ? <p className="shrink-0 text-sm text-muted-foreground">Loading…</p> : null}
       {!isLoading && !missingSql && shown.length === 0 ? (
-        <Card className="p-4 text-sm text-muted-foreground">
+        <Card className="shrink-0 rounded-lg border-slate-200 p-4 text-sm text-muted-foreground shadow-sm">
           {tab === "pending" ? "No accepted orders waiting for dispatch." : "No orders here."}
         </Card>
       ) : null}
 
       {shown.length > 0 ? (
-        <Card className="overflow-x-auto p-0">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-800 text-xs uppercase text-white">
-              <tr className="text-left">
-                <th className="px-2 py-2 w-8" />
-                <th className="px-2 py-2">Order</th>
-                <th className="px-2 py-2">Customer</th>
-                <th className="px-2 py-2 text-right">Qty</th>
-                <th className="px-2 py-2 text-right">Amount</th>
-                <th className="px-2 py-2">Bill no</th>
-                <th className="px-2 py-2">Dispatch staff</th>
-                <th className="px-2 py-2">Status</th>
-                <th className="px-2 py-2 text-right">Actions</th>
+        <InsightsPanel className="min-h-0 flex-1">
+          <table className="w-full min-w-[960px] text-left">
+            <thead className="sticky top-0 z-10">
+              <tr className="bg-slate-800">
+                <th className={cn(INSIGHTS_NEUTRAL_TH, "w-10 px-2")} />
+                <th className={INSIGHTS_NEUTRAL_TH}>Order</th>
+                <th className={INSIGHTS_NEUTRAL_TH}>Customer</th>
+                <th className={cn(INSIGHTS_NEUTRAL_TH, "text-right")}>Qty</th>
+                <th className={cn(INSIGHTS_NEUTRAL_TH, "text-right")}>Amount</th>
+                <th className={INSIGHTS_NEUTRAL_TH}>Bill no</th>
+                <th className={INSIGHTS_NEUTRAL_TH}>Dispatch staff</th>
+                <th className={INSIGHTS_NEUTRAL_TH}>Status</th>
+                <th className={cn(INSIGHTS_NEUTRAL_TH, "text-right")}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -243,8 +264,8 @@ const DispatchDashboard = () => {
                 const open = expanded === r.id;
                 return (
                   <Fragment key={r.id}>
-                    <tr className="border-t align-top" data-testid="dispatch-row">
-                      <td className="px-2 py-2">
+                    <tr className={cn(INSIGHTS_BODY_ROW, open && "bg-sky-50/70")} data-testid="dispatch-row">
+                      <td className="px-2 py-2.5 align-middle">
                         <button
                           type="button"
                           aria-label={open ? `Hide items ${r.order_number}` : `Show items ${r.order_number}`}
@@ -254,23 +275,23 @@ const DispatchDashboard = () => {
                           {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                         </button>
                       </td>
-                      <td className="px-2 py-2">
+                      <td className={INSIGHTS_BODY_CELL}>
                         <div className="whitespace-nowrap font-semibold text-blue-700">{r.order_number}</div>
                         <div className="text-xs text-muted-foreground">{dmy(r.order_date)}</div>
                       </td>
-                      <td className="px-2 py-2">
+                      <td className={INSIGHTS_BODY_CELL}>
                         <div className="font-medium">{r.customer_name}</div>
                         <div className="text-xs text-muted-foreground">
                           {r.customer_phone || ""}
                           {r.salesman ? ` · ${r.salesman}` : ""}
                         </div>
                       </td>
-                      <td className="px-2 py-2 text-right tabular-nums">{r.total_qty}</td>
-                      <td className="px-2 py-2 text-right tabular-nums">{money(r.net_amount)}</td>
-                      <td className="px-2 py-2 whitespace-nowrap" data-testid="dispatch-bill-no">
+                      <td className={INSIGHTS_BODY_CELL_NUM}>{r.total_qty}</td>
+                      <td className={cn(INSIGHTS_BODY_CELL_NUM, "font-semibold")}>{money(r.net_amount)}</td>
+                      <td className={cn(INSIGHTS_BODY_CELL, "whitespace-nowrap")} data-testid="dispatch-bill-no">
                         {billNos[r.id] ? <span className="font-semibold text-green-700">{billNos[r.id]}</span> : <span className="text-muted-foreground">—</span>}
                       </td>
-                      <td className="px-2 py-2" data-testid="dispatch-staff">
+                      <td className={INSIGHTS_BODY_CELL} data-testid="dispatch-staff">
                         {r.dispatch_staff ? (
                           <>
                             <div className="font-medium">{r.dispatch_staff}</div>
@@ -280,7 +301,7 @@ const DispatchDashboard = () => {
                           <span className="text-muted-foreground">—</span>
                         )}
                       </td>
-                      <td className="px-2 py-2">
+                      <td className={INSIGHTS_BODY_CELL}>
                         <span
                           data-testid="dispatch-status"
                           className={cn("inline-block rounded-full border px-2 py-0.5 text-xs font-bold", STATUS_CLASS[r.dispatch_status])}
@@ -289,7 +310,7 @@ const DispatchDashboard = () => {
                         </span>
                         {r.delivered_at ? <div className="mt-0.5 text-xs text-muted-foreground">{dmyHm(r.delivered_at)}</div> : null}
                       </td>
-                      <td className="px-2 py-2">
+                      <td className={INSIGHTS_BODY_CELL}>
                         <div className="flex flex-wrap justify-end gap-1">
                           <Button
                             type="button"
@@ -352,30 +373,30 @@ const DispatchDashboard = () => {
                       </td>
                     </tr>
                     {open ? (
-                      <tr className="bg-muted/40">
+                      <tr className="border-b border-slate-200 bg-slate-50">
                         <td />
-                        <td colSpan={8} className="px-2 py-2">
+                        <td colSpan={8} className="px-3 py-2">
                           {linesLoading && lines.length === 0 ? (
                             <p className="text-xs text-muted-foreground">Loading items…</p>
                           ) : (
-                            <table className="w-full text-xs" data-testid="dispatch-items">
-                              <thead className="text-muted-foreground">
+                            <table className="w-full overflow-hidden rounded-md border border-slate-200 bg-white text-sm" data-testid="dispatch-items">
+                              <thead className="bg-slate-100 text-xs font-bold uppercase tracking-wide text-slate-600">
                                 <tr className="text-left">
-                                  <th className="py-1 pr-2">Item</th>
-                                  <th className="py-1 pr-2">Colour</th>
-                                  <th className="py-1 pr-2">Size</th>
-                                  <th className="py-1 pr-2">Barcode</th>
-                                  <th className="py-1 pr-2 text-right">Qty</th>
+                                  <th className="px-3 py-1.5">Item</th>
+                                  <th className="px-3 py-1.5">Colour</th>
+                                  <th className="px-3 py-1.5">Size</th>
+                                  <th className="px-3 py-1.5">Barcode</th>
+                                  <th className="px-3 py-1.5 text-right">Qty</th>
                                 </tr>
                               </thead>
                               <tbody>
                                 {(lines as Array<Record<string, unknown>>).map((l) => (
-                                  <tr key={String(l.id)} className="border-t">
-                                    <td className="py-1 pr-2 font-medium">{String(l.product_name ?? "")}</td>
-                                    <td className="py-1 pr-2">{String(l.color ?? "")}</td>
-                                    <td className="py-1 pr-2">{String(l.size ?? "")}</td>
-                                    <td className="py-1 pr-2">{String(l.barcode ?? "")}</td>
-                                    <td className="py-1 pr-2 text-right tabular-nums">{Number(l.order_qty) || 0}</td>
+                                  <tr key={String(l.id)} className="border-t border-slate-100 even:bg-slate-50/80">
+                                    <td className="px-3 py-1.5 font-medium">{String(l.product_name ?? "")}</td>
+                                    <td className="px-3 py-1.5">{String(l.color ?? "")}</td>
+                                    <td className="px-3 py-1.5">{String(l.size ?? "")}</td>
+                                    <td className="px-3 py-1.5 font-mono">{String(l.barcode ?? "")}</td>
+                                    <td className="px-3 py-1.5 text-right tabular-nums">{Number(l.order_qty) || 0}</td>
                                   </tr>
                                 ))}
                               </tbody>
@@ -389,7 +410,7 @@ const DispatchDashboard = () => {
               })}
             </tbody>
           </table>
-        </Card>
+        </InsightsPanel>
       ) : null}
 
       <Dialog open={!!startFor} onOpenChange={(o) => (!o ? setStartFor(null) : null)}>
@@ -435,7 +456,7 @@ const DispatchDashboard = () => {
       {printOrder ? (
         <PrintSaleOrderDialog order={printOrder} settings={settings} onClose={() => setPrintOrder(null)} />
       ) : null}
-    </div>
+    </WorkspacePage>
   );
 };
 

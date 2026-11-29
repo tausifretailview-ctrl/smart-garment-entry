@@ -36,6 +36,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { WorkspacePage } from "@/components/workspace/WorkspacePage";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { LazyFloatingPayments } from "@/components/lazyFloatingWidgets";
 import type { CustomerReceiptPrefill } from "@/components/FloatingPayments";
@@ -322,27 +323,24 @@ export default function Planner() {
     });
 
   return (
-    <div className="space-y-4 p-3 sm:p-5" data-testid="planner-page">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-rose-500 to-amber-500 text-white shadow">
-            <CalendarDays className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold leading-tight sm:text-2xl">Calendar - Planner</h1>
-            <p className="text-xs text-muted-foreground sm:text-sm">Tasks, payment collections, cheque deposits and staff work on dates</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+    <WorkspacePage
+      testId="planner-page"
+      icon={CalendarDays}
+      title="Calendar - Planner"
+      subtitle="Tasks, payment collections, cheque deposits and staff work on dates"
+      bodyClassName="gap-3"
+      actions={
+        <>
           {orgId && user?.id ? <MorningAlertSwitch orgId={orgId} userId={user.id} /> : null}
-          <Button variant="outline" onClick={() => setStaffListOpen(true)} disabled={missingSql} data-testid="planner-staff-whatsapp">
-            <MessageCircle className="mr-1 h-4 w-4 text-emerald-600" /> Send staff their list
+          <Button variant="outline" size="sm" className="h-9 text-sm" onClick={() => setStaffListOpen(true)} disabled={missingSql} data-testid="planner-staff-whatsapp">
+            <MessageCircle className="mr-1.5 h-4 w-4 text-emerald-600" /> Send staff their list
           </Button>
-          <Button onClick={() => setEditing({ input: blankInput(selected) })} disabled={missingSql} data-testid="planner-add">
+          <Button size="sm" className="h-9 bg-teal-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-teal-700" onClick={() => setEditing({ input: blankInput(selected) })} disabled={missingSql} data-testid="planner-add">
             <Plus className="mr-1 h-4 w-4" /> Add entry
           </Button>
-        </div>
-      </div>
+        </>
+      }
+    >
 
       {missingSql ? (
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
@@ -350,7 +348,7 @@ export default function Planner() {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid shrink-0 grid-cols-2 gap-2 lg:grid-cols-5">
         <SummaryCard icon={ClipboardList} label="Due today" value={String(summary.dueToday)} tone={summary.dueToday > 0 ? "amber" : "slate"} testId="planner-due-today" />
         <SummaryCard icon={AlertTriangle} label="Overdue" value={String(summary.overdue)} tone={summary.overdue > 0 ? "red" : "slate"} testId="planner-overdue" />
         <SummaryCard icon={Banknote} label="Collections to get" value={money(summary.collectionAmount)} tone="emerald" testId="planner-collections" />
@@ -468,8 +466,8 @@ export default function Planner() {
           <div className="grid grid-cols-7 bg-slate-800 text-white">
             {WEEKDAYS.map((d) => (
               <div key={d} className="px-1 py-2 text-center text-[11px] font-bold uppercase tracking-wider sm:text-xs">
-                <span className="hidden md:inline">{d}</span>
-                <span className="md:hidden">{d.slice(0, 3)}</span>
+                <span className="hidden 2xl:inline">{d}</span>
+                <span className="2xl:hidden">{d.slice(0, 3)}</span>
               </div>
             ))}
           </div>
@@ -705,7 +703,7 @@ export default function Planner() {
           }}
         />
       ) : null}
-    </div>
+    </WorkspacePage>
   );
 }
 
@@ -722,19 +720,23 @@ function SummaryCard({
   tone: "red" | "amber" | "emerald" | "violet" | "slate";
   testId: string;
 }) {
+  // Insights KPI card: white card, coloured left edge, small uppercase label, bold figure.
   const tones = {
-    red: "border-red-200 bg-red-50 text-red-700",
-    amber: "border-amber-200 bg-amber-50 text-amber-800",
-    emerald: "border-emerald-200 bg-emerald-50 text-emerald-800",
-    violet: "border-violet-200 bg-violet-50 text-violet-800",
-    slate: "border-slate-200 bg-white text-slate-700",
+    red: { card: "border-l-red-500 bg-red-50", icon: "bg-red-100 text-red-600", value: "text-red-700" },
+    amber: { card: "border-l-amber-500 bg-amber-50", icon: "bg-amber-100 text-amber-700", value: "text-amber-800" },
+    emerald: { card: "border-l-emerald-500 bg-white", icon: "bg-emerald-100 text-emerald-700", value: "text-emerald-800" },
+    violet: { card: "border-l-violet-500 bg-white", icon: "bg-violet-100 text-violet-700", value: "text-violet-800" },
+    slate: { card: "border-l-slate-300 bg-white", icon: "bg-slate-100 text-slate-600", value: "text-slate-900" },
   };
+  const t = tones[tone];
   return (
-    <div className={cn("flex items-center gap-3 rounded-xl border p-3", tones[tone])} data-testid={testId}>
-      <Icon className="h-5 w-5 shrink-0 opacity-80" />
+    <div className={cn("flex min-w-0 items-center gap-3 rounded-lg border border-l-[3px] border-slate-200 px-3 py-2 shadow-sm", t.card)} data-testid={testId}>
+      <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", t.icon)}>
+        <Icon className="h-[18px] w-[18px]" />
+      </span>
       <div className="min-w-0">
-        <div className="truncate text-[11px] font-semibold uppercase tracking-wide opacity-80">{label}</div>
-        <div className="truncate text-lg font-extrabold tabular-nums">{value}</div>
+        <div className="line-clamp-2 text-[11px] font-semibold uppercase leading-tight tracking-wide text-slate-500">{label}</div>
+        <div className={cn("mt-1 truncate text-lg font-black leading-tight tabular-nums", t.value)}>{value}</div>
       </div>
     </div>
   );
@@ -1377,17 +1379,17 @@ function ChequeRegister({
         })}
       </div>
       <div className="overflow-x-auto rounded-2xl border bg-card shadow-sm">
-        <table className="w-full min-w-[760px] text-sm">
-          <thead className="bg-slate-800 text-left text-xs uppercase tracking-wide text-white">
+        <table className="w-full min-w-[760px] text-[15px]">
+          <thead className="sticky top-0 z-10 bg-slate-800 text-left text-xs font-bold uppercase tracking-wide text-white">
             <tr>
-              <th className="px-3 py-2">Cheque date</th>
-              <th className="px-3 py-2">Party</th>
-              <th className="px-3 py-2">Cheque no.</th>
-              <th className="px-3 py-2">Bank</th>
-              <th className="px-3 py-2 text-right">Amount</th>
-              <th className="px-3 py-2">Staff</th>
-              <th className="px-3 py-2">Status</th>
-              <th className="px-3 py-2 text-right">Actions</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5">Cheque date</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5">Party</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5">Cheque no.</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5">Bank</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5 text-right">Amount</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5">Staff</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5">Status</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5 text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -1408,7 +1410,7 @@ function ChequeRegister({
                 const where = chequeViewOf(c);
                 const late = (where === "to_deposit" && c.entry_date <= today) || where === "bounced";
                 return (
-                  <tr key={c.id} data-testid="cheque-row" className={cn("border-t", late && "bg-red-50/70")}>
+                  <tr key={c.id} data-testid="cheque-row" className={cn("h-11 border-b border-slate-100 even:bg-slate-50/80 hover:bg-sky-50/70", late && "!bg-red-50/70")}>
                     <td className={cn("whitespace-nowrap px-3 py-2 font-medium", late && "text-red-700")}>{format(parseISO(c.entry_date), "dd/MM/yyyy")}</td>
                     <td className="px-3 py-2">{c.party_name || c.title}</td>
                     <td className="px-3 py-2">{c.cheque_number || "—"}</td>

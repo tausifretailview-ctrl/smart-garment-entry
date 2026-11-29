@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { CloseShiftDialog } from "@/components/pos-shifts/CloseShiftDialog";
+import { WorkspacePage } from "@/components/workspace/WorkspacePage";
 import { POS_SHIFT_QUERY_HEAD } from "@/hooks/usePosShift";
 import {
   expectedShiftCash,
@@ -102,31 +103,29 @@ export default function ShiftReport() {
   };
 
   return (
-    <div className="space-y-4 p-3 sm:p-5" data-testid="shift-report">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow">
-          <MonitorSmartphone className="h-6 w-6" />
-        </div>
-        <div>
-          <h1 className="text-xl font-bold leading-tight sm:text-2xl">Shift Report</h1>
-          <p className="text-xs text-muted-foreground sm:text-sm">Counter shifts: cash counted against cash expected, per cashier and counter</p>
-        </div>
-      </div>
+    <WorkspacePage
+      testId="shift-report"
+      icon={MonitorSmartphone}
+      title="Shift Report"
+      subtitle="Counter shifts: cash counted against cash expected, per cashier and counter"
+      back={{ label: "Reports", to: "/reports" }}
+      bodyClassName="gap-3"
+    >
 
       {shifts === null ? (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           Run SQL 82 (Counter shifts) in the database, then switch it on in Settings → POS → Counter shifts.
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex shrink-0 flex-wrap items-end gap-3">
         <div className="space-y-1">
-          <Label htmlFor="shift-from">From</Label>
-          <Input id="shift-from" type="date" className="h-9 w-[150px]" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} />
+          <Label htmlFor="shift-from" className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">From</Label>
+          <Input id="shift-from" type="date" className="h-9 w-[150px] border-slate-200 bg-white text-sm" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} />
         </div>
         <div className="space-y-1">
-          <Label htmlFor="shift-to">To</Label>
-          <Input id="shift-to" type="date" className="h-9 w-[150px]" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} />
+          <Label htmlFor="shift-to" className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">To</Label>
+          <Input id="shift-to" type="date" className="h-9 w-[150px] border-slate-200 bg-white text-sm" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} />
         </div>
         <Button
           variant="ghost"
@@ -139,7 +138,7 @@ export default function ShiftReport() {
           Today
         </Button>
         <Select value={counter} onValueChange={setCounter}>
-          <SelectTrigger className="h-9 w-[160px]" aria-label="Counter">
+          <SelectTrigger className="h-9 w-[160px] border-slate-200 bg-white text-sm" aria-label="Counter">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -152,7 +151,7 @@ export default function ShiftReport() {
           </SelectContent>
         </Select>
         <Select value={cashier} onValueChange={setCashier}>
-          <SelectTrigger className="h-9 w-[160px]" aria-label="Cashier">
+          <SelectTrigger className="h-9 w-[160px] border-slate-200 bg-white text-sm" aria-label="Cashier">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -166,37 +165,37 @@ export default function ShiftReport() {
         </Select>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="shift-report-cards">
+      <div className="grid shrink-0 grid-cols-2 gap-2 lg:grid-cols-4" data-testid="shift-report-cards">
         {[
-          ["Shifts", String(shown.length)],
-          ["Bills", String(total.bills)],
-          ["Sales", money(total.sales)],
-          ["Cash", money(total.cash)],
-        ].map(([label, value]) => (
-          <div key={label} className="rounded-xl border bg-card p-3">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</div>
-            <div className="text-lg font-extrabold tabular-nums">{value}</div>
+          ["Shifts", String(shown.length), "border-l-slate-300"],
+          ["Bills", String(total.bills), "border-l-blue-500"],
+          ["Sales", money(total.sales), "border-l-emerald-500"],
+          ["Cash", money(total.cash), "border-l-amber-500"],
+        ].map(([label, value, edge]) => (
+          <div key={label} className={cn("min-w-0 rounded-lg border border-l-[3px] border-slate-200 bg-white px-3 py-2 shadow-sm", edge)}>
+            <div className="text-xs font-semibold uppercase leading-none tracking-wide text-slate-500">{label}</div>
+            <div className="mt-1 truncate text-lg font-black leading-tight tabular-nums text-slate-900">{value}</div>
           </div>
         ))}
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border bg-card shadow-sm">
-        <table className="w-full min-w-[1100px] text-sm">
-          <thead className="bg-slate-800 text-left text-xs uppercase tracking-wide text-white">
+      <div className="shrink-0 overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+        <table className="w-full min-w-[1100px] text-[15px]">
+          <thead className="bg-slate-800 text-left text-xs font-bold uppercase tracking-wide text-white">
             <tr>
-              <th className="px-3 py-2">Counter</th>
-              <th className="px-3 py-2">Cashier</th>
-              <th className="px-3 py-2">Opened</th>
-              <th className="px-3 py-2">Closed</th>
-              <th className="px-3 py-2 text-right">Bills</th>
-              <th className="px-3 py-2 text-right">Sales</th>
-              <th className="px-3 py-2 text-right">Cash</th>
-              <th className="px-3 py-2 text-right">UPI</th>
-              <th className="px-3 py-2 text-right">Card</th>
-              <th className="px-3 py-2 text-right">Credit</th>
-              <th className="px-3 py-2 text-right">Expected cash</th>
-              <th className="px-3 py-2 text-right">Counted</th>
-              <th className="px-3 py-2">Short / excess</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5">Counter</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5">Cashier</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5">Opened</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5">Closed</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5 text-right">Bills</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5 text-right">Sales</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5 text-right">Cash</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5 text-right">UPI</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5 text-right">Card</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5 text-right">Credit</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5 text-right">Expected cash</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5 text-right">Counted</th>
+              <th className="h-10 whitespace-nowrap px-3 py-2.5">Short / excess</th>
             </tr>
           </thead>
           <tbody>
@@ -216,11 +215,11 @@ export default function ShiftReport() {
               shown.map(({ shift, summary }) => {
                 const expected = shift.status === "closed" && shift.expected_cash != null ? shift.expected_cash : expectedShiftCash(shift.opening_cash, summary);
                 return (
-                  <tr key={shift.id} className="border-t" data-testid="shift-row">
-                    <td className="px-3 py-2 font-semibold">{shift.counter_name}</td>
-                    <td className="px-3 py-2">{shift.cashier_name || "Cashier"}</td>
-                    <td className="whitespace-nowrap px-3 py-2">{when(shift.opened_at)}</td>
-                    <td className="whitespace-nowrap px-3 py-2">
+                  <tr key={shift.id} className="h-11 border-b border-slate-100 even:bg-slate-50/80 hover:bg-sky-50/70" data-testid="shift-row">
+                    <td className="px-3 py-2.5 font-semibold">{shift.counter_name}</td>
+                    <td className="px-3 py-2.5">{shift.cashier_name || "Cashier"}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5">{when(shift.opened_at)}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5">
                       {shift.status === "open" ? (
                         <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => setClosing(shift)} aria-label={`Close shift ${shift.counter_name}`}>
                           Open · Close it
@@ -229,15 +228,15 @@ export default function ShiftReport() {
                         when(shift.closed_at)
                       )}
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{summary.bills}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{money(summary.sales)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{money(summary.cash)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{money(summary.upi)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{money(summary.card)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{money(summary.credit)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{money(expected)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{shift.closing_cash != null ? money(shift.closing_cash) : "—"}</td>
-                    <td className="px-3 py-2" data-testid="shift-difference">
+                    <td className="px-3 py-2.5 text-right tabular-nums">{summary.bills}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{money(summary.sales)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{money(summary.cash)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{money(summary.upi)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{money(summary.card)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{money(summary.credit)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{money(expected)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{shift.closing_cash != null ? money(shift.closing_cash) : "—"}</td>
+                    <td className="px-3 py-2.5" data-testid="shift-difference">
                       <DifferenceCell value={shift.status === "closed" ? shift.difference : null} />
                     </td>
                   </tr>
@@ -249,7 +248,7 @@ export default function ShiftReport() {
       </div>
 
       {shown.length > 0 ? (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid shrink-0 gap-3 lg:grid-cols-2">
           <GroupTable title="By cashier" rows={byCashier} testId="shift-by-cashier" />
           <GroupTable title="By counter" rows={byCounter} testId="shift-by-counter" />
         </div>
@@ -266,34 +265,34 @@ export default function ShiftReport() {
           }}
         />
       ) : null}
-    </div>
+    </WorkspacePage>
   );
 }
 
 function GroupTable({ title, rows, testId }: { title: string; rows: ShiftGroupTotal[]; testId: string }) {
   return (
-    <div className="overflow-x-auto rounded-2xl border bg-card shadow-sm" data-testid={testId}>
-      <div className="border-b px-3 py-2 text-sm font-bold">{title}</div>
-      <table className="w-full min-w-[520px] text-sm">
-        <thead className="bg-muted/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
+    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm" data-testid={testId}>
+      <div className="border-b border-slate-100 px-3 py-2 text-sm font-bold text-slate-800">{title}</div>
+      <table className="w-full min-w-[520px] text-[15px]">
+        <thead className="bg-slate-800 text-left text-xs font-bold uppercase tracking-wide text-white">
           <tr>
-            <th className="px-3 py-2">{title === "By cashier" ? "Cashier" : "Counter"}</th>
-            <th className="px-3 py-2 text-right">Shifts</th>
-            <th className="px-3 py-2 text-right">Bills</th>
-            <th className="px-3 py-2 text-right">Sales</th>
-            <th className="px-3 py-2 text-right">Cash</th>
-            <th className="px-3 py-2">Short / excess</th>
+            <th className="h-10 whitespace-nowrap px-3 py-2.5">{title === "By cashier" ? "Cashier" : "Counter"}</th>
+            <th className="h-10 whitespace-nowrap px-3 py-2.5 text-right">Shifts</th>
+            <th className="h-10 whitespace-nowrap px-3 py-2.5 text-right">Bills</th>
+            <th className="h-10 whitespace-nowrap px-3 py-2.5 text-right">Sales</th>
+            <th className="h-10 whitespace-nowrap px-3 py-2.5 text-right">Cash</th>
+            <th className="h-10 whitespace-nowrap px-3 py-2.5">Short / excess</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((g) => (
-            <tr key={g.key} className="border-t">
-              <td className="px-3 py-2 font-semibold">{g.key}</td>
-              <td className="px-3 py-2 text-right tabular-nums">{g.shifts}</td>
-              <td className="px-3 py-2 text-right tabular-nums">{g.bills}</td>
-              <td className="px-3 py-2 text-right tabular-nums">{money(g.sales)}</td>
-              <td className="px-3 py-2 text-right tabular-nums">{money(g.cash)}</td>
-              <td className="px-3 py-2">
+            <tr key={g.key} className="h-11 border-b border-slate-100 even:bg-slate-50/80 hover:bg-sky-50/70">
+              <td className="px-3 py-2.5 font-semibold">{g.key}</td>
+              <td className="px-3 py-2.5 text-right tabular-nums">{g.shifts}</td>
+              <td className="px-3 py-2.5 text-right tabular-nums">{g.bills}</td>
+              <td className="px-3 py-2.5 text-right tabular-nums">{money(g.sales)}</td>
+              <td className="px-3 py-2.5 text-right tabular-nums">{money(g.cash)}</td>
+              <td className="px-3 py-2.5">
                 <DifferenceCell value={g.difference} />
               </td>
             </tr>

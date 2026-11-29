@@ -1,10 +1,17 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarX2, Trash2 } from "lucide-react";
+import { AlertTriangle, CalendarClock, CalendarX2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
-import { BackToDashboard } from "@/components/BackToDashboard";
+import { WorkspacePage } from "@/components/workspace/WorkspacePage";
+import {
+  INSIGHTS_BODY_CELL,
+  INSIGHTS_BODY_CELL_NUM,
+  INSIGHTS_BODY_ROW,
+  INSIGHTS_NEUTRAL_TH,
+  InsightsPanel,
+} from "@/components/business-insights/insightsLayout";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -84,13 +91,14 @@ const ExpiryReport = () => {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 p-3 overflow-y-auto">
-      <div className="flex flex-wrap items-center gap-2">
-        <BackToDashboard />
-        <CalendarX2 className="h-5 w-5 text-primary" />
-        <h1 className="text-xl font-bold mr-auto">Expiry</h1>
+    <WorkspacePage
+      icon={CalendarX2}
+      title="Expiry"
+      subtitle="Stock still on hand from purchase lots with an expiry date (typed on the purchase bill; Settings → Purchase → Batch & expiry). Oldest purchases sell first."
+      scrollBody={false}
+      actions={
         <Select value={win} onValueChange={(v) => setWin(v as typeof win)}>
-          <SelectTrigger className="w-40 h-9" aria-label="Expiry window">
+          <SelectTrigger className="h-9 w-40 border-slate-200 bg-white text-sm" aria-label="Expiry window">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -101,53 +109,60 @@ const ExpiryReport = () => {
             ))}
           </SelectContent>
         </Select>
-      </div>
-      <p className="text-sm text-muted-foreground">
-        Stock still on hand from purchase lots with an expiry date (typed on the purchase bill; Settings → Purchase →
-        Batch &amp; expiry). Oldest purchases sell first.
-      </p>
+      }
+    >
       {missingSql ? (
-        <p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-sm text-amber-900">
+        <p className="shrink-0 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           Run SQL 74 (batch &amp; expiry) in the database first.
         </p>
       ) : null}
-      {error ? <p className="text-sm text-destructive">{(error as Error).message}</p> : null}
-      {isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
+      {error ? <p className="shrink-0 text-sm text-destructive">{(error as Error).message}</p> : null}
+      {isLoading ? <p className="shrink-0 text-sm text-muted-foreground">Loading…</p> : null}
       {!isLoading && !missingSql ? (
-        <div className="grid grid-cols-2 gap-2 sm:max-w-md">
-          <Card className="p-3">
-            <div className="text-xs text-muted-foreground">Expired stock</div>
-            <div className="text-lg font-bold text-destructive" data-testid="expired-value">{money(totals.expiredValue)}</div>
-          </Card>
-          <Card className="p-3">
-            <div className="text-xs text-muted-foreground">Expiring in window</div>
-            <div className="text-lg font-bold text-amber-700">{money(totals.soonValue)}</div>
-          </Card>
+        <div className="grid shrink-0 grid-cols-2 gap-2 sm:max-w-xl">
+          <div className="flex min-w-0 items-center gap-3 rounded-lg border border-l-[3px] border-slate-200 border-l-red-500 bg-red-50 px-3 py-2 shadow-sm">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-100 text-red-600">
+              <AlertTriangle className="h-[18px] w-[18px]" />
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-[11px] font-semibold uppercase leading-tight tracking-wide text-slate-500">Expired stock</div>
+              <div className="mt-1 truncate text-lg font-black leading-tight tabular-nums text-red-700" data-testid="expired-value">{money(totals.expiredValue)}</div>
+            </div>
+          </div>
+          <div className="flex min-w-0 items-center gap-3 rounded-lg border border-l-[3px] border-slate-200 border-l-amber-500 bg-amber-50 px-3 py-2 shadow-sm">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+              <CalendarClock className="h-[18px] w-[18px]" />
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-[11px] font-semibold uppercase leading-tight tracking-wide text-slate-500">Expiring in window</div>
+              <div className="mt-1 truncate text-lg font-black leading-tight tabular-nums text-amber-800">{money(totals.soonValue)}</div>
+            </div>
+          </div>
         </div>
       ) : null}
       {!isLoading && !missingSql && rows.length === 0 ? (
-        <Card className="p-4 text-sm text-muted-foreground">Nothing expiring in this window.</Card>
+        <Card className="shrink-0 rounded-lg border-slate-200 p-4 text-sm text-muted-foreground shadow-sm">Nothing expiring in this window.</Card>
       ) : null}
       {rows.length > 0 ? (
-        <Card className="p-2 overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="text-xs text-muted-foreground">
-              <tr className="text-left">
-                <th className="py-1 px-2">Item</th>
-                <th className="py-1 px-2">Batch</th>
-                <th className="py-1 px-2">Expiry</th>
-                <th className="py-1 px-2">Bill / supplier</th>
-                <th className="py-1 px-2 text-right">Qty</th>
-                <th className="py-1 px-2 text-right">Cost</th>
-                <th className="py-1 px-2" />
+        <InsightsPanel className="min-h-0 flex-1">
+          <table className="w-full min-w-[820px] text-left">
+            <thead className="sticky top-0 z-10">
+              <tr className="bg-slate-800">
+                <th className={INSIGHTS_NEUTRAL_TH}>Item</th>
+                <th className={INSIGHTS_NEUTRAL_TH}>Batch</th>
+                <th className={INSIGHTS_NEUTRAL_TH}>Expiry</th>
+                <th className={INSIGHTS_NEUTRAL_TH}>Bill / supplier</th>
+                <th className={cn(INSIGHTS_NEUTRAL_TH, "text-right")}>Qty</th>
+                <th className={cn(INSIGHTS_NEUTRAL_TH, "text-right")}>Cost</th>
+                <th className={INSIGHTS_NEUTRAL_TH} />
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => {
                 const key = `${r.purchase_bill_id}:${r.variant_id}`;
                 return (
-                  <tr key={key} className="border-t" data-testid="expiry-row">
-                    <td className="py-1 px-2">
+                  <tr key={key} className={cn(INSIGHTS_BODY_ROW, r.days_left < 0 && "!bg-red-50/60")} data-testid="expiry-row">
+                    <td className={INSIGHTS_BODY_CELL}>
                       <div className="font-medium">
                         {r.product_name}
                         {r.size && r.size !== "None" ? ` (${r.size})` : ""}
@@ -155,8 +170,8 @@ const ExpiryReport = () => {
                       </div>
                       <div className="text-xs text-muted-foreground">{r.barcode || "—"}</div>
                     </td>
-                    <td className="py-1 px-2">{r.batch_no || "—"}</td>
-                    <td className="py-1 px-2">
+                    <td className={INSIGHTS_BODY_CELL}>{r.batch_no || "—"}</td>
+                    <td className={INSIGHTS_BODY_CELL}>
                       <div>{dmy(r.expiry_date)}</div>
                       <div
                         className={cn(
@@ -167,13 +182,13 @@ const ExpiryReport = () => {
                         {daysLabel(r.days_left)}
                       </div>
                     </td>
-                    <td className="py-1 px-2">
+                    <td className={INSIGHTS_BODY_CELL}>
                       <div>{r.bill_number}</div>
                       <div className="text-xs text-muted-foreground">{r.supplier_name || "—"}</div>
                     </td>
-                    <td className="py-1 px-2 text-right tabular-nums">{r.lot_qty}</td>
-                    <td className="py-1 px-2 text-right tabular-nums">{money(r.cost_value)}</td>
-                    <td className="py-1 px-2 text-right">
+                    <td className={INSIGHTS_BODY_CELL_NUM}>{r.lot_qty}</td>
+                    <td className={cn(INSIGHTS_BODY_CELL_NUM, "font-semibold")}>{money(r.cost_value)}</td>
+                    <td className={cn(INSIGHTS_BODY_CELL, "text-right")}>
                       {r.days_left < 0 ? (
                         <Button
                           type="button"
@@ -192,9 +207,9 @@ const ExpiryReport = () => {
               })}
             </tbody>
           </table>
-        </Card>
+        </InsightsPanel>
       ) : null}
-    </div>
+    </WorkspacePage>
   );
 };
 
