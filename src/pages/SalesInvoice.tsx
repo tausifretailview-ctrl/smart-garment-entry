@@ -483,7 +483,7 @@ export default function SalesInvoice() {
   const colorColLabel = (productFieldSettings.color?.label?.trim() || "Color").toUpperCase();
   /** Total-row colSpans must match visible header columns (table-layout: fixed breaks when wrong). */
   const saleLineLeadColSpan =
-    3 + (showCol.color ? 1 : 0) + 1 + (showCol.hsn ? 1 : 0);
+    4 + (showCol.color ? 1 : 0) + 1 + (showCol.hsn ? 1 : 0); // #, product, stock, size
   const saleLineMidColSpan =
     (showCol.box ? 1 : 0) +
     (showCol.mrp ? 1 : 0) +
@@ -3577,6 +3577,8 @@ export default function SalesInvoice() {
       stockNow: item.variantId ? liveStockById?.[item.variantId] : undefined,
       freedByEdit: editFreedQty(item.variantId),
       onBill: item.variantId ? billQtyByVariant.get(item.variantId) ?? 0 : 0,
+      // Saved bill open: only what is left (its pieces already left the stock).
+      savedBill: Boolean(editingInvoiceId),
     });
 
   const lineGrid = useSalesInvoiceLineGridKeyboard({
@@ -6354,6 +6356,7 @@ Thank you for choosing us!`;
               <tr ref={lineTableHeadRowRef} className="bg-slate-800 border-b-2 border-blue-600">
                 <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-10 rounded-tl-lg">#</th>
                 <th className="col-product text-left text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3">PRODUCT</th>
+                <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-1 w-[7.5rem]" title="Live stock of the barcode (screen only, not printed)">STOCK</th>
                 <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-20">SIZE</th>
                 {showCol.color && <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-36">{colorColLabel}</th>}
                 <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-24">BARCODE</th>
@@ -6381,7 +6384,7 @@ Thank you for choosing us!`;
             <tbody>
               {(() => {
                 if (filledLineItems.length === 0) {
-                  const baseCols = 8; // #, product, size, barcode, qty, price, total, action
+                  const baseCols = 9; // #, product, stock, size, barcode, qty, price, total, action
                   const optCols = [showCol.color, showCol.hsn, showOrderQtyCol, showCol.box, showCol.mrp, showMarkdownCol, showCol.disc_percent, showCol.disc_amount, showCol.gst].filter(Boolean).length;
                   const totalCols = baseCols + optCols;
                   return Array.from({ length: tablePadRowCount }, (_, i) => (
@@ -6394,7 +6397,7 @@ Thank you for choosing us!`;
                   ));
                 }
 
-                const baseCols = 8;
+                const baseCols = 9;
                 const optCols = [showCol.color, showCol.hsn, showOrderQtyCol, showCol.box, showCol.mrp, showMarkdownCol, showCol.disc_percent, showCol.disc_amount, showCol.gst].filter(Boolean).length;
                 const totalCols = baseCols + optCols;
                 const padCount = tablePadRowCount;

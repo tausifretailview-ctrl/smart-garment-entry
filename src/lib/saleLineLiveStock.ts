@@ -35,6 +35,11 @@ export function saleLineLiveStock(input: {
   /** Pieces of this variant on all lines of the bill now. */
   onBill: number;
   lowAt?: number;
+  /**
+   * A saved bill is open: its pieces have already left the stock, so "Stock" (stock before this
+   * bill) only confused; the line shows what is left only ("1 left").
+   */
+  savedBill?: boolean;
 }): LiveStockView | null {
   if (!input.variantId || isNonStockTrackedProduct(input.productType)) return null;
   if (input.stockNow === undefined || !Number.isFinite(input.stockNow)) return null;
@@ -42,7 +47,10 @@ export function saleLineLiveStock(input: {
   const left = available - Math.max(0, input.onBill || 0);
   const lowAt = input.lowAt ?? 2;
   const tone: LiveStockTone = left < 0 ? "out" : left <= lowAt ? "low" : "ok";
-  const label = `Stock ${fmt(available)}${input.onBill > 0 ? ` · ${left < 0 ? `${fmt(-left)} short` : `${fmt(left)} left`}` : ""}`;
+  const leftText = left < 0 ? `${fmt(-left)} short` : `${fmt(left)} left`;
+  const label = input.savedBill
+    ? leftText
+    : `Stock ${fmt(available)}${input.onBill > 0 ? ` · ${leftText}` : ""}`;
   const title =
     left < 0
       ? `Only ${fmt(available)} in stock; the bill has ${fmt(input.onBill)} (${fmt(-left)} more than stock).`

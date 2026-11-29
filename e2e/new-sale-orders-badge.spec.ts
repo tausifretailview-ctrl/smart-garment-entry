@@ -49,6 +49,8 @@ test("Sale Order Dashboard menu shows new orders like missed calls; opening it c
   await page.goto(`/${E2E_ORG_SLUG}/sales-invoice-dashboard`);
   const badge = page.getByTestId("new-sale-orders-badge").filter({ visible: true });
   await expect(badge).toHaveText("3", { timeout: 60_000 });
+  // White on red: the menu's dark text colour used to win (dark on red, hard to read).
+  await expect(badge).toHaveCSS("color", "rgb(255, 255, 255)");
 
   await page.getByRole("link", { name: /Sale Order Dashboard/ }).filter({ visible: true }).first().click();
   await expect(page.getByLabel("Acceptance SO/2").filter({ visible: true })).toBeVisible({ timeout: 30_000 });

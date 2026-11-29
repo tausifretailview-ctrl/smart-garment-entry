@@ -313,7 +313,7 @@ export function AppSidebar() {
                       <span
                         data-testid="planner-due-badge"
                         aria-label={`${plannerDue} pending in planner`}
-                        className="ml-auto min-w-[1.25rem] rounded-full bg-red-600 px-1.5 text-center text-[11px] font-bold leading-5 text-white"
+                        className="sidebar-count-badge ml-auto min-w-[1.25rem] rounded-full bg-red-600 px-1.5 text-center text-[11px] font-bold leading-5 text-white"
                       >
                         {badgeText(plannerDue)}
                       </span>
@@ -771,7 +771,7 @@ export function AppSidebar() {
                       <span
                         data-testid="new-sale-orders-group-badge"
                         aria-label={`${newSaleOrders} new sale orders`}
-                        className="min-w-[1.25rem] rounded-full bg-red-600 px-1.5 text-center text-[11px] font-bold leading-5 text-white group-data-[state=open]/collapsible:hidden"
+                        className="sidebar-count-badge min-w-[1.25rem] rounded-full bg-red-600 px-1.5 text-center text-[11px] font-bold leading-5 text-white group-data-[state=open]/collapsible:hidden"
                       >
                         {badgeText(newSaleOrders)}
                       </span>
@@ -825,7 +825,7 @@ export function AppSidebar() {
                                   <span
                                     data-testid="new-sale-orders-badge"
                                     aria-label={`${newSaleOrders} new sale orders`}
-                                    className="ml-auto min-w-[1.25rem] rounded-full bg-red-600 px-1.5 text-center text-[11px] font-bold leading-5 text-white"
+                                    className="sidebar-count-badge ml-auto min-w-[1.25rem] rounded-full bg-red-600 px-1.5 text-center text-[11px] font-bold leading-5 text-white"
                                   >
                                     {badgeText(newSaleOrders)}
                                   </span>

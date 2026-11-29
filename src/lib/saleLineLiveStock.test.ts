@@ -25,6 +25,17 @@ describe("Sale Invoice: live stock per line", () => {
     expect(saleLineLiveStock({ variantId: "v1", stockNow: 5, freedByEdit: 3, onBill: 3 })).toMatchObject({ available: 8, left: 5 });
   });
 
+  it("a saved bill shows only what is left (its pieces have already left the stock)", () => {
+    // Stock was 3, the saved bill took 2: "Stock 3 · 1 left" read as if 3 were still in the shop.
+    expect(saleLineLiveStock({ variantId: "v1", stockNow: 1, freedByEdit: 2, onBill: 2, savedBill: true })).toMatchObject({
+      left: 1,
+      label: "1 left",
+    });
+    // Editing it: one more piece on the bill.
+    expect(saleLineLiveStock({ variantId: "v1", stockNow: 1, freedByEdit: 2, onBill: 3, savedBill: true })!.label).toBe("0 left");
+    expect(saleLineLiveStock({ variantId: "v1", stockNow: 1, freedByEdit: 2, onBill: 5, savedBill: true })!.label).toBe("2 short");
+  });
+
   it("shows nothing for service / combo lines, empty rows or before stock loads", () => {
     expect(saleLineLiveStock({ productType: "service", variantId: "v1", stockNow: 999999, freedByEdit: 0, onBill: 1 })).toBeNull();
     expect(saleLineLiveStock({ productType: "combo", variantId: "v1", stockNow: 5, freedByEdit: 0, onBill: 1 })).toBeNull();
