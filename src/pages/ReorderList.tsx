@@ -5,7 +5,14 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
-import { BackToDashboard } from "@/components/BackToDashboard";
+import { WorkspacePage } from "@/components/workspace/WorkspacePage";
+import {
+  INSIGHTS_BODY_CELL,
+  INSIGHTS_BODY_CELL_NUM,
+  INSIGHTS_BODY_ROW,
+  INSIGHTS_NEUTRAL_TH,
+} from "@/components/business-insights/insightsLayout";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -101,72 +108,78 @@ const ReorderList = () => {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 p-3 overflow-y-auto">
-      <div className="flex flex-wrap items-center gap-2">
-        <BackToDashboard />
-        <ShoppingCart className="h-5 w-5 text-primary" />
-        <h1 className="text-xl font-bold mr-auto">Reorder</h1>
-        <span className="text-sm text-muted-foreground">Sales of the last</span>
-        <Select value={String(period)} onValueChange={(v) => setPeriod(Number(v))}>
-          <SelectTrigger className="w-28 h-9">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {PERIODS.map((p) => (
-              <SelectItem key={p} value={String(p)}>
-                {p} days
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <p className="text-sm text-muted-foreground">
-        Items at or under their reorder level (Product Entry → Units &amp; reorder). The quantity fills them up to
-        Max stock (or twice the reorder level), in whole cases; an item with sizes is split by what each size sold.
-      </p>
+    <WorkspacePage
+      icon={ShoppingCart}
+      title="Reorder"
+      subtitle="Items at or under their reorder level (Product Entry → Units & reorder). The quantity fills them up to Max stock (or twice the reorder level), in whole cases; an item with sizes is split by what each size sold."
+      bodyClassName="gap-3"
+      actions={
+        <>
+          <span className="text-sm text-muted-foreground">Sales of the last</span>
+          <Select value={String(period)} onValueChange={(v) => setPeriod(Number(v))}>
+            <SelectTrigger className="h-9 w-28 border-slate-200 bg-white text-sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PERIODS.map((p) => (
+                <SelectItem key={p} value={String(p)}>
+                  {p} days
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </>
+      }
+    >
       {missingSql ? (
-        <p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-sm text-amber-900">
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           Run SQL 73 (reorder min / max) in the database first.
         </p>
       ) : null}
       {error ? <p className="text-sm text-destructive">{(error as Error).message}</p> : null}
       {isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
       {!isLoading && !missingSql && groups.length === 0 ? (
-        <Card className="p-4 text-sm text-muted-foreground">
+        <Card className="rounded-lg border-slate-200 p-4 text-sm text-muted-foreground shadow-sm">
           Nothing to reorder. Set a reorder level on items you want to watch.
         </Card>
       ) : null}
       {groups.map((g) => {
         const total = g.rows.reduce((s, r) => s + (Number(qty[r.variant_id]) || 0) * r.pur_price, 0);
         return (
-          <Card key={g.key} className="p-3 space-y-2" data-testid="reorder-group">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-bold mr-auto">{g.supplierName}</h2>
-              <span className="text-sm text-muted-foreground">
+          <Card key={g.key} className="shrink-0 overflow-hidden rounded-lg border-slate-200 p-0 shadow-sm" data-testid="reorder-group">
+            <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 bg-white px-3 py-2">
+              <h2 className="mr-auto text-sm font-bold text-slate-800">{g.supplierName}</h2>
+              <span className="text-sm text-muted-foreground tabular-nums">
                 {g.rows.length} item(s) · ₹{total.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
               </span>
-              <Button type="button" size="sm" disabled={opening === g.key} onClick={() => void openPo(g)}>
+              <Button
+                type="button"
+                size="sm"
+                className="h-9 bg-teal-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-teal-700"
+                disabled={opening === g.key}
+                onClick={() => void openPo(g)}
+              >
                 <PackagePlus className="h-4 w-4 mr-1" /> Create PO
               </Button>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="text-xs text-muted-foreground">
-                  <tr className="text-left">
-                    <th className="py-1 pr-2">Item</th>
-                    <th className="py-1 pr-2 text-right">Stock</th>
-                    <th className="py-1 pr-2 text-right">Level / Max</th>
-                    <th className="py-1 pr-2 text-right">Sold</th>
-                    <th className="py-1 pr-2 text-right">Order qty</th>
-                    <th className="py-1 pr-2 text-right">Rate</th>
+              <table className="w-full min-w-[720px] text-left">
+                <thead>
+                  <tr className="bg-slate-800">
+                    <th className={INSIGHTS_NEUTRAL_TH}>Item</th>
+                    <th className={cn(INSIGHTS_NEUTRAL_TH, "text-right")}>Stock</th>
+                    <th className={cn(INSIGHTS_NEUTRAL_TH, "text-right")}>Level / Max</th>
+                    <th className={cn(INSIGHTS_NEUTRAL_TH, "text-right")}>Sold</th>
+                    <th className={cn(INSIGHTS_NEUTRAL_TH, "text-right")}>Order qty</th>
+                    <th className={cn(INSIGHTS_NEUTRAL_TH, "text-right")}>Rate</th>
                   </tr>
                 </thead>
                 <tbody>
                   {g.rows.map((r) => {
                     const q = Number(qty[r.variant_id]) || 0;
                     return (
-                      <tr key={r.variant_id} className="border-t">
-                        <td className="py-1 pr-2">
+                      <tr key={r.variant_id} className={INSIGHTS_BODY_ROW}>
+                        <td className={INSIGHTS_BODY_CELL}>
                           <div className="font-medium">
                             {r.product_name}
                             {r.size && r.size !== "None" ? ` (${r.size})` : ""}
@@ -174,27 +187,27 @@ const ReorderList = () => {
                           </div>
                           <div className="text-xs text-muted-foreground">{r.barcode || "—"}</div>
                         </td>
-                        <td className="py-1 pr-2 text-right tabular-nums">
+                        <td className={INSIGHTS_BODY_CELL_NUM}>
                           {r.variant_stock}
                           {r.product_stock !== r.variant_stock ? <span className="text-xs text-muted-foreground"> / {r.product_stock}</span> : null}
                         </td>
-                        <td className="py-1 pr-2 text-right tabular-nums">
+                        <td className={INSIGHTS_BODY_CELL_NUM}>
                           {r.reorder_level} / {r.max_stock ?? r.reorder_level * 2}
                         </td>
-                        <td className="py-1 pr-2 text-right tabular-nums">{r.sold_in_period}</td>
-                        <td className="py-1 pr-2 text-right">
+                        <td className={INSIGHTS_BODY_CELL_NUM}>{r.sold_in_period}</td>
+                        <td className={cn(INSIGHTS_BODY_CELL, "text-right")}>
                           <Input
                             aria-label={`Order qty ${r.product_name}${r.size && r.size !== "None" ? ` ${r.size}` : ""}`}
                             inputMode="decimal"
                             value={qty[r.variant_id] ?? ""}
                             onChange={(e) => setQty((prev) => ({ ...prev, [r.variant_id]: e.target.value.replace(/[^0-9.]/g, "") }))}
-                            className="h-8 w-24 ml-auto text-right"
+                            className="ml-auto h-9 w-24 border-slate-200 bg-white text-right tabular-nums"
                           />
                           {packNote(q, r.pack_unit, r.pack_factor) ? (
                             <div className="text-xs text-muted-foreground">{packNote(q, r.pack_unit, r.pack_factor)}</div>
                           ) : null}
                         </td>
-                        <td className="py-1 pr-2 text-right tabular-nums">₹{r.pur_price}</td>
+                        <td className={INSIGHTS_BODY_CELL_NUM}>₹{r.pur_price}</td>
                       </tr>
                     );
                   })}
@@ -204,7 +217,7 @@ const ReorderList = () => {
           </Card>
         );
       })}
-    </div>
+    </WorkspacePage>
   );
 };
 
