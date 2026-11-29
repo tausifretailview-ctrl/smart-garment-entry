@@ -38,6 +38,8 @@ import { SalesmanSizeGridDialog } from "@/components/SalesmanSizeGridDialog";
 import { variantsForSalesmanSizeGrid, salesmanSizeBoxCount } from "@/utils/salesmanOrderSizeGrid";
 import { sizeColorKey, type MergedSizeGridVariant } from "@/utils/mergeSizeColorVariantsForGrid";
 import { compareSizes } from "@/utils/sizeSort";
+import { articleKeyOf, articleNameOf, articleNamePrefixPattern } from "@/utils/salesmanArticle";
+import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { FieldSheet } from "@/components/fieldSales/FieldSheet";
 import { FIELD_SALES_SAFE_BOTTOM, FIELD_SALES_SAFE_TOP } from "@/hooks/useFieldSalesShell";
 import { useDraftSave } from "@/hooks/useDraftSave";
@@ -64,11 +66,21 @@ interface Product {
   image_url?: string | null;
   /** Colour photos (Product Master → Photos), keyed by lower-case colour. */
   colorImages?: Record<string, string>;
+  /**
+   * Each size saved as its own product ("1990 (2945) 8 BROWN"): the article these products make
+   * up ("1990"), shown as one search result, one size sheet and one order card. Unset otherwise.
+   */
+  articleKey?: string;
+  articleName?: string;
+  /** The article's products found by the search (the size sheet also looks for the rest). */
+  articleProductIds?: string[];
 }
 
 interface Variant {
   id: string;
   product_id: string;
+  /** Its own product's name (an article's sizes are different products). */
+  product_name?: string;
   size: string;
   color: string | null;
   barcode: string | null;
@@ -94,6 +106,7 @@ function asOrderVariants(cells: MergedSizeGridVariant[]): Variant[] {
   return cells.map((cell) => ({
     id: cell.id,
     product_id: cell.product_id || "",
+    product_name: cell.product_name,
     size: cell.size,
     color: cell.color || null,
     barcode: cell.barcode ?? null,
@@ -104,6 +117,8 @@ function asOrderVariants(cells: MergedSizeGridVariant[]): Variant[] {
 }
 
 type OrderGroup = {
+  /** Article key, else the product name. */
+  key: string;
   name: string;
   imageUrl: string | null;
   quantity: number;
@@ -112,15 +127,18 @@ type OrderGroup = {
   colors: Array<{ color: string; items: OrderItem[] }>;
 };
 
-/** Order lines as one group per product name, sizes in garment order within each colour. */
+/** The order card a line belongs to: its article, else its product name. */
+const orderGroupKey = (item: OrderItem) => item.product.articleKey || item.product.product_name;
+
+/** Order lines as one group per article / product name, sizes in garment order within each colour. */
 function groupOrderItems(items: OrderItem[]): OrderGroup[] {
   const groups = new Map<string, OrderGroup>();
   for (const item of items) {
-    const name = item.product.product_name;
-    let group = groups.get(name);
+    const key = orderGroupKey(item);
+    let group = groups.get(key);
     if (!group) {
-      group = { name, imageUrl: null, quantity: 0, amount: 0, items: [], colors: [] };
-      groups.set(name, group);
+      group = { key, name: item.product.articleName || item.product.product_name, imageUrl: null, quantity: 0, amount: 0, items: [], colors: [] };
+      groups.set(key, group);
     }
     group.items.push(item);
     group.quantity += item.quantity;
@@ -466,17 +484,38 @@ const SalesmanOrderEntry = () => {
         arr.findIndex(x => x.id === v.id) === i
       );
 
-      // Group variants by product name (merge products with same name but different MRPs)
-      const productMap = new Map<string, { product: Product; variants: Variant[] }>();
+      // Group variants by product name (merge products with same name but different MRPs). A size
+      // saved as its own product (its size is a word of its name) goes under its article instead,
+      // so "1990 (2945) 8 BROWN" and "1990 (2845) 6 TAN" are one result, like the Windows search.
+      const productMap = new Map<string, { product: Product; variants: Variant[]; names: Set<string> }>();
+      const groupKeyOf = (v: any): { key: string; article: string | null } => {
+        const name = String(v.products.product_name ?? "");
+        const sizeless = articleNameOf(name, [v.size], []);
+        if (sizeless === name) return { key: `name:${name}`, article: null };
+        const article = articleNameOf(name, [v.size], [v.color, v.products.color]);
+        return { key: `article:${articleKeyOf(article, v.products.brand, v.products.category)}`, article };
+      };
+      const groupKeyByVariant = new Map<string, string>();
       uniqueVariants.forEach((v: any) => {
-        const groupKey = v.products.product_name;
+        const { key: groupKey, article } = groupKeyOf(v);
+        groupKeyByVariant.set(v.id, groupKey);
         if (!productMap.has(groupKey)) {
           productMap.set(groupKey, {
-            product: v.products as Product,
+            product: {
+              ...(v.products as Product),
+              ...(article
+                ? { articleKey: groupKey, articleName: article, articleProductIds: [] }
+                : {}),
+            },
             variants: [],
+            names: new Set(),
           });
         }
         const existing = productMap.get(groupKey)!;
+        existing.names.add(String(v.products.product_name ?? ""));
+        if (existing.product.articleProductIds && !existing.product.articleProductIds.includes(v.product_id)) {
+          existing.product.articleProductIds.push(v.product_id);
+        }
         // Same-name products (different MRP): show the first photo any of them has.
         if (!existing.product.image_url && v.products?.image_url) {
           existing.product = { ...existing.product, image_url: v.products.image_url };
@@ -486,6 +525,7 @@ const SalesmanOrderEntry = () => {
           existing.variants.push({
             id: v.id,
             product_id: v.product_id,
+            product_name: v.products?.product_name,
             size: v.size,
             color: v.color,
             barcode: v.barcode,
@@ -498,7 +538,7 @@ const SalesmanOrderEntry = () => {
       });
 
       // Colour photos: a product with no main photo shows its first colour photo in the list.
-      type VariantWithProduct = { product_id: string; color: string | null; products: { product_name: string; color?: string | null } };
+      type VariantWithProduct = { id: string; product_id: string; color: string | null; products: { product_name: string; color?: string | null } };
       const variantsWithProduct = uniqueVariants as VariantWithProduct[];
       const colorMap = await fetchColorImageMap(
         currentOrganization.id,
@@ -506,15 +546,18 @@ const SalesmanOrderEntry = () => {
       );
       if (colorMap.size > 0) {
         for (const v of variantsWithProduct) {
-          const entry = productMap.get(v.products.product_name);
+          const entry = productMap.get(groupKeyByVariant.get(v.id) ?? "");
           const url = colorMap.get(colorKey(v.product_id, v.color || v.products?.color || ""));
           if (entry && url && !entry.product.image_url) entry.product = { ...entry.product, image_url: url };
         }
       }
 
-      // Apply smart sorting based on product name
+      // Apply smart sorting based on product name (an article sorts and shows by its article name).
       const sortedProducts = sortSearchResults(
-        Array.from(productMap.values()),
+        Array.from(productMap.values()).map(({ product, variants, names }) => ({
+          product: product.articleName && names.size > 1 ? { ...product, product_name: product.articleName } : product,
+          variants,
+        })),
         term,
         { productName: 'product.product_name' }
       );
@@ -596,7 +639,7 @@ const SalesmanOrderEntry = () => {
     }
     const loadId = ++sizeGridLoadRef.current;
     setEditingQty(qty);
-    setEditingName(group.name);
+    setEditingName(group.key);
     setSelectedProduct(first);
     setSelectedProductVariants(gridItems.map((item) => item.variant));
     setShowSizeGrid(true);
@@ -613,21 +656,42 @@ const SalesmanOrderEntry = () => {
     const orgId = currentOrganization?.id;
     if (!orgId) return;
     try {
-      const { data: siblings, error: siblingError } = await supabase
-        .from("products")
-        .select("id, product_name, color, size_group_id")
-        .eq("organization_id", orgId)
-        .eq("status", "active")
-        .is("deleted_at", null)
-        .eq("product_name", product.product_name);
-      if (siblingError) throw siblingError;
+      type ProductRow = { id: string; product_name: string; color: string | null; size_group_id: string | null; brand?: string | null; category?: string | null };
+      let siblingRows: ProductRow[] = [];
+      if (product.articleKey && product.articleName) {
+        // Each size its own product: every product of the article (the search may have shown
+        // only some). Names start with the article; the article check below drops the rest.
+        let q = supabase
+          .from("products")
+          .select("id, product_name, color, size_group_id, brand, category")
+          .eq("organization_id", orgId)
+          .eq("status", "active")
+          .is("deleted_at", null)
+          .ilike("product_name", articleNamePrefixPattern(product.articleName));
+        q = product.brand ? q.eq("brand", product.brand) : q.is("brand", null);
+        const { data, error } = await q.order("id").limit(1000);
+        if (error) throw error;
+        siblingRows = (data || []) as ProductRow[];
+      } else {
+        const { data: siblings, error: siblingError } = await supabase
+          .from("products")
+          .select("id, product_name, color, size_group_id")
+          .eq("organization_id", orgId)
+          .eq("status", "active")
+          .is("deleted_at", null)
+          .eq("product_name", product.product_name);
+        if (siblingError) throw siblingError;
+        siblingRows = (siblings || []) as ProductRow[];
+      }
 
-      const productRows = siblings?.length
-        ? siblings
+      let productRows: ProductRow[] = siblingRows.length
+        ? siblingRows
         : [{ id: product.id, product_name: product.product_name, color: null, size_group_id: product.size_group_id ?? null }];
-      const productIds = [...new Set(productRows.map((row) => row.id).concat(product.id))];
+      const productIds = [
+        ...new Set(productRows.map((row) => row.id).concat(product.id, product.articleProductIds ?? [])),
+      ];
 
-      const raw: Array<{
+      type RawVariant = {
         id: string;
         size: string | null;
         color: string | null;
@@ -637,23 +701,37 @@ const SalesmanOrderEntry = () => {
         pur_price: number | null;
         stock_qty: number | null;
         product_id: string;
-      }> = [];
-      const pageSize = 1000;
-      for (let offset = 0; ; offset += pageSize) {
-        const { data, error } = await supabase
-          .from("product_variants")
-          .select("id, size, color, barcode, mrp, sale_price, pur_price, stock_qty, product_id")
-          .eq("organization_id", orgId)
-          .in("product_id", productIds)
-          .eq("active", true)
-          .is("deleted_at", null)
-          .order("id")
-          .range(offset, offset + pageSize - 1);
-        if (error) throw error;
-        // All sizes, out-of-stock included, so salesmen can book any size.
-        // Oversold (negative) rows count as 0 so a size's total isn't pulled down.
-        raw.push(...(data || []).map((row) => ({ ...row, stock_qty: Math.max(0, row.stock_qty || 0) })));
-        if (!data || data.length < pageSize) break;
+      };
+      // All sizes, out-of-stock included, so salesmen can book any size (in id batches: an
+      // article can be many products).
+      let raw: RawVariant[] = (
+        await fetchInIdBatches<RawVariant>(productIds, (ids) =>
+          supabase
+            .from("product_variants")
+            .select("id, size, color, barcode, mrp, sale_price, pur_price, stock_qty, product_id")
+            .eq("organization_id", orgId)
+            .in("product_id", ids)
+            .eq("active", true)
+            .is("deleted_at", null)
+            .order("id") as never,
+        )
+      ).map((row) => ({ ...row, stock_qty: Math.max(0, row.stock_qty || 0) })); // oversold rows count as 0
+
+      if (product.articleKey) {
+        // Keep the products whose own name makes the same article (not "19905 …" for "1990").
+        const rowById = new Map(productRows.map((row) => [row.id, row]));
+        const keep = new Set<string>();
+        for (const v of raw) {
+          const row = rowById.get(v.product_id);
+          if (!row) {
+            keep.add(v.product_id); // found by the search itself
+            continue;
+          }
+          const article = articleNameOf(row.product_name, [v.size], [v.color, row.color]);
+          if (`article:${articleKeyOf(article, row.brand, row.category)}` === product.articleKey) keep.add(v.product_id);
+        }
+        raw = raw.filter((v) => keep.has(v.product_id));
+        productRows = productRows.filter((row) => keep.has(row.id));
       }
       if (sizeGridLoadRef.current !== loadId || raw.length === 0) return;
 
@@ -706,8 +784,8 @@ const SalesmanOrderEntry = () => {
     // Editing: the sheet's quantities replace this product's size lines (extra sizes typed in
     // for the order are kept).
     if (editingName) {
-      const name = editingName;
-      setOrderItems((prev) => prev.filter((item) => item.isCustomSize || item.product.product_name !== name));
+      const key = editingName;
+      setOrderItems((prev) => prev.filter((item) => item.isCustomSize || orderGroupKey(item) !== key));
     }
 
     items.forEach(({ variant, qty }) => {
@@ -721,7 +799,12 @@ const SalesmanOrderEntry = () => {
         isCustomSize: variant.isCustomSize || false,
       };
       addItem(
-        { ...selectedProduct, id: fullVariant.product_id || selectedProduct.id },
+        {
+          ...selectedProduct,
+          id: fullVariant.product_id || selectedProduct.id,
+          // An article's sizes are different products: each line keeps its own product name.
+          product_name: variant.product_name || selectedProduct.product_name,
+        },
         fullVariant,
         qty,
       );
@@ -1049,7 +1132,7 @@ const SalesmanOrderEntry = () => {
           </div>
         ) : (
           orderGroups.map((group) => (
-            <div key={group.name} className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm" data-testid="fs-order-group">
+            <div key={group.key} className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm" data-testid="fs-order-group">
               <div className="flex items-center gap-2.5">
                 {orderHasImages && (
                   <ProductThumb url={group.imageUrl} alt={group.name} size={44} onClick={openPhoto(group.imageUrl, group.name)} />
@@ -1257,7 +1340,9 @@ const SalesmanOrderEntry = () => {
           setEditingQty(null);
           setEditingName(null);
         }}
-        product={selectedProduct}
+        product={
+          selectedProduct?.articleName ? { ...selectedProduct, product_name: selectedProduct.articleName } : selectedProduct
+        }
         variants={selectedProductVariants}
         onConfirm={handleSizeGridConfirm}
         showStock={true}
