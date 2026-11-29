@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Search, Trash2, Truck } from "lucide-react";
 import { toast } from "sonner";
-import { BackToDashboard } from "@/components/BackToDashboard";
 import { useTransporters } from "@/components/transport/TransporterSelect";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,8 +11,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { WorkspacePage } from "@/components/workspace/WorkspacePage";
+import {
+  INSIGHTS_BODY_CELL,
+  INSIGHTS_BODY_ROW,
+  INSIGHTS_NEUTRAL_TH,
+  InsightsTableHeader,
+} from "@/components/business-insights/insightsLayout";
+import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import {
@@ -133,18 +140,22 @@ export default function TransportMaster() {
   const set = (key: keyof TransporterInput, value: string | boolean) => setDraft((d) => ({ ...d, [key]: value }));
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-50 px-2 py-2 sm:px-3">
-      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2">
-        <div className="shrink-0 space-y-1">
-          <div className="[&_button]:mb-0">
-            <BackToDashboard />
-          </div>
-          <h1 className="text-2xl font-bold leading-none tracking-tight text-blue-700">Transport Master</h1>
-          <p className="text-sm text-muted-foreground">
-            Transporters and couriers you send goods with. Pick one for a customer in Customer Master.
-          </p>
-        </div>
-
+    <WorkspacePage
+      icon={Truck}
+      title="Transport Master"
+      subtitle="Transporters and couriers you send goods with. Pick one for a customer in Customer Master."
+      scrollBody={false}
+      actions={
+        <Button
+          size="sm"
+          className="h-9 bg-teal-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-teal-700"
+          onClick={openAdd}
+          disabled={!orgId || notSetUp}
+        >
+          <Plus className="mr-1 h-4 w-4" /> Add transporter
+        </Button>
+      }
+    >
         <Card className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 p-0 shadow-sm">
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-100 bg-white px-3 py-2.5">
             <span className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-sm font-medium tabular-nums text-slate-600">
@@ -156,46 +167,41 @@ export default function TransportMaster() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search name, GSTIN, phone, city…"
-                className="h-9 pl-9"
+                className="h-9 border-slate-200 bg-white pl-9 text-sm"
                 aria-label="Search transporters"
               />
             </div>
-            <Button size="sm" className="h-9" onClick={openAdd} disabled={!orgId || notSetUp}>
-              <Plus className="mr-1 h-4 w-4" /> Add transporter
-            </Button>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-auto">
+          <div className="min-h-0 flex-1 overflow-auto bg-white tab-scroll-stable">
             {notSetUp ? (
               <p className="m-4 rounded-md border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">
                 Transport Master is not set up on this database yet. Run the migration
                 20270507120000_transport_master.sql, then open this page again.
               </p>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Transporter</TableHead>
-                    <TableHead>GSTIN / ID</TableHead>
-                    <TableHead>Contact</TableHead>
-                    <TableHead>City / State</TableHead>
-                    <TableHead>Mode</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="w-24 text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
+              <Table className="w-full min-w-max">
+                <InsightsTableHeader>
+                  <TableHead className={INSIGHTS_NEUTRAL_TH}>Transporter</TableHead>
+                  <TableHead className={INSIGHTS_NEUTRAL_TH}>GSTIN / ID</TableHead>
+                  <TableHead className={INSIGHTS_NEUTRAL_TH}>Contact</TableHead>
+                  <TableHead className={INSIGHTS_NEUTRAL_TH}>City / State</TableHead>
+                  <TableHead className={INSIGHTS_NEUTRAL_TH}>Mode</TableHead>
+                  <TableHead className={INSIGHTS_NEUTRAL_TH}>Status</TableHead>
+                  <TableHead className={cn(INSIGHTS_NEUTRAL_TH, "w-24 text-right")}>Actions</TableHead>
+                </InsightsTableHeader>
                 <TableBody>
                   {rows.map((t) => (
-                    <TableRow key={t.id} className="cursor-pointer" onDoubleClick={() => openEdit(t)}>
-                      <TableCell>
+                    <TableRow key={t.id} className={cn(INSIGHTS_BODY_ROW, "cursor-pointer")} onDoubleClick={() => openEdit(t)}>
+                      <TableCell className={INSIGHTS_BODY_CELL}>
                         <div className="flex items-center gap-2 font-semibold text-slate-900">
                           <Truck className="h-4 w-4 text-muted-foreground" />
                           {t.transporter_name}
                         </div>
                         {t.booking_station ? <div className="text-xs text-muted-foreground">{t.booking_station}</div> : null}
                       </TableCell>
-                      <TableCell className="font-mono text-xs">{t.transporter_gstin || "—"}</TableCell>
-                      <TableCell className="text-sm">
+                      <TableCell className={cn(INSIGHTS_BODY_CELL, "font-mono text-sm")}>{t.transporter_gstin || "—"}</TableCell>
+                      <TableCell className={INSIGHTS_BODY_CELL}>
                         <div>{t.contact_person || "—"}</div>
                         {t.phone ? (
                           <a className="text-xs text-primary" href={`tel:${t.phone}`} onClick={(e) => e.stopPropagation()}>
@@ -203,14 +209,18 @@ export default function TransportMaster() {
                           </a>
                         ) : null}
                       </TableCell>
-                      <TableCell className="text-sm">{[t.city, t.state].filter(Boolean).join(", ") || "—"}</TableCell>
-                      <TableCell className="text-sm">
+                      <TableCell className={INSIGHTS_BODY_CELL}>{[t.city, t.state].filter(Boolean).join(", ") || "—"}</TableCell>
+                      <TableCell className={INSIGHTS_BODY_CELL}>
                         {TRANSPORT_MODES.find((m) => m.id === t.transport_mode)?.label.split(" (")[0] ?? t.transport_mode}
                       </TableCell>
-                      <TableCell>
-                        {t.is_active ? <Badge variant="outline">Active</Badge> : <Badge variant="secondary">Inactive</Badge>}
+                      <TableCell className={INSIGHTS_BODY_CELL}>
+                        {t.is_active ? (
+                          <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">Active</Badge>
+                        ) : (
+                          <Badge variant="secondary">Inactive</Badge>
+                        )}
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className={cn(INSIGHTS_BODY_CELL, "text-right")}>
                         <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Edit ${t.transporter_name}`} onClick={() => openEdit(t)}>
                           <Pencil className="h-4 w-4" />
                         </Button>
@@ -238,7 +248,6 @@ export default function TransportMaster() {
             )}
           </div>
         </Card>
-      </div>
 
       <Dialog open={open} onOpenChange={(next) => !save.isPending && setOpen(next)}>
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
@@ -344,6 +353,6 @@ export default function TransportMaster() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </WorkspacePage>
   );
 }
