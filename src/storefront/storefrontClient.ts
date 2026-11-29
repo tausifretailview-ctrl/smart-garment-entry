@@ -15,6 +15,7 @@ import { parseStorefrontRequests, type StorefrontRequestKind } from "@/lib/store
 import { parseStorefrontCurrency, parseStorefrontStrips } from "@/lib/storefrontStrips";
 import { enrichPublicStorefrontShop, type OrgPublicInfoSlice } from "./storefrontTheme";
 import { offerFromRpc, perksFromRpc, type StorefrontOffer, type StorefrontPerks } from "./ellaPerks";
+import { parseStorefrontHideOutOfStock, storefrontVisibleProducts } from "@/lib/storefrontOutOfStock";
 
 const storefrontClient = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -50,6 +51,12 @@ export async function loadPublicStorefront(slug: string): Promise<PublicStorefro
 
   if (payload.shop) {
     payload.shop = enrichPublicStorefrontShop(payload.shop, orgInfo);
+  }
+
+  // Website → Theme → "Out of stock: remove from website": sold-out products are left out of
+  // every list and section (they come back when stock arrives).
+  if (payload.products?.length) {
+    payload.products = storefrontVisibleProducts(payload.products, parseStorefrontHideOutOfStock(orgInfo?.settings));
   }
 
   if (orgInfo?.id && payload.products?.length) {

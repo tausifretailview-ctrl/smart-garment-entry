@@ -1,3 +1,4 @@
+import { parseStorefrontHideOutOfStock, STOREFRONT_HIDE_OUT_OF_STOCK_KEY } from "@/lib/storefrontOutOfStock";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { compressImageFile } from "@/lib/compressImage";
@@ -117,6 +118,15 @@ export async function loadStorefrontSignalsEnabled(orgId: string): Promise<boole
 
 export async function saveStorefrontSignalsEnabled(orgId: string, enabled: boolean): Promise<void> {
   await patchOrgSettings(orgId, { [STOREFRONT_SIGNALS_KEY]: { enabled } }, "the live shop signals setting");
+}
+
+/** "Out of stock: remove from website" (Website → Theme). */
+export async function loadStorefrontHideOutOfStock(orgId: string): Promise<boolean> {
+  return parseStorefrontHideOutOfStock(await readOrgSettings(orgId));
+}
+
+export async function saveStorefrontHideOutOfStock(orgId: string, enabled: boolean): Promise<void> {
+  await patchOrgSettings(orgId, { [STOREFRONT_HIDE_OUT_OF_STOCK_KEY]: { enabled } }, "the out-of-stock setting");
 }
 
 /** Notice strips and currency picker (Website → Theme → Notices & currency). */
