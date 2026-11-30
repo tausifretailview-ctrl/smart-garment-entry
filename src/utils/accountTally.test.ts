@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  accountTallyEntryNotes,
   buildAccountTallyData,
   computeClosingCash,
   denominationTotal,
@@ -34,6 +35,14 @@ describe("accountTally", () => {
   it("totals notes and coins", () => {
     const counts = { ...emptyDenominationCounts(), 500: 3, 100: 2, 10: 4 };
     expect(denominationTotal(counts, 7)).toBe(1747);
+  });
+
+  it("counts the notes in use; ₹2,000 has a row only on a day whose saved close has some", () => {
+    expect(accountTallyEntryNotes(null)).toEqual([500, 200, 100, 50, 20, 10]);
+    expect(accountTallyEntryNotes(emptyDenominationCounts())).toEqual([500, 200, 100, 50, 20, 10]);
+    expect(accountTallyEntryNotes({ ...emptyDenominationCounts(), 2000: 3 })).toEqual([500, 200, 100, 50, 20, 10, 2000]);
+    // An old close with ₹2,000 notes still totals right.
+    expect(denominationTotal({ ...emptyDenominationCounts(), 2000: 3, 500: 1 }, 4)).toBe(6504);
   });
 
   it("reads the Daily Tally string shape", () => {

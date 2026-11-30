@@ -11,7 +11,21 @@
  * Daily Tally, `denomCounts`/`coinsBulk` used by the POS Cash Tally pop-up).
  */
 
+/** Every note a saved close can hold. ₹2,000 is kept so old closes still read and total right. */
 export const ACCOUNT_TALLY_NOTES = [500, 200, 100, 50, 20, 10, 2000] as const;
+
+/** Notes counted on the screen. ₹2,000 notes are no longer in use, so there is no row for them. */
+export const ACCOUNT_TALLY_ENTRY_NOTES = [500, 200, 100, 50, 20, 10] as const;
+
+/**
+ * The note rows to show for a day: the notes in use, plus ₹2,000 only when that day's saved close
+ * has some (a close made before the row was removed must still show what was counted).
+ */
+export function accountTallyEntryNotes(savedCounts: DenominationCounts | null | undefined): number[] {
+  const notes: number[] = [...ACCOUNT_TALLY_ENTRY_NOTES];
+  if (savedCounts && Number(savedCounts[2000]) > 0) notes.push(2000);
+  return notes;
+}
 
 export type DenominationCounts = Record<number, number>;
 

@@ -42,6 +42,7 @@ import {
 } from "@/utils/cashTallyExpectedDrawer";
 import {
   ACCOUNT_TALLY_NOTES,
+  accountTallyEntryNotes,
   buildAccountTallyData,
   computeClosingCash,
   denominationPieces,
@@ -493,6 +494,12 @@ export default function DailyAccountTally() {
     setSelectedDate(next);
   };
 
+  // Note rows: the notes in use; ₹2,000 only for a day whose saved close has some.
+  const entryNotes = useMemo(
+    () => accountTallyEntryNotes(snapshot ? parseAccountTallyData(snapshot.denomination_data).counts : null),
+    [snapshot],
+  );
+
   const setNote = (note: number, value: string) =>
     setCounts((prev) => ({ ...prev, [note]: Math.max(0, Math.floor(Number(value) || 0)) }));
 
@@ -755,10 +762,10 @@ export default function DailyAccountTally() {
         <section className="rounded-lg border bg-white p-4 shadow-sm dark:bg-card">
           <h2 className="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-teal-600 text-xs text-white">2</span>
-            Count cash (notes)
+            Count cash (notes &amp; ₹1 coins)
           </h2>
           <div className="space-y-1.5">
-            {ACCOUNT_TALLY_NOTES.map((note, index) => (
+            {entryNotes.map((note, index) => (
               <div key={note} className="grid grid-cols-[72px_1fr_auto] items-center gap-2">
                 <span className="rounded-md bg-emerald-50 px-2 py-1.5 text-center text-sm font-bold tabular-nums text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
                   ₹{note.toLocaleString("en-IN")}
@@ -788,18 +795,23 @@ export default function DailyAccountTally() {
               </div>
             ))}
             <div className="grid grid-cols-[72px_1fr_auto] items-center gap-2 border-t pt-2">
-              <span className="rounded-md bg-slate-100 px-2 py-1.5 text-center text-sm font-bold dark:bg-slate-800">Coins</span>
+              <span
+                className="rounded-md bg-amber-50 px-2 py-1.5 text-center text-sm font-bold tabular-nums text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+                title="₹1 coins. Count a ₹5 coin as 5 and a ₹2 coin as 2."
+              >
+                ₹1
+              </span>
               <Input
                 ref={(el) => {
-                  noteInputs.current[ACCOUNT_TALLY_NOTES.length] = el;
+                  noteInputs.current[entryNotes.length] = el;
                 }}
                 type="number"
-                inputMode="decimal"
+                inputMode="numeric"
                 min={0}
                 value={coins || ""}
-                onChange={(e) => setCoins(amountInput(e.target.value))}
-                placeholder="₹ total"
-                aria-label="Coins total in rupees"
+                onChange={(e) => setCoins(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                placeholder="0"
+                aria-label="Number of ₹1 coins"
                 className="h-9 text-center text-base font-semibold tabular-nums"
               />
               <span className="w-28 text-right text-sm tabular-nums text-slate-700 dark:text-slate-300">{fmt(coins)}</span>
@@ -1065,7 +1077,7 @@ export default function DailyAccountTally() {
             {ACCOUNT_TALLY_NOTES.filter((n) => counts[n] > 0)
               .map((n) => `₹${n} × ${counts[n]}`)
               .join(", ") || "—"}
-            {coins > 0 ? `, coins ${fmt(coins)}` : ""}
+            {coins > 0 ? `, ₹1 × ${coins}` : ""}
           </p>
           {handoverTo && <p className="mt-1">Handed to: {handoverTo}</p>}
           {shortReason && <p className="mt-1">Reason: {shortReason}</p>}
