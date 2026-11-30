@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fetchMovedToShopSlug, fetchMyShops, movedToShopSlug, myShopLine, notMemberOfShopMessage, shopNameToSlug, toMyShops } from "./myShopLinks";
+import { fetchMovedToShopSlug, fetchMyShops, movedToShopSlug, shopsWithoutMovedCopies, myShopLine, notMemberOfShopMessage, shopNameToSlug, toMyShops } from "./myShopLinks";
 
 describe("my shop links", () => {
   it("lists this login's shops (no suspended, no repeats) by name", () => {
@@ -56,12 +56,37 @@ describe("my shop links", () => {
     expect(movedToShopSlug({ moved_to_slug: 7 }, "demo")).toBeNull();
   });
 
-  it("reads where a shop moved from its public login info", async () => {
-    const rpc = vi.fn(async () => ({ data: { settings: { moved_to_slug: "new-shop" } }, error: null }));
-    expect(await fetchMovedToShopSlug({ rpc }, "old-shop")).toBe("new-shop");
-    expect(rpc).toHaveBeenCalledWith("get_org_public_info", { p_slug: "old-shop" });
+  it("asks the moved-link function; a database without it falls back to the login info", async () => {
+    const calls: string[] = [];
+    const withFn = {
+      rpc: async (fn: string) => {
+        calls.push(fn);
+        return { data: "new-shop", error: null };
+      },
+    };
+    expect(await fetchMovedToShopSlug(withFn, "old-shop")).toBe("new-shop");
+    expect(calls).toEqual(["get_org_moved_to_slug"]);
+    // Not moved: the function answers null, and the login info is not asked.
     expect(await fetchMovedToShopSlug({ rpc: async () => ({ data: null, error: null }) }, "old-shop")).toBeNull();
-    expect(await fetchMovedToShopSlug({ rpc: async () => ({ data: null, error: { message: "down" } }) }, "old-shop")).toBeNull();
+    // Function not installed: the login info's settings are used.
+    const withoutFn = {
+      rpc: async (fn: string) =>
+        fn === "get_org_moved_to_slug"
+          ? { data: null, error: { message: "function not found" } }
+          : { data: { settings: { moved_to_slug: "new-shop" } }, error: null },
+    };
+    expect(await fetchMovedToShopSlug(withoutFn, "old-shop")).toBe("new-shop");
     expect(await fetchMovedToShopSlug({ rpc: async () => { throw new Error("offline"); } }, "old-shop")).toBeNull();
+    expect(await fetchMovedToShopSlug({ rpc: async () => ({ data: "old-shop", error: null }) }, "old-shop")).toBeNull();
+  });
+
+  it("the shop switcher leaves out a suspended old copy whose present shop is listed", () => {
+    const shops = [
+      { slug: "p-rchoice-prcm", is_suspended: true, settings: { moved_to_slug: "p-rchoice-prcm-1" } },
+      { slug: "p-rchoice-prcm-1", is_suspended: false, settings: {} },
+      { slug: "unpaid-shop", is_suspended: true, settings: {} },
+      { slug: "old-only", is_suspended: true, settings: { moved_to_slug: "not-mine" } },
+    ];
+    expect(shopsWithoutMovedCopies(shops).map((s) => s.slug)).toEqual(["p-rchoice-prcm-1", "unpaid-shop", "old-only"]);
   });
 });

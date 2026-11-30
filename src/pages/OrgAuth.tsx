@@ -17,7 +17,7 @@ import { useCompactLoginLayout } from "@/hooks/use-mobile";
 import { OrgLoginShell, OrgLoginTrustBadges } from "@/components/orgLogin/OrgLoginShell";
 import { ChangeOrganization } from "@/components/orgLogin/ChangeOrganization";
 import { logSuccessfulOrgLogin } from "@/utils/orgLoginAudit";
-import { fetchMyShops, movedToShopSlug, notMemberOfShopMessage } from "@/lib/myShopLinks";
+import { fetchMovedToShopSlug, fetchMyShops, movedToShopSlug, notMemberOfShopMessage } from "@/lib/myShopLinks";
 import { clearShopLoginRefusal, setShopLoginRefusal, useShopLoginRefusal } from "@/lib/shopLoginRefusal";
 import { setOrgSignInProgress } from "@/lib/orgSignInProgress";
 
@@ -127,6 +127,13 @@ export default function OrgAuth() {
         navigate(`/${target}`, { replace: true });
         return true;
       };
+
+      // Asked on its own: the login info below carries only a fixed list of settings.
+      void fetchMovedToShopSlug(supabase as never, normalizedSlug).then((target) => {
+        if (!target || currentToken !== fetchTokenRef.current) return;
+        storeOrgSlug(target);
+        navigate(`/${target}`, { replace: true });
+      });
 
       // Try loading from cache first (instant, no network needed)
       try {

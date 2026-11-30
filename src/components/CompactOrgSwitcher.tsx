@@ -1,4 +1,5 @@
 import { Check, ChevronsUpDown } from "lucide-react";
+import { shopsWithoutMovedCopies } from "@/lib/myShopLinks";
 import { shopIdentityLabel } from "@/lib/shopIdentity";
 import {
   Command,
@@ -61,7 +62,7 @@ export function CompactOrgSwitcher({ fyLabel }: CompactOrgSwitcherProps) {
           <CommandList>
             <CommandEmpty>No organization found.</CommandEmpty>
             <CommandGroup>
-              {organizations.map((org) => (
+              {shopsWithoutMovedCopies(organizations).map((org) => (
                 <CommandItem
                   key={org.id}
                   value={`${org.name} ${org.slug} ${org.organization_number ?? ""}`}
