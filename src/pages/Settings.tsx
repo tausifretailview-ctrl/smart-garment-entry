@@ -311,6 +311,8 @@ interface EInvoiceSettings {
 }
 
 interface SaleSettings {
+  /** Short shop code printed on the cash tally slip ("PRCL"). */
+  branch_code?: string;
   /** Selling stock whose next lot has expired: warn (default when batch & expiry is on), block, or off. */
   expired_stock_action?: 'off' | 'warn' | 'block';
   /** Weighing-scale label barcodes (src/lib/scaleBarcode.ts). */
@@ -1618,6 +1620,28 @@ export default function Settings() {
                         })
                       }
                       placeholder="e.g. 11521999000123 (optional)"
+                      className="font-mono"
+                    />
+                  </SettingsField>
+                  <SettingsField
+                    label="Branch code"
+                    htmlFor="branch_code"
+                    help="Short shop code printed on the cash tally slip (e.g. PRCL)."
+                  >
+                    <Input
+                      id="branch_code"
+                      value={settings.sale_settings?.branch_code || ""}
+                      maxLength={12}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            branch_code: e.target.value.replace(/\s+/g, "").toUpperCase(),
+                          },
+                        })
+                      }
+                      placeholder="e.g. PRCL"
                       className="font-mono"
                     />
                   </SettingsField>

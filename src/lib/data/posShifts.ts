@@ -230,10 +230,14 @@ export type ShiftSaleRow = {
   refund_amount: number | null;
   is_cancelled: boolean | null;
   pos_shift_id: string | null;
+  /** For the cash tally slip (discount and points redeemed in the shift). */
+  discount_amount?: number | null;
+  flat_discount_amount?: number | null;
+  points_redeemed_amount?: number | null;
 };
 
 const SALE_COLUMNS =
-  "id, sale_number, sale_type, customer_id, payment_method, payment_status, net_amount, paid_amount, sale_return_adjust, cash_amount, card_amount, upi_amount, refund_amount, is_cancelled, pos_shift_id";
+  "id, sale_number, sale_type, customer_id, payment_method, payment_status, net_amount, paid_amount, sale_return_adjust, cash_amount, card_amount, upi_amount, refund_amount, is_cancelled, pos_shift_id, discount_amount, flat_discount_amount, points_redeemed_amount";
 
 export type ShiftSummary = {
   bills: number;
