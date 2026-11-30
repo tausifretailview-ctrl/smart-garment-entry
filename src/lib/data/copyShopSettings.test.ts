@@ -61,24 +61,26 @@ describe("copy settings to other shops", () => {
 
   it("writes each shop, creates a missing settings row, and reports a refused shop", async () => {
     const rows: Record<string, unknown> = { src: { id: "s0", ...source }, a: { id: "s1", ...target }, b: null, c: { id: "s3" } };
-    const update = vi.fn((row: Record<string, unknown>) => ({
-      eq: (_c: string, id: string) => Promise.resolve({ error: id === "s3" ? { message: "denied" } : null, row }),
-    }));
-    const insert = vi.fn(() => Promise.resolve({ error: null }));
-    const db = {
-      from: () => ({
-        select: () => ({ eq: (_c: string, org: string) => ({ maybeSingle: () => Promise.resolve({ data: rows[org], error: null }) }) }),
-        update,
-        insert,
+    const writes: Array<[string, string | null, unknown]> = [];
+    const store = {
+      read: vi.fn(async (org: string) => rows[org] as never),
+      write: vi.fn(async (org: string, id: string | null, patch: Record<string, unknown>) => {
+        if (id === "s3") throw { message: "denied" };
+        writes.push([org, id, patch]);
       }),
     };
-    const out = await copyShopSettings(db, "src", ["a", "b", "c", "src"], ["purchase"]);
+    const out = await copyShopSettings(store, "src", ["a", "b", "c", "src"], ["purchase"]);
     expect(out).toEqual([
       { organizationId: "a", ok: true },
       { organizationId: "b", ok: true },
       { organizationId: "c", ok: false, error: "denied" },
     ]);
-    expect(insert).toHaveBeenCalledWith({ purchase_settings: { show_mrp: true }, organization_id: "b" });
-    await expect(copyShopSettings({ ...db, from: () => ({ ...db.from(), select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: null, error: null }) }) }) }) }, "x", ["a"], ["sale"])).rejects.toThrow("Press Save Settings first");
+    expect(writes).toEqual([
+      ["a", "s1", { purchase_settings: { show_mrp: true } }],
+      ["b", null, { purchase_settings: { show_mrp: true } }],
+    ]);
+    await expect(copyShopSettings({ read: async () => null, write: vi.fn() }, "x", ["a"], ["sale"])).rejects.toThrow(
+      "Press Save Settings first",
+    );
   });
 });
