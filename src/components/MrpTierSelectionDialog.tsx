@@ -10,7 +10,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent } from "@/components/ui/card";
 import { Check, IndianRupee, Package, Plus } from "lucide-react";
 import { posVariantDisplayMrp } from "@/utils/posScanPriceSelection";
 
@@ -140,14 +139,46 @@ export function MrpTierSelectionDialog({
     return () => window.clearTimeout(t);
   }, [open, barcode]);
   const moveFocus = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     const items = Array.from(listRef.current?.querySelectorAll<HTMLElement>("[data-mrp-choice]") ?? []);
-    const at = items.indexOf(document.activeElement as HTMLElement);
     if (items.length === 0) return;
+    // 1–9: pick that row at once (the number is shown on the row).
+    if (/^[1-9]$/.test(e.key) && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const pick = sortedChoices[Number(e.key) - 1];
+      if (pick) {
+        e.preventDefault();
+        onSelect(pick.id);
+      }
+      return;
+    }
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    let next = -1;
+    if (e.key === "ArrowDown") next = Math.min(items.length - 1, at + 1);
+    else if (e.key === "ArrowUp") next = Math.max(0, at - 1);
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = items.length - 1;
+    else if (e.key === "PageDown") next = Math.min(items.length - 1, at + 5);
+    else if (e.key === "PageUp") next = Math.max(0, at - 5);
+    if (next < 0) return;
     e.preventDefault();
-    const next = e.key === "ArrowDown" ? Math.min(items.length - 1, at + 1) : Math.max(0, at - 1);
     items[next]?.focus();
+    // The list scrolls inside the window: keep the highlighted price on screen.
+    items[next]?.scrollIntoView({ block: "nearest" });
   };
+
+  /** Product line shared by every price (shown once in the header instead of on each row). */
+  const commonName = (() => {
+    const first = sortedChoices[0];
+    if (!first) return "";
+    const same = sortedChoices.every(
+      (c) => c.productName === first.productName && (c.brand ?? "") === (first.brand ?? "") && (c.style ?? "") === (first.style ?? ""),
+    );
+    return same ? [first.productName, first.brand, first.style].map((x) => (x ?? "").trim()).filter(Boolean).join(" · ") : "";
+  })();
+  const sizeText = (c: MrpTierSelectionChoice) =>
+    [c.size, c.color]
+      .map((x) => (x ?? "").trim())
+      .filter((x) => x && x.toLowerCase() !== "none" && x.toLowerCase() !== "free")
+      .join(" · ");
 
   const salePriceValue = Number(newSale);
   const mrpValue = newMrp.trim() ? Number(newMrp) : null;
@@ -166,20 +197,36 @@ export function MrpTierSelectionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+      {/* Fits the screen: header and footer stay, the price list scrolls (9+ prices ran off the
+          screen at Patel R Choice, Nov 2026). */}
+      <DialogContent className="flex max-h-[min(88vh,760px)] max-w-md flex-col gap-0 overflow-hidden p-0">
+        <DialogHeader className="shrink-0 space-y-1 border-b px-5 pb-3 pt-4 pr-10 text-left">
+          <DialogTitle className="flex items-center gap-2 text-base">
             <IndianRupee className="h-5 w-5 text-primary" />
             {enableMrp ? "Select MRP" : "Select sale price"}
+            <span className="ml-auto rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
+              {sortedChoices.length} prices
+            </span>
           </DialogTitle>
-          <DialogDescription>
-            Barcode <span className="font-mono font-medium text-foreground">{barcode}</span> exists at more than one
-            {enableMrp ? " MRP" : " sale price"}. Pick the price printed on the item you are selling.
+          <DialogDescription className="text-sm">
+            Barcode <span className="font-mono font-semibold text-foreground">{barcode}</span>
+            {commonName ? (
+              <>
+                {" "}· <span className="font-semibold text-foreground" data-testid="mrp-tier-product">{commonName}</span>
+              </>
+            ) : null}
+            . Pick the price printed on the item.
           </DialogDescription>
+          <p className="text-[11px] text-muted-foreground">↑ ↓ move · Enter pick · 1–9 quick pick · Esc close</p>
         </DialogHeader>
 
-        <div className="space-y-2 mt-2" ref={listRef} onKeyDown={moveFocus} data-testid="mrp-tier-choices">
-          {sortedChoices.map((choice) => {
+        <div
+          className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-3 py-2"
+          ref={listRef}
+          onKeyDown={moveFocus}
+          data-testid="mrp-tier-choices"
+        >
+          {sortedChoices.map((choice, index) => {
             const displayMrp = mrpTierDisplayMrp(choice);
             // When this org doesn't use the MRP field, the number shown and the
             // "Sale price" label must be the actual sale_price — not the MRP
@@ -187,71 +234,85 @@ export function MrpTierSelectionDialog({
             // must never be what's shown here; it isn't what's printed on the
             // item or what the customer is being charged.
             const primaryValue = mrpTierPrimaryValue(choice, enableMrp);
-            const sizeLabel = [choice.size, choice.color].filter(Boolean).join(" · ");
-            const metaBadges = [choice.brand?.trim(), choice.style?.trim()].filter(Boolean) as string[];
+            const size = sizeText(choice);
+            const metaBadges = commonName ? [] : ([choice.brand?.trim(), choice.style?.trim()].filter(Boolean) as string[]);
+            const noStock = choice.stockQty <= 0;
 
             return (
-              <Card
+              <div
                 key={choice.id}
                 role="button"
                 tabIndex={0}
                 data-mrp-choice
                 aria-label={`${choiceLabel(choice)} ${formatCurrency(primaryValue)}`}
-                className="cursor-pointer hover:border-primary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/40 transition-colors"
+                className={
+                  "group flex cursor-pointer items-center gap-3 rounded-lg border bg-card px-3 py-1.5 transition-colors " +
+                  "hover:border-primary/60 hover:bg-primary/5 focus:border-primary focus:bg-primary/10 focus:outline-none focus:ring-2 focus:ring-primary/40" +
+                  (noStock ? " opacity-60" : "")
+                }
                 onClick={() => onSelect(choice.id)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
+                    e.stopPropagation();
                     onSelect(choice.id);
                   }
                 }}
               >
-                <CardContent className="p-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Package className="h-4 w-4 shrink-0 text-muted-foreground" />
-                        <span className="font-medium truncate">{choice.productName}</span>
-                      </div>
-                      {metaBadges.length > 0 || sizeLabel ? (
-                        <div className="flex flex-wrap gap-1.5">
-                          {metaBadges.map((label) => (
-                            <Badge key={label} variant="secondary" className="text-xs">
-                              {label}
-                            </Badge>
-                          ))}
-                          {sizeLabel ? (
-                            <Badge variant="outline" className="text-xs">
-                              {sizeLabel}
-                            </Badge>
-                          ) : null}
-                        </div>
-                      ) : null}
-                      <p className="text-xs text-muted-foreground tabular-nums">
-                        Stock: {choice.stockQty.toLocaleString("en-IN")}
-                        {enableMrp && choice.salePrice > 0 && choice.salePrice !== displayMrp ? (
-                          <> · Sale {formatCurrency(choice.salePrice)}</>
-                        ) : null}
-                      </p>
-                    </div>
-                    <div className="text-right shrink-0 flex items-center gap-2">
-                      <div>
-                        <div className="text-lg font-bold text-primary tabular-nums">
-                          {formatCurrency(primaryValue)}
-                        </div>
-                        <div className="text-xs text-muted-foreground">{priceLabel}</div>
-                      </div>
-                      <Check className="h-4 w-4 text-muted-foreground/40" />
-                    </div>
+                <span
+                  className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-muted text-xs font-bold text-muted-foreground group-focus:bg-primary group-focus:text-primary-foreground"
+                  aria-hidden
+                >
+                  {index < 9 ? index + 1 : ""}
+                </span>
+                <div className="w-28 shrink-0">
+                  <div className="text-lg font-bold leading-tight text-primary tabular-nums">{formatCurrency(primaryValue)}</div>
+                  <div className="text-[10px] leading-tight text-muted-foreground">
+                    {priceLabel}
+                    {enableMrp && choice.salePrice > 0 && choice.salePrice !== displayMrp ? (
+                      <> · Sale {formatCurrency(choice.salePrice)}</>
+                    ) : null}
                   </div>
-                </CardContent>
-              </Card>
+                </div>
+                <div className="min-w-0 flex-1">
+                  {!commonName ? (
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <Package className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                      <span className="truncate text-sm font-medium">{choice.productName}</span>
+                    </div>
+                  ) : null}
+                  {metaBadges.length > 0 || size ? (
+                    <div className="mt-0.5 flex flex-wrap gap-1">
+                      {metaBadges.map((label) => (
+                        <Badge key={label} variant="secondary" className="px-1.5 py-0 text-[11px]">
+                          {label}
+                        </Badge>
+                      ))}
+                      {size ? (
+                        <Badge variant="outline" className="px-1.5 py-0 text-[11px]">
+                          {size}
+                        </Badge>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+                <span
+                  className={
+                    "shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums " +
+                    (noStock ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700")
+                  }
+                  data-testid="mrp-tier-stock"
+                >
+                  {noStock ? "No stock" : `Stock ${choice.stockQty.toLocaleString("en-IN")}`}
+                </span>
+                <Check className="h-4 w-4 shrink-0 text-primary opacity-0 group-focus:opacity-100" aria-hidden />
+              </div>
             );
           })}
         </div>
 
         {onAddNewPrice ? (
-          <div className="mt-3 space-y-2 rounded-lg border border-dashed p-3">
+          <div className="mx-3 mb-3 mt-1 shrink-0 space-y-2 rounded-lg border border-dashed p-3">
             <div className="flex items-center gap-2 text-sm font-medium">
               <Plus className="h-4 w-4 text-primary" />
               New price (same barcode)

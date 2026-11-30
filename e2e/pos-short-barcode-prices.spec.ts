@@ -126,3 +126,49 @@ test("typed by hand, '195 1299' lists that item while typing (it said 'No produc
   await scan.press("Enter");
   await expect(page.locator("[data-pos-cart-row]").filter({ visible: true })).toContainText("₹1,299.00");
 });
+
+test("many prices: the price window fits a 1366×768 screen, the list scrolls with ↓, and 1–9 pick a row", async ({ page, backend }) => {
+  // Patel R Choice (Nov 2026): "JUST JEANS" at 10 prices ran off the screen and ↓ did not scroll.
+  const jeans = { ...shirt, id: "pj", product_name: "JUST JEANS", style: "LADIES JEANS" };
+  const prices = [1799, 1499, 1399, 1349, 1299, 1249, 1199, 1099, 999, 899];
+  backend.addRows("products", [jeans]).addRows(
+    "product_variants",
+    prices.map((p, i) => ({ ...v(`j${i}`, jeans as typeof shirt, "195", p, 5 + i), size: "None" })),
+  );
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto(`/${E2E_ORG_SLUG}/pos-sales`);
+  const scan = page.getByPlaceholder(/^Scan barcode or search/).filter({ visible: true });
+  await expect(scan).toBeVisible({ timeout: 60_000 });
+  await page.waitForLoadState("networkidle");
+  await scan.fill("195");
+  await scan.press("Enter");
+
+  const dialog = page.getByRole("dialog", { name: /Select (MRP|sale price)/ });
+  await expect(dialog).toBeVisible();
+  const rows = dialog.locator("[data-mrp-choice]");
+  await expect(rows).toHaveCount(10);
+  // The whole window is on screen, title included; the product is named once at the top.
+  const box = (await dialog.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(768);
+  await expect(dialog.getByRole("heading")).toBeInViewport();
+  await expect(dialog.getByTestId("mrp-tier-product")).toHaveText("JUST JEANS · LADIES JEANS");
+  await expect(dialog).toContainText("10 prices");
+  await expect(rows.nth(0).getByTestId("mrp-tier-stock")).toHaveText("Stock 5");
+  await expect(rows.nth(0)).not.toContainText("None");
+  await page.screenshot({ path: test.info().outputPath("pos-many-prices.png") });
+
+  // ↓ to the last price: the list scrolls so the highlighted row is on screen.
+  for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowDown");
+  await expect(rows.nth(9)).toBeFocused();
+  await expect(rows.nth(9)).toBeInViewport();
+  await page.keyboard.press("Home");
+  await expect(rows.nth(0)).toBeInViewport();
+
+  // 3 picks the third price straight away.
+  await page.keyboard.press("3");
+  await expect(dialog).toHaveCount(0);
+  const line = page.locator("[data-pos-cart-row]").filter({ visible: true });
+  await expect(line).toHaveCount(1);
+  await expect(line).toContainText("₹1,399.00");
+});
