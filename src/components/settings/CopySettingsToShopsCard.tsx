@@ -26,12 +26,19 @@ const settingsStore: CopySettingsStore = {
   read: async (orgId) => (await fetchOrgSettingsRow(orgId)) as Awaited<ReturnType<CopySettingsStore["read"]>>,
   write: async (orgId, id, patch) => {
     const table = supabase.from("settings") as unknown as {
-      update: (row: Record<string, unknown>) => { eq: (c: string, v: string) => PromiseLike<{ error: { message?: string } | null }> };
+      update: (row: Record<string, unknown>) => {
+        eq: (c: string, v: string) => { select: (c: string) => PromiseLike<{ data: unknown[] | null; error: { message?: string } | null }> };
+      };
       insert: (row: Record<string, unknown>) => PromiseLike<{ error: { message?: string } | null }>;
     };
-    const { error } = id
-      ? await table.update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id)
-      : await table.insert({ ...patch, organization_id: orgId });
+    if (id) {
+      // A shop where this login is not admin matches no row and returns no error (RLS).
+      const { data, error } = await table.update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id).select("id");
+      if (error) throw new Error(error.message || "Not saved");
+      if (!data || data.length === 0) throw new Error("Not saved: this login is not admin of that shop");
+      return;
+    }
+    const { error } = await table.insert({ ...patch, organization_id: orgId });
     if (error) throw new Error(error.message || "Not saved");
   },
 };
