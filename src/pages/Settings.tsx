@@ -130,6 +130,8 @@ function preloadWhatsAppTab() {
 }
 import { CompanyProfileBankAccounts } from "@/components/settings/CompanyProfileBankAccounts";
 import { CentralisedSettingsCard } from "@/components/settings/CentralisedSettingsCard";
+import { pointsExpiryMonths, pointsExpirySettings } from "@/lib/data/customerPointsExpiry";
+import { pointsForBillAmount } from "@/utils/whatsappInvoiceCaption";
 import { fssaiWarning } from "@/utils/fssai";
 import { refreshOrgSettingsCache } from "@/hooks/useSettings";
 import { readSizeGroups } from "@/lib/data/sizeGroups";
@@ -5168,11 +5170,17 @@ export default function Settings() {
                             Example: ₹{(settings.sale_settings as any)?.points_ratio_amount || 100} purchase ={" "}
                             {(settings.sale_settings as any)?.points_per_ratio || 1} point(s)
                           </p>
-                          <p className="text-xs text-muted-foreground mt-1">
-                            Customer buying ₹2,500 worth of products will earn{" "}
-                            {Math.floor(2500 / ((settings.sale_settings as any)?.points_ratio_amount || 100)) *
-                              ((settings.sale_settings as any)?.points_per_ratio || 1)}{" "}
-                            points
+                          {/* Worked with the same rule as billing (minimum bill and maximum per bill). */}
+                          <p className="text-xs text-muted-foreground mt-1" data-testid="points-examples">
+                            {[2500, 3500, 4999, 25000, 150000]
+                              .map(
+                                (amount) =>
+                                  `₹${amount.toLocaleString("en-IN")} → ${pointsForBillAmount(amount, {
+                                    ...((settings.sale_settings as Record<string, unknown>) || {}),
+                                    enable_points_system: true,
+                                  }).toLocaleString("en-IN")} pts`,
+                              )
+                              .join(" · ")}
                           </p>
                         </div>
 
@@ -5197,6 +5205,7 @@ export default function Settings() {
                                 <SelectItem value="floor">Round Down (Floor)</SelectItem>
                                 <SelectItem value="round">Round to Nearest</SelectItem>
                                 <SelectItem value="ceil">Round Up (Ceiling)</SelectItem>
+                                <SelectItem value="slab">Whole steps / slabs (₹3,999 → 3 steps)</SelectItem>
                               </SelectContent>
                             </Select>
                           </SettingsField>
@@ -5217,6 +5226,52 @@ export default function Settings() {
                                   sale_settings: {
                                     ...settings.sale_settings,
                                     min_purchase_for_points: parseInt(e.target.value) || 0,
+                                  } as any,
+                                })
+                              }
+                              placeholder="0"
+                            />
+                          </SettingsField>
+
+                          <SettingsField
+                            label="Maximum points per bill"
+                            htmlFor="max_points_per_bill"
+                            help="A bill never earns more than this (0 = no limit). E.g. ₹1,000 = 100 points with 10000 here: bills above ₹1,00,000 earn 10,000."
+                          >
+                            <Input
+                              id="max_points_per_bill"
+                              type="number"
+                              min="0"
+                              value={(settings.sale_settings as any)?.max_points_per_bill || 0}
+                              onChange={(e) =>
+                                setSettings({
+                                  ...settings,
+                                  sale_settings: {
+                                    ...settings.sale_settings,
+                                    max_points_per_bill: Math.max(0, parseInt(e.target.value) || 0),
+                                  } as any,
+                                })
+                              }
+                              placeholder="0"
+                            />
+                          </SettingsField>
+
+                          <SettingsField
+                            label="Points expire after (months)"
+                            htmlFor="points_expiry_months"
+                            help="Points not used within this many months of the bill expire, oldest first (0 = never). Needs SQL 90."
+                          >
+                            <Input
+                              id="points_expiry_months"
+                              type="number"
+                              min="0"
+                              value={pointsExpiryMonths(settings.sale_settings as Record<string, unknown>) || 0}
+                              onChange={(e) =>
+                                setSettings({
+                                  ...settings,
+                                  sale_settings: {
+                                    ...settings.sale_settings,
+                                    ...pointsExpirySettings(parseInt(e.target.value) || 0),
                                   } as any,
                                 })
                               }

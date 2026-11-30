@@ -186,14 +186,17 @@ export function pointsForBillAmount(netAmount: number, saleSettings: Record<stri
   const ratioAmount = Number(saleSettings.points_ratio_amount ?? 100) || 100;
   const perRatio = Number(saleSettings.points_per_ratio ?? 1) || 0;
   const raw = (netAmount / ratioAmount) * perRatio;
-  switch (saleSettings.points_rounding ?? "floor") {
-    case "floor":
-      return Math.floor(raw);
-    case "ceil":
-      return Math.ceil(raw);
-    default:
-      return Math.round(raw);
-  }
+  const points =
+    // Slabs: whole steps of the amount (₹3,999 at ₹1,000 = 100 points → 300, not 399).
+    saleSettings.points_rounding === "slab"
+      ? Math.floor(netAmount / ratioAmount) * perRatio
+      : (saleSettings.points_rounding ?? "floor") === "floor"
+      ? Math.floor(raw)
+      : saleSettings.points_rounding === "ceil"
+        ? Math.ceil(raw)
+        : Math.round(raw);
+  const cap = Number(saleSettings.max_points_per_bill ?? 0) || 0;
+  return cap > 0 ? Math.min(points, cap) : points;
 }
 
 /** This bill's points and the customer's balance; null when points are off or no customer. */
