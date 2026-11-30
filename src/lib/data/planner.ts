@@ -479,21 +479,26 @@ export async function searchParties(orgId: string, kind: "customer" | "supplier"
 
 // ── Phase 2: from the shop's own records (read only) ───────────────────────────────────────
 
-/** A bill or quotation shown on the calendar from its own date (not a planner entry). */
+/** A bill, quotation or lead shown on the calendar from its own date (not a planner entry). */
 export type PlannerAutoItem = {
-  kind: "bill_due" | "quote_follow_up";
+  kind: "bill_due" | "quote_follow_up" | "lead_follow_up";
   id: string;
   date: string;
   number: string;
   customer_id: string | null;
   customer_name: string;
-  /** Bill: still to receive. Quotation: its value. */
+  /** Bill: still to receive. Quotation: its value. Lead: expected value. */
   amount: number;
+  /** Lead: its own mobile (a lead is not a customer). */
+  phone?: string | null;
+  /** Lead: the staff member following it up. */
+  employee_id?: string | null;
 };
 
 export const AUTO_KIND_INFO: Record<PlannerAutoItem["kind"], { label: string; short: string; chip: string; dot: string }> = {
   bill_due: { label: "Bill due", short: "Bill due", chip: "bg-orange-50 text-orange-800 border-orange-200", dot: "bg-orange-500" },
   quote_follow_up: { label: "Quotation follow-up", short: "Follow-up", chip: "bg-cyan-50 text-cyan-800 border-cyan-200", dot: "bg-cyan-500" },
+  lead_follow_up: { label: "Lead follow-up", short: "Lead", chip: "bg-fuchsia-50 text-fuchsia-800 border-fuchsia-200", dot: "bg-fuchsia-500" },
 };
 
 /** Still to receive on a bill: net − paid − sale return adjusted (never below 0). */
@@ -935,6 +940,9 @@ export function customerReminderText(
 export function autoReminderText(a: PlannerAutoItem, shop: string, today: string): string {
   const hello = `Hello ${a.customer_name.trim() || "Sir/Madam"},`;
   const from = shop.trim() || "us";
+  if (a.kind === "lead_follow_up") {
+    return `${hello}\n\nThank you for your enquiry. We are following up to help you further.\nPlease let us know a convenient time to talk or visit.\n\nRegards,\n${from}`;
+  }
   if (a.kind === "bill_due") {
     return `${hello}\n\nThis is a gentle reminder from ${from}: ${rupees(a.amount)} is pending on bill ${a.number}, ${duePhrase(a.date, today)}.\nPlease arrange the payment at the earliest.\n\nThank you.`;
   }

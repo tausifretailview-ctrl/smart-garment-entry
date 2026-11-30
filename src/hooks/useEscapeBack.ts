@@ -93,6 +93,7 @@ export const BACK_MAP: Record<string, string> = {
   "transporters":             "/",
   "product-master":           "/",
   "planner":                  "/",
+  "leads":                    "/",
   "employees":                "/",
   // Settings / Tools → Dashboard
   "settings":                 "/",

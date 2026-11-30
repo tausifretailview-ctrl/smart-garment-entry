@@ -65,6 +65,7 @@ const menuStructure = [
       { id: "pos_dashboard", name: "POS Dashboard" },
       { id: "sales_invoice", name: "Sales Invoice" },
       { id: "sales_invoice_dashboard", name: "Sales Invoice Dashboard" },
+      { id: "leads", name: "Leads (enquiries)" },
       { id: "quotation_entry", name: "Quotation Entry" },
       { id: "quotation_dashboard", name: "Quotation Dashboard" },
       { id: "sale_order_entry", name: "Sale Order Entry" },

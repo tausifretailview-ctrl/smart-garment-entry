@@ -55,9 +55,9 @@ describe("layout-crossing audit", () => {
     expect(by.fullscreen).toHaveLength(18); // + transporters (Transport Master); + product-master
     // "dashboard" and "" are one page now (one cache key); + spin-and-win; + dispatch,
     // salesman-locations, stock-wastage, reorder, expiry-report; + planner; + pos-shift-report;
-    // + all-shops
-    expect(by.layout).toHaveLength(86);
-    expect(uniqueRegistryPaths()).toHaveLength(106);
+    // + all-shops; + leads
+    expect(by.layout).toHaveLength(87);
+    expect(uniqueRegistryPaths()).toHaveLength(107);
   });
 
   it("only purchase-entry gets the 6s cacheable-entry remount", () => {
