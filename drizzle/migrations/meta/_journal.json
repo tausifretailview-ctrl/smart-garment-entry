@@ -43,6 +43,20 @@
       "when": 1794481614111,
       "tag": "0005_lock_whatsapp_stats_backup",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796050315096,
+      "tag": "0006_storefront_hide_out_of_stock_public",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796051825842,
+      "tag": "0007_managers_update_settings",
+      "breakpoints": true
     }
   ]
 }

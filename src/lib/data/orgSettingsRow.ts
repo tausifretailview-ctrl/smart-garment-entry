@@ -20,16 +20,23 @@ type WriteError = { message?: string } | null;
 
 /**
  * The one shared writer of a shop's settings row: update the row `id`, or create the shop's row
- * when `id` is null. RLS lets a shop's admin do this. Throws when not saved.
+ * when `id` is null. Throws when not saved, including when the database changed nothing: a login
+ * that may not change that shop's settings matches no row and gets no error (RLS).
  */
 export async function writeOrgSettingsRow(orgId: string, id: string | null, patch: Record<string, unknown>): Promise<void> {
   const table = supabase.from("settings") as unknown as {
-    update: (row: Record<string, unknown>) => { eq: (c: string, v: string) => PromiseLike<{ error: WriteError }> };
+    update: (row: Record<string, unknown>) => {
+      eq: (c: string, v: string) => { select: (c: string) => PromiseLike<{ data: unknown[] | null; error: WriteError }> };
+    };
     insert: (row: Record<string, unknown>) => PromiseLike<{ error: WriteError }>;
   };
-  const { error } = id
-    ? await table.update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id)
-    : await table.insert({ ...patch, organization_id: orgId });
+  if (id) {
+    const { data, error } = await table.update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id).select("id");
+    if (error) throw new Error(error.message || "Not saved");
+    if (!data || data.length === 0) throw new Error("Not saved: this login cannot change that shop's settings");
+    return;
+  }
+  const { error } = await table.insert({ ...patch, organization_id: orgId });
   if (error) throw new Error(error.message || "Not saved");
 }
 
