@@ -130,6 +130,7 @@ function preloadWhatsAppTab() {
 }
 import { CompanyProfileBankAccounts } from "@/components/settings/CompanyProfileBankAccounts";
 import { CentralisedSettingsCard } from "@/components/settings/CentralisedSettingsCard";
+import { CopySettingsToShopsCard } from "@/components/settings/CopySettingsToShopsCard";
 import { pointsExpiryMonths, pointsExpirySettings } from "@/lib/data/customerPointsExpiry";
 import { pointsForBillAmount } from "@/utils/whatsappInvoiceCaption";
 import { fssaiWarning } from "@/utils/fssai";
@@ -1666,6 +1667,7 @@ export default function Settings() {
               </SettingsSection>
             </div>
             <CentralisedSettingsCard />
+            <CopySettingsToShopsCard />
           </TabsContent>
 
           <TabsContent value="branding">
