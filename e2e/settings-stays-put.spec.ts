@@ -1,0 +1,54 @@
+import { test, expect } from "./support/test";
+import { E2E_ORG_ID, E2E_ORG_SLUG, E2E_USER_ID, e2eOrganization } from "./support/mockBackend";
+
+/**
+ * Patel R Choice (Nov 2026): Settings sometimes "reloaded" itself and came back on the Company tab
+ * (an Optional menu switched on reloaded the whole app; a Settings window idle in the background
+ * was dropped), and Settings → Website opened the Dashboard for shop admins with saved User Rights.
+ */
+test("switching an Optional menu does not reload Settings; it stays on User Rights", async ({ page, backend }) => {
+  backend.keepInserts("organizations");
+  await page.route("**/functions/v1/get-users", (route) => route.fulfill({ json: { users: [] } }));
+  await page.goto(`/${E2E_ORG_SLUG}/settings`);
+  await page.getByRole("tab", { name: /User Rights/ }).filter({ visible: true }).click({ timeout: 60_000 });
+  const section = page.getByTestId("optional-menus-settings").filter({ visible: true });
+  await expect(section).toBeVisible();
+  await section.locator("#optional-menu-masters").click();
+  await expect
+    .poll(() => backend.calls.filter((c) => c.kind === "update" && c.name === "organizations").length)
+    .toBeGreaterThan(0);
+  await page.waitForTimeout(2500); // the shop list is read again after the save
+  await expect(page.getByText("Loading organization…")).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /User Rights/ }).filter({ visible: true })).toHaveAttribute("data-state", "active");
+  await expect(section).toBeVisible();
+});
+
+test("Settings reopens on the last tab used; switched off it opens on Company", async ({ page, backend }) => {
+  void backend; // the fake shop backend (signed in)
+  await page.goto(`/${E2E_ORG_SLUG}/settings`);
+  const tab = (name: RegExp) => page.getByRole("tab", { name }).filter({ visible: true });
+  await tab(/^POS$/).click({ timeout: 60_000 });
+  await page.reload();
+  await expect(tab(/^POS$/)).toHaveAttribute("data-state", "active", { timeout: 60_000 });
+  await page.screenshot({ path: test.info().outputPath("settings-last-tab.png") });
+
+  await page.getByTestId("settings-remember-tab").filter({ visible: true }).click();
+  await page.reload();
+  await expect(tab(/^Company$/)).toHaveAttribute("data-state", "active", { timeout: 60_000 });
+});
+
+test("Website opens for a shop admin whose User Rights do not list it", async ({ page, backend }) => {
+  const org = { ...e2eOrganization, settings: { optional_menus: { website: true } } };
+  backend.tables.organizations = [org];
+  backend.tables.organization_members = backend.tables.organization_members.map((m) => ({ ...m, organizations: org }));
+  backend.addRows("user_permissions", [
+    {
+      organization_id: E2E_ORG_ID,
+      user_id: E2E_USER_ID,
+      permissions: { menu: { pos_sales: true, settings_view: true }, mainMenu: { sales: true, settings: true, dashboard: true }, special: {} },
+    },
+  ]);
+  await page.goto(`/${E2E_ORG_SLUG}/website`);
+  await page.waitForTimeout(3000);
+  await expect(page).toHaveURL(new RegExp(`/${E2E_ORG_SLUG}/website`));
+});

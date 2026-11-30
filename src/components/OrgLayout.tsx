@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useOrgSignInProgress } from "@/lib/orgSignInProgress";
 import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, Outlet, useParams, useLocation } from "react-router-dom";
 import { isFieldSalesLoggedOutPath } from "@/lib/fieldSalesPaths";
@@ -160,6 +161,8 @@ export const OrgLayout = () => {
   // or "/Lagnee-Sarees" signed a member out with "Access denied for this organization URL".
   const orgSlug = rawOrgSlug ? normalizeOrgSlug(rawOrgSlug) : rawOrgSlug;
   const { user, loading: authLoading } = useAuth();
+  // Signing in on the shop login page: the login page stays up until it has chosen where to go.
+  const signingIn = useOrgSignInProgress();
   const {
     currentOrganization,
     organizations,
@@ -857,7 +860,7 @@ export const OrgLayout = () => {
 
   // If not logged in, render org login page immediately (don't wait for orgLoading).
   // Auth gates still run first — LazyChunkGate only loads OrgAuth after !user / wrong-org.
-  if (!user) {
+  if (!user || signingIn) {
     // Logged out of the Field Sales app (a salesman screen, or the app's own start link):
     // back to the Field Sales login, not the shop's owner / staff login.
     if (orgSlug && isFieldSalesLoggedOutPath(location.pathname, location.search)) {
