@@ -129,6 +129,7 @@ function preloadWhatsAppTab() {
   preloadCustomerPagePanel();
 }
 import { CompanyProfileBankAccounts } from "@/components/settings/CompanyProfileBankAccounts";
+import { CentralisedSettingsCard } from "@/components/settings/CentralisedSettingsCard";
 import { fssaiWarning } from "@/utils/fssai";
 import { refreshOrgSettingsCache } from "@/hooks/useSettings";
 import { readSizeGroups } from "@/lib/data/sizeGroups";
@@ -1633,6 +1634,7 @@ export default function Settings() {
                 </div>
               </SettingsSection>
             </div>
+            <CentralisedSettingsCard />
           </TabsContent>
 
           <TabsContent value="branding">
