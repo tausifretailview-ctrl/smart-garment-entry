@@ -32,6 +32,8 @@ export const SALE_KEYS_KEPT_PER_SHOP: ReadonlyArray<string> = [
   "pos_numbering_format",
   "active_discount_scheme_id",
   "einvoice_settings",
+  // Pine Labs card machine: each shop has its own machine and switches it on itself.
+  "pine_labs_enabled",
 ];
 
 /** bill_barcode_settings keys that belong to one shop (or one computer). */

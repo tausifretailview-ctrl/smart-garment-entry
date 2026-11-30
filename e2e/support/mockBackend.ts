@@ -213,6 +213,16 @@ export class MockBackend {
       stored.push(...rows.filter((r) => r && typeof r === "object"));
       return;
     }
+    if (kind === "upsert") {
+      // `on_conflict=col[,col]`: a row with the same key is updated, otherwise the row is added.
+      const keys = (url.searchParams.get("on_conflict") || "id").split(",").map((k) => k.trim()).filter(Boolean);
+      for (const row of rows.filter((r) => r && typeof r === "object")) {
+        const existing = stored.find((r) => keys.every((k) => String(r[k]) === String(row[k])));
+        if (existing) Object.assign(existing, row);
+        else stored.push(row);
+      }
+      return;
+    }
     const filters = [...url.searchParams].flatMap(([col, raw]) => {
       const m = /^eq\.(.*)$/.exec(raw);
       return m ? [[col, m[1]] as const] : [];
