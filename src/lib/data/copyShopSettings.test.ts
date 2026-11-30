@@ -59,6 +59,26 @@ describe("copy settings to other shops", () => {
     expect([patch.business_name, patch.gst_number]).toEqual(["PATEL R CHOICE", "27APYPP0931Q1ZW"]);
   });
 
+  it("keeps each shop's GST filing record, second firm, default size group, bank account and review link", () => {
+    const src = {
+      report_settings: { gst_filing: { filed: { "2026-10": { arn: "MAIN" } } }, second_firm: { name: "MAIN 2" }, low_stock_alert: true },
+      product_settings: { default_size_group: "size-group-of-main", show_hsn: true },
+      sale_settings: { bank_details: { account: "MAIN-ACC" }, show_bank_details: true },
+      bill_barcode_settings: { google_review_link: "https://g.page/main", print_format: "a4" },
+    };
+    const tgt = {
+      report_settings: { gst_filing: { filed: { "2026-10": { arn: "BRANCH" } } }, second_firm: { name: "BRANCH 2" } },
+      product_settings: { default_size_group: "size-group-of-branch" },
+      sale_settings: { bank_details: { account: "BRANCH-ACC" } },
+      bill_barcode_settings: { google_review_link: "https://g.page/branch" },
+    };
+    const patch = buildCopiedSettings(src, tgt, ["reports", "product", "sale", "print"]);
+    expect(patch.report_settings).toEqual({ gst_filing: { filed: { "2026-10": { arn: "BRANCH" } } }, second_firm: { name: "BRANCH 2" }, low_stock_alert: true });
+    expect(patch.product_settings).toEqual({ default_size_group: "size-group-of-branch", show_hsn: true });
+    expect(patch.sale_settings).toEqual({ bank_details: { account: "BRANCH-ACC" }, show_bank_details: true });
+    expect(patch.bill_barcode_settings).toEqual({ google_review_link: "https://g.page/branch", print_format: "a4" });
+  });
+
   it("writes each shop, creates a missing settings row, and reports a refused shop", async () => {
     const rows: Record<string, unknown> = { src: { id: "s0", ...source }, a: { id: "s1", ...target }, b: null, c: { id: "s3" } };
     const writes: Array<[string, string | null, unknown]> = [];
