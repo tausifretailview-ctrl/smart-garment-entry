@@ -16,10 +16,12 @@ import {
 } from "@/utils/cashierSaleModeAmounts";
 import { createSameDaySaleReceiptOverlapTracker } from "@/utils/posCashierCashIn";
 import { classifyDailyTallyPaymentOutflow } from "@/utils/accounting/thirdPartyVoucherCash";
-import { isNonCashSettlementReceiptMethod } from "@/utils/saleSettlement";
+import { isNonCashSettlementReceiptMethod, isPosExchangeRefundPaymentVoucher } from "@/utils/saleSettlement";
+import { isAdvanceRefundPaymentVoucher } from "@/utils/advanceRefundVoucher";
 import {
   cashierSaleReturnRefundMode,
   isDrawerSaleReturnRefund,
+  isSaleReturnRefundPaymentVoucher,
 } from "@/utils/cashierSaleReturnRefunds";
 
 export type CashTallyModeBreakdown = {
@@ -83,6 +85,8 @@ export type CashTallySaleInput = {
   card_amount?: number | null;
   upi_amount?: number | null;
   is_cancelled?: boolean | null;
+  /** POS exchange: money given back on this bill (the return was worth more than the bill). */
+  refund_amount?: number | null;
 };
 
 export type CashTallyVoucherInput = {
@@ -248,11 +252,33 @@ export function aggregateCashTallyDrawerFlows(params: {
       else if (classifyDailyTallyPaymentOutflow(v) === "third_party") {
         addToBreakdown(thirdPartyPayments, mode, rawAmt);
       } else if (v.reference_type === "customer") {
+        // A refund to a named customer is saved twice: its own row (sale_returns /
+        // advance_refunds, counted below) and this voucher for the ledger. Counting both took the
+        // refund out of the drawer twice (a ₹1,000 cash refund lowered expected cash by ₹2,000).
+        if (isSaleReturnRefundPaymentVoucher(v) || isAdvanceRefundPaymentVoucher(v)) continue;
+        // POS exchange "round off adjustment": the paise written off, no money left the drawer.
+        if (String(v.payment_method || "").toLowerCase() === "round_off") continue;
         addToBreakdown(saleReturnRefunds, mode, rawAmt);
       }
     } else if (v.voucher_type === "expense" || v.category === "expense") {
       addToBreakdown(expenses, mode, rawAmt);
     }
+  }
+
+  // POS exchange with money back to a walk-in customer: no voucher is written (there is no
+  // customer ledger), only sales.refund_amount. It left the drawer all the same. A named
+  // customer's exchange refund has its voucher (counted above, with its mode).
+  const exchangeRefundVoucherText = (params.vouchers || [])
+    .filter((v) => v.voucher_type === "payment" && isPosExchangeRefundPaymentVoucher(v))
+    .map((v) => String(v.description || "").toLowerCase())
+    .join("\n");
+  for (const s of params.sales || []) {
+    if (isHoldLikeSale(s) || s.is_cancelled || s.payment_status === "cancelled") continue;
+    const refund = Number(s.refund_amount) || 0;
+    if (refund <= 0) continue;
+    const saleNo = String(s.sale_number || "").toLowerCase();
+    if (saleNo && exchangeRefundVoucherText.includes(saleNo)) continue;
+    addToBreakdown(saleReturnRefunds, "cash", refund);
   }
 
   for (const a of params.advances || []) {
