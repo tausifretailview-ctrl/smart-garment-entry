@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Check, IndianRupee, Package, Plus } from "lucide-react";
 import { posVariantDisplayMrp } from "@/utils/posScanPriceSelection";
+import { createMrpPickKeyGuard, isMrpPickKey, MRP_DIGIT_PICK_DELAY_MS } from "@/utils/mrpPickKeyGuard";
 
 export type MrpTierSelectionChoice = {
   id: string;
@@ -133,20 +134,47 @@ export function MrpTierSelectionDialog({
 
   // Keyboard: the first price is focused on open; ↑ / ↓ move between prices, Enter picks one.
   const listRef = useRef<HTMLDivElement>(null);
+  // A scan of the next item, or the scanner's Enter, must not pick a price (mrpPickKeyGuard.ts).
+  const keyGuard = useRef(createMrpPickKeyGuard()).current;
+  const digitPickTimer = useRef(0);
+  const [scanIgnored, setScanIgnored] = useState(false);
   useEffect(() => {
     if (!open) return;
+    keyGuard.opened();
+    setScanIgnored(false);
     const t = window.setTimeout(() => listRef.current?.querySelector<HTMLElement>("[data-mrp-choice]")?.focus(), 60);
-    return () => window.clearTimeout(t);
-  }, [open, barcode]);
+    return () => {
+      window.clearTimeout(t);
+      window.clearTimeout(digitPickTimer.current);
+    };
+  }, [open, barcode, keyGuard]);
+  /** Runs before the rows' own Enter / Space: drops the keys of a scan and keys pressed too soon. */
+  const guardPickKeys = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const verdict = keyGuard.key(e.key);
+    if (verdict === "pass") return;
+    if (verdict === "scan") {
+      // The first digit of the scan was waiting to pick a price: it is part of the scan.
+      window.clearTimeout(digitPickTimer.current);
+      if (isMrpPickKey(e.key) || e.key.length === 1) {
+        setScanIgnored(true);
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  };
   const moveFocus = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const items = Array.from(listRef.current?.querySelectorAll<HTMLElement>("[data-mrp-choice]") ?? []);
     if (items.length === 0) return;
-    // 1–9: pick that row at once (the number is shown on the row).
+    // 1–9: pick that row (the number is shown on the row), unless more keys follow at once (a scan).
     if (/^[1-9]$/.test(e.key) && !e.altKey && !e.ctrlKey && !e.metaKey) {
       const pick = sortedChoices[Number(e.key) - 1];
       if (pick) {
         e.preventDefault();
-        onSelect(pick.id);
+        window.clearTimeout(digitPickTimer.current);
+        digitPickTimer.current = window.setTimeout(() => onSelect(pick.id), MRP_DIGIT_PICK_DELAY_MS);
       }
       return;
     }
@@ -223,9 +251,19 @@ export function MrpTierSelectionDialog({
         <div
           className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain px-3 py-2"
           ref={listRef}
+          onKeyDownCapture={guardPickKeys}
           onKeyDown={moveFocus}
           data-testid="mrp-tier-choices"
         >
+          {scanIgnored ? (
+            <p
+              className="rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800"
+              role="alert"
+              data-testid="mrp-tier-scan-ignored"
+            >
+              A scan was not added. Pick the price for this item first, then scan the next one.
+            </p>
+          ) : null}
           {sortedChoices.map((choice, index) => {
             const displayMrp = mrpTierDisplayMrp(choice);
             // When this org doesn't use the MRP field, the number shown and the

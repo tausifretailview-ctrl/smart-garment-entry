@@ -49,7 +49,10 @@ test("barcode 195 at three prices: Enter opens the price window, ↓ Enter bills
   await expect(choices.locator("[data-mrp-choice]")).toHaveCount(3);
   await expect(choices).not.toContainText("OTHER SHIRT");
   await page.screenshot({ path: test.info().outputPath("pos-195-prices.png") });
+  // A cashier's pace: keys faster than a hand can type are taken as a scan and pick nothing.
+  await page.waitForTimeout(450);
   await page.keyboard.press("ArrowDown");
+  await page.waitForTimeout(150);
   await page.keyboard.press("Enter");
 
   const line = page.locator("[data-pos-cart-row]").filter({ visible: true });
@@ -165,7 +168,18 @@ test("many prices: the price window fits a 1366×768 screen, the list scrolls wi
   await page.keyboard.press("Home");
   await expect(rows.nth(0)).toBeInViewport();
 
-  // 3 picks the third price straight away.
+  // The next item scanned while the window is open (digits + Enter, as a scanner types) picks
+  // nothing: it used to pick price no. 8 by its first digit.
+  await page.waitForTimeout(200);
+  await page.keyboard.type("8902345678901", { delay: 4 });
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(400);
+  await expect(dialog).toBeVisible();
+  await expect(page.locator("[data-pos-cart-row]").filter({ visible: true })).toHaveCount(0);
+  await expect(dialog.getByTestId("mrp-tier-scan-ignored")).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("pos-price-window-scan-ignored.png") });
+
+  // 3 picks the third price.
   await page.keyboard.press("3");
   await expect(dialog).toHaveCount(0);
   const line = page.locator("[data-pos-cart-row]").filter({ visible: true });
