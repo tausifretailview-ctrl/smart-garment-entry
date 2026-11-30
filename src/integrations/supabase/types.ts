@@ -4939,6 +4939,161 @@ export type Database = {
         }
         Relationships: []
       }
+      lead_followups: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          id: string
+          lead_id: string
+          next_follow_up_date: string | null
+          note: string
+          organization_id: string
+          status: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          id?: string
+          lead_id: string
+          next_follow_up_date?: string | null
+          note: string
+          organization_id: string
+          status?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          id?: string
+          lead_id?: string
+          next_follow_up_date?: string | null
+          note?: string
+          organization_id?: string
+          status?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_followups_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_followups_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_followups_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+        ]
+      }
+      leads: {
+        Row: {
+          address: string | null
+          assigned_employee_id: string | null
+          city: string | null
+          closed_at: string | null
+          created_at: string
+          created_by: string | null
+          customer_id: string | null
+          deleted_at: string | null
+          email: string | null
+          expected_value: number | null
+          follow_up_date: string | null
+          follow_up_time: string | null
+          id: string
+          lead_date: string
+          mobile: string | null
+          name: string
+          organization_id: string
+          requirement: string | null
+          source: string | null
+          status: string
+          status_reason: string | null
+          updated_at: string
+        }
+        Insert: {
+          address?: string | null
+          assigned_employee_id?: string | null
+          city?: string | null
+          closed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          customer_id?: string | null
+          deleted_at?: string | null
+          email?: string | null
+          expected_value?: number | null
+          follow_up_date?: string | null
+          follow_up_time?: string | null
+          id?: string
+          lead_date?: string
+          mobile?: string | null
+          name: string
+          organization_id: string
+          requirement?: string | null
+          source?: string | null
+          status?: string
+          status_reason?: string | null
+          updated_at?: string
+        }
+        Update: {
+          address?: string | null
+          assigned_employee_id?: string | null
+          city?: string | null
+          closed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          customer_id?: string | null
+          deleted_at?: string | null
+          email?: string | null
+          expected_value?: number | null
+          follow_up_date?: string | null
+          follow_up_time?: string | null
+          id?: string
+          lead_date?: string
+          mobile?: string | null
+          name?: string
+          organization_id?: string
+          requirement?: string | null
+          source?: string | null
+          status?: string
+          status_reason?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "leads_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leads_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leads_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+        ]
+      }
       ledger_opening_balances: {
         Row: {
           account_id: string
@@ -5900,6 +6055,97 @@ export type Database = {
           },
         ]
       }
+      org_group_members: {
+        Row: {
+          group_id: string
+          joined_at: string
+          organization_id: string
+        }
+        Insert: {
+          group_id: string
+          joined_at?: string
+          organization_id: string
+        }
+        Update: {
+          group_id?: string
+          joined_at?: string
+          organization_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "org_group_members_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "org_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "org_group_members_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "org_group_members_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+        ]
+      }
+      org_groups: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          main_organization_id: string
+          name: string
+          share_customers: boolean
+          share_points: boolean
+          share_suppliers: boolean
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          main_organization_id: string
+          name: string
+          share_customers?: boolean
+          share_points?: boolean
+          share_suppliers?: boolean
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          main_organization_id?: string
+          name?: string
+          share_customers?: boolean
+          share_points?: boolean
+          share_suppliers?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "org_groups_main_organization_id_fkey"
+            columns: ["main_organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "org_groups_main_organization_id_fkey"
+            columns: ["main_organization_id"]
+            isOneToOne: false
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+        ]
+      }
       organization_bank_accounts: {
         Row: {
           account_holder: string | null
@@ -6586,6 +6832,131 @@ export type Database = {
           },
         ]
       }
+      planner_entries: {
+        Row: {
+          amount: number | null
+          assigned_employee_ids: string[]
+          bank_name: string | null
+          cheque_number: string | null
+          cheque_status: string | null
+          created_at: string
+          created_by: string | null
+          customer_id: string | null
+          deleted_at: string | null
+          done_at: string | null
+          done_by: string | null
+          entry_date: string
+          entry_time: string | null
+          entry_type: string
+          id: string
+          notes: string | null
+          organization_id: string
+          party_name: string | null
+          priority: string
+          repeat_anchor: string | null
+          repeat_every: number
+          repeat_from: string | null
+          repeat_unit: string | null
+          repeat_until: string | null
+          series_id: string | null
+          status: string
+          supplier_id: string | null
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          amount?: number | null
+          assigned_employee_ids?: string[]
+          bank_name?: string | null
+          cheque_number?: string | null
+          cheque_status?: string | null
+          created_at?: string
+          created_by?: string | null
+          customer_id?: string | null
+          deleted_at?: string | null
+          done_at?: string | null
+          done_by?: string | null
+          entry_date: string
+          entry_time?: string | null
+          entry_type?: string
+          id?: string
+          notes?: string | null
+          organization_id: string
+          party_name?: string | null
+          priority?: string
+          repeat_anchor?: string | null
+          repeat_every?: number
+          repeat_from?: string | null
+          repeat_unit?: string | null
+          repeat_until?: string | null
+          series_id?: string | null
+          status?: string
+          supplier_id?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number | null
+          assigned_employee_ids?: string[]
+          bank_name?: string | null
+          cheque_number?: string | null
+          cheque_status?: string | null
+          created_at?: string
+          created_by?: string | null
+          customer_id?: string | null
+          deleted_at?: string | null
+          done_at?: string | null
+          done_by?: string | null
+          entry_date?: string
+          entry_time?: string | null
+          entry_type?: string
+          id?: string
+          notes?: string | null
+          organization_id?: string
+          party_name?: string | null
+          priority?: string
+          repeat_anchor?: string | null
+          repeat_every?: number
+          repeat_from?: string | null
+          repeat_unit?: string | null
+          repeat_until?: string | null
+          series_id?: string | null
+          status?: string
+          supplier_id?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "planner_entries_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "planner_entries_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "planner_entries_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+          {
+            foreignKeyName: "planner_entries_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       platform_settings: {
         Row: {
           created_at: string | null
@@ -6652,6 +7023,84 @@ export type Database = {
           },
           {
             foreignKeyName: "portal_sessions_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+        ]
+      }
+      pos_shifts: {
+        Row: {
+          cashier_name: string | null
+          closed_at: string | null
+          closed_by: string | null
+          closing_cash: number | null
+          counter_name: string
+          created_at: string
+          denominations: Json | null
+          difference: number | null
+          expected_cash: number | null
+          id: string
+          notes: string | null
+          opened_at: string
+          opening_cash: number
+          organization_id: string
+          status: string
+          totals: Json | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          cashier_name?: string | null
+          closed_at?: string | null
+          closed_by?: string | null
+          closing_cash?: number | null
+          counter_name: string
+          created_at?: string
+          denominations?: Json | null
+          difference?: number | null
+          expected_cash?: number | null
+          id?: string
+          notes?: string | null
+          opened_at?: string
+          opening_cash?: number
+          organization_id: string
+          status?: string
+          totals?: Json | null
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          cashier_name?: string | null
+          closed_at?: string | null
+          closed_by?: string | null
+          closing_cash?: number | null
+          counter_name?: string
+          created_at?: string
+          denominations?: Json | null
+          difference?: number | null
+          expected_cash?: number | null
+          id?: string
+          notes?: string | null
+          opened_at?: string
+          opening_cash?: number
+          organization_id?: string
+          status?: string
+          totals?: Json | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pos_shifts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pos_shifts_organization_id_fkey"
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "v_dashboard_counts"
@@ -6799,6 +7248,103 @@ export type Database = {
           y_offset?: number | null
         }
         Relationships: []
+      }
+      product_attribute_values: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          kind: string
+          organization_id: string
+          value: string
+          value_key: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind: string
+          organization_id: string
+          value: string
+          value_key?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind?: string
+          organization_id?: string
+          value?: string
+          value_key?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_attribute_values_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_attribute_values_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+        ]
+      }
+      product_color_images: {
+        Row: {
+          color: string
+          created_at: string
+          id: string
+          image_url: string
+          organization_id: string
+          product_id: string
+          updated_at: string
+        }
+        Insert: {
+          color?: string
+          created_at?: string
+          id?: string
+          image_url: string
+          organization_id: string
+          product_id: string
+          updated_at?: string
+        }
+        Update: {
+          color?: string
+          created_at?: string
+          id?: string
+          image_url?: string
+          organization_id?: string
+          product_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_color_images_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_color_images_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+          {
+            foreignKeyName: "product_color_images_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       product_images: {
         Row: {
@@ -7293,6 +7839,7 @@ export type Database = {
         Row: {
           barcode: string | null
           barcode_printed: boolean | null
+          batch_no: string | null
           bill_id: string
           bill_number: string | null
           brand: string | null
@@ -7301,12 +7848,14 @@ export type Database = {
           created_at: string
           deleted_at: string | null
           deleted_by: string | null
+          expiry_date: string | null
           gst_per: number
           hsn_code: string | null
           id: string
           is_dc_item: boolean | null
           line_number: number
           line_total: number
+          mfg_date: string | null
           mrp: number | null
           product_id: string
           product_name: string | null
@@ -7321,6 +7870,7 @@ export type Database = {
         Insert: {
           barcode?: string | null
           barcode_printed?: boolean | null
+          batch_no?: string | null
           bill_id: string
           bill_number?: string | null
           brand?: string | null
@@ -7329,12 +7879,14 @@ export type Database = {
           created_at?: string
           deleted_at?: string | null
           deleted_by?: string | null
+          expiry_date?: string | null
           gst_per?: number
           hsn_code?: string | null
           id?: string
           is_dc_item?: boolean | null
           line_number?: number
           line_total?: number
+          mfg_date?: string | null
           mrp?: number | null
           product_id: string
           product_name?: string | null
@@ -7349,6 +7901,7 @@ export type Database = {
         Update: {
           barcode?: string | null
           barcode_printed?: boolean | null
+          batch_no?: string | null
           bill_id?: string
           bill_number?: string | null
           brand?: string | null
@@ -7357,12 +7910,14 @@ export type Database = {
           created_at?: string
           deleted_at?: string | null
           deleted_by?: string | null
+          expiry_date?: string | null
           gst_per?: number
           hsn_code?: string | null
           id?: string
           is_dc_item?: boolean | null
           line_number?: number
           line_total?: number
+          mfg_date?: string | null
           mrp?: number | null
           product_id?: string
           product_name?: string | null
@@ -8625,6 +9180,7 @@ export type Database = {
       }
       sale_orders: {
         Row: {
+          acceptance_status: string | null
           created_at: string
           created_by: string | null
           customer_accepted: boolean | null
@@ -8637,7 +9193,12 @@ export type Database = {
           customer_po_no: string | null
           deleted_at: string | null
           deleted_by: string | null
+          delivered_at: string | null
           discount_amount: number
+          dispatch_staff: string | null
+          dispatch_staff_id: string | null
+          dispatch_started_at: string | null
+          dispatch_status: string
           expected_delivery_date: string | null
           flat_discount_amount: number
           flat_discount_percent: number
@@ -8645,6 +9206,9 @@ export type Database = {
           gst_amount: number
           id: string
           invoice_format: string | null
+          invoiced_at: string | null
+          invoiced_sale_id: string | null
+          invoiced_sale_number: string | null
           net_amount: number
           notes: string | null
           order_date: string
@@ -8661,6 +9225,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          acceptance_status?: string | null
           created_at?: string
           created_by?: string | null
           customer_accepted?: boolean | null
@@ -8673,7 +9238,12 @@ export type Database = {
           customer_po_no?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
+          delivered_at?: string | null
           discount_amount?: number
+          dispatch_staff?: string | null
+          dispatch_staff_id?: string | null
+          dispatch_started_at?: string | null
+          dispatch_status?: string
           expected_delivery_date?: string | null
           flat_discount_amount?: number
           flat_discount_percent?: number
@@ -8681,6 +9251,9 @@ export type Database = {
           gst_amount?: number
           id?: string
           invoice_format?: string | null
+          invoiced_at?: string | null
+          invoiced_sale_id?: string | null
+          invoiced_sale_number?: string | null
           net_amount?: number
           notes?: string | null
           order_date?: string
@@ -8697,6 +9270,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          acceptance_status?: string | null
           created_at?: string
           created_by?: string | null
           customer_accepted?: boolean | null
@@ -8709,7 +9283,12 @@ export type Database = {
           customer_po_no?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
+          delivered_at?: string | null
           discount_amount?: number
+          dispatch_staff?: string | null
+          dispatch_staff_id?: string | null
+          dispatch_started_at?: string | null
+          dispatch_status?: string
           expected_delivery_date?: string | null
           flat_discount_amount?: number
           flat_discount_percent?: number
@@ -8717,6 +9296,9 @@ export type Database = {
           gst_amount?: number
           id?: string
           invoice_format?: string | null
+          invoiced_at?: string | null
+          invoiced_sale_id?: string | null
+          invoiced_sale_number?: string | null
           net_amount?: number
           notes?: string | null
           order_date?: string
@@ -8738,6 +9320,20 @@ export type Database = {
             columns: ["customer_id"]
             isOneToOne: false
             referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sale_orders_invoiced_sale_id_fkey"
+            columns: ["invoiced_sale_id"]
+            isOneToOne: false
+            referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sale_orders_invoiced_sale_id_fkey"
+            columns: ["invoiced_sale_id"]
+            isOneToOne: false
+            referencedRelation: "sales_with_customer"
             referencedColumns: ["id"]
           },
           {
@@ -9072,6 +9668,8 @@ export type Database = {
           payment_status: string
           payment_term: string | null
           points_redeemed_amount: number | null
+          pos_counter: string | null
+          pos_shift_id: string | null
           print_firm: string | null
           refund_amount: number | null
           round_off: number
@@ -9144,6 +9742,8 @@ export type Database = {
           payment_status?: string
           payment_term?: string | null
           points_redeemed_amount?: number | null
+          pos_counter?: string | null
+          pos_shift_id?: string | null
           print_firm?: string | null
           refund_amount?: number | null
           round_off?: number
@@ -9216,6 +9816,8 @@ export type Database = {
           payment_status?: string
           payment_term?: string | null
           points_redeemed_amount?: number | null
+          pos_counter?: string | null
+          pos_shift_id?: string | null
           print_firm?: string | null
           refund_amount?: number | null
           round_off?: number
@@ -9263,6 +9865,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "v_dashboard_counts"
             referencedColumns: ["organization_id"]
+          },
+          {
+            foreignKeyName: "sales_pos_shift_id_fkey"
+            columns: ["pos_shift_id"]
+            isOneToOne: false
+            referencedRelation: "pos_shifts"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -9988,6 +10597,297 @@ export type Database = {
           },
         ]
       }
+      spin_campaigns: {
+        Row: {
+          code_valid_days: number
+          created_at: string
+          enabled: boolean
+          ends_on: string | null
+          id: string
+          link_valid_days: number
+          min_bill_amount: number
+          min_redeem_amount: number
+          organization_id: string
+          pos_only: boolean
+          starts_on: string | null
+          terms: string | null
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          code_valid_days?: number
+          created_at?: string
+          enabled?: boolean
+          ends_on?: string | null
+          id?: string
+          link_valid_days?: number
+          min_bill_amount?: number
+          min_redeem_amount?: number
+          organization_id: string
+          pos_only?: boolean
+          starts_on?: string | null
+          terms?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Update: {
+          code_valid_days?: number
+          created_at?: string
+          enabled?: boolean
+          ends_on?: string | null
+          id?: string
+          link_valid_days?: number
+          min_bill_amount?: number
+          min_redeem_amount?: number
+          organization_id?: string
+          pos_only?: boolean
+          starts_on?: string | null
+          terms?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "spin_campaigns_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "spin_campaigns_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+        ]
+      }
+      spin_prizes: {
+        Row: {
+          active: boolean
+          campaign_id: string
+          color: string | null
+          created_at: string
+          id: string
+          label: string
+          max_discount: number | null
+          organization_id: string
+          prize_type: string
+          product_id: string | null
+          sort_order: number
+          stock_per_day: number | null
+          stock_total: number | null
+          value: number
+          variant_id: string | null
+          weight: number
+          won_count: number
+        }
+        Insert: {
+          active?: boolean
+          campaign_id: string
+          color?: string | null
+          created_at?: string
+          id?: string
+          label: string
+          max_discount?: number | null
+          organization_id: string
+          prize_type: string
+          product_id?: string | null
+          sort_order?: number
+          stock_per_day?: number | null
+          stock_total?: number | null
+          value?: number
+          variant_id?: string | null
+          weight?: number
+          won_count?: number
+        }
+        Update: {
+          active?: boolean
+          campaign_id?: string
+          color?: string | null
+          created_at?: string
+          id?: string
+          label?: string
+          max_discount?: number | null
+          organization_id?: string
+          prize_type?: string
+          product_id?: string | null
+          sort_order?: number
+          stock_per_day?: number | null
+          stock_total?: number | null
+          value?: number
+          variant_id?: string | null
+          weight?: number
+          won_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "spin_prizes_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "spin_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "spin_prizes_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "spin_prizes_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+          {
+            foreignKeyName: "spin_prizes_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "spin_prizes_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      spin_results: {
+        Row: {
+          campaign_id: string | null
+          code: string | null
+          created_at: string
+          customer_id: string | null
+          customer_name: string | null
+          expires_at: string | null
+          id: string
+          max_discount: number | null
+          min_redeem_amount: number
+          organization_id: string
+          prize_id: string | null
+          prize_label: string
+          prize_type: string
+          prize_value: number
+          product_id: string | null
+          redeemed_at: string | null
+          redeemed_sale_id: string | null
+          sale_id: string
+          sale_number: string | null
+          status: string
+          variant_id: string | null
+        }
+        Insert: {
+          campaign_id?: string | null
+          code?: string | null
+          created_at?: string
+          customer_id?: string | null
+          customer_name?: string | null
+          expires_at?: string | null
+          id?: string
+          max_discount?: number | null
+          min_redeem_amount?: number
+          organization_id: string
+          prize_id?: string | null
+          prize_label: string
+          prize_type: string
+          prize_value?: number
+          product_id?: string | null
+          redeemed_at?: string | null
+          redeemed_sale_id?: string | null
+          sale_id: string
+          sale_number?: string | null
+          status?: string
+          variant_id?: string | null
+        }
+        Update: {
+          campaign_id?: string | null
+          code?: string | null
+          created_at?: string
+          customer_id?: string | null
+          customer_name?: string | null
+          expires_at?: string | null
+          id?: string
+          max_discount?: number | null
+          min_redeem_amount?: number
+          organization_id?: string
+          prize_id?: string | null
+          prize_label?: string
+          prize_type?: string
+          prize_value?: number
+          product_id?: string | null
+          redeemed_at?: string | null
+          redeemed_sale_id?: string | null
+          sale_id?: string
+          sale_number?: string | null
+          status?: string
+          variant_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "spin_results_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "spin_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "spin_results_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "spin_results_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+          {
+            foreignKeyName: "spin_results_prize_id_fkey"
+            columns: ["prize_id"]
+            isOneToOne: false
+            referencedRelation: "spin_prizes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "spin_results_redeemed_sale_id_fkey"
+            columns: ["redeemed_sale_id"]
+            isOneToOne: false
+            referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "spin_results_redeemed_sale_id_fkey"
+            columns: ["redeemed_sale_id"]
+            isOneToOne: false
+            referencedRelation: "sales_with_customer"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "spin_results_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: true
+            referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "spin_results_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: true
+            referencedRelation: "sales_with_customer"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       stock_alerts: {
         Row: {
           barcode: string | null
@@ -10515,6 +11415,79 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "v_dashboard_counts"
             referencedColumns: ["organization_id"]
+          },
+        ]
+      }
+      stock_wastage: {
+        Row: {
+          cost_value: number
+          created_at: string
+          created_by: string | null
+          doc_number: string
+          id: string
+          notes: string | null
+          organization_id: string
+          quantity: number
+          reason: string
+          reversed_at: string | null
+          reversed_by: string | null
+          unit_cost: number
+          variant_id: string
+          wasted_on: string
+        }
+        Insert: {
+          cost_value?: number
+          created_at?: string
+          created_by?: string | null
+          doc_number: string
+          id?: string
+          notes?: string | null
+          organization_id: string
+          quantity: number
+          reason: string
+          reversed_at?: string | null
+          reversed_by?: string | null
+          unit_cost?: number
+          variant_id: string
+          wasted_on?: string
+        }
+        Update: {
+          cost_value?: number
+          created_at?: string
+          created_by?: string | null
+          doc_number?: string
+          id?: string
+          notes?: string | null
+          organization_id?: string
+          quantity?: number
+          reason?: string
+          reversed_at?: string | null
+          reversed_by?: string | null
+          unit_cost?: number
+          variant_id?: string
+          wasted_on?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_wastage_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_wastage_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+          {
+            foreignKeyName: "stock_wastage_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -11528,6 +12501,55 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "v_dashboard_counts"
             referencedColumns: ["organization_id"]
+          },
+        ]
+      }
+      variant_barcodes: {
+        Row: {
+          barcode: string
+          created_at: string
+          created_by: string | null
+          id: string
+          organization_id: string
+          variant_id: string
+        }
+        Insert: {
+          barcode: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          organization_id: string
+          variant_id: string
+        }
+        Update: {
+          barcode?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          organization_id?: string
+          variant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "variant_barcodes_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "variant_barcodes_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+          {
+            foreignKeyName: "variant_barcodes_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -13522,6 +14544,17 @@ export type Database = {
         }
         Returns: number
       }
+      _sale_paid_cap: {
+        Args: {
+          p_net: number
+          p_org_id: string
+          p_sale_date: string
+          p_sale_id: string
+          p_sra: number
+          p_tender: number
+        }
+        Returns: number
+      }
       _sale_return_remaining_credit_for_balance: {
         Args: {
           p_credit_available_balance: number
@@ -13551,6 +14584,15 @@ export type Database = {
       }
       _school_fee_map_payment_method: {
         Args: { p_raw: string }
+        Returns: string
+      }
+      _spin_bill_block_reason: {
+        Args: {
+          c: Database["public"]["Tables"]["spin_campaigns"]["Row"]
+          s_date: string
+          s_net: number
+          s_type: string
+        }
         Returns: string
       }
       _stock_movement_is_reversed_purchase_line: {
@@ -13590,6 +14632,10 @@ export type Database = {
         }[]
       }
       accept_stock_transfer: { Args: { p_transfer_id: string }; Returns: Json }
+      add_product_attribute_value: {
+        Args: { p_kind: string; p_org: string; p_value: string }
+        Returns: undefined
+      }
       adjust_invoice_balance: {
         Args: {
           p_adjusted_by?: string
@@ -13646,6 +14692,18 @@ export type Database = {
           p_apply_amount: number
           p_organization_id: string
           p_sale_id: string
+        }
+        Returns: Json
+      }
+      apply_customer_points: {
+        Args: {
+          p_customer_id: string
+          p_description?: string
+          p_invoice_amount?: number
+          p_kind: string
+          p_organization_id: string
+          p_points: number
+          p_sale_id?: string
         }
         Returns: Json
       }
@@ -13754,6 +14812,10 @@ export type Database = {
           size: string
           would_go_negative: boolean
         }[]
+      }
+      check_spin_code: {
+        Args: { p_code: string; p_org: string }
+        Returns: Json
       }
       cleanup_old_login_attempts: { Args: never; Returns: undefined }
       compute_daily_salesman_incentive: {
@@ -13873,6 +14935,10 @@ export type Database = {
       }
       delete_fee_receipt: {
         Args: { p_organization_id: string; p_receipt_id: string }
+        Returns: undefined
+      }
+      delete_org_group: {
+        Args: { p_organization_id: string }
         Returns: undefined
       }
       derive_sale_payment_status: {
@@ -14328,6 +15394,26 @@ export type Database = {
         Args: { p_from_date: string; p_org_id: string; p_to_date: string }
         Returns: Json
       }
+      get_expiry_report: {
+        Args: { p_org_id: string; p_within_days?: number }
+        Returns: {
+          barcode: string
+          batch_no: string
+          bill_number: string
+          brand: string
+          cost_value: number
+          days_left: number
+          expiry_date: string
+          lot_qty: number
+          product_name: string
+          purchase_bill_id: string
+          purchase_date: string
+          size: string
+          supplier_name: string
+          unit_cost: number
+          variant_id: string
+        }[]
+      }
       get_gl_account_ledger: {
         Args: {
           p_account_id: string
@@ -14514,6 +15600,7 @@ export type Database = {
         }
         Returns: Json
       }
+      get_org_group: { Args: { p_organization_id: string }; Returns: Json }
       get_org_public_info: { Args: { p_slug: string }; Returns: Json }
       get_org_push_subscriptions: {
         Args: { p_organization_id: string }
@@ -14649,6 +15736,45 @@ export type Database = {
           variant_count: number
         }[]
       }
+      get_product_color_cards: {
+        Args: {
+          p_brand?: string
+          p_category?: string
+          p_color?: string
+          p_limit?: number
+          p_offset?: number
+          p_only_missing?: boolean
+          p_org_id: string
+          p_photo?: string
+          p_search?: string
+        }
+        Returns: {
+          all_count: number
+          brand: string
+          category: string
+          color: string
+          image_url: string
+          photo_count: number
+          product_count: number
+          product_id: string
+          product_ids: string[]
+          product_image_url: string
+          product_name: string
+          sizes: string
+          stock_qty: number
+          style: string
+          total_count: number
+          with_photo_count: number
+        }[]
+      }
+      get_product_color_filter_options: {
+        Args: { p_org_id: string }
+        Returns: {
+          cards: number
+          kind: string
+          value: string
+        }[]
+      }
       get_product_dashboard_stats: {
         Args: {
           p_category?: string
@@ -14745,6 +15871,7 @@ export type Database = {
           total_qty: number
         }[]
       }
+      get_public_spin: { Args: { p_sale_id: string }; Returns: Json }
       get_public_storefront: { Args: { p_slug: string }; Returns: Json }
       get_public_storefront_customer_perks: {
         Args: { p_phone: string; p_slug: string }
@@ -15083,6 +16210,21 @@ export type Database = {
           user_id: string
         }[]
       }
+      get_transferred_price_gaps: {
+        Args: { p_org_id: string; p_variant_ids: string[] }
+        Returns: {
+          accepted_at: string
+          barcode: string
+          product_name: string
+          receiver_sale_price: number
+          receiver_stock: number
+          sender_sale_price: number
+          size: string
+          to_shop: string
+          transfer_number: string
+          variant_id: string
+        }[]
+      }
       get_trial_balance_aggregates: {
         Args: { p_as_of_date: string; p_org_id: string }
         Returns: Json
@@ -15094,6 +16236,14 @@ export type Database = {
       get_user_organization_ids: {
         Args: { user_id: string }
         Returns: string[]
+      }
+      get_variant_expiry_status: {
+        Args: { p_org_id: string; p_variant_ids: string[] }
+        Returns: {
+          earliest_expiry: string
+          next_lot_expiry: string
+          variant_id: string
+        }[]
       }
       get_variant_godown_qty: {
         Args: { p_organization_id: string; p_variant_ids: string[] }
@@ -15392,6 +16542,20 @@ export type Database = {
         Args: { p_org_id: string }
         Returns: boolean
       }
+      org_group_initial_sync: {
+        Args: {
+          p_copy_customers: boolean
+          p_copy_suppliers: boolean
+          p_group_id: string
+          p_points_new_orgs: string[]
+        }
+        Returns: Json
+      }
+      org_group_phone_key: { Args: { p_phone: string }; Returns: string }
+      org_group_supplier_key: {
+        Args: { p_gst: string; p_phone: string }
+        Returns: string
+      }
       peek_fee_receipt_number: {
         Args: {
           p_fy_end_year?: number
@@ -15406,6 +16570,17 @@ export type Database = {
       }
       peek_sale_order_number: {
         Args: { p_organization_id: string }
+        Returns: string
+      }
+      planner_next_repeat_date: {
+        Args: {
+          after_date: string
+          anchor: string
+          every: number
+          not_before: string
+          unit: string
+          until_date: string
+        }
         Returns: string
       }
       platform_add_whatsapp_credits: {
@@ -15577,9 +16752,17 @@ export type Database = {
         Args: { p_organization_id: string; p_points: Json }
         Returns: number
       }
+      record_stock_wastage: {
+        Args: { p_lines: Json; p_notes?: string; p_organization_id: string }
+        Returns: Json
+      }
       record_user_screen_time: {
         Args: { p_org_id: string; p_rows: Json }
         Returns: number
+      }
+      redeem_spin_code: {
+        Args: { p_code: string; p_org: string; p_sale_id: string }
+        Returns: boolean
       }
       refresh_bulk_whatsapp_counts: {
         Args: { p_campaign_id: string }
@@ -15590,6 +16773,28 @@ export type Database = {
         Returns: Json
       }
       release_sale_credit: { Args: { p_sale_id: string }; Returns: Json }
+      rename_product_attribute_value: {
+        Args: {
+          p_apply_to_items?: boolean
+          p_kind: string
+          p_new: string
+          p_old: string
+          p_organization_id: string
+        }
+        Returns: Json
+      }
+      repack_stock: {
+        Args: {
+          p_from_qty: number
+          p_from_variant_id: string
+          p_notes?: string
+          p_organization_id: string
+          p_packing_cost?: number
+          p_to_qty: number
+          p_to_variant_id: string
+        }
+        Returns: Json
+      }
       repair_customer_floating_adjustments: {
         Args: {
           p_customer_id: string
@@ -15670,6 +16875,10 @@ export type Database = {
       restore_sale_order: { Args: { p_order_id: string }; Returns: undefined }
       restore_sale_return: { Args: { p_return_id: string }; Returns: undefined }
       restore_voucher: { Args: { p_voucher_id: string }; Returns: undefined }
+      reverse_stock_wastage: {
+        Args: { p_doc_number: string; p_organization_id: string }
+        Returns: Json
+      }
       reverse_unscanned_stock_settlement: {
         Args: { p_organization_id: string; p_run_id: string }
         Returns: Json
@@ -15690,6 +16899,17 @@ export type Database = {
           p_kind: string
           p_lines: Json
           p_organization_id: string
+        }
+        Returns: Json
+      }
+      save_org_group: {
+        Args: {
+          p_name: string
+          p_organization_id: string
+          p_share_customers: boolean
+          p_share_points: boolean
+          p_share_suppliers: boolean
+          p_shop_ids: string[]
         }
         Returns: Json
       }
@@ -15802,6 +17022,20 @@ export type Database = {
           sale_id: string
         }[]
       }
+      search_sales_header_ids: {
+        Args: {
+          p_date_from?: string
+          p_date_to?: string
+          p_limit?: number
+          p_org_id: string
+          p_sale_types: string[]
+          p_search: string
+          p_with_salesman?: boolean
+        }
+        Returns: {
+          sale_id: string
+        }[]
+      }
       seed_organization_whatsapp_settings: {
         Args: { p_organization_id: string }
         Returns: undefined
@@ -15855,6 +17089,21 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      set_product_color_photo: {
+        Args: {
+          p_color: string
+          p_image_url: string
+          p_org_id: string
+          p_product_ids: string[]
+        }
+        Returns: {
+          unused_url: string
+        }[]
+      }
+      set_purchase_line_batches: {
+        Args: { p_bill_id: string; p_lines: Json; p_organization_id: string }
+        Returns: Json
       }
       set_shop_chat_link: {
         Args: {
@@ -15920,6 +17169,7 @@ export type Database = {
         Args: { p_user_id: string; p_voucher_id: string }
         Returns: undefined
       }
+      spin_for_sale: { Args: { p_sale_id: string }; Returns: Json }
       storefront_public_lookup_rate_ok: {
         Args: {
           p_fallback: string
@@ -15973,6 +17223,16 @@ export type Database = {
       whatsapp_health_viewer: {
         Args: { p_organization_id: string }
         Returns: boolean
+      }
+      write_off_expired_lot: {
+        Args: {
+          p_bill_id: string
+          p_notes?: string
+          p_organization_id: string
+          p_quantity?: number
+          p_variant_id: string
+        }
+        Returns: Json
       }
       zero_unscanned_stock_settlement: {
         Args: {
