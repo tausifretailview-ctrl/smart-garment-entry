@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/check-schema-migrations-drift.mjs",
   "generatedAt": "2026-11-30",
-  "count": 996,
-  "fileCount": 1014,
+  "count": 997,
+  "fileCount": 1015,
   "versions": [
     "20251106190718",
     "20251106190735",
@@ -999,7 +999,8 @@
     "20270617120000",
     "20270618120000",
     "20270619120000",
-    "20270620120000"
+    "20270620120000",
+    "20270625120000"
   ],
   "files": [
     "20251106190718_ff858ff9-7711-4517-9041-0985e2b8127a.sql",
@@ -2015,7 +2016,8 @@
     "20270617120000_planner_entries.sql",
     "20270618120000_planner_repeat.sql",
     "20270619120000_pos_shifts.sql",
-    "20270620120000_leads.sql"
+    "20270620120000_leads.sql",
+    "20270625120000_org_group_central_settings.sql"
   ],
   "duplicateVersions": [
     {
