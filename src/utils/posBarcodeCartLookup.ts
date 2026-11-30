@@ -80,3 +80,33 @@ export type PosBarcodeCartLookupOptions = {
 
 export const POS_BARCODE_CART_LOOKUP_EXACT: PosBarcodeCartLookupOptions = { exactOnly: true };
 export const POS_BARCODE_SEARCH_LOOKUP: PosBarcodeCartLookupOptions = { exactOnly: false };
+
+type PosSearchRowLike = { variant?: { barcode?: string | null } | null; displayBarcode?: string | null };
+
+const sameCode = (a: string | null | undefined, term: string) => !!a && a.trim().toLowerCase() === term.trim().toLowerCase();
+
+/** The search-list row is the typed code's own barcode (not a longer code that contains it). */
+export function isPosExactBarcodeRow(term: string, row: PosSearchRowLike): boolean {
+  return sameCode(row.displayBarcode, term) || sameCode(row.variant?.barcode, term);
+}
+
+/**
+ * Enter with the search list open (Nov 2026, short barcodes like 195 or 1): when the typed code
+ * is exactly a product's barcode, it goes through the exact barcode lookup — one item is added,
+ * several prices open the price window — instead of adding whichever row is highlighted.
+ * Shops whose barcodes are 1–3 digits never reached the exact lookup before (4+ digits only).
+ */
+export function posEnterShouldUseExactBarcode(term: string, rows: readonly PosSearchRowLike[]): boolean {
+  const t = term.trim();
+  if (!t || /\s/.test(t)) return false;
+  return rows.some((r) => isPosExactBarcodeRow(t, r));
+}
+
+/** The search list with the typed code's own barcode rows first (their order kept). */
+export function posSearchRowsExactBarcodeFirst<T extends PosSearchRowLike>(term: string, rows: readonly T[]): T[] {
+  const t = term.trim();
+  if (!t) return [...rows];
+  const exact = rows.filter((r) => isPosExactBarcodeRow(t, r));
+  if (exact.length === 0) return [...rows];
+  return [...exact, ...rows.filter((r) => !isPosExactBarcodeRow(t, r))];
+}

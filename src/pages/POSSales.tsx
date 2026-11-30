@@ -65,6 +65,9 @@ import {
   isPosPureNumericSearchTerm,
   POS_BARCODE_CART_LOOKUP_EXACT,
   POS_NUMERIC_BARCODE_MIN_LENGTH,
+  isPosExactBarcodeRow,
+  posEnterShouldUseExactBarcode,
+  posSearchRowsExactBarcodeFirst,
   shouldPosEnterUseExactBarcodeLookup,
 } from "@/utils/posBarcodeCartLookup";
 import {
@@ -3805,7 +3808,9 @@ export default function POSSales() {
         return;
       }
 
-      // Quick service shortcodes (1-9): open dialog only when no real product has this barcode
+      // Quick service shortcodes (1-9): open dialog only when no real product has this barcode.
+      // A real barcode (shops with 1-digit codes) goes through the lookup below, so several
+      // prices on it open the price window like any other barcode.
       if (/^[1-9]$/.test(trimmedTerm)) {
         const shortMatch = await fetchPosVariantByBarcode(orgId, trimmedTerm, mobileERP);
         if (!shortMatch) {
@@ -3814,10 +3819,6 @@ export default function POSSales() {
           setSearchInput("");
           return;
         }
-        setSearchInput("");
-        await addItemToCart(shortMatch.product, shortMatch.variant, undefined, 'barcode');
-        recordPosBarcodeScanSuccess(trimmedTerm);
-        return;
       }
 
       // Weighing-scale label (Settings → Sale → Weighing scale): item code + weight / price
@@ -7580,7 +7581,11 @@ export default function POSSales() {
   });
 
   // Product suggestions come from on-demand server search only
-  const filteredProducts = useMemo(() => productSearchResults, [productSearchResults]);
+  // The typed code's own barcode rows first (short barcodes like 195 match longer codes too).
+  const filteredProducts = useMemo(
+    () => posSearchRowsExactBarcodeFirst(searchInput, productSearchResults),
+    [productSearchResults, searchInput],
+  );
 
   useEffect(() => {
     if (!openProductSearch || filteredProducts.length === 0) {
@@ -8364,6 +8369,23 @@ export default function POSSales() {
                             return;
                           }
                         }
+                        // A short barcode (195, 1) typed exactly: the exact lookup (price window when
+                        // several prices), not the highlighted row — unless the cashier moved to a row.
+                        if (
+                          isEnter &&
+                          rawValue &&
+                          openProductSearch &&
+                          selectedProductIndex === 0 &&
+                          posEnterShouldUseExactBarcode(rawValue, filteredProducts)
+                        ) {
+                          e.preventDefault();
+                          clearPosBarcodeSubmitTimers();
+                          markSubmitted(rawValue);
+                          setOpenProductSearch(false);
+                          void searchAndAddProduct(rawValue);
+                          resetScannerDetection();
+                          return;
+                        }
                         if (openProductSearch && filteredProducts.length > 0) {
                           if (e.key === 'ArrowDown') {
                             e.preventDefault();
@@ -8510,7 +8532,29 @@ export default function POSSales() {
                             >
                               <Check className="mr-2 h-4 w-4 opacity-0" />
                               <div className="flex flex-col flex-1 gap-0.5">
-                                <span className="font-medium text-slate-900 dark:text-white group-data-[selected=true]:text-white">{product.product_name}</span>
+                                {/* Price on the first line, large: shared short barcodes (195 at several
+                                    prices) are told apart by price at a glance. */}
+                                <div className="flex items-start justify-between gap-2">
+                                  <span className="font-medium text-slate-900 dark:text-white group-data-[selected=true]:text-white">
+                                    {product.product_name}
+                                    {isPosExactBarcodeRow(searchInput, item) ? (
+                                      <span
+                                        data-testid="pos-search-exact-barcode"
+                                        className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 align-middle text-[10px] font-bold uppercase text-emerald-800 group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white"
+                                      >
+                                        Barcode {item.displayBarcode ?? item.variant.barcode}
+                                      </span>
+                                    ) : null}
+                                  </span>
+                                  {fastBillingRow ? null : (
+                                    <span
+                                      data-testid="pos-search-row-price"
+                                      className="shrink-0 text-lg font-black tabular-nums text-primary group-data-[selected=true]:text-white"
+                                    >
+                                      ₹{rowSalePrice}
+                                    </span>
+                                  )}
+                                </div>
                                 {fastBillingRow ? (
                                   <div className="flex flex-wrap items-center gap-2 text-sm">
                                     {fastBillingMeta && (
