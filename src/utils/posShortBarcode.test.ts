@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   isPosExactBarcodeRow,
+  parsePosBarcodePriceTerm,
+  posVariantHasPrice,
   posEnterShouldUseExactBarcode,
   posSearchRowsExactBarcodeFirst,
   shouldPosEnterUseExactBarcodeLookup,
@@ -35,5 +37,33 @@ describe("POS short barcodes (195, 1) with several prices", () => {
     expect(shouldPosEnterUseExactBarcodeLookup("195")).toBe(true);
     expect(shouldPosEnterUseExactBarcodeLookup("1255")).toBe(true);
     expect(shouldPosEnterUseExactBarcodeLookup("1")).toBe(false);
+  });
+});
+
+describe("POS barcode + sale price (195 1499, 195-1499)", () => {
+  it("reads the barcode and the price; a name + price search is not taken", () => {
+    expect(parsePosBarcodePriceTerm("195 1499")).toEqual({ code: "195", price: 1499, spaced: true });
+    expect(parsePosBarcodePriceTerm("195-1499")).toEqual({ code: "195", price: 1499, spaced: false });
+    expect(parsePosBarcodePriceTerm(" 195 - 1499.50 ")).toEqual({ code: "195", price: 1499.5, spaced: false });
+    expect(parsePosBarcodePriceTerm("AB12-999")).toEqual({ code: "AB12", price: 999, spaced: false });
+    expect(parsePosBarcodePriceTerm("top 1350")).toBeNull();
+    expect(parsePosBarcodePriceTerm("195")).toBeNull();
+    expect(parsePosBarcodePriceTerm("195 0")).toBeNull();
+    expect(parsePosBarcodePriceTerm("top black 1350")).toBeNull();
+  });
+
+  it("an item is at a price by its sale price, or its MRP", () => {
+    expect(posVariantHasPrice({ sale_price: 1499, mrp: 1999 }, null, 1499)).toBe(true);
+    expect(posVariantHasPrice({ sale_price: 1499, mrp: 1999 }, null, 1999)).toBe(true);
+    expect(posVariantHasPrice({ sale_price: 1499, mrp: 1999 }, null, 1299)).toBe(false);
+    expect(posVariantHasPrice({ sale_price: 0, mrp: null }, { default_sale_price: 800 }, 800)).toBe(true);
+  });
+
+  it("the list puts the item at the typed price first, then the barcode's other prices", () => {
+    const r = (id: string, barcode: string, sale_price: number) => ({ id, variant: { barcode, sale_price, mrp: sale_price } });
+    const list = [r("x", "1950", 1499), r("a", "195", 999), r("b", "195", 1499), r("c", "195", 1299)];
+    expect(posSearchRowsExactBarcodeFirst("195 1499", list).map((x) => x.id)).toEqual(["b", "a", "c", "x"]);
+    expect(posEnterShouldUseExactBarcode("195 1499", list)).toBe(true);
+    expect(posEnterShouldUseExactBarcode("top 1350", list)).toBe(false);
   });
 });

@@ -81,13 +81,20 @@ export type PosBarcodeCartLookupOptions = {
 export const POS_BARCODE_CART_LOOKUP_EXACT: PosBarcodeCartLookupOptions = { exactOnly: true };
 export const POS_BARCODE_SEARCH_LOOKUP: PosBarcodeCartLookupOptions = { exactOnly: false };
 
-type PosSearchRowLike = { variant?: { barcode?: string | null } | null; displayBarcode?: string | null };
+type PosSearchRowLike = {
+  variant?: { barcode?: string | null; sale_price?: unknown; mrp?: unknown } | null;
+  product?: { default_sale_price?: unknown } | null;
+  displayBarcode?: string | null;
+};
 
 const sameCode = (a: string | null | undefined, term: string) => !!a && a.trim().toLowerCase() === term.trim().toLowerCase();
 
 /** The search-list row is the typed code's own barcode (not a longer code that contains it). */
 export function isPosExactBarcodeRow(term: string, row: PosSearchRowLike): boolean {
-  return sameCode(row.displayBarcode, term) || sameCode(row.variant?.barcode, term);
+  if (sameCode(row.displayBarcode, term) || sameCode(row.variant?.barcode, term)) return true;
+  // "195 1499": the barcode part.
+  const bp = parsePosBarcodePriceTerm(term);
+  return !!bp && (sameCode(row.displayBarcode, bp.code) || sameCode(row.variant?.barcode, bp.code));
 }
 
 /**
@@ -98,7 +105,8 @@ export function isPosExactBarcodeRow(term: string, row: PosSearchRowLike): boole
  */
 export function posEnterShouldUseExactBarcode(term: string, rows: readonly PosSearchRowLike[]): boolean {
   const t = term.trim();
-  if (!t || /\s/.test(t)) return false;
+  if (!t) return false;
+  if (/\s/.test(t) && !parsePosBarcodePriceTerm(t)) return false;
   return rows.some((r) => isPosExactBarcodeRow(t, r));
 }
 
@@ -108,5 +116,38 @@ export function posSearchRowsExactBarcodeFirst<T extends PosSearchRowLike>(term:
   if (!t) return [...rows];
   const exact = rows.filter((r) => isPosExactBarcodeRow(t, r));
   if (exact.length === 0) return [...rows];
-  return [...exact, ...rows.filter((r) => !isPosExactBarcodeRow(t, r))];
+  const rest = rows.filter((r) => !isPosExactBarcodeRow(t, r));
+  // "195 1499": the item at that price before the barcode's other prices.
+  const bp = sameCode(exact[0].displayBarcode, t) || sameCode(exact[0].variant?.barcode, t) ? null : parsePosBarcodePriceTerm(t);
+  if (!bp) return [...exact, ...rest];
+  const atPrice = exact.filter((r) => r.variant && posVariantHasPrice(r.variant, r.product, bp.price));
+  return [...atPrice, ...exact.filter((r) => !atPrice.includes(r)), ...rest];
+}
+
+/**
+ * Barcode + sale price typed together (Nov 2026, Patel R Choice): "195 1499" or "195-1499" —
+ * the item with barcode 195 at ₹1499, added at once. The code part must look like a barcode
+ * (digits, or letters with a digit), so a name + price search ("top 1350") is not taken.
+ */
+export function parsePosBarcodePriceTerm(term: string): { code: string; price: number; spaced: boolean } | null {
+  const m = /^(\S+?)(\s+|\s*-\s*)(\d+(?:\.\d{1,2})?)$/.exec(term.trim());
+  if (!m) return null;
+  const code = m[1].replace(/-+$/, "");
+  if (!code || !/\d/.test(code) || !/^[a-z0-9][a-z0-9_-]*$/i.test(code)) return null;
+  const price = Number(m[3]);
+  if (!(price > 0)) return null;
+  return { code, price, spaced: /\s/.test(m[2]) && !m[2].includes("-") };
+}
+
+/** The item is at this price: its sale price (or MRP), to the paisa. */
+export function posVariantHasPrice(
+  variant: { sale_price?: unknown; mrp?: unknown },
+  product: { default_sale_price?: unknown } | null | undefined,
+  price: number,
+): boolean {
+  const same = (v: unknown) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 && Math.abs(n - price) < 0.005;
+  };
+  return same(variant.sale_price) || (!(Number(variant.sale_price) > 0) && same(product?.default_sale_price)) || same(variant.mrp);
 }

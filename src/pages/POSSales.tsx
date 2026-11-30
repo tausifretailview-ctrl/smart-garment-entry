@@ -66,6 +66,8 @@ import {
   POS_BARCODE_CART_LOOKUP_EXACT,
   POS_NUMERIC_BARCODE_MIN_LENGTH,
   isPosExactBarcodeRow,
+  parsePosBarcodePriceTerm,
+  posVariantHasPrice,
   posEnterShouldUseExactBarcode,
   posSearchRowsExactBarcodeFirst,
   shouldPosEnterUseExactBarcodeLookup,
@@ -3142,6 +3144,14 @@ export default function POSSales() {
       clearPosBarcodeSubmitTimers();
       markSubmitted(rawValue);
 
+      // "195 1499" / "195-1499": barcode + sale price.
+      if (parsePosBarcodePriceTerm(rawValue)) {
+        setOpenProductSearch(false);
+        void searchAndAddProduct(rawValue);
+        resetScannerDetection();
+        return;
+      }
+
       const fastBilling = posRuntimeSettingsRef.current?.pos_quick_price_code === true;
       if (posFastBillingUsesDropdownPick(rawValue, fastBilling)) {
         setOpenProductSearch(true);
@@ -3854,7 +3864,21 @@ export default function POSSales() {
       // Lookup barcode first. Non-serialized accessories (shared EAN) must add/merge
       // even when org IMEI min-length would reject a 13-digit retail code.
       // Branded EANs may exist at multiple MRP tiers — ask the cashier to pick.
-      const barcodeLookup = await resolvePosBarcodeLookupMatches(orgId, trimmedTerm);
+      // "195 1499" / "195-1499": barcode + sale price. A code that is itself a barcode with a
+      // hyphen ("AB-12") is looked up whole first.
+      const barcodePrice = parsePosBarcodePriceTerm(trimmedTerm);
+      let lookupCode = trimmedTerm;
+      let barcodeLookup = barcodePrice?.spaced ? null : await resolvePosBarcodeLookupMatches(orgId, trimmedTerm);
+      let priceFilter: number | null = null;
+      if (barcodePrice && (!barcodeLookup || barcodeLookup.matches.length === 0)) {
+        const byCode = await resolvePosBarcodeLookupMatches(orgId, barcodePrice.code);
+        if (byCode.matches.length > 0) {
+          barcodeLookup = byCode;
+          lookupCode = barcodePrice.code;
+          priceFilter = barcodePrice.price;
+        }
+      }
+      if (!barcodeLookup) barcodeLookup = await resolvePosBarcodeLookupMatches(orgId, trimmedTerm);
       if (barcodeLookup.mismatch && barcodeLookup.matches.length === 0) {
         playErrorBeep();
         const msg = divergentPurchaseBarcodeMessage(barcodeLookup.mismatch);
@@ -3874,6 +3898,26 @@ export default function POSSales() {
           return true;
         });
       }
+      if (priceFilter != null) {
+        const atPrice = exactBarcodeMatches.filter((m) => posVariantHasPrice(m.variant, m.product, priceFilter!));
+        if (atPrice.length > 0) {
+          exactBarcodeMatches = atPrice;
+        } else {
+          playErrorBeep();
+          if (exactBarcodeMatches.length <= 1) {
+            // One item, at another price: nothing is added (the cashier typed a price on purpose).
+            const only = exactBarcodeMatches[0];
+            const its = only ? Number(only.variant.sale_price) || Number(only.variant.mrp) || 0 : 0;
+            toast.error(`Barcode ${lookupCode} has no item at ₹${priceFilter}`, {
+              description: its > 0 ? `Its price is ₹${its}. Check the tag, or scan the barcode alone.` : "Check the tag, or scan the barcode alone.",
+            });
+            setSearchInput("");
+            focusBarcodeScanInput();
+            return;
+          }
+          toast.error(`Barcode ${lookupCode} has no item at ₹${priceFilter}`, { description: "Pick its price from the list." });
+        }
+      }
       let barcodeMatch:
         | { product: PosProductRow; variant: PosVariantRow; remappedLiveBarcode?: string }
         | null = null;
@@ -3885,7 +3929,7 @@ export default function POSSales() {
           productRequiresImei(m.product, mobileERP),
         );
         if (picker.showMrpDialog) {
-          setMrpTierPicker({ barcode: trimmedTerm, choices: picker.mrpDialogChoices });
+          setMrpTierPicker({ barcode: lookupCode, choices: picker.mrpDialogChoices });
           setSearchInput("");
           setOpenProductSearch(false);
           return;
@@ -8350,6 +8394,17 @@ export default function POSSales() {
                             posRuntimeSettingsRef.current?.pos_quick_price_code === true &&
                             parsePosQuickPriceCode(rawValue)
                           ) {
+                            e.preventDefault();
+                            clearPosBarcodeSubmitTimers();
+                            markSubmitted(rawValue);
+                            setOpenProductSearch(false);
+                            void searchAndAddProduct(rawValue);
+                            resetScannerDetection();
+                            return;
+                          }
+                          // "195 1499" / "195-1499": barcode + sale price — that item, at once
+                          // (unless the cashier moved to a row of the list).
+                          if (parsePosBarcodePriceTerm(rawValue) && (!openProductSearch || selectedProductIndex === 0)) {
                             e.preventDefault();
                             clearPosBarcodeSubmitTimers();
                             markSubmitted(rawValue);
