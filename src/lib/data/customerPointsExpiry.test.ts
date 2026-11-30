@@ -18,6 +18,16 @@ describe("Patel R Choice slabs", () => {
     expect([at(2999), at(3000), at(3999), at(4000), at(4999), at(5000)]).toEqual([0, 300, 300, 400, 400, 500]);
     expect([at(99999), at(100000), at(150000)]).toEqual([9900, 10000, 10000]);
   });
+  it("₹999 prices count: ₹3,500–3,998 → 300, ₹3,999 → 400 (the next step from ₹1 short)", () => {
+    const at = (n: number) => pointsForBillAmount(n, { ...patel, points_rounding: "slab_999" });
+    expect([at(3000), at(3500), at(3998), at(3998.99), at(3999), at(4000), at(4998), at(4999)]).toEqual([
+      300, 300, 300, 300, 400, 400, 400, 500,
+    ]);
+    // The minimum bill stays as set: ₹2,999 earns nothing at a ₹3,000 minimum, 300 at ₹2,999.
+    expect(at(2999)).toBe(0);
+    expect(pointsForBillAmount(2999, { ...patel, points_rounding: "slab_999", min_purchase_for_points: 2999 })).toBe(300);
+    expect([at(99998), at(99999), at(150000)]).toEqual([9900, 10000, 10000]);
+  });
   it("round down (not slabs) gives ₹3,999 → 399, as before", () => {
     expect(pointsForBillAmount(3999, { ...patel, points_rounding: "floor" })).toBe(399);
   });

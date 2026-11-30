@@ -50,11 +50,16 @@ test("Account Tally prints the thermal acknowledgement slip", async ({ page, bac
   // The day's figures load first (expected cash 4148 − 299 refund); the count is typed after.
   await expect(page.getByText("should be ₹3,849.00").filter({ visible: true })).toBeVisible({ timeout: 30_000 });
   await hundreds.fill("38");
-  await page.getByLabel("Coins total in rupees").filter({ visible: true }).fill("49");
+  // ₹2,000 notes are no longer counted; coins are counted as ₹1 coins.
+  await expect(page.getByLabel("Number of ₹2000 notes").filter({ visible: true })).toHaveCount(0);
+  await page.getByLabel("Number of ₹1 coins").filter({ visible: true }).fill("49");
+  await page.screenshot({ path: test.info().outputPath("account-tally-count.png") });
 
   // A kept-open window tab can hold a second (hidden) copy of the page: the one with these notes.
   const slip = page.getByTestId("cash-tally-slip").filter({ hasText: "100 x383800.00" });
   await expect(slip).toHaveCount(1);
+  await expect(slip).toContainText("1 x4949.00");
+  await expect(slip).not.toContainText("2000 x");
   await expect(slip).toContainText("Patel R Choice");
   await expect(slip).toContainText("No. 244");
   await expect(slip).toContainText("Branch : PRCL");

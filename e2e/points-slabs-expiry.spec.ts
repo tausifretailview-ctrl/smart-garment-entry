@@ -27,9 +27,17 @@ test("Settings shows the slab scheme: maximum per bill, expiry months and worked
   await expect(max).toHaveValue("10000");
   await expect(page.locator("#points_expiry_months").filter({ visible: true })).toHaveValue("6");
   await expect(page.getByTestId("points-examples").filter({ visible: true })).toHaveText(
-    "₹2,500 → 0 pts · ₹3,500 → 300 pts · ₹4,999 → 400 pts · ₹25,000 → 2,500 pts · ₹1,50,000 → 10,000 pts",
+    "₹2,500 → 0 pts · ₹3,500 → 300 pts · ₹3,999 → 300 pts · ₹4,999 → 400 pts · ₹25,000 → 2,500 pts · ₹1,50,000 → 10,000 pts",
   );
   await page.screenshot({ path: test.info().outputPath("points-settings.png") });
+
+  // Prices ending in 999: ₹3,999 earns the ₹4,000 step, ₹3,500 stays on the ₹3,000 step.
+  await page.locator("#points_rounding").filter({ visible: true }).click();
+  await page.getByRole("option", { name: "Whole steps, ₹999 prices count (₹3,999 → 4 steps)" }).click();
+  await expect(page.getByTestId("points-examples").filter({ visible: true })).toHaveText(
+    "₹2,500 → 0 pts · ₹3,500 → 300 pts · ₹3,999 → 400 pts · ₹4,999 → 500 pts · ₹25,000 → 2,500 pts · ₹1,50,000 → 10,000 pts",
+  );
+  await page.screenshot({ path: test.info().outputPath("points-settings-999.png") });
 });
 
 test("Customer Points report: Expire old points now runs the expiry for the shop", async ({ page, backend }) => {

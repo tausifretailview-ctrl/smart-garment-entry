@@ -13,12 +13,23 @@ import {
 } from "./cashTallySlip";
 
 describe("cash tally slip", () => {
-  it("lists every note with its amount and coins as a total (the Patel R Choice slip)", () => {
+  it("lists the notes in use with their amounts and ₹1 coins (the Patel R Choice slip)", () => {
     const rows = slipDenominationRows({ 100: 38 }, 49);
-    expect(rows.map((r) => r.label)).toEqual(["2000", "500", "200", "100", "50", "20", "10", "Coins"]);
+    expect(rows.map((r) => r.label)).toEqual(["500", "200", "100", "50", "20", "10", "1"]);
     expect(rows.find((r) => r.label === "100")).toEqual({ label: "100", count: 38, amount: 3800 });
-    expect(rows.at(-1)).toEqual({ label: "Coins", count: null, amount: 49 });
+    expect(rows.at(-1)).toEqual({ label: "1", count: 49, amount: 49 });
     expect(slipCashFromNotes({ 100: 38 }, 49)).toBe(3849);
+  });
+
+  it("prints ₹2,000 notes only when some were counted, and still adds them in", () => {
+    const rows = slipDenominationRows({ 2000: 2, 500: 1 }, 0);
+    expect(rows[0]).toEqual({ label: "2000", count: 2, amount: 4000 });
+    expect(slipCashFromNotes({ 2000: 2, 500: 1 }, 0)).toBe(4500);
+    expect(slipDenominationRows({ 2000: 0, 500: 1 }, 0).some((r) => r.label === "2000")).toBe(false);
+  });
+
+  it("a coins amount with paise (an older save) prints as a coins total", () => {
+    expect(slipDenominationRows({}, 12.5).at(-1)).toEqual({ label: "Coins", count: null, amount: 12.5 });
   });
 
   it("totals cash + card + UPI with the amount in words", () => {

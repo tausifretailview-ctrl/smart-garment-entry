@@ -6,8 +6,8 @@
  */
 import { paymentAmountToWords } from "@/utils/paymentReceiptWords";
 
-/** Rows printed on the slip (₹5 / ₹2 / ₹1 counted as coins). */
-export const SLIP_NOTES = [2000, 500, 200, 100, 50, 20, 10] as const;
+/** Note rows printed on the slip. ₹2,000 (no longer in use) prints only when some were counted. */
+export const SLIP_NOTES = [500, 200, 100, 50, 20, 10] as const;
 
 export type SlipDenominationRow = { label: string; count: number | null; amount: number };
 
@@ -44,11 +44,19 @@ const num = (v: unknown) => {
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 export function slipDenominationRows(notes: Record<number, number>, coins: number): SlipDenominationRow[] {
-  const rows: SlipDenominationRow[] = SLIP_NOTES.map((n) => {
+  const row = (n: number): SlipDenominationRow => {
     const count = Math.max(0, Math.floor(num(notes?.[n])));
     return { label: String(n), count, amount: n * count };
-  });
-  rows.push({ label: "Coins", count: null, amount: r2(Math.max(0, num(coins))) });
+  };
+  const rows: SlipDenominationRow[] = SLIP_NOTES.map(row);
+  if (row(2000).count) rows.unshift(row(2000));
+  // Coins are counted as ₹1 coins; an amount with paise (an older save) prints as a coins total.
+  const coinAmount = r2(Math.max(0, num(coins)));
+  rows.push(
+    Number.isInteger(coinAmount)
+      ? { label: "1", count: coinAmount, amount: coinAmount }
+      : { label: "Coins", count: null, amount: coinAmount },
+  );
   return rows;
 }
 

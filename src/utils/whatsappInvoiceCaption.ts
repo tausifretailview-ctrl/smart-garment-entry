@@ -191,6 +191,9 @@ export function pointsForBillAmount(netAmount: number, saleSettings: Record<stri
     // Slabs: whole steps of the amount (₹3,999 at ₹1,000 = 100 points → 300, not 399).
     saleSettings.points_rounding === "slab"
       ? Math.floor(netAmount / ratioAmount) * perRatio
+      : // Slabs for prices ending in 999: a bill ₹1 short of a step earns it (₹3,998 → 300, ₹3,999 → 400).
+        saleSettings.points_rounding === "slab_999"
+        ? Math.floor((netAmount + 1) / ratioAmount) * perRatio
       : (saleSettings.points_rounding ?? "floor") === "floor"
       ? Math.floor(raw)
       : saleSettings.points_rounding === "ceil"

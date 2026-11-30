@@ -5186,7 +5186,7 @@ export default function Settings() {
                           </p>
                           {/* Worked with the same rule as billing (minimum bill and maximum per bill). */}
                           <p className="text-xs text-muted-foreground mt-1" data-testid="points-examples">
-                            {[2500, 3500, 4999, 25000, 150000]
+                            {[2500, 3500, 3999, 4999, 25000, 150000]
                               .map(
                                 (amount) =>
                                   `₹${amount.toLocaleString("en-IN")} → ${pointsForBillAmount(amount, {
@@ -5220,6 +5220,7 @@ export default function Settings() {
                                 <SelectItem value="round">Round to Nearest</SelectItem>
                                 <SelectItem value="ceil">Round Up (Ceiling)</SelectItem>
                                 <SelectItem value="slab">Whole steps / slabs (₹3,999 → 3 steps)</SelectItem>
+                                <SelectItem value="slab_999">Whole steps, ₹999 prices count (₹3,999 → 4 steps)</SelectItem>
                               </SelectContent>
                             </Select>
                           </SettingsField>

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fetchMyShops, myShopLine, notMemberOfShopMessage, shopNameToSlug, toMyShops } from "./myShopLinks";
+import { fetchMovedToShopSlug, fetchMyShops, movedToShopSlug, myShopLine, notMemberOfShopMessage, shopNameToSlug, toMyShops } from "./myShopLinks";
 
 describe("my shop links", () => {
   it("lists this login's shops (no suspended, no repeats) by name", () => {
@@ -42,5 +42,26 @@ describe("my shop links", () => {
   it("makes the link from a name the way the database does", () => {
     expect(shopNameToSlug("PATEL RCHOICE PRCAMEN")).toBe("patel-rchoice-prcamen");
     expect(shopNameToSlug("  P. R Choice & Co  ")).toBe("p-r-choice-co");
+  });
+
+  it("an old shop's link names the shop it moved to", () => {
+    expect(movedToShopSlug({ moved_to_slug: "p-rchoice-prcm-1" }, "p-rchoice-prcm")).toBe("p-rchoice-prcm-1");
+    expect(movedToShopSlug({ moved_to_slug: " P-Rchoice-PRCM-1 " }, "p-rchoice-prcm")).toBe("p-rchoice-prcm-1");
+    // Not moved, moved to itself, or not a link code: stay.
+    expect(movedToShopSlug({}, "demo")).toBeNull();
+    expect(movedToShopSlug(null, "demo")).toBeNull();
+    expect(movedToShopSlug({ moved_to_slug: "demo" }, "Demo")).toBeNull();
+    expect(movedToShopSlug({ moved_to_slug: "https://evil.example/x" }, "demo")).toBeNull();
+    expect(movedToShopSlug({ moved_to_slug: "auth" }, "demo")).toBeNull();
+    expect(movedToShopSlug({ moved_to_slug: 7 }, "demo")).toBeNull();
+  });
+
+  it("reads where a shop moved from its public login info", async () => {
+    const rpc = vi.fn(async () => ({ data: { settings: { moved_to_slug: "new-shop" } }, error: null }));
+    expect(await fetchMovedToShopSlug({ rpc }, "old-shop")).toBe("new-shop");
+    expect(rpc).toHaveBeenCalledWith("get_org_public_info", { p_slug: "old-shop" });
+    expect(await fetchMovedToShopSlug({ rpc: async () => ({ data: null, error: null }) }, "old-shop")).toBeNull();
+    expect(await fetchMovedToShopSlug({ rpc: async () => ({ data: null, error: { message: "down" } }) }, "old-shop")).toBeNull();
+    expect(await fetchMovedToShopSlug({ rpc: async () => { throw new Error("offline"); } }, "old-shop")).toBeNull();
   });
 });

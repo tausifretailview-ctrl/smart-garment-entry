@@ -188,6 +188,10 @@ export class MockBackend {
       const method = request.method();
       if (method === "GET" || method === "HEAD") {
         this.reads.push({ table, query: decodeURIComponent(url.search) });
+        // Like the live row rules: a visitor (no login, or just signed out) sees no memberships.
+        if (table === "organization_members" && !(request.headers()["authorization"] || "").endsWith(".e2e")) {
+          return route.fulfill({ json: [] });
+        }
         return this.select(route, table, url);
       }
       const kind = method === "DELETE" ? "delete" : method === "PATCH" ? "update" : (request.headers()["prefer"] || "").includes("merge-duplicates") ? "upsert" : "insert";

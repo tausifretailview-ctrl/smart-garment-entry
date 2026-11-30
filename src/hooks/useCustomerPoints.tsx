@@ -9,6 +9,7 @@ import { useSettings } from "@/hooks/useSettings";
 import { useMemo } from "react";
 import { applyCustomerPoints, type PointsDb } from "@/lib/data/customerPoints";
 import { expireCustomerPoints, pointsExpiryConfigured } from "@/lib/data/customerPointsExpiry";
+import { pointsForBillAmount } from "@/utils/whatsappInvoiceCaption";
 
 const pointsDb = supabase as unknown as PointsDb;
 
@@ -17,7 +18,7 @@ export interface PointsSettings {
   points_ratio_amount: number;
   points_per_ratio: number;
   /** slab = whole steps of the amount (₹3,999 at ₹1,000 = 100 points → 300). */
-  points_rounding: 'floor' | 'round' | 'ceil' | 'slab';
+  points_rounding: 'floor' | 'round' | 'ceil' | 'slab' | 'slab_999';
   min_purchase_for_points: number;
   /** Most points one bill can earn (0 = no limit). Patel R Choice: 10,000 (bills up to ₹1,00,000). */
   max_points_per_bill: number;
@@ -86,32 +87,9 @@ export function useCustomerPoints() {
     } as PointsSettings;
   }, [settingsRow]);
 
-  // Calculate points for a given amount
-  const calculatePoints = (netAmount: number): number => {
-    const settings = pointsSettings || defaultPointsSettings;
-    
-    if (!settings.enable_points_system) return 0;
-    if (netAmount < settings.min_purchase_for_points) return 0;
-    
-    const rawPoints = (netAmount / settings.points_ratio_amount) * settings.points_per_ratio;
-    
-    let points: number;
-    switch (settings.points_rounding) {
-      case 'slab':
-        points = Math.floor(netAmount / settings.points_ratio_amount) * settings.points_per_ratio;
-        break;
-      case 'floor':
-        points = Math.floor(rawPoints);
-        break;
-      case 'ceil':
-        points = Math.ceil(rawPoints);
-        break;
-      case 'round':
-      default:
-        points = Math.round(rawPoints);
-    }
-    return settings.max_points_per_bill > 0 ? Math.min(points, settings.max_points_per_bill) : points;
-  };
+  // Calculate points for a given amount (one rule for billing, the Settings examples and WhatsApp)
+  const calculatePoints = (netAmount: number): number =>
+    pointsForBillAmount(netAmount, (pointsSettings || defaultPointsSettings) as unknown as Record<string, unknown>);
 
   // Award points to a customer after a sale
   const awardPoints = async (

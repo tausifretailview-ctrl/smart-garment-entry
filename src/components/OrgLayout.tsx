@@ -80,7 +80,7 @@ import { prefetchPurchaseDashboardQueries } from "@/utils/purchaseDashboardPrefe
 import { prefetchMainDashboardQueries } from "@/utils/mainDashboardPrefetch";
 import { prefetchPosDashboardQueries } from "@/utils/posDashboardPrefetch";
 import { DesktopAppShell } from "@/components/DesktopAppShell";
-import { notMemberOfShopMessage } from "@/lib/myShopLinks";
+import { fetchMovedToShopSlug, movedToShopSlug, notMemberOfShopMessage } from "@/lib/myShopLinks";
 import { SharedAppShellContext } from "@/contexts/SharedAppShellContext";
 import { useShowDesktopChrome } from "@/hooks/useDesktopViewPreference";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
@@ -790,17 +790,22 @@ export const OrgLayout = () => {
     if (accessDeniedForSlug === orgSlug) return;
 
     setAccessDeniedForSlug(orgSlug);
-    // Say where this login does belong (Patel R Choice: managers added to a same-named "-1" shop).
-    toast.error("Access denied for this organization URL. Please login with an authorized account.", {
-      description: notMemberOfShopMessage(
-        organizations.map((o) => ({ name: o.name, slug: o.slug, organization_number: o.organization_number ?? null })),
-        window.location.host,
-      ),
-      duration: 30_000,
-    });
-    supabase.auth.signOut({ scope: "local" }).catch(() => {
-      // Keep UX consistent even if local sign-out cleanup fails.
-    });
+    void (async () => {
+      // An old link of a shop that moved: the login page (shown now) opens the present link by
+      // itself, so this login is not refused and stays signed in.
+      if (await fetchMovedToShopSlug(supabase as never, orgSlug)) return;
+      // Say where this login does belong (Patel R Choice: managers added to a same-named "-1" shop).
+      toast.error("Access denied for this organization URL. Please login with an authorized account.", {
+        description: notMemberOfShopMessage(
+          organizations.map((o) => ({ name: o.name, slug: o.slug, organization_number: o.organization_number ?? null })),
+          window.location.host,
+        ),
+        duration: 30_000,
+      });
+      supabase.auth.signOut({ scope: "local" }).catch(() => {
+        // Keep UX consistent even if local sign-out cleanup fails.
+      });
+    })();
   }, [orgSlug, user, authLoading, orgLoading, organizations, accessDeniedForSlug]);
 
   // Update sync state when currentOrganization matches URL
@@ -864,6 +869,12 @@ export const OrgLayout = () => {
   // Only wait for org loading when user IS authenticated
   if (orgLoading) {
     return <AppBootSplash message="Loading organization…" />;
+  }
+
+  // A member's old link of a shop that moved: open the present shop.
+  const movedTo = movedToShopSlug(organizations.find((org) => org.slug === orgSlug)?.settings, orgSlug);
+  if (movedTo) {
+    return <Navigate to={`/${movedTo}`} replace />;
   }
 
   // Check if user belongs to this organization
