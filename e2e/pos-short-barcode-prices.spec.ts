@@ -112,3 +112,17 @@ test("barcode + price with one item at another price: nothing is added", async (
   await expect(page.getByText("Barcode 5433 has no item at ₹999").first()).toBeVisible();
   await expect(page.locator("[data-pos-cart-row]").filter({ visible: true })).toHaveCount(0);
 });
+
+test("typed by hand, '195 1299' lists that item while typing (it said 'No products found'), and Enter adds it", async ({ page, backend }) => {
+  backend.addRows("products", [shirt]).addRows("product_variants", [v("a", shirt, "195", 1499), v("b", shirt, "195", 1299), v("c", shirt, "195", 999)]);
+  await page.goto(`/${E2E_ORG_SLUG}/pos-sales`);
+  const scan = page.getByPlaceholder(/^Scan barcode or search/).filter({ visible: true });
+  await expect(scan).toBeVisible({ timeout: 60_000 });
+  await page.waitForLoadState("networkidle");
+  await scan.pressSequentially("195 1299", { delay: 150 });
+  const prices = page.getByTestId("pos-search-row-price").filter({ visible: true });
+  await expect(prices).toHaveText(["₹1299"], { timeout: 15_000 });
+  await expect(page.getByText("No products found")).toHaveCount(0);
+  await scan.press("Enter");
+  await expect(page.locator("[data-pos-cart-row]").filter({ visible: true })).toContainText("₹1,299.00");
+});
