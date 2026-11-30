@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -132,6 +132,23 @@ export function MrpTierSelectionDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, barcode]);
 
+  // Keyboard: the first price is focused on open; ↑ / ↓ move between prices, Enter picks one.
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const t = window.setTimeout(() => listRef.current?.querySelector<HTMLElement>("[data-mrp-choice]")?.focus(), 60);
+    return () => window.clearTimeout(t);
+  }, [open, barcode]);
+  const moveFocus = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const items = Array.from(listRef.current?.querySelectorAll<HTMLElement>("[data-mrp-choice]") ?? []);
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    if (items.length === 0) return;
+    e.preventDefault();
+    const next = e.key === "ArrowDown" ? Math.min(items.length - 1, at + 1) : Math.max(0, at - 1);
+    items[next]?.focus();
+  };
+
   const salePriceValue = Number(newSale);
   const mrpValue = newMrp.trim() ? Number(newMrp) : null;
   const canAddNewPrice =
@@ -161,7 +178,7 @@ export function MrpTierSelectionDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-2 mt-2">
+        <div className="space-y-2 mt-2" ref={listRef} onKeyDown={moveFocus} data-testid="mrp-tier-choices">
           {sortedChoices.map((choice) => {
             const displayMrp = mrpTierDisplayMrp(choice);
             // When this org doesn't use the MRP field, the number shown and the
@@ -176,8 +193,18 @@ export function MrpTierSelectionDialog({
             return (
               <Card
                 key={choice.id}
-                className="cursor-pointer hover:border-primary transition-colors"
+                role="button"
+                tabIndex={0}
+                data-mrp-choice
+                aria-label={`${choiceLabel(choice)} ${formatCurrency(primaryValue)}`}
+                className="cursor-pointer hover:border-primary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/40 transition-colors"
                 onClick={() => onSelect(choice.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onSelect(choice.id);
+                  }
+                }}
               >
                 <CardContent className="p-3">
                   <div className="flex items-start justify-between gap-3">

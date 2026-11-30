@@ -69,16 +69,17 @@ test("Stock transfer alerts: menu badge, To Receive and In transit cards that fi
   });
   await page.goto(`/${E2E_ORG_SLUG}/stock-transfer`);
   await expect(page.getByTestId("transfers-to-accept-badge").filter({ visible: true })).toHaveText("2", { timeout: 60_000 });
-  const toAccept = page.getByTestId("transfers-to-accept-card");
+  // A kept-open window tab can hold a hidden copy of the page: the one on screen.
+  const toAccept = page.getByTestId("transfers-to-accept-card").filter({ visible: true });
   await expect(toAccept).toContainText("12 pcs");
-  const inTransit = page.getByTestId("transfers-in-transit-card");
+  const inTransit = page.getByTestId("transfers-in-transit-card").filter({ visible: true });
   await expect(inTransit).toContainText("4 pcs");
   await inTransit.click();
-  await expect(page.locator("tr", { hasText: "ST/3" })).toHaveCount(1);
-  await expect(page.locator("tr", { hasText: "ST/1" })).toHaveCount(0);
+  await expect(page.locator("tr", { hasText: "ST/3" }).filter({ visible: true })).toHaveCount(1);
+  await expect(page.locator("tr", { hasText: "ST/1" }).filter({ visible: true })).toHaveCount(0);
   await toAccept.click();
-  await expect(page.locator("tr", { hasText: "ST/1" })).toHaveCount(1);
-  await expect(page.locator("tr", { hasText: "ST/3" })).toHaveCount(0);
+  await expect(page.locator("tr", { hasText: "ST/1" }).filter({ visible: true })).toHaveCount(1);
+  await expect(page.locator("tr", { hasText: "ST/3" }).filter({ visible: true })).toHaveCount(0);
 });
 
 test("one shop only: no All Shops menu, and the page says how to add the others", async ({ page, backend }) => {
