@@ -95,9 +95,9 @@ export function CentralisedSettingsCard() {
       saveOrgGroup(supabase as never, { organizationId: mainId || org!.id, name, shopIds, ...features }),
     onSuccess: ({ sync }) => {
       toast.success(`Centralised settings saved. ${describeOrgGroupSync(sync)}.`);
-      queryClient.invalidateQueries({ queryKey: ["org-group"] });
-      queryClient.invalidateQueries({ queryKey: ["customers"] });
-      queryClient.invalidateQueries({ queryKey: ["suppliers"] });
+      void queryClient.invalidateQueries({ queryKey: ["org-group"] });
+      void queryClient.invalidateQueries({ queryKey: ["customers"] });
+      void queryClient.invalidateQueries({ queryKey: ["suppliers"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -106,7 +106,7 @@ export function CentralisedSettingsCard() {
     mutationFn: () => deleteOrgGroup(supabase as never, org!.id),
     onSuccess: () => {
       toast.success("Shop group deleted. Customers, suppliers and points stay as they are.");
-      queryClient.invalidateQueries({ queryKey: ["org-group"] });
+      void queryClient.invalidateQueries({ queryKey: ["org-group"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
