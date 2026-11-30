@@ -3466,7 +3466,26 @@ export default function POSSales() {
         return matchedVariantIds;
       };
 
-      if (isNumeric) {
+      // "195 1299" / "195-1299": the items of barcode 195 at that price (all its prices when none
+      // is at that price). Word by word, "1299" was read as a barcode and the list came up empty.
+      const barcodePriceTerm = parsePosBarcodePriceTerm(term);
+      let barcodePriceRows: Array<Record<string, unknown>> | null = null;
+      if (barcodePriceTerm) {
+        const byCode = await resolvePosBarcodeLookupMatches(currentOrganization.id, barcodePriceTerm.code);
+        if (requestSeq !== productSearchSeqRef.current) return;
+        if (byCode.matches.length > 0) {
+          const atPrice = byCode.matches.filter((m) => posVariantHasPrice(m.variant, m.product, barcodePriceTerm.price));
+          barcodePriceRows = (atPrice.length > 0 ? atPrice : byCode.matches).map(({ product, variant }) => ({
+            ...variant,
+            products: product,
+          }));
+        }
+      }
+
+      if (barcodePriceRows) {
+        tokens = [barcodePriceTerm!.code];
+        allData = barcodePriceRows;
+      } else if (isNumeric) {
         tokens = [term];
         if (isCompleteNumericBarcodeForPosCart(term)) {
           const barcodeLookup = await resolvePosBarcodeLookupMatches(
