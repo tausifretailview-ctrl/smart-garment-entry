@@ -235,6 +235,8 @@ import { buildPublicInvoiceViewUrl } from "@/utils/publicInvoiceLink";
 import { localDayBounds, todayLocalYmd, saleDateIsoIstForDay, istCalendarYmd } from "@/lib/localDayBounds";
 import { istYmdOfTimestamp, posPickerDayFromSaleDate, samePickerDay } from "@/lib/posInvoiceDate";
 import { usePosBusinessDay } from "@/hooks/usePosBusinessDay";
+import { usePineLabsCollect } from "@/hooks/usePineLabsCollect";
+import { linkPineLabsPayment, type PineLabsCollectOutcome } from "@/lib/data/pineLabsTerminal";
 import { dateFromYmd, formatBillDay } from "@/lib/data/posDayClose";
 import { ymdToDdMmYyyy } from "@/lib/dateDisplay";
 import { syncFinanceDiscountVoucher } from "@/utils/financeDiscountVoucher";
@@ -2164,6 +2166,14 @@ export default function POSSales() {
   // Settings → POS "Close day": today closed in Account Tally → new bills go to the next open day.
   // An existing bill being edited keeps its own day.
   const posDayClose = usePosBusinessDay();
+  // Pine Labs card machine (Settings → Payment): Card / UPI are collected on the machine first.
+  const pineLabs = usePineLabsCollect(posShift.shift?.counter_name ?? null);
+  /** A machine payment already approved for this bill (kept if the save failed, so a retry does not charge again). */
+  const pineLabsPaidRef = useRef<{ amount: number; outcome: Extract<PineLabsCollectOutcome, { kind: "approved" }> } | null>(null);
+  // A new bill (empty cart) never reuses the last bill's machine payment.
+  useEffect(() => {
+    if (items.length === 0) pineLabsPaidRef.current = null;
+  }, [items.length]);
   const closedDayBillDay = !currentSaleId ? posDayClose.billDay : null;
 
   // sale_date to persist for the current bill: backdated ISO when the setting is
@@ -6026,6 +6036,29 @@ export default function POSSales() {
       return;
     }
 
+    // Pine Labs card machine: the customer pays on the machine first; the bill is saved only once
+    // the machine approves (or the cashier says it was paid on the machine by hand). New and
+    // resumed bills only: editing a saved bill never charges again.
+    let machinePayment: Extract<PineLabsCollectOutcome, { kind: "approved" }> | null = null;
+    if ((method === 'card' || method === 'upi') && pineLabs.ready && (!currentSaleId || isHeldSale) && posTenderDue > 0.005) {
+      const already = pineLabsPaidRef.current;
+      if (already && Math.abs(already.amount - posTenderDue) < 0.01) {
+        machinePayment = already.outcome;
+      } else {
+        const outcome = await pineLabs.collect(posTenderDue, method);
+        if (outcome.kind === 'cancelled') {
+          paymentLockRef.current = false;
+          return;
+        }
+        if (outcome.kind === 'approved') {
+          machinePayment = outcome;
+          pineLabsPaidRef.current = { amount: posTenderDue, outcome };
+        }
+      }
+      // The machine says how it was paid (a UPI scan on a "Card" press is saved as UPI).
+      if (machinePayment) method = machinePayment.method;
+    }
+
     // Save the sale with the selected payment method
     const saleData = {
       ...withPosAdvance(buildSaleData({
@@ -6071,6 +6104,22 @@ export default function POSSales() {
     
     // Release lock after save attempt completes
     paymentLockRef.current = false;
+
+    if (machinePayment) {
+      if (result) {
+        pineLabsPaidRef.current = null;
+        if (currentOrganization?.id) {
+          void linkPineLabsPayment(supabase as never, currentOrganization.id, machinePayment.transactionId, result.id, result.sale_number);
+        }
+      } else {
+        // Paid on the machine but the bill did not save: say so; pressing Card / UPI again saves
+        // the bill against this payment without charging the customer again.
+        toast.error(`₹${posTenderDue.toLocaleString("en-IN")} was paid on the card machine (ref ${machinePayment.ptrn}) but the bill was not saved`, {
+          description: "Press the same payment button again to save the bill. The customer will not be charged again.",
+          duration: 30_000,
+        });
+      }
+    }
 
     if (result) {
       announceOtherDayBill(result);
@@ -9742,6 +9791,9 @@ export default function POSSales() {
             </div>
           </DialogContent>
         </Dialog>
+
+        {/* Pine Labs card machine: "Pay on card machine" window (Card / UPI). */}
+        {pineLabs.dialog}
 
         <MrpTierSelectionDialog
           open={mrpTierPicker != null}

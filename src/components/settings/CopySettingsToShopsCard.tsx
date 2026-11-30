@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Copy, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useGroupShops } from "@/hooks/useGroupShops";
 import { Button } from "@/components/ui/button";
@@ -19,28 +18,12 @@ import {
 } from "@/components/ui/alert-dialog";
 import { SettingsSection } from "@/components/settings/settingsLayout";
 import { COPY_SECTIONS, copyShopSettings, type CopySectionId, type CopySettingsStore } from "@/lib/data/copyShopSettings";
-import { fetchOrgSettingsRow } from "@/lib/data/orgSettingsRow";
+import { fetchOrgSettingsRow, writeOrgSettingsRow } from "@/lib/data/orgSettingsRow";
 
-/** Reads through the shared settings reader; one write per target shop (RLS: that shop's admin). */
+/** Reads and writes through the shared settings reader / writer (RLS: that shop's admin). */
 const settingsStore: CopySettingsStore = {
   read: async (orgId) => (await fetchOrgSettingsRow(orgId)) as Awaited<ReturnType<CopySettingsStore["read"]>>,
-  write: async (orgId, id, patch) => {
-    const table = supabase.from("settings") as unknown as {
-      update: (row: Record<string, unknown>) => {
-        eq: (c: string, v: string) => { select: (c: string) => PromiseLike<{ data: unknown[] | null; error: { message?: string } | null }> };
-      };
-      insert: (row: Record<string, unknown>) => PromiseLike<{ error: { message?: string } | null }>;
-    };
-    if (id) {
-      // A shop where this login is not admin matches no row and returns no error (RLS).
-      const { data, error } = await table.update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id).select("id");
-      if (error) throw new Error(error.message || "Not saved");
-      if (!data || data.length === 0) throw new Error("Not saved: this login is not admin of that shop");
-      return;
-    }
-    const { error } = await table.insert({ ...patch, organization_id: orgId });
-    if (error) throw new Error(error.message || "Not saved");
-  },
+  write: writeOrgSettingsRow,
 };
 
 /** Settings → Company: copy this shop's saved settings to the owner's other shops. */

@@ -131,6 +131,7 @@ function preloadWhatsAppTab() {
 import { CompanyProfileBankAccounts } from "@/components/settings/CompanyProfileBankAccounts";
 import { CentralisedSettingsCard } from "@/components/settings/CentralisedSettingsCard";
 import { CopySettingsToShopsCard } from "@/components/settings/CopySettingsToShopsCard";
+import { PineLabsSettingsCard } from "@/components/settings/PineLabsSettingsCard";
 import { pointsExpiryMonths, pointsExpirySettings } from "@/lib/data/customerPointsExpiry";
 import { pointsForBillAmount } from "@/utils/whatsappInvoiceCaption";
 import { fssaiWarning } from "@/utils/fssai";
@@ -6598,6 +6599,7 @@ export default function Settings() {
             <LazySettingsPanel>
               <LazyPaymentGatewaySettings />
             </LazySettingsPanel>
+            <PineLabsSettingsCard />
           </TabsContent>
         </Tabs>
       </div>
