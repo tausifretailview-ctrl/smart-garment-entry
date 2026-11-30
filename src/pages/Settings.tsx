@@ -1036,7 +1036,7 @@ export default function Settings() {
       
       if (settingsId) {
         // Update existing settings
-        const { error: updateError } = await supabase
+        const { data: updatedRows, error: updateError } = await supabase
           .from("settings" as any)
           .update({
             business_name: settings.business_name,
@@ -1051,8 +1051,14 @@ export default function Settings() {
             bill_barcode_settings: settings.bill_barcode_settings,
             report_settings: settings.report_settings,
           })
-          .eq("id", settingsId);
+          .eq("id", settingsId)
+          .select("id");
         error = updateError;
+        // RLS lets only this shop's admin change settings: a manager's update matches no row and
+        // returns no error, so the screen used to say "saved" while nothing was written.
+        if (!updateError && (!updatedRows || (updatedRows as unknown[]).length === 0)) {
+          throw new Error("Not saved: only this shop's admin login can change Settings. Ask the owner to log in and save.");
+        }
       } else {
         // Insert new settings
         const { error: insertError } = await supabase
