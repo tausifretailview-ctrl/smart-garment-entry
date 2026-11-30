@@ -17,7 +17,8 @@ import { useCompactLoginLayout } from "@/hooks/use-mobile";
 import { OrgLoginShell, OrgLoginTrustBadges } from "@/components/orgLogin/OrgLoginShell";
 import { ChangeOrganization } from "@/components/orgLogin/ChangeOrganization";
 import { logSuccessfulOrgLogin } from "@/utils/orgLoginAudit";
-import { fetchMyShops, notMemberOfShopMessage, type MyShop } from "@/lib/myShopLinks";
+import { fetchMyShops, movedToShopSlug, notMemberOfShopMessage } from "@/lib/myShopLinks";
+import { clearShopLoginRefusal, setShopLoginRefusal, useShopLoginRefusal } from "@/lib/shopLoginRefusal";
 
 interface Organization {
   id: string;
@@ -52,12 +53,17 @@ export default function OrgAuth() {
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [orgSettings, setOrgSettings] = useState<OrgSettings | null>(null);
   const [error, setError] = useState<string>("");
-  /** Shops this login does belong to, when it was refused here (links shown under the error). */
-  const [memberShops, setMemberShops] = useState<MyShop[]>([]);
+  // "Not a member of this shop" lives outside this page: signing in redraws the page from
+  // scratch, and a message held here was lost (see shopLoginRefusal.ts).
+  const refusal = useShopLoginRefusal(normalizeOrgSlug(orgSlug));
+  const memberShops = refusal?.shops ?? [];
   const refuseNotMember = async (userId: string) => {
     const shops = await fetchMyShops(supabase as never, userId);
-    setMemberShops(shops);
-    setError(notMemberOfShopMessage(shops, window.location.host));
+    setShopLoginRefusal({
+      slug: normalizeOrgSlug(orgSlug),
+      message: notMemberOfShopMessage(shops, window.location.host),
+      shops,
+    });
   };
   const [loginAttempts, setLoginAttempts] = useState(0);
   const [lockoutUntil, setLockoutUntil] = useState<Date | null>(null);
@@ -112,12 +118,22 @@ export default function OrgAuth() {
       const cacheKey = `org_pub_${normalizedSlug}`;
       let usedCache = false;
 
+      // An old link of a shop that moved (settings.moved_to_slug): open the present shop's login.
+      const goToMovedShop = (settings: unknown): boolean => {
+        const target = movedToShopSlug(settings, normalizedSlug);
+        if (!target) return false;
+        storeOrgSlug(target);
+        navigate(`/${target}`, { replace: true });
+        return true;
+      };
+
       // Try loading from cache first (instant, no network needed)
       try {
         const cached = localStorage.getItem(cacheKey);
         if (cached) {
           const parsed = JSON.parse(cached);
           if (parsed?.id && parsed?.name && parsed?.slug) {
+            if (goToMovedShop(parsed.settings)) return;
             setOrganization({
               id: parsed.id,
               name: parsed.name,
@@ -189,6 +205,12 @@ export default function OrgAuth() {
       if (currentToken !== fetchTokenRef.current) return;
 
       if (resolvedOrgData) {
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify(resolvedOrgData));
+        } catch {
+          // Storage full — ignore
+        }
+        if (goToMovedShop(resolvedOrgData.settings)) return;
         // Update state with fresh data
         setOrganization({
           id: resolvedOrgData.id,
@@ -204,12 +226,6 @@ export default function OrgAuth() {
           });
         }
 
-        // Persist to cache for future visits on blocked networks
-        try {
-          localStorage.setItem(cacheKey, JSON.stringify(resolvedOrgData));
-        } catch {
-          // Storage full — ignore
-        }
       } else if (!usedCache) {
         // Only show error if we don't have cached data
         if (failureType === "none") {
@@ -237,6 +253,11 @@ export default function OrgAuth() {
     const checkUserMembership = async () => {
       // Skip if handleSignIn is actively running (it handles its own membership check)
       if (!user || !organization || membershipChecked || isSigningInRef.current) return;
+
+      // A refused sign-in signs out just before this runs again: the reads below would then go
+      // as a visitor, find nothing, and replace "sign in at <its shop>" with "not in any shop".
+      const { data: live } = await supabase.auth.getSession();
+      if (live.session?.user?.id !== user.id) return;
 
       setMembershipChecked(true);
 
@@ -300,7 +321,7 @@ export default function OrgAuth() {
 
     setLoading(true);
     setError("");
-    setMemberShops([]);
+    clearShopLoginRefusal();
     setShowCacheRecovery(false);
     isSigningInRef.current = true;
 
@@ -543,6 +564,7 @@ export default function OrgAuth() {
 
   // Network error banner (shown inside the login form, not blocking)
   const showNetworkWarning = orgFetchErrorType === "network" && !organization;
+  const shownError = error || refusal?.message || "";
 
   return (
     <OrgLoginShell
@@ -620,14 +642,14 @@ export default function OrgAuth() {
                 </Alert>
               )}
 
-              {error && !showNetworkWarning && (
+              {shownError && !showNetworkWarning && (
                 <Alert
                   variant={showCacheRecovery ? "default" : "destructive"}
                   className={`rounded-lg py-2 ${showCacheRecovery ? "border-yellow-500/50 bg-yellow-50 dark:bg-yellow-900/20" : ""}`}
                 >
                   <AlertCircle className="h-4 w-4" />
                   <AlertDescription className="text-sm whitespace-pre-line" data-testid="org-auth-error">
-                    {error}
+                    {shownError}
                     {memberShops.length > 0 && (
                       <div className="mt-2 flex flex-col gap-1.5" data-testid="org-auth-member-shops">
                         {memberShops.slice(0, 6).map((shop) => (
@@ -639,7 +661,7 @@ export default function OrgAuth() {
                             className="h-auto justify-start whitespace-normal py-1.5 text-left text-xs"
                             onClick={() => {
                               setError("");
-                              setMemberShops([]);
+                              clearShopLoginRefusal();
                               window.location.assign(`/${shop.slug}`);
                             }}
                           >

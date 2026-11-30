@@ -6,6 +6,8 @@
  * "not a member" / "Access denied" at the original shop's link, with no hint of where they belong.
  * The messages now list this login's shops and links, and the add-shop dialog warns first.
  */
+import { isValidOrgSlug, normalizeOrgSlug } from "@/lib/orgSlug";
+
 export type MyShop = { name: string; slug: string; organization_number: number | null };
 
 type DbError = { message?: string } | null;
@@ -65,4 +67,32 @@ export function shopNameToSlug(name: string): string {
     .replace(/[^a-zA-Z0-9\s-]/g, "")
     .replace(/\s+/g, "-")
     .toLowerCase();
+}
+
+/**
+ * A shop that was replaced by another one keeps `settings.moved_to_slug` (set by SQL): its old
+ * link then opens the present shop's login instead. Returns that link's code, or null.
+ *
+ * Patel R Choice (Nov 2026): the old copies were suspended, but the browser kept offering their
+ * links (the shorter address), and staff signing in there were refused.
+ */
+export function movedToShopSlug(settings: unknown, currentSlug?: string | null): string | null {
+  const raw = settings && typeof settings === "object" ? (settings as Record<string, unknown>).moved_to_slug : null;
+  if (typeof raw !== "string") return null;
+  const target = normalizeOrgSlug(raw);
+  if (!isValidOrgSlug(target) || target === normalizeOrgSlug(currentSlug)) return null;
+  return target;
+}
+
+type PublicInfoDb = { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: DbError }> };
+
+/** The link a shop moved to, read from its public login info (null: not moved, or it cannot be read). */
+export async function fetchMovedToShopSlug(db: PublicInfoDb, slug: string): Promise<string | null> {
+  try {
+    const { data, error } = await db.rpc("get_org_public_info", { p_slug: slug });
+    if (error || !data) return null;
+    return movedToShopSlug((data as { settings?: unknown }).settings, slug);
+  } catch {
+    return null;
+  }
 }
