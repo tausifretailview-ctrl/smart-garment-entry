@@ -315,6 +315,11 @@ interface EInvoiceSettings {
 interface SaleSettings {
   /** Short shop code printed on the cash tally slip ("PRCL"). */
   branch_code?: string;
+  /** Customer points: most points one bill can earn (0 = no limit). */
+  max_points_per_bill?: number;
+  /** Customer points: unused points expire after this many months (0 = never); days kept for the customer app. */
+  points_expiry_months?: number;
+  points_expiry_days?: number;
   /** Selling stock whose next lot has expired: warn (default when batch & expiry is on), block, or off. */
   expired_stock_action?: 'off' | 'warn' | 'block';
   /** Weighing-scale label barcodes (src/lib/scaleBarcode.ts). */
@@ -5242,14 +5247,14 @@ export default function Settings() {
                               id="max_points_per_bill"
                               type="number"
                               min="0"
-                              value={(settings.sale_settings as any)?.max_points_per_bill || 0}
+                              value={settings.sale_settings?.max_points_per_bill || 0}
                               onChange={(e) =>
                                 setSettings({
                                   ...settings,
                                   sale_settings: {
                                     ...settings.sale_settings,
                                     max_points_per_bill: Math.max(0, parseInt(e.target.value) || 0),
-                                  } as any,
+                                  },
                                 })
                               }
                               placeholder="0"
@@ -5272,7 +5277,7 @@ export default function Settings() {
                                   sale_settings: {
                                     ...settings.sale_settings,
                                     ...pointsExpirySettings(parseInt(e.target.value) || 0),
-                                  } as any,
+                                  },
                                 })
                               }
                               placeholder="0"
