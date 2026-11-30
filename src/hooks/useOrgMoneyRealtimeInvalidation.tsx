@@ -139,7 +139,13 @@ export function useOrgMoneyRealtimeInvalidation() {
         },
       );
     }
-    channel.subscribe();
+    // A reconnect after a dropped connection: payments saved meanwhile sent no event.
+    let connectedBefore = false;
+    channel.subscribe((status) => {
+      if (status !== "SUBSCRIBED") return;
+      if (connectedBefore) scheduleInvalidate();
+      connectedBefore = true;
+    });
 
     return () => {
       releaseMoneyWrites();

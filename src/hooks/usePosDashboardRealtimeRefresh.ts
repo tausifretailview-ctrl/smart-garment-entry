@@ -47,7 +47,14 @@ export function usePosDashboardRealtimeRefresh(organizationId?: string) {
         },
         scheduleRefresh,
       );
-    void channel.subscribe();
+    // After the live connection drops and comes back (laptop sleep, network blip), bills saved
+    // in between sent no event: reload once on every reconnect, not on the first connect.
+    let connectedBefore = false;
+    void channel.subscribe((status) => {
+      if (status !== "SUBSCRIBED") return;
+      if (connectedBefore) scheduleRefresh();
+      connectedBefore = true;
+    });
 
     return () => {
       if (timerRef.current) {
