@@ -15000,6 +15000,10 @@ export type Database = {
       dispatch_nightly_backups: { Args: never; Returns: number }
       dispatch_owner_alerts: { Args: never; Returns: number }
       dispatch_whatsapp_auto: { Args: never; Returns: number }
+      expire_customer_points: {
+        Args: { p_customer_id?: string; p_organization_id: string }
+        Returns: Json
+      }
       find_products_by_name_key: {
         Args: { p_name: string; p_organization_id: string }
         Returns: {
