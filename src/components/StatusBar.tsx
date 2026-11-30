@@ -1,5 +1,6 @@
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useIsLgUp, useIsNarrowViewport } from "@/hooks/use-mobile";
+import { shopIdentityLabel } from "@/lib/shopIdentity";
 import { useForceDesktopView } from "@/hooks/useDesktopViewPreference";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -137,6 +138,18 @@ export const StatusBar = () => {
         <div className="status-item truncate">
           <span className="truncate">{currentOrganization?.name || "—"}</span>
         </div>
+        {shopIdentityLabel(currentOrganization) ? (
+          <>
+            <StatusSep />
+            <div
+              className="status-item shrink-0 tabular-nums"
+              data-testid="status-shop-identity"
+              title="Shop number and login link (sign in at app.inventoryshop.in followed by this link)"
+            >
+              <span>{shopIdentityLabel(currentOrganization)}</span>
+            </div>
+          </>
+        ) : null}
         <StatusSep />
         <div className="status-item shrink-0">
           <span>{fy}</span>

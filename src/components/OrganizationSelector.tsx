@@ -1,5 +1,6 @@
 import { Building2, Check, ChevronsUpDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { shopIdentityLabel } from "@/lib/shopIdentity";
 import {
   Command,
   CommandEmpty,
@@ -65,8 +66,8 @@ export const OrganizationSelector = () => {
                   />
                   <div className="flex flex-col">
                     <span>{org.name}</span>
-                    <span className="text-xs capitalize text-muted-foreground">
-                      {org.subscription_tier} tier
+                    <span className="text-xs text-muted-foreground" data-testid="org-switcher-identity">
+                      {shopIdentityLabel(org) || `${org.subscription_tier} tier`}
                     </span>
                   </div>
                 </CommandItem>
