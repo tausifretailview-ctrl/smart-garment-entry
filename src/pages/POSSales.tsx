@@ -185,7 +185,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Scan, Plus, Trash2, CreditCard, Printer, ChevronLeft, FileText, Check, UserPlus, MessageCircle, Link2, Wallet, IndianRupee, ArrowUp, Pause, Play, Loader2, Coins, Package, History, Search, Gift, Calendar as CalendarIcon } from "lucide-react";
+import { Scan, Plus, Trash2, CreditCard, Printer, ChevronLeft, FileText, Check, UserPlus, MessageCircle, Link2, Wallet, IndianRupee, ArrowUp, Pause, Play, Loader2, Coins, Package, History, Search, Gift, Lock, Calendar as CalendarIcon } from "lucide-react";
 import { MobilePOSLayout } from "@/components/mobile/MobilePOSLayout";
 import { FloatingPOSReports } from "@/components/FloatingPOSReports";
 import { FloatingSaleReturn } from "@/components/FloatingSaleReturn";
@@ -234,6 +234,8 @@ import {
 import { buildPublicInvoiceViewUrl } from "@/utils/publicInvoiceLink";
 import { localDayBounds, todayLocalYmd, saleDateIsoIstForDay, istCalendarYmd } from "@/lib/localDayBounds";
 import { istYmdOfTimestamp, posPickerDayFromSaleDate, samePickerDay } from "@/lib/posInvoiceDate";
+import { usePosBusinessDay } from "@/hooks/usePosBusinessDay";
+import { dateFromYmd, formatBillDay } from "@/lib/data/posDayClose";
 import { ymdToDdMmYyyy } from "@/lib/dateDisplay";
 import { syncFinanceDiscountVoucher } from "@/utils/financeDiscountVoucher";
 import {
@@ -2159,18 +2161,30 @@ export default function POSSales() {
       organizationRole === "manager" ||
       hasSpecialPermission("pos_edit_unit_price"));
 
+  // Settings → POS "Close day": today closed in Account Tally → new bills go to the next open day.
+  // An existing bill being edited keeps its own day.
+  const posDayClose = usePosBusinessDay();
+  const closedDayBillDay = !currentSaleId ? posDayClose.billDay : null;
+
   // sale_date to persist for the current bill: backdated ISO when the setting is
   // ON, otherwise undefined so useSaveSale falls back to today-in-IST (unchanged).
   const buildPosSaleDate = useCallback((): string | undefined => {
-    return posAllowDateChange ? saleDateIsoIstForDay(posInvoiceDate) : undefined;
-  }, [posAllowDateChange, posInvoiceDate]);
+    if (posAllowDateChange) return saleDateIsoIstForDay(posInvoiceDate);
+    if (closedDayBillDay) return saleDateIsoIstForDay(dateFromYmd(closedDayBillDay));
+    return undefined;
+  }, [posAllowDateChange, posInvoiceDate, closedDayBillDay]);
 
   // Voucher/ledger day (YYYY-MM-DD): picked day when ON, else current behavior.
   const buildPosVoucherDate = useCallback((): string => {
-    return posAllowDateChange
-      ? format(posInvoiceDate, "yyyy-MM-dd")
-      : istCalendarYmd();
-  }, [posAllowDateChange, posInvoiceDate]);
+    if (posAllowDateChange) return format(posInvoiceDate, "yyyy-MM-dd");
+    return closedDayBillDay ?? istCalendarYmd();
+  }, [posAllowDateChange, posInvoiceDate, closedDayBillDay]);
+
+  // With the date picker on, a new bill starts on the next open day once today is closed.
+  useEffect(() => {
+    if (!posAllowDateChange || !closedDayBillDay) return;
+    setPosInvoiceDate((prev) => (format(prev, "yyyy-MM-dd") < closedDayBillDay ? dateFromYmd(closedDayBillDay) : prev));
+  }, [posAllowDateChange, closedDayBillDay]);
 
   // Derive POS bill format / invoice template / preview flag from cached settings (no extra DB call)
   const posBillFormatSetting: PosBillFormat =
@@ -8967,6 +8981,19 @@ export default function POSSales() {
               </div>
             </div>
         </div>
+
+        {closedDayBillDay && (
+          <div className="px-2 pb-1 md:px-3">
+            <div
+              className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-900"
+              data-testid="pos-day-closed"
+              title="Today is closed in Account Tally. New bills are dated the next day (Settings → POS → Close day)."
+            >
+              <Lock className="h-4 w-4 shrink-0" />
+              Day closed · bills dated {formatBillDay(closedDayBillDay)}
+            </div>
+          </div>
+        )}
 
         {/* Items table — only this region scrolls; footer stays viewport-bottom */}
         <div className="pos-sales-body px-2 md:px-3">

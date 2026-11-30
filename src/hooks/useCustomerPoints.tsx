@@ -8,6 +8,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useSettings } from "@/hooks/useSettings";
 import { useMemo } from "react";
 import { applyCustomerPoints, type PointsDb } from "@/lib/data/customerPoints";
+import { expireCustomerPoints, pointsExpiryConfigured } from "@/lib/data/customerPointsExpiry";
 
 const pointsDb = supabase as unknown as PointsDb;
 
@@ -15,9 +16,14 @@ export interface PointsSettings {
   enable_points_system: boolean;
   points_ratio_amount: number;
   points_per_ratio: number;
-  points_rounding: 'floor' | 'round' | 'ceil';
+  /** slab = whole steps of the amount (₹3,999 at ₹1,000 = 100 points → 300). */
+  points_rounding: 'floor' | 'round' | 'ceil' | 'slab';
   min_purchase_for_points: number;
+  /** Most points one bill can earn (0 = no limit). Patel R Choice: 10,000 (bills up to ₹1,00,000). */
+  max_points_per_bill: number;
   points_expiry_days: number;
+  /** Points not used within this many months expire (0 = never). SQL 90 expire_customer_points. */
+  points_expiry_months: number;
   // Redemption settings
   enable_points_redemption: boolean;
   points_redemption_value: number; // 1 point = X rupees
@@ -43,7 +49,9 @@ const defaultPointsSettings: PointsSettings = {
   points_per_ratio: 1,
   points_rounding: 'floor',
   min_purchase_for_points: 0,
+  max_points_per_bill: 0,
   points_expiry_days: 0,
+  points_expiry_months: 0,
   // Redemption defaults
   enable_points_redemption: false,
   points_redemption_value: 1, // 1 point = ₹1
@@ -67,7 +75,9 @@ export function useCustomerPoints() {
       points_per_ratio: (saleSettings?.points_per_ratio as number) ?? 1,
       points_rounding: (saleSettings?.points_rounding as PointsSettings['points_rounding']) ?? 'floor',
       min_purchase_for_points: (saleSettings?.min_purchase_for_points as number) ?? 0,
+      max_points_per_bill: Number(saleSettings?.max_points_per_bill) || 0,
       points_expiry_days: (saleSettings?.points_expiry_days as number) ?? 0,
+      points_expiry_months: Number(saleSettings?.points_expiry_months) || 0,
       enable_points_redemption: (saleSettings?.enable_points_redemption as boolean) ?? false,
       points_redemption_value: (saleSettings?.points_redemption_value as number) ?? 1,
       max_redemption_percent: (saleSettings?.max_redemption_percent as number) ?? 50,
@@ -85,15 +95,22 @@ export function useCustomerPoints() {
     
     const rawPoints = (netAmount / settings.points_ratio_amount) * settings.points_per_ratio;
     
+    let points: number;
     switch (settings.points_rounding) {
+      case 'slab':
+        points = Math.floor(netAmount / settings.points_ratio_amount) * settings.points_per_ratio;
+        break;
       case 'floor':
-        return Math.floor(rawPoints);
+        points = Math.floor(rawPoints);
+        break;
       case 'ceil':
-        return Math.ceil(rawPoints);
+        points = Math.ceil(rawPoints);
+        break;
       case 'round':
       default:
-        return Math.round(rawPoints);
+        points = Math.round(rawPoints);
     }
+    return settings.max_points_per_bill > 0 ? Math.min(points, settings.max_points_per_bill) : points;
   };
 
   // Award points to a customer after a sale
@@ -343,12 +360,18 @@ export function useCustomerPoints() {
 // Hook to get a single customer's points
 export function useCustomerPointsBalance(customerId: string | null) {
   const { currentOrganization } = useOrganization();
+  const { data: settingsRow } = useSettings();
+  const expiryOn = pointsExpiryConfigured((settingsRow as { sale_settings?: Record<string, unknown> } | null)?.sale_settings);
+  const orgId = currentOrganization?.id;
 
   return useQuery({
     queryKey: ['customer-points', customerId],
     queryFn: async () => {
       if (!customerId) return { balance: 0, total: 0 };
-      
+
+      // Points older than the shop's expiry period go before the balance is shown or redeemed.
+      if (expiryOn && orgId) await expireCustomerPoints(supabase as never, orgId, customerId);
+
       const { data, error } = await supabase
         .from('customers')
         .select('points_balance, total_points_earned')

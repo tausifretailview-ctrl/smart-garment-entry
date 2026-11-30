@@ -21,6 +21,7 @@ import { useCashTallySlipPrint } from "@/hooks/useCashTallySlipPrint";
 import { CashTallyThermalSlip } from "@/components/CashTallyThermalSlip";
 import { resolveBranchCode, slipSaleAdjustments, type CashTallySlipData } from "@/utils/cashTallySlip";
 import { fetchDayCloseSlipNo } from "@/lib/data/cashTallySlipNo";
+import { POS_BUSINESS_DAY_QUERY_HEAD } from "@/hooks/usePosBusinessDay";
 import { readDeviceCounter } from "@/lib/data/posShifts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,7 +32,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { QuietRefreshBar } from "@/components/QuietRefreshBar";
 import { cn } from "@/lib/utils";
-import { localDayBounds } from "@/lib/localDayBounds";
+import { istCalendarYmd, localDayBounds } from "@/lib/localDayBounds";
 import { fetchAllSalesWithFilters } from "@/utils/fetchAllRows";
 import { syncDailyTallyBankDeposit } from "@/utils/accounting/bankStatement";
 import { syncDayCloseCashJournal } from "@/utils/accounting/dayCloseJournal";
@@ -403,7 +404,16 @@ export default function DailyAccountTally() {
       }
     },
     onSuccess: () => {
-      toast.success(`Day closed. ${fmt(closingCash)} carried to next day's opening.`);
+      // Settings → POS "Close day": POS bills now go to the next day.
+      const posCloseDay =
+        (settings as { sale_settings?: { pos_close_day_enabled?: boolean } } | null)?.sale_settings?.pos_close_day_enabled === true;
+      toast.success(
+        `Day closed. ${fmt(closingCash)} carried to next day's opening.` +
+          (posCloseDay && dateStr === istCalendarYmd()
+            ? ` New POS bills are dated ${format(addDays(selectedDate, 1), "dd MMM yyyy")}.`
+            : ""),
+      );
+      void queryClient.invalidateQueries({ queryKey: [POS_BUSINESS_DAY_QUERY_HEAD] });
       void snapshotQ.refetch();
       void registerQ.refetch();
       void queryClient.invalidateQueries({ queryKey: ["daily-tally-snapshot", orgId] });

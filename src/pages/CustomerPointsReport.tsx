@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { expireCustomerPoints, pointsExpiryConfigured, pointsExpiryMonths } from "@/lib/data/customerPointsExpiry";
 import { format, parseISO } from "date-fns";
 import type * as XLSXType from "xlsx";
 /** Lazily loaded on export — keeps the xlsx bundle off this page's initial chunk. */
@@ -18,6 +20,7 @@ import {
   Search,
   AlertTriangle,
   CheckCircle2,
+  TimerOff,
 } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -172,6 +175,27 @@ export default function CustomerPointsReport() {
   const [drillCustomerId, setDrillCustomerId] = useState<string | null>(null);
 
   const orgId = currentOrganization?.id;
+  const queryClient = useQueryClient();
+  const expiryOn = pointsExpiryConfigured(saleSettings);
+  const [expiring, setExpiring] = useState(false);
+  const runExpiry = async () => {
+    if (!orgId) return;
+    setExpiring(true);
+    const r = await expireCustomerPoints(supabase as never, orgId);
+    setExpiring(false);
+    if (r.missingSql) {
+      toast.error("Points expiry needs SQL 90 in Supabase. Run it once, then try again.");
+      return;
+    }
+    toast.success(
+      r.points > 0
+        ? `${r.points.toLocaleString("en-IN")} points expired for ${r.customers} customer${r.customers === 1 ? "" : "s"}.`
+        : "No points to expire.",
+    );
+    void queryClient.invalidateQueries({ queryKey: ["customer-points-report"] });
+    void queryClient.invalidateQueries({ queryKey: ["customers-for-points-report"] });
+    void queryClient.invalidateQueries({ queryKey: ["customer-points"] });
+  };
   const fromIso = dayStartIso(fromDate);
   const toIso = dayEndIso(toDate);
 
@@ -448,6 +472,20 @@ export default function CustomerPointsReport() {
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          {expiryOn ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 gap-1.5 border-amber-300 text-amber-800"
+              onClick={() => void runExpiry()}
+              disabled={expiring}
+              data-testid="points-expire-now"
+              title={`Points not used within ${pointsExpiryMonths(saleSettings)} month(s) expire, oldest first`}
+            >
+              <TimerOff className="h-4 w-4" />
+              {expiring ? "Expiring…" : "Expire old points now"}
+            </Button>
+          ) : null}
           <Button
             variant="outline"
             size="sm"

@@ -6,6 +6,8 @@ import { CategoryTierPricingSettings } from "@/components/settings/CategoryTierP
 import { SettingsField, SettingsGrid, SettingsSection, SettingsToggle } from "@/components/settings/settingsLayout";
 import { Percent, Printer, Receipt, ScanLine } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { PosCloseDayStatus } from "@/components/settings/PosCloseDayStatus";
+import { istCalendarYmd } from "@/lib/localDayBounds";
 import {
   Select,
   SelectContent,
@@ -38,6 +40,10 @@ type SaleSlice = {
   default_discount?: number;
   default_discount_in_rupees?: boolean;
   pos_allow_date_change?: boolean;
+  /** Close day: after Account Tally closes today, new POS bills are dated the next day. Default off. */
+  pos_close_day_enabled?: boolean;
+  /** yyyy-MM-dd: emergency "bill today anyway" (only honoured on that day). */
+  pos_close_day_override_date?: string | null;
   /** Ask for the customer's mobile after the payment mode is chosen. Default false. */
   pos_require_customer_mobile?: boolean;
   allow_pos_edit_unit_price?: boolean;
@@ -88,6 +94,7 @@ export function PosSettingsForm<T extends PosSettingsFormState>({
     });
   };
 
+  const todayYmd = istCalendarYmd();
   const posThermal = isPosThermalBillFormat(sale.pos_bill_format);
   // Per computer (browser storage), not a shop setting: it depends on this computer's printer.
   const [thermalFitPage, setThermalFitPage] = useState(isThermalPageSizedToReceipt);
@@ -215,6 +222,27 @@ export function PosSettingsForm<T extends PosSettingsFormState>({
 
       <SettingsSection title="Cashier & billing" subtitle="What cashiers can do on the POS screen" icon={ScanLine} tone="emerald">
         <div className="grid gap-2 p-4 sm:grid-cols-2">
+          <SettingsToggle
+            id="pos_close_day_enabled"
+            label="Close day: next bills go to the next day"
+            checked={sale.pos_close_day_enabled === true}
+            onCheckedChange={(checked) => patchSale({ pos_close_day_enabled: checked, pos_close_day_override_date: null })}
+            className="sm:col-span-2"
+          >
+            <SettingOnOffHint
+              compact
+              active={sale.pos_close_day_enabled === true ? "on" : "off"}
+              on="After Account Tally → Close the day, new POS bills are dated the next day (today's accounts stay done)."
+              off="POS bills stay on today's date even after the day is closed."
+            />
+            {sale.pos_close_day_enabled === true ? (
+              <PosCloseDayStatus
+                overrideToday={sale.pos_close_day_override_date === todayYmd}
+                onOverrideToday={(on) => patchSale({ pos_close_day_override_date: on ? todayYmd : null })}
+              />
+            ) : null}
+          </SettingsToggle>
+
           <SettingsToggle
             id="pos_allow_date_change"
             label="Allow invoice date change"
