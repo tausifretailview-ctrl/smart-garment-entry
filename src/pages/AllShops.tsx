@@ -1,0 +1,238 @@
+import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowLeftRight, ExternalLink, RefreshCw, Store } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { useOrganization } from "@/contexts/OrganizationContext";
+import { useGroupShops } from "@/hooks/useGroupShops";
+import { WorkspacePage } from "@/components/workspace/WorkspacePage";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableRow } from "@/components/ui/table";
+import {
+  INSIGHTS_BODY_CELL,
+  INSIGHTS_BODY_CELL_NUM,
+  INSIGHTS_BODY_ROW,
+  INSIGHTS_NEUTRAL_TH,
+  InsightsKpiCard,
+  InsightsPanel,
+  InsightsTableHeader,
+} from "@/components/business-insights/insightsLayout";
+import {
+  GROUP_PERIODS,
+  fetchPipelineByShop,
+  groupPeriodRange,
+  sumShopStats,
+  toShopStats,
+  type GroupPeriod,
+  type ShopStats,
+} from "@/lib/data/groupShops";
+import { fetchErpDashboardStatsAfterSr } from "@/utils/saleReturnAdjustTotal";
+import { cn } from "@/lib/utils";
+
+const inr = (v: number) => `₹${Math.round(v).toLocaleString("en-IN")}`;
+const qty = (v: number) => Math.round(v).toLocaleString("en-IN");
+
+/**
+ * All Shops (Nov 2026): for an owner whose login is admin in several shops (separate
+ * organizations). Each shop's figures for the period side by side — the same numbers as that
+ * shop's own dashboard — with the group total, and transfers waiting between the shops. "Open"
+ * switches to the shop.
+ */
+export default function AllShops() {
+  const { currentOrganization, organizationRole } = useOrganization();
+  const navigate = useNavigate();
+  const shops = useGroupShops(organizationRole === "admin");
+  const [period, setPeriod] = useState<GroupPeriod>("today");
+  const range = useMemo(() => groupPeriodRange(period, new Date()), [period]);
+  const shopKey = shops.map((s) => s.id).join(",");
+
+  const stats = useQuery({
+    queryKey: ["all-shops-stats", shopKey, range.from, range.to],
+    enabled: shops.length > 0,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const rows = await Promise.all(
+        shops.map(async (s) => {
+          try {
+            return [s.id, toShopStats(await fetchErpDashboardStatsAfterSr(s.id, range.from, range.to))] as const;
+          } catch {
+            return [s.id, null] as const;
+          }
+        }),
+      );
+      return Object.fromEntries(rows) as Record<string, ShopStats | null>;
+    },
+  });
+  const pipeline = useQuery({
+    queryKey: ["all-shops-transfers", shopKey],
+    enabled: shops.length > 0,
+    staleTime: 60_000,
+    queryFn: () => fetchPipelineByShop(supabase as never, shops.map((s) => s.id)),
+  });
+
+  const byShop = stats.data ?? {};
+  const total = sumShopStats(shops.map((s) => byShop[s.id]));
+  const loading = stats.isLoading;
+  const periodLabel = GROUP_PERIODS.find((p) => p.id === period)?.label ?? "";
+
+  return (
+    <WorkspacePage
+      testId="all-shops-page"
+      icon={Store}
+      title="All Shops"
+      subtitle={`${shops.length} shop${shops.length === 1 ? "" : "s"} where you are admin · same figures as each shop's dashboard`}
+      scrollBody={false}
+      actions={
+        <>
+          <div className="flex rounded-md border border-slate-200 bg-white p-0.5" role="tablist" aria-label="Period">
+            {GROUP_PERIODS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                role="tab"
+                aria-selected={period === p.id}
+                onClick={() => setPeriod(p.id)}
+                className={cn(
+                  "rounded px-3 py-1.5 text-sm font-semibold",
+                  period === p.id ? "bg-slate-700 text-white" : "text-slate-600 hover:bg-slate-100",
+                )}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9 text-sm"
+            onClick={() => {
+              void stats.refetch();
+              void pipeline.refetch();
+            }}
+            disabled={stats.isFetching}
+          >
+            <RefreshCw className={cn("mr-1.5 h-4 w-4", stats.isFetching && "animate-spin")} />
+            Refresh
+          </Button>
+        </>
+      }
+    >
+      {organizationRole === "admin" && shops.length <= 1 ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="all-shops-single">
+          This login is admin of only <b>{currentOrganization?.name ?? "this shop"}</b>. To see your other shops here, add this
+          login to each of them as <b>Admin</b> (Platform Admin → Organizations → Assign User).
+        </div>
+      ) : null}
+
+      <div className="grid shrink-0 grid-cols-2 gap-2 lg:grid-cols-5" data-testid="all-shops-kpis">
+        <InsightsKpiCard label={`Sales · ${periodLabel}`} value={total.total_sales} valueFormat="inr" tone="positive" sub={`${qty(total.invoice_count)} bills`} />
+        <InsightsKpiCard label={`Purchases · ${periodLabel}`} value={total.total_purchase} valueFormat="inr" sub={`${qty(total.purchase_count)} bills`} />
+        <InsightsKpiCard label={`Cash collected · ${periodLabel}`} value={total.cash_collection} valueFormat="inr" />
+        <InsightsKpiCard label="Customer dues (now)" value={total.total_receivables} valueFormat="inr" tone={total.total_receivables > 0 ? "attention" : "neutral"} />
+        <InsightsKpiCard label="Stock value (now)" value={total.total_stock_value} valueFormat="inr" sub={`${qty(total.total_stock_qty)} pcs`} />
+      </div>
+
+      <InsightsPanel className="flex-1 min-h-0" title="Shop by shop" subtitle={`${range.from === range.to ? range.from : `${range.from} to ${range.to}`} · sales net of sale returns used on bills`}>
+        <Table className="w-full min-w-[56rem]">
+          <InsightsTableHeader>
+            <TableHead className={INSIGHTS_NEUTRAL_TH}>Shop</TableHead>
+            <TableHead className={cn(INSIGHTS_NEUTRAL_TH, "text-right")}>Sales</TableHead>
+            <TableHead className={cn(INSIGHTS_NEUTRAL_TH, "text-right")}>Purchases</TableHead>
+            <TableHead className={cn(INSIGHTS_NEUTRAL_TH, "text-right")}>Cash collected</TableHead>
+            <TableHead className={cn(INSIGHTS_NEUTRAL_TH, "text-right")}>Customer dues</TableHead>
+            <TableHead className={cn(INSIGHTS_NEUTRAL_TH, "text-right")}>Stock value</TableHead>
+            <TableHead className={cn(INSIGHTS_NEUTRAL_TH, "text-center")} title="Stock transfers waiting: to accept / in transit">Transfers</TableHead>
+            <TableHead className={cn(INSIGHTS_NEUTRAL_TH, "w-12 text-right")}>
+              <span className="sr-only">Open</span>
+            </TableHead>
+          </InsightsTableHeader>
+          <TableBody>
+            {shops.map((s) => {
+              const r = byShop[s.id];
+              const t = pipeline.data?.[s.id];
+              const isCurrent = s.id === currentOrganization?.id;
+              const cell = (v: number | undefined, fmt: (n: number) => string) =>
+                loading ? <span className="text-slate-300">…</span> : r ? fmt(v ?? 0) : <span className="text-slate-400">—</span>;
+              return (
+                <TableRow key={s.id} className={INSIGHTS_BODY_ROW} data-testid="all-shops-row">
+                  <TableCell className={cn(INSIGHTS_BODY_CELL, "max-w-[16rem] whitespace-normal font-semibold leading-tight text-slate-900")}>
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      {s.name}
+                      {isCurrent ? <span className="rounded bg-teal-50 px-1.5 py-0.5 text-[11px] font-bold text-teal-700">THIS SHOP</span> : null}
+                    </span>
+                    {!loading && !r ? <span className="block text-xs font-normal text-red-600">Could not read this shop</span> : null}
+                  </TableCell>
+                  <TableCell className={INSIGHTS_BODY_CELL_NUM}>
+                    <span className="block font-bold text-emerald-700" data-testid="all-shops-sales">{cell(r?.total_sales, inr)}</span>
+                    {r ? (
+                      <span className="block text-xs text-slate-500">
+                        {qty(r.invoice_count)} bills{r.sale_return_total > 0 ? ` · returns ${inr(r.sale_return_total)}` : ""}
+                      </span>
+                    ) : null}
+                  </TableCell>
+                  <TableCell className={INSIGHTS_BODY_CELL_NUM}>
+                    {cell(r?.total_purchase, inr)}
+                    {r ? <span className="block text-xs text-slate-500">{qty(r.purchase_count)} bills</span> : null}
+                  </TableCell>
+                  <TableCell className={INSIGHTS_BODY_CELL_NUM}>{cell(r?.cash_collection, inr)}</TableCell>
+                  <TableCell className={cn(INSIGHTS_BODY_CELL_NUM, "text-amber-800")}>{cell(r?.total_receivables, inr)}</TableCell>
+                  <TableCell className={INSIGHTS_BODY_CELL_NUM}>
+                    {cell(r?.total_stock_value, inr)}
+                    {r ? <span className="block text-xs text-slate-500">{qty(r.total_stock_qty)} pcs</span> : null}
+                  </TableCell>
+                  <TableCell className={cn(INSIGHTS_BODY_CELL, "text-center")} data-testid="all-shops-transfers">
+                    {t && (t.toAccept.count > 0 || t.inTransit.count > 0) ? (
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/${s.slug}/stock-transfer`)}
+                        className="inline-flex flex-col items-center text-xs font-semibold hover:underline"
+                        title="Open this shop's Stock Transfer"
+                      >
+                        {t.toAccept.count > 0 ? <span className="text-red-600">{t.toAccept.count} to accept</span> : null}
+                        {t.inTransit.count > 0 ? <span className="text-orange-600">{t.inTransit.count} in transit</span> : null}
+                      </button>
+                    ) : (
+                      <span className="text-slate-300">—</span>
+                    )}
+                  </TableCell>
+                  <TableCell className={cn(INSIGHTS_BODY_CELL, "text-right")}>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="h-8 w-8"
+                      onClick={() => navigate(`/${s.slug}`)}
+                      aria-label={`Open ${s.name}`}
+                      title={`Open ${s.name}`}
+                    >
+                      <ExternalLink className="h-4 w-4" />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+            {shops.length > 1 ? (
+              <TableRow className="h-11 font-bold hover:bg-transparent [&>td]:bg-slate-900 [&>td]:text-white" data-testid="all-shops-total">
+                <TableCell className={INSIGHTS_BODY_CELL}>Total · {shops.length} shops</TableCell>
+                <TableCell className={INSIGHTS_BODY_CELL_NUM}>
+                  {inr(total.total_sales)}
+                  <span className="block text-xs font-semibold text-white/70">{qty(total.invoice_count)} bills</span>
+                </TableCell>
+                <TableCell className={INSIGHTS_BODY_CELL_NUM}>{inr(total.total_purchase)}</TableCell>
+                <TableCell className={INSIGHTS_BODY_CELL_NUM}>{inr(total.cash_collection)}</TableCell>
+                <TableCell className={INSIGHTS_BODY_CELL_NUM}>{inr(total.total_receivables)}</TableCell>
+                <TableCell className={INSIGHTS_BODY_CELL_NUM}>
+                  {inr(total.total_stock_value)}
+                  <span className="block text-xs font-semibold text-white/70">{qty(total.total_stock_qty)} pcs</span>
+                </TableCell>
+                <TableCell className={cn(INSIGHTS_BODY_CELL, "text-center")}>
+                  <ArrowLeftRight className="mx-auto h-4 w-4 opacity-60" aria-hidden />
+                </TableCell>
+                <TableCell className={INSIGHTS_BODY_CELL} />
+              </TableRow>
+            ) : null}
+          </TableBody>
+        </Table>
+      </InsightsPanel>
+    </WorkspacePage>
+  );
+}

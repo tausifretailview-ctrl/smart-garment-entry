@@ -1,5 +1,7 @@
 import { useNewSaleOrderCount } from "@/hooks/useNewSaleOrderCount";
 import { usePlannerDueCount } from "@/hooks/usePlannerDueCount";
+import { useTransfersToAccept } from "@/hooks/useTransfersToAccept";
+import { useGroupShops } from "@/hooks/useGroupShops";
 import { badgeText } from "@/lib/data/newSaleOrders";
 import {
   CalendarDays,
@@ -168,6 +170,13 @@ export function AppSidebar() {
   // Calendar - Planner: pending work due today or earlier (red badge).
   const showPlanner = isAdminPermissions || hasMenuAccess("planner");
   const plannerDue = usePlannerDueCount(showPlanner);
+  // Stock transfers sent to this shop, waiting to be accepted (red badge on Stock Transfer).
+  const showStockTransfer =
+    (organizationRole === "admin" || organizationRole === "manager") && (isAdminPermissions || hasMenuAccess("stock_transfer"));
+  const transfersToAccept = useTransfersToAccept(showStockTransfer);
+  // All Shops: the owner's other shops (admin in each), side by side.
+  const groupShops = useGroupShops(organizationRole === "admin");
+  const showAllShops = organizationRole === "admin" && groupShops.length > 1;
   const bulkWhatsAppOn = isBulkWhatsAppEnabled((orgSettings as { sale_settings?: unknown } | null)?.sale_settings);
   const enablePointsSystem = !!(orgSettings as { sale_settings?: { enable_points_system?: boolean } } | null)
     ?.sale_settings?.enable_points_system;
@@ -293,6 +302,27 @@ export function AppSidebar() {
                   <NavLink to="/" className="flex items-center gap-2 group">
                     <LayoutDashboard className="h-4 w-4 sidebar-icon text-primary" />
                     {open && <span className="font-bold text-sidebar-foreground group-hover:text-primary">Dashboard</span>}
+                  </NavLink>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroup>
+        )}
+
+        {/* All Shops: the owner's shops side by side (admin of more than one shop). */}
+        {showAllShops && (
+          <SidebarGroup className="pt-0">
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={isActive("/all-shops")} className="text-sidebar-foreground hover:bg-sidebar-accent data-[active=true]:border-l-[3px] data-[active=true]:border-l-primary data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-bold">
+                  <NavLink to="/all-shops" className="flex items-center gap-2 group" data-testid="all-shops-menu">
+                    <Store className="h-4 w-4 sidebar-icon text-primary" />
+                    {open && <span className="font-bold text-sidebar-foreground group-hover:text-primary">All Shops</span>}
+                    {open ? (
+                      <span className="sidebar-count-badge ml-auto min-w-[1.25rem] rounded-full bg-slate-500 px-1.5 text-center text-[11px] font-bold leading-5 text-white" aria-hidden>
+                        {groupShops.length}
+                      </span>
+                    ) : null}
                   </NavLink>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -538,6 +568,15 @@ export function AppSidebar() {
                   <div className="flex items-center gap-2">
                     <Package className="h-4 w-4 sidebar-icon text-primary" />
                     {open && <span className="font-extrabold text-[0.9375rem] uppercase tracking-wider text-sidebar-foreground group-hover:text-primary">Inventory</span>}
+                    {transfersToAccept > 0 ? (
+                      <span
+                        data-testid="transfers-to-accept-group-badge"
+                        aria-label={`${transfersToAccept} stock transfers to accept`}
+                        className="sidebar-count-badge min-w-[1.25rem] rounded-full bg-red-600 px-1.5 text-center text-[11px] font-bold leading-5 text-white group-data-[state=open]/collapsible:hidden"
+                      >
+                        {badgeText(transfersToAccept)}
+                      </span>
+                    ) : null}
                   </div>
                   {open && <ChevronDown className="h-4 w-4 transition-all duration-300 group-data-[state=open]/collapsible:rotate-180 text-sidebar-foreground group-hover:text-primary" />}
                 </CollapsibleTrigger>
@@ -708,13 +747,21 @@ export function AppSidebar() {
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>
                         )}
-                        {(organizationRole === "admin" || organizationRole === "manager") &&
-                          (isAdminPermissions || hasMenuAccess("stock_transfer")) && (
+                        {showStockTransfer && (
                           <SidebarMenuSubItem>
                             <SidebarMenuSubButton asChild isActive={isActive("/stock-transfer")} className="text-sidebar-foreground hover:bg-sidebar-accent data-[active=true]:border-l-[3px] data-[active=true]:border-l-primary data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-bold">
                               <NavLink to="/stock-transfer" className="flex items-center gap-2 group">
                                 <ArrowLeftRight className="h-4 w-4 sidebar-icon text-primary" />
                                 <span className="text-sidebar-foreground font-semibold group-hover:text-primary">Stock Transfer</span>
+                                {transfersToAccept > 0 ? (
+                                  <span
+                                    data-testid="transfers-to-accept-badge"
+                                    aria-label={`${transfersToAccept} stock transfers to accept`}
+                                    className="sidebar-count-badge ml-auto min-w-[1.25rem] rounded-full bg-red-600 px-1.5 text-center text-[11px] font-bold leading-5 text-white"
+                                  >
+                                    {badgeText(transfersToAccept)}
+                                  </span>
+                                ) : null}
                               </NavLink>
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>

@@ -21,6 +21,7 @@ const FULL_VIEW_PAGES = [
   "reorder",
   "stock-wastage",
   "pos-shift-report",
+  "all-shops",
 ];
 
 describe("new pages: full view like Customer Balances", () => {

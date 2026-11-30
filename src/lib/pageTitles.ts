@@ -43,6 +43,7 @@ export const PAGE_TITLE_CONFIG: Record<string, { label: string; icon: string }> 
   reorder: { label: "Reorder", icon: "Package" },
   "expiry-report": { label: "Expiry", icon: "Package" },
   planner: { label: "Calendar - Planner", icon: "CalendarDays" },
+  "all-shops": { label: "All Shops", icon: "Store" },
   "duplicate-purchase-bills": { label: "Duplicate Purchase Bills", icon: "Package" },
   "stock-transfer": { label: "Stock Transfer", icon: "Package" },
   "stock-transfer-entry": { label: "Stock Transfer Entry", icon: "ArrowLeftRight" },

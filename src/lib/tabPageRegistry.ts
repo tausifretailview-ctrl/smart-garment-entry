@@ -265,6 +265,7 @@ export const TAB_PAGE_REGISTRY: Record<string, TabPageDef> = {
   },
   // Calendar - Planner: every shop role (staff see the work they are tagged on).
   planner: { loader: () => import("@/pages/Planner"), layout: "layout" },
+  "all-shops": { loader: () => import("@/pages/AllShops"), layout: "layout", roles: ["admin"] },
   "expiry-report": {
     loader: () => import("@/pages/ExpiryReport"),
     layout: "layout",

@@ -104,6 +104,7 @@ export const ReorderList = lazyWithRetry(() => import("@/pages/ReorderList"));
 export const ExpiryReport = lazyWithRetry(() => import("@/pages/ExpiryReport"));
 export const ShiftReport = lazyWithRetry(() => import("@/pages/ShiftReport"));
 export const Planner = lazyWithRetry(() => import("@/pages/Planner"));
+export const AllShops = lazyWithRetry(() => import("@/pages/AllShops"));
 export const DuplicatePurchaseBills = lazyWithRetry(() => import("@/pages/DuplicatePurchaseBills"));
 export const StockTransfer = lazyWithRetry(() => import("@/pages/StockTransfer"));
 export const StockTransferEntry = lazyWithRetry(() => import("@/pages/StockTransferEntry"));
