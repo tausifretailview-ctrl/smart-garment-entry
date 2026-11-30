@@ -173,6 +173,119 @@ function saleDayInFilterRange(
  * Prepend a just-saved POS sale into cached dashboard page-1 queries so the
  * last bill is visible immediately when the user opens POS Dashboard.
  */
+/**
+ * The POS Dashboard bill list's query key. One builder for the dashboard and the save-time seed:
+ * the seed read the page from the wrong slot (the "active" filter), so no list page was ever
+ * seeded and a new bill waited for the reload (Patel R Choice, Nov 2026).
+ */
+export type PosDashboardListKeyParts = {
+  organizationId: string | undefined;
+  search: string;
+  period: string;
+  startDate: string;
+  endDate: string;
+  paymentMethod: string;
+  paymentStatus: readonly string[];
+  saleType: string;
+  refund: string;
+  creditNote: string;
+  user: string;
+  salesman: readonly string[];
+  cancel: string;
+  page: number;
+  pageSize: number;
+  /** dcViewKeyParts(...) */
+  dcParts?: readonly string[];
+};
+
+export function buildPosDashboardListKey(p: PosDashboardListKeyParts) {
+  return [
+    "pos-dashboard-sales",
+    p.organizationId,
+    p.search,
+    p.period,
+    p.startDate,
+    p.endDate,
+    p.paymentMethod,
+    p.paymentStatus,
+    p.saleType,
+    p.refund,
+    p.creditNote,
+    p.user,
+    p.salesman,
+    p.cancel,
+    p.page,
+    p.pageSize,
+    ...(p.dcParts ?? []),
+  ] as const;
+}
+
+/**
+ * What the settled (reconciled) rows depend on: each row's id and payment fields. An edited or
+ * re-tendered bill keeps its id; with ids alone the settled list kept the old amounts.
+ */
+export function posReconcileRowsSignature(rows: readonly unknown[] | null | undefined): string {
+  if (!rows?.length) return "";
+  return rows
+    .map((raw) => {
+      const r = (raw ?? {}) as Record<string, unknown>;
+      return [
+        r.id,
+        r.updated_at,
+        r.net_amount,
+        r.paid_amount,
+        r.payment_status,
+        r.payment_method,
+        r.cash_amount,
+        r.card_amount,
+        r.upi_amount,
+        r.sale_return_adjust,
+        r.is_cancelled,
+      ]
+        .map((v) => (v == null ? "" : String(v)))
+        .join(":");
+    })
+    .join(",");
+}
+
+/**
+ * The daily POS Dashboard that was showing "today" moves on to the new today (a window kept open
+ * past midnight kept asking for yesterday's bills). A day the user picked stays as it is.
+ * Returns the day to show, or null to leave the filter alone.
+ */
+export function posDashboardTodayRollover(p: {
+  period: string;
+  startDate: string;
+  endDate: string;
+  /** The "today" this screen last showed. */
+  followedToday: string;
+  today: string;
+}): string | null {
+  if (p.period !== "daily") return null;
+  if (p.startDate !== p.followedToday || p.endDate !== p.followedToday) return null;
+  return p.today !== p.followedToday ? p.today : null;
+}
+
+/** A list key with no filter but the date (first page, no search): a new bill of that day belongs on it. */
+export function readUnfilteredPosDashboardListKey(
+  key: readonly unknown[],
+): { startDate: string; endDate: string } | null {
+  if (key.length < 16) return null;
+  const emptyList = (v: unknown) => Array.isArray(v) && v.length === 0;
+  const unfiltered =
+    String(key[2] ?? "").trim() === "" &&
+    key[6] === "all" &&
+    emptyList(key[7]) &&
+    key[8] === "all" &&
+    key[9] === "all" &&
+    key[10] === "all" &&
+    key[11] === "all" &&
+    emptyList(key[12]) &&
+    key[13] === "active" &&
+    Number(key[14]) === 1;
+  return unfiltered ? { startDate: String(key[4] ?? ""), endDate: String(key[5] ?? "") } : null;
+}
+
 export function seedPosDashboardCacheWithSale(
   queryClient: QueryClient,
   organizationId: string,
@@ -264,14 +377,10 @@ export function seedPosDashboardCacheWithSale(
       continue;
     }
 
-    // List page key: [key, org, search, period, start, end, ..., page, pageSize]
-    const search = String(key[2] ?? "");
-    const startDate = String(key[4] ?? "");
-    const endDate = String(key[5] ?? "");
-    const page = Number(key[13] ?? 1);
-    if (search.trim()) continue;
-    if (page !== 1) continue;
-    if (!saleDayInFilterRange(saleDayLocal, startDate, endDate)) continue;
+    // List page key (buildPosDashboardListKey): only the first page with no search or filter.
+    const listRange = readUnfilteredPosDashboardListKey(key);
+    if (!listRange) continue;
+    if (!saleDayInFilterRange(saleDayLocal, listRange.startDate, listRange.endDate)) continue;
 
     const payload = query.state.data as
       | (PosDashboardSalesPayload & { totalCount: number })
@@ -307,23 +416,23 @@ export function seedPosDashboardCacheWithSale(
     const today = format(new Date(), "yyyy-MM-dd");
     if (saleDayLocal === today) {
       const { startDate, endDate } = resolvePosDashboardQueryDates("daily", today, today);
-      const defaultKey = [
-        "pos-dashboard-sales",
+      const defaultKey = buildPosDashboardListKey({
         organizationId,
-        "",
-        "daily",
+        search: "",
+        period: "daily",
         startDate,
         endDate,
-        "all",
-        [] as string[],
-        "all",
-        "all",
-        "all",
-        "all",
-        "active",
-        1,
-        50,
-      ] as const;
+        paymentMethod: "all",
+        paymentStatus: [],
+        saleType: "all",
+        refund: "all",
+        creditNote: "all",
+        user: "all",
+        salesman: [],
+        cancel: "active",
+        page: 1,
+        pageSize: 50,
+      });
       queryClient.setQueryData(defaultKey, {
         sales: [seedRow],
         creditNoteUsage: {},

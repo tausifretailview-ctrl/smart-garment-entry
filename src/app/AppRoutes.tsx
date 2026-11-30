@@ -787,7 +787,8 @@ export function AppRoutes() {
           element={
             <ProtectedRoute>
               <RoleProtectedRoute allowedRoles={["admin", "manager"]}>
-                <MenuPermissionRoute permission="website_settings">
+                {/* The menu shows Website to every shop admin: admins with saved User Rights were sent to the Dashboard. */}
+                <MenuPermissionRoute permission="website_settings" allowOrgAdmin>
                   <Layout>
                     <WebsiteSettings />
                   </Layout>

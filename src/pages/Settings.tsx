@@ -60,6 +60,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
+import { initialSettingsTab, readRememberSettingsTab, saveLastSettingsTab, saveRememberSettingsTab } from "@/lib/settingsLastTab";
 import type { SecondFirmSettings } from "@/utils/secondFirm";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
@@ -606,13 +607,16 @@ export default function Settings() {
   const industrialModeAvailable = useIndustrialModeAvailable();
   const { data: cachedSettings } = useSettings();
   const settingsHydratedRef = useRef(false);
-  const [visitedTabs, setVisitedTabs] = useState<Set<string>>(new Set(["company"]));
-  const [currentTab, setCurrentTab] = useState("company");
+  // Opens on the tab last used in this shop (Settings → "Open on last tab", on this computer).
+  const [currentTab, setCurrentTab] = useState<string>(() => initialSettingsTab(currentOrganization?.id));
+  const [visitedTabs, setVisitedTabs] = useState<Set<string>>(() => new Set(["company", currentTab]));
+  const [rememberTab, setRememberTab] = useState(readRememberSettingsTab);
   // Dashboard "Set up your shop" steps open a given tab ({ settingsTab: "pos" }).
   const requestedSettingsTab = (location.state as { settingsTab?: unknown } | null)?.settingsTab;
   useEffect(() => {
     if (typeof requestedSettingsTab === "string" && isVisibleSettingsTab(requestedSettingsTab)) {
       setCurrentTab(requestedSettingsTab);
+      saveLastSettingsTab(currentOrganization?.id, requestedSettingsTab);
       setVisitedTabs((prev) => new Set([...prev, requestedSettingsTab]));
     }
   }, [location.key, requestedSettingsTab]);
@@ -1468,15 +1472,33 @@ export default function Settings() {
               <p className="text-xs text-slate-500 mt-1 truncate">Saved settings apply to this shop only</p>
             </div>
           </div>
-          <Button
-            size="sm"
-            className="h-9 px-4 text-sm font-semibold shrink-0 bg-blue-600 hover:bg-blue-700 shadow-sm"
-            onClick={handleSave}
-            disabled={loading}
-          >
-            <Save className="h-4 w-4 mr-1.5" />
-            Save Settings
-          </Button>
+          <div className="flex shrink-0 items-center gap-3">
+            <label
+              className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600"
+              title="On: Settings opens on the tab you used last. Off: it always opens on Company. Saved on this computer."
+            >
+              <Switch
+                checked={rememberTab}
+                onCheckedChange={(on) => {
+                  setRememberTab(on);
+                  saveRememberSettingsTab(on);
+                  if (on) saveLastSettingsTab(currentOrganization?.id, currentTab);
+                }}
+                aria-label="Open Settings on the last tab used"
+                data-testid="settings-remember-tab"
+              />
+              Open on last tab
+            </label>
+            <Button
+              size="sm"
+              className="h-9 px-4 text-sm font-semibold shrink-0 bg-blue-600 hover:bg-blue-700 shadow-sm"
+              onClick={handleSave}
+              disabled={loading}
+            >
+              <Save className="h-4 w-4 mr-1.5" />
+              Save Settings
+            </Button>
+          </div>
         </div>
 
         <Tabs
@@ -1484,6 +1506,7 @@ export default function Settings() {
           onValueChange={(value) => {
             const next = coerceSettingsTab(value);
             setCurrentTab(next);
+            saveLastSettingsTab(currentOrganization?.id, next);
             setVisitedTabs((prev) => new Set([...prev, next]));
             if (next === "pos") setInvoicePreviewChannel("pos");
             if (next === "sale") setInvoicePreviewChannel("sale");

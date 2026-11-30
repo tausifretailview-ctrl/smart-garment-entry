@@ -34,6 +34,7 @@ import { QuietRefreshBar } from "@/components/QuietRefreshBar";
 import { cn } from "@/lib/utils";
 import { istCalendarYmd, localDayBounds } from "@/lib/localDayBounds";
 import { fetchAllSalesWithFilters } from "@/utils/fetchAllRows";
+import { POS_SALES_REFRESH_EVENT } from "@/utils/posSalesRefresh";
 import { syncDailyTallyBankDeposit } from "@/utils/accounting/bankStatement";
 import { syncDayCloseCashJournal } from "@/utils/accounting/dayCloseJournal";
 import {
@@ -245,6 +246,21 @@ export default function DailyAccountTally() {
   const previous = previousQ.data ?? null;
   const dataLoading =
     salesQ.isLoading || vouchersQ.isLoading || advancesQ.isLoading || refundsQ.isLoading || advanceRefundsQ.isLoading;
+
+  // A bill saved or re-tendered in POS in this same browser tab (POS and Account Tally side by
+  // side as window tabs): reload the day's money. Other tabs and computers are covered by the
+  // money marker / realtime (useOrgMoneyRealtimeInvalidation). A hidden window tab reloads when
+  // shown again. Patel R Choice, Nov 2026: a mix bill re-tendered after the tally was opened.
+  useEffect(() => {
+    if (!orgId) return;
+    const onPosSaved = () => {
+      for (const head of ["daily-tally-sales", "daily-tally-vouchers", "daily-tally-advances", "account-tally-refunds", "daily-tally-advance-refunds"]) {
+        void queryClient.invalidateQueries({ queryKey: [head, orgId] });
+      }
+    };
+    window.addEventListener(POS_SALES_REFRESH_EVENT, onPosSaved);
+    return () => window.removeEventListener(POS_SALES_REFRESH_EVENT, onPosSaved);
+  }, [orgId, queryClient]);
 
   // ─── Load saved close / reset for a new day ────────────────────────────
   useEffect(() => {

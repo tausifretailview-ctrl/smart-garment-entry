@@ -23,6 +23,9 @@ import {
   posDashboardPeopleFilterLabel,
   posDashboardSummaryLooksValid,
   reconcilePosDashboardRows,
+  buildPosDashboardListKey,
+  posReconcileRowsSignature,
+  posDashboardTodayRollover,
   resolvePosDashboardQueryDates,
   resolvePosDashboardDateRange,
   resolvePosDashboardVoucherLookbackFrom,
@@ -932,26 +935,25 @@ const POSDashboard = () => {
     routePathSegment === "pos-dashboard" &&
     userFilter !== "__pending__";
 
-  const posDashboardQueryKey = [
-    "pos-dashboard-sales",
-    currentOrganization?.id,
-    debouncedSearch,
-    periodFilter,
-    queryDateRange.startDate,
-    queryDateRange.endDate,
-    paymentMethodFilter,
-    paymentStatusFilter,
-    saleTypeFilter,
-    refundFilter,
-    creditNoteFilter,
-    userFilter && userFilter !== "__pending__" ? userFilter : "all",
-    normalizePosSalesmanFilter(salesmanFilter),
-    cancelFilter,
-    currentPage,
-    itemsPerPage,
+  const posDashboardQueryKey = buildPosDashboardListKey({
+    organizationId: currentOrganization?.id,
+    search: debouncedSearch,
+    period: periodFilter,
+    startDate: queryDateRange.startDate,
+    endDate: queryDateRange.endDate,
+    paymentMethod: paymentMethodFilter,
+    paymentStatus: paymentStatusFilter,
+    saleType: saleTypeFilter,
+    refund: refundFilter,
+    creditNote: creditNoteFilter,
+    user: userFilter && userFilter !== "__pending__" ? userFilter : "all",
+    salesman: normalizePosSalesmanFilter(salesmanFilter),
+    cancel: cancelFilter,
+    page: currentPage,
+    pageSize: itemsPerPage,
     // Only when DC is hidden / DC User, so normal keys (and the save-time cache seeding) stay as they were.
-    ...dcViewKeyParts({ hideDc, onlyDc }),
-  ] as const;
+    dcParts: dcViewKeyParts({ hideDc, onlyDc }),
+  });
 
   const {
     data: salesPayload,
@@ -982,8 +984,10 @@ const POSDashboard = () => {
     retry: false,
   });
 
+  // The rows' payment fields are part of the key: an edited or re-tendered bill keeps its id, and
+  // an id-only key kept showing the old amounts and status until a manual refresh.
   const posReconcileSourceKey = useMemo(
-    () => salesPayload?.sourceRows?.map((row: { id: string }) => row.id).join(",") ?? "",
+    () => posReconcileRowsSignature(salesPayload?.sourceRows),
     [salesPayload?.sourceRows],
   );
 
@@ -1001,7 +1005,7 @@ const POSDashboard = () => {
     };
   }, [posDashboardFilters.startDate, posDashboardFilters.endDate]);
 
-  const { data: reconciledPosSales } = useQuery({
+  const { data: reconciledPosSalesData, isPlaceholderData: reconcileIsPlaceholder } = useQuery({
     queryKey: [...posDashboardQueryKey, "reconcile", posReconcileSourceKey],
     queryFn: async () => {
       const sourceRows = salesPayload?.sourceRows;
@@ -1140,6 +1144,9 @@ const POSDashboard = () => {
     ...DASHBOARD_TAB_RETURN_QUERY_OPTIONS,
   });
 
+  // While the settled rows load for a new list (a bill just added), show the fresh rows, not the
+  // previous list (which did not have the new bill).
+  const reconciledPosSales = reconcileIsPlaceholder ? undefined : reconciledPosSalesData;
   const paginatedSales = reconciledPosSales ?? salesPayload?.sales ?? [];
   const creditNoteUsage = salesPayload?.creditNoteUsage ?? {};
   const totalCount = salesPayload?.totalCount ?? 0;
@@ -1260,11 +1267,43 @@ const POSDashboard = () => {
     }
   }, [posQueryEnabled, currentOrganization?.id, periodFilter, startDate, endDate, queryClient, refetchSales]);
 
+  // Kept open past midnight on "today": move on to the new day when the dashboard is looked at
+  // again or a bill is saved (it kept asking for yesterday's bills).
+  const followedTodayRef = useRef(today);
+  const rollToToday = useCallback(() => {
+    const now = format(new Date(), "yyyy-MM-dd");
+    const next = posDashboardTodayRollover({
+      period: periodFilter,
+      startDate,
+      endDate,
+      followedToday: followedTodayRef.current,
+      today: now,
+    });
+    followedTodayRef.current = now;
+    if (next) {
+      setStartDate(next);
+      setEndDate(next);
+    }
+  }, [periodFilter, startDate, endDate]);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") rollToToday();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [rollToToday]);
+  useEffect(() => {
+    if (posQueryEnabled) rollToToday();
+    // Each time this dashboard becomes the screen on show.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [posQueryEnabled]);
+
   useEffect(() => {
     const onPosSalesChanged = (ev: Event) => {
       const detail = (ev as CustomEvent<PosSalesChangedDetail>).detail;
       if (detail?.organizationId && detail.organizationId !== currentOrganization?.id) return;
 
+      rollToToday();
       if (detail?.saleDate && periodFilter === "daily") {
         const saleDay = posSaleDateToLocalYmd(detail.saleDate);
         if (saleDay && (startDate !== saleDay || endDate !== saleDay)) {
@@ -1279,7 +1318,7 @@ const POSDashboard = () => {
     };
     window.addEventListener(POS_SALES_REFRESH_EVENT, onPosSalesChanged);
     return () => window.removeEventListener(POS_SALES_REFRESH_EVENT, onPosSalesChanged);
-  }, [currentOrganization?.id, queryClient, periodFilter, startDate, endDate]);
+  }, [currentOrganization?.id, queryClient, periodFilter, startDate, endDate, rollToToday]);
 
   useEffect(() => {
     const handleKeyPress = (e: KeyboardEvent) => {

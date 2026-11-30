@@ -94,6 +94,11 @@ export const LIVE_MONEY_QUERY_HEADS = [
   "payment-reconciliation",
   "todays-collection",
   "total-receivables",
+  // Account Tally, Daily Tally and the POS Cash Tally pop-up: the day's bills (cash / card / UPI
+  // of each) and sale-return refunds. Without these a bill saved or re-tendered after the screen
+  // was opened left the old cash figure until Refresh (Patel R Choice, Nov 2026).
+  "daily-tally-sales",
+  "account-tally-refunds",
   "daily-tally-vouchers",
   "daily-tally-advances",
   "daily-tally-advance-refunds",

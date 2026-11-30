@@ -19,6 +19,7 @@ import { ChangeOrganization } from "@/components/orgLogin/ChangeOrganization";
 import { logSuccessfulOrgLogin } from "@/utils/orgLoginAudit";
 import { fetchMyShops, movedToShopSlug, notMemberOfShopMessage } from "@/lib/myShopLinks";
 import { clearShopLoginRefusal, setShopLoginRefusal, useShopLoginRefusal } from "@/lib/shopLoginRefusal";
+import { setOrgSignInProgress } from "@/lib/orgSignInProgress";
 
 interface Organization {
   id: string;
@@ -324,6 +325,8 @@ export default function OrgAuth() {
     clearShopLoginRefusal();
     setShowCacheRecovery(false);
     isSigningInRef.current = true;
+    // Keep this login page on screen until the sign-in has decided where to go (no POS flash).
+    setOrgSignInProgress(true);
 
     try {
       // CRITICAL: Clear any existing stale session before login attempt
@@ -463,6 +466,7 @@ export default function OrgAuth() {
       }
     } finally {
       isSigningInRef.current = false;
+      setOrgSignInProgress(false);
       setLoading(false);
     }
   };

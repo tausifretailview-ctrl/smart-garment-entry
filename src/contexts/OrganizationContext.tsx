@@ -80,9 +80,12 @@ export const OrganizationProvider = ({ children }: { children: ReactNode }) => {
   const [hasResolvedOrganizations, setHasResolvedOrganizations] = useState(false);
   // Prevent duplicate concurrent fetches (StrictMode double-invoke, rapid remounts).
   const fetchingRef = useRef(false);
+  /** The signed-in login's shops were read once: later reads refresh them without a loading screen. */
+  const resolvedOnceRef = useRef(false);
 
   useEffect(() => {
     if (!user) {
+      resolvedOnceRef.current = false;
       setCurrentOrganization(null);
       setOrganizations([]);
       setOrganizationRole(null);
@@ -134,9 +137,15 @@ export const OrganizationProvider = ({ children }: { children: ReactNode }) => {
     if (fetchingRef.current) return;
     fetchingRef.current = true;
 
-    setLoading(true);
+    // A refresh after the shops are known (Settings → Optional menus saved, Retry) runs in the
+    // background: switching `loading` on again unmounted the whole app (OrgLayout's "Loading
+    // organization…" screen) and Settings came back on the Company tab with its edits lost.
+    const background = resolvedOnceRef.current;
+    if (!background) {
+      setLoading(true);
+      setHasResolvedOrganizations(false);
+    }
     setFetchError(false);
-    setHasResolvedOrganizations(false);
 
     // Optimistic seed: if we already cached this user's orgs from a prior session,
     // pre-populate `currentOrganization` from the URL slug so OrgLayout can render
@@ -170,6 +179,9 @@ export const OrganizationProvider = ({ children }: { children: ReactNode }) => {
 
     let didTimeout = false;
     const timeoutId = setTimeout(() => {
+      // A background refresh keeps the shops already showing (the fallback below would replace
+      // them with the cut-down cached list).
+      if (background) return;
       didTimeout = true;
       console.warn("Organization fetch timed out after", ORG_FETCH_TIMEOUT, "ms — online=", navigator.onLine);
       // Try to fall back to cached orgs so the user can keep working instead of
@@ -300,11 +312,13 @@ export const OrganizationProvider = ({ children }: { children: ReactNode }) => {
       }
 
       setHasResolvedOrganizations(true);
+      resolvedOnceRef.current = true;
     } catch (error) {
       clearTimeout(timeoutId);
       if (didTimeout) return;
       console.error("Error fetching organizations:", error);
-      setFetchError(true);
+      // A failed background refresh keeps the working app; only a first load shows the error.
+      if (!background) setFetchError(true);
     } finally {
       setLoading(false);
       fetchingRef.current = false;

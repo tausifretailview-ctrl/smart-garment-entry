@@ -36,7 +36,7 @@ function screen(key: unknown[], fn: () => Promise<unknown>, extra: Record<string
 
 describe("payment screens follow a payment", () => {
   it("knows the payment screens, every Daily Cashier Report part included", () => {
-    for (const head of ["cashier-report-sales-v2", "cashier-report-receipts", "daily-tally-vouchers", "outstanding-dashboard", "customer-receipt-vouchers"]) {
+    for (const head of ["cashier-report-sales-v2", "cashier-report-receipts", "daily-tally-vouchers", "daily-tally-sales", "account-tally-refunds", "outstanding-dashboard", "customer-receipt-vouchers"]) {
       expect(isLiveMoneyQuery({ queryKey: [head, ORG] })).toBe(true);
     }
     expect(isLiveMoneyQuery({ queryKey: ["product-catalog", ORG] })).toBe(false);
