@@ -35,14 +35,14 @@ test("All Shops: every shop side by side with the group total and transfers wait
   setup(backend);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/${E2E_ORG_SLUG}/all-shops`);
-  const rows = page.getByTestId("all-shops-row");
+  const rows = page.getByTestId("all-shops-row").filter({ visible: true });
   await expect(rows).toHaveCount(3, { timeout: 60_000 });
   await expect(rows.nth(0)).toContainText("THIS SHOP");
   await expect(rows.nth(1)).toContainText("PATEL R CHOICE-PRCL");
   await expect(rows.nth(0).getByTestId("all-shops-sales")).toHaveText("₹12,000");
   await expect(rows.nth(1).getByTestId("all-shops-sales")).toHaveText("₹4,500");
-  await expect(page.getByTestId("all-shops-total")).toContainText("₹19,000");
-  await expect(page.getByTestId("all-shops-total")).toContainText("₹1,40,000");
+  await expect(page.getByTestId("all-shops-total").filter({ visible: true })).toContainText("₹19,000");
+  await expect(page.getByTestId("all-shops-total").filter({ visible: true })).toContainText("₹1,40,000");
   // This shop: 2 to accept, 1 sent and in transit; shop B: 1 in transit; shop C: 1 of each.
   await expect(rows.nth(0).getByTestId("all-shops-transfers")).toContainText("2 to accept");
   await expect(rows.nth(0).getByTestId("all-shops-transfers")).toContainText("1 in transit");
@@ -85,6 +85,7 @@ test("Stock transfer alerts: menu badge, To Receive and In transit cards that fi
 test("one shop only: no All Shops menu, and the page says how to add the others", async ({ page, backend }) => {
   backend.onRpc("get_sibling_shops", () => []);
   await page.goto(`/${E2E_ORG_SLUG}/all-shops`);
-  await expect(page.getByTestId("all-shops-single")).toBeVisible({ timeout: 60_000 });
+  // A kept-open window tab can hold a second (hidden) copy of the page: the one on screen.
+  await expect(page.getByTestId("all-shops-single").filter({ visible: true })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("all-shops-menu")).toHaveCount(0);
 });

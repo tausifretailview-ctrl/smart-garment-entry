@@ -80,6 +80,7 @@ import { prefetchPurchaseDashboardQueries } from "@/utils/purchaseDashboardPrefe
 import { prefetchMainDashboardQueries } from "@/utils/mainDashboardPrefetch";
 import { prefetchPosDashboardQueries } from "@/utils/posDashboardPrefetch";
 import { DesktopAppShell } from "@/components/DesktopAppShell";
+import { notMemberOfShopMessage } from "@/lib/myShopLinks";
 import { SharedAppShellContext } from "@/contexts/SharedAppShellContext";
 import { useShowDesktopChrome } from "@/hooks/useDesktopViewPreference";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
@@ -789,7 +790,14 @@ export const OrgLayout = () => {
     if (accessDeniedForSlug === orgSlug) return;
 
     setAccessDeniedForSlug(orgSlug);
-    toast.error("Access denied for this organization URL. Please login with an authorized account.");
+    // Say where this login does belong (Patel R Choice: managers added to a same-named "-1" shop).
+    toast.error("Access denied for this organization URL. Please login with an authorized account.", {
+      description: notMemberOfShopMessage(
+        organizations.map((o) => ({ name: o.name, slug: o.slug, organization_number: o.organization_number ?? null })),
+        window.location.host,
+      ),
+      duration: 30_000,
+    });
     supabase.auth.signOut({ scope: "local" }).catch(() => {
       // Keep UX consistent even if local sign-out cleanup fails.
     });

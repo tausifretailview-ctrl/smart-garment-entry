@@ -17,6 +17,7 @@ import { useCompactLoginLayout } from "@/hooks/use-mobile";
 import { OrgLoginShell, OrgLoginTrustBadges } from "@/components/orgLogin/OrgLoginShell";
 import { ChangeOrganization } from "@/components/orgLogin/ChangeOrganization";
 import { logSuccessfulOrgLogin } from "@/utils/orgLoginAudit";
+import { fetchMyShops, notMemberOfShopMessage, type MyShop } from "@/lib/myShopLinks";
 
 interface Organization {
   id: string;
@@ -51,6 +52,13 @@ export default function OrgAuth() {
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [orgSettings, setOrgSettings] = useState<OrgSettings | null>(null);
   const [error, setError] = useState<string>("");
+  /** Shops this login does belong to, when it was refused here (links shown under the error). */
+  const [memberShops, setMemberShops] = useState<MyShop[]>([]);
+  const refuseNotMember = async (userId: string) => {
+    const shops = await fetchMyShops(supabase as never, userId);
+    setMemberShops(shops);
+    setError(notMemberOfShopMessage(shops, window.location.host));
+  };
   const [loginAttempts, setLoginAttempts] = useState(0);
   const [lockoutUntil, setLockoutUntil] = useState<Date | null>(null);
   const [inputSlug, setInputSlug] = useState(orgSlug || "");
@@ -247,7 +255,7 @@ export default function OrgAuth() {
         // Allow the check to run again on the next render cycle.
         setTimeout(() => setMembershipChecked(false), 3000);
       } else {
-        setError("You are not a member of this organization. Please contact your administrator.");
+        await refuseNotMember(user.id);
         await supabase.auth.signOut({ scope: "local" });
       }
     };
@@ -292,6 +300,7 @@ export default function OrgAuth() {
 
     setLoading(true);
     setError("");
+    setMemberShops([]);
     setShowCacheRecovery(false);
     isSigningInRef.current = true;
 
@@ -367,7 +376,7 @@ export default function OrgAuth() {
         );
 
         if (!matchingMembership || !matchingMembership.organizations) {
-          setError("You are not a member of this organization. Please contact your administrator.");
+          await refuseNotMember(authData.user.id);
           await supabase.auth.signOut({ scope: "local" });
           setLoading(false);
           return;
@@ -384,7 +393,7 @@ export default function OrgAuth() {
           .single();
 
         if (membershipError || !membership) {
-          setError("You are not a member of this organization. Please contact your administrator.");
+          await refuseNotMember(authData.user.id);
           await supabase.auth.signOut({ scope: "local" });
           setLoading(false);
           return;
@@ -617,8 +626,28 @@ export default function OrgAuth() {
                   className={`rounded-lg py-2 ${showCacheRecovery ? "border-yellow-500/50 bg-yellow-50 dark:bg-yellow-900/20" : ""}`}
                 >
                   <AlertCircle className="h-4 w-4" />
-                  <AlertDescription className="text-sm">
+                  <AlertDescription className="text-sm whitespace-pre-line" data-testid="org-auth-error">
                     {error}
+                    {memberShops.length > 0 && (
+                      <div className="mt-2 flex flex-col gap-1.5" data-testid="org-auth-member-shops">
+                        {memberShops.slice(0, 6).map((shop) => (
+                          <Button
+                            key={shop.slug}
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-auto justify-start whitespace-normal py-1.5 text-left text-xs"
+                            onClick={() => {
+                              setError("");
+                              setMemberShops([]);
+                              window.location.assign(`/${shop.slug}`);
+                            }}
+                          >
+                            Open {shop.name} login (/{shop.slug})
+                          </Button>
+                        ))}
+                      </div>
+                    )}
                     {showCacheRecovery && (
                       <Button
                         type="button"

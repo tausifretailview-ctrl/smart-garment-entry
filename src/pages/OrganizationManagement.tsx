@@ -19,7 +19,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { toast } from "sonner";
 import { BackToDashboard } from "@/components/BackToDashboard";
 import { OrganizationSelector } from "@/components/OrganizationSelector";
-import { Building2, Clock, Crown, Users, Plus, Loader2, UserX, Copy, Eye, EyeOff, CheckCircle2, XCircle, Save } from "lucide-react";
+import { Building2, Clock, Crown, Users, Plus, Loader2, UserX, Copy, Eye, EyeOff, CheckCircle2, XCircle, Save, AlertTriangle } from "lucide-react";
+import { shopNameToSlug } from "@/lib/myShopLinks";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ListTableSkeleton } from "@/components/skeletons/ListPageSkeleton";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { fetchOrganizationLoginHistory, formatOrgLoginAt } from "@/utils/orgLoginAudit";
@@ -54,6 +56,9 @@ export default function OrganizationManagement() {
   const [isAddExistingUserOpen, setIsAddExistingUserOpen] = useState(false);
   const [isCreateAdditionalOrgOpen, setIsCreateAdditionalOrgOpen] = useState(false);
   const [additionalOrgName, setAdditionalOrgName] = useState("");
+  /** A shop with this name already exists (in this login's list, or anywhere by its link). */
+  const [duplicateShop, setDuplicateShop] = useState<{ name: string; slug: string; mine: boolean } | null>(null);
+  const [duplicateAck, setDuplicateAck] = useState(false);
   const [isCreatingAdditionalOrg, setIsCreatingAdditionalOrg] = useState(false);
   const [newUserEmail, setNewUserEmail] = useState("");
   const [newUserPassword, setNewUserPassword] = useState("");
@@ -186,7 +191,43 @@ export default function OrganizationManagement() {
     });
   };
 
+  // Patel R Choice (Nov 2026): shops were added again with the same names; each became a second,
+  // empty shop with a "-1" link, and staff added there could not sign in at the shop's own link.
+  useEffect(() => {
+    setDuplicateAck(false);
+    const name = additionalOrgName.trim();
+    const slug = shopNameToSlug(name);
+    if (!name || !slug || !isCreateAdditionalOrgOpen) {
+      setDuplicateShop(null);
+      return;
+    }
+    const mine = organizations.find((o) => o.name.trim().toLowerCase() === name.toLowerCase() || o.slug === slug);
+    if (mine) {
+      setDuplicateShop({ name: mine.name, slug: mine.slug, mine: true });
+      return;
+    }
+    setDuplicateShop(null);
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const { data } = await supabase.rpc("get_org_public_info" as never, { p_slug: slug } as never);
+        const found = data as { name?: string; slug?: string } | null;
+        if (!cancelled && found?.slug) setDuplicateShop({ name: found.name || name, slug: found.slug, mine: false });
+      } catch {
+        /* no warning when the check cannot run */
+      }
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [additionalOrgName, isCreateAdditionalOrgOpen, organizations]);
+
   const handleCreateAdditionalOrganization = async () => {
+    if (duplicateShop && !duplicateAck) {
+      toast.error(`A shop named ${duplicateShop.name} already exists. Tick the box to create a separate new shop.`);
+      return;
+    }
     if (!user) {
       toast.error("You must be signed in to create an organization");
       return;
@@ -207,7 +248,9 @@ export default function OrganizationManagement() {
       );
       const path = persistAdditionalOrgSession(user.id, org);
       queryClient.clear();
-      toast.success(`${org.name} created. You are its administrator.`);
+      toast.success(`${org.name} created. You are its administrator.`, {
+        description: `Its login link: ${window.location.host}/${org.slug}`,
+      });
       setIsCreateAdditionalOrgOpen(false);
       setAdditionalOrgName("");
       // Full load so OrganizationContext refetches memberships (both orgs) before
@@ -582,6 +625,35 @@ export default function OrganizationManagement() {
                         disabled={isCreatingAdditionalOrg}
                       />
                     </div>
+                    {duplicateShop && (
+                      <div
+                        className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+                        data-testid="duplicate-shop-warning"
+                      >
+                        <p className="flex items-start gap-2 font-semibold">
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                          A shop named {duplicateShop.name} already exists
+                          {duplicateShop.mine ? " in your list" : ""} (link /{duplicateShop.slug}).
+                        </p>
+                        <p>
+                          Creating it here makes a <b>new, empty shop</b> with a different link (/{duplicateShop.slug}-1),
+                          with its own stock, customers and staff. Staff added to it cannot sign in at /{duplicateShop.slug}.
+                        </p>
+                        <p>
+                          {duplicateShop.mine
+                            ? "To work in the existing shop, pick it in the shop switcher."
+                            : "To work in the existing shop, ask its admin to add your login (Members → Add Existing User)."}
+                        </p>
+                        <label className="flex items-center gap-2 font-medium">
+                          <Checkbox
+                            checked={duplicateAck}
+                            onCheckedChange={(v) => setDuplicateAck(v === true)}
+                            aria-label="Create a separate new shop anyway"
+                          />
+                          Create a separate new shop anyway
+                        </label>
+                      </div>
+                    )}
                   </div>
                   <DialogFooter>
                     <Button
@@ -595,7 +667,7 @@ export default function OrganizationManagement() {
                     <Button
                       type="button"
                       onClick={handleCreateAdditionalOrganization}
-                      disabled={isCreatingAdditionalOrg}
+                      disabled={isCreatingAdditionalOrg || (!!duplicateShop && !duplicateAck)}
                     >
                       {isCreatingAdditionalOrg ? (
                         <>
