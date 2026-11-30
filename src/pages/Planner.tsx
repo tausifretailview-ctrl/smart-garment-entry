@@ -37,6 +37,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { WorkspacePage } from "@/components/workspace/WorkspacePage";
+import { fetchLeadFollowUpsForPlanner } from "@/lib/data/leads";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { LazyFloatingPayments } from "@/components/lazyFloatingWidgets";
 import type { CustomerReceiptPrefill } from "@/components/FloatingPayments";
@@ -204,6 +205,12 @@ export default function Planner() {
     queryFn: () => fetchQuotationFollowUps(orgId, from, to),
     staleTime: 60 * 1000,
   });
+  const { data: leadFollowUps = [] } = useQuery({
+    queryKey: ["planner-lead-follow-ups", orgId, from, to],
+    enabled: !!orgId,
+    queryFn: () => fetchLeadFollowUpsForPlanner(orgId, from, to),
+    staleTime: 60 * 1000,
+  });
   const { data: billsOverdue = 0 } = useQuery({
     queryKey: ["planner-bills-overdue", orgId, today],
     enabled: !!orgId,
@@ -236,7 +243,7 @@ export default function Planner() {
   const projected = useMemo(() => projectRepeats([...earlierRepeats, ...all], all, from, to, today), [earlierRepeats, all, from, to, today]);
   const shown = useMemo(
     () =>
-      typeFilter === "bill_due" || typeFilter === "quote_follow_up"
+      typeFilter === "bill_due" || typeFilter === "quote_follow_up" || typeFilter === "lead_follow_up"
         ? []
         : filterEntries([...all, ...projected], { type: typeFilter, status: statusFilter, employeeId }),
     [all, projected, typeFilter, statusFilter, employeeId],
@@ -247,13 +254,16 @@ export default function Planner() {
     return all.find((x) => x.id === headId) ?? earlierRepeats.find((x) => x.id === headId) ?? null;
   };
   const byDate = useMemo(() => groupByDate(shown, today), [shown, today]);
-  // Bills and follow-ups belong to no staff and are never "done" here: shown for Everyone, not under Done.
+  // Bills and quotation follow-ups belong to no staff and are never "done" here: shown for Everyone,
+  // not under Done. Lead follow-ups also show for the staff member the lead is assigned to.
   const autoShown = useMemo(() => {
-    if (employeeId || statusFilter === "done") return [];
-    const all = [...billsDue, ...followUps];
+    if (statusFilter === "done") return [];
+    const all = employeeId
+      ? leadFollowUps.filter((a) => a.employee_id === employeeId)
+      : [...billsDue, ...followUps, ...leadFollowUps];
     if (typeFilter === "all") return all;
     return all.filter((a) => a.kind === typeFilter);
-  }, [billsDue, followUps, employeeId, statusFilter, typeFilter]);
+  }, [billsDue, followUps, leadFollowUps, employeeId, statusFilter, typeFilter]);
   const autoByDate = useMemo(() => groupAutoByDate(autoShown), [autoShown]);
   const dayAuto = autoByDate.get(selected) ?? [];
   const summary = useMemo(() => summarize(filterEntries(all, { employeeId }), today), [all, employeeId, today]);
@@ -311,6 +321,16 @@ export default function Planner() {
       toast.error(`No mobile number for ${partyName?.trim() || "this customer"}`, {
         description: customerId ? "Add it in Customer Master, then send again." : "Pick the customer from the list in the entry, then send again.",
       });
+      return;
+    }
+    await sendWhatsApp(phone, text);
+  };
+
+  /** A lead is not a customer: its own mobile. */
+  const whatsAppLead = async (mobile: string | null, name: string, text: string) => {
+    const phone = whatsAppPhone(mobile);
+    if (!phone) {
+      toast.error(`No mobile number for ${name.trim() || "this lead"}`, { description: "Add it on the lead, then send again." });
       return;
     }
     await sendWhatsApp(phone, text);
@@ -421,6 +441,7 @@ export default function Planner() {
               ))}
               <SelectItem value="bill_due">Bills due (unpaid)</SelectItem>
               <SelectItem value="quote_follow_up">Quotation follow-ups</SelectItem>
+              <SelectItem value="lead_follow_up">Lead follow-ups</SelectItem>
             </SelectContent>
           </Select>
           <Select
@@ -548,7 +569,7 @@ export default function Planner() {
                           >
                             <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", isRedAuto(a, today) ? "bg-red-600" : AUTO_KIND_INFO[a.kind].dot)} />
                             <span className="truncate">
-                              {a.kind === "bill_due" ? "Bill" : "Quote"} {a.number} · {a.customer_name}
+                              {a.kind === "lead_follow_up" ? `Lead · ${a.customer_name}` : `${a.kind === "bill_due" ? "Bill" : "Quote"} ${a.number} · ${a.customer_name}`}
                             </span>
                           </span>
                         ))}
@@ -625,8 +646,14 @@ export default function Planner() {
               item={a}
               today={today}
               onReceive={() => openBillReceipt(a)}
-              onWhatsApp={() => void whatsAppCustomer(a.customer_id, a.customer_name, autoReminderText(a, shopName, today))}
-              onOpen={() => orgNavigate(a.kind === "bill_due" ? "/sales-invoice-dashboard" : "/quotation-dashboard")}
+              onWhatsApp={() =>
+                a.kind === "lead_follow_up"
+                  ? void whatsAppLead(a.phone ?? null, a.customer_name, autoReminderText(a, shopName, today))
+                  : void whatsAppCustomer(a.customer_id, a.customer_name, autoReminderText(a, shopName, today))
+              }
+              onOpen={() =>
+                orgNavigate(a.kind === "bill_due" ? "/sales-invoice-dashboard" : a.kind === "lead_follow_up" ? `/leads?lead=${a.id}` : "/quotation-dashboard")
+              }
               onAddTask={() =>
                 setEditing({
                   input: {
@@ -1260,6 +1287,7 @@ function AutoCard({
   const info = AUTO_KIND_INFO[a.kind];
   const red = isRedAuto(a, today);
   const state = a.date < today ? "Overdue" : a.date === today ? "Due today" : a.kind === "bill_due" ? "Due" : "Follow-up";
+  const isLead = a.kind === "lead_follow_up";
   return (
     <div
       data-testid="planner-auto"
@@ -1273,14 +1301,27 @@ function AutoCard({
         >
           {state}
         </span>
-        <span className="ml-auto text-[10px] font-semibold uppercase text-muted-foreground">From {a.kind === "bill_due" ? "sale bill" : "quotation"}</span>
+        <span className="ml-auto text-[10px] font-semibold uppercase text-muted-foreground">
+          From {a.kind === "bill_due" ? "sale bill" : isLead ? "Leads" : "quotation"}
+        </span>
       </div>
       <div className="font-semibold leading-snug">
-        {a.kind === "bill_due" ? "Bill" : "Quotation"} {a.number} · {a.customer_name}
+        {isLead ? (
+          <>
+            {a.customer_name}
+            {a.phone ? <span className="ml-1.5 text-sm font-normal text-slate-500">{a.phone}</span> : null}
+          </>
+        ) : (
+          <>
+            {a.kind === "bill_due" ? "Bill" : "Quotation"} {a.number} · {a.customer_name}
+          </>
+        )}
       </div>
-      <div className="text-sm text-slate-700">
-        {a.kind === "bill_due" ? "Balance to receive" : "Quotation value"} {money(a.amount)}
-      </div>
+      {isLead && a.amount <= 0 ? null : (
+        <div className="text-sm text-slate-700">
+          {a.kind === "bill_due" ? "Balance to receive" : isLead ? "Expected value" : "Quotation value"} {money(a.amount)}
+        </div>
+      )}
       <div className="flex flex-wrap gap-1.5 border-t pt-2">
         {a.kind === "bill_due" ? (
           <Button
@@ -1293,9 +1334,11 @@ function AutoCard({
             <IndianRupee className="mr-1 h-3.5 w-3.5" /> Receive payment
           </Button>
         ) : null}
-        <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={onAddTask} aria-label={`Add to planner ${a.number}`}>
-          <Plus className="mr-1 h-3.5 w-3.5" /> {a.kind === "bill_due" ? "Plan collection" : "Plan follow-up"}
-        </Button>
+        {isLead ? null : (
+          <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={onAddTask} aria-label={`Add to planner ${a.number}`}>
+            <Plus className="mr-1 h-3.5 w-3.5" /> {a.kind === "bill_due" ? "Plan collection" : "Plan follow-up"}
+          </Button>
+        )}
         <Button
           size="sm"
           variant="outline"

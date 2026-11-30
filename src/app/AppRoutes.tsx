@@ -109,6 +109,7 @@ import {
   ShiftReport,
   Planner,
   AllShops,
+  Leads,
   DuplicatePurchaseBills,
   StockTransfer,
   StockTransferEntry,
@@ -593,6 +594,20 @@ export function AppRoutes() {
               <Layout>
                 <Planner />
               </Layout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="leads"
+          element={
+            <ProtectedRoute>
+              <MenuPermissionRoute permission="leads">
+                <Layout>
+                  <Suspense fallback={<LazyFallback />}>
+                    <Leads />
+                  </Suspense>
+                </Layout>
+              </MenuPermissionRoute>
             </ProtectedRoute>
           }
         />

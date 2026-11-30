@@ -16,6 +16,8 @@ const MENU_PERMISSION_BY_PATH: Record<string, string> = {
   "product-master": "product_master",
   // Calendar - Planner: on for everyone until User Rights unticks it.
   planner: "planner",
+  // Leads (enquiries): on for everyone until User Rights unticks it.
+  leads: "leads",
   "orphaned-products": "orphaned_products",
   customers: "customer_master",
   suppliers: "supplier_master",
@@ -145,6 +147,7 @@ const DEFAULT_ON_MENU_IDS = new Set([
   "business_insights",
   "customer_reviews",
   "planner",
+  "leads",
 ]);
 
 /**

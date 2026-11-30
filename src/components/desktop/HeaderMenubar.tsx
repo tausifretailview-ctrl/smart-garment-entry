@@ -104,6 +104,7 @@ export function HeaderMenubar({
     can("sale_return_entry") ||
     can("sales_invoice_dashboard") ||
     can("quotation_entry") ||
+    can("leads") ||
     can("discount_scheme_dashboard");
 
   const showPurchase =
@@ -343,6 +344,11 @@ export function HeaderMenubar({
                 onClick={() => orgNavigate("/sales-invoice-dashboard")}
               >
                 Sales Dashboard
+              </MenubarItem>
+            )}
+            {can("leads") && (
+              <MenubarItem {...tabPrefetchProps("leads")} onClick={() => orgNavigate("/leads")}>
+                Leads
               </MenubarItem>
             )}
             {industrialOn && can("sales_invoice_dashboard") && (
