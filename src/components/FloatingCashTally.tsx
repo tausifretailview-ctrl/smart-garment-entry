@@ -27,6 +27,11 @@ import { syncDayCloseCashJournal } from "@/utils/accounting/dayCloseJournal";
 import { useReactToPrint } from "@/hooks/useGuardedReactToPrint";
 import { localDayBounds } from "@/lib/localDayBounds";
 import DailyTallyReport from "@/components/DailyTallyReport";
+import { CashTallyThermalSlip } from "@/components/CashTallyThermalSlip";
+import { useCashTallySlipPrint } from "@/hooks/useCashTallySlipPrint";
+import { resolveBranchCode, slipSaleAdjustments, type CashTallySlipData } from "@/utils/cashTallySlip";
+import { fetchDayCloseSlipNo } from "@/lib/data/cashTallySlipNo";
+import { readDeviceCounter } from "@/lib/data/posShifts";
 import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
 import {
   aggregateCashTallyDrawerFlows,
@@ -352,6 +357,43 @@ export const FloatingCashTally = ({ open, onOpenChange }: FloatingCashTallyProps
 
   const handlePrint = useReactToPrint({ contentRef: printRef });
 
+  // ─── Thermal acknowledgement slip ──────────────────────────────────
+  const slip = useCashTallySlipPrint();
+  const { data: slipNo } = useQuery({
+    queryKey: ["cash-tally-slip-no", orgId, dateStr, !!snapshot],
+    queryFn: () => fetchDayCloseSlipNo(supabase as never, orgId!, dateStr, !!snapshot),
+    enabled: !!orgId && open,
+    staleTime: 60_000,
+  });
+  const slipData = useMemo((): CashTallySlipData => {
+    const saleSettings = (settings as { sale_settings?: { branch_code?: string; pos_shifts?: { counters?: string[] } } } | null)
+      ?.sale_settings;
+    const who =
+      (user?.user_metadata as { full_name?: string } | undefined)?.full_name || user?.email || "";
+    const byNotes = tallyTab === "denomination";
+    return {
+      businessName: settings?.business_name || currentOrganization?.name || "",
+      receiptNo: slipNo ?? null,
+      branch: resolveBranchCode(saleSettings, currentOrganization?.name),
+      date: dateStr,
+      user: who,
+      machine: orgId ? readDeviceCounter(orgId, saleSettings?.pos_shifts?.counters ?? []) ?? "" : "",
+      cashier: who,
+      narration: notes,
+      depositedAt: new Date().toISOString(),
+      notes: byNotes ? denomCounts : {},
+      coins: byNotes ? coinsBulk : 0,
+      cash: physicalCash,
+      card: totalIn.card,
+      upi: totalIn.upi,
+      ...slipSaleAdjustments(salesData as never, refundsData as never),
+      difference,
+    };
+  }, [
+    settings, user, tallyTab, currentOrganization?.name, slipNo, dateStr, orgId, notes, denomCounts, coinsBulk,
+    physicalCash, totalIn, salesData, refundsData, difference,
+  ]);
+
   // ─── WhatsApp to Owner ─────────────────────────────────────────────
   const handleWhatsAppOwner = useCallback(() => {
     const ownerPhone = (settings as any)?.owner_phone || (settings as any)?.mobile_number || "";
@@ -575,6 +617,16 @@ export const FloatingCashTally = ({ open, onOpenChange }: FloatingCashTallyProps
             <Button variant="outline" size="sm" className="h-8 text-xs gap-1" onClick={() => handlePrint()}>
               <Printer className="h-3 w-3" /> Print
             </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 text-xs gap-1"
+              onClick={() => slip.print()}
+              data-testid="cash-tally-slip-print"
+              title="Acknowledgement receipt for the thermal printer"
+            >
+              <Printer className="h-3 w-3" /> Thermal slip
+            </Button>
             <Button variant="outline" size="sm" className="h-8 text-xs gap-1 text-green-700 border-green-300 hover:bg-green-50" onClick={handleWhatsAppOwner}>
               <Send className="h-3 w-3" /> WhatsApp
             </Button>
@@ -585,6 +637,9 @@ export const FloatingCashTally = ({ open, onOpenChange }: FloatingCashTallyProps
         </div>
 
         {/* Hidden print */}
+        <div className="hidden">
+          <CashTallyThermalSlip ref={slip.slipRef} data={slipData} paper={slip.paper} />
+        </div>
         <div className="hidden">
           <DailyTallyReport
             ref={printRef}

@@ -270,8 +270,10 @@ export const Header = () => {
         {/* Desktop menu bar — always show in force-desktop (phone PWA); don't rely on lg: alone */}
         <div
           className={cn(
-            "erp-no-drag min-w-0",
-            forceDesktopView ? "flex overflow-x-auto" : "hidden lg:flex",
+            // On a crowded bar (1366px with the side menu open) the menu scrolls sideways instead
+            // of painting over the shop name on the right ("He[PATEL RCHO…]", Nov 2026).
+            "erp-no-drag min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+            forceDesktopView ? "flex" : "hidden lg:flex",
           )}
         >
           <HeaderMenubar
@@ -357,7 +359,7 @@ export const Header = () => {
         {organizations.length > 1 ? (
           <CompactOrgSwitcher fyLabel={fyLabel} />
         ) : (
-          <span className="erp-titlebar-meta hidden md:inline truncate max-w-[240px]">
+          <span className="erp-titlebar-meta hidden md:inline truncate max-w-[240px] min-w-0 ![flex-shrink:1000]">
             {currentOrganization?.name ? (
               <>
                 <span className="font-semibold text-white">{currentOrganization.name}</span>
@@ -382,9 +384,10 @@ export const Header = () => {
                 "mr-0.5",
               )}
               title="Install EzzyERP as an app on Windows or mobile"
+              aria-label="Install App"
             >
               <Download className="h-4 w-4 shrink-0" />
-              <span className="whitespace-nowrap">Install App</span>
+              <span className="hidden whitespace-nowrap min-[2200px]:inline">Install App</span>
             </button>
           )}
           <Button

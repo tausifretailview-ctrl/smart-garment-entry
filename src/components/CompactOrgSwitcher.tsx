@@ -1,4 +1,5 @@
 import { Check, ChevronsUpDown } from "lucide-react";
+import { shopIdentityLabel } from "@/lib/shopIdentity";
 import {
   Command,
   CommandEmpty,
@@ -35,17 +36,18 @@ export function CompactOrgSwitcher({ fyLabel }: CompactOrgSwitcherProps) {
         <button
           type="button"
           className={cn(
-            "erp-titlebar-meta erp-no-drag hidden md:inline-flex max-w-[280px] items-center gap-1 truncate",
+            "erp-titlebar-meta erp-no-drag hidden md:inline-flex max-w-[280px] min-w-0 ![flex-shrink:1000] items-center gap-1 truncate",
             "rounded-md px-1.5 py-0.5 text-left transition-colors",
             "hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30",
           )}
           aria-label="Switch organization"
+          title={currentOrganization?.name ? `${currentOrganization.name} · ${fyLabel}` : fyLabel}
           aria-expanded={open}
         >
           {currentOrganization?.name ? (
             <>
               <span className="truncate font-semibold text-white">{currentOrganization.name}</span>
-              <span className="shrink-0 text-[var(--erp-chrome-ink-dim)]"> · {fyLabel}</span>
+              {/* FY is in the bottom bar (and the tooltip): the shop name gets the room here. */}
             </>
           ) : (
             <span className="text-[var(--erp-chrome-ink-dim)]">{fyLabel}</span>
@@ -62,7 +64,7 @@ export function CompactOrgSwitcher({ fyLabel }: CompactOrgSwitcherProps) {
               {organizations.map((org) => (
                 <CommandItem
                   key={org.id}
-                  value={`${org.name} ${org.slug}`}
+                  value={`${org.name} ${org.slug} ${org.organization_number ?? ""}`}
                   onSelect={() => handleSwitchOrganization(org)}
                 >
                   <Check
@@ -73,8 +75,8 @@ export function CompactOrgSwitcher({ fyLabel }: CompactOrgSwitcherProps) {
                   />
                   <div className="flex min-w-0 flex-col">
                     <span className="truncate">{org.name}</span>
-                    <span className="text-xs capitalize text-muted-foreground">
-                      {org.subscription_tier} tier
+                    <span className="text-xs text-muted-foreground" data-testid="org-switcher-identity">
+                      {shopIdentityLabel(org) || `${org.subscription_tier} tier`}
                     </span>
                   </div>
                 </CommandItem>

@@ -120,6 +120,14 @@ test("open shift: the bill carries the shift; closing counts the cash and shows 
   await close.getByLabel("₹50 notes").fill("1");
   await close.getByLabel("Coins").fill("30");
   await expect(close.getByTestId("close-shift-difference")).toHaveText("Short₹20.00");
+  // The thermal acknowledgement slip (Print slip) carries the counter, cashier and the count.
+  const slip = close.getByTestId("cash-tally-slip");
+  await expect(slip).toContainText("Machine : Counter 2");
+  await expect(slip).toContainText("Cashier: RAJU");
+  await expect(slip.locator('[data-slip-line="cash"]')).toHaveText("CASH1480.00");
+  await expect(slip.locator('[data-slip-line="upi"]')).toHaveText("UPI300.00");
+  await expect(slip.locator('[data-slip-line="difference"]')).toHaveText("Cash short20.00");
+  await expect(close.getByTestId("cash-tally-slip-print")).toBeEnabled();
   await page.screenshot({ path: test.info().outputPath("pos-close-shift.png") });
   await close.getByTestId("close-shift-save").click();
   await expect.poll(() => backend.calls.filter((c) => c.kind === "update" && c.name === "pos_shifts").length).toBe(1);

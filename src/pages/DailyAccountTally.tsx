@@ -17,6 +17,11 @@ import { useDcVisibility } from "@/hooks/useDcVisibility";
 import { useSettings } from "@/hooks/useSettings";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useReactToPrint } from "@/hooks/useGuardedReactToPrint";
+import { useCashTallySlipPrint } from "@/hooks/useCashTallySlipPrint";
+import { CashTallyThermalSlip } from "@/components/CashTallyThermalSlip";
+import { resolveBranchCode, slipSaleAdjustments, type CashTallySlipData } from "@/utils/cashTallySlip";
+import { fetchDayCloseSlipNo } from "@/lib/data/cashTallySlipNo";
+import { readDeviceCounter } from "@/lib/data/posShifts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -438,6 +443,40 @@ export default function DailyAccountTally() {
 
   const handlePrint = useReactToPrint({ contentRef: printRef });
 
+  // ─── Thermal cash tally slip (acknowledgement receipt) ────────────────
+  const slip = useCashTallySlipPrint();
+  const slipNoQ = useQuery({
+    queryKey: ["cash-tally-slip-no", orgId, dateStr, isClosed],
+    queryFn: () => fetchDayCloseSlipNo(supabase as never, orgId!, dateStr, isClosed),
+    enabled: !!orgId,
+    ...REPORT_CACHE,
+  });
+  const slipData = useMemo((): CashTallySlipData => {
+    const saleSettings = (settings as { sale_settings?: { branch_code?: string; pos_shifts?: { counters?: string[] } } } | null)
+      ?.sale_settings;
+    return {
+      businessName: settings?.business_name || currentOrganization?.name || "",
+      receiptNo: slipNoQ.data ?? null,
+      branch: resolveBranchCode(saleSettings, currentOrganization?.name),
+      date: dateStr,
+      user: userLabel,
+      machine: orgId ? readDeviceCounter(orgId, saleSettings?.pos_shifts?.counters ?? []) ?? "" : "",
+      cashier: savedMeta?.closedBy || userLabel,
+      narration: [notes, shortReason].filter(Boolean).join(" · "),
+      depositedAt: savedMeta?.closedAt || new Date().toISOString(),
+      notes: counts,
+      coins,
+      cash: counted,
+      card: actualCard ?? expectedCard,
+      upi: actualUpi ?? expectedUpi,
+      ...slipSaleAdjustments(salesQ.data, refundsQ.data),
+      difference,
+    };
+  }, [
+    settings, currentOrganization?.name, slipNoQ.data, dateStr, userLabel, orgId, savedMeta, notes, shortReason,
+    counts, coins, counted, actualCard, expectedCard, actualUpi, expectedUpi, salesQ.data, refundsQ.data, difference,
+  ]);
+
   const moveDay = (delta: number) => {
     const next = addDays(selectedDate, delta);
     if (delta > 0 && next > new Date()) return;
@@ -591,6 +630,17 @@ export default function DailyAccountTally() {
           <Button variant="outline" size="sm" className="h-9" onClick={() => handlePrint()}>
             <Printer className="mr-1.5 h-4 w-4" />
             Print
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9"
+            onClick={() => slip.print()}
+            data-testid="cash-tally-slip-print"
+            title="Acknowledgement receipt for the thermal printer"
+          >
+            <Printer className="mr-1.5 h-4 w-4" />
+            Thermal slip
           </Button>
           <Button variant="outline" size="sm" className="h-9" onClick={() => orgNavigate("/daily-tally")}>
             Full day book
@@ -964,6 +1014,11 @@ export default function DailyAccountTally() {
           </p>
         )}
       </section>
+
+      {/* Thermal acknowledgement slip */}
+      <div className="hidden">
+        <CashTallyThermalSlip ref={slip.slipRef} data={slipData} paper={slip.paper} />
+      </div>
 
       {/* Print slip */}
       <div className="hidden">

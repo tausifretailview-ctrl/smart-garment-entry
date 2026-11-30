@@ -248,16 +248,18 @@ export function SupportToolbarButton({
       type="button"
       onClick={onClick}
       className={cn(
-        "inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-violet-200 bg-white",
+        "inline-flex items-center gap-1.5 h-8 px-2 min-[2200px]:px-3 rounded-md border border-violet-200 bg-white",
         "text-sm font-semibold text-violet-700 shadow-sm",
         "hover:bg-violet-50 hover:border-violet-300 transition-colors",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500",
         className,
       )}
       title="Contact Support"
+      aria-label="Support"
     >
       <Headset className="h-4 w-4 shrink-0" />
-      Support
+      {/* Icon only on smaller screens: the title bar keeps room for the menu and the shop name. */}
+      <span className="hidden min-[2200px]:inline">Support</span>
     </button>
   );
 }
@@ -275,17 +277,18 @@ export function HelpToolbarButton({
       type="button"
       onClick={onClick}
       className={cn(
-        "inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-orange-200 bg-orange-50",
+        "inline-flex items-center gap-1.5 h-8 px-2 min-[2200px]:px-3 rounded-md border border-orange-200 bg-orange-50",
         "text-sm font-semibold text-orange-700 shadow-sm",
         "hover:bg-orange-100 hover:border-orange-300 transition-colors",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400",
         className,
       )}
       title="Keyboard shortcuts (F1)"
+      aria-label="Help"
     >
       <LifeBuoy className="h-4 w-4 shrink-0" />
-      Help
-      <kbd className="ml-0.5 rounded bg-white/80 border border-orange-200 px-1 py-px text-[10px] font-mono text-slate-600">
+      <span className="hidden min-[2200px]:inline">Help</span>
+      <kbd className="ml-0.5 hidden rounded bg-white/80 border border-orange-200 px-1 py-px text-[10px] font-mono text-slate-600 min-[2200px]:inline">
         F1
       </kbd>
     </button>

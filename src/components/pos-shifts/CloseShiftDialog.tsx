@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
-import { Loader2 } from "lucide-react";
+import { Loader2, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,13 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { supabase } from "@/integrations/supabase/client";
+import { useSettings } from "@/hooks/useSettings";
+import { useOrganization } from "@/contexts/OrganizationContext";
+import { useCashTallySlipPrint } from "@/hooks/useCashTallySlipPrint";
+import { CashTallyThermalSlip } from "@/components/CashTallyThermalSlip";
+import { resolveBranchCode, shiftSlipAdjustments, type CashTallySlipData } from "@/utils/cashTallySlip";
+import { fetchShiftSlipNo } from "@/lib/data/cashTallySlipNo";
 import {
   DENOMINATIONS,
   closePosShift,
@@ -51,6 +58,39 @@ export function CloseShiftDialog({
   const counted = denominationTotal(notes);
   const difference = Math.round((counted - expected) * 100) / 100;
   const touched = Object.values(notes).some((v) => Number(v) > 0);
+
+  // Thermal acknowledgement slip of what is counted now (print, then close the shift).
+  const { data: settings } = useSettings();
+  const { currentOrganization } = useOrganization();
+  const slip = useCashTallySlipPrint();
+  const { data: slipNo } = useQuery({
+    queryKey: ["cash-tally-shift-slip-no", orgId, shift.id],
+    queryFn: () => fetchShiftSlipNo(supabase as never, orgId, shift.closed_at),
+    staleTime: 60_000,
+  });
+  const slipData = useMemo((): CashTallySlipData => {
+    const s = settings as { business_name?: string; sale_settings?: { branch_code?: string } } | null | undefined;
+    const noteCounts: Record<number, number> = {};
+    for (const v of DENOMINATIONS) noteCounts[v] = Math.max(0, Math.floor(Number(notes[v]) || 0));
+    return {
+      businessName: s?.business_name || currentOrganization?.name || "",
+      receiptNo: slipNo ?? null,
+      branch: resolveBranchCode(s?.sale_settings, currentOrganization?.name),
+      date: format(parseISO(shift.opened_at), "yyyy-MM-dd"),
+      user: shift.cashier_name || "",
+      machine: shift.counter_name,
+      cashier: shift.cashier_name || "",
+      narration: remarks,
+      depositedAt: new Date().toISOString(),
+      notes: noteCounts,
+      coins: Math.max(0, Number(notes.coins) || 0),
+      cash: counted,
+      card: summary.card,
+      upi: summary.upi,
+      ...shiftSlipAdjustments(sales),
+      difference,
+    };
+  }, [settings, currentOrganization?.name, slipNo, shift, remarks, notes, counted, summary, sales, difference]);
 
   const save = async () => {
     if (!touched && !window.confirm("No cash counted (₹0). Close the shift with ₹0 in the drawer?")) return;
@@ -164,11 +204,23 @@ export function CloseShiftDialog({
           <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
+          <Button
+            variant="outline"
+            onClick={() => slip.print()}
+            disabled={saving || isLoading || !!error}
+            data-testid="cash-tally-slip-print"
+            className="gap-1.5"
+          >
+            <Printer className="h-4 w-4" /> Print slip
+          </Button>
           <Button onClick={() => void save()} disabled={saving || isLoading || !!error} data-testid="close-shift-save">
             {saving ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
             Close shift
           </Button>
         </DialogFooter>
+        <div className="hidden">
+          <CashTallyThermalSlip ref={slip.slipRef} data={slipData} paper={slip.paper} />
+        </div>
       </DialogContent>
     </Dialog>
   );
