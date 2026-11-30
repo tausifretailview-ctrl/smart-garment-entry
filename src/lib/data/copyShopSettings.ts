@@ -109,50 +109,35 @@ export function buildCopiedSettings(
   return patch;
 }
 
-const COLUMNS =
-  "id, organization_id, sale_settings, bill_barcode_settings, purchase_settings, product_settings, report_settings, dashboard_settings, business_name, gst_number";
-
-type DbError = { message?: string } | null;
-type Result<T> = PromiseLike<{ data: T; error: DbError }>;
-export type CopySettingsDb = {
-  from: (t: string) => {
-    select: (cols: string) => { eq: (c: string, v: string) => { maybeSingle: () => Result<unknown> } };
-    update: (row: Json) => { eq: (c: string, v: string) => PromiseLike<{ error: DbError }> };
-    insert: (row: Json) => PromiseLike<{ error: DbError }>;
-  };
+/** Reads and writes one shop's settings row (the card passes the shared reader and one writer). */
+export type CopySettingsStore = {
+  read: (organizationId: string) => Promise<(SettingsRowLike & { id?: string }) | null>;
+  /** Update the row `id`, or create the shop's row when `id` is null. Throws when not saved. */
+  write: (organizationId: string, id: string | null, patch: Json) => Promise<void>;
 };
 
 export type CopyShopResult = { organizationId: string; ok: boolean; error?: string };
 
 /** Copy the saved settings of `sourceOrgId` to each target shop. Shops are done one by one. */
 export async function copyShopSettings(
-  db: CopySettingsDb,
+  store: CopySettingsStore,
   sourceOrgId: string,
   targetOrgIds: ReadonlyArray<string>,
   sections: ReadonlyArray<CopySectionId>,
 ): Promise<CopyShopResult[]> {
-  const { data: src, error: srcError } = await db.from("settings").select(COLUMNS).eq("organization_id", sourceOrgId).maybeSingle();
-  if (srcError) throw new Error(srcError.message || "Could not read this shop's settings");
+  const src = await store.read(sourceOrgId);
   if (!src) throw new Error("This shop has no saved settings yet. Press Save Settings first.");
   const results: CopyShopResult[] = [];
   for (const orgId of targetOrgIds) {
     if (orgId === sourceOrgId) continue;
     try {
-      const { data: row, error } = await db.from("settings").select(COLUMNS).eq("organization_id", orgId).maybeSingle();
-      if (error) throw new Error(error.message || "Could not read the shop's settings");
-      const patch = buildCopiedSettings(src as SettingsRowLike, row as SettingsRowLike | null, sections);
-      if (Object.keys(patch).length === 0) {
-        results.push({ organizationId: orgId, ok: true });
-        continue;
-      }
-      const id = (row as { id?: string } | null)?.id;
-      const { error: writeError } = id
-        ? await db.from("settings").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id)
-        : await db.from("settings").insert({ ...patch, organization_id: orgId });
-      if (writeError) throw new Error(writeError.message || "Not saved");
+      const row = await store.read(orgId);
+      const patch = buildCopiedSettings(src, row, sections);
+      if (Object.keys(patch).length > 0) await store.write(orgId, row?.id ?? null, patch as Json);
       results.push({ organizationId: orgId, ok: true });
     } catch (e) {
-      results.push({ organizationId: orgId, ok: false, error: e instanceof Error ? e.message : String(e) });
+      const message = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e);
+      results.push({ organizationId: orgId, ok: false, error: message || "Not saved" });
     }
   }
   return results;

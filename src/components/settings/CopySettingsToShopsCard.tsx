@@ -18,7 +18,23 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { SettingsSection } from "@/components/settings/settingsLayout";
-import { COPY_SECTIONS, copyShopSettings, type CopySectionId } from "@/lib/data/copyShopSettings";
+import { COPY_SECTIONS, copyShopSettings, type CopySectionId, type CopySettingsStore } from "@/lib/data/copyShopSettings";
+import { fetchOrgSettingsRow } from "@/lib/data/orgSettingsRow";
+
+/** Reads through the shared settings reader; one write per target shop (RLS: that shop's admin). */
+const settingsStore: CopySettingsStore = {
+  read: async (orgId) => (await fetchOrgSettingsRow(orgId)) as Awaited<ReturnType<CopySettingsStore["read"]>>,
+  write: async (orgId, id, patch) => {
+    const table = supabase.from("settings") as unknown as {
+      update: (row: Record<string, unknown>) => { eq: (c: string, v: string) => PromiseLike<{ error: { message?: string } | null }> };
+      insert: (row: Record<string, unknown>) => PromiseLike<{ error: { message?: string } | null }>;
+    };
+    const { error } = id
+      ? await table.update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id)
+      : await table.insert({ ...patch, organization_id: orgId });
+    if (error) throw new Error(error.message || "Not saved");
+  },
+};
 
 /** Settings → Company: copy this shop's saved settings to the owner's other shops. */
 export function CopySettingsToShopsCard() {
@@ -33,7 +49,7 @@ export function CopySettingsToShopsCard() {
   const chosenTargets = targets ?? others.map((s) => s.id);
 
   const copy = useMutation({
-    mutationFn: () => copyShopSettings(supabase as never, currentOrganization!.id, chosenTargets, sections),
+    mutationFn: () => copyShopSettings(settingsStore, currentOrganization!.id, chosenTargets, sections),
     onSuccess: (results) => {
       const failed = results.filter((r) => !r.ok);
       const nameOf = (id: string) => others.find((s) => s.id === id)?.name ?? id;

@@ -1,5 +1,5 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
-import { supabase } from '@/integrations/supabase/client';
+import { fetchOrgSettingsRow } from '@/lib/data/orgSettingsRow';
 import { useOrganization } from '@/contexts/OrganizationContext';
 import { STALE_SETTINGS } from '@/lib/queryStaleTimes';
 import type { ProductFieldsConfig } from '@/utils/productFieldSettingsForLabels';
@@ -24,16 +24,7 @@ import {
 export const orgSettingsQueryKey = (orgId: string | undefined) => ['org-settings', orgId] as const;
 
 /** The whole settings row; shared by useSettings and non-hook callers that want the same cache entry. */
-export async function fetchOrgSettingsRow(orgId: string | undefined) {
-  if (!orgId) return null;
-  const { data, error } = await supabase
-    .from('settings')
-    .select('*')
-    .eq('organization_id', orgId)
-    .maybeSingle();
-  if (error) throw error;
-  return data;
-}
+export { fetchOrgSettingsRow };
 
 /**
  * Call after any write to the settings row so every screen reading the shared cache

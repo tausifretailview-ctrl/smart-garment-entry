@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { fetchOrgSettingsRow } from "@/lib/data/orgSettingsRow";
 import { appendCustomerPageLinkLine, appendGoogleReviewLine } from "@/utils/customerPageLink";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { appendSpinLinkLine, fetchSpinCampaignForLink, spinLinkForBill } from "@/lib/spinAndWin";
@@ -320,11 +321,12 @@ export async function buildSalesInvoiceWhatsAppCaption(
       .eq("organization_id", organizationId)
       .eq("template_type", "sales_invoice")
       .maybeSingle(),
-    supabase
-      .from("settings")
-      .select("business_name, address, mobile_number, sale_settings, bill_barcode_settings")
-      .eq("organization_id", organizationId)
-      .maybeSingle(),
+    // The shared settings reader (same row and cache key as the rest of the app); a failed read
+    // leaves the shop details empty, as before.
+    fetchOrgSettingsRow(organizationId).then(
+      (data) => ({ data }),
+      () => ({ data: null }),
+    ),
     supabase
       .from("whatsapp_api_settings")
       .select("social_links")
