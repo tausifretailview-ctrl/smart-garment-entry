@@ -3,6 +3,12 @@ import { sizeMatrixKey } from "./sizeSort";
 import {
   buildAvailableStockMatrix,
   estimatePickListRowHeightMm,
+  pickListCellLayout,
+  pickListColumnWidthsMm,
+  pickListMaxDigits,
+  pickListPageBudget,
+  pickListSizeColPercent,
+  PICK_LIST_CELL_HEIGHT_MM,
   paginateByHeight,
   pickListArticleText,
   PICK_LIST_PAGE_BUDGET_MM,
@@ -184,10 +190,18 @@ describe("buildAvailableStockMatrix", () => {
 });
 
 describe("pick-list pages sized by row height (KS FOOTWEAR SO/26-27/2017)", () => {
-  it("estimates one line for short names and more for names that wrap", () => {
-    expect(estimatePickListRowHeightMm("AT75 – TAN")).toBe(7.6);
-    expect(estimatePickListRowHeightMm("MR50 – BK (A WALK - IN,BLUE)")).toBeCloseTo(10.8, 1);
+  it("a row is as tall as its two-figure cells, and taller when the article name wraps further", () => {
+    // STOCK over ORDER at 14pt is 14 mm: a one- or two-line name does not make the row taller.
+    expect(estimatePickListRowHeightMm("AT75 – TAN")).toBe(PICK_LIST_CELL_HEIGHT_MM);
+    expect(estimatePickListRowHeightMm("MR50 – BK (A WALK - IN,BLUE)")).toBe(PICK_LIST_CELL_HEIGHT_MM);
     expect(estimatePickListRowHeightMm("AT75 – TAN (A WALK - IN,BLUE MEN SPORTS)")).toBeCloseTo(14.8, 1);
+    // Smaller cells (many sizes): the wrapped name decides sooner.
+    expect(estimatePickListRowHeightMm("AT75 – TAN", 9.9)).toBe(9.9);
+    expect(estimatePickListRowHeightMm("MR50 – BK (A WALK - IN,BLUE)", 9.9)).toBeCloseTo(10.8, 1);
+    // 18+ sizes squeeze the Article column too: the same name takes more lines.
+    expect(estimatePickListRowHeightMm("SHOES – BLACK (BATA)", 11.7, 8)).toBe(11.7);
+    expect(estimatePickListRowHeightMm("FORMAL LEATHER SHOE WITH LONG NAME – BROWN (RED CHIEF)", 11.7, 8)).toBeCloseTo(14.8, 1);
+    expect(estimatePickListRowHeightMm("FORMAL LEATHER SHOE WITH LONG NAME – BROWN (RED CHIEF)", 11.7, 18)).toBeCloseTo(18.8, 1);
     expect(pickListArticleText({ productName: "MR50", color: "BK", brand: "A WALK - IN,BLUE" })).toBe("MR50 – BK (A WALK - IN,BLUE)");
   });
 
@@ -204,12 +218,85 @@ describe("pick-list pages sized by row height (KS FOOTWEAR SO/26-27/2017)", () =
 
   it("keeps room for the totals row and note on the last page", () => {
     // Exactly fills the first page: the totals would not fit, so the last row moves on.
-    const n = Math.floor(PICK_LIST_PAGE_BUDGET_MM.first / 7.6);
-    const pages = paginateByHeight(Array.from({ length: n }, (_, i) => i), () => 7.6);
+    const h = PICK_LIST_CELL_HEIGHT_MM;
+    const n = Math.floor(PICK_LIST_PAGE_BUDGET_MM.first / h);
+    const pages = paginateByHeight(Array.from({ length: n }, (_, i) => i), () => h);
     expect(pages.length).toBe(2);
     const last = pages[pages.length - 1];
-    expect(last.length * 7.6).toBeLessThanOrEqual(PICK_LIST_PAGE_BUDGET_MM.next - PICK_LIST_PAGE_BUDGET_MM.lastExtra);
-    expect(paginateByHeight([], () => 7.6)).toEqual([[]]);
-    expect(paginateByHeight([1, 2, 3], () => 7.6)).toEqual([[1, 2, 3]]);
+    expect(last.length * h).toBeLessThanOrEqual(PICK_LIST_PAGE_BUDGET_MM.next - PICK_LIST_PAGE_BUDGET_MM.lastExtra);
+    expect(paginateByHeight([], () => h)).toEqual([[]]);
+    expect(paginateByHeight([1, 2, 3], () => h)).toEqual([[1, 2, 3]]);
+  });
+
+  it("the page room allows for the legend line and a totals row as tall as the cells", () => {
+    // 6.5 mm for the "STOCK = ... ORDER = ..." line on every page.
+    expect(PICK_LIST_PAGE_BUDGET_MM.first).toBeCloseTo(108.5, 1);
+    expect(PICK_LIST_PAGE_BUDGET_MM.next).toBeCloseTo(156.5, 1);
+    expect(pickListPageBudget(14).lastExtra).toBeCloseTo(24.4, 1);
+    expect(pickListPageBudget(9.9).lastExtra).toBeCloseTo(20.3, 1);
+    expect(pickListPageBudget(9.9).first).toBe(PICK_LIST_PAGE_BUDGET_MM.first);
+    // 34 one-line articles at full size: 7 on the first page, 11 on the next ones (measured in Chrome, no page overflows).
+    const pages = paginateByHeight(Array.from({ length: 34 }, (_, i) => i), () => 14, pickListPageBudget(14));
+    expect(pages.map((p) => p.length)).toEqual([7, 11, 11, 5]);
+  });
+});
+
+describe("pick-list size cell: STOCK over ORDER, as big as the column allows (Dec 2026)", () => {
+  it("full words and 14pt figures for the usual 8 sizes", () => {
+    const l = pickListCellLayout({ sizeCount: 8, maxDigits: 3, isA4: true });
+    expect(l.labels).toEqual(["STOCK", "ORDER"]);
+    expect(l.numPt).toBe(14);
+    expect(l.oneLetter).toBe(false);
+    expect(l.cellHeightMm).toBeCloseTo(14.1, 1);
+    // Even 4-digit totals still fit at full size.
+    expect(pickListCellLayout({ sizeCount: 8, maxDigits: 4, isA4: true }).numPt).toBe(14);
+  });
+
+  it("shorter labels, then smaller figures, as sizes or digits grow", () => {
+    expect(pickListCellLayout({ sizeCount: 13, maxDigits: 2, isA4: true })).toMatchObject({ labels: ["STK", "ORD"], numPt: 12.5 });
+    expect(pickListCellLayout({ sizeCount: 13, maxDigits: 3, isA4: true })).toMatchObject({ labels: ["S", "O"], numPt: 11, oneLetter: true });
+    expect(pickListCellLayout({ sizeCount: 18, maxDigits: 2, isA4: true })).toMatchObject({ labels: ["S", "O"], numPt: 11 });
+    expect(pickListCellLayout({ sizeCount: 18, maxDigits: 3, isA4: true })).toMatchObject({ labels: ["S", "O"], numPt: 9.5 });
+    // Past what fits: the smallest setting, never an empty result.
+    expect(pickListCellLayout({ sizeCount: 40, maxDigits: 4, isA4: true })).toMatchObject({ labels: ["S", "O"], numPt: 8 });
+    // A one-letter label is printed bigger than a word label.
+    expect(pickListCellLayout({ sizeCount: 18, maxDigits: 2, isA4: true }).labelPt).toBeGreaterThan(
+      pickListCellLayout({ sizeCount: 8, maxDigits: 2, isA4: true }).labelPt,
+    );
+  });
+
+  it("the A5 setting uses its own smaller figures", () => {
+    expect(pickListCellLayout({ sizeCount: 8, maxDigits: 2, isA4: false })).toMatchObject({ labels: ["STOCK", "ORDER"], numPt: 11 });
+    expect(pickListCellLayout({ sizeCount: 16, maxDigits: 3, isA4: false })).toMatchObject({ labels: ["S", "O"], numPt: 9 });
+  });
+
+  it("never picks a cell wider than its column", () => {
+    for (const isA4 of [true, false]) {
+      for (let sizeCount = 1; sizeCount <= 19; sizeCount++) {
+        for (const maxDigits of [1, 2, 3]) {
+          const l = pickListCellLayout({ sizeCount, maxDigits, isA4 });
+          const widest = l.labels[1].length === 5 ? 3.85 : l.labels[1].length === 3 ? 2.36 : 0.84;
+          const needMm = ((widest * l.labelPt + maxDigits * 0.556 * l.numPt) * 25.4) / 72 + l.gapMm + (isA4 ? 2.4 : 1.9);
+          expect(needMm, `${sizeCount} sizes, ${maxDigits} digits, a4=${isA4}`).toBeLessThanOrEqual(pickListColumnWidthsMm(sizeCount).sizeMm);
+        }
+      }
+    }
+  });
+
+  it("column widths as the browser lays them out (measured: 8 sizes 23.9 mm, 13 → 15.1, 18 → 11.7)", () => {
+    expect(pickListSizeColPercent(8)).toBe(8);
+    expect(pickListSizeColPercent(30)).toBe(4.5);
+    expect(pickListColumnWidthsMm(8).sizeMm).toBeCloseTo(23.75, 1);
+    expect(pickListColumnWidthsMm(13).sizeMm).toBeCloseTo(14.7, 1);
+    expect(pickListColumnWidthsMm(18).sizeMm).toBeCloseTo(11.35, 1);
+    expect(pickListColumnWidthsMm(8).articleMm).toBeCloseTo(47.5, 1);
+    expect(pickListColumnWidthsMm(18).articleMm).toBeCloseTo(40.4, 1);
+  });
+
+  it("counts the digits of the longest figure", () => {
+    expect(pickListMaxDigits([])).toBe(1);
+    expect(pickListMaxDigits([5, 22, 1])).toBe(2);
+    expect(pickListMaxDigits([5, 1704])).toBe(4);
+    expect(pickListMaxDigits([-12, 3])).toBe(3);
   });
 });

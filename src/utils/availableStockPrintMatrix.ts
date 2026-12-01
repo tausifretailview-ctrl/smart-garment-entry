@@ -141,23 +141,145 @@ export function pickListArticleText(row: Pick<AvailableStockMatrixRow, "productN
   return `${row.productName}${row.color ? ` – ${row.color}` : ""}${details ? ` (${details})` : ""}`;
 }
 
-/** Characters per line in the Article column (≈20–21 measured with word wrap; lower = safer). */
-const PICK_LIST_CHARS_PER_LINE = 19;
+/** Width inside the page padding (297 − 2 × 6 mm). */
+const PICK_LIST_INNER_WIDTH_MM = 285;
+/** Sr 4% + Article / Colour 16% + Total 12%. */
+const PICK_LIST_FIXED_COLS_PERCENT = 32;
+const PICK_LIST_ARTICLE_COL_PERCENT = 16;
+const PT_TO_MM = 25.4 / 72;
 
-/** Printed height of one row in mm: 7.6 for one line, then ≈4 mm per extra line. */
-export function estimatePickListRowHeightMm(articleText: string): number {
-  const lines = Math.max(1, Math.ceil(String(articleText || "").trim().length / PICK_LIST_CHARS_PER_LINE));
-  return lines === 1 ? 7.6 : 2.8 + 4 * lines;
+/** Width asked for each size column, in % of the table. */
+export function pickListSizeColPercent(sizeCount: number): number {
+  return Math.max(4.5, Math.floor(68 / Math.max(1, sizeCount)));
 }
 
-export const PICK_LIST_PAGE_BUDGET_MM = {
-  /** 198mm inside the padding − full header and customer strip (~62) − table head (10) − "continued" (5) − safety (6). */
-  first: 115,
-  /** 198mm − slim header (14) − table head (10) − "continued" (5) − safety (6). */
-  next: 163,
-  /** The last page has no "continued" line but a totals row and the note: ≈18mm more. */
-  lastExtra: 18,
+/**
+ * Printed width of a size column and of the Article column, mm. The table is fixed-layout and
+ * 100% wide, so the browser scales the asked widths to fit: with 18+ sizes every column,
+ * the Article column included, gets narrower.
+ */
+export function pickListColumnWidthsMm(sizeCount: number): { sizeMm: number; articleMm: number } {
+  const n = Math.max(1, sizeCount);
+  const pct = pickListSizeColPercent(n);
+  const sum = PICK_LIST_FIXED_COLS_PERCENT + n * pct;
+  return {
+    sizeMm: (PICK_LIST_INNER_WIDTH_MM * pct) / sum,
+    articleMm: (PICK_LIST_INNER_WIDTH_MM * PICK_LIST_ARTICLE_COL_PERCENT) / sum,
+  };
+}
+
+/**
+ * How one size cell is printed: two labelled figures, one under the other.
+ *     STOCK 22      pieces in hand now
+ *     ORDER  1      pieces ordered
+ * It was "22/1" in small type, and staff could not tell which number was the stock and which
+ * the order (Dec 2026).
+ */
+export type PickListCellLayout = {
+  /** Words beside the stock figure and the order figure. */
+  labels: readonly [string, string];
+  /** One-letter labels (S / O), used when the size columns are narrow. */
+  oneLetter: boolean;
+  /** Size of the two figures, pt. */
+  numPt: number;
+  /** Size of the labels, pt. */
+  labelPt: number;
+  /** Gap between label and figure, mm. */
+  gapMm: number;
+  /** Printed height of a row of these cells, mm. */
+  cellHeightMm: number;
 };
+
+/** Label pairs, widest first, with the width of the wider word in em (Arial bold capitals + spacing). */
+const PICK_LIST_LABEL_SETS: Array<{ labels: readonly [string, string]; em: number }> = [
+  { labels: ["STOCK", "ORDER"], em: 3.85 },
+  { labels: ["STK", "ORD"], em: 2.36 },
+  { labels: ["S", "O"], em: 0.84 },
+];
+/** Figure sizes tried in turn, biggest first (A4 setting / the smaller A5 setting). */
+const PICK_LIST_NUM_PT = { a4: [14, 12.5, 11, 9.5, 8], a5: [11, 10, 9, 8, 7] } as const;
+/** One digit of Arial bold, em. */
+const PICK_LIST_DIGIT_EM = 0.556;
+
+/**
+ * The biggest, most clearly labelled cell that still fits the size column: full words and
+ * 14pt figures for up to about 8 sizes, shorter labels and smaller figures as the sizes (or the
+ * digits in the biggest number) grow, so a figure never runs into the next column.
+ */
+export function pickListCellLayout(opts: { sizeCount: number; maxDigits: number; isA4: boolean }): PickListCellLayout {
+  const { sizeMm } = pickListColumnWidthsMm(opts.sizeCount);
+  const digits = Math.max(1, opts.maxDigits);
+  // Cell padding and border, both sides.
+  const sidesMm = opts.isA4 ? 2.4 : 1.9;
+  const rowPaddingMm = opts.isA4 ? 3 : 2.5;
+  const sizes = opts.isA4 ? PICK_LIST_NUM_PT.a4 : PICK_LIST_NUM_PT.a5;
+  let chosen: PickListCellLayout | null = null;
+  for (const [i, numPt] of sizes.entries()) {
+    const set = PICK_LIST_LABEL_SETS[Math.min(i, PICK_LIST_LABEL_SETS.length - 1)];
+    const oneLetter = set.labels[0].length === 1;
+    // A single letter is printed bigger, or it is lost beside the figure.
+    const labelPt = oneLetter ? (opts.isA4 ? 8 : 6.5) : opts.isA4 ? 6.5 : 5.5;
+    const gapMm = oneLetter ? 0.5 : 1.3;
+    chosen = {
+      labels: set.labels,
+      oneLetter,
+      numPt,
+      labelPt,
+      gapMm,
+      // Two lines of figures at line-height 1.12, plus the cell's own padding and border.
+      cellHeightMm: Math.round((2 * numPt * 1.12 * PT_TO_MM + rowPaddingMm) * 10) / 10,
+    };
+    const needMm = (set.em * labelPt + digits * PICK_LIST_DIGIT_EM * numPt) * PT_TO_MM + gapMm + sidesMm;
+    if (needMm <= sizeMm) break;
+  }
+  return chosen!;
+}
+
+/** Digits of the longest figure printed in the size columns (a minus sign counts as one). */
+export function pickListMaxDigits(numbers: Iterable<number>): number {
+  let max = 1;
+  for (const n of numbers) max = Math.max(max, String(Math.round(Number(n) || 0)).length);
+  return max;
+}
+
+/** Article column: characters per line at its usual width (≈20–21 measured with word wrap; lower = safer). */
+const PICK_LIST_CHARS_PER_LINE = 19;
+const PICK_LIST_ARTICLE_USUAL_MM = 45.6;
+
+/** Row height when the layout is not given: the biggest cell (full words, 14pt figures). */
+export const PICK_LIST_CELL_HEIGHT_MM = 14;
+
+/**
+ * Printed height of one row in mm: the two-figure cells, or a long article name
+ * (≈4 mm a line) when that is taller.
+ */
+export function estimatePickListRowHeightMm(
+  articleText: string,
+  cellHeightMm: number = PICK_LIST_CELL_HEIGHT_MM,
+  sizeCount = 1,
+): number {
+  const { articleMm } = pickListColumnWidthsMm(sizeCount);
+  const perLine = Math.max(6, Math.floor((PICK_LIST_CHARS_PER_LINE * Math.min(articleMm, PICK_LIST_ARTICLE_USUAL_MM)) / PICK_LIST_ARTICLE_USUAL_MM));
+  const lines = Math.max(1, Math.ceil(String(articleText || "").trim().length / perLine));
+  return Math.max(cellHeightMm, 2.8 + 4 * lines);
+}
+
+/** The line above the table that says what STOCK and ORDER mean. */
+const PICK_LIST_LEGEND_MM = 6.5;
+
+export const PICK_LIST_PAGE_BUDGET_MM = {
+  /** 198mm inside the padding − full header and customer strip (~62) − legend − table head (10) − "continued" (5) − safety (6). */
+  first: 115 - PICK_LIST_LEGEND_MM,
+  /** 198mm − slim header (14) − legend − table head (10) − "continued" (5) − safety (6). */
+  next: 163 - PICK_LIST_LEGEND_MM,
+  /** The last page has no "continued" line but a totals row and the note. */
+  lastExtra: 18 + (PICK_LIST_CELL_HEIGHT_MM - 7.6),
+};
+
+/** Page room for a given cell height: the totals row is as tall as the cells. */
+export function pickListPageBudget(cellHeightMm: number): { first: number; next: number; lastExtra: number } {
+  return { ...PICK_LIST_PAGE_BUDGET_MM, lastExtra: 18 + Math.max(0, cellHeightMm - 7.6) };
+}
 
 /**
  * Split rows into pages that fit: as many rows as their heights allow, and the last page also
