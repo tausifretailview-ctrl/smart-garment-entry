@@ -60,6 +60,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
+import { buildSettingsSavePatch } from "@/lib/data/settingsSaveMerge";
+import { fetchOrgSettingsRow, writeOrgSettingsRow } from "@/lib/data/orgSettingsRow";
 import { initialSettingsTab, readRememberSettingsTab, saveLastSettingsTab, saveRememberSettingsTab } from "@/lib/settingsLastTab";
 import type { SecondFirmSettings } from "@/utils/secondFirm";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -597,6 +599,18 @@ const QZStatusBadge = () => {
   );
 };
 
+/** The columns Settings → Save writes: JSON ones are merged key by key, plain ones when changed. */
+const SETTINGS_SAVE_COLUMNS = {
+  plain: ["business_name", "address", "mobile_number", "owner_phone", "email_id", "gst_number"],
+  json: ["product_settings", "purchase_settings", "sale_settings", "bill_barcode_settings", "report_settings"],
+} as const;
+
+function settingsSaveRow(form: Record<string, unknown>): Record<string, unknown> {
+  const row: Record<string, unknown> = {};
+  for (const c of [...SETTINGS_SAVE_COLUMNS.plain, ...SETTINGS_SAVE_COLUMNS.json]) row[c] = form[c];
+  return row;
+}
+
 export default function Settings() {
   const { orgNavigate: navigate } = useOrgNavigation();
   const location = useLocation();
@@ -607,6 +621,8 @@ export default function Settings() {
   const industrialModeAvailable = useIndustrialModeAvailable();
   const { data: cachedSettings } = useSettings();
   const settingsHydratedRef = useRef(false);
+  /** The settings as loaded into the form (the columns Save writes). */
+  const savedBaselineRef = useRef<Record<string, unknown> | null>(null);
   // Opens on the tab last used in this shop (Settings → "Open on last tab", on this computer).
   const [currentTab, setCurrentTab] = useState<string>(() => initialSettingsTab(currentOrganization?.id));
   const [visitedTabs, setVisitedTabs] = useState<Set<string>>(() => new Set(["company", currentTab]));
@@ -905,7 +921,7 @@ export default function Settings() {
     if (!cachedSettings || settingsHydratedRef.current) return;
     settingsHydratedRef.current = true;
     const settingsData = cachedSettings as any;
-    setSettings({
+    const loaded = {
       business_name: settingsData.business_name || "",
       address: settingsData.address || "",
       mobile_number: settingsData.mobile_number || "",
@@ -921,7 +937,10 @@ export default function Settings() {
       backup_email: settingsData.backup_email || "",
       backup_retention_days: settingsData.backup_retention_days ?? DEFAULT_BACKUP_RETENTION_DAYS,
       last_auto_backup_at: settingsData.last_auto_backup_at ?? null,
-    });
+    };
+    setSettings(loaded);
+    // What the form started from: Save writes only the keys that differ from this.
+    savedBaselineRef.current = JSON.parse(JSON.stringify(settingsSaveRow(loaded)));
   }, [cachedSettings, currentOrganization?.id]);
 
   useEffect(() => {
@@ -1027,70 +1046,26 @@ export default function Settings() {
           : {}),
       };
 
-      // Check if settings already exist for this organization
-      const { data: existingSettings, error: fetchError } = await supabase
-        .from("settings" as any)
-        .select("id")
-        .eq("organization_id", currentOrganization.id)
-        .maybeSingle();
-
-      if (fetchError) throw fetchError;
-
-      const settingsId = existingSettings ? (existingSettings as any).id : null;
-      let error;
-      
-      if (settingsId) {
-        // Update existing settings
-        const { data: updatedRows, error: updateError } = await supabase
-          .from("settings" as any)
-          .update({
-            business_name: settings.business_name,
-            address: settings.address,
-            mobile_number: settings.mobile_number,
-            owner_phone: settings.owner_phone,
-            email_id: settings.email_id,
-            gst_number: settings.gst_number,
-            product_settings: settings.product_settings,
-            purchase_settings: purchaseSettingsToSave,
-            sale_settings: settings.sale_settings,
-            bill_barcode_settings: settings.bill_barcode_settings,
-            report_settings: settings.report_settings,
-          })
-          .eq("id", settingsId)
-          .select("id");
-        error = updateError;
-        // RLS lets only this shop's admin change settings: a manager's update matches no row and
-        // returns no error, so the screen used to say "saved" while nothing was written.
-        if (!updateError && (!updatedRows || (updatedRows as unknown[]).length === 0)) {
-          throw new Error("Not saved: this login cannot change this shop's Settings. Ask the owner or shop manager to save.");
-        }
-      } else {
-        // Insert new settings
-        const { error: insertError } = await supabase
-          .from("settings" as any)
-          .insert({
-            organization_id: currentOrganization.id,
-            business_name: settings.business_name,
-            address: settings.address,
-            mobile_number: settings.mobile_number,
-            owner_phone: settings.owner_phone,
-            email_id: settings.email_id,
-            gst_number: settings.gst_number,
-            product_settings: settings.product_settings,
-            purchase_settings: purchaseSettingsToSave,
-            sale_settings: settings.sale_settings,
-            bill_barcode_settings: settings.bill_barcode_settings,
-            report_settings: settings.report_settings,
-          });
-        error = insertError;
+      // Read the row again and write only what was changed on this screen: a Settings window
+      // left open used to undo settings saved meanwhile (the owner's copied settings, the card
+      // machine switch, GST filing marks). See settingsSaveMerge.ts.
+      const fresh = (await fetchOrgSettingsRow(currentOrganization.id)) as Record<string, unknown> | null;
+      const formRow = settingsSaveRow({ ...settings, purchase_settings: purchaseSettingsToSave });
+      const patch = buildSettingsSavePatch(savedBaselineRef.current, formRow, fresh, SETTINGS_SAVE_COLUMNS);
+      if (fresh || Object.keys(patch).length > 0) {
+        // Throws when the database changed nothing: only this shop's admin (or manager) may save,
+        // and a refused update returns no error, so the screen used to say "saved".
+        await writeOrgSettingsRow(currentOrganization.id, fresh ? String(fresh.id) : null, patch);
       }
 
-      if (error) throw error;
-
-      setSettings((prev) => ({
-        ...prev,
-        purchase_settings: purchaseSettingsToSave,
-      }));
+      // The form now shows what the database holds: this screen's changes over the latest row.
+      const savedRow: Record<string, unknown> = fresh ? { ...formRow } : formRow;
+      if (fresh) {
+        for (const c of SETTINGS_SAVE_COLUMNS.plain) savedRow[c] = c in patch ? patch[c] : (fresh[c] ?? formRow[c]);
+        for (const c of SETTINGS_SAVE_COLUMNS.json) savedRow[c] = c in patch ? patch[c] : (fresh[c] ?? {});
+      }
+      savedBaselineRef.current = JSON.parse(JSON.stringify(savedRow));
+      setSettings((prev) => ({ ...prev, ...(savedRow as Partial<typeof prev>) }));
 
       // POS / other screens read via useSettings() — bump cache so toggles apply immediately.
       await queryClient.invalidateQueries({
