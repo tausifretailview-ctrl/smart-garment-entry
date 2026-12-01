@@ -57,6 +57,7 @@ const loadXlsx = (): Promise<typeof XLSXType> => (xlsxModulePromise ??= import("
 import { getWhatsAppErrorHint } from "@/utils/whatsappErrorHints";
 import { getEffectiveWhatsAppLogStatus } from "@/utils/whatsappLogStatus";
 import { ListTableSkeleton } from "@/components/skeletons/ListPageSkeleton";
+import { useGroupShops } from "@/hooks/useGroupShops";
 
 /** @deprecated use getWhatsAppErrorHint — kept as alias for this file */
 const getFriendlyErrorHint = (
@@ -91,8 +92,21 @@ const LOG_FETCH_LIMIT = 1000;
 
 const WhatsAppLogs = () => {
   const { fetchMessageLogs, retryMessage, isRetrying } = useWhatsAppAPI();
-  const { currentOrganization } = useOrganization();
+  const { currentOrganization, organizationRole } = useOrganization();
   const orgId = currentOrganization?.id;
+  // Owner of several shops (admin in each): see their WhatsApp messages here too.
+  const groupShops = useGroupShops(organizationRole === "admin");
+  const multiShop = groupShops.length > 1;
+  /** "this" (default), "all", or one shop's id. */
+  const [shopScope, setShopScope] = useState<string>("this");
+  const scopeShops = useMemo(() => {
+    if (!orgId) return [] as string[];
+    if (!multiShop || shopScope === "this") return [orgId];
+    if (shopScope === "all") return groupShops.map((s) => s.id);
+    return groupShops.some((s) => s.id === shopScope) ? [shopScope] : [orgId];
+  }, [orgId, multiShop, shopScope, groupShops]);
+  const showShopCol = scopeShops.length > 1 || scopeShops[0] !== orgId;
+  const shopName = (id: string | null | undefined) => groupShops.find((s) => s.id === id)?.name ?? "This shop";
   
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -142,7 +156,7 @@ const WhatsAppLogs = () => {
   const { data: logs, isLoading: logsQueryLoading, isFetching, refetch } = useQuery({
     // Org in the key: without it a shop switch showed the other shop's logs, and a
     // fetch made before the org loaded cached an empty list.
-    queryKey: ['whatsapp-logs', orgId, statusFilter, typeFilter, dateStart, dateEnd],
+    queryKey: ['whatsapp-logs', orgId, statusFilter, typeFilter, dateStart, dateEnd, scopeShops.join(',')],
     enabled: !!orgId,
     // Coming back to the page (or changing a filter) shows the last list at once
     // and refreshes it, instead of skeleton rows every time.
@@ -156,6 +170,7 @@ const WhatsAppLogs = () => {
         limit: LOG_FETCH_LIMIT,
         startDate: dateStart,
         endDate: dateEnd,
+        shops: scopeShops,
       }),
   });
 
@@ -246,6 +261,7 @@ const WhatsAppLogs = () => {
     }
 
     const exportData = filteredLogs.map(log => ({
+      ...(showShopCol ? { 'Shop': shopName(log.organization_id) } : {}),
       'Date': format(new Date(log.created_at), 'dd/MM/yyyy HH:mm'),
       'Phone': log.phone_number,
       'Type': log.template_type,
@@ -408,6 +424,24 @@ const WhatsAppLogs = () => {
                   </>
                 )}
               </div>
+              {multiShop && (
+                <Select value={shopScope} onValueChange={setShopScope}>
+                  <SelectTrigger className="w-[190px]" aria-label="Shops" data-testid="whatsapp-logs-shops">
+                    <SelectValue placeholder="Shops" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="this">This shop</SelectItem>
+                    <SelectItem value="all">All my shops ({groupShops.length})</SelectItem>
+                    {groupShops
+                      .filter((s) => s.id !== orgId)
+                      .map((s) => (
+                        <SelectItem key={s.id} value={s.id}>
+                          {s.name}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              )}
               <div className="flex-1 min-w-[200px]">
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -490,6 +524,7 @@ const WhatsAppLogs = () => {
                 <Table>
                   <TableHeader>
                     <TableRow>
+                      {showShopCol && <TableHead>Shop</TableHead>}
                       <TableHead>Date/Time</TableHead>
                       <TableHead>Phone</TableHead>
                       <TableHead>Type</TableHead>
@@ -504,7 +539,12 @@ const WhatsAppLogs = () => {
                       const effectiveStatus = getEffectiveWhatsAppLogStatus(log);
                       const errorHint = getFriendlyErrorHint(log.error_message, log.provider_response, log.provider);
                       return (
-                      <TableRow key={log.id}>
+                      <TableRow key={log.id} data-testid="whatsapp-log-row">
+                        {showShopCol && (
+                          <TableCell className="whitespace-nowrap font-semibold" data-testid="whatsapp-log-shop">
+                            {shopName(log.organization_id)}
+                          </TableCell>
+                        )}
                         <TableCell className="whitespace-nowrap">
                           {format(new Date(log.created_at), 'dd/MM/yyyy HH:mm')}
                         </TableCell>
@@ -531,7 +571,8 @@ const WhatsAppLogs = () => {
                             >
                               <Eye className="h-4 w-4" />
                             </Button>
-                            {effectiveStatus === 'failed' && (
+                            {/* Retry sends from this shop's WhatsApp: only for this shop's messages. */}
+                            {effectiveStatus === 'failed' && log.organization_id === orgId && (
                               <Button
                                 variant="ghost"
                                 size="sm"

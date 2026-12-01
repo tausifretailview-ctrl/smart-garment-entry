@@ -469,14 +469,21 @@ export const useWhatsAppAPI = () => {
     endDate?: string;
     limit?: number;
     offset?: number;
+    /**
+     * Owner of several shops (WhatsApp Logs → Shops): read these shops' logs together. Each must
+     * be a shop of this login (the row rules only return the shops it belongs to). Default: this shop.
+     */
+    shops?: string[];
   }) => {
     if (!currentOrganization?.id) return [];
+    const shops = filters?.shops?.length ? [...new Set(filters.shops)] : [currentOrganization.id];
 
     let query = supabase
       .from('whatsapp_logs')
       .select('*')
-      .eq('organization_id', currentOrganization.id)
       .order('created_at', { ascending: false });
+    // One id per shop (a short, fixed list).
+    query = shops.length === 1 ? query.eq('organization_id', shops[0]) : query.in('organization_id', shops);
 
     if (filters?.status && filters.status !== 'all') {
       query = query.eq('status', filters.status);
