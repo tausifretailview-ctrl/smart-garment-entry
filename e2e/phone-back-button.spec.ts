@@ -94,7 +94,7 @@ test("POS: phone Back closes the customer sheet and stays on the bill", async ({
   // Closed by its own control, the sheet leaves no step behind: one Back leaves POS.
   await page.getByRole("button", { name: /Walk in Customer/ }).first().click();
   await expect(sheet).toBeVisible();
-  await page.keyboard.press("Escape");
+  await sheet.getByRole("button", { name: "Walk in Customer" }).click();
   await expect(sheet).toHaveCount(0);
   await back(page);
   await expect(page).toHaveURL(/\/mobile-dashboard$/);
