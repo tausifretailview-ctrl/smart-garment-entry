@@ -5,6 +5,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useSettings } from "@/hooks/useSettings";
+import { ACCOUNT_TALLY_NOTES, accountTallyEntryNotes, emptyDenominationCounts, parseAccountTallyData } from "@/utils/accountTally";
 import { useAuth } from "@/contexts/AuthContext";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -49,8 +50,9 @@ type PaymentBreakdown = CashTallyModeBreakdown;
 const emptyBreakdown = emptyCashTallyBreakdown;
 const resolvePaymentMode = resolveCashTallyPaymentMode;
 
-const DENOMINATIONS = [2000, 500, 200, 100, 50] as const;
-const DEFAULT_DENOM_COUNTS: Record<number, number> = { 2000: 0, 500: 0, 200: 0, 100: 0, 50: 0 };
+// The same notes as Account Tally (day close): this pop-up used to know only ₹2000–₹50, so a day
+// closed with ₹20 / ₹10 notes was recounted without them and saved with less cash.
+const DEFAULT_DENOM_COUNTS: Record<number, number> = emptyDenominationCounts();
 
 interface FloatingCashTallyProps {
   open: boolean;
@@ -169,20 +171,18 @@ export const FloatingCashTally = ({ open, onOpenChange }: FloatingCashTallyProps
     enabled: !!orgId && open,
   });
 
-  const yesterdayStr = useMemo(() => {
-    const d = new Date(selectedDate);
-    d.setDate(d.getDate() - 1);
-    return format(d, "yyyy-MM-dd");
-  }, [selectedDate]);
-
+  // Opening = closing of the last day saved before this one (the shop may be shut on Sunday or
+  // a holiday): calendar "yesterday" gave ₹0 after a day off while Account Tally carried the cash.
   const { data: yesterdaySnapshot } = useQuery({
-    queryKey: ["daily-tally-snapshot", orgId, yesterdayStr, "floating"],
+    queryKey: ["daily-tally-snapshot", orgId, dateStr, "floating-previous"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("daily_tally_snapshot")
-        .select("physical_cash, leave_in_drawer")
+        .select("physical_cash, leave_in_drawer, tally_date")
         .eq("organization_id", orgId!)
-        .eq("tally_date", yesterdayStr)
+        .lt("tally_date", dateStr)
+        .order("tally_date", { ascending: false })
+        .limit(1)
         .maybeSingle();
       if (error) return null;
       return data;
@@ -192,11 +192,21 @@ export const FloatingCashTally = ({ open, onOpenChange }: FloatingCashTallyProps
 
   const { data: settings } = useSettings();
 
+  // The day was closed in Account Tally (handover, deposit, closing cash, who closed): this
+  // pop-up shows it but does not save over it.
+  const closedInAccountTally = !!parseAccountTallyData(snapshot?.denomination_data).meta?.closedAt;
+  // Note rows: the notes in use; ₹2,000 only when the saved count of this day has some.
+  const denominationRows = useMemo(
+    () => accountTallyEntryNotes(snapshot ? parseAccountTallyData(snapshot.denomination_data).counts : null),
+    [snapshot],
+  );
+
   // ─── Denomination total ────────────────────────────────────────────
   const denomTotal = useMemo(() => {
     let total = 0;
-    for (const denom of DENOMINATIONS) {
-      total += denom * (denomCounts[denom] || 0);
+    // Every note a saved count can hold, shown on this screen or not: nothing counted is dropped.
+    for (const denom of ACCOUNT_TALLY_NOTES) {
+      total += denom * (Number(denomCounts[denom]) || 0);
     }
     total += coinsBulk;
     return total;
@@ -287,6 +297,23 @@ export const FloatingCashTally = ({ open, onOpenChange }: FloatingCashTallyProps
   // ─── Save snapshot ─────────────────────────────────────────────────
   const saveMutation = useMutation({
     mutationFn: async () => {
+      // Read the day again just before saving: it may have been closed in Account Tally (on
+      // this or another counter) after this pop-up was opened. Saving over it lowered the cash
+      // and removed the "closed" mark, which put POS back on the closed day.
+      const { data: fresh, error: freshError } = await supabase
+        .from("daily_tally_snapshot")
+        .select("denomination_data")
+        .eq("organization_id", orgId!)
+        .eq("tally_date", dateStr)
+        .maybeSingle();
+      if (freshError) throw freshError;
+      const freshData =
+        fresh?.denomination_data && typeof fresh.denomination_data === "object" && !Array.isArray(fresh.denomination_data)
+          ? (fresh.denomination_data as Record<string, unknown>)
+          : {};
+      if (parseAccountTallyData(freshData).meta?.closedAt) {
+        throw new Error("This day is closed in Account Tally. Open Account Tally to change the close.");
+      }
       const payload = {
         organization_id: orgId!,
         tally_date: dateStr,
@@ -301,9 +328,7 @@ export const FloatingCashTally = ({ open, onOpenChange }: FloatingCashTallyProps
         created_by: user?.id || null,
         // Keep Account Tally details (card/UPI check, who closed) saved on the same day.
         denomination_data: {
-          ...(snapshot?.denomination_data && typeof snapshot.denomination_data === "object" && !Array.isArray(snapshot.denomination_data)
-            ? snapshot.denomination_data
-            : {}),
+          ...freshData,
           denomCounts,
           coinsBulk,
           counts: denomCounts,
@@ -538,7 +563,7 @@ export const FloatingCashTally = ({ open, onOpenChange }: FloatingCashTallyProps
                 </TabsContent>
                 <TabsContent value="denomination" className="mt-2">
                   <div className="rounded-md bg-slate-50 dark:bg-slate-800/30 p-3 space-y-2">
-                    {DENOMINATIONS.map((denom) => (
+                    {denominationRows.map((denom) => (
                       <div key={denom} className="flex items-center gap-2">
                         <span className="bg-slate-200 dark:bg-slate-700 rounded px-2 py-1 text-sm font-extrabold tabular-nums min-w-[60px] text-center text-slate-800 dark:text-slate-200">₹{denom}</span>
                         <span className="text-slate-500 text-sm font-medium">×</span>
@@ -631,7 +656,12 @@ export const FloatingCashTally = ({ open, onOpenChange }: FloatingCashTallyProps
               <Send className="h-3 w-3" /> WhatsApp
             </Button>
           </div>
-          <Button size="sm" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} className={cn("h-8 text-xs gap-1 font-semibold", showSaved ? "bg-emerald-600 hover:bg-emerald-700 text-white" : "bg-indigo-700 hover:bg-indigo-800 text-white")}>
+          {closedInAccountTally ? (
+            <span className="text-[11px] font-semibold text-amber-700" data-testid="cash-tally-popup-closed">
+              Day closed in Account Tally. Change it there.
+            </span>
+          ) : null}
+          <Button size="sm" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || closedInAccountTally} title={closedInAccountTally ? "Closed in Account Tally: change the close there" : undefined} data-testid="cash-tally-popup-save" className={cn("h-8 text-xs gap-1 font-semibold", showSaved ? "bg-emerald-600 hover:bg-emerald-700 text-white" : "bg-indigo-700 hover:bg-indigo-800 text-white")}>
             {showSaved ? <><CheckCircle2 className="h-3 w-3" /> Saved</> : <><Save className="h-3 w-3" /> Save</>}
           </Button>
         </div>

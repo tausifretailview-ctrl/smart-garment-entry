@@ -345,8 +345,10 @@ export default function DailyAccountTally() {
   const closingCash = computeClosingCash(counted, handover, deposit);
   const pieces = denominationPieces(counts);
 
-  const isClosed = !!snapshot;
   const savedMeta = snapshot ? parseAccountTallyData(snapshot.denomination_data).meta : null;
+  // Closed = closed here ("Close the day"). A count only saved from the POS Cash Tally pop-up
+  // fills the form but is not a close: it showed "Day closed" while POS had not moved on.
+  const isClosed = !!savedMeta?.closedAt;
   const openingFromLabel = previous?.tally_date
     ? `Closing of ${format(parseISO(previous.tally_date), "dd MMM")}`
     : "No earlier day closed";
