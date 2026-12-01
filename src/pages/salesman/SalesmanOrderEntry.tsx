@@ -56,7 +56,8 @@ interface Customer {
   customer_name: string;
   phone: string | null;
   address: string | null;
-  balance: number;
+  /** Bills still unpaid; undefined while it is being worked out (the name shows first). */
+  balance?: number;
 }
 
 interface Product {
@@ -189,6 +190,11 @@ const SalesmanOrderEntry = () => {
   const [saving, setSaving] = useState(false);
   const savingLockRef = useRef(false);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Field Sales speed (Dec 2026): searches run when typing pauses, and an answer to an older
+  // search (it can arrive after a newer one on mobile data) is dropped.
+  const customerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const customerSearchSeqRef = useRef(0);
+  const productSearchSeqRef = useRef(0);
   const sizeGridLoadRef = useRef(0);
   const [showDraftDialog, setShowDraftDialog] = useState(false);
 
@@ -421,33 +427,44 @@ const SalesmanOrderEntry = () => {
   };
 
   const searchCustomers = useCallback(async (term: string) => {
+    const seq = ++customerSearchSeqRef.current;
     if (!term || term.length < 2) {
       setCustomers([]);
       return;
     }
+    const orgId = currentOrganization?.id;
+    if (!orgId) return;
 
     const { data } = await supabase
       .from("customers")
       .select("id, customer_name, phone, address, opening_balance")
-      .eq("organization_id", currentOrganization!.id)
+      .eq("organization_id", orgId)
       .is("deleted_at", null)
       .or(`customer_name.ilike.%${term}%,phone.ilike.%${term}%`)
       .limit(20);
+    if (seq !== customerSearchSeqRef.current || !data) return;
 
-    if (data && currentOrganization?.id) {
-      const customerIds = data.map((c) => c.id);
-      const snapMap = await fetchCustomerFinancialSnapshotMap(
-        currentOrganization.id,
-        customerIds,
-      );
-
-      const customersWithBalance = data.map((c) => ({
-        ...c,
-        balance: snapMap.get(c.id)?.grossOutstandingDr ?? 0,
-      }));
-      setCustomers(customersWithBalance);
-    }
+    // Names first; the dues (a heavier calculation) fill in when they arrive.
+    setCustomers(data.map((c) => ({ ...c, balance: undefined })));
+    const snapMap = await fetchCustomerFinancialSnapshotMap(orgId, data.map((c) => c.id)).catch(() => null);
+    if (seq !== customerSearchSeqRef.current || !snapMap) return;
+    setCustomers(data.map((c) => ({ ...c, balance: snapMap.get(c.id)?.grossOutstandingDr ?? 0 })));
   }, [currentOrganization?.id]);
+
+  /** A customer picked before their dues arrived: work them out for the order card. */
+  const pickCustomer = useCallback(
+    (customer: Customer) => {
+      setSelectedCustomer(customer);
+      const orgId = currentOrganization?.id;
+      if (customer.balance !== undefined || !orgId) return;
+      void fetchCustomerFinancialSnapshot(supabase, orgId, customer.id)
+        .then((snap) =>
+          setSelectedCustomer((cur) => (cur?.id === customer.id ? { ...cur, balance: snap.grossOutstandingDr } : cur)),
+        )
+        .catch(() => undefined);
+    },
+    [currentOrganization?.id],
+  );
 
   const searchProducts = useCallback(async (term: string) => {
     if (!term || term.length < 1) {
@@ -456,17 +473,39 @@ const SalesmanOrderEntry = () => {
     }
 
     if (!currentOrganization?.id) return;
+    const seq = ++productSearchSeqRef.current;
+    const stale = () => seq !== productSearchSeqRef.current;
 
     try {
-      // First, search products by name/style in the organization
-      const { data: matchingProducts, error: productsError } = await supabase
-        .from("products")
-        .select("id, product_name, brand, category, gst_per, style, size_group_id, image_url")
-        .eq("organization_id", currentOrganization.id)
-        .eq("status", "active")
-        .is("deleted_at", null)
-        .or(`product_name.ilike.%${term}%,style.ilike.%${term}%,brand.ilike.%${term}%,category.ilike.%${term}%`)
-        .limit(50);
+      // Products by name / style / brand / category, and variants by barcode / colour, at the same
+      // time (they used to wait for each other: one more trip over mobile data per search).
+      // Same active + not-deleted gate on both.
+      const [{ data: matchingProducts, error: productsError }, { data: barcodeVariants }] = await Promise.all([
+        supabase
+          .from("products")
+          .select("id, product_name, brand, category, gst_per, style, size_group_id, image_url")
+          .eq("organization_id", currentOrganization.id)
+          .eq("status", "active")
+          .is("deleted_at", null)
+          .or(`product_name.ilike.%${term}%,style.ilike.%${term}%,brand.ilike.%${term}%,category.ilike.%${term}%`)
+          .limit(50),
+        supabase
+          .from("product_variants")
+          .select(`
+            id, size, color, barcode, mrp, sale_price, stock_qty, product_id,
+            products!inner(id, product_name, brand, category, gst_per, organization_id, size_group_id, image_url, color)
+          `)
+          .eq("organization_id", currentOrganization.id)
+          .eq("products.organization_id", currentOrganization.id)
+          .eq("products.status", "active")
+          .is("deleted_at", null)
+          .is("products.deleted_at", null)
+          .or(`barcode.ilike.%${term}%,color.ilike.%${term}%`)
+          .eq("active", true)
+          .order("stock_qty", { ascending: false })
+          .limit(50),
+      ]);
+      if (stale()) return;
 
       if (productsError) {
         console.error("Product search error:", productsError);
@@ -474,24 +513,6 @@ const SalesmanOrderEntry = () => {
       }
 
       const productIds = matchingProducts?.map(p => p.id) || [];
-
-      // Also search by barcode / color — same active+not-deleted gate as name search
-      // (previously omitted products.status, so inactive SKUs were still sellable here)
-      const { data: barcodeVariants, error: barcodeError } = await supabase
-        .from("product_variants")
-        .select(`
-          id, size, color, barcode, mrp, sale_price, stock_qty, product_id,
-          products!inner(id, product_name, brand, category, gst_per, organization_id, size_group_id, image_url, color)
-        `)
-        .eq("organization_id", currentOrganization.id)
-        .eq("products.organization_id", currentOrganization.id)
-        .eq("products.status", "active")
-        .is("deleted_at", null)
-        .is("products.deleted_at", null)
-        .or(`barcode.ilike.%${term}%,color.ilike.%${term}%`)
-        .eq("active", true)
-        .order("stock_qty", { ascending: false })
-        .limit(50);
 
       // Fetch variants for matching products
       let productVariants: any[] = [];
@@ -515,6 +536,7 @@ const SalesmanOrderEntry = () => {
         if (!variantsError && variants) {
           productVariants = variants;
         }
+        if (stale()) return;
       }
 
       // Combine and dedupe results
@@ -534,10 +556,8 @@ const SalesmanOrderEntry = () => {
         const article = articleNameOf(name, [v.size], [v.color, v.products.color]);
         return { key: `article:${articleKeyOf(article, v.products.brand, v.products.category)}`, article };
       };
-      const groupKeyByVariant = new Map<string, string>();
       uniqueVariants.forEach((v: any) => {
         const { key: groupKey, article } = groupKeyOf(v);
-        groupKeyByVariant.set(v.id, groupKey);
         if (!productMap.has(groupKey)) {
           productMap.set(groupKey, {
             product: {
@@ -576,20 +596,8 @@ const SalesmanOrderEntry = () => {
         }
       });
 
-      // Colour photos: a product with no main photo shows its first colour photo in the list.
       type VariantWithProduct = { id: string; product_id: string; color: string | null; products: { product_name: string; color?: string | null } };
       const variantsWithProduct = uniqueVariants as VariantWithProduct[];
-      const colorMap = await fetchColorImageMap(
-        currentOrganization.id,
-        [...new Set(variantsWithProduct.map((v) => v.product_id))],
-      );
-      if (colorMap.size > 0) {
-        for (const v of variantsWithProduct) {
-          const entry = productMap.get(groupKeyByVariant.get(v.id) ?? "");
-          const url = colorMap.get(colorKey(v.product_id, v.color || v.products?.color || ""));
-          if (entry && url && !entry.product.image_url) entry.product = { ...entry.product, image_url: url };
-        }
-      }
 
       // Apply smart sorting based on product name (an article sorts and shows by its article name).
       const sortedProducts = sortSearchResults(
@@ -612,10 +620,28 @@ const SalesmanOrderEntry = () => {
           })
         : sortedProducts;
 
+      // Results on screen now; colour photos (for products with no main photo) follow.
       setProducts(filtered);
+      const colorMap = await fetchColorImageMap(
+        currentOrganization.id,
+        [...new Set(variantsWithProduct.map((v) => v.product_id))],
+      );
+      if (stale() || colorMap.size === 0) return;
+      const productColor = new Map(variantsWithProduct.map((v) => [v.product_id, v.products?.color || ""]));
+      let changed = false;
+      const withPhotos = filtered.map((entry) => {
+        if (entry.product.image_url) return entry;
+        const url = entry.variants
+          .map((v) => colorMap.get(colorKey(v.product_id, v.color || productColor.get(v.product_id) || "")))
+          .find(Boolean);
+        if (!url) return entry;
+        changed = true;
+        return { ...entry, product: { ...entry.product, image_url: url } };
+      });
+      if (changed) setProducts(withPhotos);
     } catch (error) {
       console.error("Product search error:", error);
-      setProducts([]);
+      if (!stale()) setProducts([]);
     }
   }, [currentOrganization?.id]);
 
@@ -1062,8 +1088,16 @@ const SalesmanOrderEntry = () => {
                   <span className="block truncate text-xs leading-tight text-slate-500">
                     {selectedCustomer.phone || "No phone"}
                     {" · "}
-                    <span className={selectedCustomer.balance > 0 ? "font-semibold text-red-600" : "font-semibold text-emerald-600"}>
-                      Due {rupees(selectedCustomer.balance)}
+                    <span
+                      className={
+                        selectedCustomer.balance === undefined
+                          ? "font-semibold text-slate-400"
+                          : selectedCustomer.balance > 0
+                            ? "font-semibold text-red-600"
+                            : "font-semibold text-emerald-600"
+                      }
+                    >
+                      Due {selectedCustomer.balance === undefined ? "…" : rupees(selectedCustomer.balance)}
                     </span>
                   </span>
                 </span>
@@ -1328,8 +1362,11 @@ const SalesmanOrderEntry = () => {
               placeholder="Name or phone number"
               value={customerSearch}
               onChange={(e) => {
-                setCustomerSearch(e.target.value);
-                searchCustomers(e.target.value);
+                const val = e.target.value;
+                setCustomerSearch(val);
+                // Search when typing pauses (each search also works out the customers' dues).
+                if (customerTimerRef.current) clearTimeout(customerTimerRef.current);
+                customerTimerRef.current = setTimeout(() => void searchCustomers(val), 300);
               }}
               autoFocus
               className="h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 pl-11 pr-3 text-base text-slate-900 outline-none placeholder:text-slate-400 focus:border-orange-400 focus:bg-white focus:ring-2 focus:ring-orange-200"
@@ -1348,7 +1385,7 @@ const SalesmanOrderEntry = () => {
                 type="button"
                 className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left active:bg-orange-50"
                 onClick={() => {
-                  setSelectedCustomer(customer);
+                  pickCustomer(customer);
                   setShowCustomerSearch(false);
                   setCustomerSearch("");
                   setCustomers([]);
@@ -1364,10 +1401,15 @@ const SalesmanOrderEntry = () => {
                 <span
                   className={cn(
                     "shrink-0 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums",
-                    customer.balance > 0 ? "bg-red-50 text-red-600" : "bg-emerald-50 text-emerald-600",
+                    customer.balance === undefined
+                      ? "bg-slate-100 text-slate-400"
+                      : customer.balance > 0
+                        ? "bg-red-50 text-red-600"
+                        : "bg-emerald-50 text-emerald-600",
                   )}
+                  data-testid="fs-customer-due"
                 >
-                  {rupees(customer.balance)}
+                  {customer.balance === undefined ? "₹ …" : rupees(customer.balance)}
                 </span>
               </button>
             ))
