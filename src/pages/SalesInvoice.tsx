@@ -6455,6 +6455,7 @@ Thank you for choosing us!`;
             showGst={!!showCol.gst}
             showHsn={!!showCol.hsn}
             actions={sizeGridActions}
+            orderLines={showOrderQtyCol ? linkedOrderLines : null}
           />
          ) : (
          <div className="w-full min-w-full">

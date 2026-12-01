@@ -24,6 +24,9 @@ export function readSaleBillLinesView(saleSettings: unknown): SaleBillLinesView 
 export type SizeGridLine = {
   id: string;
   productId: string;
+  /** For matching the line to a picked sale order (see saleBillSizeGridOrder.ts). */
+  variantId?: string | null;
+  barcode?: string | null;
   productName: string;
   color: string;
   size: string;
@@ -70,7 +73,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 const NO_SIZE = "—";
 
 /** Size key of a line: the shared size key; a line without a size goes under "—". */
-const sizeKeyOf = (size: string) => {
+export const sizeKeyOf = (size: string) => {
   const k = sizeMatrixKey(size);
   return k && k !== NO_SIZE ? k : NO_SIZE;
 };
