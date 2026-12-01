@@ -14,6 +14,8 @@ import { claimNewerBuildReload, newerServerEntryScript } from "@/lib/appBuildChe
 import { hasUnsavedEntryWork } from "@/lib/unsavedWorkGuard";
 import { isElectronShell } from "@/lib/electronShell";
 import { useOrganization } from "@/contexts/OrganizationContext";
+import { FIELD_SALES_SAFE_TOP } from "@/hooks/useFieldSalesShell";
+import { cn } from "@/lib/utils";
 import {
   STUCK_PAGE_REPORT_AFTER_MS,
   buildStuckPageReport,
@@ -37,7 +39,7 @@ export const SLOW_OUTLET_LOAD_MS = 10_000;
  * After {@link SLOW_OUTLET_LOAD_MS}: reload once by itself onto a newer build when
  * nothing unsaved is open, otherwise show a Reload app button.
  */
-function SlowOutletLoadHint({ path }: { path: string }) {
+export function SlowOutletLoadHint({ path }: { path: string }) {
   const [slow, setSlow] = useState(false);
   const { currentOrganization } = useOrganization() ?? {};
   const orgIdRef = useRef<string | null>(null);
@@ -133,12 +135,37 @@ function SlowOutletLoadHint({ path }: { path: string }) {
 }
 
 /**
+ * Field Sales loading: a spinner, then after 10 s the "taking longer" line with Reload app.
+ * `fullScreen` while the app itself is opening; without it, inside the app between its header
+ * and bottom bar while one screen's file downloads (SalesmanLayout).
+ */
+export function FieldSalesLoading({ path, fullScreen = false }: { path: string; fullScreen?: boolean }) {
+  return (
+    <div
+      className={cn(
+        "flex flex-col items-center justify-center gap-3 bg-slate-50 px-6 text-center",
+        fullScreen ? "min-h-[100dvh]" : "h-full min-h-[40vh]",
+      )}
+      style={fullScreen ? { paddingTop: FIELD_SALES_SAFE_TOP } : undefined}
+      data-testid={fullScreen ? "field-sales-opening" : "field-sales-page-loading"}
+    >
+      <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-orange-500" />
+      <p className="text-sm text-slate-500">{fullScreen ? "Opening Field Sales…" : "Loading…"}</p>
+      <SlowOutletLoadHint path={path} />
+    </div>
+  );
+}
+
+/**
  * Suspense fallback for OrgLayout's route <Outlet>. Without a boundary here a page
  * chunk that suspends (e.g. after the 4s Outlet rescue) climbs to App.tsx's app-wide
  * boundary, which swaps the whole window — menu bar, sidebar, tabs — for a bare
  * skeleton, or the blue boot splash on the org home route.
  */
 export function OutletLoadFallback({ path }: { path: string }) {
+  // Field Sales app: a phone loading screen clear of the status bar, not the desktop page
+  // skeleton (it drew under the status bar and looked like a broken app).
+  if (/^salesman(\/|$)/.test(path)) return <FieldSalesLoading path={path} fullScreen />;
   if (isEntryFullscreenPath(`/${path}`)) return <EntryBillLoadingFallback />;
   if (resolveTabCachePath(path) === "sales-invoice-dashboard") {
     return <SalesInvoiceDashboardLoadShell />;
