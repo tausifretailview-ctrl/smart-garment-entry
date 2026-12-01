@@ -72,9 +72,14 @@ export const PosFooterInfo = memo(function PosFooterInfo({
 
     {/* Invoice / wall clock — ticks on its own (PosWallClock), not the whole screen */}
     <div className="text-center px-2 shrink-0 min-w-[7.5rem]">
-      <div className="text-[11px] text-white/70 uppercase tracking-wider font-semibold">
-        {loadedInvoiceTime ? "Invoice time" : "Time"}
-      </div>
+      {/* A new bill: today's date above the time (cashiers were unsure of the date). */}
+      {loadedInvoiceTime ? (
+        <div className="text-[11px] text-white/70 uppercase tracking-wider font-semibold">Invoice time</div>
+      ) : (
+        <div className="text-xs font-extrabold text-white tabular-nums whitespace-nowrap" data-testid="pos-footer-date">
+          <PosWallClock part="date" />
+        </div>
+      )}
       <div className="text-sm font-extrabold text-white tabular-nums leading-tight mt-0.5 whitespace-nowrap">
         {loadedInvoiceTime ? loadedInvoiceTime : <PosWallClock />}
       </div>
