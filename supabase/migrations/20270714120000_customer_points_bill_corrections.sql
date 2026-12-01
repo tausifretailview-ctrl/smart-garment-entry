@@ -9,7 +9,8 @@
 --     earned   = points the bill should have earned
 --     redeemed = points used on the bill
 -- A trigger on sales calls it with 0 / 0 when a bill is cancelled or deleted, and puts the
--- bill's own figures back when it is restored. The app calls it after a bill is edited.
+-- bill's own figures back when it is restored. The app calls it after a bill is edited, and
+-- after goods of the bill are returned (step "return": the bill then earns on what was kept).
 --
 -- The rows it writes start with "Earn correction" / "Redeem correction", which is how it knows
 -- its own rows. The balance never goes below 0 (points already spent cannot be taken back).
@@ -22,7 +23,7 @@ CREATE OR REPLACE FUNCTION public.sync_customer_points_for_sale(
   p_earned numeric,
   p_redeemed numeric,
   p_reason text DEFAULT 'bill edited',
-  p_step text DEFAULT 'edit'          -- 'edit' | 'void' | 'restore'
+  p_step text DEFAULT 'edit'          -- 'edit' | 'return' | 'void' | 'restore'
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -30,7 +31,7 @@ SECURITY INVOKER
 SET search_path = public
 AS $$
 DECLARE
-  v_step text := CASE WHEN p_step IN ('void', 'restore') THEN p_step ELSE 'edit' END;
+  v_step text := CASE WHEN p_step IN ('void', 'restore', 'return') THEN p_step ELSE 'edit' END;
   v_balance numeric;
   v_cur_earned numeric;
   v_cur_redeemed numeric;
@@ -61,9 +62,13 @@ BEGIN
     coalesce(-sum(h.points) FILTER (WHERE h.transaction_type = 'redeemed'
                OR (h.transaction_type = 'adjusted' AND h.description LIKE 'Redeem correction%')), 0),
     coalesce(sum(h.points) FILTER (WHERE h.transaction_type = 'earned'
-               OR (h.transaction_type = 'adjusted' AND h.description LIKE 'Earn correction (edit)%')), 0),
+               OR (h.transaction_type = 'adjusted' AND h.description LIKE 'Earn correction%'
+                   AND h.description NOT LIKE 'Earn correction (void)%'
+                   AND h.description NOT LIKE 'Earn correction (restore)%')), 0),
     coalesce(-sum(h.points) FILTER (WHERE h.transaction_type = 'redeemed'
-               OR (h.transaction_type = 'adjusted' AND h.description LIKE 'Redeem correction (edit)%')), 0)
+               OR (h.transaction_type = 'adjusted' AND h.description LIKE 'Redeem correction%'
+                   AND h.description NOT LIKE 'Redeem correction (void)%'
+                   AND h.description NOT LIKE 'Redeem correction (restore)%')), 0)
   INTO v_cur_earned, v_cur_redeemed, v_base_earned, v_base_redeemed
   FROM customer_points_history h
   WHERE h.customer_id = p_customer_id AND h.sale_id = p_sale_id;
@@ -74,6 +79,17 @@ BEGIN
   ELSIF v_step = 'restore' THEN
     v_target_earned := greatest(0, v_base_earned);
     v_target_redeemed := greatest(0, v_base_redeemed);
+  ELSIF v_step = 'return' THEN
+    -- Goods of the bill came back (or a return was deleted): the bill earns what its amount
+    -- less returns earns. Points used on it are not touched, and a bill that never earned
+    -- points (credit bill, a bill from before the scheme) does not start earning here.
+    v_target_redeemed := v_cur_redeemed;
+    IF EXISTS (SELECT 1 FROM customer_points_history h
+               WHERE h.customer_id = p_customer_id AND h.sale_id = p_sale_id AND h.transaction_type = 'earned') THEN
+      v_target_earned := greatest(0, coalesce(p_earned, v_cur_earned));
+    ELSE
+      v_target_earned := v_cur_earned;
+    END IF;
   ELSE
     v_target_earned := greatest(0, coalesce(p_earned, 0));
     v_target_redeemed := greatest(0, coalesce(p_redeemed, 0));

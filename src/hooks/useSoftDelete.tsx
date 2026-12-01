@@ -1,4 +1,5 @@
 import { istCalendarYmd } from "@/lib/localDayBounds";
+import { syncBillPointsAfterReturn } from "@/lib/data/billPointsAfterReturn";
 import { findLiveReturnsLinkedToSale, saleDeleteBlockedByReturnMessage } from "@/utils/saleDeleteReturnGuard";
 import { getAccountingEngineSettingsRow } from "@/lib/data/orgSettings";
 import { hardDeleteDocument, isOneStepHardDeleteEntity } from "@/lib/hardDeleteDocument";
@@ -201,13 +202,28 @@ export function useSoftDelete() {
           break;
         }
 
-        case "sale_returns":
+        case "sale_returns": {
+          // The bill this return was made against (if any): its points come back with the goods.
+          const { data: returnRow } = await supabase
+            .from("sale_returns")
+            .select("organization_id, original_sale_number, return_number")
+            .eq("id", id)
+            .maybeSingle();
           const { error: srError } = await supabase.rpc("soft_delete_sale_return", {
             p_return_id: id,
             p_user_id: user.id,
           });
           if (srError) throw srError;
+          const againstBill = (returnRow as { organization_id?: string; original_sale_number?: string | null; return_number?: string | null } | null);
+          if (againstBill?.organization_id && againstBill.original_sale_number) {
+            void syncBillPointsAfterReturn(supabase as never, {
+              organizationId: againstBill.organization_id,
+              saleNumber: againstBill.original_sale_number,
+              reason: `return ${againstBill.return_number ?? ""} deleted`.trim(),
+            }).catch((e) => console.error("Points after return delete failed (non-blocking):", e));
+          }
           break;
+        }
 
         case "purchase_returns":
           const { error: prError } = await supabase.rpc("soft_delete_purchase_return", {

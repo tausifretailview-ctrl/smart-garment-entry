@@ -37,6 +37,7 @@ import { resolveSaleReturnUnitPrice } from "@/utils/saleReturnPricing";
 import { resolveCustomerLastSaleReturnPrice } from "@/utils/saleReturnCustomerPrice";
 import { useOrgSettingsRow, useSettings } from "@/hooks/useSettings";
 import { MrpTierSelectionDialog } from "@/components/MrpTierSelectionDialog";
+import { syncBillPointsAfterReturn } from "@/lib/data/billPointsAfterReturn";
 import { isAtomicBillSaveEnabled } from "@/lib/saveSaleAtomic";
 import { ATOMIC_RETURN_ID_PLACEHOLDER, saveReturnWithItemsAtomic } from "@/lib/saveReturnAtomic";
 import { useReactToPrint } from "@/hooks/useGuardedReactToPrint";
@@ -1522,6 +1523,15 @@ export const FloatingSaleReturn = ({
 
       const refundLabel =
         refundType === "cash_refund" ? "Direct refund" : refundType === "exchange" ? "Exchange" : "Credit Note";
+      // Goods of a loaded bill came back: the points that bill earned follow.
+      if (organizationId && billSaleId && billNumber.trim()) {
+        void syncBillPointsAfterReturn(supabase as never, {
+          organizationId,
+          saleNumber: billNumber,
+          reason: `goods returned ${returnNumber}`,
+          saleSettings: saleSettings ?? null,
+        }).catch((e) => console.error("Points after sale return failed (non-blocking):", e));
+      }
       toast({ title: "Return Saved", description: `Return ${returnNumber} — ₹${Math.round(grossAmount)} (${refundLabel})` });
 
       if (
