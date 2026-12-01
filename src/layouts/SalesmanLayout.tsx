@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { Suspense, useState, useEffect, useMemo } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
@@ -38,6 +38,8 @@ import { useSalesmanLocationTracker } from "@/hooks/useSalesmanLocationTracker";
 import { formatHhmm, resolveTrackingWindow, DEFAULT_TRACKING_END, DEFAULT_TRACKING_START } from "@/lib/salesmanTracking";
 import { PlannerMorningAlert } from "@/components/planner/PlannerMorningAlert";
 import { shopDisplayName } from "@/lib/shopShortName";
+import { FieldSalesLoading } from "@/components/OutletLoadFallback";
+import { warmFieldSalesPages } from "@/lib/fieldSalesWarm";
 
 const LOADING_TIMEOUT = 8000; // 8 seconds max wait
 const INSTALL_BANNER_DISMISSED_KEY = "ezzy-field-sales-install-banner-dismissed";
@@ -132,6 +134,12 @@ const SalesmanLayout = () => {
     }, LOADING_TIMEOUT);
     return () => clearTimeout(timer);
   }, [isLoading]);
+
+  // The app's own screens download in the background once the salesman is in.
+  useEffect(() => {
+    if (!hasAccess) return;
+    return warmFieldSalesPages();
+  }, [hasAccess]);
 
   // Warm customer list caches while salesman uses Home / Orders (faster Customers tab open).
   useEffect(() => {
@@ -441,7 +449,11 @@ const SalesmanLayout = () => {
       <PlannerMorningAlert variant="field" employeeId={employeeId} />
 
       <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <Outlet />
+        {/* A screen whose file is still downloading loads here: the header and the bottom bar
+            stay (the whole app used to turn into the grey desktop loading page). */}
+        <Suspense fallback={<FieldSalesLoading path={location.pathname.split("/").slice(2).join("/") || "salesman"} />}>
+          <Outlet />
+        </Suspense>
       </main>
 
       {/* Bottom navigation with the New Order button raised in the centre */}

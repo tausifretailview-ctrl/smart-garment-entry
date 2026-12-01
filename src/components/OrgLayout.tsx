@@ -2,7 +2,7 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { useOrgSignInProgress } from "@/lib/orgSignInProgress";
 import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, Outlet, useParams, useLocation } from "react-router-dom";
-import { isFieldSalesLoggedOutPath } from "@/lib/fieldSalesPaths";
+import { isFieldSalesAppPath, isFieldSalesLoggedOutPath } from "@/lib/fieldSalesPaths";
 import { Capacitor } from "@capacitor/core";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -344,11 +344,17 @@ export const OrgLayout = () => {
     !forceOutletFallback &&
     hasReadySiblingPane;
 
+  const onFieldSalesApp = isFieldSalesAppPath(location.pathname);
   // Warm bill-entry chunks after login. Electron: defer prefetch so login paint is not blocked.
   useEffect(() => {
     if (!isOrgSynced || !user || (wantsTabCache && !effectiveTabPaneReady)) return;
 
     let cancelIdlePrefetch: (() => void) | undefined;
+
+    // Field Sales app: none of the shop's desktop screens (Dashboard, POS and the rest were
+    // downloaded onto the salesman's phone over mobile data, beside the screen he was waiting
+    // for). Its own screens are warmed by SalesmanLayout.
+    if (onFieldSalesApp) return;
 
     const run = () => {
       if (shouldElectronMountOnlyActiveTab()) {
@@ -381,7 +387,7 @@ export const OrgLayout = () => {
       window.clearTimeout(t);
       cancelIdlePrefetch?.();
     };
-  }, [isOrgSynced, user, tabPaths, wantsTabCache, effectiveTabPaneReady]);
+  }, [isOrgSynced, user, tabPaths, wantsTabCache, effectiveTabPaneReady, onFieldSalesApp]);
 
   // Warm Sales + Purchase dashboard first page after login — data ready before user opens tab.
   useEffect(() => {

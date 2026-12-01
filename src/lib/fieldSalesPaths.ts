@@ -7,3 +7,8 @@ export function isFieldSalesLoggedOutPath(pathname: string, search: string): boo
   if (/^\/[^/]+\/salesman(\/|$)/.test(pathname)) return true;
   return new URLSearchParams(search).get("app") === "fieldsales";
 }
+
+/** True on a Field Sales app screen (/:org/salesman/...), not /:org/salesman-commission. */
+export function isFieldSalesAppPath(pathname: string): boolean {
+  return /^\/[^/]+\/salesman(\/|$)/.test(pathname);
+}
