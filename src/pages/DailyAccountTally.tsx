@@ -428,6 +428,9 @@ export default function DailyAccountTally() {
         (settings as { sale_settings?: { pos_close_day_enabled?: boolean } } | null)?.sale_settings?.pos_close_day_enabled === true;
       toast.success(
         `Day closed. ${fmt(closingCash)} carried to next day's opening.` +
+          (diffStatus !== "balanced"
+            ? ` Cash ${diffStatus === "short" ? "short" : "excess"} ${fmt(Math.abs(difference))} is in the Day register for the owner.`
+            : "") +
           (posCloseDay && dateStr === istCalendarYmd()
             ? ` New POS bills are dated ${format(addDays(selectedDate, 1), "dd MMM yyyy")}.`
             : ""),
@@ -452,10 +455,8 @@ export default function DailyAccountTally() {
       toast.error("Owner handover + bank deposit is more than the cash counted.");
       return;
     }
-    if (diffStatus !== "balanced" && !shortReason.trim()) {
-      toast.error(`Write a reason for the cash ${diffStatus === "short" ? "shortage" : "excess"}.`);
-      return;
-    }
+    // A short or excess day saves without a reason too (Dec 2026: yesterday's close could not be
+    // saved). The Day register shows the reason, or "No reason", and who closed it, for the owner.
     saveMutation.mutate();
   };
 
@@ -870,7 +871,7 @@ export default function DailyAccountTally() {
           {diffStatus !== "balanced" && (
             <div className="mt-2">
               <label className="mb-1 block text-xs font-semibold text-muted-foreground">
-                Reason for {diffStatus === "short" ? "shortage" : "excess"} (required)
+                Reason for {diffStatus === "short" ? "shortage" : "excess"} (optional; the owner sees it in the Day register)
               </label>
               <Input
                 value={shortReason}
@@ -1048,6 +1049,21 @@ export default function DailyAccountTally() {
                         )}
                       >
                         {status === "balanced" ? "OK" : `${diff > 0 ? "+" : ""}${fmt(diff)}`}
+                        {status !== "balanced" ? (
+                          <span
+                            className={cn(
+                              "block max-w-[14rem] truncate text-[11px] font-normal",
+                              meta?.shortReason ? "text-slate-500" : "text-red-600",
+                            )}
+                            title={[meta?.shortReason || "No reason written", meta?.closedBy ? `closed by ${meta.closedBy}` : ""]
+                              .filter(Boolean)
+                              .join(" · ")}
+                            data-testid="tally-register-reason"
+                          >
+                            {meta?.shortReason || "No reason"}
+                            {meta?.closedBy ? ` · ${meta.closedBy}` : ""}
+                          </span>
+                        ) : null}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">{fmt(Number(row.handover_to_owner) || 0)}</TableCell>
                       <TableCell className="text-right tabular-nums">{fmt(Number(row.deposit_to_bank) || 0)}</TableCell>

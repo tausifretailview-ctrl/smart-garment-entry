@@ -17,6 +17,7 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
+import { shopDisplayName } from "@/lib/shopShortName";
 
 interface MobileDrawerProps {
   trigger: React.ReactNode;
@@ -74,7 +75,7 @@ export const MobileDrawer = ({ trigger }: MobileDrawerProps) => {
               <div className="flex items-center gap-1 text-sm text-muted-foreground">
                 <Building className="h-3 w-3" />
                 <span className="truncate">
-                  {currentOrganization?.name || "Organization"}
+                  {shopDisplayName(currentOrganization, "Organization")}
                 </span>
               </div>
             </div>

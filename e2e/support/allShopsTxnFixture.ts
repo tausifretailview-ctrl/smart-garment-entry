@@ -1,4 +1,4 @@
-import { E2E_ORG_ID } from "./mockBackend";
+import { E2E_ORG_ID, E2E_USER_ID } from "./mockBackend";
 import type { MockBackend } from "./mockBackend";
 
 /** Three shops of one owner with a day of bills, a purchase, a receipt and a transfer (All Shops → Transactions). */
@@ -64,3 +64,21 @@ export function setupAllShopsTxns(backend: MockBackend) {
     ]);
 }
 
+/**
+ * Shop short names (Dec 2026): the owner is admin of the two other shops too (their settings
+ * are read like this shop's); one of them already has a short name.
+ */
+export function ownerOfThreeShopsWithShortNames(backend: MockBackend) {
+  setupAllShopsTxns(backend);
+  backend.onRpc("get_sibling_shops", () => [
+    { id: SHOP_B, name: "PATEL RCHOICE PRCL", slug: "patel-r-choice-prcl" },
+    { id: SHOP_C, name: "PATEL RCHOICE PRCAMEN", slug: "p-rchoice-prcm" },
+  ]);
+  const base = backend.tables.organizations[0];
+  const shopB = { ...base, id: SHOP_B, name: "PATEL RCHOICE PRCL", slug: "patel-r-choice-prcl", organization_number: 2, settings: {} };
+  const shopC = { ...base, id: SHOP_C, name: "PATEL RCHOICE PRCAMEN", slug: "p-rchoice-prcm", organization_number: 3, settings: { short_name: "PRCM" } };
+  backend.addRows("organizations", [shopB, shopC]).addRows("organization_members", [
+    { id: "m2", organization_id: SHOP_B, user_id: E2E_USER_ID, role: "admin", organizations: shopB },
+    { id: "m3", organization_id: SHOP_C, user_id: E2E_USER_ID, role: "admin", organizations: shopC },
+  ]);
+}

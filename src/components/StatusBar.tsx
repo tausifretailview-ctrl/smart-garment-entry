@@ -12,6 +12,7 @@ import { BackgroundSyncBadge } from "@/components/BackgroundSyncBadge";
 import { fetchDashboardStockSummary } from "@/utils/dashboardSummaryRpcs";
 import { fetchWebStockReportTotals } from "@/utils/mobileStockReportQuery";
 import { useDcVisibility } from "@/hooks/useDcVisibility";
+import { shopDisplayName } from "@/lib/shopShortName";
 
 const getCurrentPageName = (path: string): string => {
   const PAGE_NAMES: Record<string, string> = {
@@ -136,7 +137,7 @@ export const StatusBar = () => {
         </div>
         <StatusSep />
         <div className="status-item truncate">
-          <span className="truncate">{currentOrganization?.name || "—"}</span>
+          <span className="truncate">{shopDisplayName(currentOrganization, "—")}</span>
         </div>
         {shopIdentityLabel(currentOrganization) ? (
           <>

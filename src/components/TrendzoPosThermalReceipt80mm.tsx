@@ -82,6 +82,11 @@ interface TrendzoPosThermalReceipt80mmProps {
   documentTitle?: string;
   /** MRP column before Rate; default: Settings → Product "Enable MRP field" (purchase_settings.show_mrp). */
   showMrp?: boolean;
+  /** Customer points redeemed on this bill (count) and their rupee value. */
+  pointsRedeemed?: number;
+  pointsRedemptionValue?: number;
+  /** Customer's points after this bill (Trendzo, Dec 2026: points were not printed). */
+  pointsBalance?: number;
 }
 
 const TRENDZO_DEFAULT_TERMS = [
@@ -92,6 +97,8 @@ const TRENDZO_DEFAULT_TERMS = [
 
 const fmtDec = (n: number): string => (Number.isFinite(n) ? n.toFixed(2) : "0.00");
 const fmtMoney = formatTrendzoMoney;
+const fmtPoints = (n: number): string =>
+  Number.isFinite(n) ? n.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : "0";
 
 function PairRow({ left, right }: { left?: React.ReactNode; right?: React.ReactNode }) {
   if (!left && !right) return null;
@@ -145,7 +152,13 @@ export const TrendzoPosThermalReceipt80mm = React.forwardRef<
     cashier,
     thermalPaper = "80mm",
     showYouSaved = true,
+    pointsRedeemed = 0,
+    pointsRedemptionValue = 0,
+    pointsBalance = 0,
   } = props;
+  const isBill = documentType === "pos" || documentType === "invoice";
+  const pointsUsed = isBill && pointsRedeemed > 0 && pointsRedemptionValue > 0;
+  const showPointsBalance = isBill && (pointsBalance > 0 || pointsRedeemed > 0);
 
   const { data: orgSettings } = useSettings();
   const [settings, setSettings] = useState<Record<string, unknown> | null>(props.settingsOverride ?? null);
@@ -408,6 +421,7 @@ export const TrendzoPosThermalReceipt80mm = React.forwardRef<
         />
         <AmountRow label="Discount" amount={discount} />
         <AmountRow label="S/R Adjust" amount={saleReturnAdjust} />
+        <AmountRow label={`Points Redeemed (${fmtPoints(pointsRedeemed)} pts)`} amount={pointsRedemptionValue} show={pointsUsed} />
         <AmountRow label="Round Off" amount={roundOff} show={roundOff !== 0} />
       </div>
 
@@ -450,6 +464,11 @@ export const TrendzoPosThermalReceipt80mm = React.forwardRef<
         <AmountRow label="Balance / Due" amount={balanceDue} show={balanceDue > 0.5} />
         <AmountRow label="Return Amount" amount={shownSettlement.refundCash} />
         <AmountRow label="You Saved" amount={youSaved} show={youSaved > 0} />
+        {showPointsBalance ? (
+          <div className="tz-points" data-testid="trendzo-points-balance">
+            <PairRow left={<>Loyalty Points Balance</>} right={<>{fmtPoints(pointsBalance)} pts</>} />
+          </div>
+        ) : null}
       </div>
 
       {qrCodeUrl && upiId ? (

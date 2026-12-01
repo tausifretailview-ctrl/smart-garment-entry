@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { useOrganizationSwitcher } from "@/hooks/useOrganizationSwitcher";
+import { shopDisplayName } from "@/lib/shopShortName";
 
 type CompactOrgSwitcherProps = {
   fyLabel: string;
@@ -47,7 +48,7 @@ export function CompactOrgSwitcher({ fyLabel }: CompactOrgSwitcherProps) {
         >
           {currentOrganization?.name ? (
             <>
-              <span className="truncate font-semibold text-white">{currentOrganization.name}</span>
+              <span className="truncate font-semibold text-white">{shopDisplayName(currentOrganization)}</span>
               {/* FY is in the bottom bar (and the tooltip): the shop name gets the room here. */}
             </>
           ) : (
@@ -65,7 +66,7 @@ export function CompactOrgSwitcher({ fyLabel }: CompactOrgSwitcherProps) {
               {shopsWithoutMovedCopies(organizations).map((org) => (
                 <CommandItem
                   key={org.id}
-                  value={`${org.name} ${org.slug} ${org.organization_number ?? ""}`}
+                  value={`${shopDisplayName(org)} ${org.name} ${org.slug} ${org.organization_number ?? ""}`}
                   onSelect={() => handleSwitchOrganization(org)}
                 >
                   <Check
@@ -75,7 +76,7 @@ export function CompactOrgSwitcher({ fyLabel }: CompactOrgSwitcherProps) {
                     )}
                   />
                   <div className="flex min-w-0 flex-col">
-                    <span className="truncate">{org.name}</span>
+                    <span className="truncate" title={org.name}>{shopDisplayName(org)}</span>
                     <span className="text-xs text-muted-foreground" data-testid="org-switcher-identity">
                       {shopIdentityLabel(org) || `${org.subscription_tier} tier`}
                     </span>

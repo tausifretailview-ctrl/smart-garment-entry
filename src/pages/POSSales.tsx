@@ -6884,6 +6884,7 @@ export default function POSSales() {
             }
             pointsBalance={savedInvoiceData ? savedInvoiceData.pointsBalance : undefined}
             pointsRedeemed={savedInvoiceData ? savedInvoiceData.pointsRedeemed : undefined}
+            pointsRedemptionValue={savedInvoiceData ? savedInvoiceData.pointsRedemptionValue : undefined}
             paidAmount={savedInvoiceData?.paidAmount ?? (paymentMethod === 'pay_later' ? 0 : finalAmount)}
             previousBalance={savedInvoiceData?.previousBalance ?? customerBalance ?? 0}
             unusedAdvance={savedInvoiceData?.unusedAdvance ?? customerUnusedAdvance ?? 0}

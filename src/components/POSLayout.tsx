@@ -58,6 +58,7 @@ import { mobileMainPaddingClass } from "@/lib/mobileShell";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
 import { prefetchTabPage } from "@/lib/tabPageRegistry";
 import { cn } from "@/lib/utils";
+import { shopDisplayName } from "@/lib/shopShortName";
 
 interface POSLayoutProps {
   children: ReactNode;
@@ -155,7 +156,7 @@ const POSLayoutContent = ({ children }: POSLayoutProps) => {
           <div className="flex items-center gap-2 min-w-0">
             <Store className="h-5 w-5 shrink-0" />
             <span className="font-semibold text-sm sm:text-base truncate max-w-[160px] md:max-w-[220px]">
-              {currentOrganization?.name || "POS"}
+              {shopDisplayName(currentOrganization, "POS")}
             </span>
           </div>
         </div>

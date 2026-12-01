@@ -52,6 +52,7 @@ import { mobileMainPaddingClass } from "@/lib/mobileShell";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
 import { useSharedAppShell } from "@/contexts/SharedAppShellContext";
 import { cn } from "@/lib/utils";
+import { shopDisplayName } from "@/lib/shopShortName";
 
 function PosDeliveryChallanLayoutContent({ children }: { children: ReactNode }) {
   const sharedShell = useSharedAppShell();
@@ -136,7 +137,7 @@ function PosDeliveryChallanLayoutContent({ children }: { children: ReactNode }) 
         <div className="flex items-center gap-2">
           <Truck className="h-5 w-5" />
           <span className="font-semibold text-sm md:text-base truncate max-w-[220px]">
-            {currentOrganization?.name || "POS DC"}
+            {shopDisplayName(currentOrganization, "POS DC")}
           </span>
         </div>
       </div>

@@ -1003,6 +1003,9 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
               showYouSaved={showYouSaved}
               documentTitle={documentTitle}
               settingsOverride={settings}
+              pointsRedeemed={props.pointsRedeemed}
+              pointsRedemptionValue={props.pointsRedemptionValue}
+              pointsBalance={props.pointsBalance}
             />
           );
         }

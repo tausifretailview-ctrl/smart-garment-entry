@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { localDayBounds, todayLocalYmd } from "@/lib/localDayBounds";
 import { MOBILE_HOME_SALE_TYPES } from "@/lib/mobileShell";
 import { withMobileQueryTimeout } from "@/lib/mobileQueryTimeout";
+import { shopDisplayName } from "@/lib/shopShortName";
 
 type ErpDashboardStats = {
   total_sales: number;
@@ -222,7 +223,7 @@ export const MobileDashboard = () => {
         <div className="relative flex items-start justify-between mb-6">
           <div>
             <h1 className="text-lg font-semibold text-white">{getGreeting()}!</h1>
-            <p className="text-xs text-white/60 mt-0.5">{currentOrganization?.name}</p>
+            <p className="text-xs text-white/60 mt-0.5">{shopDisplayName(currentOrganization)}</p>
           </div>
           <div className="flex items-center gap-2">
             {/* Refresh button */}

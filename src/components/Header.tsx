@@ -43,6 +43,7 @@ import { storeOrgSlug, getStoredOrgSlug } from "@/lib/orgSlug";
 import { resolveOrgLoginPath } from "@/lib/orgLoginRedirect";
 import { CompactOrgSwitcher } from "@/components/CompactOrgSwitcher";
 import { prefetchTabPage } from "@/lib/tabPageRegistry";
+import { shopDisplayName } from "@/lib/shopShortName";
 
 export const Header = () => {
   const { user, signOut } = useAuth();
@@ -362,7 +363,7 @@ export const Header = () => {
           <span className="erp-titlebar-meta hidden md:inline truncate max-w-[240px] min-w-0 ![flex-shrink:1000]">
             {currentOrganization?.name ? (
               <>
-                <span className="font-semibold text-white">{currentOrganization.name}</span>
+                <span className="font-semibold text-white">{shopDisplayName(currentOrganization)}</span>
                 <span className="text-[var(--erp-chrome-ink-dim)]"> · {fyLabel}</span>
               </>
             ) : (
