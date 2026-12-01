@@ -166,6 +166,14 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
       ? { available: 0, left: 0, tone: stockTone, label: stockLabel, title: stockTitle ?? "" }
       : null;
   const gstOptions = gstSelectOptionsFor(item.gstPercent);
+  // Sale order picked: how this item's bill quantity compares with the order (null = no order,
+  // or an empty line). A product the order does not have counts as not matching.
+  const orderTone: "match" | "short" | "extra" | null =
+    showOrderQtyCol && item.productId
+      ? orderRequired == null
+        ? "extra"
+        : saleOrderQtyHint(orderRequired, orderBilled).tone
+      : null;
 
   return (
     <tr
@@ -266,6 +274,7 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
           baseClassName: "sale-col-qty text-center px-1.5 py-1 align-middle overflow-hidden",
           onActivateEdit: () => actions.beginEditWithSnapshot(item.quantity),
         })}
+        data-order-tone={orderTone ?? undefined}
       >
         <div className="flex flex-col items-center justify-center w-full min-w-0 mx-auto">
           <Input
@@ -281,7 +290,15 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
             }}
             onBlur={() => actions.handleQtyInputBlur(item.id)}
             onWheel={(e) => (e.target as HTMLInputElement).blur()}
-            className="sale-qty-box w-full max-w-full h-9 text-center font-bold text-[17px] bg-white border border-amber-200 shadow-none focus-visible:ring-1 focus-visible:ring-amber-400 tabular-nums rounded-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            className={cn(
+              "sale-qty-box w-full max-w-full h-9 text-center font-bold text-[17px] shadow-none focus-visible:ring-1 tabular-nums rounded-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
+              // Sale order picked: green = as ordered, red = short / extra / not in the order.
+              orderTone === "match"
+                ? "border-2 border-emerald-400 bg-emerald-50 text-emerald-800 focus-visible:ring-emerald-500"
+                : orderTone
+                  ? "border-2 border-red-400 bg-red-50 text-red-700 focus-visible:ring-red-500"
+                  : "bg-white border border-amber-200 focus-visible:ring-amber-400",
+            )}
           />
           {item.uom && item.uom !== 'NOS' && item.uom !== 'PCS' && (
             <span className="text-[10px] text-muted-foreground text-center w-full truncate leading-tight mt-0.5">{item.uom}</span>
@@ -301,21 +318,23 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
           }
         >
           {orderRequired == null ? (
-            <span className="block h-10 leading-10 text-slate-300">—</span>
+            item.productId ? (
+              <div className="flex flex-col items-center justify-center leading-tight">
+                <span className="text-[17px] font-bold text-slate-300">—</span>
+                <span className="text-[11px] font-semibold text-red-600">no order</span>
+              </div>
+            ) : (
+              <span className="block h-10 leading-10 text-slate-300">—</span>
+            )
           ) : (
             (() => {
               const hint = saleOrderQtyHint(orderRequired, orderBilled);
               return (
                 <div className="flex flex-col items-center justify-center leading-tight">
-                  <span className="text-[17px] font-bold tabular-nums text-slate-800">{orderRequired}</span>
-                  <span
-                    className={cn(
-                      "text-[11px] font-semibold",
-                      hint.tone === "short" && "text-amber-600",
-                      hint.tone === "extra" && "text-red-600",
-                      hint.tone === "match" && "text-emerald-600",
-                    )}
-                  >
+                  <span className={cn("text-[17px] font-bold tabular-nums", hint.tone === "match" ? "text-emerald-700" : "text-red-700")}>
+                    {orderRequired}
+                  </span>
+                  <span className={cn("text-[11px] font-semibold", hint.tone === "match" ? "text-emerald-600" : "text-red-600")}>
                     {hint.text}
                   </span>
                 </div>

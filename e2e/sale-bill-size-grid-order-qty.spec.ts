@@ -50,12 +50,16 @@ test("size wise view: ordered qty per size, green when matching, red when not", 
   await page.getByTestId("sale-bill-order-no").click();
   await page.getByRole("option", { name: /SO\/26-27\/2017/ }).click();
 
-  // Size 8 twice (as ordered), size 9 once (short); size 10 not scanned.
-  for (const code of ["200008", "200008", "200009"]) {
+  // Size 8 twice (as ordered), size 9 once (short); size 10 not scanned. Each scan finishes
+  // before the next (as a cashier's scanner does; a scan typed during a lookup is not queued).
+  const scanOne = async (code: string, qty: string) => {
     await scan.fill(code);
     await scan.press("Enter");
-  }
-  await expect(page.locator("tr", { hasText: "200009" })).toHaveCount(1);
+    await expect(page.locator("tr", { hasText: code }).locator("input.sale-qty-box")).toHaveValue(qty);
+  };
+  await scanOne("200008", "1");
+  await scanOne("200008", "2");
+  await scanOne("200009", "1");
 
   await page.getByTestId("sale-lines-view").filter({ visible: true }).getByRole("radio", { name: "Size wise" }).click();
   const grid = page.getByTestId("sale-size-grid").filter({ visible: true });
@@ -103,4 +107,54 @@ test("size wise view without a sale order: no order marks", async ({ page, backe
   await expect(grid.getByTestId("sale-size-grid-row-qty")).toHaveText("1");
   await expect(grid.getByTestId("sale-size-grid-order-note")).toHaveCount(0);
   await expect(grid.getByTestId("sale-size-grid-cell-8")).not.toHaveAttribute("data-order-tone");
+});
+
+test("barcode wise view: the QTY box is green when the order's quantity is billed, red when not", async ({ page, backend }) => {
+  backend
+    .addRows("customers", [customer])
+    .addRows("products", [product, { ...product, id: "p3", product_name: "CAP" }])
+    .addRows("product_variants", [
+      variant("v8", "8", "200008"),
+      variant("v9", "9", "200009"),
+      { ...variant("c1", "FREE", "500001"), product_id: "p3", products: { ...product, id: "p3", product_name: "CAP" } },
+    ])
+    .addRows("employees", [{ id: "e1", organization_id: E2E_ORG_ID, employee_name: "RAJU", status: "active", deleted_at: null }])
+    .addRows("sale_orders", [order])
+    .addRows("sale_order_items", [orderLine("o8", "v8", "8", "200008", 2), orderLine("o9", "v9", "9", "200009", 3)]);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/${E2E_ORG_SLUG}/sales-invoice`);
+  const scan = page.getByPlaceholder("Scan barcode...").filter({ visible: true });
+  await expect(scan).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("combobox").filter({ hasText: /Search customer by name, phone/ }).click();
+  await page.getByPlaceholder("Search by name, phone, email...").fill("MILAN");
+  await page.getByRole("option", { name: /MILAN SHOES/ }).click();
+  await page.getByTestId("sale-bill-order-no").click();
+  await page.getByRole("option", { name: /SO\/26-27\/2017/ }).click();
+
+  for (const code of ["200008", "200009", "500001"]) {
+    await scan.fill(code);
+    await scan.press("Enter");
+    await expect(page.locator("tr", { hasText: code })).toHaveCount(1);
+  }
+  const qtyCell = (code: string) => page.locator("tr", { hasText: code }).locator("td.sale-col-qty");
+  const qtyBox = (code: string) => page.locator("tr", { hasText: code }).locator("input.sale-qty-box");
+
+  // Size 8: 1 of 2 → red; size 9: 1 of 3 → red; CAP is not in the order → red.
+  await expect(qtyCell("200008")).toHaveAttribute("data-order-tone", "short");
+  await expect(qtyBox("200008")).toHaveClass(/bg-red-50/);
+  await expect(qtyCell("500001")).toHaveAttribute("data-order-tone", "extra");
+  await expect(page.locator("tr", { hasText: "500001" }).getByTestId("sale-line-order-qty")).toContainText("no order");
+
+  // Size 8 raised to the order's 2: green, and the ORDER QTY cell says "matches" in green.
+  await qtyBox("200008").fill("2");
+  await qtyBox("200008").press("Tab");
+  await expect(qtyCell("200008")).toHaveAttribute("data-order-tone", "match");
+  await expect(qtyBox("200008")).toHaveClass(/bg-emerald-50/);
+  const orderCell = page.locator("tr", { hasText: "200008" }).getByTestId("sale-line-order-qty");
+  await expect(orderCell).toContainText("matches");
+  await expect(orderCell.getByText("matches")).toHaveClass(/text-emerald-600/);
+  // Size 9 is still short: red, and its note is red too.
+  await expect(page.locator("tr", { hasText: "200009" }).getByTestId("sale-line-order-qty").getByText("2 short")).toHaveClass(/text-red-600/);
+  await page.screenshot({ path: test.info().outputPath("barcode-view-order-colours.png") });
 });
