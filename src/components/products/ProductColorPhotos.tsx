@@ -23,9 +23,9 @@ import {
 } from "@/lib/data/productColorImages";
 
 /**
- * Product Master → Photos (Nov 2026): one photo per product colour — not per size or MRP —
- * for taking orders from pictures (Field Sales shows them). Drop a photo on a card, or import
- * many named "<article> <colour>.jpg".
+ * Product Master → Photos (Nov 2026): one photo per product colour — not per size, brand, MRP or
+ * sale price — for taking orders from pictures (Field Sales shows them). Drop a photo on a card,
+ * or import many named "<article> <colour>.jpg".
  */
 const PAGE = 60;
 
@@ -67,7 +67,7 @@ function PhotoCard({
   onRemove: () => void;
   onView: () => void;
   onEdit: () => void;
-  /** Give the photo to the card's sizes that have none (each size saved as its own product). */
+  /** Give the photo to the card's products that have none (a size, brand or price added later). */
   onApplyAll: () => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -157,8 +157,8 @@ function PhotoCard({
         <div className="truncate text-[15px] font-bold leading-tight text-slate-900" title={card.product_name}>
           {card.product_name}
         </div>
-        <div className="truncate text-xs text-slate-500">
-          {[card.brand, card.category].filter(Boolean).join(" · ") || " "}
+        <div className="truncate text-xs text-slate-500" data-testid="color-photo-brand">
+          {[card.brand_count > 1 ? `${card.brand_count} brands` : card.brand, card.category].filter(Boolean).join(" · ") || " "}
         </div>
         {card.sizes ? (
           <div className="truncate text-[11px] font-medium text-slate-600" title={`Sizes ${card.sizes}`} data-testid="color-photo-sizes">
@@ -171,9 +171,10 @@ function PhotoCard({
             onClick={onApplyAll}
             disabled={busy}
             className="rounded-md bg-amber-50 px-2 py-1 text-left text-[11px] font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
-            aria-label={`Use this photo for all sizes ${label}`}
+            aria-label={`Use this photo for all of ${label}`}
+            title="Some sizes, brands or prices of this product do not have the photo yet"
           >
-            Photo on {card.photo_count} of {card.product_ids.length} sizes · Use for all
+            Photo on {card.photo_count} of {card.product_ids.length} · Use for all
           </button>
         ) : null}
         <div className="mt-auto flex items-center justify-between gap-2 pt-1">
@@ -477,7 +478,8 @@ export function ProductColorPhotos({ orgId }: { orgId: string }) {
               <Images className="h-5 w-5" /> Photos by colour
             </h2>
             <p className="text-sm text-white/75">
-              One photo for each colour of a product. Salesmen book orders from these photos in Field Sales.
+              One photo for each colour of a product, whatever its size, brand or price. Salesmen book orders from
+              these photos in Field Sales.
             </p>
           </div>
           <Button type="button" onClick={() => setImportOpen(true)} className="bg-white text-slate-900 hover:bg-white/90" disabled={missingSql}>
@@ -610,7 +612,7 @@ export function ProductColorPhotos({ orgId }: { orgId: string }) {
               }}
               onView={() => setViewing(card)}
               onEdit={() => setEditing(card)}
-              onApplyAll={() => void withBusy(card, () => applyColorPhotoToAll(orgId, card), "Photo set for all sizes")}
+              onApplyAll={() => void withBusy(card, () => applyColorPhotoToAll(orgId, card), "Photo set for all of this product")}
             />
           ))}
         </div>

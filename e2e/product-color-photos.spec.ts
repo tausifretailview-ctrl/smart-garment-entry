@@ -2,8 +2,9 @@ import { test, expect } from "./support/test";
 import { E2E_ORG_ID, E2E_ORG_SLUG, E2E_USER_ID } from "./support/mockBackend";
 
 /**
- * Product Master → Photos (Nov 2026): one photo per product colour — not per size or MRP —
- * added on its card or imported in bulk by file name; Field Sales shows them on the size sheet.
+ * Product Master → Photos (Nov 2026): one photo per product colour — not per size, brand, MRP or
+ * sale price — added on its card or imported in bulk by file name; Field Sales shows them on the
+ * size sheet.
  */
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", "base64");
 const card = (product_id: string, product_name: string, color: string, extra: Record<string, unknown> = {}) => ({
@@ -80,12 +81,57 @@ test("Each size saved as its own product: one card per article colour, the photo
   expect(backend.calls.filter((c) => c.kind === "insert" && c.name.startsWith("product_color_images"))).toHaveLength(0);
 
   // TAN has the photo on 2 of its 3 sizes (a size added later): one click gives it to all.
-  await grid.getByRole("button", { name: "Use this photo for all sizes 1490 (3095) TAN" }).click();
+  await grid.getByRole("button", { name: "Use this photo for all of 1490 (3095) TAN" }).click();
   await expect.poll(() => backend.rpcCalls("set_product_color_photo").length).toBe(2);
   expect(backend.rpcCalls("set_product_color_photo")[1]).toMatchObject({
     p_product_ids: ["p-6tn", "p-7tn", "p-8tn"],
     p_color: "TAN",
     p_image_url: "https://cdn.example.com/1490-tan.jpg",
+  });
+});
+
+test("One card for a product saved under several brands; its photo goes on every brand (SQL 105)", async ({ page, backend }) => {
+  // BABA SUIT under LITTLE DUDE, PKIDS and TEENSY was three cards (48 in the shop that asked).
+  backend.onRpc("get_product_color_cards", () =>
+    [
+      card("p-b1", "BABA SUIT", "", { brand: null, brand_count: 3, category: null, product_ids: ["p-b1", "p-b2", "p-b3", "p-b4"], product_count: 4, photo_count: 0, sizes: "0, 1, 16, L, M" }),
+      card("p-s1", "SHOES", "WHITE", { brand: "BATA", brand_count: 1, category: "3214", product_ids: ["p-s1"], product_count: 1, photo_count: 0 }),
+      card("p-a1", "ARKA YOKE", "", {
+        brand: null, brand_count: 0, category: null, product_ids: ["p-a1", "p-a2"], product_count: 2, photo_count: 1,
+        image_url: "https://cdn.example.com/arka.jpg",
+      }),
+    ].map((c) => ({ ...c, total_count: 3, all_count: 3, with_photo_count: 1 })),
+  );
+  await stubStorage(page);
+  await page.goto(`/${E2E_ORG_SLUG}/product-master`);
+  await page.getByRole("tab", { name: /Photos/ }).filter({ visible: true }).click({ timeout: 60_000 });
+
+  const grid = page.getByTestId("product-color-photos").filter({ visible: true });
+  await expect(grid.getByTestId("color-photo-card")).toHaveCount(3);
+  const baba = grid.getByTestId("color-photo-card").filter({ hasText: "BABA SUIT" });
+  await expect(baba).toHaveCount(1);
+  await expect(baba.getByTestId("color-photo-brand")).toHaveText("3 brands");
+  await expect(baba.getByTestId("color-photo-sizes")).toHaveText("Sizes 0, 1, 16, L, M");
+  // One brand: its name, as before.
+  await expect(grid.getByTestId("color-photo-card").filter({ hasText: "SHOES" }).getByTestId("color-photo-brand")).toHaveText("BATA · 3214");
+  await page.screenshot({ path: test.info().outputPath("photos-one-card-per-name.png") });
+
+  await grid.getByLabel("Photo file BABA SUIT", { exact: true }).setInputFiles({ name: "baba.png", mimeType: "image/png", buffer: PNG });
+  await expect.poll(() => backend.rpcCalls("set_product_color_photo").length).toBe(1);
+  expect(backend.rpcCalls("set_product_color_photo")[0]).toMatchObject({
+    p_org_id: E2E_ORG_ID,
+    p_product_ids: ["p-b1", "p-b2", "p-b3", "p-b4"],
+    p_color: "",
+  });
+
+  // ARKA YOKE has the photo on 1 of its 2 prices (one was bought later): one click gives it to both.
+  const arka = grid.getByTestId("color-photo-card").filter({ hasText: "ARKA YOKE" });
+  await expect(arka).toContainText("Photo on 1 of 2 · Use for all");
+  await arka.getByRole("button", { name: "Use this photo for all of ARKA YOKE" }).click();
+  await expect.poll(() => backend.rpcCalls("set_product_color_photo").length).toBe(2);
+  expect(backend.rpcCalls("set_product_color_photo")[1]).toMatchObject({
+    p_product_ids: ["p-a1", "p-a2"],
+    p_image_url: "https://cdn.example.com/arka.jpg",
   });
 });
 

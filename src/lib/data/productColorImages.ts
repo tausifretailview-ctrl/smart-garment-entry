@@ -4,6 +4,8 @@
  * Files go to the "product-images" bucket under <organization_id>/<product_id>/.
  * SQL 79 (20270616120000): one card per article + colour when a shop saves each size as its own
  * product ("1490 (3095) 6 BLACK", "… 7 BLACK"); the photo is saved for all of them at once.
+ * SQL 105 (20270720120000): one card per product name + colour, whatever the brand, MRP or sale
+ * price ("BABA SUIT" under 48 brands was 48 cards): the product and its photo are the same.
  */
 import { supabase } from "@/integrations/supabase/client";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
@@ -21,10 +23,15 @@ export type ColorCard = {
   product_image_url: string | null;
   sizes: string | null;
   stock_qty: number;
-  /** Every product of the card (each size saved as its own product); [product_id] before SQL 79. */
+  /**
+   * Every product of the card: each size, brand, MRP or sale price saved as its own product.
+   * [product_id] before SQL 79.
+   */
   product_ids: string[];
   /** How many of product_ids have the colour photo. */
   photo_count: number;
+  /** Different brands on the card (SQL 105). `brand` is set only when there is exactly one. */
+  brand_count: number;
 };
 
 export type ColorCardPage = { cards: ColorCard[]; total: number; all: number; withPhoto: number };
@@ -110,6 +117,8 @@ export async function fetchColorCards(orgId: string, opts: ColorCardFilters = {}
         stock_qty: Number(r.stock_qty) || 0,
         product_ids: ids,
         photo_count: r.photo_count == null ? (imageUrl ? ids.length : 0) : Number(r.photo_count) || 0,
+        // Before SQL 105 a card is one brand (or none).
+        brand_count: r.brand_count == null ? (String(r.brand ?? "").trim() ? 1 : 0) : Number(r.brand_count) || 0,
       };
     }),
     total: Number(first?.total_count) || 0,
