@@ -32,6 +32,7 @@ const MENU_PATHS = [
   "/owner-purchases",
   "/owner-stock",
   "/owner-all-shops",
+  "/owner-photos",
   "/settings",
   "/backup",
   "/daily-cashier-report",

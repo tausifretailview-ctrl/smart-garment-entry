@@ -459,6 +459,8 @@ interface SaleSettings {
   auto_apply_advance?: boolean;
   pos_series_start?: string;
   invoice_series_start?: string;
+  /** Field Sales app: salesmen may take / pick product photos (Product photos screen). */
+  field_sales_photo_upload?: boolean;
   /** Sale Bill: offer invoice numbers left free by deleted bills (gaps in the series). */
   reuse_invoice_numbers?: boolean;
 }
@@ -5047,6 +5049,20 @@ export default function Settings() {
                         })
                       }
                     />
+                    <div className="mt-3">
+                      <SettingsToggle
+                        id="field_sales_photo_upload"
+                        label="Salesmen can add product photos"
+                        description="Field Sales app → Product photos: take a photo with the phone camera or pick one from the gallery. It becomes the product's photo everywhere (catalogue, apps, website), for all sizes and prices of that colour. Off by default."
+                        checked={settings.sale_settings?.field_sales_photo_upload === true}
+                        onCheckedChange={(checked) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: { ...settings.sale_settings, field_sales_photo_upload: checked === true },
+                          })
+                        }
+                      />
+                    </div>
                   </div>
                 </SettingsSection>
 

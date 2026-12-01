@@ -159,6 +159,7 @@ import {
   SalesmanOrders,
   SalesmanOutstanding,
   SalesmanCatalogue,
+  SalesmanPhotos,
   SalesmanTasks,
   WhatsAppLogs,
   WhatsAppInbox,
@@ -174,6 +175,7 @@ import {
   OwnerStockScreen,
   OwnerReportsHub,
   OwnerAllShopsScreen,
+  OwnerPhotosScreen,
   StudentMaster,
   StudentEntry,
   AcademicYearSetup,
@@ -2087,6 +2089,18 @@ export function AppRoutes() {
           }
         />
         <Route
+          path="owner-photos"
+          element={
+            <ProtectedRoute>
+              <FullScreenLayout>
+                <Suspense fallback={<LazyFallback />}>
+                  <OwnerPhotosScreen />
+                </Suspense>
+              </FullScreenLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="owner-reports"
           element={
             <ProtectedRoute>
@@ -2138,6 +2152,7 @@ export function AppRoutes() {
           <Route path="orders" element={<SalesmanOrders />} />
           <Route path="outstanding" element={<SalesmanOutstanding />} />
           <Route path="catalogue" element={<SalesmanCatalogue />} />
+          <Route path="photos" element={<SalesmanPhotos />} />
           <Route path="tasks" element={<SalesmanTasks />} />
         </Route>
       </Route>
