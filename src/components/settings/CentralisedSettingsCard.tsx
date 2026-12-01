@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { SettingsSection, SettingsToggle } from "@/components/settings/settingsLayout";
 import { CommonWhatsAppSwitch } from "@/components/settings/CommonWhatsAppSwitch";
+import { NoPointsShopsPicker } from "@/components/settings/NoPointsShopsPicker";
 import {
   ORG_GROUP_FEATURES,
   OrgGroupSqlMissing,
@@ -240,6 +241,9 @@ export function CentralisedSettingsCard() {
 
             {/* One WhatsApp login for the whole group (SQL 106): saved at once, not with the button below. */}
             {group && org?.id ? <CommonWhatsAppSwitch organizationId={org.id} disabled={busy} /> : null}
+
+            {/* Points: shops of the group whose bills earn nothing. Saved at once, shop by shop. */}
+            {group ? <NoPointsShopsPicker shops={group.shops} disabled={busy} /> : null}
 
             <div className="flex flex-wrap items-center gap-2">
               <Button onClick={onSave} disabled={busy || shopChoices.length <= 1} className="gap-1.5">

@@ -338,7 +338,7 @@ import { printInvoicePDF, generateInvoiceFromHTML, printInvoiceDirectly, printA5
 import { captureElementToPdfBase64 } from "@/utils/captureInvoicePdf";
 import type { SaveSaleRuntimeOptions } from "@/utils/saveSaleRuntimeOptions";
 import { isWappConnectSendProvider } from "@/constants/whatsappSendProvider";
-import { buildSalesInvoiceWhatsAppCaption } from "@/utils/whatsappInvoiceCaption";
+import { billDiscountForPoints, buildSalesInvoiceWhatsAppCaption } from "@/utils/whatsappInvoiceCaption";
 import {
   appendSpinLinkLine,
   checkSpinCode,
@@ -862,6 +862,24 @@ function fetchUnavailablePosVariantByProductName(
   );
 }
 
+/**
+ * The product's own name and details of a cart line, for bills that print the description from
+ * its parts (Settings → Sale → Invoice description sequence). Lines scanned in this bill carry
+ * them; a line loaded from a saved bill does not, and the print looks the product up.
+ */
+function posPrintDescriptionParts(item: Pick<CartItem, "baseProductName" | "descriptionParts">) {
+  const parts = item.descriptionParts;
+  if (!parts || !item.baseProductName) return {};
+  return {
+    productName: item.baseProductName,
+    brand: parts.brand,
+    category: parts.category,
+    style: parts.style,
+    descriptionColor: parts.color,
+    descriptionPartsKnown: true,
+  };
+}
+
 function mapPosPrintItem(item: any, index: number, taxType: GstTaxType = "inclusive") {
   const taxableUnit = posLineNetUnitPrice(item as CartItem);
   const taxableTotal = Number(item.netAmount) || 0;
@@ -876,6 +894,7 @@ function mapPosPrintItem(item: any, index: number, taxType: GstTaxType = "inclus
     sr: index + 1,
     particulars: item.productName,
     productId: item.productId,
+    ...posPrintDescriptionParts(item),
     size: item.size,
     barcode: item.barcode || "",
     hsn: item.hsnCode || "",
@@ -4799,12 +4818,14 @@ export default function POSSales() {
   const calculatedRoundOff = billingTotals.calculatedRoundOff;
   const pointsRedemptionValue = billingTotals.pointsRedemptionValue;
   const finalAmount = billingTotals.finalAmount;
+  // The bill's discounts, for the shop's "no points on a discounted bill" option.
+  const pointsBillDiscount = billDiscountForPoints(items, flatDiscountAmount);
   const posCrmPointsForPrint = crmPointsPrintSnapshot({
     crmEnabled: isPointsEnabled,
     customerId,
     balanceBefore: customerPointsData?.balance || 0,
     pointsToRedeem,
-    pointsEarned: calculatePoints(finalAmount),
+    pointsEarned: calculatePoints(finalAmount, pointsBillDiscount),
   });
   const amountBeforeCredit = billingTotals.amountBeforeCredit;
   const posGst = {
@@ -5187,6 +5208,7 @@ export default function POSSales() {
             sr: index + 1,
             particulars: item.productName,
             productId: item.productId,
+            ...posPrintDescriptionParts(item),
             productNameOnly:
               item.baseProductName || item.productName.split("-")[0] || item.productName,
             itemNotes: item.itemNotes || "",
@@ -5797,7 +5819,7 @@ export default function POSSales() {
           customerId,
           balanceBefore: customerPointsData?.balance || 0,
           pointsToRedeem,
-          pointsEarned: calculatePoints(finalAmount),
+          pointsEarned: calculatePoints(finalAmount, pointsBillDiscount),
         }),
         crmPointsFromSaveResult(result),
       ),
@@ -9324,6 +9346,7 @@ export default function POSSales() {
                           // No earn preview while redeeming on this bill (pending = 0).
                           const pendingPts = calculatePoints(
                             Math.max(0, totals.subtotal - saleReturnAdjust - flatDiscountAmount),
+                            pointsBillDiscount,
                           );
                           return pendingPts > 0 ? (
                             <span className="text-amber-100 text-sm" title="Earned after bill save — not redeemable on this bill">

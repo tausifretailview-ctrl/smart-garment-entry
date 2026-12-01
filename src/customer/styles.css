@@ -1125,6 +1125,44 @@ a.c-hero-pts {
   margin-top: 8px;
 }
 
+/* Points under the bill (bill link page). */
+.c-points {
+  margin-top: 12px;
+  border-left: 4px solid #f59e0b;
+}
+
+.c-points-top {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.c-points-top b {
+  font-size: 30px;
+  line-height: 1.1;
+  letter-spacing: -0.5px;
+  color: #b45309;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-points-top span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.c-points-bill {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 10px 0 0;
+  font-size: 14px;
+}
+
+.c-points .c-btn {
+  margin-top: 12px;
+}
+
 .c-gifts {
   display: grid;
   gap: 14px;

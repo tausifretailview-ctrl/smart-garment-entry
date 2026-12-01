@@ -102,6 +102,13 @@ interface InvoiceItem {
   category?: string;
   color?: string;
   style?: string;
+  /**
+   * The line carries the product master's own name, brand, category and style (POS cart lines):
+   * a description built from its parts needs no product lookup.
+   */
+  descriptionPartsKnown?: boolean;
+  /** With descriptionPartsKnown: the colour as the description shows it. */
+  descriptionColor?: string;
   gstPercent?: number;
   discountPercent?: number;
   itemNotes?: string;
@@ -341,9 +348,13 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
       | undefined;
     const tallyStyleLineEnabled = descriptionTemplate === "tally-tax-invoice" && warrantyField?.enabled === true;
     const tallyStyleLabel = warrantyField?.label?.trim() || "Warranty";
+    // Trendzo 80mm thermal bill (POS): the same choice of details. Lines scanned in POS carry
+    // their parts, so billing asks the database nothing; a reprint of a saved bill looks them up.
+    const thermalDescriptionOn = descriptionSequenceEnabled && descriptionTemplate === "trendzo-pos-80mm";
     const descriptionProductIds = [
       ...new Set(
         (props.items || [])
+          .filter((item) => !(thermalDescriptionOn && item.descriptionPartsKnown))
           .map((item) => item.productId)
           .filter((id): id is string => typeof id === "string" && id.length > 0),
       ),
@@ -353,7 +364,8 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
     const descriptionQueryEnabled =
       !!settings &&
       (((descriptionSequenceEnabled || tallyStyleLineEnabled) && descriptionTemplate === "tally-tax-invoice") ||
-        brandLookupTemplate) &&
+        brandLookupTemplate ||
+        thermalDescriptionOn) &&
       !!orgId &&
       descriptionProductIds.length > 0;
     const { data: descriptionProducts, isLoading: descriptionPartsLoading } = useQuery({
@@ -866,6 +878,27 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
     // Thermal receipts that load org settings themselves need the 2nd firm header passed in.
     const secondFirmSettings = props.printFirm === 'second' && settings ? settings : undefined;
 
+    /** Trendzo thermal line with the details the shop chose (Settings → Sale → Invoice description sequence). */
+    const thermalParticulars = (item: InvoiceItem): string => {
+      const product =
+        !item.descriptionPartsKnown && item.productId
+          ? (descriptionProducts ?? []).find((row) => row.id === item.productId)
+          : undefined;
+      // A saved line whose product is gone keeps the text it was billed with.
+      if (!item.descriptionPartsKnown && !product) return item.particulars;
+      return formatInvoiceProductDescription(
+        {
+          particulars: item.particulars,
+          productName: product?.product_name || item.productName,
+          brand: product?.brand || item.brand,
+          category: product?.category || item.category,
+          style: product?.style || item.style,
+          color: item.descriptionPartsKnown ? item.descriptionColor : item.color || product?.color,
+        },
+        { enabled: true, sequence: descriptionSequence, fields: descriptionFields },
+      );
+    };
+
     const renderTemplate = () => {
       // Use thermal format (handles both 'thermal' and 'thermal-receipt')
       if (format === 'thermal-receipt' || format === 'thermal') {
@@ -933,7 +966,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
               customerPhone={props.customerMobile}
               items={props.items.map((item, idx) => ({
                 sr: idx + 1,
-                particulars: item.particulars,
+                particulars: thermalDescriptionOn ? thermalParticulars(item) : item.particulars,
                 barcode: item.barcode,
                 hsn: item.hsn,
                 qty: item.qty,

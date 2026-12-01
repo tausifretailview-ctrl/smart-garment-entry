@@ -179,9 +179,74 @@ export function applyWhatsAppTemplatePlaceholders(
   return message.trim();
 }
 
-/** Same rule as useCustomerPoints.calculatePoints, from settings.sale_settings. */
-export function pointsForBillAmount(netAmount: number, saleSettings: Record<string, unknown>): number {
+/** A bill's discounts, for the "no points on a discounted bill" option. */
+export type PointsBillDiscount = {
+  /** Given at billing: line Disc % / Disc ₹ and the bill (flat) discount. */
+  given: number;
+  /** Sale price below MRP, with nothing typed at billing. */
+  belowMrp: number;
+};
+
+type PointsDiscountLine = {
+  mrp?: number | null;
+  quantity?: number | null;
+  unitCost?: number | null;
+  unit_price?: number | null;
+  netAmount?: number | null;
+  line_total?: number | null;
+};
+
+/**
+ * What a bill's lines (cart lines or saved sale_items rows) and its flat discount hold as
+ * discount. A line's net is price × qty less its Disc % / Disc ₹, so the given part is
+ * price × qty − net; the gap between MRP and price is the "below MRP" part.
+ */
+export function billDiscountForPoints(
+  lines: ReadonlyArray<PointsDiscountLine> | null | undefined,
+  flatDiscount: number | null | undefined,
+): PointsBillDiscount {
+  let given = Math.max(0, Number(flatDiscount) || 0);
+  let belowMrp = 0;
+  for (const line of lines ?? []) {
+    const qty = Number(line.quantity) || 0;
+    if (qty <= 0) continue;
+    const mrp = Number(line.mrp) || 0;
+    const rawPrice = Number(line.unitCost ?? line.unit_price) || 0;
+    const price = mrp > 0 ? Math.min(rawPrice, mrp) : rawPrice;
+    const net = Number(line.netAmount ?? line.line_total) || 0;
+    given += Math.max(0, price * qty - net);
+    if (mrp > 0) belowMrp += Math.max(0, (mrp - price) * qty);
+  }
+  return { given: Math.round(given * 100) / 100, belowMrp: Math.round(belowMrp * 100) / 100 };
+}
+
+/** Paise left by rounding a scheme price ("3 for ₹500" = ₹166.67 each) are not a discount. */
+const POINTS_DISCOUNT_MIN = 0.5;
+
+/** True when the shop's "no points on a discounted bill" option stops this bill earning. */
+export function discountStopsPoints(
+  saleSettings: Record<string, unknown>,
+  discount: PointsBillDiscount | null | undefined,
+): boolean {
+  if (saleSettings.no_points_on_discount !== true || !discount) return false;
+  if (discount.given >= POINTS_DISCOUNT_MIN) return true;
+  return saleSettings.no_points_below_mrp === true && discount.belowMrp >= POINTS_DISCOUNT_MIN;
+}
+
+/**
+ * Same rule as useCustomerPoints.calculatePoints, from settings.sale_settings.
+ * `discount` is the bill's discounts (billDiscountForPoints); without it the discount option
+ * is not applied.
+ */
+export function pointsForBillAmount(
+  netAmount: number,
+  saleSettings: Record<string, unknown>,
+  discount?: PointsBillDiscount | null,
+): number {
   if (saleSettings.enable_points_system !== true) return 0;
+  // Centralised settings: this shop of the group gives no points (customers can still use them here).
+  if (saleSettings.shop_earns_no_points === true) return 0;
+  if (discountStopsPoints(saleSettings, discount)) return 0;
   const minPurchase = Number(saleSettings.min_purchase_for_points ?? 0) || 0;
   if (netAmount < minPurchase) return 0;
   const ratioAmount = Number(saleSettings.points_ratio_amount ?? 100) || 100;
@@ -214,7 +279,7 @@ async function loadBillPoints(
   try {
     const { data: sale } = await supabase
       .from("sales")
-      .select("customer_id, net_amount")
+      .select("customer_id, net_amount, flat_discount_amount")
       .eq("id", saleId)
       .maybeSingle();
     const customerId = sale?.customer_id;
@@ -232,7 +297,16 @@ async function loadBillPoints(
     const balanceNow = Number(customer?.points_balance ?? 0) || 0;
     if (earnedRow) return { earned: Number(earnedRow.points) || 0, balance: balanceNow };
     // Points are awarded just after the bill is saved; the message can go out first.
-    const earned = pointsForBillAmount(Number(sale?.net_amount ?? saleData.net_amount ?? 0) || 0, saleSettings);
+    let discount: PointsBillDiscount | null = null;
+    if (saleSettings.no_points_on_discount === true) {
+      const { data: lines } = await supabase
+        .from("sale_items")
+        .select("mrp, unit_price, quantity, line_total")
+        .eq("sale_id", saleId)
+        .is("deleted_at", null);
+      discount = billDiscountForPoints(lines ?? [], Number(sale?.flat_discount_amount) || 0);
+    }
+    const earned = pointsForBillAmount(Number(sale?.net_amount ?? saleData.net_amount ?? 0) || 0, saleSettings, discount);
     return { earned, balance: balanceNow + earned };
   } catch {
     return null;

@@ -322,6 +322,12 @@ interface SaleSettings {
   branch_code?: string;
   /** Customer points: most points one bill can earn (0 = no limit). */
   max_points_per_bill?: number;
+  /** Customer points: a bill with a discount given at billing (Disc %, Disc ₹, bill discount) earns nothing. */
+  no_points_on_discount?: boolean;
+  /** Customer points, with the option above: a sale price below MRP counts as a discount too. */
+  no_points_below_mrp?: boolean;
+  /** Customer points: this shop gives no points (set from Centralised settings, per shop). */
+  shop_earns_no_points?: boolean;
   /** Customer points: unused points expire after this many months (0 = never); days kept for the customer app. */
   points_expiry_months?: number;
   points_expiry_days?: number;
@@ -3970,7 +3976,7 @@ export default function Settings() {
                     <div className="space-y-2">
                       <SettingsToggle
                         label="Invoice description sequence"
-                        description="Tally GST A4 and Wholesale Size-wise A4. Off prints the description already on the bill. On lets you choose the order and which details print."
+                        description="Tally GST A4, Wholesale Size-wise A4 and the Trendzo 80mm thermal bill (POS). Off prints the description already on the bill. On lets you choose the order and which details print."
                         id="invoice_description_sequence_enabled"
                         checked={(settings.sale_settings as any)?.invoice_description_sequence_enabled === true}
                         onCheckedChange={(checked) =>
@@ -5190,6 +5196,7 @@ export default function Settings() {
                                   `₹${amount.toLocaleString("en-IN")} → ${pointsForBillAmount(amount, {
                                     ...((settings.sale_settings as Record<string, unknown>) || {}),
                                     enable_points_system: true,
+                                    shop_earns_no_points: false,
                                   }).toLocaleString("en-IN")} pts`,
                               )
                               .join(" · ")}
@@ -5292,6 +5299,70 @@ export default function Settings() {
                             />
                           </SettingsField>
                         </div>
+
+                        {/* A discounted bill earns nothing (Patel R Choice, Dec 2026). */}
+                        <div className="space-y-2" data-testid="points-discount-options">
+                          <div className="settings-check">
+                            <Checkbox
+                              id="no_points_on_discount"
+                              checked={settings.sale_settings?.no_points_on_discount === true}
+                              onCheckedChange={(checked) =>
+                                setSettings({
+                                  ...settings,
+                                  sale_settings: {
+                                    ...settings.sale_settings,
+                                    no_points_on_discount: checked === true,
+                                  },
+                                })
+                              }
+                            />
+                            <div>
+                              <Label htmlFor="no_points_on_discount" className="font-normal cursor-pointer">
+                                No points on a bill with a discount
+                              </Label>
+                              <p className="text-xs text-muted-foreground">
+                                A bill where a discount is given (Disc %, Disc ₹ on any item, or the bill discount) earns
+                                no points. Points can still be used on it.
+                              </p>
+                            </div>
+                          </div>
+                          {settings.sale_settings?.no_points_on_discount === true && (
+                            <div className="settings-check ml-6">
+                              <Checkbox
+                                id="no_points_below_mrp"
+                                checked={settings.sale_settings?.no_points_below_mrp === true}
+                                onCheckedChange={(checked) =>
+                                  setSettings({
+                                    ...settings,
+                                    sale_settings: {
+                                      ...settings.sale_settings,
+                                      no_points_below_mrp: checked === true,
+                                    },
+                                  })
+                                }
+                              />
+                              <div>
+                                <Label htmlFor="no_points_below_mrp" className="font-normal cursor-pointer">
+                                  Also when an item is sold below its MRP
+                                </Label>
+                                <p className="text-xs text-muted-foreground">
+                                  Off: only a discount given at billing stops the points. On: an item whose sale price is
+                                  below MRP (or a scheme / markdown price) stops them too.
+                                </p>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+
+                        {settings.sale_settings?.shop_earns_no_points === true && (
+                          <p
+                            className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+                            data-testid="shop-earns-no-points-note"
+                          >
+                            This shop does not give points: its bills earn nothing (Company Profile → Centralised settings →
+                            Shops that give no points). Customers can still use their points here.
+                          </p>
+                        )}
 
                         {/* Points Redemption Settings */}
                         <div className="space-y-4 pt-4 border-t border-dashed">

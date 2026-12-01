@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import {
   logEvent,
   pageGet,
+  pagePoints,
   registerPush,
   resolveSubdomain,
   submitFeedback,
@@ -26,6 +27,7 @@ import InstallAppCard from "../components/InstallApp";
 import { useScrollToRate } from "../components/RateCard";
 import { PushBlockedHelp } from "./account";
 import { formatINR } from "../lib/format";
+import { pagePointsView, type PagePointsView } from "../lib/pagePoints";
 
 const RATING_TAGS = ["Quality", "Prices", "Staff", "Variety", "Billing speed"];
 
@@ -61,6 +63,7 @@ export default function TokenPage() {
   const { token = "" } = useParams();
   const subdomain = resolveSubdomain();
   const [data, setData] = useState<CustomerPageGet | null>(null);
+  const [points, setPoints] = useState<PagePointsView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pushState, setPushState] = useState<"idle" | "working" | "done" | "off">(
     isPushOn() ? "done" : "idle",
@@ -90,6 +93,12 @@ export default function TokenPage() {
         if (cancelled) return;
         setData(res);
         if (res.feedback) setRatingDone(true);
+        // The customer's points, shown under the bill (never holds the bill back).
+        if (res.sale) {
+          void pagePoints(token).then((raw) => {
+            if (!cancelled) setPoints(pagePointsView(raw));
+          });
+        }
         // Quietly repair rotated FCM tokens on visits with granted permission.
         void repairPushRegistration(subdomain, token);
         if (!loggedOpen.current) {
@@ -223,12 +232,44 @@ export default function TokenPage() {
         </button>
       </div>
 
+      {points ? (
+        <div className="c-card c-points no-print" data-testid="bill-points">
+          <div className="c-section">Your reward points</div>
+          <div className="c-points-top">
+            <b data-testid="bill-points-balance">★ {points.balance.toLocaleString("en-IN")}</b>
+            <span>{points.worth > 0 ? `Worth ${formatINR(points.worth)} on your next bill` : "Points balance"}</span>
+          </div>
+          {points.billEarned > 0 || points.billUsed > 0 ? (
+            <p className="c-points-bill" data-testid="bill-points-this-bill">
+              {points.billEarned > 0 ? (
+                <span>
+                  🎁 This bill earned <b>+{points.billEarned.toLocaleString("en-IN")}</b>
+                </span>
+              ) : null}
+              {points.billUsed > 0 ? (
+                <span>
+                  💰 Used on this bill <b>{points.billUsed.toLocaleString("en-IN")}</b>
+                </span>
+              ) : null}
+            </p>
+          ) : null}
+          <ul className="c-rules">
+            {points.rules.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <Link className="c-btn c-btn-ghost" style={{ textDecoration: "none", textAlign: "center" }} to="/rewards">
+            Points history &amp; gifts
+          </Link>
+        </div>
+      ) : null}
+
       <Link
         className="c-btn c-btn-ghost no-print"
         style={{ textDecoration: "none", textAlign: "center", marginBottom: 12 }}
         to="/account"
       >
-        My account · all bills, returns & offers
+        My account · all bills, returns, points & offers
       </Link>
 
       <ShopNowCard shop={shop} />
