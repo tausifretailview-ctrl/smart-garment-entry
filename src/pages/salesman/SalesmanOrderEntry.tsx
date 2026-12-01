@@ -1012,7 +1012,8 @@ const SalesmanOrderEntry = () => {
   // One card per product: its sizes grouped by colour, like the order is spoken ("PUL206, black, 6 of size 4…").
   const orderGroups = useMemo(() => groupOrderItems(orderItems), [orderItems]);
   const totalPieces = orderItems.reduce((sum, item) => sum + item.quantity, 0);
-  const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  // A draft saved by an older app may lack a figure (the customer's due): show ₹0, never crash.
+  const rupees = (n: number | null | undefined) => `₹${(Number(n) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
   return (
     <div className="flex min-h-full flex-col bg-slate-50" data-testid="fs-order-entry">
