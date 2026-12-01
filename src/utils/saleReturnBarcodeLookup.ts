@@ -266,3 +266,71 @@ export function gateSaleReturnAgainstHistory(
   return "ok";
 }
 
+
+// ── One barcode at several prices ───────────────────────────────────────────────────────────────
+
+export type SaleReturnBarcodeChoice = {
+  variant: { id: string; product_id: string; size: string; color: string | null; sale_price: number; mrp: number; barcode: string | null; gst_per: number; stock_qty: number };
+  product: { id: string; product_name: string; brand: string | null; hsn_code: string | null; category: string | null; style: string | null };
+};
+
+type ChoiceRow = {
+  id: string; product_id: string; size: string | null; color: string | null; sale_price: number | null; mrp: number | null;
+  barcode: string | null; stock_qty: number | null;
+  products: { id: string; product_name: string; brand: string | null; category: string | null; hsn_code: string | null; gst_per: number | null; style?: string | null; status?: string | null; deleted_at?: string | null } | null;
+};
+
+export function toSaleReturnBarcodeChoices(rows: readonly unknown[]): SaleReturnBarcodeChoice[] {
+  const out: SaleReturnBarcodeChoice[] = [];
+  const seen = new Set<string>();
+  for (const raw of rows) {
+    const r = raw as ChoiceRow;
+    const p = r?.products;
+    if (!r?.id || !p?.id || p.deleted_at || seen.has(r.id)) continue;
+    seen.add(r.id);
+    out.push({
+      variant: {
+        id: r.id, product_id: r.product_id, size: r.size ?? "", color: r.color ?? null,
+        sale_price: Number(r.sale_price) || 0, mrp: Number(r.mrp) || 0, barcode: r.barcode,
+        gst_per: Number(p.gst_per) || 0, stock_qty: Number(r.stock_qty) || 0,
+      },
+      product: { id: p.id, product_name: p.product_name, brand: p.brand, hsn_code: p.hsn_code, category: p.category, style: p.style ?? null },
+    });
+  }
+  return out;
+}
+
+/**
+ * The items a return could mean for a scanned barcode: with several, the cashier must say which.
+ * `onBill` are the items of the loaded bill; when the bill holds one or more of them, only those.
+ * One barcode can be on several items at different MRPs: the return used to take the first,
+ * putting the stock back on the wrong price and refunding that price (Patel R Choice, Nov 2026).
+ */
+export function saleReturnChoicesToAsk(
+  choices: readonly SaleReturnBarcodeChoice[],
+  onBillVariantIds: readonly string[],
+): SaleReturnBarcodeChoice[] {
+  const onBill = choices.filter((c) => onBillVariantIds.includes(c.variant.id));
+  return onBill.length > 0 ? onBill : [...choices];
+}
+
+/** Every active item with exactly this barcode (the scan's forms), in this shop. */
+export async function fetchSaleReturnBarcodeChoices(organizationId: string, raw: string): Promise<SaleReturnBarcodeChoice[]> {
+  const scanned = raw.trim();
+  if (!organizationId || !scanned) return [];
+  const rows: unknown[] = [];
+  for (const candidate of expandBarcodeScanCandidates(scanned)) {
+    const { data, error } = await supabase
+      .from("product_variants")
+      .select("id, product_id, size, color, sale_price, mrp, stock_qty, barcode, products(id, product_name, brand, category, hsn_code, gst_per, style, status, deleted_at)")
+      .eq("organization_id", organizationId)
+      .eq("barcode", candidate)
+      .eq("active", true)
+      .is("deleted_at", null)
+      .limit(20);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (rows.length > 0) break; // the first form of the scan that matches, as the single lookup does
+  }
+  return toSaleReturnBarcodeChoices(rows);
+}

@@ -1,4 +1,5 @@
 import { istCalendarYmd } from "@/lib/localDayBounds";
+import { syncBillPointsAfterReturn } from "@/lib/data/billPointsAfterReturn";
 import { saveSaleEditWithLines } from "@/lib/data/saveSaleEdit";
 import { useState, useEffect, useRef } from "react";
 import { getAccountingEngineSettingsRow } from "@/lib/data/orgSettings";
@@ -1088,6 +1089,14 @@ export default function SaleReturnEntry() {
           }
         }
 
+        // Goods of a bill came back: the points that bill earned follow (billPointsAfterReturn.ts).
+        if (currentOrganization?.id && originalSaleNumber.trim()) {
+          void syncBillPointsAfterReturn(supabase as never, {
+            organizationId: currentOrganization.id,
+            saleNumber: originalSaleNumber,
+            reason: `goods of bill ${originalSaleNumber.trim()} returned`,
+          }).catch((e) => console.error("Points after sale return failed (non-blocking):", e));
+        }
         toast({ title: "Success", description: `Sale return ${nextReturnNumber} updated successfully` });
         // Never throws: a problem only leaves the goods in Main, and the user is told so.
         await returnGodown.syncAfterSave(editId, true);
@@ -1220,6 +1229,14 @@ export default function SaleReturnEntry() {
             }
           }
 
+          // Goods of a bill came back: the points that bill earned follow (billPointsAfterReturn.ts).
+          if (currentOrganization?.id && originalSaleNumber.trim()) {
+            void syncBillPointsAfterReturn(supabase as never, {
+              organizationId: currentOrganization.id,
+              saleNumber: originalSaleNumber,
+              reason: `goods of bill ${originalSaleNumber.trim()} returned`,
+            }).catch((e) => console.error("Points after sale return failed (non-blocking):", e));
+          }
           toast({ title: "Success", description: `Sale return ${returnData.return_number} saved successfully` });
           // Never throws: a problem only leaves the goods in Main, and the user is told so.
           await returnGodown.syncAfterSave(String(returnData.id), false);

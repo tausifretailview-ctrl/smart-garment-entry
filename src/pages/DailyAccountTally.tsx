@@ -345,8 +345,10 @@ export default function DailyAccountTally() {
   const closingCash = computeClosingCash(counted, handover, deposit);
   const pieces = denominationPieces(counts);
 
-  const isClosed = !!snapshot;
   const savedMeta = snapshot ? parseAccountTallyData(snapshot.denomination_data).meta : null;
+  // Closed = closed here ("Close the day"). A count only saved from the POS Cash Tally pop-up
+  // fills the form but is not a close: it showed "Day closed" while POS had not moved on.
+  const isClosed = !!savedMeta?.closedAt;
   const openingFromLabel = previous?.tally_date
     ? `Closing of ${format(parseISO(previous.tally_date), "dd MMM")}`
     : "No earlier day closed";
@@ -680,6 +682,17 @@ export default function DailyAccountTally() {
           </Button>
         </div>
       </div>
+
+      {/* Money entered for this day after it was closed is not in the close: say so, or the next
+          day opens with cash the accounts do not explain (a false short / excess). */}
+      {isClosed && !dataLoading && Math.abs(expectedCash - (Number(snapshot?.expected_cash) || 0)) >= 1 ? (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="tally-changed-after-close">
+          <b>This day's figures changed after it was closed</b> (an entry was added or corrected). Cash that should be
+          in the drawer is now <b>{fmt(expectedCash)}</b>; the close recorded{" "}
+          <b>{fmt(Number(snapshot?.expected_cash) || 0)}</b>. Count again and press <b>Update day close</b> so this day and
+          the next day's opening are right.
+        </div>
+      ) : null}
 
       {isClosed && savedMeta && (
         <p className="text-xs text-muted-foreground">

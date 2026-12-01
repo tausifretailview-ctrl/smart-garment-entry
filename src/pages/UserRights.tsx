@@ -1,7 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
+import { useAuth } from "@/contexts/AuthContext";
+import { membersWhoseRightsCanBeSet } from "@/lib/userRightsScope";
+import { useGroupShops } from "@/hooks/useGroupShops";
+import { copyRightsToShops } from "@/lib/data/copyUserRights";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -347,7 +351,8 @@ interface OrgMember {
 }
 
 const UserRights = () => {
-  const { currentOrganization } = useOrganization();
+  const { currentOrganization, organizationRole } = useOrganization();
+  const { user: viewer } = useAuth();
   const queryClient = useQueryClient();
   const [selectedUserId, setSelectedUserId] = useState<string>("");
   const [permissions, setPermissions] = useState<Record<string, boolean>>({});
@@ -359,7 +364,7 @@ const UserRights = () => {
   const [columnVisibility, setColumnVisibility] = useState<Record<string, boolean>>({});
 
   // Fetch organization members (excluding admins - they have full access)
-  const { data: members = [], isLoading: membersLoading } = useQuery({
+  const { data: allMembers = [], isLoading: membersLoading } = useQuery({
     queryKey: ["org-members", currentOrganization?.id],
     queryFn: async () => {
       if (!currentOrganization?.id) return [];
@@ -391,6 +396,13 @@ const UserRights = () => {
     },
     enabled: !!currentOrganization?.id,
   });
+
+  // A manager sets staff logins' rights only (the database refuses the rest).
+  const members = useMemo(
+    () => membersWhoseRightsCanBeSet(organizationRole, viewer?.id, allMembers),
+    [organizationRole, viewer?.id, allMembers],
+  );
+  const managerScope = organizationRole === "manager";
 
   // Fetch user permissions
   const { data: userPermissions, isLoading: permissionsLoading } = useQuery({
@@ -460,6 +472,49 @@ const UserRights = () => {
     }
   }, [userPermissions, selectedUserId, selectedUserRole]);
 
+  /** The rights on screen, in the shape that is stored. */
+  const buildPermissionData = () => ({
+    menu: normalizeStoredMenuPermissions(permissions),
+    mainMenu: mainMenuEnabled,
+    special: specialPermissions,
+    columns: columnVisibility,
+    limits: {
+      pos_discount_percent:
+        posDiscountLimit.trim() === "" ? null : Math.min(99, Math.max(0, Number(posDiscountLimit) || 0)),
+    },
+  });
+
+  // "Copy to my other shops": the same rights for every login of this role in the owner's
+  // other shops (a chain sets its managers' rights once).
+  const isShopAdmin = organizationRole === "admin";
+  const otherShops = useGroupShops(isShopAdmin).filter((shop) => shop.id !== currentOrganization?.id);
+  const [copyTargets, setCopyTargets] = useState<string[] | null>(null);
+  const chosenCopyTargets = copyTargets ?? otherShops.map((shop) => shop.id);
+  const copyMutation = useMutation({
+    mutationFn: () =>
+      copyRightsToShops(supabase as never, {
+        permissions: buildPermissionData(),
+        role: selectedUserRole || "",
+        targetOrganizationIds: chosenCopyTargets,
+      }),
+    onSuccess: (results) => {
+      const nameOf = (id: string) => otherShops.find((shop) => shop.id === id)?.name ?? id;
+      const failed = results.filter((r) => !r.ok);
+      const empty = results.filter((r) => r.ok && r.logins === 0);
+      const logins = results.reduce((sum, r) => sum + r.logins, 0);
+      if (failed.length > 0) {
+        toast.error(`Not copied to ${failed.map((f) => nameOf(f.organizationId)).join(", ")}`, {
+          description: failed.map((f) => `${nameOf(f.organizationId)}: ${f.error}`).join("\n"),
+        });
+      } else {
+        toast.success(`Rights copied to ${logins} ${selectedUserRole} login${logins === 1 ? "" : "s"} in ${results.length - empty.length} shop${results.length - empty.length === 1 ? "" : "s"}.`, {
+          description: empty.length > 0 ? `No ${selectedUserRole} login in: ${empty.map((e) => nameOf(e.organizationId)).join(", ")}` : undefined,
+        });
+      }
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   // Save permissions mutation
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -467,16 +522,7 @@ const UserRights = () => {
         throw new Error("No user selected");
       }
 
-      const permissionData = {
-        menu: normalizeStoredMenuPermissions(permissions),
-        mainMenu: mainMenuEnabled,
-        special: specialPermissions,
-        columns: columnVisibility,
-        limits: {
-          pos_discount_percent:
-            posDiscountLimit.trim() === "" ? null : Math.min(99, Math.max(0, Number(posDiscountLimit) || 0)),
-        },
-      };
+      const permissionData = buildPermissionData();
 
       // Upsert avoids insert-vs-update races when the SELECT for an existing row
       // is blocked (e.g. manager loading another user's rights before RLS fix).
@@ -490,7 +536,12 @@ const UserRights = () => {
         { onConflict: "organization_id,user_id" },
       );
 
-      if (error) throw error;
+      if (error) {
+        if (/row-level security/i.test(error.message || "")) {
+          throw new Error("Not saved: only the shop admin can set this login's rights.");
+        }
+        throw error;
+      }
     },
     onSuccess: () => {
       toast.success("User permissions saved successfully");
@@ -603,7 +654,11 @@ const UserRights = () => {
           {membersLoading ? (
             <Loader2 className="h-5 w-5 animate-spin" />
           ) : members.length === 0 ? (
-            <p className="text-muted-foreground">No users found (admins have full access by default)</p>
+            <p className="text-muted-foreground">
+              {managerScope
+                ? "No staff logins to set rights for. A manager sets rights for staff logins only; the shop admin sets the rights of managers."
+                : "No users found (admins have full access by default)"}
+            </p>
           ) : (
             <Select value={selectedUserId} onValueChange={setSelectedUserId}>
               <SelectTrigger className="w-full max-w-md">
@@ -618,6 +673,11 @@ const UserRights = () => {
               </SelectContent>
             </Select>
           )}
+          {managerScope && members.length > 0 ? (
+            <p className="mt-2 text-xs text-muted-foreground" data-testid="user-rights-manager-note">
+              You can set rights for staff logins only. The shop admin sets the rights of managers.
+            </p>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -835,6 +895,59 @@ const UserRights = () => {
               </div>
             </CardContent>
           </Card>
+
+          {isShopAdmin && otherShops.length > 0 && selectedUserRole && selectedUserRole !== "admin" ? (
+            <Card data-testid="copy-rights-card">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Users className="h-5 w-5" />
+                  Copy these rights to my other shops
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  Every <b>{selectedUserRole}</b> login in the shops ticked below gets the rights shown on this page
+                  (as they are on screen now). Their present rights are replaced.
+                </p>
+                <div className="flex flex-wrap gap-2" data-testid="copy-rights-shops">
+                  {otherShops.map((shop) => (
+                    <label key={shop.id} className="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm">
+                      <Checkbox
+                        checked={chosenCopyTargets.includes(shop.id)}
+                        onCheckedChange={(v) =>
+                          setCopyTargets(
+                            v === true
+                              ? Array.from(new Set([...chosenCopyTargets, shop.id]))
+                              : chosenCopyTargets.filter((id) => id !== shop.id),
+                          )
+                        }
+                        aria-label={shop.name}
+                      />
+                      <span className="font-medium">{shop.name}</span>
+                      <span className="text-xs text-muted-foreground">/{shop.slug}</span>
+                    </label>
+                  ))}
+                </div>
+                <Button
+                  variant="outline"
+                  disabled={copyMutation.isPending || chosenCopyTargets.length === 0}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        `Give these rights to every ${selectedUserRole} login in ${chosenCopyTargets.length} other shop${chosenCopyTargets.length === 1 ? "" : "s"}?\n\nTheir present rights will be replaced.`,
+                      )
+                    ) {
+                      copyMutation.mutate();
+                    }
+                  }}
+                  data-testid="copy-rights-button"
+                >
+                  {copyMutation.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Users className="h-4 w-4 mr-2" />}
+                  Copy to {chosenCopyTargets.length} shop{chosenCopyTargets.length === 1 ? "" : "s"}
+                </Button>
+              </CardContent>
+            </Card>
+          ) : null}
 
           <div className="flex justify-end">
             <Button

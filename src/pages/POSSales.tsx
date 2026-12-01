@@ -199,6 +199,7 @@ import { useStockValidation, type KnownVariantStock } from "@/hooks/useStockVali
 import { useOpenSettlementVariantIds, SETTLEMENT_LOCK_TOAST_DURATION_MS, settlementLockedAddToast, getSettlementLockedCartItems, settlementLockedSaveToast } from "@/hooks/useOpenSettlementVariantIds";
 import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
 import { useCustomerPoints, useCustomerPointsBalance } from "@/hooks/useCustomerPoints";
+import { checkPointsAvailable } from "@/lib/data/customerPoints";
 import { useCustomerBrandDiscounts } from "@/hooks/useCustomerBrandDiscounts";
 import { useBeepSound } from "@/hooks/useBeepSound";
 import { useCashDrawer } from "@/hooks/useCashDrawer";
@@ -1914,6 +1915,14 @@ export default function POSSales() {
       if (!isHeld) showLoadedBillDate(sale);
       setCurrentSaleId(saleId);
       setCurrentInvoiceNumber(sale.sale_number);
+      // Points used on this bill come back with it. Without this an edit dropped the points
+      // discount (the bill was saved dearer) and the points stayed used.
+      const pointValue = calculateRedemptionValue(1);
+      const billPointsUsed =
+        sale.customer_id && pointValue > 0 ? Math.round((Number(sale.points_redeemed_amount) || 0) / pointValue) : 0;
+      pointsOnLoadedBillRef.current = billPointsUsed;
+      pointsCustomerRef.current = sale.customer_id || "";
+      setPointsToRedeem(billPointsUsed);
       setCustomerId(sale.customer_id || "");
       setCustomerName(sale.customer_name);
       setCustomerPhone(sale.customer_phone || "");
@@ -2174,7 +2183,9 @@ export default function POSSales() {
   useEffect(() => {
     if (items.length === 0) pineLabsPaidRef.current = null;
   }, [items.length]);
-  const closedDayBillDay = !currentSaleId ? posDayClose.billDay : null;
+  // New bills, and a held (parked) bill being completed now: after "Close the day" they are dated
+  // the next open day. (A completed held bill used to stay on the day already closed.)
+  const closedDayBillDay = !currentSaleId || isHeldSale ? posDayClose.billDay : null;
 
   // sale_date to persist for the current bill: backdated ISO when the setting is
   // ON, otherwise undefined so useSaveSale falls back to today-in-IST (unchanged).
@@ -2997,9 +3008,12 @@ export default function POSSales() {
   // Redeemed points belong to one customer: drop them when the customer changes or is cleared,
   // or the next customer's / walk-in bill is reduced by points that are not theirs.
   const pointsCustomerRef = useRef(customerId);
+  /** Points the bill being edited already used when it was saved (0 for a new bill). */
+  const pointsOnLoadedBillRef = useRef(0);
   useEffect(() => {
     if (pointsCustomerRef.current === customerId) return;
     pointsCustomerRef.current = customerId;
+    pointsOnLoadedBillRef.current = 0;
     setPointsToRedeem(0);
   }, [customerId, setPointsToRedeem]);
 
@@ -6034,6 +6048,26 @@ export default function POSSales() {
       paymentLockRef.current = false;
       showCustomerNameRequiredWindow();
       return;
+    }
+
+    // Points to use on this bill: checked against the balance as it is now. The figure on screen
+    // is from when the customer was picked; another counter or shop may have used the points.
+    if (pointsToRedeem > 0 && customerId) {
+      const editing = !!currentSaleId && !isHeldSale;
+      const points = await checkPointsAvailable(
+        supabase as never,
+        customerId,
+        pointsToRedeem,
+        editing ? pointsOnLoadedBillRef.current : 0,
+      );
+      if (!points.ok) {
+        paymentLockRef.current = false;
+        void queryClient.invalidateQueries({ queryKey: ["customer-points"] });
+        toast.error("Not enough points", {
+          description: `This customer has ${points.balance} points now (${points.short} short). The points were used on another bill. Change the points on this bill and save again.`,
+        });
+        return;
+      }
     }
 
     // Pine Labs card machine: the customer pays on the machine first; the bill is saved only once

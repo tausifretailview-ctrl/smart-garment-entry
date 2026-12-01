@@ -62,6 +62,9 @@ export const useUserPermissions = () => {
           table: "user_permissions",
           filter: `user_id=eq.${userId}`,
         }, (payload) => {
+          // The filter is by login only: a login in several shops (the owner) also hears its
+          // other shops' rows. Only this shop's row may replace this shop's rights.
+          if ((payload.new as any)?.organization_id !== orgId) return;
           if (payload.new && (payload.new as any).permissions) {
             queryClient.setQueryData(
               ["user_permissions", userId, orgId],

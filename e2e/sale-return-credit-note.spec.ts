@@ -135,3 +135,32 @@ test("Sale return: customer, scan item, Credit Note, save", async ({ page, backe
   // The old step-by-step return inserts must not run as well.
   expect(backend.calls.filter((c) => c.kind === "insert" && (c.name === "sale_returns" || c.name === "sale_return_items"))).toEqual([]);
 });
+
+test("Sale return: a barcode on two prices asks which one came back", async ({ page, backend }) => {
+  // The same shirt bought at two MRPs: one barcode, two items.
+  const v999 = { ...variant, id: "v999", barcode: "195", sale_price: 999, mrp: 999 };
+  const v1299 = { ...variant, id: "v1299", barcode: "195", sale_price: 1299, mrp: 1299 };
+  const sold = (variantId: string, price: number) => ({ ...soldLine, id: `si-${variantId}`, variant_id: variantId, barcode: "195", unit_price: price, per_qty_net_amount: price, line_total: price });
+  backend.addRows("products", [product]).addRows("product_variants", [v999, v1299]).addRows("sale_items", [sold("v999", 999), sold("v1299", 1299)]);
+  backend.onRpc("get_sold_variant_ids", () => [{ product_id: "p1", variant_id: "v999" }, { product_id: "p1", variant_id: "v1299" }]);
+
+  await page.goto(`/${E2E_ORG_SLUG}/pos-sales`);
+  await expect(page.getByPlaceholder(/^Scan barcode or search/).filter({ visible: true })).toBeVisible({ timeout: 60_000 });
+  await page.keyboard.press("F5");
+  const dialog = page.getByRole("dialog").filter({ hasText: "Sale Return" });
+  const scan = dialog.getByPlaceholder(/Scan barcode or search product name/);
+  await expect(scan).toBeFocused();
+  await scan.fill("195");
+  await scan.press("Enter");
+
+  // The price window opens; nothing is added until a price is picked.
+  const choices = page.getByTestId("mrp-tier-choices");
+  await expect(choices.locator("[data-mrp-choice]")).toHaveCount(2);
+  await expect(dialog.locator("tr", { hasText: "COTTON SHIRT" })).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("sale-return-price-choice.png") });
+  await choices.locator("[data-mrp-choice]", { hasText: "1,299" }).click();
+
+  const line = dialog.locator("tr", { hasText: "COTTON SHIRT" });
+  await expect(line).toHaveCount(1);
+  await expect(line).toContainText("₹1299.00"); // the price picked, not the first match (₹999)
+});

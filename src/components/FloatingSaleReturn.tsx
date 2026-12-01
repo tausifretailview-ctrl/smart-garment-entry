@@ -36,6 +36,9 @@ import { ensureCreditNoteHeadroom } from "@/utils/saleReturnCnBalance";
 import { resolveSaleReturnUnitPrice } from "@/utils/saleReturnPricing";
 import { resolveCustomerLastSaleReturnPrice } from "@/utils/saleReturnCustomerPrice";
 import { useOrgSettingsRow, useSettings } from "@/hooks/useSettings";
+import { MrpTierSelectionDialog } from "@/components/MrpTierSelectionDialog";
+import { syncBillPointsAfterReturn } from "@/lib/data/billPointsAfterReturn";
+import { usePosBusinessDay } from "@/hooks/usePosBusinessDay";
 import { isAtomicBillSaveEnabled } from "@/lib/saveSaleAtomic";
 import { ATOMIC_RETURN_ID_PLACEHOLDER, saveReturnWithItemsAtomic } from "@/lib/saveReturnAtomic";
 import { useReactToPrint } from "@/hooks/useGuardedReactToPrint";
@@ -64,6 +67,9 @@ import {
   soldQtyOnLoadedSaleReturnBill,
   gateSaleReturnAgainstBillSold,
   gateSaleReturnAgainstHistory,
+  fetchSaleReturnBarcodeChoices,
+  saleReturnChoicesToAsk,
+  type SaleReturnBarcodeChoice,
 } from "@/utils/saleReturnBarcodeLookup";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import { posFocusMovedToOtherField } from "@/utils/posBarcodeRefocus";
@@ -242,6 +248,10 @@ export const FloatingSaleReturn = ({
   const [selectedSearchIndex, setSelectedSearchIndex] = useState(0);
   const [products, setProducts] = useState<Product[]>([]);
   const [variants, setVariants] = useState<Variant[]>([]);
+  // POS "Close day": the day new entries are dated once today is closed (null: today).
+  const posBusinessDay = usePosBusinessDay();
+  /** A scanned barcode that is on several items: the price window asks which one is returned. */
+  const [priceChoice, setPriceChoice] = useState<{ barcode: string; choices: SaleReturnBarcodeChoice[] } | null>(null);
   const [billNumber, setBillNumber] = useState("");
   const [billSaleId, setBillSaleId] = useState<string | null>(null);
   const [billItems, setBillItems] = useState<SaleItemRecord[]>([]);
@@ -833,7 +843,7 @@ export const FloatingSaleReturn = ({
     setTimeout(() => barcodeInputRef.current?.focus(), 100);
   };
 
-  const searchAndAddProduct = async (rawQuery: string) => {
+  const searchAndAddProduct = async (rawQuery: string, chosen?: SaleReturnBarcodeChoice) => {
     const query = rawQuery.trim();
     if (!query || !organizationId) return;
     if (processingBarcodeRef.current) return;
@@ -843,8 +853,36 @@ export const FloatingSaleReturn = ({
     barcodeScanner.cancelAutoSubmit();
 
     try {
-      let variant = variants.find((v) => v.barcode === query);
-      let product = variant ? products.find((p) => p.id === variant!.product_id) : null;
+      // One barcode on several items (the same item at several MRPs): ask which one came back.
+      // Taking the first put the stock back on the wrong price and refunded that price.
+      let picked = chosen;
+      if (!picked) {
+        try {
+          const all = await fetchSaleReturnBarcodeChoices(organizationId, query);
+          const toAsk = saleReturnChoicesToAsk(all, billItems.map((b) => b.variant_id));
+          if (toAsk.length > 1) {
+            setPriceChoice({ barcode: query, choices: toAsk });
+            setBarcodeInput("");
+            return;
+          }
+          // A loaded bill names the item: use it even when the first match would be another.
+          if (toAsk.length === 1 && all.length > 1) picked = toAsk[0];
+        } catch (err) {
+          console.error("Sale return barcode choices failed:", err);
+        }
+      }
+      if (picked) {
+        const p = picked;
+        if (!products.find((pp) => pp.id === p.product.id)) setProducts((prev) => [...prev, p.product]);
+        if (!variants.find((vv) => vv.id === p.variant.id)) setVariants((prev) => [...prev, p.variant]);
+      }
+
+      let variant: Variant | undefined = picked ? picked.variant : variants.find((v) => v.barcode === query);
+      let product: Product | null | undefined = picked
+        ? picked.product
+        : variant
+          ? products.find((p) => p.id === variant!.product_id)
+          : null;
 
       if (!variant || !product) {
         try {
@@ -1191,7 +1229,8 @@ export const FloatingSaleReturn = ({
         organization_id: organizationId,
         customer_id: effectiveCustomerId || null,
         customer_name: effectiveCustomerName || "Walk-in Customer",
-        return_date: istCalendarYmd(),
+        // After "Close the day" a return belongs to the next open day, like a new POS bill.
+        return_date: posBusinessDay.billDay ?? istCalendarYmd(),
         gross_amount: grossAmount,
         gst_amount: gstAmount,
         net_amount: grossAmount,
@@ -1488,6 +1527,15 @@ export const FloatingSaleReturn = ({
 
       const refundLabel =
         refundType === "cash_refund" ? "Direct refund" : refundType === "exchange" ? "Exchange" : "Credit Note";
+      // Goods of a loaded bill came back: the points that bill earned follow.
+      if (organizationId && billSaleId && billNumber.trim()) {
+        void syncBillPointsAfterReturn(supabase as never, {
+          organizationId,
+          saleNumber: billNumber,
+          reason: `goods returned ${returnNumber}`,
+          saleSettings: saleSettings ?? null,
+        }).catch((e) => console.error("Points after sale return failed (non-blocking):", e));
+      }
       toast({ title: "Return Saved", description: `Return ${returnNumber} — ₹${Math.round(grossAmount)} (${refundLabel})` });
 
       if (
@@ -2271,6 +2319,35 @@ export const FloatingSaleReturn = ({
         </div>
       </DialogContent>
     </Dialog>
+
+    <MrpTierSelectionDialog
+      open={!!priceChoice}
+      onOpenChange={(next) => {
+        if (!next) {
+          setPriceChoice(null);
+          setTimeout(() => barcodeInputRef.current?.focus(), 50);
+        }
+      }}
+      barcode={priceChoice?.barcode ?? ""}
+      enableMrp={(settingsData as { purchase_settings?: { show_mrp?: boolean } } | null | undefined)?.purchase_settings?.show_mrp === true}
+      choices={(priceChoice?.choices ?? []).map((c) => ({
+        id: c.variant.id,
+        productName: c.product.product_name,
+        brand: c.product.brand,
+        style: c.product.style,
+        size: c.variant.size,
+        color: c.variant.color,
+        mrp: c.variant.mrp,
+        salePrice: c.variant.sale_price,
+        stockQty: c.variant.stock_qty,
+      }))}
+      onSelect={(variantId) => {
+        const pick = priceChoice?.choices.find((c) => c.variant.id === variantId);
+        const barcode = priceChoice?.barcode ?? "";
+        setPriceChoice(null);
+        if (pick && barcode) void searchAndAddProduct(barcode, pick);
+      }}
+    />
 
     {!customerId && (
       <QuickAddCustomerDialog

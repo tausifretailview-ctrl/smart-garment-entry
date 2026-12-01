@@ -13,6 +13,7 @@ import { useOrganization } from "@/contexts/OrganizationContext";
 import { useToast } from "@/hooks/use-toast";
 import { useCustomerPoints } from "@/hooks/useCustomerPoints";
 import { invalidateCustomerPointsRelatedQueries } from "@/utils/customerPointsQueryInvalidation";
+import { syncSalePoints, type PointsDb } from "@/lib/data/customerPoints";
 import { resolveSaleCrmPointsPrint } from "@/utils/retailErpInvoicePrint";
 import type { SaveSaleRuntimeOptions, PosWhatsAppPdfCaptureMeta } from "@/utils/saveSaleRuntimeOptions";
 import { isNetworkFailure, offlineSaleBlockReason } from "@/lib/offlinePos/offlinePosCore";
@@ -72,7 +73,7 @@ import {
 import { isAllDcCart, isMissingDcNumberFunction, type DcCartLine } from "@/utils/dcBill";
 import { invalidateAfterSaleSave } from "@/utils/invalidateDashboardQueries";
 import type { PosDashboardSaleSeed } from "@/utils/posDashboardSales";
-import { istCalendarYmd, saleDateIsoIst } from "@/lib/localDayBounds";
+import { istCalendarYmd, saleDateIsoIst, saleRowCalendarYmd } from "@/lib/localDayBounds";
 import { buildSalesInvoiceWhatsAppCaption, mergeShopSocialLinks } from "@/utils/whatsappInvoiceCaption";
 import { createCustomerPageLinkForWhatsApp, customerPageBaseDomain } from "@/utils/customerPageLink";
 import { ensureFreshSupabaseSession, isJwtExpiredError } from "@/lib/jwtRetry";
@@ -1324,6 +1325,46 @@ export const useSaveSale = () => {
     return pointsAwarded;
   };
 
+  /**
+   * A saved bill was edited: bring its points to what the bill is now (database step
+   * sync_customer_points_for_sale; nothing happens until that SQL is run).
+   */
+  const syncEditedBillPoints = async (
+    saleData: SaleData,
+    saleId: string,
+    saleNumber: string,
+    paymentMethod: string,
+    previousCustomerId: string | null,
+  ): Promise<void> => {
+    if (!isPointsEnabled || !currentOrganization?.id) return;
+    const organizationId = currentOrganization.id;
+    const customerId = saleData.customerId || null;
+    const pointsSyncDb = supabase as unknown as Pick<PointsDb, "rpc">;
+    try {
+      // The bill moved to another customer (or to walk-in): the first customer's points on it end.
+      if (previousCustomerId && previousCustomerId !== customerId) {
+        await syncSalePoints(pointsSyncDb, {
+          organizationId, saleId, customerId: previousCustomerId, earned: 0, redeemed: 0,
+          reason: `bill ${saleNumber} moved to another customer`,
+        });
+      }
+      if (customerId) {
+        const redeemed = Math.max(0, Math.round(Number(saleData.pointsRedeemed) || 0));
+        const redeemedOnBill = (saleData.pointsRedeemedAmount || 0) > 0;
+        const earned = paymentMethod !== "pay_later" && !redeemedOnBill ? calculatePoints(saleData.netAmount) : 0;
+        await syncSalePoints(pointsSyncDb, {
+          organizationId, saleId, customerId, earned, redeemed, reason: `bill ${saleNumber} edited`,
+        });
+      }
+      const touched = [previousCustomerId, customerId].filter((id): id is string => !!id);
+      for (const id of new Set(touched)) {
+        invalidateCustomerPointsRelatedQueries(queryClient, { organizationId, customerId: id });
+      }
+    } catch (err) {
+      console.error("Points correction after bill edit failed (non-blocking):", err);
+    }
+  };
+
   const saveSale = async (
     saleData: SaleData,
     paymentMethod: 'cash' | 'card' | 'upi' | 'multiple' | 'pay_later',
@@ -1661,7 +1702,9 @@ export const useSaveSale = () => {
 
       if (isExchangeRefund && saleData.customerId) {
         try {
-          const txnDate = istCalendarYmd();
+          // The refund belongs to the bill's day: after "Close the day" the bill is dated the next
+          // open day, and a voucher dated today landed on the day that was already closed.
+          const txnDate = saleRowCalendarYmd({ sale_date: sale.sale_date }) || istCalendarYmd();
           await writeExchangePaymentVouchers({
             saleNumber,
             saleId: sale.id,
@@ -2507,7 +2550,9 @@ export const useSaveSale = () => {
 
       if (isExchangeRefund && saleData.customerId && sale?.sale_number) {
         try {
-          const txnDate = istCalendarYmd();
+          // The refund belongs to the bill's day: after "Close the day" the bill is dated the next
+          // open day, and a voucher dated today landed on the day that was already closed.
+          const txnDate = saleRowCalendarYmd({ sale_date: sale.sale_date }) || istCalendarYmd();
           if (previousSaleNumber && previousSaleNumber !== sale.sale_number) {
             await deletePosExchangeVouchersForSaleNumber(
               previousSaleNumber,
@@ -2562,6 +2607,10 @@ export const useSaveSale = () => {
       } catch (recomputeErr) {
         console.error("applyRecomputedSalePaymentState failed after update:", recomputeErr);
       }
+
+      // Points follow the edited bill: a smaller bill earns less, points taken off the bill go
+      // back, and a changed customer loses / gets them. Never blocks the save.
+      void syncEditedBillPoints(saleData, saleId, String(sale.sale_number || ""), finalPaymentMethod, previousCustomerId);
 
       toast({
         title: "Sale updated successfully",
@@ -3006,7 +3055,9 @@ export const useSaveSale = () => {
 
       if (isExchangeRefund && saleData.customerId && sale?.sale_number) {
         try {
-          const txnDate = istCalendarYmd();
+          // The refund belongs to the bill's day: after "Close the day" the bill is dated the next
+          // open day, and a voucher dated today landed on the day that was already closed.
+          const txnDate = saleRowCalendarYmd({ sale_date: sale.sale_date }) || istCalendarYmd();
           if (previousHoldNumber && previousHoldNumber !== sale.sale_number) {
             await deletePosExchangeVouchersForSaleNumber(
               previousHoldNumber,

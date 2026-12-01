@@ -52,3 +52,36 @@ test("Website opens for a shop admin whose User Rights do not list it", async ({
   await page.waitForTimeout(3000);
   await expect(page).toHaveURL(new RegExp(`/${E2E_ORG_SLUG}/website`));
 });
+
+test("Save keeps what another login saved meanwhile and writes only this screen's change", async ({ page, backend }) => {
+  backend.keepInserts("settings");
+  Object.assign(backend.tables.settings[0], {
+    id: "settings-1",
+    business_name: "E2E SHOP",
+    sale_settings: { points_rounding: "slab" },
+    report_settings: {},
+  });
+  await page.goto(`/${E2E_ORG_SLUG}/settings`);
+  const name = page.locator("#business_name").filter({ visible: true });
+  await expect(name).toHaveValue("E2E SHOP", { timeout: 60_000 });
+
+  // Meanwhile the owner copies settings from the main shop and the card machine is switched on.
+  Object.assign(backend.tables.settings[0], {
+    sale_settings: { points_rounding: "slab_999", pine_labs_enabled: true },
+    report_settings: { gst_filing: { filed: ["2026-10"] } },
+  });
+
+  await name.fill("E2E SHOP NEW NAME");
+  await page.getByRole("button", { name: "Save Settings" }).filter({ visible: true }).click();
+  await expect
+    .poll(() => backend.calls.filter((c) => c.kind === "update" && c.name === "settings").length, { timeout: 15_000 })
+    .toBeGreaterThan(0);
+  const written = backend.calls.filter((c) => c.kind === "update" && c.name === "settings").at(-1)!.body as Record<string, unknown>;
+  expect(written.business_name).toBe("E2E SHOP NEW NAME");
+  // Columns this screen did not change are not written at all.
+  expect(written).not.toHaveProperty("sale_settings");
+  expect(written).not.toHaveProperty("report_settings");
+  const row = backend.tables.settings[0] as Record<string, unknown>;
+  expect(row.sale_settings).toEqual({ points_rounding: "slab_999", pine_labs_enabled: true });
+  expect(row.report_settings).toEqual({ gst_filing: { filed: ["2026-10"] } });
+});
