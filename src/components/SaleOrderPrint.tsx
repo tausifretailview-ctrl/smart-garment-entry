@@ -3,6 +3,10 @@ import { sortSizes } from "@/utils/sizeSort";
 import {
   buildAvailableStockMatrix,
   estimatePickListRowHeightMm,
+  pickListCellLayout,
+  pickListMaxDigits,
+  pickListPageBudget,
+  pickListSizeColPercent,
   paginateByHeight,
   pickListArticleText,
   type AvailableStockMatrixRow,
@@ -225,17 +229,49 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
           : null,
       [items, isAvailableStock],
     );
-    const matrixRows: MatrixRow[] = availableStockMatrix?.rows ?? [];
-    const matrixSizes: string[] = availableStockMatrix?.sizes ?? [];
+    const matrixRows: MatrixRow[] = React.useMemo(() => availableStockMatrix?.rows ?? [], [availableStockMatrix]);
+    const matrixSizes: string[] = React.useMemo(() => availableStockMatrix?.sizes ?? [], [availableStockMatrix]);
     const matrixGrandAvailable = availableStockMatrix?.grandAvailable ?? totalAvailable;
     const matrixGrandOrdered = availableStockMatrix?.grandOrdered ?? 0;
+
+    // Per-size totals (only sizes this order asks for), printed in the totals row.
+    const matrixColTotals = React.useMemo(
+      () =>
+        matrixSizes.map((sz) => {
+          let available = 0;
+          let ordered = 0;
+          for (const r of matrixRows) {
+            const c = r.cells.get(sz);
+            if (!c) continue;
+            if (c.ordered > 0) available += c.available ?? 0;
+            ordered += c.ordered ?? 0;
+          }
+          return { available, ordered };
+        }),
+      [matrixRows, matrixSizes],
+    );
+    // How a size cell prints (label words, figure size): the biggest that fits the column.
+    const pickCellLayout = React.useMemo(() => {
+      const figures: number[] = [];
+      for (const r of matrixRows) {
+        for (const c of r.cells.values()) {
+          if (c.ordered > 0) figures.push(c.available ?? 0, c.ordered);
+        }
+      }
+      for (const t of matrixColTotals) figures.push(t.available, t.ordered);
+      return pickListCellLayout({ sizeCount: matrixSizes.length, maxDigits: pickListMaxDigits(figures), isA4: format === 'a4' });
+    }, [matrixRows, matrixSizes, matrixColTotals, format]);
 
     // Pages sized by row height (long article names wrap to 2–3 lines), not a fixed row count:
     // a fixed 14 rows overflowed the landscape page and left a nearly blank sheet.
     const matrixPages: MatrixRow[][] = React.useMemo(() => {
       if (!isAvailableStock) return [];
-      return paginateByHeight(matrixRows, (row) => estimatePickListRowHeightMm(pickListArticleText(row)));
-    }, [matrixRows, isAvailableStock]);
+      return paginateByHeight(
+        matrixRows,
+        (row) => estimatePickListRowHeightMm(pickListArticleText(row), pickCellLayout.cellHeightMm, matrixSizes.length),
+        pickListPageBudget(pickCellLayout.cellHeightMm),
+      );
+    }, [matrixRows, isAvailableStock, pickCellLayout, matrixSizes.length]);
     /** Sr. no. of the first row on each page. */
     const matrixPageStart = React.useMemo(() => {
       const starts: number[] = [];
@@ -285,8 +321,6 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
     const baseFontSize = isA4 ? '8.5pt' : '7.5pt';
     const smallFont = isA4 ? '8.5pt' : '7pt';
     const tinyFont = isA4 ? '7.5pt' : '6pt';
-    const cellMainFont = isA4 ? '11pt' : '9pt';
-    const cellSubFont = isA4 ? '8pt' : '7pt';
 
     const thStyle = (extra: React.CSSProperties = {}): React.CSSProperties => ({
       border: `1px solid ${BORDER}`,
@@ -376,7 +410,7 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
             lineHeight: 1.4,
           }}>
             <strong>Snapshot only — not a stock reservation.</strong>
-            {' '}Each size cell is <strong>on-hand / ordered</strong> only where this article has order qty
+            {' '}Each size shows <strong>stock in hand</strong> and <strong>pieces ordered</strong>, only where this article has order qty
             {' '}(same on-hand as Size-wise Stock Report).
             {' '}Stock can change before Convert to Sale Bill.
           </div>
@@ -561,32 +595,60 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
     );
 
     // ── Available-stock: article-wise size matrix page ──────────────────────
-    const renderAvlOrd = (available: number, ordered: number, fontSize = cellMainFont) => {
+    // Each size shows two labelled figures, one under the other:
+    //     STOCK 22      pieces in hand now (red when fewer than ordered)
+    //     ORDER  1      pieces ordered
+    // It was "22/1" in small type: staff could not tell which number was stock and which the order.
+    const stockOrderLabels = pickCellLayout.labels;
+    const ORDER_COLOR = '#1d4ed8';
+    const renderAvlOrd = (available: number, ordered: number) => {
       const short = ordered > 0 && available < ordered;
-      const avlColor = short || (ordered > 0 && available <= 0) ? '#b91c1c' : '#111';
+      const avlColor = short || (ordered > 0 && available <= 0) ? '#b91c1c' : '#000';
+      const label: React.CSSProperties = {
+        fontSize: `${pickCellLayout.labelPt}pt`, fontWeight: 800, color: '#444', letterSpacing: '0.04em',
+        textAlign: 'left', whiteSpace: 'nowrap',
+      };
+      const num: React.CSSProperties = { fontSize: `${pickCellLayout.numPt}pt`, fontWeight: 900, textAlign: 'right', whiteSpace: 'nowrap' };
       return (
-        <span style={{ whiteSpace: 'nowrap', fontWeight: 800, fontSize, lineHeight: 1.2 }}>
-          <span style={{ color: avlColor }}>{available}</span>
-          <span style={{ color: '#555', fontWeight: 700, padding: '0 2px' }}>/</span>
-          <span style={{ color: '#1a3a5c' }}>{ordered}</span>
+        <span
+          data-pick-cell
+          style={{
+            display: 'inline-grid', gridTemplateColumns: 'auto auto', columnGap: `${pickCellLayout.gapMm}mm`,
+            alignItems: 'baseline', lineHeight: 1.12,
+          }}
+        >
+          <span style={label}>{stockOrderLabels[0]}</span>
+          <span data-pick-stock style={{ ...num, color: avlColor }}>{available}</span>
+          {/* One-letter label stays grey: a blue "O" beside a blue number reads as a zero. */}
+          <span style={{ ...label, color: pickCellLayout.oneLetter ? '#444' : ORDER_COLOR }}>{stockOrderLabels[1]}</span>
+          <span data-pick-order style={{ ...num, color: ORDER_COLOR }}>{ordered}</span>
         </span>
       );
     };
+    /** Printed above the table on every page: what the two numbers are. */
+    const renderStockOrderLegend = () => (
+      <div
+        data-pick-legend
+        style={{
+          display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 16px',
+          border: `1px solid ${BORDER}`, borderBottom: 'none', background: '#fafafa',
+          padding: isA4 ? '4px 6px' : '3px 4px', fontSize: isA4 ? '9pt' : '7.5pt', fontWeight: 800, color: '#000',
+        }}
+      >
+        <span>
+          <span style={{ fontWeight: 900 }}>{stockOrderLabels[0]}</span> = pieces in stock now
+        </span>
+        <span style={{ color: ORDER_COLOR }}>
+          <span style={{ fontWeight: 900 }}>{stockOrderLabels[1]}</span> = pieces ordered
+        </span>
+        <span style={{ color: '#b91c1c' }}>Red stock = less than the order</span>
+      </div>
+    );
 
     const renderSizeMatrixPage = (pageRows: MatrixRow[], pageIndex: number) => {
       const isLastPage = pageIndex === totalPages - 1;
       const isFirstPage = pageIndex === 0;
-      const sizeColWidth = `${Math.max(isPickListLandscape ? 4.5 : 6, Math.floor((isPickListLandscape ? 68 : 50) / Math.max(1, matrixSizes.length)))}%`;
-
-      const colAvail = matrixSizes.map((sz) =>
-        matrixRows.reduce((s, r) => {
-          const c = r.cells.get(sz);
-          return c && c.ordered > 0 ? s + (c.available ?? 0) : s;
-        }, 0),
-      );
-      const colOrd = matrixSizes.map((sz) =>
-        matrixRows.reduce((s, r) => s + (r.cells.get(sz)?.ordered ?? 0), 0),
-      );
+      const sizeColWidth = `${pickListSizeColPercent(matrixSizes.length)}%`;
 
       return (
         <div
@@ -602,24 +664,19 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
         >
           {isFirstPage ? renderFullHeader() : renderSlimHeader(pageIndex)}
           {isFirstPage ? renderCustomerStrip(pageIndex) : renderSlimCustomerStrip(pageIndex)}
+          {renderStockOrderLegend()}
           <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
             <thead>
               <tr>
                 <th style={thStyle({ width: '4%', textAlign: 'center' })}>Sr</th>
                 <th style={thStyle({ width: isPickListLandscape ? '16%' : undefined, textAlign: 'left' })}>Article / Colour</th>
                 {matrixSizes.map((sz) => (
-                  <th key={sz} style={thStyle({ width: sizeColWidth, textAlign: 'center' })}>
+                  <th key={sz} style={thStyle({ width: sizeColWidth, textAlign: 'center', fontSize: isA4 ? '11pt' : '9pt' })}>
                     {sz}
-                    <div style={{ fontSize: isA4 ? '6.5pt' : '5.5pt', fontWeight: 700, color: '#555', letterSpacing: 0, textTransform: 'none' }}>
-                      Avl / Ord
-                    </div>
                   </th>
                 ))}
-                <th style={thStyle({ width: '12%', textAlign: 'center' })}>
+                <th style={thStyle({ width: '12%', textAlign: 'center', fontSize: isA4 ? '11pt' : '9pt' })}>
                   Total
-                  <div style={{ fontSize: isA4 ? '6.5pt' : '5.5pt', fontWeight: 700, color: '#555', letterSpacing: 0, textTransform: 'none' }}>
-                    Avl / Ord
-                  </div>
                 </th>
               </tr>
             </thead>
@@ -686,14 +743,14 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
                       fontWeight: 800, fontSize: isA4 ? '8.5pt' : '7.5pt', textAlign: 'right',
                     }}
                   >
-                    Total Avl / Ord
+                    Total
                   </td>
                   {matrixSizes.map((sz, i) => (
                     <td
                       key={sz}
                       style={{ border: `1px solid ${BORDER}`, padding: '4px 3px', textAlign: 'center' }}
                     >
-                      {renderAvlOrd(colAvail[i], colOrd[i], isA4 ? '9pt' : '8pt')}
+                      {renderAvlOrd(matrixColTotals[i].available, matrixColTotals[i].ordered)}
                     </td>
                   ))}
                   <td style={{ border: `1px solid ${BORDER}`, padding: '4px 3px', textAlign: 'center' }}>
@@ -708,7 +765,7 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
               marginTop: isA4 ? '10px' : '6px', fontSize: tinyFont, color: '#555',
               borderTop: `1px solid ${BORDER}`, paddingTop: '6px',
             }}>
-              Each cell shows <strong>on-hand / ordered</strong> only for sizes ordered on that article (Size-wise Stock).
+              Each size shows <strong>stock in hand</strong> and <strong>pieces ordered</strong>, only for sizes ordered on that article (Size-wise Stock).
               {' '}Ordered {matrixGrandOrdered} pcs.
               {' '}On-hand {matrixGrandAvailable} pcs.
               {' '}Snapshot only — this document does not reserve stock.

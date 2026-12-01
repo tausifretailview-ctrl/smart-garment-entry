@@ -334,6 +334,12 @@ test.describe("Phase 3", () => {
       row({ id: "m2", entry_date: today, entry_type: "task", title: "Send samples to Mehta", priority: "high" }),
       row({ id: "m3", entry_date: tomorrow, entry_type: "task", title: "Not yet" }),
     ]);
+    // The card is shown from 5 am only. On the real clock this test failed whenever it ran between
+    // midnight and 5 am (CI at 03:53 UTC, 1 Dec 2026): hold the browser's clock at 10 am today.
+    // Timers keep running, so the check 12 seconds after the app opens still fires.
+    const tenAm = new Date();
+    tenAm.setHours(10, 0, 0, 0);
+    await page.clock.setFixedTime(tenAm);
     await page.goto(`/${E2E_ORG_SLUG}/settings`);
     const alert = page.getByTestId("planner-morning-alert");
     await expect(alert).toBeVisible({ timeout: 60_000 });
