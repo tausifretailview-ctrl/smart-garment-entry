@@ -18,6 +18,10 @@ export type SaleLineGridColKey =
   | "total";
 
 export interface SaleLineGridShowCol {
+  /** Stock, Size and Barcode: on unless the user hid them (Sale Bill → Columns). */
+  stock: boolean;
+  size: boolean;
+  barcode: boolean;
   hsn: boolean;
   box: boolean;
   color: boolean;
@@ -55,9 +59,10 @@ const NUMERIC_EDIT_COLS = new Set<SaleLineGridColKey>([
 ]);
 
 function buildAllColumnKeys(showCol: SaleLineGridShowCol): SaleLineGridColKey[] {
-  const cols: SaleLineGridColKey[] = ["index", "product", "size"];
+  const cols: SaleLineGridColKey[] = ["index", "product"];
+  if (showCol.size) cols.push("size");
   if (showCol.color) cols.push("color");
-  cols.push("barcode");
+  if (showCol.barcode) cols.push("barcode");
   if (showCol.hsn) cols.push("hsn");
   cols.push("qty");
   if (showCol.box) cols.push("box");
@@ -81,6 +86,8 @@ function buildEditableColumnKeys(showCol: SaleLineGridShowCol): SaleLineGridColK
 }
 
 function isColumnVisible(col: SaleLineGridColKey, showCol: SaleLineGridShowCol): boolean {
+  if (col === "size") return showCol.size;
+  if (col === "barcode") return showCol.barcode;
   if (col === "color") return showCol.color;
   if (col === "hsn") return showCol.hsn;
   if (col === "box") return showCol.box;

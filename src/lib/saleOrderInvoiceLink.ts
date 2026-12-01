@@ -134,6 +134,8 @@ export function linkableSaleOrderLabel(o: LinkableSaleOrder): string {
 /** One line of the linked order, as the Sale Bill's ORDER QTY column needs it. */
 export type SaleOrderLineQty = {
   variant_id: string | null;
+  /** For the Size wise view's "ordered, not on the bill yet" line. */
+  product_name?: string | null;
   product_id: string | null;
   barcode: string | null;
   size: string | null;
@@ -148,7 +150,7 @@ export async function fetchSaleOrderLineQtys(client: SupabaseClient, orderId: st
   if (!orderId) return [];
   const { data, error } = await client
     .from("sale_order_items")
-    .select("variant_id, product_id, barcode, size, color, order_qty, fulfilled_qty, pending_qty")
+    .select("variant_id, product_id, product_name, barcode, size, color, order_qty, fulfilled_qty, pending_qty")
     .eq("order_id", orderId)
     .is("deleted_at", null)
     .limit(1000);

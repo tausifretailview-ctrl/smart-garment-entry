@@ -240,7 +240,7 @@ export class MockBackend {
     }
   }
 
-  /** Very small PostgREST: `col=eq.value` and `col=neq.value` filters on the table's rows; everything else ignored. */
+  /** Very small PostgREST: `col=eq.value`, `col=neq.value`, `col=is.null` and `col=not.is.null` filters; everything else ignored. */
   private select(route: Route, table: string, url: URL): Promise<void> {
     let rows = this.tables[table] ?? [];
     for (const [col, raw] of url.searchParams) {
@@ -249,6 +249,15 @@ export class MockBackend {
       const not = /^neq\.(.*)$/.exec(raw);
       if (not) {
         rows = rows.filter((r) => !(col in r) || String(r[col]) !== not[1]);
+        continue;
+      }
+      // `col=is.null` / `col=not.is.null` (deleted rows left out, or only deleted rows).
+      if (raw === "is.null") {
+        rows = rows.filter((r) => r[col] === null || r[col] === undefined);
+        continue;
+      }
+      if (raw === "not.is.null") {
+        rows = rows.filter((r) => r[col] !== null && r[col] !== undefined);
         continue;
       }
       const m = /^eq\.(.*)$/.exec(raw);

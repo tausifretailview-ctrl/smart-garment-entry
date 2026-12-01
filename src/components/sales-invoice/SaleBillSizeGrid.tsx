@@ -3,6 +3,9 @@ import { Grid3x3, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { buildSizeGrid, type SizeGridLine } from "@/lib/saleBillSizeGrid";
+import { buildSizeGridOrderView, orderCellNote, type OrderTone, type SizeGridOrderCell } from "@/lib/saleBillSizeGridOrder";
+import type { SaleOrderLineQty } from "@/lib/saleOrderInvoiceLink";
+import { sortSizes } from "@/utils/sizeSort";
 
 export type SaleBillSizeGridActions = {
   handleQtyInputChange: (id: string, raw: string) => void;
@@ -22,7 +25,30 @@ type Props = {
   showHsn: boolean;
   /** Page handlers behind one object that never changes (see SaleBillRowActions). */
   actions: SaleBillSizeGridActions;
+  /**
+   * The picked Sale Order No.'s lines: each size then shows the ordered quantity, green when
+   * the bill matches it and red when not. Null / undefined when no order is picked.
+   */
+  orderLines?: readonly SaleOrderLineQty[] | null;
 };
+
+/** Order match colours: green = as ordered, red = short or extra (or not in the order). */
+const TONE_BOX: Record<OrderTone, string> = {
+  match: "border-emerald-400 bg-emerald-50 text-emerald-800 focus-visible:ring-emerald-500",
+  short: "border-red-400 bg-red-50 text-red-700 focus-visible:ring-red-500",
+  extra: "border-red-400 bg-red-50 text-red-700 focus-visible:ring-red-500",
+};
+const TONE_TEXT: Record<OrderTone, string> = { match: "text-emerald-700", short: "text-red-600", extra: "text-red-600" };
+const TONE_PILL: Record<OrderTone, string> = { match: "bg-emerald-600", short: "bg-red-600", extra: "bg-red-600" };
+
+/** "of 3" under a size box; "no order" for a line the order does not have. */
+function OrderNote({ cell }: { cell: SizeGridOrderCell }) {
+  return (
+    <span className={cn("mt-0.5 block text-[10px] font-bold leading-none", TONE_TEXT[cell.tone])} data-testid="sale-size-grid-order-note">
+      {cell.notInOrder ? "no order" : `of ${plain(cell.required)}`}
+    </span>
+  );
+}
 
 const money = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const plain = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 3 });
@@ -47,18 +73,40 @@ const NUM_BOX =
  * lines through the same handlers as the barcode view (stock checks included). A size the
  * article is not on the bill in yet is added by scanning or searching, as always.
  */
-export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp, showDiscPercent, showGst, showHsn, actions }: Props) {
+export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp, showDiscPercent, showGst, showHsn, actions, orderLines }: Props) {
   const grid = useMemo(() => buildSizeGrid(lines), [lines]);
-  const sizeCols = grid.columns;
+  const order = useMemo(() => (orderLines ? buildSizeGridOrderView(grid, lines, orderLines) : null), [grid, lines, orderLines]);
+  // Sizes the order needs that no bill line has yet get their own columns (in size order).
+  const sizeCols = useMemo(() => {
+    if (!order || order.extraColumns.length === 0) return grid.columns;
+    const all = [...grid.columns, ...order.extraColumns];
+    const labels = new Map(all.map((c) => [c.key, c.label]));
+    const noSize = all.filter((c) => c.key === "—");
+    return [...sortSizes(all.filter((c) => c.key !== "—").map((c) => c.key)).map((key) => ({ key, label: labels.get(key) ?? key })), ...noSize];
+  }, [grid.columns, order]);
   const minWidthRem =
     W.idx + W.product + (showHsn ? W.hsn : 0) + sizeCols.length * W.size + W.qty + (showMrp ? W.mrp : 0) + W.rate +
     (showDiscPercent ? W.disc : 0) + (showGst ? W.gst : 0) + W.amount + W.action;
+
+  const notOnBill =
+    order && order.notOnBill.length > 0 ? (
+      <p className="text-[13px] font-semibold text-red-700" data-testid="sale-size-grid-order-missing">
+        Ordered, not on the bill yet:{" "}
+        {order.notOnBill
+          .map((g) => `${g.name}${g.color ? ` ${g.color}` : ""} (${g.sizes.map((s) => `${s.size || "—"}×${plain(s.required)}`).join(", ")})`)
+          .join(" · ")}
+      </p>
+    ) : null;
+  // One cell across every column (an oversized colSpan makes the fixed-layout table squeeze them).
+  const colCount =
+    2 + (showHsn ? 1 : 0) + sizeCols.length + 1 + (showMrp ? 1 : 0) + 1 + (showDiscPercent ? 1 : 0) + (showGst ? 1 : 0) + 1 + 1;
 
   if (grid.rows.length === 0) {
     return (
       <div className="flex h-full min-h-[240px] flex-col items-center justify-center gap-2 text-slate-400" data-testid="sale-size-grid-empty">
         <Grid3x3 className="h-8 w-8" />
         <p className="text-sm font-medium">Scan or search a product to start the bill.</p>
+        {notOnBill}
       </div>
     );
   }
@@ -133,6 +181,24 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp,
             {showHsn && <td className="border-b border-slate-100 px-2 text-center text-[13px] text-slate-600">{row.hsnCode || "—"}</td>}
             {sizeCols.map((c) => {
               const cell = row.cells[c.key];
+              const oc = order?.cells[row.key]?.[c.key];
+              if (!cell && oc?.orderOnly) {
+                // Ordered, not on the bill yet: nothing to type into until it is scanned.
+                return (
+                  <td
+                    key={c.key}
+                    className="border-b border-l border-slate-100 px-0.5 py-1.5 text-center"
+                    title={orderCellNote(oc)}
+                    data-testid={`sale-size-grid-cell-${c.key}`}
+                    data-order-tone={oc.tone}
+                  >
+                    <span className="mx-auto block h-9 w-full max-w-[3rem] rounded-md border border-dashed border-red-400 bg-red-50 text-[16px] font-bold leading-9 tabular-nums text-red-700">
+                      0
+                    </span>
+                    <OrderNote cell={oc} />
+                  </td>
+                );
+              }
               if (!cell) {
                 return (
                   <td key={c.key} className="border-b border-l border-slate-100 px-0.5 text-center text-slate-200" aria-hidden="true">
@@ -142,7 +208,13 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp,
               }
               const one = cell.lineIds.length === 1;
               return (
-                <td key={c.key} className="border-b border-l border-slate-100 px-0.5 py-1.5 text-center" data-testid={`sale-size-grid-cell-${c.key}`}>
+                <td
+                  key={c.key}
+                  className="border-b border-l border-slate-100 px-0.5 py-1.5 text-center"
+                  data-testid={`sale-size-grid-cell-${c.key}`}
+                  data-order-tone={oc?.tone}
+                  title={oc ? orderCellNote(oc) : undefined}
+                >
                   {one ? (
                     <Input
                       type="number"
@@ -153,23 +225,43 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp,
                       onChange={(e) => actions.handleQtyInputChange(cell.lineIds[0], e.target.value)}
                       onBlur={() => actions.handleQtyInputBlur(cell.lineIds[0])}
                       onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                      className="mx-auto h-9 w-full max-w-[3rem] rounded-md border border-amber-200 bg-amber-50/60 px-1 text-center text-[16px] font-bold tabular-nums shadow-none focus-visible:bg-white focus-visible:ring-1 focus-visible:ring-amber-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      className={cn(
+                        "mx-auto h-9 w-full max-w-[3rem] rounded-md border px-1 text-center text-[16px] font-bold tabular-nums shadow-none focus-visible:bg-white focus-visible:ring-1 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
+                        oc ? cn("border-2", TONE_BOX[oc.tone]) : "border-amber-200 bg-amber-50/60 focus-visible:ring-amber-400",
+                      )}
                     />
                   ) : (
                     <span
-                      className="inline-block w-full max-w-[3rem] rounded-md bg-slate-100 py-1.5 text-[16px] font-bold tabular-nums text-slate-700"
+                      className={cn(
+                        "inline-block w-full max-w-[3rem] rounded-md py-1.5 text-[16px] font-bold tabular-nums",
+                        oc ? cn("border-2", TONE_BOX[oc.tone]) : "bg-slate-100 text-slate-700",
+                      )}
                       title={`${cell.lineIds.length} lines of this size — change them in the Barcode wise view`}
                     >
                       {plain(cell.qty)}
                     </span>
                   )}
+                  {oc ? <OrderNote cell={oc} /> : null}
                 </td>
               );
             })}
             <td className="border-b border-l border-slate-100 px-1 text-center">
-              <span className="inline-block min-w-[2.5rem] rounded-full bg-blue-600 px-2 py-0.5 text-[14px] font-black tabular-nums text-white" data-testid="sale-size-grid-row-qty">
-                {plain(row.totalQty)}
-              </span>
+              {order?.rows[row.key] ? (
+                <span
+                  className={cn(
+                    "inline-block min-w-[2.5rem] rounded-full px-2 py-0.5 text-[13px] font-black tabular-nums text-white",
+                    TONE_PILL[order.rows[row.key].tone],
+                  )}
+                  title={`Billed ${plain(row.totalQty)} · ordered ${plain(order.rows[row.key].required)}`}
+                  data-testid="sale-size-grid-row-qty"
+                >
+                  {plain(row.totalQty)}/{plain(order.rows[row.key].required)}
+                </span>
+              ) : (
+                <span className="inline-block min-w-[2.5rem] rounded-full bg-blue-600 px-2 py-0.5 text-[14px] font-black tabular-nums text-white" data-testid="sale-size-grid-row-qty">
+                  {plain(row.totalQty)}
+                </span>
+              )}
             </td>
             {showMrp && <td className="border-b border-slate-100 px-2 text-right text-[15px] tabular-nums text-slate-700">{row.mrp ? plain(row.mrp) : "—"}</td>}
             <td className="border-b border-slate-100 px-1.5 py-1">
@@ -230,6 +322,22 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp,
             </td>
           </tr>
         ))}
+        {order ? (
+          <tr className={notOnBill ? "bg-red-50" : "bg-slate-50"} data-testid="sale-size-grid-order-legend">
+            <td colSpan={colCount} className="border-b border-slate-200 px-3 py-2">
+              <div className="sticky left-3 inline-flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] font-semibold text-slate-600">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3.5 w-3.5 rounded-sm border-2 border-emerald-400 bg-emerald-50" /> As ordered
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3.5 w-3.5 rounded-sm border-2 border-red-400 bg-red-50" /> Not matching the order (short / extra)
+                </span>
+                <span>“of N” = quantity in the sale order</span>
+                {notOnBill}
+              </div>
+            </td>
+          </tr>
+        ) : null}
       </tbody>
       <tfoot className="sticky bottom-0 z-10">
         <tr className="bg-slate-900 text-white" data-testid="sale-size-grid-total">
@@ -243,7 +351,16 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp,
               {grid.totals.bySize[c.key] ? plain(grid.totals.bySize[c.key]) : ""}
             </td>
           ))}
-          <td className="border-l border-slate-700 px-1 text-center text-[16px] font-black tabular-nums text-amber-300">{plain(grid.totals.qty)}</td>
+          <td
+            className={cn(
+              "border-l border-slate-700 px-1 text-center text-[16px] font-black tabular-nums",
+              order ? (order.totals.tone === "match" ? "text-emerald-300" : "text-red-300") : "text-amber-300",
+            )}
+            title={order ? `Billed ${plain(grid.totals.qty)} · ordered ${plain(order.totals.required)}` : undefined}
+            data-testid="sale-size-grid-total-qty"
+          >
+            {order ? `${plain(grid.totals.qty)}/${plain(order.totals.required)}` : plain(grid.totals.qty)}
+          </td>
           {showMrp && <td />}
           <td />
           {showDiscPercent && <td />}

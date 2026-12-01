@@ -3,6 +3,12 @@ import { saveSaleEditWithLines, SaleLinesNotRestoredError } from "@/lib/data/sav
 import { SaleLineStockBadge } from "@/components/sales/SaleLineStockBadge";
 import { SaleBillLineRow, type SaleBillRowActions } from "@/components/sales-invoice/SaleBillLineRow";
 import { SaleBillSizeGrid, type SaleBillSizeGridActions } from "@/components/sales-invoice/SaleBillSizeGrid";
+import { SaleBillColumnsButton } from "@/components/sales-invoice/SaleBillColumnsButton";
+import { FREE_INVOICE_NUMBERS_QUERY_HEAD, FreeInvoiceNumberPicker } from "@/components/sales-invoice/FreeInvoiceNumberPicker";
+import { isInvoiceNumberReuseOn } from "@/lib/data/freeInvoiceNumbers";
+import { isSaleNumberActiveUniqueViolation } from "@/utils/saleRestoreNumber";
+import { useSaleBillViewPrefs } from "@/hooks/useSaleBillViewPrefs";
+import { applySaleBillViewPrefs, orderSaleBillLines, type SaleBillChoosableCol } from "@/lib/saleBillViewPrefs";
 import { SALE_BILL_LINES_VIEWS, readSaleBillLinesView, type SaleBillLinesView } from "@/lib/saleBillSizeGrid";
 import { LIVE_STOCK_REFRESH_MS, fetchVariantStock, qtyByVariant, saleLineLiveStock } from "@/lib/saleLineLiveStock";
 import {
@@ -469,9 +475,14 @@ export default function SalesInvoice() {
   const showDiscPercentCol = isColumnVisible("sales_invoice", "disc_percent");
   const showDiscAmountCol = isColumnVisible("sales_invoice", "disc_amount");
   const showGstCol = isColumnVisible("sales_invoice", "gst");
-  // The same object until a column is switched: the line rows and the grid keyboard compare it.
-  const showCol = useMemo(
+  // Columns button: this user's hidden columns and line order (on this computer).
+  const [saleViewPrefs, setSaleViewPrefs] = useSaleBillViewPrefs(currentOrganization?.id, user?.id);
+  /** Columns User Rights / product settings allow; the Columns button can only hide these. */
+  const allowedCol = useMemo(
     () => ({
+      stock: true,
+      size: true,
+      barcode: true,
       hsn: showHsnCol,
       box: showBoxCol,
       color: showColorCol,
@@ -482,11 +493,17 @@ export default function SalesInvoice() {
     }),
     [showHsnCol, showBoxCol, showColorCol, showMrpCol, showDiscPercentCol, showDiscAmountCol, showGstCol],
   );
+  const allowedColSet = useMemo(
+    () => new Set((Object.keys(allowedCol) as SaleBillChoosableCol[]).filter((k) => allowedCol[k])),
+    [allowedCol],
+  );
+  // The same object until a column is switched: the line rows and the grid keyboard compare it.
+  const showCol = useMemo(() => applySaleBillViewPrefs(allowedCol, saleViewPrefs), [allowedCol, saleViewPrefs]);
   const hsnColLabel = (productFieldSettings.hsn_code?.label?.trim() || "HSN").toUpperCase();
   const colorColLabel = (productFieldSettings.color?.label?.trim() || "Color").toUpperCase();
   /** Total-row colSpans must match visible header columns (table-layout: fixed breaks when wrong). */
   const saleLineLeadColSpan =
-    4 + (showCol.color ? 1 : 0) + 1 + (showCol.hsn ? 1 : 0); // #, product, stock, size
+    2 + (showCol.stock ? 1 : 0) + (showCol.size ? 1 : 0) + (showCol.color ? 1 : 0) + (showCol.barcode ? 1 : 0) + (showCol.hsn ? 1 : 0); // #, product, then the optional ones
   const saleLineMidColSpan =
     (showCol.box ? 1 : 0) +
     (showCol.mrp ? 1 : 0) +
@@ -814,6 +831,9 @@ export default function SalesInvoice() {
   const [isManualRoundOff, setIsManualRoundOff] = useState<boolean>(false);
   const [showRefreshDiscountsDialog, setShowRefreshDiscountsDialog] = useState(false);
   const [nextInvoicePreview, setNextInvoicePreview] = useState<string>("");
+  // Settings → Sale "Reuse free invoice numbers": a number left free by a deleted bill, picked
+  // for this new bill (null = the next number of the series, as always).
+  const [pickedInvoiceNumber, setPickedInvoiceNumber] = useState<string | null>(null);
 
   // Payment override (default = credit / pay_later). Footer Cash/UPI/Mix buttons set this.
   const [paymentOverride, setPaymentOverride] = useState<{
@@ -1436,6 +1456,11 @@ export default function SalesInvoice() {
     return queryClient.fetchQuery({ queryKey: invoiceIdsQueryKey, queryFn: fetchInvoiceIds, staleTime: 60000 });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- key is derived from the org id
   }, [queryClient, fetchInvoiceIds, currentOrganization?.id]);
+
+  // A picked free number belongs to the new bill on screen only.
+  useEffect(() => {
+    if (editingInvoiceId) setPickedInvoiceNumber(null);
+  }, [editingInvoiceId]);
 
   // Generate next invoice number preview
   useEffect(() => {
@@ -3523,10 +3548,21 @@ export default function SalesInvoice() {
     () => lineItems.filter((item) => item.productId !== ""),
     [lineItems],
   );
+  // Newest on top (as always), or in the order added (Columns button → "At the bottom").
   const displayLineItems = useMemo(
-    () => filledLineItems.slice().reverse(),
-    [filledLineItems],
+    () => orderSaleBillLines(filledLineItems, saleViewPrefs.newestFirst),
+    [filledLineItems, saleViewPrefs.newestFirst],
   );
+  // New products at the bottom: a product just added (scan / search) is scrolled into view.
+  // A bill opened for editing (many lines at once) stays at the top.
+  const prevFilledCountRef = useRef(filledLineItems.length);
+  useEffect(() => {
+    const prev = prevFilledCountRef.current;
+    prevFilledCountRef.current = filledLineItems.length;
+    if (saleViewPrefs.newestFirst || prev === 0 || filledLineItems.length !== prev + 1) return;
+    const box = tableContainerRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [filledLineItems.length, saleViewPrefs.newestFirst]);
 
   const revertQtyForGrid = useCallback((id: string, previousQty: number) => {
     setLineItems((prev) =>
@@ -4474,7 +4510,27 @@ Thank you for choosing us!`;
         // payment with bank transfer or finance is paid beyond those columns, so it keeps the old
         // steps and its paid amount stays exactly as entered.
         const tenderCoversPaid = invoiceTenderCoversPaid(paymentOverride);
-        if (isAtomicBillSaveEnabled(saleSettingsForSave) && tenderCoversPaid) {
+        // A free number picked for this new bill (Reuse free invoice numbers): saved under it.
+        const reusedNumber =
+          !editingInvoiceId && pickedInvoiceNumber && isInvoiceNumberReuseOn(saleSettingsForSave) ? pickedInvoiceNumber : null;
+        const takenMessage = (n: string) =>
+          `Invoice number ${n} was taken by another bill just now. Pick another free number, or the next number.`;
+        if (reusedNumber && isAtomicBillSaveEnabled(saleSettingsForSave) && tenderCoversPaid) {
+          const atomicItems = buildInvoiceSaleItems(ATOMIC_SALE_ID_PLACEHOLDER) as Record<string, unknown>[];
+          saleNumber = reusedNumber;
+          try {
+            const atomic = await saveSaleWithItemsAtomic(
+              supabase,
+              currentOrganization!.id,
+              { ...saleHeaderRow, sale_number: reusedNumber },
+              atomicItems,
+            );
+            if (atomic) savedSale = atomic.sale as unknown as Tables<"sales">;
+          } catch (e) {
+            if (isSaleNumberActiveUniqueViolation(e)) throw new Error(takenMessage(reusedNumber));
+            throw e;
+          }
+        } else if (isAtomicBillSaveEnabled(saleSettingsForSave) && tenderCoversPaid) {
           const atomicItems = buildInvoiceSaleItems(ATOMIC_SALE_ID_PLACEHOLDER) as Record<string, unknown>[];
           // The same invoice saved again (the first reply was lost) must not become a second
           // invoice: it carries the request id of the first attempt (see saleRequestId.ts).
@@ -4505,6 +4561,7 @@ Thank you for choosing us!`;
         }
 
         if (!savedSale) {
+          if (reusedNumber) saleNumber = reusedNumber;
           if (!saleNumber) {
             saleNumber = await generateOrgSaleNumber(currentOrganization!.id, saleSettingsForSave, "sale");
           }
@@ -4514,13 +4571,21 @@ Thank you for choosing us!`;
             .select()
             .single();
 
-          if (saleError) throw saleError;
+          if (saleError) {
+            if (reusedNumber && isSaleNumberActiveUniqueViolation(saleError)) throw new Error(takenMessage(reusedNumber));
+            throw saleError;
+          }
           savedSale = insertedSale as Tables<"sales">;
           newSaleIdForRollback = savedSale.id;
 
           await insertSaleItemsInChunks(supabase, buildInvoiceSaleItems(savedSale.id) as Record<string, unknown>[]);
         }
         const saleData = savedSale;
+        if (reusedNumber) {
+          // The free number is used now: the next new bill starts from the next number again.
+          setPickedInvoiceNumber(null);
+          void queryClient.invalidateQueries({ queryKey: [FREE_INVOICE_NUMBERS_QUERY_HEAD] });
+        }
         newSaleIdForRollback = null;
         keepDraftOnFailure = false;
         // Goods out of a godown (Industrial mode). Never throws: the bill is already saved.
@@ -6101,13 +6166,36 @@ Thank you for choosing us!`;
 
           {/* Invoice No */}
           <div className="entry-key-field entry-key-field--doc-no">
-            <label className="entry-key-label text-[13px] font-medium text-muted-foreground mb-1 block">Invoice No</label>
-            <Input 
-              value={editingInvoiceId ? (savedInvoiceData?.sale_number || '') : nextInvoicePreview} 
-              readOnly 
-              className="bg-muted font-mono font-bold text-base h-11 px-2"
-              placeholder="Auto-generated"
-            />
+            <label className="entry-key-label text-[13px] font-medium text-muted-foreground mb-1 block">
+              Invoice No
+              {!editingInvoiceId && pickedInvoiceNumber ? (
+                <span className="ml-1.5 rounded bg-amber-100 px-1 text-[11px] font-bold text-amber-800" data-testid="invoice-no-reused">
+                  free no.
+                </span>
+              ) : null}
+            </label>
+            <div className="relative">
+              <Input
+                value={editingInvoiceId ? (savedInvoiceData?.sale_number || '') : pickedInvoiceNumber || nextInvoicePreview}
+                readOnly
+                className={cn(
+                  "font-mono font-bold text-base h-11 px-2",
+                  !editingInvoiceId && pickedInvoiceNumber ? "bg-amber-50 border-amber-400 text-amber-900" : "bg-muted",
+                  !editingInvoiceId && isInvoiceNumberReuseOn(settingsData?.sale_settings) && "pr-10",
+                )}
+                placeholder="Auto-generated"
+                data-testid="invoice-no"
+              />
+              {!editingInvoiceId && currentOrganization?.id && isInvoiceNumberReuseOn(settingsData?.sale_settings) ? (
+                <FreeInvoiceNumberPicker
+                  orgId={currentOrganization.id}
+                  saleSettings={settingsData?.sale_settings as Record<string, unknown> | null | undefined}
+                  picked={pickedInvoiceNumber}
+                  nextNumber={nextInvoicePreview}
+                  onPick={setPickedInvoiceNumber}
+                />
+              ) : null}
+            </div>
           </div>
 
           {/* Invoice Date */}
@@ -6260,7 +6348,7 @@ Thank you for choosing us!`;
             )}
 
             {/* Barcode Scan Input */}
-            <div className="flex gap-1 w-[250px] shrink-0">
+            <div className="flex gap-1 w-[234px] shrink-0">
               <div className="relative flex-1">
                 <Scan className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
@@ -6293,7 +6381,7 @@ Thank you for choosing us!`;
             {/* Browse Products Search Bar */}
             <Popover open={openProductSearch} onOpenChange={setOpenProductSearch}>
               <PopoverTrigger asChild>
-                <div className="relative flex-1 min-w-[250px] cursor-pointer">
+                <div className="relative flex-1 min-w-[200px] max-w-[380px] cursor-pointer">
                   <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     placeholder="Browse products by name, brand, category, size..."
@@ -6401,6 +6489,17 @@ Thank you for choosing us!`;
               </PopoverContent>
             </Popover>
 
+            {/* Show / hide line columns and where new products go (this user, this computer). */}
+            <SaleBillColumnsButton
+              prefs={saleViewPrefs}
+              onChange={setSaleViewPrefs}
+              available={allowedColSet}
+              labels={{
+                hsn: productFieldSettings.hsn_code?.label?.trim() || "HSN",
+                color: productFieldSettings.color?.label?.trim() || "Colour",
+              }}
+            />
+
             {/* Lines view: barcode wise / size wise (default from Settings → Sale). */}
             <div
               className="ml-auto flex items-center rounded-lg bg-slate-100 p-1 ring-1 ring-slate-200"
@@ -6455,6 +6554,7 @@ Thank you for choosing us!`;
             showGst={!!showCol.gst}
             showHsn={!!showCol.hsn}
             actions={sizeGridActions}
+            orderLines={showOrderQtyCol ? linkedOrderLines : null}
           />
          ) : (
          <div className="w-full min-w-full">
@@ -6468,10 +6568,10 @@ Thank you for choosing us!`;
               <tr ref={lineTableHeadRowRef} className="bg-slate-800 border-b-2 border-blue-600">
                 <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-10 rounded-tl-lg">#</th>
                 <th className="col-product text-left text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3">PRODUCT</th>
-                <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-1 w-[9.5rem]" title="Live stock of the barcode (screen only, not printed). The clock icon: older stock of the same item.">STOCK</th>
-                <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-20">SIZE</th>
+                {showCol.stock && <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-1 w-[9.5rem]" title="Live stock of the barcode (screen only, not printed). The clock icon: older stock of the same item.">STOCK</th>}
+                {showCol.size && <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-20">SIZE</th>}
                 {showCol.color && <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-36">{colorColLabel}</th>}
-                <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-24">BARCODE</th>
+                {showCol.barcode && <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-24">BARCODE</th>}
                 {showCol.hsn && <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-20">{hsnColLabel}</th>}
                 <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-2 sale-col-qty">QTY</th>
                 {showOrderQtyCol && (
@@ -6496,7 +6596,8 @@ Thank you for choosing us!`;
             <tbody>
               {(() => {
                 if (filledLineItems.length === 0) {
-                  const baseCols = 9; // #, product, stock, size, barcode, qty, price, total, action
+                  // #, product, qty, price, total, action + stock, size, barcode when shown
+                  const baseCols = 6 + (showCol.stock ? 1 : 0) + (showCol.size ? 1 : 0) + (showCol.barcode ? 1 : 0);
                   const optCols = [showCol.color, showCol.hsn, showOrderQtyCol, showCol.box, showCol.mrp, showMarkdownCol, showCol.disc_percent, showCol.disc_amount, showCol.gst].filter(Boolean).length;
                   const totalCols = baseCols + optCols;
                   return Array.from({ length: tablePadRowCount }, (_, i) => (
@@ -6509,7 +6610,7 @@ Thank you for choosing us!`;
                   ));
                 }
 
-                const baseCols = 9;
+                const baseCols = 6 + (showCol.stock ? 1 : 0) + (showCol.size ? 1 : 0) + (showCol.barcode ? 1 : 0);
                 const optCols = [showCol.color, showCol.hsn, showOrderQtyCol, showCol.box, showCol.mrp, showMarkdownCol, showCol.disc_percent, showCol.disc_amount, showCol.gst].filter(Boolean).length;
                 const totalCols = baseCols + optCols;
                 const padCount = tablePadRowCount;
