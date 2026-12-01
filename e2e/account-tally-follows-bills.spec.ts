@@ -46,3 +46,23 @@ test("Account Tally follows a bill whose payment was changed in another tab, wit
   await expect(expected).toContainText("should be ₹4,062.00", { timeout: 20_000 });
   await expect(other.getByText(/should be ₹/).filter({ visible: true })).toContainText("should be ₹4,062.00", { timeout: 20_000 });
 });
+
+test("a closed day says when its figures changed after the close", async ({ page, backend }) => {
+  const d = new Date();
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  backend.addRows("sales", [sale("1", { payment_method: "cash", net_amount: 1500, paid_amount: 1500, cash_amount: 1500 })]);
+  // Closed when the cash sale was ₹1,000; a ₹500 cash bill was dated this day afterwards.
+  backend.addRows("daily_tally_snapshot", [
+    {
+      id: "snap-1", organization_id: E2E_ORG_ID, tally_date: today, opening_cash: 0, expected_cash: 1000, physical_cash: 1000,
+      difference_amount: 0, leave_in_drawer: 1000, deposit_to_bank: 0, handover_to_owner: 0, notes: null, created_at: new Date().toISOString(),
+      denomination_data: { counts: { 500: 2 }, coins: 0, accountTally: { version: 1, closedAt: new Date().toISOString(), closedBy: "manager@e2e.test" } },
+    },
+  ]);
+  await page.goto(`/${E2E_ORG_SLUG}/account-tally`);
+  const notice = page.getByTestId("tally-changed-after-close").filter({ visible: true });
+  await expect(notice).toBeVisible({ timeout: 60_000 });
+  await expect(notice).toContainText("₹1,500.00");
+  await expect(notice).toContainText("the close recorded ₹1,000.00");
+  await page.screenshot({ path: test.info().outputPath("tally-changed-after-close.png") });
+});

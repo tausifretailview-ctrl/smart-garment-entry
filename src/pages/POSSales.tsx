@@ -2183,7 +2183,9 @@ export default function POSSales() {
   useEffect(() => {
     if (items.length === 0) pineLabsPaidRef.current = null;
   }, [items.length]);
-  const closedDayBillDay = !currentSaleId ? posDayClose.billDay : null;
+  // New bills, and a held (parked) bill being completed now: after "Close the day" they are dated
+  // the next open day. (A completed held bill used to stay on the day already closed.)
+  const closedDayBillDay = !currentSaleId || isHeldSale ? posDayClose.billDay : null;
 
   // sale_date to persist for the current bill: backdated ISO when the setting is
   // ON, otherwise undefined so useSaveSale falls back to today-in-IST (unchanged).

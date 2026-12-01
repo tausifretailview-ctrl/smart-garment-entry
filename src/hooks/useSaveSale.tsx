@@ -73,7 +73,7 @@ import {
 import { isAllDcCart, isMissingDcNumberFunction, type DcCartLine } from "@/utils/dcBill";
 import { invalidateAfterSaleSave } from "@/utils/invalidateDashboardQueries";
 import type { PosDashboardSaleSeed } from "@/utils/posDashboardSales";
-import { istCalendarYmd, saleDateIsoIst } from "@/lib/localDayBounds";
+import { istCalendarYmd, saleDateIsoIst, saleRowCalendarYmd } from "@/lib/localDayBounds";
 import { buildSalesInvoiceWhatsAppCaption, mergeShopSocialLinks } from "@/utils/whatsappInvoiceCaption";
 import { createCustomerPageLinkForWhatsApp, customerPageBaseDomain } from "@/utils/customerPageLink";
 import { ensureFreshSupabaseSession, isJwtExpiredError } from "@/lib/jwtRetry";
@@ -1702,7 +1702,9 @@ export const useSaveSale = () => {
 
       if (isExchangeRefund && saleData.customerId) {
         try {
-          const txnDate = istCalendarYmd();
+          // The refund belongs to the bill's day: after "Close the day" the bill is dated the next
+          // open day, and a voucher dated today landed on the day that was already closed.
+          const txnDate = saleRowCalendarYmd({ sale_date: sale.sale_date }) || istCalendarYmd();
           await writeExchangePaymentVouchers({
             saleNumber,
             saleId: sale.id,
@@ -2548,7 +2550,9 @@ export const useSaveSale = () => {
 
       if (isExchangeRefund && saleData.customerId && sale?.sale_number) {
         try {
-          const txnDate = istCalendarYmd();
+          // The refund belongs to the bill's day: after "Close the day" the bill is dated the next
+          // open day, and a voucher dated today landed on the day that was already closed.
+          const txnDate = saleRowCalendarYmd({ sale_date: sale.sale_date }) || istCalendarYmd();
           if (previousSaleNumber && previousSaleNumber !== sale.sale_number) {
             await deletePosExchangeVouchersForSaleNumber(
               previousSaleNumber,
@@ -3051,7 +3055,9 @@ export const useSaveSale = () => {
 
       if (isExchangeRefund && saleData.customerId && sale?.sale_number) {
         try {
-          const txnDate = istCalendarYmd();
+          // The refund belongs to the bill's day: after "Close the day" the bill is dated the next
+          // open day, and a voucher dated today landed on the day that was already closed.
+          const txnDate = saleRowCalendarYmd({ sale_date: sale.sale_date }) || istCalendarYmd();
           if (previousHoldNumber && previousHoldNumber !== sale.sale_number) {
             await deletePosExchangeVouchersForSaleNumber(
               previousHoldNumber,

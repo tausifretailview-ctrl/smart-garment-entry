@@ -38,6 +38,7 @@ import { resolveCustomerLastSaleReturnPrice } from "@/utils/saleReturnCustomerPr
 import { useOrgSettingsRow, useSettings } from "@/hooks/useSettings";
 import { MrpTierSelectionDialog } from "@/components/MrpTierSelectionDialog";
 import { syncBillPointsAfterReturn } from "@/lib/data/billPointsAfterReturn";
+import { usePosBusinessDay } from "@/hooks/usePosBusinessDay";
 import { isAtomicBillSaveEnabled } from "@/lib/saveSaleAtomic";
 import { ATOMIC_RETURN_ID_PLACEHOLDER, saveReturnWithItemsAtomic } from "@/lib/saveReturnAtomic";
 import { useReactToPrint } from "@/hooks/useGuardedReactToPrint";
@@ -247,6 +248,8 @@ export const FloatingSaleReturn = ({
   const [selectedSearchIndex, setSelectedSearchIndex] = useState(0);
   const [products, setProducts] = useState<Product[]>([]);
   const [variants, setVariants] = useState<Variant[]>([]);
+  // POS "Close day": the day new entries are dated once today is closed (null: today).
+  const posBusinessDay = usePosBusinessDay();
   /** A scanned barcode that is on several items: the price window asks which one is returned. */
   const [priceChoice, setPriceChoice] = useState<{ barcode: string; choices: SaleReturnBarcodeChoice[] } | null>(null);
   const [billNumber, setBillNumber] = useState("");
@@ -1226,7 +1229,8 @@ export const FloatingSaleReturn = ({
         organization_id: organizationId,
         customer_id: effectiveCustomerId || null,
         customer_name: effectiveCustomerName || "Walk-in Customer",
-        return_date: istCalendarYmd(),
+        // After "Close the day" a return belongs to the next open day, like a new POS bill.
+        return_date: posBusinessDay.billDay ?? istCalendarYmd(),
         gross_amount: grossAmount,
         gst_amount: gstAmount,
         net_amount: grossAmount,
