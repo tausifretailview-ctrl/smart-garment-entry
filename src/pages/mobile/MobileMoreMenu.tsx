@@ -36,6 +36,7 @@ import { useUserRoles } from "@/hooks/useUserRoles";
 import { cn } from "@/lib/utils";
 import { useOwnerAlertUnreadCount } from "@/hooks/useOwnerAlertHistory";
 import { usePlannerDueCount } from "@/hooks/usePlannerDueCount";
+import { useGroupShops } from "@/hooks/useGroupShops";
 import { DesktopViewToggle } from "@/components/mobile/DesktopViewToggle";
 import { MobileThemeToggle } from "@/components/mobile/MobileThemeToggle";
 import { MobileDcToggle } from "@/components/mobile/MobileDcToggle";
@@ -72,6 +73,8 @@ export default function MobileMoreMenu() {
   const { canSee: canSeeNotifications, unread: unreadNotifications } = useOwnerAlertUnreadCount();
   const canSeePlanner = isAdminPermissions || hasMenuAccess("planner");
   const plannerDue = usePlannerDueCount(canSeePlanner);
+  // Owner of several shops (admin in each): every shop's transactions in one list.
+  const groupShops = useGroupShops(isAdmin);
   const queryClient = useQueryClient();
   const { scrollRef, isRefreshing, pullHandlers } = usePullToRefresh(
     useCallback(() => invalidateActiveHubQueries(queryClient), [queryClient]),
@@ -109,6 +112,9 @@ export default function MobileMoreMenu() {
     {
       title: "Transaction Summaries",
       items: [
+        ...(groupShops.length > 1
+          ? [{ icon: Store, label: "All Shops", path: "/owner-all-shops", color: "text-sky-600" } satisfies MenuItem]
+          : []),
         { icon: ShoppingBag, label: "Purchases", path: "/owner-purchases", color: "text-blue-500" },
         { icon: Package, label: "Stock", path: "/owner-stock", color: "text-amber-500" },
         { icon: Wallet, label: "Accounts", path: MOBILE_ACCOUNTS_PATH, color: "text-indigo-500" },

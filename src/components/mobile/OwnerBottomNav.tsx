@@ -31,6 +31,7 @@ const MENU_PATHS = [
   MOBILE_ACCOUNTS_PATH,
   "/owner-purchases",
   "/owner-stock",
+  "/owner-all-shops",
   "/settings",
   "/backup",
   "/daily-cashier-report",

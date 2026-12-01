@@ -36,6 +36,7 @@ import { PullToRefreshIndicator } from "@/components/mobile/PullToRefreshIndicat
 import { invalidateOwnerDashboardQueries } from "@/lib/mobileHubRefresh";
 import { withMobileQueryTimeout } from "@/lib/mobileQueryTimeout";
 import { MobileModuleNavStrip } from "@/components/mobile/MobileModuleNavStrip";
+import { OwnerAllShopsHomeCard } from "@/components/mobile/OwnerAllShopsScreen";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -652,6 +653,9 @@ export const OwnerDashboard = () => {
             ))}
           </div>
 
+          {/* ── ALL SHOPS: owner of several shops (Patel R Choice) ── */}
+          <OwnerAllShopsHomeCard premium onOpen={() => orgNavigate("/owner-all-shops")} />
+
           {/* ── KPI CARDS — the same six statCards, 2-up ── */}
           <div className="grid grid-cols-2 gap-2.5">
             {statCards.map((card) => (
@@ -918,6 +922,10 @@ export const OwnerDashboard = () => {
             );
           })}
         </div>
+      </div>
+
+      <div className="mt-4 px-4">
+        <OwnerAllShopsHomeCard onOpen={() => orgNavigate("/owner-all-shops")} />
       </div>
 
       <MobileModuleNavStrip className="mt-4" />

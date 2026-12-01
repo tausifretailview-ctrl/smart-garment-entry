@@ -28,6 +28,9 @@ import {
 } from "@/lib/data/groupShops";
 import { fetchErpDashboardStatsAfterSr } from "@/utils/saleReturnAdjustTotal";
 import { fetchShopDayClose, type ShopDayClose } from "@/lib/data/allShopsDayClose";
+import { AllShopsTransactions } from "@/components/all-shops/AllShopsTransactions";
+import type { GroupTxnType } from "@/lib/data/groupTransactions";
+import { useDcVisibility } from "@/hooks/useDcVisibility";
 import { cn } from "@/lib/utils";
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString("en-IN")}`;
@@ -44,6 +47,14 @@ export default function AllShops() {
   const navigate = useNavigate();
   const shops = useGroupShops(organizationRole === "admin");
   const [period, setPeriod] = useState<GroupPeriod>("today");
+  // Summary (figures per shop) or Transactions (every bill / payment of the shops in one list).
+  const [view, setView] = useState<"summary" | "transactions">("summary");
+  const [drill, setDrill] = useState<{ shops?: string[]; types?: GroupTxnType[] }>({});
+  const { hideDc } = useDcVisibility();
+  const openTransactions = (shopId: string, types: GroupTxnType[]) => {
+    setDrill({ shops: [shopId], types });
+    setView("transactions");
+  };
   // "Today" follows the calendar: a screen left open past midnight kept yesterday's date, and
   // Refresh did not move it.
   const dayOf = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -109,6 +120,34 @@ export default function AllShops() {
       scrollBody={false}
       actions={
         <>
+          <div className="flex rounded-md border border-slate-200 bg-white p-0.5" role="tablist" aria-label="View">
+            {(
+              [
+                ["summary", "Summary"],
+                ["transactions", "Transactions"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={view === id}
+                data-testid={`all-shops-view-${id}`}
+                onClick={() => {
+                  if (id === "transactions") setDrill({});
+                  setView(id);
+                }}
+                className={cn(
+                  "rounded px-3 py-1.5 text-sm font-semibold",
+                  view === id ? "bg-sky-700 text-white" : "text-slate-600 hover:bg-slate-100",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {view === "summary" ? (
+          <>
           <div className="flex rounded-md border border-slate-200 bg-white p-0.5" role="tablist" aria-label="Period">
             {GROUP_PERIODS.map((p) => (
               <button
@@ -141,6 +180,8 @@ export default function AllShops() {
             <RefreshCw className={cn("mr-1.5 h-4 w-4", stats.isFetching && "animate-spin")} />
             Refresh
           </Button>
+          </>
+          ) : null}
         </>
       }
     >
@@ -151,6 +192,18 @@ export default function AllShops() {
         </div>
       ) : null}
 
+      {view === "transactions" ? (
+        <div className="min-h-0 flex-1 overflow-auto">
+          <AllShopsTransactions
+            shops={shops}
+            initialPeriod={period}
+            initialShops={drill.shops}
+            initialTypes={drill.types}
+            hideDc={hideDc}
+          />
+        </div>
+      ) : (
+      <>
       <div className="grid shrink-0 grid-cols-2 gap-2 lg:grid-cols-5" data-testid="all-shops-kpis">
         <InsightsKpiCard label={`Sales · ${periodLabel}`} value={total.total_sales} valueFormat="inr" tone="positive" sub={`${qty(total.invoice_count)} bills`} />
         <InsightsKpiCard label={`Purchases · ${periodLabel}`} value={total.total_purchase} valueFormat="inr" sub={`${qty(total.purchase_count)} bills`} />
@@ -191,7 +244,15 @@ export default function AllShops() {
                     {!loading && !r ? <span className="block text-xs font-normal text-red-600">Could not read this shop</span> : null}
                   </TableCell>
                   <TableCell className={INSIGHTS_BODY_CELL_NUM}>
-                    <span className="block font-bold text-emerald-700" data-testid="all-shops-sales">{cell(r?.total_sales, inr)}</span>
+                    <button
+                      type="button"
+                      className="block w-full text-right font-bold text-emerald-700 hover:underline"
+                      data-testid="all-shops-sales"
+                      title={`See ${s.name}'s bills`}
+                      onClick={() => openTransactions(s.id, ["sale", "sale_return"])}
+                    >
+                      {cell(r?.total_sales, inr)}
+                    </button>
                     {r ? (
                       <span className="block text-xs text-slate-500">
                         {qty(r.invoice_count)} bills{r.sale_return_total > 0 ? ` · returns ${inr(r.sale_return_total)}` : ""}
@@ -199,7 +260,14 @@ export default function AllShops() {
                     ) : null}
                   </TableCell>
                   <TableCell className={INSIGHTS_BODY_CELL_NUM}>
-                    {cell(r?.total_purchase, inr)}
+                    <button
+                      type="button"
+                      className="block w-full text-right hover:underline"
+                      title={`See ${s.name}'s purchases`}
+                      onClick={() => openTransactions(s.id, ["purchase"])}
+                    >
+                      {cell(r?.total_purchase, inr)}
+                    </button>
                     {r ? <span className="block text-xs text-slate-500">{qty(r.purchase_count)} bills</span> : null}
                   </TableCell>
                   <TableCell className={INSIGHTS_BODY_CELL_NUM}>{cell(r?.cash_collection, inr)}</TableCell>
@@ -279,6 +347,8 @@ export default function AllShops() {
           </TableBody>
         </Table>
       </InsightsPanel>
+      </>
+      )}
     </WorkspacePage>
   );
 }

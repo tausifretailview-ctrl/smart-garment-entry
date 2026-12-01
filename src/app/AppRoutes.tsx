@@ -173,6 +173,7 @@ import {
   OwnerPurchaseScreen,
   OwnerStockScreen,
   OwnerReportsHub,
+  OwnerAllShopsScreen,
   StudentMaster,
   StudentEntry,
   AcademicYearSetup,
@@ -2068,6 +2069,20 @@ export function AppRoutes() {
                   <OwnerStockScreen />
                 </Suspense>
               </FullScreenLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="owner-all-shops"
+          element={
+            <ProtectedRoute>
+              <RoleProtectedRoute allowedRoles={["admin"]}>
+                <FullScreenLayout>
+                  <Suspense fallback={<LazyFallback />}>
+                    <OwnerAllShopsScreen />
+                  </Suspense>
+                </FullScreenLayout>
+              </RoleProtectedRoute>
             </ProtectedRoute>
           }
         />

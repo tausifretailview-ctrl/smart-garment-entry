@@ -160,6 +160,7 @@ export const BACK_MAP: Record<string, string> = {
   "owner-purchases":          "/",
   "owner-stock":              "/",
   "owner-reports":            "/",
+  "owner-all-shops":          "/",
 };
 
 export const useEscapeBack = () => {
