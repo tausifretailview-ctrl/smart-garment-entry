@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftRight, ExternalLink, RefreshCw, Store } from "lucide-react";
@@ -27,6 +27,7 @@ import {
   type ShopStats,
 } from "@/lib/data/groupShops";
 import { fetchErpDashboardStatsAfterSr } from "@/utils/saleReturnAdjustTotal";
+import { fetchShopDayClose, type ShopDayClose } from "@/lib/data/allShopsDayClose";
 import { cn } from "@/lib/utils";
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString("en-IN")}`;
@@ -43,7 +44,19 @@ export default function AllShops() {
   const navigate = useNavigate();
   const shops = useGroupShops(organizationRole === "admin");
   const [period, setPeriod] = useState<GroupPeriod>("today");
-  const range = useMemo(() => groupPeriodRange(period, new Date()), [period]);
+  // "Today" follows the calendar: a screen left open past midnight kept yesterday's date, and
+  // Refresh did not move it.
+  const dayOf = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  const [todayKey, setTodayKey] = useState(() => dayOf(new Date()));
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") setTodayKey(dayOf(new Date()));
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- todayKey moves the range to the new day
+  const range = useMemo(() => groupPeriodRange(period, new Date()), [period, todayKey]);
   const shopKey = shops.map((s) => s.id).join(",");
 
   const stats = useQuery({
@@ -61,6 +74,18 @@ export default function AllShops() {
         }),
       );
       return Object.fromEntries(rows) as Record<string, ShopStats | null>;
+    },
+  });
+  // Day close (Account Tally) of each shop: the latest day saved in the period.
+  const dayClose = useQuery({
+    queryKey: ["all-shops-day-close", shopKey, range.from, range.to],
+    enabled: shops.length > 0,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const rows = await Promise.all(
+        shops.map(async (s) => [s.id, await fetchShopDayClose(supabase as never, s.id, range.from, range.to).catch(() => null)] as const),
+      );
+      return Object.fromEntries(rows) as Record<string, ShopDayClose | null>;
     },
   });
   const pipeline = useQuery({
@@ -106,7 +131,9 @@ export default function AllShops() {
             size="sm"
             className="h-9 text-sm"
             onClick={() => {
+              setTodayKey(dayOf(new Date()));
               void stats.refetch();
+              void dayClose.refetch();
               void pipeline.refetch();
             }}
             disabled={stats.isFetching}
@@ -133,7 +160,7 @@ export default function AllShops() {
       </div>
 
       <InsightsPanel className="flex-1 min-h-0" title="Shop by shop" subtitle={`${range.from === range.to ? range.from : `${range.from} to ${range.to}`} · sales net of sale returns used on bills`}>
-        <Table className="w-full min-w-[56rem]">
+        <Table className="w-full min-w-[60rem]">
           <InsightsTableHeader>
             <TableHead className={INSIGHTS_NEUTRAL_TH}>Shop</TableHead>
             <TableHead className={cn(INSIGHTS_NEUTRAL_TH, "text-right")}>Sales</TableHead>
@@ -141,6 +168,7 @@ export default function AllShops() {
             <TableHead className={cn(INSIGHTS_NEUTRAL_TH, "text-right")}>Cash collected</TableHead>
             <TableHead className={cn(INSIGHTS_NEUTRAL_TH, "text-right")}>Customer dues</TableHead>
             <TableHead className={cn(INSIGHTS_NEUTRAL_TH, "text-right")}>Stock value</TableHead>
+            <TableHead className={INSIGHTS_NEUTRAL_TH} title="Account Tally: the latest day saved in this period">Day close</TableHead>
             <TableHead className={cn(INSIGHTS_NEUTRAL_TH, "text-center")} title="Stock transfers waiting: to accept / in transit">Transfers</TableHead>
             <TableHead className={cn(INSIGHTS_NEUTRAL_TH, "w-12 text-right")}>
               <span className="sr-only">Open</span>
@@ -180,6 +208,9 @@ export default function AllShops() {
                     {cell(r?.total_stock_value, inr)}
                     {r ? <span className="block text-xs text-slate-500">{qty(r.total_stock_qty)} pcs</span> : null}
                   </TableCell>
+                  <TableCell className={cn(INSIGHTS_BODY_CELL, "max-w-[11.5rem] whitespace-normal leading-tight")} data-testid="all-shops-day-close">
+                    <DayCloseCell close={dayClose.data?.[s.id]} loading={dayClose.isLoading} oneDay={range.from === range.to} onOpen={() => navigate(`/${s.slug}/account-tally`)} />
+                  </TableCell>
                   <TableCell className={cn(INSIGHTS_BODY_CELL, "text-center")} data-testid="all-shops-transfers">
                     {t && (t.toAccept.count > 0 || t.inTransit.count > 0) ? (
                       <button
@@ -212,7 +243,15 @@ export default function AllShops() {
             })}
             {shops.length > 1 ? (
               <TableRow className="h-11 font-bold hover:bg-transparent [&>td]:bg-slate-900 [&>td]:text-white" data-testid="all-shops-total">
-                <TableCell className={INSIGHTS_BODY_CELL}>Total · {shops.length} shops</TableCell>
+                <TableCell className={INSIGHTS_BODY_CELL}>
+                  Total · {shops.length} shops
+                  {/* A shop that could not be read is not in the total: say so. */}
+                  {!loading && shops.some((s) => !byShop[s.id]) ? (
+                    <span className="block text-xs font-semibold text-amber-300">
+                      without {shops.filter((s) => !byShop[s.id]).length} shop not read
+                    </span>
+                  ) : null}
+                </TableCell>
                 <TableCell className={INSIGHTS_BODY_CELL_NUM}>
                   {inr(total.total_sales)}
                   <span className="block text-xs font-semibold text-white/70">{qty(total.invoice_count)} bills</span>
@@ -224,6 +263,13 @@ export default function AllShops() {
                   {inr(total.total_stock_value)}
                   <span className="block text-xs font-semibold text-white/70">{qty(total.total_stock_qty)} pcs</span>
                 </TableCell>
+                <TableCell className={INSIGHTS_BODY_CELL}>
+                  {dayClose.data ? (
+                    <span className="text-xs font-semibold text-white/80">
+                      {shops.filter((s) => dayClose.data?.[s.id]?.closed).length} of {shops.length} closed
+                    </span>
+                  ) : null}
+                </TableCell>
                 <TableCell className={cn(INSIGHTS_BODY_CELL, "text-center")}>
                   <ArrowLeftRight className="mx-auto h-4 w-4 opacity-60" aria-hidden />
                 </TableCell>
@@ -234,5 +280,57 @@ export default function AllShops() {
         </Table>
       </InsightsPanel>
     </WorkspacePage>
+  );
+}
+
+/** A shop's day close: closed or not, by whom and when, cash counted and any short / excess. */
+function DayCloseCell({
+  close,
+  loading,
+  oneDay,
+  onOpen,
+}: {
+  close: ShopDayClose | null | undefined;
+  loading: boolean;
+  /** The period is one day (Today / Yesterday): "Not closed" is then a clear answer. */
+  oneDay: boolean;
+  onOpen: () => void;
+}) {
+  if (loading) return <span className="text-slate-300">…</span>;
+  const day = (ymd: string) => {
+    const [y, m, d] = ymd.split("-").map(Number);
+    return new Date(y, (m || 1) - 1, d || 1).toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+  };
+  if (!close) {
+    return (
+      <button type="button" onClick={onOpen} className="text-left text-xs font-semibold text-red-600 hover:underline" title="Open this shop's Account Tally">
+        {oneDay ? "Not closed" : "No day closed"}
+      </button>
+    );
+  }
+  const time = close.closedAt
+    ? new Date(close.closedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })
+    : "";
+  const short = close.difference <= -1;
+  const excess = close.difference >= 1;
+  return (
+    <button type="button" onClick={onOpen} className="block text-left text-xs hover:underline" title="Open this shop's Account Tally">
+      <span className={cn("block font-bold", close.closed ? "text-emerald-700" : "text-amber-700")}>
+        {close.closed ? "Closed" : "Counted, not closed"}
+        {oneDay ? "" : ` · ${day(close.date)}`}
+        {close.closed && time ? ` · ${time}` : ""}
+      </span>
+      <span className="block text-slate-600">
+        Cash {inr(close.counted)}
+        {short ? <span className="font-semibold text-red-600"> · short {inr(-close.difference)}</span> : null}
+        {excess ? <span className="font-semibold text-amber-700"> · excess {inr(close.difference)}</span> : null}
+      </span>
+      {close.closed ? (
+        <span className="block text-slate-500">
+          Owner {inr(close.toOwner)} · Bank {inr(close.toBank)} · Kept {inr(close.keptInDrawer)}
+        </span>
+      ) : null}
+      {close.closedBy ? <span className="block text-slate-400">{close.closedBy}</span> : null}
+    </button>
   );
 }

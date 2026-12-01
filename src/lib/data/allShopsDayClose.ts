@@ -1,0 +1,83 @@
+/**
+ * All Shops: each shop's day close (Account Tally) for the period, so the owner sees from one
+ * screen which shops closed the day, with how much cash, and any short / excess.
+ */
+import { parseAccountTallyData } from "@/utils/accountTally";
+
+export type ShopDayClose = {
+  /** yyyy-MM-dd of the latest day saved in the period. */
+  date: string;
+  /** Closed with "Close the day" in Account Tally (a count only saved is not a close). */
+  closed: boolean;
+  closedAt: string | null;
+  closedBy: string;
+  expected: number;
+  counted: number;
+  /** counted − expected (short is negative). */
+  difference: number;
+  toOwner: number;
+  toBank: number;
+  keptInDrawer: number;
+};
+
+const num = (v: unknown) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+
+export function toShopDayClose(row: unknown): ShopDayClose | null {
+  if (!row || typeof row !== "object") return null;
+  const r = row as Record<string, unknown>;
+  const date = String(r.tally_date ?? "");
+  if (!date) return null;
+  const meta = parseAccountTallyData(r.denomination_data).meta;
+  const counted = num(r.physical_cash);
+  const expected = num(r.expected_cash);
+  const keptInDrawer = num(r.leave_in_drawer);
+  const toBank = num(r.deposit_to_bank);
+  return {
+    date,
+    closed: !!meta?.closedAt,
+    closedAt: meta?.closedAt || null,
+    closedBy: meta?.closedBy || "",
+    expected,
+    counted,
+    difference: Math.round((counted - expected) * 100) / 100,
+    // Older saves stored the handover as a formula result: rebuild it, like Account Tally does.
+    toOwner: Math.max(0, Math.round((counted - keptInDrawer - toBank) * 100) / 100),
+    toBank,
+    keptInDrawer,
+  };
+}
+
+type DbError = { message?: string } | null;
+export type DayCloseDb = {
+  from: (t: string) => {
+    select: (cols: string) => {
+      eq: (c: string, v: string) => {
+        gte: (c: string, v: string) => {
+          lte: (c: string, v: string) => {
+            order: (c: string, o: { ascending: boolean }) => {
+              limit: (n: number) => { maybeSingle: () => PromiseLike<{ data: unknown; error: DbError }> };
+            };
+          };
+        };
+      };
+    };
+  };
+};
+
+/** The latest day saved in [from, to] for one shop (null: none, or it cannot be read). */
+export async function fetchShopDayClose(db: DayCloseDb, organizationId: string, from: string, to: string): Promise<ShopDayClose | null> {
+  const { data, error } = await db
+    .from("daily_tally_snapshot")
+    .select("tally_date, expected_cash, physical_cash, deposit_to_bank, leave_in_drawer, denomination_data")
+    .eq("organization_id", organizationId)
+    .gte("tally_date", from)
+    .lte("tally_date", to)
+    .order("tally_date", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) return null;
+  return toShopDayClose(data);
+}

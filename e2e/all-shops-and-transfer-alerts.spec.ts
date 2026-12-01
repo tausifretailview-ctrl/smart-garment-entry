@@ -31,6 +31,36 @@ function setup(backend: import("./support/mockBackend").MockBackend) {
   backend.addRows("stock_transfers", transfers);
 }
 
+test("All Shops: each shop's day close - closed with cash and short, counted only, or not closed", async ({ page, backend }) => {
+  setup(backend);
+  const d = new Date();
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  backend.addRows("daily_tally_snapshot", [
+    // This shop: closed, ₹92 short, ₹2,470 to the owner, ₹1,000 to the bank, ₹500 kept.
+    {
+      id: "c1", organization_id: E2E_ORG_ID, tally_date: today, expected_cash: 4062, physical_cash: 3970, deposit_to_bank: 1000, leave_in_drawer: 500,
+      denomination_data: { accountTally: { version: 1, closedAt: new Date().toISOString(), closedBy: "sudakar@gmail.com" } },
+    },
+    // Shop B: cash counted (from the POS pop-up) but the day not closed.
+    { id: "c2", organization_id: SHOP_B, tally_date: today, expected_cash: 800, physical_cash: 800, deposit_to_bank: 0, leave_in_drawer: 800, denomination_data: { counts: { 500: 1 } } },
+    // Shop C: nothing saved today.
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/${E2E_ORG_SLUG}/all-shops`);
+  const rows = page.getByTestId("all-shops-row").filter({ visible: true });
+  await expect(rows).toHaveCount(3, { timeout: 60_000 });
+  const close = (n: number) => rows.nth(n).getByTestId("all-shops-day-close");
+  await expect(close(0)).toContainText("Closed");
+  await expect(close(0)).toContainText("Cash ₹3,970");
+  await expect(close(0)).toContainText("short ₹92");
+  await expect(close(0)).toContainText("Owner ₹2,470 · Bank ₹1,000 · Kept ₹500");
+  await expect(close(0)).toContainText("sudakar@gmail.com");
+  await expect(close(1)).toContainText("Counted, not closed");
+  await expect(close(2)).toContainText("Not closed");
+  await expect(page.getByTestId("all-shops-total").filter({ visible: true })).toContainText("1 of 3 closed");
+  await page.screenshot({ path: test.info().outputPath("all-shops-day-close.png") });
+});
+
 test("All Shops: every shop side by side with the group total and transfers waiting", async ({ page, backend }) => {
   setup(backend);
   await page.setViewportSize({ width: 1440, height: 900 });
