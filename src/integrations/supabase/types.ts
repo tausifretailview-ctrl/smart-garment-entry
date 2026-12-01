@@ -15388,6 +15388,7 @@ export type Database = {
         Args: { p_event: string; p_token: string }
         Returns: Json
       }
+      customer_page_points: { Args: { p_token: string }; Returns: Json }
       customer_page_register_push: {
         Args: {
           p_fcm_token: string
