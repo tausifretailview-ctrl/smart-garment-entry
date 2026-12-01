@@ -334,8 +334,26 @@ function createWindow() {
   // Return and F11 = Size Stock. preventDefault() would swallow the key before the
   // renderer sees it, reloading mid-bill and discarding the cart. Refresh stays on
   // Ctrl+R and File/Window → Refresh App (no F1–F11 accelerators — see main.cjs).
+  // Alt+Left and the mouse's side Back button go back, like Esc (Dec 2026: Chrome users
+  // expect them; Electron has no built-in Back key). The page decides where Back goes and
+  // ignores it while a pop-up is open or on POS (window.__ezzyGoBack, useEscapeBack.ts).
+  const goBackInApp = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents
+      .executeJavaScript('typeof window.__ezzyGoBack === "function" ? window.__ezzyGoBack() : false')
+      .catch(() => {});
+  };
+  mainWindow.on('app-command', (_event, command) => {
+    if (command === 'browser-backward') goBackInApp();
+  });
+
   mainWindow.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
+    if (input.alt && !input.control && !input.shift && !input.meta && input.key === 'ArrowLeft') {
+      event.preventDefault();
+      goBackInApp();
+      return;
+    }
     const ctrlR =
       input.control &&
       !input.shift &&

@@ -5,6 +5,7 @@ import { OwnerPurchaseBillDetail } from "./OwnerPurchaseBillDetail";
 import { mobilePageScrollWithNavClass, MOBILE_PURCHASE_ENTRY_PATH } from "@/lib/mobileShell";
 import { cn } from "@/lib/utils";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
+import { useScreenStep } from "@/hooks/useScreenStep";
 
 type Screen = "dashboard" | "bills" | "detail";
 
@@ -14,22 +15,23 @@ const PurchaseScroll = ({ children }: { children: React.ReactNode }) => (
 
 export const OwnerPurchaseScreen = () => {
   const { orgNavigate } = useOrgNavigation();
-  const [screen, setScreen] = useState<Screen>("dashboard");
-  const [selectedBillId, setSelectedBillId] = useState<string | null>(null);
+  // Bill list (?view=bills) and bill (?bill=<id>) are history steps: the phone's Back goes one
+  // screen back, the same as the arrow.
+  const billsStep = useScreenStep("view");
+  const billStep = useScreenStep("bill");
+  const selectedBillId = billStep.value;
+  const screen: Screen = selectedBillId ? "detail" : billsStep.value === "bills" ? "bills" : "dashboard";
   const [period, setPeriod] = useState<"today" | "week" | "month" | "custom">("today");
   const [customRange, setCustomRange] = useState<{ from: Date; to: Date } | null>(null);
 
-  const handleViewBill = (billId: string) => {
-    setSelectedBillId(billId);
-    setScreen("detail");
-  };
+  const handleViewBill = (billId: string) => billStep.open(billId);
 
   if (screen === "detail" && selectedBillId) {
     return (
       <PurchaseScroll>
         <OwnerPurchaseBillDetail
           billId={selectedBillId}
-          onBack={() => setScreen("bills")}
+          onBack={billStep.close}
         />
       </PurchaseScroll>
     );
@@ -41,7 +43,7 @@ export const OwnerPurchaseScreen = () => {
         <OwnerPurchaseBillList
           period={period}
           customRange={customRange}
-          onBack={() => setScreen("dashboard")}
+          onBack={billsStep.close}
           onViewBill={handleViewBill}
         />
       </PurchaseScroll>
@@ -55,7 +57,7 @@ export const OwnerPurchaseScreen = () => {
       setPeriod={setPeriod}
       customRange={customRange}
       setCustomRange={setCustomRange}
-      onViewAllBills={() => setScreen("bills")}
+      onViewAllBills={() => billsStep.open("bills")}
       onViewBill={handleViewBill}
       onNewBill={() => orgNavigate(MOBILE_PURCHASE_ENTRY_PATH)}
     />

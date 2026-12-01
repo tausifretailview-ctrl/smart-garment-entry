@@ -4,12 +4,11 @@
  * Save is supabase.rpc("save_purchase_bill_with_items_atomic") only.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Capacitor } from "@capacitor/core";
-import { App as CapApp } from "@capacitor/app";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Camera, CheckCircle2, ChevronRight, Loader2, Minus, PackagePlus, Plus, Search, Store, Trash2, X } from "lucide-react";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
+import { useBlockBackWhile } from "@/hooks/useBlockBackWhile";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
@@ -463,18 +462,8 @@ export default function MobilePurchaseEntry() {
 
   const saving = uiSaving;
 
-  useEffect(() => {
-    if (!saving || !Capacitor.isNativePlatform()) return;
-    let sub: { remove: () => Promise<void> } | undefined;
-    void CapApp.addListener("backButton", (ev) => {
-      ev.canGoBack;
-    }).then((s) => {
-      sub = s;
-    });
-    return () => {
-      void sub?.remove();
-    };
-  }, [saving]);
+  // Back does nothing while the bill saves (the app-wide Back key used to leave mid-save).
+  useBlockBackWhile(saving);
 
   const runSave = async () => {
     if (saveLockRef.current || saving) return;

@@ -1,6 +1,6 @@
 import { MobileHubHeader } from "@/components/mobile/MobileHubHeader";
-import { useState, useCallback, useEffect } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useState, useCallback } from "react";
+import { useScreenStep } from "@/hooks/useScreenStep";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { PullToRefreshIndicator } from "@/components/mobile/PullToRefreshIndicator";
@@ -90,8 +90,10 @@ const QUICK_LINKS: QuickLink[] = [
 ];
 
 export const OwnerReportsHub = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [activeReport, setActiveReport] = useState<ReportType | null>(null);
+  // The open report is a history step (?report=<id>): the phone's Back returns to the list.
+  const reportStep = useScreenStep("report");
+  const activeReport =
+    reportStep.value && REPORT_IDS.has(reportStep.value as ReportType) ? (reportStep.value as ReportType) : null;
   const [desktopPrompt, setDesktopPrompt] = useState<{ path: string; label: string } | null>(null);
   const queryClient = useQueryClient();
   const { orgNavigate } = useOrgNavigation();
@@ -100,22 +102,8 @@ export const OwnerReportsHub = () => {
     useCallback(() => invalidateOwnerReportQueries(queryClient), [queryClient])
   );
 
-  useEffect(() => {
-    const fromQuery = searchParams.get("report");
-    if (fromQuery && REPORT_IDS.has(fromQuery as ReportType)) {
-      setActiveReport(fromQuery as ReportType);
-    }
-  }, [searchParams]);
-
-  const openReport = (id: ReportType) => {
-    setActiveReport(id);
-    setSearchParams({ report: id }, { replace: true });
-  };
-
-  const closeReport = () => {
-    setActiveReport(null);
-    setSearchParams({}, { replace: true });
-  };
+  const openReport = (id: ReportType) => reportStep.open(id);
+  const closeReport = reportStep.close;
 
   const handleQuickLink = (link: QuickLink) => {
     if ("report" in link) {

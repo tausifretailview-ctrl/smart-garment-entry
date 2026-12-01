@@ -205,6 +205,21 @@ export const useEscapeBack = () => {
     }
   }, [navigate, location.pathname, orgNavigate, orgSlug]);
 
+  // Windows app: Alt+Left and the mouse's side Back button (electron/window.cjs) go back the
+  // way Esc does; ignored on POS (it owns Esc) and while a pop-up is open.
+  useEffect(() => {
+    const w = window as Window & { __ezzyGoBack?: () => boolean };
+    const goBack = () => {
+      if (isPosSalesRoute(window.location.pathname) || isGlobalShortcutBlocked()) return false;
+      handleEscape();
+      return true;
+    };
+    w.__ezzyGoBack = goBack;
+    return () => {
+      if (w.__ezzyGoBack === goBack) delete w.__ezzyGoBack;
+    };
+  }, [handleEscape]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;

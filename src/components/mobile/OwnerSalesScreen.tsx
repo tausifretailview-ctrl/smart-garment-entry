@@ -2,6 +2,7 @@ import { useState } from "react";
 import { OwnerSalesDashboard } from "./OwnerSalesDashboard";
 import { OwnerSalesBillList } from "./OwnerSalesBillList";
 import { MobileInvoiceDetail } from "./MobileInvoiceDetail";
+import { useScreenStep } from "@/hooks/useScreenStep";
 import { mobilePageScrollWithNavClass } from "@/lib/mobileShell";
 import { cn } from "@/lib/utils";
 
@@ -12,7 +13,9 @@ const SalesScroll = ({ children }: { children: React.ReactNode }) => (
 );
 
 export const OwnerSalesScreen = () => {
-  const [screen, setScreen] = useState<Screen>("dashboard");
+  // The bill list is a history step (?view=bills): the phone's Back returns to the dashboard.
+  const billsStep = useScreenStep("view");
+  const screen: Screen = billsStep.value === "bills" ? "bills" : "dashboard";
   const [detailSaleId, setDetailSaleId] = useState<string | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [period, setPeriod] = useState<"today" | "week" | "month" | "custom">("today");
@@ -30,7 +33,7 @@ export const OwnerSalesScreen = () => {
           <OwnerSalesBillList
             period={period}
             customRange={customRange}
-            onBack={() => setScreen("dashboard")}
+            onBack={billsStep.close}
             onViewBill={handleViewBill}
           />
         </SalesScroll>
@@ -54,7 +57,7 @@ export const OwnerSalesScreen = () => {
           setPeriod={setPeriod}
           customRange={customRange}
           setCustomRange={setCustomRange}
-          onViewAllBills={() => setScreen("bills")}
+          onViewAllBills={() => billsStep.open("bills")}
           onViewBill={handleViewBill}
         />
       </SalesScroll>

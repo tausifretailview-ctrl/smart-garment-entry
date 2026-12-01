@@ -1,5 +1,5 @@
 import { Home, House, IndianRupee, BarChart3, MoreHorizontal, LayoutGrid, ScanBarcode } from "lucide-react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useMobileScan } from "@/contexts/MobileScanContext";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
@@ -84,6 +84,7 @@ const sideTabs: NavTab[] = [
 export const OwnerBottomNav = () => {
   const theme = useMobileUiTheme();
   const location = useLocation();
+  const navigate = useNavigate();
   // The bottom bar is on screen exactly when the phone app shell is: phone text size (the web
   // root is 18-19px, sized for desktop) and status-bar spacing in the Android app.
   usePhoneShell(true, "owner-mobile-app");
@@ -105,6 +106,30 @@ export const OwnerBottomNav = () => {
       const full = getOrgPath(p);
       return current === full || current.startsWith(full + "/");
     });
+  };
+
+  // Tabs do not pile up history steps (Dec 2026: Back walked through every tab visited).
+  // Home → a tab adds one step; tab → tab replaces it, so Back from any tab returns Home;
+  // the Home tab steps back to that Home instead of adding another one.
+  const homeTab = sideTabs[0];
+  const goTab = (tab: NavTab) => {
+    const fromHome = isActive(homeTab);
+    const cameFromHome = (location.state as { ezzyFromHome?: boolean } | null)?.ezzyFromHome === true;
+    if (tab === homeTab) {
+      if (fromHome) return;
+      if (cameFromHome) {
+        navigate(-1);
+        return;
+      }
+      orgNavigate(tab.path);
+      return;
+    }
+    if (fromHome) {
+      orgNavigate(tab.path, { state: { ezzyFromHome: true } });
+      return;
+    }
+    const onTabRoot = visibleTabs.some((t) => isActive(t)) && !location.search;
+    orgNavigate(tab.path, onTabRoot ? { replace: true, state: { ezzyFromHome: cameFromHome } } : undefined);
   };
 
   const onScanTap = () => {
@@ -134,7 +159,7 @@ export const OwnerBottomNav = () => {
         <button
           key={tab.path}
           type="button"
-          onClick={() => orgNavigate(tab.path)}
+          onClick={() => goTab(tab)}
           aria-current={active ? "page" : undefined}
           className={cn(
             "ez-press flex min-w-0 flex-col items-center justify-center gap-0.5",
@@ -196,7 +221,7 @@ export const OwnerBottomNav = () => {
       <button
         key={tab.path}
         type="button"
-        onClick={() => orgNavigate(tab.path)}
+        onClick={() => goTab(tab)}
         className="relative flex flex-col items-center justify-end flex-1 min-w-0 pb-1.5 gap-0.5 touch-manipulation transition-all duration-150 active:scale-90"
       >
         {active && (
