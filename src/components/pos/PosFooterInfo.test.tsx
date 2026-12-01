@@ -48,9 +48,18 @@ describe("PosFooterInfo (moved out of POSSales unchanged)", () => {
     expect(t).toContain("MRP Price Mode Active");
   });
 
-  it("shows the live clock when no saved bill is loaded", () => {
+  it("a new bill: today's date above the live clock (Dec 2026: cashiers were unsure of the date)", () => {
     render();
-    expect(host.textContent).toMatch(/Time\S/);
+    const date = host.querySelector('[data-testid="pos-footer-date"]');
+    // "Tue, 01 Dec 2026", then the time "10:40:33".
+    expect(date?.textContent).toMatch(/^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4}$/);
+    expect(host.textContent).toMatch(/[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4}\d{2}:\d{2}:\d{2}/);
     expect(host.textContent).not.toContain("Invoice time");
+  });
+
+  it("a saved bill being looked at keeps its own time, with no today's date beside it", () => {
+    render({ loadedInvoiceTime: "30/11/2026 21:44:51" });
+    expect(host.querySelector('[data-testid="pos-footer-date"]')).toBeNull();
+    expect(host.textContent).toContain("Invoice time30/11/2026 21:44:51");
   });
 });

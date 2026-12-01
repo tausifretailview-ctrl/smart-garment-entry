@@ -45,6 +45,7 @@ const LazyPOSFloatingChat = lazy(() => import("@/components/POSFloatingChat"));
 import { MobileBottomNav } from "@/components/mobile/MobileBottomNav";
 import { OfflineIndicator } from "@/components/mobile/OfflineIndicator";
 import { OfflinePosButton } from "@/components/pos/OfflinePosButton";
+import { PosHeaderDateTime } from "@/components/pos/PosHeaderDateTime";
 import { ShopChatButton } from "@/components/shop-chat/ShopChatButton";
 import { SizeStockDialog } from "@/components/SizeStockDialog";
 import {
@@ -158,6 +159,10 @@ const POSLayoutContent = ({ children }: POSLayoutProps) => {
             </span>
           </div>
         </div>
+
+        {/* Today's date and time, bold, before New Sale: cashiers were unsure of the date.
+            It takes only the room left between the shop name and the buttons. */}
+        <PosHeaderDateTime />
 
         <div className="flex items-center gap-0.5 sm:gap-1 flex-wrap justify-end min-w-0">
           <TooltipProvider>
@@ -380,7 +385,8 @@ const POSLayoutContent = ({ children }: POSLayoutProps) => {
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
-          <span className="text-sm sm:text-base font-semibold opacity-95 ml-1 sm:ml-2 whitespace-nowrap">
+          {/* Below 1536px the room goes to today's date and time (PosHeaderDateTime). */}
+          <span className="hidden 2xl:inline text-base font-semibold opacity-95 ml-2 whitespace-nowrap">
             Point of Sale
           </span>
         </div>

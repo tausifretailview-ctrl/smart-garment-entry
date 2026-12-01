@@ -26,8 +26,10 @@ test("owner copies Sale & POS and points to one shop; that shop keeps its branch
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/${E2E_ORG_SLUG}/settings`);
   const card = page.getByTestId("copy-settings-card").filter({ visible: true });
-  await card.scrollIntoViewIfNeeded({ timeout: 60_000 });
+  // Content first, then scroll with a retry: scrollIntoViewIfNeeded alone fails when Settings is
+  // mounted again while loading (see centralised-settings.spec.ts).
   await expect(card.getByTestId("copy-settings-shops")).toContainText("PATEL RCHOICE PRCL", { timeout: 60_000 });
+  await expect(async () => card.scrollIntoViewIfNeeded({ timeout: 5_000 })).toPass({ timeout: 60_000 });
 
   await card.getByLabel("Sale & POS").check();
   await card.getByLabel("PATEL RCHOICE PRCW").uncheck();
