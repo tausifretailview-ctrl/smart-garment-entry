@@ -1,12 +1,12 @@
 -- SQL 106: Centralised settings: one WhatsApp login for every shop of a group (Dec 2026).
 --
--- Patel R Choice: one owner, six shops. Every shop had to link "Ezzy ERP WhatsApp" by its own QR,
--- and on 1 Dec 2026 all of them were unlinked together. WhatsApp allows one number only four
--- linked devices, and every shop's link is one more device on the same phone.
+-- Patel R Choice: one owner, six shops. Every shop had to link "Ezzy ERP WhatsApp" by its own QR
+-- (each with its own number), and when the links dropped on 1 Dec 2026 every shop had to be linked
+-- again one by one. One login for the group means one QR to scan and one link to look after.
 --
 -- With "Common WhatsApp" switched on for a shop group, only the MAIN shop links WhatsApp. Every
--- other shop of the group sends its bills and messages through that one login (one linked device),
--- and its own Settings → WhatsApp page says so instead of asking for a QR.
+-- other shop of the group sends its bills and messages through that one login, from the main
+-- shop's number, and its own Settings → WhatsApp page says so instead of asking for a QR.
 --
 -- * org_groups.share_whatsapp: the switch (off by default; nothing changes for other groups).
 -- * whatsapp_session_org(shop): the shop whose login this shop sends from (itself, or the group's

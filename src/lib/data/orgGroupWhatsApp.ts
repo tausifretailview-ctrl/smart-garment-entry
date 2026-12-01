@@ -1,8 +1,9 @@
 /**
  * Common WhatsApp for a shop group (SQL 106, migration 20270722120000).
  *
- * Patel R Choice (Dec 2026): six shops each linked "Ezzy ERP WhatsApp" by their own QR, and all
- * were unlinked together one morning. With the switch on, only the MAIN shop links WhatsApp;
+ * Patel R Choice (Dec 2026): six shops each linked "Ezzy ERP WhatsApp" by their own QR and number;
+ * when the links dropped one morning every shop had to be linked again. With the switch on, only the
+ * MAIN shop links WhatsApp (one QR, one link to look after);
  * every other shop of the group sends through that one login. Templates, automatic-send switches,
  * message history and credits stay each shop's own. Replies come to the main shop.
  */
@@ -83,8 +84,8 @@ export async function setOrgGroupWhatsApp(db: OrgGroupWhatsAppDb, organizationId
 type InvokeFn = (name: string, opts: { body: Record<string, unknown> }) => PromiseLike<{ data: unknown; error: unknown }>;
 
 /**
- * After switching on: unlink the other shops' own logins on the WhatsApp server, so the phone keeps
- * one linked device for the whole group. Returns how many shops could not be unlinked (0 = all
+ * After switching on: unlink the other shops' own logins on the WhatsApp server (they are not used
+ * any more, and would still take replies and a linked-device place on their phones). Returns how many shops could not be unlinked (0 = all
  * done), or null when the WhatsApp server function is not updated yet. The switch works either way;
  * a login left behind only keeps using one of the phone's linked devices.
  */
