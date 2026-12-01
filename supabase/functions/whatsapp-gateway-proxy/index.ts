@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { friendlyGatewayError, gatewayRequest, getGatewayConfig } from "../_shared/builtinGatewaySend.ts";
+import { forgetWhatsAppSessionOrgs, friendlyGatewayError, gatewayRequest, getGatewayConfig } from "../_shared/builtinGatewaySend.ts";
 import { formatPhoneNumber } from "../_shared/whatsappPhone.ts";
 import { planWappConnectSendSteps } from "../_shared/wappConnectSend.ts";
 import { loadCreditBlockReason } from "../_shared/whatsappCredits.ts";
@@ -95,7 +95,8 @@ serve(async (req) => {
       .from("whatsapp_logs")
       .update(patch)
       .eq("id", logId)
-      .eq("organization_id", organizationId)
+      // Common WhatsApp: the bill can be another shop's of the group that sends through this login.
+      .in("organization_id", await sessionMemberOrgs(supabaseAdmin, organizationId))
       .eq("error_message", RESEND_MARK);
     if (error) return json({ error: error.message }, 500);
     return json({ success: true });
@@ -107,6 +108,11 @@ serve(async (req) => {
     if (!cfg || req.headers.get("x-api-key") !== cfg.key) return json({ error: "Unauthorized" }, 401);
     const status = String(body.status ?? "");
     if (!VALID_STATUS.has(status)) return json({ error: "Invalid status" }, 400);
+    // Common WhatsApp: this shop sends through its main shop's login, and its row follows that
+    // login (SQL 106). An event of its own old login (being unlinked) must not overwrite it.
+    if ((await sessionOrgOf(supabaseAdmin, organizationId)) !== organizationId) {
+      return json({ success: true, ignored: "shop uses its group's common WhatsApp login" });
+    }
     const number = body.connectedNumber ? String(body.connectedNumber).replace(/\D/g, "") : null;
     const now = new Date().toISOString();
     const update: Record<string, unknown> = { builtin_status: status, updated_at: now, builtin_status_at: now };
@@ -138,6 +144,8 @@ serve(async (req) => {
     const cfg = getGatewayConfig();
     if (!cfg || req.headers.get("x-api-key") !== cfg.key) return json({ error: "Unauthorized" }, 401);
     const receipts = Array.isArray(body.receipts) ? body.receipts.slice(0, 200) : [];
+    // Common WhatsApp: ticks for a bill of any shop that sends through this login.
+    const tickOrgs = receipts.length ? await sessionMemberOrgs(supabaseAdmin, organizationId) : [organizationId];
     let updated = 0;
     for (const r of receipts as Record<string, unknown>[]) {
       const wamid = String(r?.messageId ?? "").trim();
@@ -153,7 +161,7 @@ serve(async (req) => {
         const { data, error } = await supabaseAdmin
           .from(table)
           .update(patch)
-          .eq("organization_id", organizationId)
+          .in("organization_id", tickOrgs)
           .eq("wamid", wamid)
           .in("status", from)
           .select("id, delivered_at");
@@ -187,6 +195,10 @@ serve(async (req) => {
     });
     if (ok === true) {
       const phone = body.phone ? String(body.phone).slice(0, 20) : undefined;
+      if (action === "group-unlink-own-logins") {
+        if (role !== "admin") continue;
+        return await unlinkGroupOwnLogins(supabaseAdmin, organizationId);
+      }
       return await handleControl(supabaseAdmin, action, organizationId, phone);
     }
   }
@@ -201,6 +213,17 @@ async function handleControl(
   phone?: string,
 ): Promise<Response> {
   const base = `/sessions/${encodeURIComponent(organizationId)}`;
+  // Common WhatsApp (SQL 106): this shop sends through its group's main shop login.
+  const sessionOrg = await sessionOrgOf(supabaseAdmin, organizationId);
+  const usesMain = sessionOrg !== organizationId;
+  if (usesMain && (action === "start" || action === "logout")) {
+    const { data: main } = await supabaseAdmin.from("organizations").select("name").eq("id", sessionOrg).maybeSingle();
+    const mainName = (main as { name?: string } | null)?.name ?? "the main shop";
+    return json(
+      { error: `This shop uses the common WhatsApp login of ${mainName}. Link or unlink WhatsApp in ${mainName}.`, code: "common_whatsapp" },
+      409,
+    );
+  }
   let result;
   if (action === "start") {
     result = await gatewayRequest(`${base}/start`, { method: "POST", body: phone ? { phone } : undefined });
@@ -226,6 +249,11 @@ async function handleControl(
   if (!result.ok) return json({ error: result.data.error ?? "Gateway error" }, result.status || 502);
 
   const status = String(result.data.status ?? "");
+  if (usesMain) {
+    // The status asked for is the main shop's (the request was pointed at its login); this shop's
+    // row follows the main shop's row in the database, so nothing is written here.
+    return json({ success: true, ...result.data, sharedWith: [], commonLogin: true });
+  }
   if (action !== "logout" && VALID_STATUS.has(status)) {
     const update: Record<string, unknown> = { builtin_status: status };
     if (status === "connected" && result.data.connectedNumber) {
@@ -244,13 +272,47 @@ async function handleControl(
       .eq("send_provider", "builtin")
       .eq("builtin_connected_number", linkedNumber)
       .neq("organization_id", organizationId);
-    const ids = ((others ?? []) as { organization_id: string }[]).map((o) => o.organization_id);
+    const sameLogin = new Set(await sessionMemberOrgs(supabaseAdmin, organizationId));
+    const ids = ((others ?? []) as { organization_id: string }[]).map((o) => o.organization_id).filter((id) => !sameLogin.has(id));
     if (ids.length) {
       const { data: orgs } = await supabaseAdmin.from("organizations").select("name").in("id", ids);
       sharedWith = ((orgs ?? []) as { name: string }[]).map((o) => o.name);
     }
   }
   return json({ success: true, ...result.data, sharedWith });
+}
+
+/** The shop whose WhatsApp login this shop sends from (SQL 106); itself before that SQL is run. */
+async function sessionOrgOf(supabaseAdmin: SupabaseClient, organizationId: string): Promise<string> {
+  const { data, error } = await supabaseAdmin.rpc("whatsapp_session_org", { p_organization_id: organizationId });
+  return !error && typeof data === "string" && data ? data : organizationId;
+}
+
+/** Every shop that sends through this shop's login: itself, and its group's other shops on Common WhatsApp. */
+async function sessionMemberOrgs(supabaseAdmin: SupabaseClient, organizationId: string): Promise<string[]> {
+  const { data, error } = await supabaseAdmin.rpc("whatsapp_session_member_orgs", { p_organization_id: organizationId });
+  const ids = !error && Array.isArray(data) ? (data as unknown[]).map((v) => String(v)).filter(Boolean) : [];
+  return ids.includes(organizationId) ? ids : [organizationId, ...ids];
+}
+
+/**
+ * Common WhatsApp was switched on: unlink the other shops' own logins on the WhatsApp server, so the
+ * phone keeps one linked device for the whole group. Called by an admin of the MAIN shop; only the
+ * shops that now send through its login are touched. A shop with no login of its own is skipped.
+ */
+async function unlinkGroupOwnLogins(supabaseAdmin: SupabaseClient, organizationId: string): Promise<Response> {
+  forgetWhatsAppSessionOrgs();
+  const members = (await sessionMemberOrgs(supabaseAdmin, organizationId)).filter((id) => id !== organizationId);
+  if (!members.length) return json({ success: true, unlinked: 0, failed: [] });
+  let unlinked = 0;
+  const failed: string[] = [];
+  for (const id of members) {
+    // ownSession: this shop's OWN old login, not the common one its sends now go through.
+    const result = await gatewayRequest(`/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }, undefined, { ownSession: true });
+    if (result.ok || result.status === 404) unlinked += 1;
+    else failed.push(id);
+  }
+  return json({ success: failed.length === 0, unlinked, failed });
 }
 
 async function callerId(supabaseAdmin: SupabaseClient, req: Request): Promise<string | null> {
@@ -292,7 +354,8 @@ async function resendAfterRelink(supabaseAdmin: SupabaseClient, organizationId: 
   const { data, error } = await supabaseAdmin
     .from("whatsapp_logs")
     .select("id, phone_number, reference_id, message, status, error_message, created_at, provider_response")
-    .eq("organization_id", organizationId)
+    // Common WhatsApp: the failed bills of every shop that sends through this login.
+    .in("organization_id", await sessionMemberOrgs(supabaseAdmin, organizationId))
     .eq("provider", "builtin")
     .in("status", ["failed", "pending"])
     .gte("created_at", since)
@@ -430,7 +493,11 @@ async function platformLinkAlerts(supabaseAdmin: SupabaseClient) {
     live.set(row.id, row);
   }
 
+  // Common WhatsApp: a shop that sends through its main shop's login has no login of its own on the
+  // server, and its main shop is in this list already.
+  const onCommonLogin = await shopsOnCommonLogin(supabaseAdmin);
   const down = rows.filter((row) => {
+    if (onCommonLogin.has(row.organization_id)) return false;
     const status = live.get(row.organization_id)?.status ?? (gatewayReachable ? "disconnected" : row.builtin_status);
     return status !== "connected";
   });
@@ -471,4 +538,23 @@ async function platformLinkAlerts(supabaseAdmin: SupabaseClient) {
   });
   alerts.sort((a, b) => b.failedWaiting - a.failedWaiting || String(b.since ?? "").localeCompare(String(a.since ?? "")));
   return { success: true, gatewayReachable, alerts };
+}
+
+/** Shops (not the main one) of groups with Common WhatsApp on. Empty before SQL 106 is run. */
+async function shopsOnCommonLogin(supabaseAdmin: SupabaseClient): Promise<Set<string>> {
+  const out = new Set<string>();
+  const { data: groups, error } = await supabaseAdmin
+    .from("org_groups")
+    .select("id, main_organization_id")
+    .eq("share_whatsapp", true);
+  if (error || !groups?.length) return out;
+  const mains = new Map((groups as { id: string; main_organization_id: string }[]).map((g) => [g.id, g.main_organization_id]));
+  const { data: members } = await supabaseAdmin
+    .from("org_group_members")
+    .select("organization_id, group_id")
+    .in("group_id", [...mains.keys()]);
+  for (const m of (members ?? []) as { organization_id: string; group_id: string }[]) {
+    if (mains.get(m.group_id) !== m.organization_id) out.add(m.organization_id);
+  }
+  return out;
 }

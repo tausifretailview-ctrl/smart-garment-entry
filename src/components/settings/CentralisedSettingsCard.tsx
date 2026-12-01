@@ -19,6 +19,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { SettingsSection, SettingsToggle } from "@/components/settings/settingsLayout";
+import { CommonWhatsAppSwitch } from "@/components/settings/CommonWhatsAppSwitch";
 import {
   ORG_GROUP_FEATURES,
   OrgGroupSqlMissing,
@@ -236,6 +237,9 @@ export function CentralisedSettingsCard() {
                 />
               ))}
             </div>
+
+            {/* One WhatsApp login for the whole group (SQL 106): saved at once, not with the button below. */}
+            {group && org?.id ? <CommonWhatsAppSwitch organizationId={org.id} disabled={busy} /> : null}
 
             <div className="flex flex-wrap items-center gap-2">
               <Button onClick={onSave} disabled={busy || shopChoices.length <= 1} className="gap-1.5">
