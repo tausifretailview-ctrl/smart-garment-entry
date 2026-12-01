@@ -120,3 +120,39 @@ describe("product image helpers", () => {
     expect(fitImageInBox({ dataUrl: "", width: 100, height: 200 }, 5, 5, 10, 10)).toEqual({ x: 7.5, y: 5, w: 5, h: 10 });
   });
 });
+
+describe("one card per article (Jindal Trading, Dec 2026)", () => {
+  // "959" RED CHIEF TAN bought three times at different prices; only one row has a photo.
+  const article: CatalogueProduct[] = [
+    { id: "a1", product_name: "959", brand: "RED CHIEF", color: "TAN", image_url: null },
+    { id: "a2", product_name: "959 ", brand: "Red Chief", color: "tan", image_url: "https://x.test/959.jpg" },
+    { id: "a3", product_name: "959", brand: "RED CHIEF", color: "TAN", image_url: null },
+    { id: "b1", product_name: "959", brand: "RED CHIEF", color: "BLACK", image_url: "https://x.test/959b.jpg" },
+  ];
+  const lots: CatalogueVariant[] = [
+    { product_id: "a1", size: "7", stock_qty: 7, sale_price: 1611, mrp: 2795 },
+    { product_id: "a2", size: "6", stock_qty: 10, sale_price: 1553, mrp: 2795 },
+    { product_id: "a2", size: "11", stock_qty: 4, sale_price: 1553, mrp: 2795 },
+    { product_id: "a3", size: "5", stock_qty: 3, sale_price: 1426, mrp: 2595 },
+    { product_id: "a3", size: "7", stock_qty: 2, sale_price: 1426, mrp: 2595 },
+    { product_id: "b1", size: "8", stock_qty: 9, sale_price: 1553, mrp: 2795 },
+  ];
+
+  it("joins the same name, brand and colour into one card with every size and the stock added up", () => {
+    const items = buildCatalogueItems(article, lots, { stock: "in", onlyWithPhoto: true });
+    expect(items.map((i) => [i.id, i.productIds, i.sizes, i.stock])).toEqual([
+      ["a1", ["a1", "a2", "a3"], ["5", "6", "7", "11"], 26],
+      ["b1", ["b1"], ["8"], 9],
+    ]);
+    // Size 7 is in two lots: 7 + 2.
+    expect(items[0].sizeStock.find((s) => s.size === "7")?.qty).toBe(9);
+    // The photo of the row that has one; prices as a range.
+    expect(items[0].imageUrl).toBe("https://x.test/959.jpg");
+    expect(cataloguePriceLine(items[0], "sale")).toBe("Rs.1,426 - 1,611");
+    expect(cataloguePriceLine(items[0], "mrp")).toBe("MRP Rs.2,595 - 2,795");
+  });
+
+  it("the stock buttons count articles, not rows", () => {
+    expect(catalogueStockCounts(article, lots, { onlyWithPhoto: false })).toEqual({ in: 2, low: 0, out: 0, all: 2 });
+  });
+});

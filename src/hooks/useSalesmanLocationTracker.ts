@@ -35,7 +35,26 @@ export type TrackerStatus =
   | "starting"
   | "on"
   | "denied"
+  /** Permission given, but the phone's Location (GPS) switch is off. */
+  | "gps-off"
   | "unavailable";
+
+/**
+ * The location plugin answers NOT_AUTHORIZED both when the permission is refused and when the
+ * phone's Location switch is off ("Location services disabled."). Jindal Trading (Dec 2026): the
+ * app said "Location blocked" while the permission was allowed.
+ */
+export function trackerStatusFromError(error: { code?: string; message?: string } | null | undefined): "denied" | "gps-off" | null {
+  if (!error) return null;
+  if (/disabled|services? (are |is )?off|location is off/i.test(String(error.message ?? ""))) return "gps-off";
+  if (error.code === "NOT_AUTHORIZED") return "denied";
+  return null;
+}
+
+/** Statuses that are tried again when the app comes back to the front (and every 20 s while in front). */
+export function trackerShouldRetry(status: TrackerStatus): boolean {
+  return status === "denied" || status === "gps-off";
+}
 
 const consentKey = (orgId: string, userId: string) => `ezzy_salesman_location_consent:${orgId}:${userId}`;
 const queueKey = (orgId: string, userId: string) => `ezzy_salesman_location_queue:${orgId}:${userId}`;
@@ -108,6 +127,21 @@ export function useSalesmanLocationTracker(opts: {
   const [inHours, setInHours] = useState(() => isWithinWindow(trackingWindow, new Date()));
   const [consent, setConsent] = useState<ReturnType<typeof readConsent>>(null);
   const [status, setStatus] = useState<TrackerStatus>("off");
+  // Allowed in Settings, or Location switched on, after a refusal: start again (it stayed
+  // "blocked" until the app was closed and opened).
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!trackerShouldRetry(status)) return;
+    const retry = () => {
+      if (document.visibilityState === "visible") setAttempt((n) => n + 1);
+    };
+    document.addEventListener("visibilitychange", retry);
+    const id = window.setInterval(retry, 20_000);
+    return () => {
+      document.removeEventListener("visibilitychange", retry);
+      window.clearInterval(id);
+    };
+  }, [status]);
 
   useEffect(() => {
     setConsent(organizationId && userId ? readConsent(organizationId, userId) : null);
@@ -222,13 +256,14 @@ export function useSalesmanLocationTracker(opts: {
         {
           backgroundTitle: "Field Sales: sharing location",
           backgroundMessage: "Your shop sees your area during work hours. Stops after work hours.",
-          requestPermissions: true,
+          // Ask once; a retry only checks again (the phone does not ask a second time anyway).
+          requestPermissions: attempt === 0,
           stale: false,
           distanceFilter: 50,
         },
         (location, error) => {
           if (error) {
-            setStatus(error.code === "NOT_AUTHORIZED" ? "denied" : "on");
+            setStatus(trackerStatusFromError(error) ?? "on");
             return;
           }
           if (!location) return;
@@ -256,7 +291,14 @@ export function useSalesmanLocationTracker(opts: {
       removeWatcher?.();
       void flush();
     };
-  }, [enabled, wanted, consent, organizationId, userId]);
+  }, [enabled, wanted, consent, organizationId, userId, attempt]);
 
-  return { status, wanted, accept, decline };
+  /** The app's page in the phone's Settings (to allow location). */
+  const openSettings = useCallback(() => {
+    if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("BackgroundGeolocation")) {
+      void BackgroundGeolocation.openSettings().catch(() => undefined);
+    }
+  }, []);
+
+  return { status, wanted, accept, decline, openSettings };
 }

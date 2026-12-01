@@ -152,6 +152,22 @@ export function useProductCatalogue() {
           );
           list = [...list, ...extra].sort((a, b) => a.product_name.localeCompare(b.product_name));
         }
+        // The same article saved again at another price often has no photo of its own: read
+        // those rows too, so its card shows every size (one card per article, the photo of the
+        // row that has one).
+        const names = [...new Set(list.map((p) => p.product_name).filter(Boolean))];
+        if (names.length > 0) {
+          const haveIds = new Set(list.map((p) => p.id));
+          const siblings = await fetchInIdBatches<CatalogueProduct>(
+            names,
+            (batch) => filtered().in("product_name", batch).order("id") as never,
+            { size: 80 },
+          );
+          const extra = siblings.filter((p) => !haveIds.has(p.id));
+          if (extra.length > 0) {
+            list = [...list, ...extra].sort((a, b) => a.product_name.localeCompare(b.product_name));
+          }
+        }
       } else {
         const { data: products, error } = await filtered().order("product_name").limit(CATALOGUE_MAX_PRODUCTS);
         if (error) throw error;
