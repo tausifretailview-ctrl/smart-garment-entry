@@ -111,6 +111,7 @@ export function PurchaseMobileSaveBar({
   onSave,
   loading,
   excelImport,
+  saveProgress,
   lineCount,
   filledCount,
   netAmount,
@@ -118,6 +119,8 @@ export function PurchaseMobileSaveBar({
   onSave: () => void;
   loading: boolean;
   excelImport: { current: number; total: number } | null;
+  /** A large bill being saved in parts: lines saved so far. */
+  saveProgress?: { saved: number; total: number } | null;
   /** All lines (an empty bill cannot be saved). */
   lineCount: number;
   /** Lines with a product (the amount shows on the button when there are any). */
@@ -139,8 +142,10 @@ export function PurchaseMobileSaveBar({
         {excelImport ? <Loader2 className="h-4 w-4 animate-spin" /> : loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
         {excelImport
           ? `Importing ${excelImport.current.toLocaleString("en-IN")} / ${excelImport.total.toLocaleString("en-IN")}...`
-          : loading
-            ? "Saving…"
+          : loading && saveProgress
+            ? `Saving ${saveProgress.saved.toLocaleString("en-IN")} / ${saveProgress.total.toLocaleString("en-IN")}…`
+            : loading
+              ? "Saving…"
             : `Save Bill${filledCount > 0 ? ` · ${rupees(netAmount || 0)}` : ""}`}
       </button>
     </div>

@@ -240,11 +240,17 @@ export class MockBackend {
     }
   }
 
-  /** Very small PostgREST: `col=eq.value` filters on the table's rows; everything else ignored. */
+  /** Very small PostgREST: `col=eq.value` and `col=neq.value` filters on the table's rows; everything else ignored. */
   private select(route: Route, table: string, url: URL): Promise<void> {
     let rows = this.tables[table] ?? [];
     for (const [col, raw] of url.searchParams) {
       if (["select", "order", "limit", "offset", "or", "and"].includes(col)) continue;
+      // `col=neq.value` (a read that leaves one record out, e.g. the bill being edited).
+      const not = /^neq\.(.*)$/.exec(raw);
+      if (not) {
+        rows = rows.filter((r) => !(col in r) || String(r[col]) !== not[1]);
+        continue;
+      }
       const m = /^eq\.(.*)$/.exec(raw);
       if (!m) continue;
       rows = rows.filter((r) => !(col in r) || String(r[col]) === m[1]);

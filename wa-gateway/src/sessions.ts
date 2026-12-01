@@ -4,8 +4,10 @@ import QRCode from "qrcode";
 import pino from "pino";
 import makeWASocket, {
   areJidsSameUser,
+  DEFAULT_CONNECTION_CONFIG,
   DisconnectReason,
   fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   normalizeMessageContent,
   type WAMessage,
   type WASocket,
@@ -13,6 +15,7 @@ import makeWASocket, {
 } from "@whiskeysockets/baileys";
 import { isDiskFull, pruneSessionDir } from "./storage.js";
 import { CREDS_BACKUP_FILE, CREDS_FILE, hasLinkedCredsOnDisk, ownUserIds, readLinkedCreds, useSafeAuthState } from "./authState.js";
+import { createWaVersionResolver, type WaVersion } from "./waVersion.js";
 
 /**
  * Uploaded posters, so a bulk campaign uploads its poster to WhatsApp once instead of once per number
@@ -75,6 +78,8 @@ interface Session {
   groupPending: number;
   /** A new link (QR / code) is being made; on open its time is written to LINKED_AT_FILE. */
   newLink: boolean;
+  /** WhatsApp refused the last connect because of the version presented (405); cleared on the next try. */
+  versionRefused: boolean;
   /** Bill customers saved as contacts one at a time, CONTACT_SAVE_MIN/MAX_GAP_MS apart. */
   contactQueue: Promise<unknown>;
   lastContactSaveAt: number;
@@ -89,6 +94,12 @@ interface Session {
   limitsCheckedAt: number;
 }
 
+/**
+ * WhatsApp's answer to a connect that presents a WhatsApp Web version it no longer accepts
+ * ("Connection Failure", <failure reason="405">). Not in Baileys' DisconnectReason.
+ */
+const WA_VERSION_REFUSED = 405;
+
 /** Plain words for WhatsApp's close codes (Baileys DisconnectReason). */
 function closeReason(code: number | undefined): string {
   switch (code) {
@@ -98,6 +109,8 @@ function closeReason(code: number | undefined): string {
       return "WhatsApp blocked this number from sending (often after many messages to people who have not saved it). Check WhatsApp on the phone.";
     case DisconnectReason.connectionReplaced:
       return "This number was opened on another WhatsApp Web or server, which pushed this link off. Reconnecting.";
+    case WA_VERSION_REFUSED:
+      return "WhatsApp refused the server's WhatsApp Web version (too old). The server is looking up the current version and reconnects by itself.";
     case DisconnectReason.badSession:
     case DisconnectReason.multideviceMismatch:
       return "WhatsApp rejected the saved link. Unlink and link the number again.";
@@ -237,6 +250,24 @@ export function optOutKeyword(text: string): "stop" | "start" | null {
   return null;
 }
 const logger = pino({ level: process.env.LOG_LEVEL ?? "warn" });
+
+/** The last WhatsApp Web revision looked up from WhatsApp itself; on the volume, beside the numbers' folders. */
+const WA_VERSION_FILE = path.join(AUTH_DIR, "..", "wa-version.json");
+
+/**
+ * The WhatsApp Web version presented on connect: WhatsApp's own current revision first, not the
+ * constant in Baileys (see waVersion.ts: on 1 Dec 2026 WhatsApp began refusing that one, every
+ * number dropped and no QR could be made).
+ */
+const waVersion = createWaVersionResolver({
+  live: () => fetchLatestWaWebVersion({ signal: AbortSignal.timeout(10_000) }),
+  published: () => fetchLatestBaileysVersion(),
+  bundled: DEFAULT_CONNECTION_CONFIG.version as WaVersion,
+  load: () => JSON.parse(fs.readFileSync(WA_VERSION_FILE, "utf8")).version,
+  save: (version) => fs.writeFileSync(WA_VERSION_FILE, JSON.stringify({ version, at: new Date().toISOString() })),
+  // Always printed: the log shows which version each connect presents and where it came from.
+  log: (message) => console.log(message),
+});
 /** Shown when a number's saved link on the server is gone or damaged and a restore or reconnect cannot use it. */
 const LINK_LOST_REASON =
   "The saved WhatsApp link on the server is missing or damaged, so it cannot reconnect by itself. Link the number again.";
@@ -510,7 +541,7 @@ export class SessionManager {
         mediaCache: makeMediaCache(),
         lastClose: null,
         lastGroupAddAt: 0, groupQueue: Promise.resolve(), groupPending: 0,
-        newLink: false, contactQueue: Promise.resolve(), lastContactSaveAt: 0,
+        newLink: false, versionRefused: false, contactQueue: Promise.resolve(), lastContactSaveAt: 0,
         reachoutUntil: null, reachoutType: null, chatCap: null, limitsCheckedAt: 0,
       };
       this.sessions.set(orgId, s);
@@ -603,7 +634,8 @@ export class SessionManager {
         await this.notify(orgId, s);
         return;
       }
-      const { version } = await fetchLatestBaileysVersion();
+      const { version } = await waVersion.get();
+      s.versionRefused = false;
       const sock = makeWASocket({
         version,
         auth: state,
@@ -673,6 +705,11 @@ export class SessionManager {
           s.sock = null;
           s.qr = null;
           s.pairingCode = null;
+          // WhatsApp no longer accepts the version this connect presented: the next try looks up the current one.
+          if (code === WA_VERSION_REFUSED) {
+            waVersion.rejected(version);
+            s.versionRefused = true;
+          }
           // `account` is written only when the phone accepts the link; a pairing-code request already sets `me`.
           const linked = Boolean(state.creds.account);
           if (linked && !s.stopped && code !== DisconnectReason.restartRequired) {
@@ -803,8 +840,19 @@ export class SessionManager {
         throw isDiskFull(again) ? new Error(DISK_FULL_MESSAGE) : again;
       }
     }
+    // Read through a function: the status changes while we wait, which the type checker cannot see.
+    const noQrYet = () => s.status !== "qr" && s.status !== "connected";
     // Give Baileys a moment to emit the first QR (the socket must be ready before a pairing code too)
-    for (let i = 0; i < 40 && s.status !== "qr" && s.status !== "connected"; i++) await sleep(250);
+    for (let i = 0; i < 40 && noQrYet() && !s.versionRefused; i++) await sleep(250);
+    // WhatsApp refused the version presented (405): the current one has been looked up meanwhile, so
+    // try once more now instead of leaving the user with no QR.
+    if (s.versionRefused && noQrYet() && !s.sock && !s.starting) {
+      await this.connect(orgId, true);
+      for (let i = 0; i < 40 && noQrYet() && !s.versionRefused; i++) await sleep(250);
+    }
+    if (s.versionRefused && noQrYet()) {
+      throw new Error("WhatsApp refused the server's WhatsApp Web version. The server is looking up the current version; try Connect again in a minute.");
+    }
     if (digits && s.status === "qr" && s.sock) {
       const code = await s.sock.requestPairingCode(digits);
       s.pairingCode = code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;

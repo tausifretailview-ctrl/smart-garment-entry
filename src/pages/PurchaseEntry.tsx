@@ -298,6 +298,18 @@ import {
   type LiveNameCatalogClient,
 } from "@/utils/purchaseDeletedLineProducts";
 import { bestEffortWrite, rollbackStep } from "@/lib/rollbackStep";
+import {
+  PURCHASE_PARTS_MIN_LINES,
+  PurchasePartlySavedError,
+  canSavePurchaseInParts,
+  decidePartlySaved,
+  purchaseBillIdentity,
+  readPartlySavedPurchase,
+  savePurchaseBillInParts,
+  writePartlySavedPurchase,
+  type PartlySavedPurchase,
+  type PurchaseBillRow,
+} from "@/lib/data/purchaseSaveInParts";
 
 const PURCHASE_LINE_UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -799,6 +811,14 @@ const PurchaseEntry = () => {
     fingerprint: string;
     savedAt: number;
   } | null>(null);
+  /**
+   * A large bill left partly saved (SQL 108: big bills go to the database in parts). The next Save
+   * of the same bill adds the rest instead of making a second bill. Also kept in localStorage, so
+   * a restored draft can finish it after the page was closed.
+   */
+  const partlySavedPurchaseRef = useRef<PartlySavedPurchase | null>(null);
+  /** Lines saved so far while a large bill is being saved in parts (shown on the Save button). */
+  const [saveProgress, setSaveProgress] = useState<{ saved: number; total: number } | null>(null);
   /** Client temp_ids already inserted during an edit save — blocks re-insert on retry. */
   const editSaveInsertedTempIdsRef = useRef<Set<string>>(new Set());
   /** Saved lines whose Remove the user already confirmed — Save does not ask again for these. */
@@ -6068,6 +6088,23 @@ const PurchaseEntry = () => {
       pendingImportRef.current = null;
     }
 
+    // A large bill left partly saved by an earlier Save (SQL 108) holds this supplier invoice
+    // number already. The checks below must not take it for another bill: they would change
+    // the invoice number or stop the Save, and the rest of the lines could never be added.
+    const partlySavedPrior: PartlySavedPurchase | null =
+      !isEditMode && currentOrganization?.id
+        ? partlySavedPurchaseRef.current ?? (user?.id ? readPartlySavedPurchase(currentOrganization.id, user.id) : null)
+        : null;
+    const partlySavedSameBill =
+      !!partlySavedPrior &&
+      partlySavedPrior.identity ===
+        purchaseBillIdentity({
+          supplierId: billData.supplier_id,
+          supplierName: billData.supplier_name,
+          supplierInvoiceNo: billData.supplier_invoice_no,
+          billDate: format(billDate, "yyyy-MM-dd"),
+        });
+
     // UNIQUENESS CHECK: Supplier Invoice No must be unique per supplier among active bills.
     // Cancelled bills are voided — same number may be reused (same as permanent delete).
     // When the user accepted the auto-generated serial (it collides because the global
@@ -6080,7 +6117,7 @@ const PurchaseEntry = () => {
           currentOrganization.id,
           billData.supplier_id,
           billData.supplier_invoice_no.trim(),
-          isEditMode ? editingBillId : null,
+          isEditMode ? editingBillId : partlySavedSameBill ? partlySavedPrior!.billId : null,
         );
         dupBills = clash ? [clash] : [];
       } catch (dupErr) {
@@ -6153,7 +6190,7 @@ const PurchaseEntry = () => {
     // supplier_invoice_no (e.g. the VELVET case: 3 bills /26 /27 /28 for the same
     // supplier on the same date with the same items, all saved within ~30 minutes).
     // We only check non-edit mode; user can override via "Save Anyway".
-    if (!isEditMode && !overrideDuplicateRef.current && billData.supplier_id && currentOrganization?.id) {
+    if (!isEditMode && !overrideDuplicateRef.current && !partlySavedSameBill && billData.supplier_id && currentOrganization?.id) {
       const filledQty = saveLines.reduce((s, r) => s + (Number(r.qty) || 0), 0);
       if (filledQty > 0) {
         const billDateStr = format(billDate, "yyyy-MM-dd");
@@ -6923,10 +6960,59 @@ const PurchaseEntry = () => {
           return;
         }
 
+        // A large bill left partly saved by an earlier Save (it is saved in parts): finish that
+        // bill. It must be found before the duplicate check below, which would see it as a copy.
+        const partlyKeyUser = user?.id ?? "";
+        const loadLivePurchaseBill = async (billId: string): Promise<PurchaseBillRow | null> => {
+          const { data } = await supabase
+            .from("purchase_bills")
+            .select("*")
+            .eq("id", billId)
+            .eq("organization_id", currentOrganization.id)
+            .is("deleted_at", null)
+            .maybeSingle();
+          const row = data as (PurchaseBillRow & { is_cancelled?: boolean | null }) | null;
+          return row && !row.is_cancelled ? row : null;
+        };
+        let resumeBillId: string | null = null;
+        {
+          const prior = partlySavedPrior;
+          const decision = decidePartlySaved(prior, {
+            fingerprint: saveFingerprint,
+            identity: purchaseBillIdentity({
+              supplierId: billData.supplier_id,
+              supplierName: billData.supplier_name,
+              supplierInvoiceNo: billData.supplier_invoice_no,
+              billDate: format(billDate, "yyyy-MM-dd"),
+            }),
+          });
+          if (decision.kind !== "new" && prior) {
+            const stillThere = await loadLivePurchaseBill(prior.billId);
+            if (!stillThere) {
+              // Deleted or cancelled meanwhile: nothing to finish.
+              partlySavedPurchaseRef.current = null;
+              if (partlyKeyUser) writePartlySavedPurchase(currentOrganization.id, partlyKeyUser, null);
+            } else if (decision.kind === "resume") {
+              resumeBillId = prior.billId;
+            } else {
+              toast({
+                title: `${decision.softwareBillNo || "This bill"} is partly saved`,
+                description:
+                  `${decision.savedLines.toLocaleString("en-IN")} of ${decision.totalLines.toLocaleString("en-IN")} lines are already saved, ` +
+                  `and the lines on screen were changed after that, so the rest cannot be added safely. ` +
+                  `Put the lines back as they were and click Save, or delete ${decision.softwareBillNo || "that bill"} in the Purchase dashboard and save this bill again.`,
+                variant: "destructive",
+                duration: 20000,
+              });
+              return;
+            }
+          }
+        }
+
         // Duplicate bill detection: same supplier name + date + amount — only warn when
         // supplier invoice serial also matches (same-name suppliers / products are allowed;
         // serial is the unique bill key).
-        if (!pendingSaveRef.current) {
+        if (!pendingSaveRef.current && !resumeBillId) {
           const formattedDate = format(billDate, "yyyy-MM-dd");
           const currentInv = billData.supplier_invoice_no.trim();
           const { data: existingBills } = await supabase
@@ -7043,7 +7129,16 @@ const PurchaseEntry = () => {
           err?.code === "42883" ||
           /save_purchase_bill_with_items_atomic/i.test(String(err?.message || err?.hint || ""));
 
-        if (rpcItems.length > 50) {
+        // A large bill (an Excel import of thousands of lines) goes to the database in parts: one
+        // statement for all of it ran out of time (57014 on a 5,036-line bill, Dec 2026). Needs
+        // SQL 108; before that SQL is run a large bill is saved in one step as before.
+        purchaseSavePhase = "save-in-parts-check";
+        const saveInParts =
+          resumeBillId !== null ||
+          (rpcItems.length > PURCHASE_PARTS_MIN_LINES &&
+            (await canSavePurchaseInParts(supabase as never, currentOrganization.id)));
+
+        if (rpcItems.length > 50 && !saveInParts) {
           toast({
             title: "Saving large bill...",
             description: `Saving ${rpcItems.length} items atomically. Please wait...`,
@@ -7051,15 +7146,73 @@ const PurchaseEntry = () => {
         }
 
         let billDataResult: any = null;
-        purchaseSavePhase = "save_purchase_bill_with_items_atomic";
-        const { data: atomicBill, error: atomicError } = await (supabase as any).rpc(
-          "save_purchase_bill_with_items_atomic",
-          {
+        let atomicBill: PurchaseBillRow | null = null;
+        let atomicError: { code?: string; message?: string; hint?: string } | null = null;
+        if (saveInParts) {
+          purchaseSavePhase = resumeBillId ? "save-in-parts-resume" : "save-in-parts";
+          const partsOrgId = currentOrganization.id;
+          setSaveProgress({ saved: 0, total: rpcItems.length });
+          toast({
+            title: resumeBillId ? "Adding the rest of the bill..." : "Saving large bill in parts...",
+            description: `${rpcItems.length.toLocaleString("en-IN")} lines. The Save button shows the progress. Keep this page open.`,
+          });
+          try {
+            atomicBill = await savePurchaseBillInParts(supabase as never, {
+              organizationId: partsOrgId,
+              bill: rpcBill,
+              items: rpcItems,
+              resume: resumeBillId ? { billId: resumeBillId } : null,
+              loadBill: loadLivePurchaseBill,
+              // bill_entry_at is this Save's own timestamp: only a bill made by this try has it.
+              findCreatedBill: async () => {
+                const { data } = await supabase
+                  .from("purchase_bills")
+                  .select("*")
+                  .eq("organization_id", partsOrgId)
+                  .eq("supplier_name", billData.supplier_name)
+                  .eq("bill_entry_at", rpcBill.bill_entry_at)
+                  .is("deleted_at", null)
+                  .limit(1)
+                  .maybeSingle();
+                return (data as PurchaseBillRow | null) ?? null;
+              },
+              onProgress: ({ saved, total }) => setSaveProgress({ saved, total }),
+            });
+            partlySavedPurchaseRef.current = null;
+            if (partlyKeyUser) writePartlySavedPurchase(partsOrgId, partlyKeyUser, null);
+          } catch (partsError) {
+            if (partsError instanceof PurchasePartlySavedError) {
+              const left: PartlySavedPurchase = {
+                billId: partsError.billId,
+                softwareBillNo: partsError.softwareBillNo,
+                fingerprint: saveFingerprint,
+                identity: purchaseBillIdentity({
+                  supplierId: billData.supplier_id,
+                  supplierName: billData.supplier_name,
+                  supplierInvoiceNo: billData.supplier_invoice_no,
+                  billDate: format(billDate, "yyyy-MM-dd"),
+                }),
+                savedLines: partsError.savedLines,
+                totalLines: partsError.totalLines,
+                at: Date.now(),
+              };
+              partlySavedPurchaseRef.current = left;
+              if (partlyKeyUser) writePartlySavedPurchase(partsOrgId, partlyKeyUser, left);
+            }
+            throw partsError;
+          } finally {
+            setSaveProgress(null);
+          }
+        } else {
+          purchaseSavePhase = "save_purchase_bill_with_items_atomic";
+          const res = await (supabase as any).rpc("save_purchase_bill_with_items_atomic", {
             p_organization_id: currentOrganization.id,
             p_bill: rpcBill,
             p_items: rpcItems,
-          },
-        );
+          });
+          atomicBill = (res.data as PurchaseBillRow | null) ?? null;
+          atomicError = res.error;
+        }
 
         posSaveMark("save_bill_rpc");
         if (!atomicError && atomicBill) {
@@ -7449,6 +7602,18 @@ const PurchaseEntry = () => {
         itemCount: saveLines.length,
         isEdit: isEditMode,
       });
+      if (error instanceof PurchasePartlySavedError) {
+        // The bill exists with part of its lines; the draft on screen is kept. Save again adds the rest.
+        const why = extractErrorInfo(error.cause).message;
+        toast({
+          title: "Bill partly saved — click Save again",
+          description: `${error.message}${why ? ` (Stopped by: ${why})` : ""}`,
+          variant: "destructive",
+          duration: 30000,
+        });
+        purchaseSaveFinalizedRef.current = false;
+        return;
+      }
       const copy = formatPurchaseBillSaveFailedCopy({ error, lineItems: saveLines });
       toast({
         title: copy.title,
@@ -8883,6 +9048,7 @@ const PurchaseEntry = () => {
             onSave={handleSave}
             loading={loading}
             excelImport={excelImportLoading}
+            saveProgress={saveProgress}
             lineCount={lineItems.length}
             filledCount={filledItems.length}
             netAmount={totals.netAmount}
@@ -9221,6 +9387,7 @@ const PurchaseEntry = () => {
         onSave={handleSaveStable}
         loading={loading}
         excelImport={excelImportLoading}
+        saveProgress={saveProgress}
         isBillLocked={isBillLocked}
       />
 

@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/check-schema-migrations-drift.mjs",
   "generatedAt": "2026-12-01",
-  "count": 1006,
-  "fileCount": 1024,
+  "count": 1007,
+  "fileCount": 1025,
   "versions": [
     "20251106190718",
     "20251106190735",
@@ -1009,7 +1009,8 @@
     "20270716120000",
     "20270718120000",
     "20270720120000",
-    "20270722120000"
+    "20270722120000",
+    "20270724120000"
   ],
   "files": [
     "20251106190718_ff858ff9-7711-4517-9041-0985e2b8127a.sql",
@@ -2035,7 +2036,8 @@
     "20270716120000_org_group_points_remerge.sql",
     "20270718120000_sales_void_rights_guard.sql",
     "20270720120000_product_color_cards_by_name.sql",
-    "20270722120000_org_group_shared_whatsapp.sql"
+    "20270722120000_org_group_shared_whatsapp.sql",
+    "20270724120000_purchase_bill_save_in_parts.sql"
   ],
   "duplicateVersions": [
     {

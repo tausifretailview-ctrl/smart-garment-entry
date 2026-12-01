@@ -28,6 +28,8 @@ export type PurchaseTotalsFooterProps = {
   onSave: () => void;
   loading: boolean;
   excelImport: { current: number; total: number } | null;
+  /** A large bill being saved in parts: lines saved so far. */
+  saveProgress?: { saved: number; total: number } | null;
   isBillLocked: boolean;
 };
 
@@ -55,6 +57,7 @@ export const PurchaseTotalsFooter = memo(function PurchaseTotalsFooter({
   onSave,
   loading,
   excelImport,
+  saveProgress,
   isBillLocked,
 }: PurchaseTotalsFooterProps) {
   return (
@@ -157,6 +160,10 @@ export const PurchaseTotalsFooter = memo(function PurchaseTotalsFooter({
           >
             {excelImport ? (
               <><Loader2 className="h-3 w-3 animate-spin" /> Importing {excelImport.current.toLocaleString("en-IN")}/{excelImport.total.toLocaleString("en-IN")}...</>
+            ) : loading && saveProgress ? (
+              <span data-testid="purchase-save-progress" className="inline-flex items-center gap-1.5">
+                <Loader2 className="h-3 w-3 animate-spin" /> Saving {saveProgress.saved.toLocaleString("en-IN")}/{saveProgress.total.toLocaleString("en-IN")}...
+              </span>
             ) : loading ? (
               <><Loader2 className="h-3 w-3 animate-spin" /> Saving...</>
             ) : (
