@@ -27,7 +27,10 @@ export type CatalogueVariant = {
 };
 
 export type CatalogueItem = {
+  /** The article's first product. */
   id: string;
+  /** Every product of the article (the same name, brand and colour at other prices). */
+  productIds: string[];
   name: string;
   brand: string;
   category: string;
@@ -76,6 +79,16 @@ export type CatalogueBuildOptions = {
   images?: ReadonlyMap<string, string>;
 };
 
+/**
+ * One card per article: the same product saved again at another MRP / price (a new purchase
+ * lot) is one card with all its sizes, not a card per price (Jindal Trading, Dec 2026: "959"
+ * RED CHIEF TAN showed three times, sizes 7 / 6-11 / 5,11). Same name, brand and colour.
+ */
+export function catalogueArticleKey(p: Pick<CatalogueProduct, "product_name" | "brand" | "color">): string {
+  const norm = (v: string | null | undefined) => (v ?? "").replace(/\s+/g, " ").trim().toUpperCase();
+  return [norm(p.product_name), norm(p.brand), norm(p.color)].join("|");
+}
+
 export function buildCatalogueItems(
   products: CatalogueProduct[],
   variants: CatalogueVariant[],
@@ -88,11 +101,22 @@ export function buildCatalogueItems(
     list.push(v);
     byProduct.set(v.product_id, list);
   }
-  const items: CatalogueItem[] = [];
+  // Articles in the order their first product comes.
+  const groups = new Map<string, CatalogueProduct[]>();
   for (const p of products) {
-    const imageUrl = (isUsableImageUrl(p.image_url) ? p.image_url : opts.images?.get(p.id)) || null;
+    const key = catalogueArticleKey(p);
+    const list = groups.get(key) ?? [];
+    list.push(p);
+    groups.set(key, list);
+  }
+  const photoOf = (p: CatalogueProduct) => (isUsableImageUrl(p.image_url) ? p.image_url : opts.images?.get(p.id)) || null;
+  const items: CatalogueItem[] = [];
+  for (const group of groups.values()) {
+    const first = group[0];
+    // The article's photo: the first of its products that has one.
+    const imageUrl = group.map(photoOf).find(Boolean) ?? null;
     if (opts.onlyWithPhoto && !imageUrl) continue;
-    const all = byProduct.get(p.id) ?? [];
+    const all = group.flatMap((p) => byProduct.get(p.id) ?? []);
     const inStock = all.filter((v) => (Number(v.stock_qty) || 0) > 0);
     const stock = inStock.reduce((sum, v) => sum + (Number(v.stock_qty) || 0), 0);
     if (!passesCatalogueStockFilter(stock, filter)) continue;
@@ -106,19 +130,21 @@ export function buildCatalogueItems(
     }
     const sizes = sortSizes([...qtyBySize.keys()]);
     const colors = [...new Set(shown.map((v) => (v.color || "").trim()).filter(Boolean))];
-    if (colors.length === 0 && p.color?.trim()) colors.push(p.color.trim());
+    if (colors.length === 0 && first.color?.trim()) colors.push(first.color.trim());
+    const pick = (f: (p: CatalogueProduct) => string | null | undefined) => (group.map(f).find((v) => (v || "").trim()) || "").trim();
     items.push({
-      id: p.id,
-      name: p.product_name,
-      brand: (p.brand || "").trim(),
-      category: (p.category || "").trim(),
-      style: (p.style || "").trim(),
+      id: first.id,
+      productIds: group.map((p) => p.id),
+      name: first.product_name,
+      brand: pick((p) => p.brand),
+      category: pick((p) => p.category),
+      style: pick((p) => p.style),
       imageUrl,
       sizes,
       sizeStock: sizes.map((size) => ({ size, qty: qtyBySize.get(size) ?? 0 })),
       colors,
       stock,
-      salePrice: range(shown.map((v) => Number(v.sale_price))) ?? range([Number(p.default_sale_price)]),
+      salePrice: range(shown.map((v) => Number(v.sale_price))) ?? range(group.map((p) => Number(p.default_sale_price))),
       mrp: range(shown.map((v) => Number(v.mrp))),
     });
   }

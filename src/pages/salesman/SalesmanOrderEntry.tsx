@@ -38,12 +38,18 @@ import { SalesmanSizeGridDialog } from "@/components/SalesmanSizeGridDialog";
 import { variantsForSalesmanSizeGrid, salesmanSizeBoxCount } from "@/utils/salesmanOrderSizeGrid";
 import { sizeColorKey, type MergedSizeGridVariant } from "@/utils/mergeSizeColorVariantsForGrid";
 import { compareSizes } from "@/utils/sizeSort";
-import { articleKeyOf, articleNameOf, articleNamePrefixPattern } from "@/utils/salesmanArticle";
+import { articleKeyOf, articleNameOf, articleNamePrefixPattern, sameProductName } from "@/utils/salesmanArticle";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { FieldSheet } from "@/components/fieldSales/FieldSheet";
 import { FIELD_SALES_SAFE_BOTTOM, FIELD_SALES_SAFE_TOP } from "@/hooks/useFieldSalesShell";
 import { useDraftSave } from "@/hooks/useDraftSave";
 import { DraftResumeDialog } from "@/components/DraftResumeDialog";
+import {
+  readDismissedSalesmanDraft,
+  salesmanDraftSignature,
+  shouldOfferSalesmanDraft,
+  writeDismissedSalesmanDraft,
+} from "@/utils/salesmanDraft";
 
 interface Customer {
   id: string;
@@ -207,12 +213,17 @@ const SalesmanOrderEntry = () => {
   const {
     hasDraft,
     draftData,
+    lastSaved,
     saveDraft,
     deleteDraft,
     updateCurrentData,
     startAutoSave,
     stopAutoSave,
   } = useDraftSave('salesman_sale_order');
+  /** The "Unsaved Sale Order" question is asked once, for the draft found on opening. */
+  const draftAskedRef = useRef(false);
+  /** Resume / Start fresh was tapped (the dialog then closes by itself; that is not "Back"). */
+  const draftChoiceRef = useRef(false);
 
   // Calculate totals
   const grossAmount = orderItems.reduce((sum, item) => sum + item.line_total, 0);
@@ -222,12 +233,26 @@ const SalesmanOrderEntry = () => {
   }, 0);
   const netAmount = grossAmount;
 
-  // Check for existing draft on mount
+  // A draft found on opening: ask once. The page's own auto-saves (every 30 s, and when the
+  // phone screen turns off) also change the draft: they used to bring the question back over the
+  // order being typed, again and again (Jindal Trading, Dec 2026).
   useEffect(() => {
-    if (hasDraft && draftData) {
-      setShowDraftDialog(true);
+    if (draftAskedRef.current) return;
+    if (lastSaved) {
+      draftAskedRef.current = true; // this visit already saved its own draft
+      return;
     }
-  }, [hasDraft, draftData]);
+    if (!hasDraft || !draftData) return;
+    draftAskedRef.current = true;
+    const items = Array.isArray(draftData.orderItems) ? draftData.orderItems : [];
+    if (!shouldOfferSalesmanDraft(draftData, orderItems.length, readDismissedSalesmanDraft(currentOrganization?.id, user?.id))) {
+      // Only a customer picked (no products), or a new order already started: nothing to ask.
+      if (items.length === 0) void deleteDraft();
+      return;
+    }
+    setShowDraftDialog(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- asked once, on the draft found at opening
+  }, [hasDraft, draftData, lastSaved]);
 
   // Start auto-save on mount
   useEffect(() => {
@@ -238,7 +263,7 @@ const SalesmanOrderEntry = () => {
   // Save draft when app goes to background (mobile-specific)
   useEffect(() => {
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'hidden' && (orderItems.length > 0 || selectedCustomer)) {
+      if (document.visibilityState === 'hidden' && orderItems.length > 0) {
         saveDraft({
           selectedCustomer,
           orderItems,
@@ -252,17 +277,27 @@ const SalesmanOrderEntry = () => {
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
   }, [orderItems, selectedCustomer, notes, orderNumber, saveDraft]);
 
-  // Update draft data whenever order changes
+  // Keep a draft only of an order with products: a customer picked and Back pressed is not an
+  // unsaved order (it used to ask "Unsaved Sale Order Found" on every next order). Removing
+  // every product removes the draft too.
+  const hadItemsRef = useRef(false);
   useEffect(() => {
-    if (orderItems.length > 0 || selectedCustomer) {
+    if (orderItems.length === 0 && hadItemsRef.current) {
+      hadItemsRef.current = false;
+      void deleteDraft();
+    }
+    if (orderItems.length > 0) {
+      hadItemsRef.current = true;
       updateCurrentData({
         selectedCustomer,
         orderItems,
         notes,
         orderNumber,
       });
+    } else {
+      updateCurrentData(null);
     }
-  }, [selectedCustomer, orderItems, notes, orderNumber, updateCurrentData]);
+  }, [selectedCustomer, orderItems, notes, orderNumber, updateCurrentData, deleteDraft]);
 
   useEffect(() => {
     if (currentOrganization?.id) {
@@ -280,19 +315,23 @@ const SalesmanOrderEntry = () => {
   // Load draft data
   const loadDraftData = useCallback(() => {
     if (!draftData) return;
+    draftChoiceRef.current = true;
+    writeDismissedSalesmanDraft(currentOrganization?.id, user?.id, null);
     setSelectedCustomer(draftData.selectedCustomer || null);
     setOrderItems(draftData.orderItems || []);
     setNotes(draftData.notes || "");
     if (draftData.orderNumber) setOrderNumber(draftData.orderNumber);
     toast.success("Previous order restored");
     setShowDraftDialog(false);
-  }, [draftData]);
+  }, [draftData, currentOrganization?.id, user?.id]);
 
   // Start fresh - delete draft
   const handleStartFresh = useCallback(async () => {
+    draftChoiceRef.current = true;
+    writeDismissedSalesmanDraft(currentOrganization?.id, user?.id, null);
     await deleteDraft();
     setShowDraftDialog(false);
-  }, [deleteDraft]);
+  }, [deleteDraft, currentOrganization?.id, user?.id]);
 
   const fyOrderPrefix = () => saleOrderFyPrefixIst();
 
@@ -491,7 +530,7 @@ const SalesmanOrderEntry = () => {
       const groupKeyOf = (v: any): { key: string; article: string | null } => {
         const name = String(v.products.product_name ?? "");
         const sizeless = articleNameOf(name, [v.size], []);
-        if (sizeless === name) return { key: `name:${name}`, article: null };
+        if (sizeless === name) return { key: `name:${sameProductName(name)}`, article: null };
         const article = articleNameOf(name, [v.size], [v.color, v.products.color]);
         return { key: `article:${articleKeyOf(article, v.products.brand, v.products.category)}`, article };
       };
@@ -673,15 +712,20 @@ const SalesmanOrderEntry = () => {
         if (error) throw error;
         siblingRows = (data || []) as ProductRow[];
       } else {
+        // The same name saved again at another price (a new lot): every size of every lot. Names
+        // that differ only by capitals or spaces ("959" / "959 ") are the same article.
         const { data: siblings, error: siblingError } = await supabase
           .from("products")
           .select("id, product_name, color, size_group_id")
           .eq("organization_id", orgId)
           .eq("status", "active")
           .is("deleted_at", null)
-          .eq("product_name", product.product_name);
+          .ilike("product_name", articleNamePrefixPattern(product.product_name.trim()))
+          .order("id")
+          .limit(1000);
         if (siblingError) throw siblingError;
-        siblingRows = (siblings || []) as ProductRow[];
+        const want = sameProductName(product.product_name);
+        siblingRows = ((siblings || []) as ProductRow[]).filter((row) => sameProductName(row.product_name) === want);
       }
 
       let productRows: ProductRow[] = siblingRows.length
@@ -968,7 +1012,8 @@ const SalesmanOrderEntry = () => {
   // One card per product: its sizes grouped by colour, like the order is spoken ("PUL206, black, 6 of size 4…").
   const orderGroups = useMemo(() => groupOrderItems(orderItems), [orderItems]);
   const totalPieces = orderItems.reduce((sum, item) => sum + item.quantity, 0);
-  const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  // A draft saved by an older app may lack a figure (the customer's due): show ₹0, never crash.
+  const rupees = (n: number | null | undefined) => `₹${(Number(n) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
   return (
     <div className="flex min-h-full flex-col bg-slate-50" data-testid="fs-order-entry">
@@ -1355,7 +1400,14 @@ const SalesmanOrderEntry = () => {
       {/* Draft Resume Dialog */}
       <DraftResumeDialog
         open={showDraftDialog}
-        onOpenChange={setShowDraftDialog}
+        onOpenChange={(open) => {
+          // Closed with the phone's Back (no choice): the draft is kept, and not asked about
+          // again in this app session.
+          if (!open && showDraftDialog && !draftChoiceRef.current) {
+            writeDismissedSalesmanDraft(currentOrganization?.id, user?.id, salesmanDraftSignature(draftData));
+          }
+          setShowDraftDialog(open);
+        }}
         onResume={loadDraftData}
         onStartFresh={handleStartFresh}
         draftType="salesman_sale_order"

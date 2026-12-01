@@ -90,7 +90,10 @@ const SalesmanLayout = () => {
         : liveLocation.status === "outside-hours"
           ? `Location from ${trackingFrom} to ${trackingTo}`
           : liveLocation.status === "denied"
-            ? "Location blocked: allow it in phone settings"
+            ? // Android: "Approximate" alone also counts as not allowed (precise location is needed).
+              "Location not allowed: tap, allow Precise location"
+            : liveLocation.status === "gps-off"
+              ? "Location is off: turn on Location (GPS)"
             : liveLocation.status === "unavailable"
               ? "Location not available on this phone"
               : null;
@@ -365,9 +368,13 @@ const SalesmanLayout = () => {
                 <p
                   className={cn(
                     "mt-0.5 flex items-center gap-1 text-[10px] font-semibold leading-tight",
-                    liveLocation.status === "denied" || liveLocation.status === "unavailable" ? "text-yellow-200" : "text-white",
+                    liveLocation.status === "denied" || liveLocation.status === "gps-off" || liveLocation.status === "unavailable"
+                      ? "text-yellow-200"
+                      : "text-white",
                   )}
                   data-testid="field-sales-location-status"
+                  role={liveLocation.status === "denied" ? "button" : undefined}
+                  onClick={liveLocation.status === "denied" ? liveLocation.openSettings : undefined}
                 >
                   <MapPin className="h-3 w-3" />
                   {locationStatusText}

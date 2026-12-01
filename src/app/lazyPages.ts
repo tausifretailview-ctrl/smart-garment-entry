@@ -179,6 +179,9 @@ export const OwnerPurchaseScreen = lazyWithRetry(() =>
 export const OwnerStockScreen = lazyWithRetry(() =>
   import("@/components/mobile/OwnerStockScreen").then((m) => ({ default: m.OwnerStockScreen })),
 );
+export const OwnerAllShopsScreen = lazyWithRetry(() =>
+  import("@/components/mobile/OwnerAllShopsScreen").then((m) => ({ default: m.OwnerAllShopsScreen })),
+);
 export const OwnerReportsHub = lazyWithRetry(() =>
   import("@/components/mobile/OwnerReportsHub").then((m) => ({ default: m.OwnerReportsHub })),
 );

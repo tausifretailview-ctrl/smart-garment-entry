@@ -45,3 +45,8 @@ export function articleKeyOf(article: string, brand: string | null | undefined, 
 export function articleNamePrefixPattern(article: string): string {
   return `${article.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
+
+/** A product name compared without capitals or extra spaces ("959 " and "959" are one article). */
+export function sameProductName(name: string | null | undefined): string {
+  return String(name ?? "").replace(/\s+/g, " ").trim().toUpperCase();
+}

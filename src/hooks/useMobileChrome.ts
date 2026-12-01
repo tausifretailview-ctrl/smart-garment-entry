@@ -27,6 +27,7 @@ const OWN_HEADER_PATHS = [
   /\/mobile-more$/,
   /\/mobile-accounts$/,
   /\/owner-reports$/,
+  /\/owner-all-shops$/,
   /\/mobile-reports$/,
 ];
 

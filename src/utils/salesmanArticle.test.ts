@@ -30,3 +30,10 @@ describe("Field Sales article of a product", () => {
     expect(articleNamePrefixPattern("50%_OFF")).toBe("50\\%\\_OFF%");
   });
 });
+
+describe("sameProductName", () => {
+  it("ignores capitals and extra spaces", async () => {
+    const { sameProductName } = await import("./salesmanArticle");
+    expect([sameProductName("959 "), sameProductName(" 959"), sameProductName("Rc  851"), sameProductName(null)]).toEqual(["959", "959", "RC 851", ""]);
+  });
+});
