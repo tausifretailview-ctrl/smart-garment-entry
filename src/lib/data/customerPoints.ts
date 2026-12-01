@@ -101,3 +101,57 @@ export async function applyCustomerPoints(db: PointsDb, args: ApplyPointsArgs): 
   if (updateError) throw updateError;
   return { mode: "steps", applied: points, duplicate: false };
 }
+
+// ── Points follow the bill (migration 20270714120000_customer_points_bill_corrections.sql) ──────
+
+/** The database function is not installed yet (SQL 101 not run). */
+export function isMissingSyncPointsRpc(err: DbError): boolean {
+  if (!err) return false;
+  if (err.code === "PGRST202" || err.code === "42883") return true;
+  const msg = String(err.message || "");
+  return /sync_customer_points_for_sale/i.test(msg) && /schema cache|does not exist|not find/i.test(msg);
+}
+
+/**
+ * Bring a saved bill's points to what it should hold now (after an edit): `earned` points the
+ * bill should have earned, `redeemed` points used on it. The database writes the difference as
+ * "adjusted" rows. Returns false when the database step is not installed (nothing is changed).
+ */
+export async function syncSalePoints(
+  db: Pick<PointsDb, "rpc">,
+  args: { organizationId: string; saleId: string; customerId: string; earned: number; redeemed: number; reason: string },
+): Promise<boolean> {
+  const { error } = await db.rpc("sync_customer_points_for_sale", {
+    p_organization_id: args.organizationId,
+    p_sale_id: args.saleId,
+    p_customer_id: args.customerId,
+    p_earned: Math.max(0, num(args.earned)),
+    p_redeemed: Math.max(0, num(args.redeemed)),
+    p_reason: args.reason,
+    p_step: "edit",
+  });
+  if (!error) return true;
+  if (isMissingSyncPointsRpc(error)) return false;
+  throw error;
+}
+
+/**
+ * Can this bill use `wanted` points? Read fresh from the database just before saving: the
+ * balance on screen is from when the customer was picked, and another counter or another shop
+ * (common customers) may have used the points since. `alreadyOnBill` are points this same bill
+ * used when it was saved before (an edit), which are not in the balance any more.
+ */
+export async function checkPointsAvailable(
+  db: Pick<PointsDb, "from">,
+  customerId: string,
+  wanted: number,
+  alreadyOnBill = 0,
+): Promise<{ ok: boolean; balance: number; short: number }> {
+  const extra = Math.max(0, num(wanted) - Math.max(0, num(alreadyOnBill)));
+  if (extra <= 0) return { ok: true, balance: 0, short: 0 };
+  const { data, error } = await db.from("customers").select("points_balance").eq("id", customerId).single();
+  // A failed read must not stop billing: the save goes on as before.
+  if (error || !data) return { ok: true, balance: 0, short: 0 };
+  const balance = Math.max(0, num((data as { points_balance?: unknown }).points_balance));
+  return { ok: balance >= extra, balance, short: Math.max(0, extra - balance) };
+}
