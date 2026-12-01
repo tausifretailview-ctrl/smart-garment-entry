@@ -205,33 +205,41 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
         {item.color && !showCol.color && (
           <div className="text-xs text-muted-foreground mt-0.5">{item.color}</div>
         )}
+        {/* Size column hidden (Columns button): the size stays readable under the name. */}
+        {item.size && !showCol.size && (
+          <div className="text-xs font-semibold text-slate-500 mt-0.5" data-testid="sale-line-size-inline">Size {item.size}</div>
+        )}
       </td>
-      <td className="sale-col-stock text-center px-1 py-2 align-middle">
-        {item.productId ? (
-          <span className="inline-flex items-center justify-center gap-1">
-            <SaleLineStockBadge view={stockView} />
-            <SaleLineOlderStock
-              productName={item.productName}
-              lineQty={item.quantity}
-              options={olderStock}
-              onUse={(variantId, qty) => actions.switchToOlderStock(item.id, variantId, qty)}
-            />
-          </span>
-        ) : null}
-      </td>
-      <td {...cellProps("size", { baseClassName: "text-center px-3 py-2" })}>
-        {item.size ? (
-          <span className={`inline-block text-[15px] font-bold px-2 py-0.5 rounded ${
-            ['XS','S','M','L','XL','XXL','XXXL'].includes(item.size?.toUpperCase())
-              ? 'bg-blue-100 text-blue-700'
-              : /^\d+$/.test(item.size)
-                ? 'bg-green-100 text-green-700'
-                : 'bg-slate-100 text-slate-600'
-          }`}>
-            {item.size}
-          </span>
-        ) : <span className="text-slate-300">—</span>}
-      </td>
+      {showCol.stock && (
+        <td className="sale-col-stock text-center px-1 py-2 align-middle">
+          {item.productId ? (
+            <span className="inline-flex items-center justify-center gap-1">
+              <SaleLineStockBadge view={stockView} />
+              <SaleLineOlderStock
+                productName={item.productName}
+                lineQty={item.quantity}
+                options={olderStock}
+                onUse={(variantId, qty) => actions.switchToOlderStock(item.id, variantId, qty)}
+              />
+            </span>
+          ) : null}
+        </td>
+      )}
+      {showCol.size && (
+        <td {...cellProps("size", { baseClassName: "text-center px-3 py-2" })}>
+          {item.size ? (
+            <span className={`inline-block text-[15px] font-bold px-2 py-0.5 rounded ${
+              ['XS','S','M','L','XL','XXL','XXXL'].includes(item.size?.toUpperCase())
+                ? 'bg-blue-100 text-blue-700'
+                : /^\d+$/.test(item.size)
+                  ? 'bg-green-100 text-green-700'
+                  : 'bg-slate-100 text-slate-600'
+            }`}>
+              {item.size}
+            </span>
+          ) : <span className="text-slate-300">—</span>}
+        </td>
+      )}
       {showCol.color && (
         <td {...cellProps("color", { baseClassName: "text-center text-[15px] font-semibold text-slate-900 dark:text-slate-100 px-2 py-2.5" })}>
           {item.color ? (
@@ -241,9 +249,11 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
           ) : <span className="text-slate-300">—</span>}
         </td>
       )}
-      <td {...cellProps("barcode", { baseClassName: "text-center px-3 py-2" })}>
-        <span className="font-mono text-[15px] font-semibold text-blue-600">{item.barcode || <span className="text-slate-300 font-normal">—</span>}</span>
-      </td>
+      {showCol.barcode && (
+        <td {...cellProps("barcode", { baseClassName: "text-center px-3 py-2" })}>
+          <span className="font-mono text-[15px] font-semibold text-blue-600">{item.barcode || <span className="text-slate-300 font-normal">—</span>}</span>
+        </td>
+      )}
       {showCol.hsn && (
         <td
           {...cellProps("hsn", {

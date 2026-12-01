@@ -3,6 +3,9 @@ import { saveSaleEditWithLines, SaleLinesNotRestoredError } from "@/lib/data/sav
 import { SaleLineStockBadge } from "@/components/sales/SaleLineStockBadge";
 import { SaleBillLineRow, type SaleBillRowActions } from "@/components/sales-invoice/SaleBillLineRow";
 import { SaleBillSizeGrid, type SaleBillSizeGridActions } from "@/components/sales-invoice/SaleBillSizeGrid";
+import { SaleBillColumnsButton } from "@/components/sales-invoice/SaleBillColumnsButton";
+import { useSaleBillViewPrefs } from "@/hooks/useSaleBillViewPrefs";
+import { applySaleBillViewPrefs, orderSaleBillLines, type SaleBillChoosableCol } from "@/lib/saleBillViewPrefs";
 import { SALE_BILL_LINES_VIEWS, readSaleBillLinesView, type SaleBillLinesView } from "@/lib/saleBillSizeGrid";
 import { LIVE_STOCK_REFRESH_MS, fetchVariantStock, qtyByVariant, saleLineLiveStock } from "@/lib/saleLineLiveStock";
 import {
@@ -469,9 +472,14 @@ export default function SalesInvoice() {
   const showDiscPercentCol = isColumnVisible("sales_invoice", "disc_percent");
   const showDiscAmountCol = isColumnVisible("sales_invoice", "disc_amount");
   const showGstCol = isColumnVisible("sales_invoice", "gst");
-  // The same object until a column is switched: the line rows and the grid keyboard compare it.
-  const showCol = useMemo(
+  // Columns button: this user's hidden columns and line order (on this computer).
+  const [saleViewPrefs, setSaleViewPrefs] = useSaleBillViewPrefs(currentOrganization?.id, user?.id);
+  /** Columns User Rights / product settings allow; the Columns button can only hide these. */
+  const allowedCol = useMemo(
     () => ({
+      stock: true,
+      size: true,
+      barcode: true,
       hsn: showHsnCol,
       box: showBoxCol,
       color: showColorCol,
@@ -482,11 +490,17 @@ export default function SalesInvoice() {
     }),
     [showHsnCol, showBoxCol, showColorCol, showMrpCol, showDiscPercentCol, showDiscAmountCol, showGstCol],
   );
+  const allowedColSet = useMemo(
+    () => new Set((Object.keys(allowedCol) as SaleBillChoosableCol[]).filter((k) => allowedCol[k])),
+    [allowedCol],
+  );
+  // The same object until a column is switched: the line rows and the grid keyboard compare it.
+  const showCol = useMemo(() => applySaleBillViewPrefs(allowedCol, saleViewPrefs), [allowedCol, saleViewPrefs]);
   const hsnColLabel = (productFieldSettings.hsn_code?.label?.trim() || "HSN").toUpperCase();
   const colorColLabel = (productFieldSettings.color?.label?.trim() || "Color").toUpperCase();
   /** Total-row colSpans must match visible header columns (table-layout: fixed breaks when wrong). */
   const saleLineLeadColSpan =
-    4 + (showCol.color ? 1 : 0) + 1 + (showCol.hsn ? 1 : 0); // #, product, stock, size
+    2 + (showCol.stock ? 1 : 0) + (showCol.size ? 1 : 0) + (showCol.color ? 1 : 0) + (showCol.barcode ? 1 : 0) + (showCol.hsn ? 1 : 0); // #, product, then the optional ones
   const saleLineMidColSpan =
     (showCol.box ? 1 : 0) +
     (showCol.mrp ? 1 : 0) +
@@ -3523,10 +3537,21 @@ export default function SalesInvoice() {
     () => lineItems.filter((item) => item.productId !== ""),
     [lineItems],
   );
+  // Newest on top (as always), or in the order added (Columns button → "At the bottom").
   const displayLineItems = useMemo(
-    () => filledLineItems.slice().reverse(),
-    [filledLineItems],
+    () => orderSaleBillLines(filledLineItems, saleViewPrefs.newestFirst),
+    [filledLineItems, saleViewPrefs.newestFirst],
   );
+  // New products at the bottom: a product just added (scan / search) is scrolled into view.
+  // A bill opened for editing (many lines at once) stays at the top.
+  const prevFilledCountRef = useRef(filledLineItems.length);
+  useEffect(() => {
+    const prev = prevFilledCountRef.current;
+    prevFilledCountRef.current = filledLineItems.length;
+    if (saleViewPrefs.newestFirst || prev === 0 || filledLineItems.length !== prev + 1) return;
+    const box = tableContainerRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [filledLineItems.length, saleViewPrefs.newestFirst]);
 
   const revertQtyForGrid = useCallback((id: string, previousQty: number) => {
     setLineItems((prev) =>
@@ -6260,7 +6285,7 @@ Thank you for choosing us!`;
             )}
 
             {/* Barcode Scan Input */}
-            <div className="flex gap-1 w-[250px] shrink-0">
+            <div className="flex gap-1 w-[234px] shrink-0">
               <div className="relative flex-1">
                 <Scan className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
@@ -6293,7 +6318,7 @@ Thank you for choosing us!`;
             {/* Browse Products Search Bar */}
             <Popover open={openProductSearch} onOpenChange={setOpenProductSearch}>
               <PopoverTrigger asChild>
-                <div className="relative flex-1 min-w-[250px] cursor-pointer">
+                <div className="relative flex-1 min-w-[200px] max-w-[380px] cursor-pointer">
                   <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     placeholder="Browse products by name, brand, category, size..."
@@ -6401,6 +6426,17 @@ Thank you for choosing us!`;
               </PopoverContent>
             </Popover>
 
+            {/* Show / hide line columns and where new products go (this user, this computer). */}
+            <SaleBillColumnsButton
+              prefs={saleViewPrefs}
+              onChange={setSaleViewPrefs}
+              available={allowedColSet}
+              labels={{
+                hsn: productFieldSettings.hsn_code?.label?.trim() || "HSN",
+                color: productFieldSettings.color?.label?.trim() || "Colour",
+              }}
+            />
+
             {/* Lines view: barcode wise / size wise (default from Settings → Sale). */}
             <div
               className="ml-auto flex items-center rounded-lg bg-slate-100 p-1 ring-1 ring-slate-200"
@@ -6469,10 +6505,10 @@ Thank you for choosing us!`;
               <tr ref={lineTableHeadRowRef} className="bg-slate-800 border-b-2 border-blue-600">
                 <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-10 rounded-tl-lg">#</th>
                 <th className="col-product text-left text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3">PRODUCT</th>
-                <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-1 w-[9.5rem]" title="Live stock of the barcode (screen only, not printed). The clock icon: older stock of the same item.">STOCK</th>
-                <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-20">SIZE</th>
+                {showCol.stock && <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-1 w-[9.5rem]" title="Live stock of the barcode (screen only, not printed). The clock icon: older stock of the same item.">STOCK</th>}
+                {showCol.size && <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-20">SIZE</th>}
                 {showCol.color && <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-36">{colorColLabel}</th>}
-                <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-24">BARCODE</th>
+                {showCol.barcode && <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-24">BARCODE</th>}
                 {showCol.hsn && <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-20">{hsnColLabel}</th>}
                 <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-2 sale-col-qty">QTY</th>
                 {showOrderQtyCol && (
@@ -6497,7 +6533,8 @@ Thank you for choosing us!`;
             <tbody>
               {(() => {
                 if (filledLineItems.length === 0) {
-                  const baseCols = 9; // #, product, stock, size, barcode, qty, price, total, action
+                  // #, product, qty, price, total, action + stock, size, barcode when shown
+                  const baseCols = 6 + (showCol.stock ? 1 : 0) + (showCol.size ? 1 : 0) + (showCol.barcode ? 1 : 0);
                   const optCols = [showCol.color, showCol.hsn, showOrderQtyCol, showCol.box, showCol.mrp, showMarkdownCol, showCol.disc_percent, showCol.disc_amount, showCol.gst].filter(Boolean).length;
                   const totalCols = baseCols + optCols;
                   return Array.from({ length: tablePadRowCount }, (_, i) => (
@@ -6510,7 +6547,7 @@ Thank you for choosing us!`;
                   ));
                 }
 
-                const baseCols = 9;
+                const baseCols = 6 + (showCol.stock ? 1 : 0) + (showCol.size ? 1 : 0) + (showCol.barcode ? 1 : 0);
                 const optCols = [showCol.color, showCol.hsn, showOrderQtyCol, showCol.box, showCol.mrp, showMarkdownCol, showCol.disc_percent, showCol.disc_amount, showCol.gst].filter(Boolean).length;
                 const totalCols = baseCols + optCols;
                 const padCount = tablePadRowCount;
