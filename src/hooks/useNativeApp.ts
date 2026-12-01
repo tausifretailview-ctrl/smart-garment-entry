@@ -1,29 +1,21 @@
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef } from "react";
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { StatusBar, Style } from "@capacitor/status-bar";
 import { Keyboard, KeyboardResize } from "@capacitor/keyboard";
 import { useLocation, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import {
+  currentRouterIndex,
+  decideNativeBack,
+  EXIT_CONFIRM_MS,
+  isBackBlocked,
+  shopRootPath,
+} from "@/lib/nativeBack";
+import { closeTopOverlayForBack } from "@/lib/overlayBack";
 
 const THEME_COLOR = "#1857A6";
-
-/** Root paths where hardware back should exit the app instead of navigating. */
-const EXIT_ON_BACK_PATHS = [
-  "/auth",
-  "/install",
-];
-
-function isExitOnBackPath(pathname: string): boolean {
-  if (EXIT_ON_BACK_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
-    return true;
-  }
-  // Org home / mobile hub: /:orgSlug or /:orgSlug/mobile-more
-  const segments = pathname.split("/").filter(Boolean);
-  if (segments.length === 1) return true;
-  if (segments.length === 2 && segments[1] === "mobile-more") return true;
-  return false;
-}
 
 let nativeShellInitialized = false;
 
@@ -78,47 +70,54 @@ export function useIsNativeApp(): boolean {
 }
 
 /**
- * Registers Android hardware back inside React Router. Mount once inside BrowserRouter.
+ * Android Back key, inside React Router (mount once). Order (src/lib/nativeBack.ts):
+ * a saving bill holds Back; an open sheet or pop-up closes; on Home a first press asks
+ * "Press Back again to exit"; otherwise one page back, or the shop's Home on the first page.
  */
 export function useNativeBackButton(): void {
   const navigate = useNavigate();
   const location = useLocation();
-  const canGoBackRef = useRef(false);
-
-  useEffect(() => {
-    canGoBackRef.current = window.history.length > 1;
-  }, [location]);
-
-  const handleBack = useCallback(async () => {
-    if (!Capacitor.isNativePlatform()) return;
-
-    if (isExitOnBackPath(location.pathname)) {
-      await App.exitApp();
-      return;
-    }
-
-    if (canGoBackRef.current) {
-      navigate(-1);
-    } else {
-      await App.exitApp();
-    }
-  }, [location.pathname, navigate]);
+  const pathRef = useRef(location.pathname);
+  pathRef.current = location.pathname;
+  const exitPromptAtRef = useRef(0);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
-
+    let cancelled = false;
     let remove: (() => void) | undefined;
 
-    const setup = async () => {
-      const listener = await App.addListener("backButton", () => {
-        void handleBack();
+    const onBack = () => {
+      if (isBackBlocked()) return;
+      if (closeTopOverlayForBack()) return;
+      const pathname = pathRef.current;
+      const since = exitPromptAtRef.current ? Date.now() - exitPromptAtRef.current : Infinity;
+      const action = decideNativeBack({
+        blocked: false,
+        pathname,
+        routerIndex: currentRouterIndex(),
+        msSinceExitPrompt: since,
       });
-      remove = () => listener.remove();
+      if (action === "exit") {
+        void App.exitApp();
+      } else if (action === "confirm-exit") {
+        exitPromptAtRef.current = Date.now();
+        toast("Press Back again to exit", { duration: EXIT_CONFIRM_MS });
+      } else if (action === "back") {
+        navigate(-1);
+      } else if (action === "home") {
+        navigate(shopRootPath(pathname), { replace: true });
+      }
     };
 
-    void setup();
-    return () => remove?.();
-  }, [handleBack]);
+    void App.addListener("backButton", onBack).then((listener) => {
+      if (cancelled) void listener.remove();
+      else remove = () => void listener.remove();
+    });
+    return () => {
+      cancelled = true;
+      remove?.();
+    };
+  }, [navigate]);
 }
 
 /**

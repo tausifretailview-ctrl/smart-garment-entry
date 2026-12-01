@@ -3,14 +3,13 @@
  * Do not add billing math here; report Phase 1 gaps instead.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Capacitor } from "@capacitor/core";
-import { App as CapApp } from "@capacitor/app";
 import { useQuery } from "@tanstack/react-query";
 import {
   Search, Camera, Loader2, Minus, Plus, Trash2, X, Share2, CheckCircle2, MessageCircle,
   ChevronRight, Percent, ScanBarcode, SlidersHorizontal, User,
 } from "lucide-react";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
+import { useBlockBackWhile } from "@/hooks/useBlockBackWhile";
 import { MOBILE_SALES_PATH } from "@/lib/mobileShell";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -470,31 +469,9 @@ export default function MobilePosBilling() {
     }
   }, [openScan]);
 
-  // Block hardware back while saving.
-  useEffect(() => {
-    if (!uiSaving || !Capacitor.isNativePlatform()) return;
-    let sub: { remove: () => Promise<void> } | undefined;
-    void CapApp.addListener("backButton", (ev) => {
-      ev.canGoBack; // keep listener signature used
-      // Swallow back while save in flight — no navigation.
-    }).then((s) => {
-      sub = s;
-    });
-    return () => {
-      void sub?.remove();
-    };
-  }, [uiSaving]);
-
-  // Soft-block browser/history back while saving.
-  useEffect(() => {
-    if (!uiSaving) return;
-    const onPop = () => {
-      window.history.pushState(null, "", window.location.href);
-    };
-    window.history.pushState(null, "", window.location.href);
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, [uiSaving]);
+  // Back does nothing while the bill saves (Android key and browser Back); no step is left
+  // behind afterwards (it used to add one per saved bill).
+  useBlockBackWhile(uiSaving);
 
   const saving = uiSaving || isSaving;
 

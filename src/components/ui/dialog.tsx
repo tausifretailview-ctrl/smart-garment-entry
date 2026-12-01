@@ -3,6 +3,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { OverlayBackStep } from "@/components/ui/overlay-back-step";
 
 const Dialog = DialogPrimitive.Root;
 
@@ -70,6 +71,7 @@ const DialogContent = React.forwardRef<
         {...props}
       >
         {children}
+        <OverlayBackStep />
         {injectFallbackDescription ? (
           <DialogPrimitive.Description className="sr-only" />
         ) : null}
