@@ -6,13 +6,13 @@ export const RATING_TAGS = ["Quality", "Prices", "Staff", "Variety", "Billing sp
 const EDIT_DAYS = 7;
 
 /** "⭐ Rate shopping" on a bill notification opens the bill with #rate: bring the stars into view. */
-export function useScrollToRate(ready: boolean) {
+export function useScrollToRate(ready: boolean, hash = "#rate") {
   const ref = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (!ready || window.location.hash !== "#rate") return;
+    if (!ready || window.location.hash !== hash) return;
     const id = window.setTimeout(() => ref.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
     return () => window.clearTimeout(id);
-  }, [ready]);
+  }, [ready, hash]);
   return ref;
 }
 

@@ -1278,3 +1278,19 @@ a.c-review-link > span:first-child {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* A card heading with a link on its right ("Recent bills … See all ›"). */
+.c-section-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.c-section-row a {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  text-transform: none;
+  letter-spacing: 0;
+}

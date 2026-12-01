@@ -37,7 +37,14 @@ export type AccountSummary = {
   shop: string;
   customer: { name: string; phone: string; points: number };
   /** Missing on older customer-app deploys. pointValue is 0 when points can't be used at billing. */
-  rewards?: { enabled: boolean; pointValue: number };
+  rewards?: {
+    enabled: boolean;
+    pointValue: number;
+    /** "Every ₹{earnPerAmount} spent earns {earnPoints} points" (newer customer-app deploys). */
+    earnPerAmount?: number;
+    earnPoints?: number;
+    shopGivesNoPoints?: boolean;
+  };
   totals: { bills: number; shopping: number; items: number; returns: number; returnAmount: number };
   balance: { outstanding: number; advance: number; creditNotes: number };
 };
@@ -102,6 +109,10 @@ export type PointsRules = {
   minPointsToRedeem: number;
   maxRedeemPercent: number;
   expiryDays: number;
+  /** This shop's bills earn nothing (the owner's choice for a shop of a group). */
+  shopGivesNoPoints?: boolean;
+  /** A bill with a discount earns nothing. */
+  noPointsOnDiscount?: boolean;
 };
 
 export type PointsData = {
@@ -117,7 +128,11 @@ export type PointsData = {
     invoice_amount: number | null;
     description: string | null;
     created_at: string;
+    /** Set when the entry was made at another shop of the group (common points). */
+    shop?: string;
   }>;
+  /** Other shops of the group whose points are in this balance. */
+  sharedWith?: string[];
 };
 
 export type BillReview = {

@@ -77,6 +77,8 @@ export default function TokenPage() {
   const loggedOpen = useRef(false);
   const shop = useShop();
   const rateRef = useScrollToRate(!!data);
+  // The WhatsApp message's "Your points & offers" link opens the bill page at its points.
+  const pointsRef = useScrollToRate(!!points, "#points");
 
   useEffect(() => {
     if (!subdomain) {
@@ -233,7 +235,7 @@ export default function TokenPage() {
       </div>
 
       {points ? (
-        <div className="c-card c-points no-print" data-testid="bill-points">
+        <div className="c-card c-points no-print" id="points" ref={pointsRef} data-testid="bill-points">
           <div className="c-section">Your reward points</div>
           <div className="c-points-top">
             <b data-testid="bill-points-balance">★ {points.balance.toLocaleString("en-IN")}</b>

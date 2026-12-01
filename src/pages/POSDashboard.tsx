@@ -132,6 +132,7 @@ import { captureElementToPdfBase64 } from "@/utils/captureInvoicePdf";
 import { resendSaleInvoiceWhatsApp } from "@/utils/resendSaleInvoiceWhatsApp";
 import {
   appendCustomerPageLinkLine,
+  customerPointsOn,
   createCustomerPageLinkForSale,
   createCustomerPageLinkForWhatsApp,
   customerPageLinkFailureMessage,
@@ -2400,7 +2401,10 @@ const POSDashboard = () => {
     }, `${itemsList}\n\n📄 View Invoice Online:\n${invoiceUrl}`, customerBalance, { advanceAvailable: customerAdvance });
 
     const customerPageLink = await createCustomerPageLinkForWhatsApp(currentOrganization?.id ?? "", sale.id);
-    sendWhatsApp(sale.customer_phone, appendCustomerPageLinkLine(templateMessage, customerPageLink));
+    sendWhatsApp(
+      sale.customer_phone,
+      appendCustomerPageLinkLine(templateMessage, customerPageLink, { pointsLine: customerPointsOn(saleSettings) }),
+    );
   };
 
   // Resend WhatsApp using API (for WhatsApp API enabled customers)
