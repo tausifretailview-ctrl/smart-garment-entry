@@ -15755,6 +15755,7 @@ export type Database = {
         Returns: {
           all_count: number
           brand: string
+          brand_count: number
           category: string
           color: string
           image_url: string

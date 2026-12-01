@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { colorKey, findCardForGuess, importNameGuesses, normalizeName } from "./productColorImages";
 
@@ -88,6 +89,31 @@ describe("colour photo filters", () => {
     spy.mockRestore();
   });
 
+  it("SQL 105 cards: one card for a name under several brands; the brand count is kept", async () => {
+    const { supabase } = await import("@/integrations/supabase/client");
+    const { fetchColorCards } = await import("./productColorImages");
+    const spy = vi.spyOn(supabase, "rpc").mockImplementation((() =>
+      Promise.resolve({
+        data: [
+          // BABA SUIT under LITTLE DUDE, PKIDS and TEENSY: one card, no single brand.
+          { product_id: "b1", product_name: "BABA SUIT", color: "", brand: null, brand_count: 3, product_ids: ["b1", "b2", "b3", "b4"], photo_count: 2, total_count: 3 },
+          { product_id: "s1", product_name: "SHOES", color: "WHITE", brand: "BATA", brand_count: 1, product_ids: ["s1"], total_count: 3 },
+          // Before SQL 105: no brand_count column; a card is one brand (or none).
+          { product_id: "m1", product_name: "MR50", color: "TAN", brand: "A WALK", total_count: 3 },
+          { product_id: "a1", product_name: "ARKA YOKE", color: "", brand: " ", total_count: 3 },
+        ],
+        error: null,
+      })) as never);
+    const page = await fetchColorCards("o1");
+    expect(page?.cards.map((c) => [c.product_name, c.brand, c.brand_count, c.product_ids.length])).toEqual([
+      ["BABA SUIT", null, 3, 4],
+      ["SHOES", "BATA", 1, 1],
+      ["MR50", "A WALK", 1, 1],
+      ["ARKA YOKE", " ", 0, 1],
+    ]);
+    spy.mockRestore();
+  });
+
   it("import: a file named by article finds the card whose name carries the MRP in brackets", () => {
     const cards = [
       { product_name: "1490 (3095)", style: null, color: "BLACK" },
@@ -95,5 +121,50 @@ describe("colour photo filters", () => {
     ];
     expect(findCardForGuess(cards, { article: "1490", color: "TAN" })).toBe(cards[1]);
     expect(findCardForGuess(cards, { article: "1490 3095", color: "BLACK" })).toBe(cards[0]);
+  });
+});
+
+/**
+ * SQL 105 (Dec 2026): the Photos page gave "BABA SUIT" 48 cards, one per brand, though the product
+ * and its photo are the same. The card key must not carry the brand again, and a filter must not
+ * cut a card down to the products that match it (a photo saved under a brand filter would go to
+ * that brand only).
+ */
+describe("SQL 105: one photo card per product name + colour", () => {
+  const sql = readFileSync("supabase/migrations/20270720120000_product_color_cards_by_name.sql", "utf8");
+  const cards = sql.slice(sql.indexOf("CREATE OR REPLACE FUNCTION public.get_product_color_cards("), sql.indexOf("CREATE OR REPLACE FUNCTION public.set_product_color_photo("));
+
+  it("the card key is name + colour; the brand is not in it", () => {
+    const gkey = cards.slice(cards.indexOf("lower(coalesce(nullif(btrim(a.art)"), cards.indexOf("AS gkey"));
+    expect(gkey).toContain("lower(n.col)");
+    expect(gkey).not.toMatch(/brand/i);
+    expect(cards).toContain("GROUP BY k.gkey");
+  });
+
+  it("filters and search choose cards, they do not cut products out of a card", () => {
+    const prod = cards.slice(cards.indexOf("WITH prod AS ("), cards.indexOf("vcol AS ("));
+    // Every product of the shop is read; brand / category / search only set the `hit` mark.
+    const where = prod.slice(prod.lastIndexOf("WHERE p.organization_id = p_org_id"));
+    expect(where).not.toMatch(/v_brand|v_category|v_q/);
+    expect(prod).toContain(") AS hit");
+    expect(cards).toContain("HAVING bool_or(k.hit)");
+  });
+
+  it("returns the brand only when the card has one, and how many it has", () => {
+    expect(cards).toContain("brand_count integer");
+    expect(cards).toContain("CASE WHEN f.n_brand = 1 THEN f.brand END");
+    expect(cards).toContain("count(DISTINCT lower(k.brand_set))");
+  });
+
+  it("keeps the membership check, and anon cannot run it", () => {
+    expect(cards).toContain("SECURITY DEFINER");
+    expect(cards).toContain("p_org_id IN (SELECT public.get_user_organization_ids(auth.uid()))");
+    expect(sql).toMatch(/REVOKE ALL ON FUNCTION public\.get_product_color_cards\([^)]*\) FROM PUBLIC, anon;/);
+    expect(sql).toMatch(/REVOKE ALL ON FUNCTION public\.set_product_color_photo\([^)]*\) FROM PUBLIC, anon;/);
+  });
+
+  it("a card of every brand, size and price may hold up to 5000 products", () => {
+    expect(sql).toContain("cardinality(p_product_ids) > 5000");
+    expect(sql).not.toContain("cardinality(p_product_ids) > 500 ");
   });
 });
