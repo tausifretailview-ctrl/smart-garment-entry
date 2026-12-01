@@ -50,11 +50,14 @@ export const e2eOrganization: Row = {
 
 /** Tables every signed-in screen reads. Tests add their own rows with `table()` / `addRows()`. */
 function baseTables(): Record<string, Row[]> {
+  // A fresh copy per test: a test that renames its shop must not rename it for the next test
+  // in the same worker (shop-identity.spec.ts renamed the shared row in place).
+  const org = { ...e2eOrganization };
   return {
     organization_members: [
-      { id: "m1", organization_id: E2E_ORG_ID, user_id: E2E_USER_ID, role: "admin", organizations: e2eOrganization },
+      { id: "m1", organization_id: E2E_ORG_ID, user_id: E2E_USER_ID, role: "admin", organizations: org },
     ],
-    organizations: [e2eOrganization],
+    organizations: [org],
     user_roles: [{ user_id: E2E_USER_ID, role: "admin", organization_id: E2E_ORG_ID }],
     settings: [
       {
