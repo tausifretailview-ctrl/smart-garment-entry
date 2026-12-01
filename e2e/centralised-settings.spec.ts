@@ -34,8 +34,11 @@ test("owner creates a shop group with common customers and points", async ({ pag
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/${E2E_ORG_SLUG}/settings`);
   const card = page.getByTestId("centralised-settings").filter({ visible: true });
-  await card.scrollIntoViewIfNeeded({ timeout: 60_000 });
+  // Wait for the card's content first. While Settings is still loading the page can be mounted
+  // again; scrollIntoViewIfNeeded does not retry when its element is replaced ("Element is not
+  // attached to the DOM", CI 1 Dec 2026), a retrying check does.
   await expect(card.getByTestId("org-group-shops")).toContainText("P RCHOICE-PRCM", { timeout: 60_000 });
+  await expect(async () => card.scrollIntoViewIfNeeded({ timeout: 5_000 })).toPass({ timeout: 60_000 });
   await expect(card.getByTestId("org-group-shops")).toContainText("P RCHOICE-PRCB");
 
   await card.getByLabel("P RCHOICE-PRCM").check();
