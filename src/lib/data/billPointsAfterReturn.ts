@@ -29,7 +29,9 @@ export function billEarnAfterReturns(bill: BillRow, returnedTotal: number, saleS
   // A credit bill, and a bill that used points, earn nothing (the same rule as at billing).
   if (String(bill.payment_method || "") === "pay_later" || (Number(bill.points_redeemed_amount) || 0) > 0) return 0;
   const kept = Math.max(0, (Number(bill.net_amount) || 0) - Math.max(0, Number(returnedTotal) || 0));
-  return pointsForBillAmount(kept, saleSettings);
+  // A bill that earned keeps earning on what was kept, also when the shop was set to give no
+  // points afterwards (a bill that never earned does not start here: the database step).
+  return pointsForBillAmount(kept, { ...saleSettings, shop_earns_no_points: false });
 }
 
 export async function syncBillPointsAfterReturn(

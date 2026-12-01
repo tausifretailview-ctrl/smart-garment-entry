@@ -36,6 +36,8 @@ export const SALE_KEYS_KEPT_PER_SHOP: ReadonlyArray<string> = [
   "pine_labs_enabled",
   // The bank account printed on bills (like the UPI ids, which are kept in the print settings).
   "bank_details",
+  // Centralised settings → "Shops that give no points": chosen shop by shop.
+  "shop_earns_no_points",
 ];
 
 /** report_settings keys that belong to one shop: its GST filing record (filed periods, ARN, locks) and its second firm. */
@@ -66,7 +68,9 @@ export function isPointsKey(key: string): boolean {
   return (
     /^(enable_points_|points_|max_points_|min_points_|max_redemption_|min_purchase_for_)/.test(key) ||
     key === "join_welcome_points" ||
-    key === "auto_birthday_points"
+    key === "auto_birthday_points" ||
+    key === "no_points_on_discount" ||
+    key === "no_points_below_mrp"
   );
 }
 

@@ -73,6 +73,7 @@ import { useOrganization } from "@/contexts/OrganizationContext";
 import { useCustomerBalance } from "@/hooks/useCustomerBalance";
 import { useCustomerSearch, useCustomerBalances } from "@/hooks/useCustomerSearch";
 import { useCustomerPoints, useCustomerPointsBalance } from "@/hooks/useCustomerPoints";
+import type { PointsBillDiscount } from "@/utils/whatsappInvoiceCaption";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -4391,7 +4392,7 @@ Thank you for choosing us!`;
             customerId: selectedCustomerId,
             balanceBefore: customerPointsData?.balance || 0,
             pointsToRedeem,
-            pointsEarned: calculatePoints(netAmount),
+            pointsEarned: calculatePoints(netAmount, pointsBillDiscount),
           }),
         });
         setShowPrintDialog(true);
@@ -4588,7 +4589,8 @@ Thank you for choosing us!`;
             selectedCustomerId,
             saleData.id,
             netAmount,
-            saleNumber
+            saleNumber,
+            pointsBillDiscount,
           ).then((result) => {
             if (result.success) {
               invalidateCustomerPointsRelatedQueries(queryClient, {
@@ -4618,7 +4620,7 @@ Thank you for choosing us!`;
             customerId: selectedCustomerId,
             balanceBefore: customerPointsData?.balance || 0,
             pointsToRedeem,
-            pointsEarned: calculatePoints(netAmount),
+            pointsEarned: calculatePoints(netAmount, pointsBillDiscount),
           }),
         };
 
@@ -4973,6 +4975,15 @@ Thank you for choosing us!`;
   const flatDiscountPercentAmount = (grossAmount * flatDiscountPercent) / 100;
   const flatDiscountAmount = flatDiscountPercentAmount + flatDiscountRupees;
   const totalDiscount = lineItemDiscount + flatDiscountAmount;
+  // For the shop's "no points on a discounted bill" option: Disc % / Disc ₹ / bill discount are
+  // given at billing; a markdown or a sale price below MRP is the product's own price.
+  const markdownTotal = lineItems.reduce((sum, item) => sum + (item.markdownAmount || 0), 0);
+  const pointsBillDiscount: PointsBillDiscount = {
+    given: Math.max(0, lineItemDiscount - markdownTotal) + flatDiscountAmount,
+    belowMrp:
+      markdownTotal +
+      lineItems.reduce((sum, item) => sum + Math.max(0, (item.mrp || 0) - item.salePrice) * getMtrMultiplier(item), 0),
+  };
   const amountAfterDiscount = grossAmount - totalDiscount + otherCharges;
   // Same proportional split as totalGST below: each line loses flat/gross of its net.
   const billDiscountRatio = grossAmount > 0 ? Math.min(1, Math.max(0, flatDiscountAmount / grossAmount)) : 0;
@@ -5148,7 +5159,7 @@ Thank you for choosing us!`;
           customerId: selectedCustomerId,
           balanceBefore: customerPointsData?.balance || 0,
           pointsToRedeem,
-          pointsEarned: calculatePoints(netAmount),
+          pointsEarned: calculatePoints(netAmount, pointsBillDiscount),
         }),
       });
     }
@@ -6681,7 +6692,7 @@ Thank you for choosing us!`;
                     </span>
                     {lineItems.some(i => i.productId) && (
                       <span className="text-[11px] font-bold text-amber-200/80 whitespace-nowrap tabular-nums">
-                        +{calculatePoints(lineItems.reduce((s, i) => s + i.lineTotal, 0))} earn
+                        +{calculatePoints(lineItems.reduce((s, i) => s + i.lineTotal, 0), pointsBillDiscount)} earn
                       </span>
                     )}
                   </div>

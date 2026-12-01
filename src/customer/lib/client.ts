@@ -122,6 +122,14 @@ export function submitFeedback(
   });
 }
 
+/**
+ * Points of the customer of this bill link (SQL 109). null when they cannot be read: the bill
+ * page shows without them (a database where the SQL was not run answers "no such function").
+ */
+export function pagePoints(token: string): Promise<unknown> {
+  return rpc<unknown>("customer_page_points", { p_token: token }).catch(() => null);
+}
+
 export function logEvent(token: string, event: string): Promise<{ ok: boolean }> {
   return rpc<{ ok: boolean }>("customer_page_log_event", { p_token: token, p_event: event }).catch(() => ({
     ok: false,

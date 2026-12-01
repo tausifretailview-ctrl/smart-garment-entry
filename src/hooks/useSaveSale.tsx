@@ -74,7 +74,7 @@ import { isAllDcCart, isMissingDcNumberFunction, type DcCartLine } from "@/utils
 import { invalidateAfterSaleSave } from "@/utils/invalidateDashboardQueries";
 import type { PosDashboardSaleSeed } from "@/utils/posDashboardSales";
 import { istCalendarYmd, saleDateIsoIst, saleRowCalendarYmd } from "@/lib/localDayBounds";
-import { buildSalesInvoiceWhatsAppCaption, mergeShopSocialLinks } from "@/utils/whatsappInvoiceCaption";
+import { billDiscountForPoints, buildSalesInvoiceWhatsAppCaption, mergeShopSocialLinks } from "@/utils/whatsappInvoiceCaption";
 import { createCustomerPageLinkForWhatsApp, customerPageBaseDomain } from "@/utils/customerPageLink";
 import { ensureFreshSupabaseSession, isJwtExpiredError } from "@/lib/jwtRetry";
 import {
@@ -1158,7 +1158,7 @@ export const useSaveSale = () => {
         customerId: saleData.customerId,
         balanceBefore,
         pointsToRedeem: saleData.pointsRedeemed,
-        pointsEarned: calculatePoints(saleData.netAmount),
+        pointsEarned: calculatePoints(saleData.netAmount, billDiscountForPoints(saleData.items, saleData.flatDiscountAmount)),
         suppressEarn: paymentMethod === "pay_later" || redeemedOnBill,
       });
       if (typeof snap.pointsBalance !== "number") return saleData;
@@ -1309,8 +1309,10 @@ export const useSaveSale = () => {
     // No points earn on bills that redeem points, or on credit (pay later) bills.
     const redeemedOnBill = (saleData.pointsRedeemedAmount || 0) > 0;
     if (paymentMethod !== "pay_later" && !redeemedOnBill) {
-      pointsAwarded = calculatePoints(saleData.netAmount);
-      void awardPoints(customerId, saleId, saleData.netAmount, saleNumber)
+      // The shop's "no points on a discounted bill" option reads the bill's discounts.
+      const discount = billDiscountForPoints(saleData.items, saleData.flatDiscountAmount);
+      pointsAwarded = calculatePoints(saleData.netAmount, discount);
+      void awardPoints(customerId, saleId, saleData.netAmount, saleNumber, discount)
         .then(refreshPoints)
         .catch((err) => console.error("Award points failed (non-blocking):", err));
     }
@@ -1351,7 +1353,10 @@ export const useSaveSale = () => {
       if (customerId) {
         const redeemed = Math.max(0, Math.round(Number(saleData.pointsRedeemed) || 0));
         const redeemedOnBill = (saleData.pointsRedeemedAmount || 0) > 0;
-        const earned = paymentMethod !== "pay_later" && !redeemedOnBill ? calculatePoints(saleData.netAmount) : 0;
+        const earned =
+          paymentMethod !== "pay_later" && !redeemedOnBill
+            ? calculatePoints(saleData.netAmount, billDiscountForPoints(saleData.items, saleData.flatDiscountAmount))
+            : 0;
         await syncSalePoints(pointsSyncDb, {
           organizationId, saleId, customerId, earned, redeemed, reason: `bill ${saleNumber} edited`,
         });

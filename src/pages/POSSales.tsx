@@ -338,7 +338,7 @@ import { printInvoicePDF, generateInvoiceFromHTML, printInvoiceDirectly, printA5
 import { captureElementToPdfBase64 } from "@/utils/captureInvoicePdf";
 import type { SaveSaleRuntimeOptions } from "@/utils/saveSaleRuntimeOptions";
 import { isWappConnectSendProvider } from "@/constants/whatsappSendProvider";
-import { buildSalesInvoiceWhatsAppCaption } from "@/utils/whatsappInvoiceCaption";
+import { billDiscountForPoints, buildSalesInvoiceWhatsAppCaption } from "@/utils/whatsappInvoiceCaption";
 import {
   appendSpinLinkLine,
   checkSpinCode,
@@ -4799,12 +4799,14 @@ export default function POSSales() {
   const calculatedRoundOff = billingTotals.calculatedRoundOff;
   const pointsRedemptionValue = billingTotals.pointsRedemptionValue;
   const finalAmount = billingTotals.finalAmount;
+  // The bill's discounts, for the shop's "no points on a discounted bill" option.
+  const pointsBillDiscount = billDiscountForPoints(items, flatDiscountAmount);
   const posCrmPointsForPrint = crmPointsPrintSnapshot({
     crmEnabled: isPointsEnabled,
     customerId,
     balanceBefore: customerPointsData?.balance || 0,
     pointsToRedeem,
-    pointsEarned: calculatePoints(finalAmount),
+    pointsEarned: calculatePoints(finalAmount, pointsBillDiscount),
   });
   const amountBeforeCredit = billingTotals.amountBeforeCredit;
   const posGst = {
@@ -5797,7 +5799,7 @@ export default function POSSales() {
           customerId,
           balanceBefore: customerPointsData?.balance || 0,
           pointsToRedeem,
-          pointsEarned: calculatePoints(finalAmount),
+          pointsEarned: calculatePoints(finalAmount, pointsBillDiscount),
         }),
         crmPointsFromSaveResult(result),
       ),
@@ -9324,6 +9326,7 @@ export default function POSSales() {
                           // No earn preview while redeeming on this bill (pending = 0).
                           const pendingPts = calculatePoints(
                             Math.max(0, totals.subtotal - saleReturnAdjust - flatDiscountAmount),
+                            pointsBillDiscount,
                           );
                           return pendingPts > 0 ? (
                             <span className="text-amber-100 text-sm" title="Earned after bill save — not redeemable on this bill">

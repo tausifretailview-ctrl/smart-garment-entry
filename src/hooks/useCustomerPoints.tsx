@@ -9,7 +9,7 @@ import { useSettings } from "@/hooks/useSettings";
 import { useMemo } from "react";
 import { applyCustomerPoints, type PointsDb } from "@/lib/data/customerPoints";
 import { expireCustomerPoints, pointsExpiryConfigured } from "@/lib/data/customerPointsExpiry";
-import { pointsForBillAmount } from "@/utils/whatsappInvoiceCaption";
+import { pointsForBillAmount, type PointsBillDiscount } from "@/utils/whatsappInvoiceCaption";
 
 const pointsDb = supabase as unknown as PointsDb;
 
@@ -22,6 +22,12 @@ export interface PointsSettings {
   min_purchase_for_points: number;
   /** Most points one bill can earn (0 = no limit). Patel R Choice: 10,000 (bills up to ₹1,00,000). */
   max_points_per_bill: number;
+  /** A bill with a discount given at billing (Disc %, Disc ₹, bill discount) earns nothing. */
+  no_points_on_discount?: boolean;
+  /** With the option above: a sale price below MRP counts as a discount too. */
+  no_points_below_mrp?: boolean;
+  /** Centralised settings: this shop gives no points (they can still be used here). */
+  shop_earns_no_points?: boolean;
   points_expiry_days: number;
   /** Points not used within this many months expire (0 = never). SQL 90 expire_customer_points. */
   points_expiry_months: number;
@@ -77,6 +83,9 @@ export function useCustomerPoints() {
       points_rounding: (saleSettings?.points_rounding as PointsSettings['points_rounding']) ?? 'floor',
       min_purchase_for_points: (saleSettings?.min_purchase_for_points as number) ?? 0,
       max_points_per_bill: Number(saleSettings?.max_points_per_bill) || 0,
+      no_points_on_discount: saleSettings?.no_points_on_discount === true,
+      no_points_below_mrp: saleSettings?.no_points_below_mrp === true,
+      shop_earns_no_points: saleSettings?.shop_earns_no_points === true,
       points_expiry_days: (saleSettings?.points_expiry_days as number) ?? 0,
       points_expiry_months: Number(saleSettings?.points_expiry_months) || 0,
       enable_points_redemption: (saleSettings?.enable_points_redemption as boolean) ?? false,
@@ -87,16 +96,18 @@ export function useCustomerPoints() {
     } as PointsSettings;
   }, [settingsRow]);
 
-  // Calculate points for a given amount (one rule for billing, the Settings examples and WhatsApp)
-  const calculatePoints = (netAmount: number): number =>
-    pointsForBillAmount(netAmount, (pointsSettings || defaultPointsSettings) as unknown as Record<string, unknown>);
+  // Calculate points for a given amount (one rule for billing, the Settings examples and WhatsApp).
+  // `discount` is the bill's discounts, for the "no points on a discounted bill" option.
+  const calculatePoints = (netAmount: number, discount?: PointsBillDiscount | null): number =>
+    pointsForBillAmount(netAmount, (pointsSettings || defaultPointsSettings) as unknown as Record<string, unknown>, discount);
 
   // Award points to a customer after a sale
   const awardPoints = async (
     customerId: string,
     saleId: string,
     netAmount: number,
-    saleNumber: string
+    saleNumber: string,
+    discount?: PointsBillDiscount | null,
   ): Promise<{ success: boolean; pointsAwarded: number; error?: string }> => {
     const settings = pointsSettings || defaultPointsSettings;
     
@@ -104,7 +115,7 @@ export function useCustomerPoints() {
       return { success: true, pointsAwarded: 0 };
     }
     
-    const pointsToAward = calculatePoints(netAmount);
+    const pointsToAward = calculatePoints(netAmount, discount);
     
     if (pointsToAward <= 0) {
       return { success: true, pointsAwarded: 0 };
