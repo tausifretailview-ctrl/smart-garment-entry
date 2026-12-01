@@ -4,6 +4,9 @@ import { SaleLineStockBadge } from "@/components/sales/SaleLineStockBadge";
 import { SaleBillLineRow, type SaleBillRowActions } from "@/components/sales-invoice/SaleBillLineRow";
 import { SaleBillSizeGrid, type SaleBillSizeGridActions } from "@/components/sales-invoice/SaleBillSizeGrid";
 import { SaleBillColumnsButton } from "@/components/sales-invoice/SaleBillColumnsButton";
+import { FREE_INVOICE_NUMBERS_QUERY_HEAD, FreeInvoiceNumberPicker } from "@/components/sales-invoice/FreeInvoiceNumberPicker";
+import { isInvoiceNumberReuseOn } from "@/lib/data/freeInvoiceNumbers";
+import { isSaleNumberActiveUniqueViolation } from "@/utils/saleRestoreNumber";
 import { useSaleBillViewPrefs } from "@/hooks/useSaleBillViewPrefs";
 import { applySaleBillViewPrefs, orderSaleBillLines, type SaleBillChoosableCol } from "@/lib/saleBillViewPrefs";
 import { SALE_BILL_LINES_VIEWS, readSaleBillLinesView, type SaleBillLinesView } from "@/lib/saleBillSizeGrid";
@@ -828,6 +831,9 @@ export default function SalesInvoice() {
   const [isManualRoundOff, setIsManualRoundOff] = useState<boolean>(false);
   const [showRefreshDiscountsDialog, setShowRefreshDiscountsDialog] = useState(false);
   const [nextInvoicePreview, setNextInvoicePreview] = useState<string>("");
+  // Settings → Sale "Reuse free invoice numbers": a number left free by a deleted bill, picked
+  // for this new bill (null = the next number of the series, as always).
+  const [pickedInvoiceNumber, setPickedInvoiceNumber] = useState<string | null>(null);
 
   // Payment override (default = credit / pay_later). Footer Cash/UPI/Mix buttons set this.
   const [paymentOverride, setPaymentOverride] = useState<{
@@ -1450,6 +1456,11 @@ export default function SalesInvoice() {
     return queryClient.fetchQuery({ queryKey: invoiceIdsQueryKey, queryFn: fetchInvoiceIds, staleTime: 60000 });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- key is derived from the org id
   }, [queryClient, fetchInvoiceIds, currentOrganization?.id]);
+
+  // A picked free number belongs to the new bill on screen only.
+  useEffect(() => {
+    if (editingInvoiceId) setPickedInvoiceNumber(null);
+  }, [editingInvoiceId]);
 
   // Generate next invoice number preview
   useEffect(() => {
@@ -4499,7 +4510,27 @@ Thank you for choosing us!`;
         // payment with bank transfer or finance is paid beyond those columns, so it keeps the old
         // steps and its paid amount stays exactly as entered.
         const tenderCoversPaid = invoiceTenderCoversPaid(paymentOverride);
-        if (isAtomicBillSaveEnabled(saleSettingsForSave) && tenderCoversPaid) {
+        // A free number picked for this new bill (Reuse free invoice numbers): saved under it.
+        const reusedNumber =
+          !editingInvoiceId && pickedInvoiceNumber && isInvoiceNumberReuseOn(saleSettingsForSave) ? pickedInvoiceNumber : null;
+        const takenMessage = (n: string) =>
+          `Invoice number ${n} was taken by another bill just now. Pick another free number, or the next number.`;
+        if (reusedNumber && isAtomicBillSaveEnabled(saleSettingsForSave) && tenderCoversPaid) {
+          const atomicItems = buildInvoiceSaleItems(ATOMIC_SALE_ID_PLACEHOLDER) as Record<string, unknown>[];
+          saleNumber = reusedNumber;
+          try {
+            const atomic = await saveSaleWithItemsAtomic(
+              supabase,
+              currentOrganization!.id,
+              { ...saleHeaderRow, sale_number: reusedNumber },
+              atomicItems,
+            );
+            if (atomic) savedSale = atomic.sale as unknown as Tables<"sales">;
+          } catch (e) {
+            if (isSaleNumberActiveUniqueViolation(e)) throw new Error(takenMessage(reusedNumber));
+            throw e;
+          }
+        } else if (isAtomicBillSaveEnabled(saleSettingsForSave) && tenderCoversPaid) {
           const atomicItems = buildInvoiceSaleItems(ATOMIC_SALE_ID_PLACEHOLDER) as Record<string, unknown>[];
           // The same invoice saved again (the first reply was lost) must not become a second
           // invoice: it carries the request id of the first attempt (see saleRequestId.ts).
@@ -4530,6 +4561,7 @@ Thank you for choosing us!`;
         }
 
         if (!savedSale) {
+          if (reusedNumber) saleNumber = reusedNumber;
           if (!saleNumber) {
             saleNumber = await generateOrgSaleNumber(currentOrganization!.id, saleSettingsForSave, "sale");
           }
@@ -4539,13 +4571,21 @@ Thank you for choosing us!`;
             .select()
             .single();
 
-          if (saleError) throw saleError;
+          if (saleError) {
+            if (reusedNumber && isSaleNumberActiveUniqueViolation(saleError)) throw new Error(takenMessage(reusedNumber));
+            throw saleError;
+          }
           savedSale = insertedSale as Tables<"sales">;
           newSaleIdForRollback = savedSale.id;
 
           await insertSaleItemsInChunks(supabase, buildInvoiceSaleItems(savedSale.id) as Record<string, unknown>[]);
         }
         const saleData = savedSale;
+        if (reusedNumber) {
+          // The free number is used now: the next new bill starts from the next number again.
+          setPickedInvoiceNumber(null);
+          void queryClient.invalidateQueries({ queryKey: [FREE_INVOICE_NUMBERS_QUERY_HEAD] });
+        }
         newSaleIdForRollback = null;
         keepDraftOnFailure = false;
         // Goods out of a godown (Industrial mode). Never throws: the bill is already saved.
@@ -6126,13 +6166,36 @@ Thank you for choosing us!`;
 
           {/* Invoice No */}
           <div className="entry-key-field entry-key-field--doc-no">
-            <label className="entry-key-label text-[13px] font-medium text-muted-foreground mb-1 block">Invoice No</label>
-            <Input 
-              value={editingInvoiceId ? (savedInvoiceData?.sale_number || '') : nextInvoicePreview} 
-              readOnly 
-              className="bg-muted font-mono font-bold text-base h-11 px-2"
-              placeholder="Auto-generated"
-            />
+            <label className="entry-key-label text-[13px] font-medium text-muted-foreground mb-1 block">
+              Invoice No
+              {!editingInvoiceId && pickedInvoiceNumber ? (
+                <span className="ml-1.5 rounded bg-amber-100 px-1 text-[11px] font-bold text-amber-800" data-testid="invoice-no-reused">
+                  free no.
+                </span>
+              ) : null}
+            </label>
+            <div className="relative">
+              <Input
+                value={editingInvoiceId ? (savedInvoiceData?.sale_number || '') : pickedInvoiceNumber || nextInvoicePreview}
+                readOnly
+                className={cn(
+                  "font-mono font-bold text-base h-11 px-2",
+                  !editingInvoiceId && pickedInvoiceNumber ? "bg-amber-50 border-amber-400 text-amber-900" : "bg-muted",
+                  !editingInvoiceId && isInvoiceNumberReuseOn(settingsData?.sale_settings) && "pr-10",
+                )}
+                placeholder="Auto-generated"
+                data-testid="invoice-no"
+              />
+              {!editingInvoiceId && currentOrganization?.id && isInvoiceNumberReuseOn(settingsData?.sale_settings) ? (
+                <FreeInvoiceNumberPicker
+                  orgId={currentOrganization.id}
+                  saleSettings={settingsData?.sale_settings as Record<string, unknown> | null | undefined}
+                  picked={pickedInvoiceNumber}
+                  nextNumber={nextInvoicePreview}
+                  onPick={setPickedInvoiceNumber}
+                />
+              ) : null}
+            </div>
           </div>
 
           {/* Invoice Date */}

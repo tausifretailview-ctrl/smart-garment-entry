@@ -459,6 +459,8 @@ interface SaleSettings {
   auto_apply_advance?: boolean;
   pos_series_start?: string;
   invoice_series_start?: string;
+  /** Sale Bill: offer invoice numbers left free by deleted bills (gaps in the series). */
+  reuse_invoice_numbers?: boolean;
 }
 
 interface BillBarcodeSettings {
@@ -3223,6 +3225,32 @@ export default function Settings() {
                         placeholder="e.g., INV/25-26/100"
                       />
                     </SettingsField>
+
+                    {/* A bill deleted from the middle of the series leaves a gap; a new bill may take it. */}
+                    <div className="settings-check" data-testid="reuse-invoice-numbers-setting">
+                      <Checkbox
+                        id="reuse_invoice_numbers"
+                        checked={settings.sale_settings?.reuse_invoice_numbers === true}
+                        onCheckedChange={(checked) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: {
+                              ...settings.sale_settings,
+                              reuse_invoice_numbers: checked === true,
+                            },
+                          })
+                        }
+                      />
+                      <div>
+                        <Label htmlFor="reuse_invoice_numbers" className="font-normal cursor-pointer">
+                          Reuse free invoice numbers
+                        </Label>
+                        <p className="text-xs text-muted-foreground">
+                          When a bill in the middle of the series is deleted, its number is free. On a new Sale Bill, the
+                          button in the Invoice No box lists the free numbers so the bill can take one.
+                        </p>
+                      </div>
+                    </div>
 
                     <SettingsField
                       label="Default Entry Mode (Sale Order / Quotation)"
