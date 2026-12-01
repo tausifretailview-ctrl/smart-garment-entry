@@ -1,7 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
+import { useAuth } from "@/contexts/AuthContext";
+import { membersWhoseRightsCanBeSet } from "@/lib/userRightsScope";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -347,7 +349,8 @@ interface OrgMember {
 }
 
 const UserRights = () => {
-  const { currentOrganization } = useOrganization();
+  const { currentOrganization, organizationRole } = useOrganization();
+  const { user: viewer } = useAuth();
   const queryClient = useQueryClient();
   const [selectedUserId, setSelectedUserId] = useState<string>("");
   const [permissions, setPermissions] = useState<Record<string, boolean>>({});
@@ -359,7 +362,7 @@ const UserRights = () => {
   const [columnVisibility, setColumnVisibility] = useState<Record<string, boolean>>({});
 
   // Fetch organization members (excluding admins - they have full access)
-  const { data: members = [], isLoading: membersLoading } = useQuery({
+  const { data: allMembers = [], isLoading: membersLoading } = useQuery({
     queryKey: ["org-members", currentOrganization?.id],
     queryFn: async () => {
       if (!currentOrganization?.id) return [];
@@ -391,6 +394,13 @@ const UserRights = () => {
     },
     enabled: !!currentOrganization?.id,
   });
+
+  // A manager sets staff logins' rights only (the database refuses the rest).
+  const members = useMemo(
+    () => membersWhoseRightsCanBeSet(organizationRole, viewer?.id, allMembers),
+    [organizationRole, viewer?.id, allMembers],
+  );
+  const managerScope = organizationRole === "manager";
 
   // Fetch user permissions
   const { data: userPermissions, isLoading: permissionsLoading } = useQuery({
@@ -490,7 +500,12 @@ const UserRights = () => {
         { onConflict: "organization_id,user_id" },
       );
 
-      if (error) throw error;
+      if (error) {
+        if (/row-level security/i.test(error.message || "")) {
+          throw new Error("Not saved: only the shop admin can set this login's rights.");
+        }
+        throw error;
+      }
     },
     onSuccess: () => {
       toast.success("User permissions saved successfully");
@@ -603,7 +618,11 @@ const UserRights = () => {
           {membersLoading ? (
             <Loader2 className="h-5 w-5 animate-spin" />
           ) : members.length === 0 ? (
-            <p className="text-muted-foreground">No users found (admins have full access by default)</p>
+            <p className="text-muted-foreground">
+              {managerScope
+                ? "No staff logins to set rights for. A manager sets rights for staff logins only; the shop admin sets the rights of managers."
+                : "No users found (admins have full access by default)"}
+            </p>
           ) : (
             <Select value={selectedUserId} onValueChange={setSelectedUserId}>
               <SelectTrigger className="w-full max-w-md">
@@ -618,6 +637,11 @@ const UserRights = () => {
               </SelectContent>
             </Select>
           )}
+          {managerScope && members.length > 0 ? (
+            <p className="mt-2 text-xs text-muted-foreground" data-testid="user-rights-manager-note">
+              You can set rights for staff logins only. The shop admin sets the rights of managers.
+            </p>
+          ) : null}
         </CardContent>
       </Card>
 

@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/check-schema-migrations-drift.mjs",
-  "generatedAt": "2026-11-30",
-  "count": 1000,
-  "fileCount": 1018,
+  "generatedAt": "2026-12-01",
+  "count": 1001,
+  "fileCount": 1019,
   "versions": [
     "20251106190718",
     "20251106190735",
@@ -1003,7 +1003,8 @@
     "20270625120000",
     "20270701120000",
     "20270705120000",
-    "20270710120000"
+    "20270710120000",
+    "20270712120000"
   ],
   "files": [
     "20251106190718_ff858ff9-7711-4517-9041-0985e2b8127a.sql",
@@ -2023,7 +2024,8 @@
     "20270625120000_org_group_central_settings.sql",
     "20270701120000_customer_points_expiry.sql",
     "20270705120000_pine_labs_terminal.sql",
-    "20270710120000_org_moved_to_slug.sql"
+    "20270710120000_org_moved_to_slug.sql",
+    "20270712120000_user_rights_manager_scope.sql"
   ],
   "duplicateVersions": [
     {
