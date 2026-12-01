@@ -1,8 +1,10 @@
 import { formatPhoneNumber } from "./whatsappPhone.ts";
 import { planWappConnectSendSteps } from "./wappConnectSend.ts";
+import { createSessionOrgResolver } from "./whatsappSessionOrg.ts";
 
 /**
- * Client for the self-hosted wa-gateway (Baileys). One QR-linked session per organization.
+ * Client for the self-hosted wa-gateway (Baileys). One QR-linked session per organization, or one
+ * for a whole shop group with Common WhatsApp on (SQL 106): see whatsappSessionOrg.ts.
  * Secrets: WA_GATEWAY_URL, WA_GATEWAY_KEY (edge function env only — never sent to the browser).
  */
 export interface BuiltinSendInput {
@@ -43,11 +45,47 @@ export function getBulkGatewayConfig(): { url: string; key: string } | null {
   return url && key ? { url, key } : getGatewayConfig();
 }
 
+/**
+ * SQL 106: a shop in a group with Common WhatsApp on sends from its main shop's login. Asked from
+ * the database with the service key (whatsapp_session_org); any failure means "the shop's own login".
+ */
+async function lookupSessionOrg(organizationId: string): Promise<string | null> {
+  const url = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/+$/, "");
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  if (!url || !key) return null;
+  const res = await fetch(`${url}/rest/v1/rpc/whatsapp_session_org`, {
+    method: "POST",
+    headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ p_organization_id: organizationId }),
+    signal: AbortSignal.timeout(4000),
+  });
+  if (!res.ok) return null;
+  const value = await res.json();
+  return typeof value === "string" ? value : null;
+}
+
+const sessionOrgs = createSessionOrgResolver(lookupSessionOrg);
+
+/** The shop whose WhatsApp login this shop sends from (itself, or its group's main shop). */
+export function whatsAppSessionOrg(organizationId: string): Promise<string> {
+  return sessionOrgs.resolve(organizationId);
+}
+
+/** After the Common WhatsApp switch changes: forget the remembered answers in this instance. */
+export function forgetWhatsAppSessionOrgs(): void {
+  sessionOrgs.clear();
+}
+
 export async function gatewayRequest(
   path: string,
   init: { method?: string; body?: unknown } = {},
   /** Another wa-gateway (e.g. the separate bulk server); defaults to WA_GATEWAY_URL / WA_GATEWAY_KEY. */
   config?: { url: string; key: string } | null,
+  /**
+   * ownSession: use the session named in the path as it is. Only for work on a shop's OWN old login
+   * (unlinking it when the group moves to Common WhatsApp); every send goes through the default.
+   */
+  opts: { ownSession?: boolean } = {},
 ): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
   const cfg = config === undefined ? getGatewayConfig() : config;
   if (!cfg) {
@@ -58,7 +96,8 @@ export async function gatewayRequest(
     };
   }
   try {
-    const response = await fetch(`${cfg.url}${path}`, {
+    const sessionPath = opts.ownSession ? path : await sessionOrgs.rewritePath(path);
+    const response = await fetch(`${cfg.url}${sessionPath}`, {
       method: init.method ?? "GET",
       headers: { "x-api-key": cfg.key, "Content-Type": "application/json" },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),

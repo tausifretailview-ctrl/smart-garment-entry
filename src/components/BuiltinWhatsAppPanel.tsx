@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, LogOut, QrCode, ShieldAlert, Smartphone } from "lucide-react";
 import { toast } from "sonner";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +11,7 @@ import { getEdgeFunctionErrorMessage } from "@/utils/edgeFunctionError";
 import { WhatsAppLinkMethods, type LinkMethod } from "@/components/whatsapp/WhatsAppLinkMethods";
 import { WhatsAppMessageBalance } from "@/components/whatsapp/WhatsAppMessageBalance";
 import { BillCustomerGroupSettings } from "@/components/whatsapp/BillCustomerGroupSettings";
+import { describeMainLogin, fetchOrgGroupWhatsApp } from "@/lib/data/orgGroupWhatsApp";
 
 type GatewayStatus = "connected" | "connecting" | "qr" | "disconnected" | "logged_out";
 
@@ -50,6 +51,17 @@ export function BuiltinWhatsAppPanel({ lastStatus }: { lastStatus?: string | nul
   const [polling, setPolling] = useState(false);
   const [sharedWith, setSharedWith] = useState<string[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Common WhatsApp (SQL 106): this shop sends through its group's main shop login, so there is
+  // nothing to link here. Before that SQL is run the read fails and the shop links as before.
+  const { data: common } = useQuery({
+    queryKey: ["org-group-whatsapp", orgId],
+    enabled: !!orgId,
+    staleTime: 30_000,
+    retry: false,
+    queryFn: () => fetchOrgGroupWhatsApp(supabase as never, orgId!).catch(() => null),
+  });
+  const usesMain = common?.uses_main === true;
 
   const call = useCallback(
     async (action: "start" | "status" | "logout", phone?: string): Promise<ControlResponse> => {
@@ -147,6 +159,32 @@ export function BuiltinWhatsAppPanel({ lastStatus }: { lastStatus?: string | nul
   };
 
   const connected = status === "connected";
+
+  if (usesMain && common) {
+    return (
+      <div className="space-y-4" data-testid="common-whatsapp-member">
+        <WhatsAppMessageBalance />
+        <Alert>
+          <Smartphone className="h-4 w-4" />
+          <AlertTitle>This shop uses the common WhatsApp login of {common.main_name}</AlertTitle>
+          <AlertDescription className="text-sm space-y-1">
+            <p>
+              Bills and messages of this shop go from {common.main_name}'s WhatsApp number. There is nothing to link
+              here: no QR code for this shop.
+            </p>
+            <p className="font-medium">{describeMainLogin(common)}</p>
+            <p className="text-xs text-muted-foreground">
+              To link, unlink or change the number, open Settings → WhatsApp in {common.main_name}. Message templates
+              and the automatic-send switches on this page stay this shop's own. Customer replies come to {common.main_name}.
+            </p>
+          </AlertDescription>
+        </Alert>
+        <Badge variant={common.main_status === "connected" ? "default" : "secondary"}>
+          {common.main_status === "connected" ? "Connected through the main shop" : "Main shop not linked"}
+        </Badge>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
