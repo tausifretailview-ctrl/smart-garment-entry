@@ -37,6 +37,7 @@ import { refreshOrgSettingsCache, useSettings } from "@/hooks/useSettings";
 import { useSalesmanLocationTracker } from "@/hooks/useSalesmanLocationTracker";
 import { formatHhmm, resolveTrackingWindow, DEFAULT_TRACKING_END, DEFAULT_TRACKING_START } from "@/lib/salesmanTracking";
 import { PlannerMorningAlert } from "@/components/planner/PlannerMorningAlert";
+import { shopDisplayName } from "@/lib/shopShortName";
 
 const LOADING_TIMEOUT = 8000; // 8 seconds max wait
 const INSTALL_BANNER_DISMISSED_KEY = "ezzy-field-sales-install-banner-dismissed";
@@ -364,7 +365,7 @@ const SalesmanLayout = () => {
             <div className="min-w-0 flex-1">
               <p className="truncate text-[15px] font-semibold leading-tight">{employeeName || "Field Sales"}</p>
               <p className="truncate text-[11px] leading-tight text-white/80">
-                Field Sales{currentOrganization?.name ? ` · ${currentOrganization.name}` : ""}
+                Field Sales{currentOrganization?.name ? ` · ${shopDisplayName(currentOrganization)}` : ""}
               </p>
               {locationStatusText ? (
                 <p

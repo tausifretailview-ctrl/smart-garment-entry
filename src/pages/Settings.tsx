@@ -133,6 +133,7 @@ function preloadWhatsAppTab() {
 }
 import { CompanyProfileBankAccounts } from "@/components/settings/CompanyProfileBankAccounts";
 import { CentralisedSettingsCard } from "@/components/settings/CentralisedSettingsCard";
+import { ShopShortNamesCard } from "@/components/settings/ShopShortNamesCard";
 import { CopySettingsToShopsCard } from "@/components/settings/CopySettingsToShopsCard";
 import { PineLabsSettingsCard } from "@/components/settings/PineLabsSettingsCard";
 import { pointsExpiryMonths, pointsExpirySettings } from "@/lib/data/customerPointsExpiry";
@@ -1682,6 +1683,7 @@ export default function Settings() {
               </SettingsSection>
             </div>
             <CentralisedSettingsCard />
+            <ShopShortNamesCard />
             <CopySettingsToShopsCard />
           </TabsContent>
 

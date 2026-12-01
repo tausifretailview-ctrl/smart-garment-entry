@@ -54,6 +54,7 @@ import {
   type LauncherTile,
 } from "@/lib/wholesaleLauncher";
 import "./wholesale-launcher.css";
+import { shopDisplayName } from "@/lib/shopShortName";
 
 const ICONS: Record<string, LucideIcon> = {
   Banknote,
@@ -217,7 +218,7 @@ export function WholesaleLauncher() {
             <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
               {greetingFor(now)}
               {currentOrganization?.name ? (
-                <span className="text-slate-500">, {currentOrganization.name}</span>
+                <span className="text-slate-500">, {shopDisplayName(currentOrganization)}</span>
               ) : null}
             </h1>
           </div>

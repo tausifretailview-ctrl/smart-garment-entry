@@ -9,7 +9,8 @@
  */
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 
-export type GroupShop = { id: string; name: string; slug: string };
+/** `name`: what the app shows (short name when set); `fullName`: the registered name. */
+export type GroupShop = { id: string; name: string; slug: string; fullName?: string };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- generated types lack these RPCs / columns
 type Db = { from: (t: string) => any; rpc: (fn: string, args?: Record<string, unknown>) => any };

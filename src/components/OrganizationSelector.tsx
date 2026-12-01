@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { useOrganizationSwitcher } from "@/hooks/useOrganizationSwitcher";
+import { shopDisplayName } from "@/lib/shopShortName";
 
 export const OrganizationSelector = () => {
   const {
@@ -41,7 +42,7 @@ export const OrganizationSelector = () => {
           <div className="flex items-center gap-2">
             <Building2 className="h-4 w-4" />
             <span className="truncate">
-              {currentOrganization?.name || "Select organization"}
+              {shopDisplayName(currentOrganization, "Select organization")}
             </span>
           </div>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
@@ -66,7 +67,7 @@ export const OrganizationSelector = () => {
                     )}
                   />
                   <div className="flex flex-col">
-                    <span>{org.name}</span>
+                    <span title={org.name}>{shopDisplayName(org)}</span>
                     <span className="text-xs text-muted-foreground" data-testid="org-switcher-identity">
                       {shopIdentityLabel(org) || `${org.subscription_tier} tier`}
                     </span>

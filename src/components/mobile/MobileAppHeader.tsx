@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { useMobileUiTheme } from "@/hooks/useMobileUiTheme";
 import { OwnerNotificationsButton } from "@/components/OwnerNotificationsButton";
 import { ShopChatButton } from "@/components/shop-chat/ShopChatButton";
+import { shopDisplayName } from "@/lib/shopShortName";
 
 interface MobileAppHeaderProps {
   title?: string;
@@ -23,7 +24,7 @@ export function MobileAppHeader({ title, className }: MobileAppHeaderProps) {
 
   if (hide) return null;
 
-  const label = title?.trim() || currentOrganization?.name || "EzzyERP";
+  const label = title?.trim() || shopDisplayName(currentOrganization, "EzzyERP");
 
   return (
     <header
@@ -51,7 +52,7 @@ export function MobileAppHeader({ title, className }: MobileAppHeaderProps) {
         <div className="flex-1 min-w-0 text-center">
           <p className="text-sm font-semibold truncate leading-tight">{label}</p>
           {title && currentOrganization?.name && (
-            <p className="text-[10px] opacity-80 truncate">{currentOrganization.name}</p>
+            <p className="text-[10px] opacity-80 truncate">{shopDisplayName(currentOrganization)}</p>
           )}
         </div>
         <div className="min-w-[44px] shrink-0 flex items-center">

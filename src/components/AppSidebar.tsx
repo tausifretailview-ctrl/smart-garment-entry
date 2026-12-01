@@ -111,6 +111,7 @@ import { resolveMobileLandingPath } from "@/lib/menuPermissions";
 import { prefetchTabPage } from "@/lib/tabPageRegistry";
 import { toast } from "sonner";
 import { useOptionalMenus } from "@/hooks/useOptionalMenus";
+import { shopDisplayName } from "@/lib/shopShortName";
 
 export function AppSidebar() {
   const { open: sidebarOpen, setOpen, useSheetSidebar, setOpenMobile } = useSidebar();
@@ -240,7 +241,7 @@ export function AppSidebar() {
   const settingsPaths = ["/profile", "/settings", "/website", "/amazon-sync", "/backup", "/organization-management", "/barcode-printing"];
   const schoolPaths = ["/students", "/student-entry", "/teachers", "/fee-collection", "/fee-heads", "/fee-structures", "/academic-years", "/classes", "/student-reports", "/student-promotion", "/student-ledger"];
 
-  const orgInitials = (currentOrganization?.name || "OR")
+  const orgInitials = shopDisplayName(currentOrganization, "OR")
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
@@ -266,7 +267,7 @@ export function AppSidebar() {
             </div>
             {open && (
               <div className="min-w-0">
-                <div className="erp-sidebar-org__name truncate">{currentOrganization.name}</div>
+                <div className="erp-sidebar-org__name truncate" title={currentOrganization.name}>{shopDisplayName(currentOrganization)}</div>
                 <div className="erp-sidebar-org__sub truncate">{orgSubtitle}</div>
               </div>
             )}

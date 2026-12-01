@@ -1,7 +1,10 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { PackageX } from "lucide-react";
+import { Boxes, PackageX } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { WebsiteStockDialog } from "@/components/website/WebsiteStockDialog";
 import { STALE_SETTINGS } from "@/lib/queryStaleTimes";
 import { loadStorefrontHideOutOfStock, saveStorefrontHideOutOfStock } from "@/lib/storefrontThemeIo";
 
@@ -19,6 +22,7 @@ export function StoreOutOfStockSettings({ orgId }: { orgId?: string }) {
     queryFn: () => loadStorefrontHideOutOfStock(orgId!),
   });
   const enabled = query.data === true;
+  const [stockOpen, setStockOpen] = useState(false);
 
   const save = useMutation({
     mutationFn: async (next: boolean) => {
@@ -50,6 +54,17 @@ export function StoreOutOfStockSettings({ orgId }: { orgId?: string }) {
             On: products with stock qty 0 in every size are not shown on the store (lists, sections and search). They come
             back by themselves when stock arrives. Off: they stay on the store, marked out of stock.
           </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="mt-2 gap-1.5"
+            disabled={!orgId}
+            onClick={() => setStockOpen(true)}
+            data-testid="check-website-stock"
+          >
+            <Boxes className="h-4 w-4" /> Check website stock
+          </Button>
         </div>
       </div>
       <div className="flex items-center gap-2">
@@ -62,6 +77,9 @@ export function StoreOutOfStockSettings({ orgId }: { orgId?: string }) {
           aria-label="Out of stock: remove from website"
         />
       </div>
+      {orgId ? (
+        <WebsiteStockDialog orgId={orgId} open={stockOpen} onOpenChange={setStockOpen} hideOutOfStock={enabled} />
+      ) : null}
     </div>
   );
 }
