@@ -159,6 +159,7 @@ export const SalesmanCustomerAccount = lazyWithRetry(() => import("@/pages/sales
 export const SalesmanOrders = lazyWithRetry(() => import("@/pages/salesman/SalesmanOrders"));
 export const SalesmanOutstanding = lazyWithRetry(() => import("@/pages/salesman/SalesmanOutstanding"));
 export const SalesmanCatalogue = lazyWithRetry(() => import("@/pages/salesman/SalesmanCatalogue"));
+export const SalesmanPhotos = lazyWithRetry(() => import("@/pages/salesman/SalesmanPhotos"));
 export const SalesmanTasks = lazyWithRetry(() => import("@/pages/salesman/SalesmanTasks"));
 export const WhatsAppLogs = lazyWithRetry(() => import("@/pages/WhatsAppLogs"));
 export const WhatsAppInbox = lazyWithRetry(() => import("@/pages/WhatsAppInbox"));
@@ -181,6 +182,9 @@ export const OwnerStockScreen = lazyWithRetry(() =>
 );
 export const OwnerAllShopsScreen = lazyWithRetry(() =>
   import("@/components/mobile/OwnerAllShopsScreen").then((m) => ({ default: m.OwnerAllShopsScreen })),
+);
+export const OwnerPhotosScreen = lazyWithRetry(() =>
+  import("@/components/mobile/OwnerPhotosScreen").then((m) => ({ default: m.OwnerPhotosScreen })),
 );
 export const OwnerReportsHub = lazyWithRetry(() =>
   import("@/components/mobile/OwnerReportsHub").then((m) => ({ default: m.OwnerReportsHub })),

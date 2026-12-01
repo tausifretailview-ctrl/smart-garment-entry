@@ -185,9 +185,11 @@ const SalesmanLayout = () => {
   // Order booking is a full-screen flow with its own header and Save bar.
   // An order's own page is the same: back arrow on top, Print / Share at the bottom.
   // The catalogue is the same: back arrow on top, PDF / WhatsApp at the bottom.
+  // Product photos too: back arrow on top, the whole screen for the photo cards.
   const immersive =
     location.pathname.startsWith(getOrgPath("/salesman/order/")) ||
-    location.pathname.startsWith(getOrgPath("/salesman/catalogue"));
+    location.pathname.startsWith(getOrgPath("/salesman/catalogue")) ||
+    location.pathname.startsWith(getOrgPath("/salesman/photos"));
   const isHome = location.pathname === getOrgPath("/salesman");
   const initials = (employeeName || "FS")
     .split(/\s+/)

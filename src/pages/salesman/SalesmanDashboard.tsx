@@ -15,11 +15,12 @@ import {
   ChevronRight,
   RefreshCw,
   BookImage,
+  Camera,
   ClipboardList,
 } from "lucide-react";
 import { format } from "date-fns";
 import { useSettings } from "@/hooks/useSettings";
-import { isFieldSalesCatalogueOn } from "@/lib/fieldSalesCatalogue";
+import { isFieldSalesCatalogueOn, isFieldSalesPhotoUploadOn } from "@/lib/fieldSalesCatalogue";
 import { fetchPendingUpTo, fsTasksDueKey, todayIso } from "@/lib/data/planner";
 import { cn } from "@/lib/utils";
 
@@ -54,6 +55,9 @@ const SalesmanDashboard = () => {
   });
   const { data: settingsData } = useSettings();
   const catalogueOn = isFieldSalesCatalogueOn(
+    (settingsData as { sale_settings?: Record<string, unknown> } | null)?.sale_settings,
+  );
+  const photosOn = isFieldSalesPhotoUploadOn(
     (settingsData as { sale_settings?: Record<string, unknown> } | null)?.sale_settings,
   );
   const [stats, setStats] = useState<DashboardStats>({
@@ -114,6 +118,9 @@ const SalesmanDashboard = () => {
     { label: "Outstanding", hint: "Who has to pay", icon: Wallet, path: "/salesman/outstanding", tint: "bg-rose-100 text-rose-700" },
     ...(catalogueOn
       ? [{ label: "Catalogue", hint: "PDF on WhatsApp", icon: BookImage, path: "/salesman/catalogue", tint: "bg-emerald-100 text-emerald-700" }]
+      : []),
+    ...(photosOn
+      ? [{ label: "Product photos", hint: "Camera or gallery", icon: Camera, path: "/salesman/photos", tint: "bg-amber-100 text-amber-700" }]
       : []),
   ];
   const rupees = (n: number) => `₹${(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;

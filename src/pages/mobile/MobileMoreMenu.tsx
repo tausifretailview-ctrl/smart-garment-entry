@@ -22,6 +22,7 @@ import {
   History,
   BellRing,
   CalendarDays,
+  Camera,
 } from "lucide-react";
 import { useCallback, useState } from "react";
 import { ContactSupportSheet } from "@/components/support/ContactSupportSheet";
@@ -75,6 +76,8 @@ export default function MobileMoreMenu() {
   const plannerDue = usePlannerDueCount(canSeePlanner);
   // Owner of several shops (admin in each): every shop's transactions in one list.
   const groupShops = useGroupShops(isAdmin);
+  // Product photos from the phone: who may edit products (Product Master rights).
+  const canEditPhotos = isAdmin || isAdminPermissions || hasMenuAccess("product_master") || hasMenuAccess("product_entry");
   const queryClient = useQueryClient();
   const { scrollRef, isRefreshing, pullHandlers } = usePullToRefresh(
     useCallback(() => invalidateActiveHubQueries(queryClient), [queryClient]),
@@ -117,6 +120,9 @@ export default function MobileMoreMenu() {
           : []),
         { icon: ShoppingBag, label: "Purchases", path: "/owner-purchases", color: "text-blue-500" },
         { icon: Package, label: "Stock", path: "/owner-stock", color: "text-amber-500" },
+        ...(canEditPhotos
+          ? [{ icon: Camera, label: "Product photos", path: "/owner-photos", color: "text-orange-500" } satisfies MenuItem]
+          : []),
         { icon: Wallet, label: "Accounts", path: MOBILE_ACCOUNTS_PATH, color: "text-indigo-500" },
         { icon: Receipt, label: "Payments", path: "/payments-dashboard", color: "text-teal-500" },
       ],
