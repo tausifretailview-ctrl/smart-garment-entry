@@ -464,6 +464,12 @@ export function addLine(rawInput: AddLineInput): CartMutatorResult {
     productName: description,
     baseProductName: product.product_name || description.split("-")[0] || description,
     category: product.category?.trim() || null,
+    descriptionParts: {
+      brand: product.brand || "",
+      category: product.category || "",
+      style: product.style || "",
+      color: displayColor || "",
+    },
     size: variant.size || "",
     color: displayColor,
     quantity: 1,

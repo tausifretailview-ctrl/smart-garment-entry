@@ -3976,7 +3976,7 @@ export default function Settings() {
                     <div className="space-y-2">
                       <SettingsToggle
                         label="Invoice description sequence"
-                        description="Tally GST A4 and Wholesale Size-wise A4. Off prints the description already on the bill. On lets you choose the order and which details print."
+                        description="Tally GST A4, Wholesale Size-wise A4 and the Trendzo 80mm thermal bill (POS). Off prints the description already on the bill. On lets you choose the order and which details print."
                         id="invoice_description_sequence_enabled"
                         checked={(settings.sale_settings as any)?.invoice_description_sequence_enabled === true}
                         onCheckedChange={(checked) =>

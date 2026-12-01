@@ -11,6 +11,12 @@ export interface PosCartItem {
   baseProductName?: string;
   /** Product category — used for quantity-tier bundle pricing when enabled. */
   category?: string | null;
+  /**
+   * The product master's parts of the description, kept at scan so a printed bill can leave
+   * some out (Settings → Sale → Invoice description sequence) without asking the database
+   * again. Missing on lines loaded from a saved bill.
+   */
+  descriptionParts?: { brand: string; category: string; style: string; color: string };
   /** Set when category tier pricing repriced this line (wins over MRP-mode discount). */
   categoryTierApplied?: boolean;
   /**
