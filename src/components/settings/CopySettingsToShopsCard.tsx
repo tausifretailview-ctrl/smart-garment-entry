@@ -124,7 +124,7 @@ export function CopySettingsToShopsCard() {
             Copy to {chosenTargets.length} shop{chosenTargets.length === 1 ? "" : "s"}
           </Button>
           <span className="text-xs text-slate-500">
-            Copies what is saved: press Save Settings first. Branch code, bill-number series, counters, FSSAI, UPI and
+            Copies what is saved: press Save Settings first. Branch code, bill-number series, counters, FSSAI, UPI, bank account, GST filing record and
             printer names stay as each shop has them.
           </span>
         </div>

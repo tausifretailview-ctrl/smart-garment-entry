@@ -356,9 +356,21 @@ describe("POS WhatsApp CRM points wiring", () => {
     const fillAt = src.indexOf("saleData = await attachMissingCrmPointsPrint");
     expect(fillAt).toBeGreaterThan(0);
     const afterFill = src.slice(fillAt);
-    const awardAt = afterFill.indexOf("void awardPoints");
+    // Points are awarded by applyBillPoints (shared with a held bill completed later), which
+    // the new-bill save calls after the fill.
+    const awardAt = afterFill.indexOf("applyBillPoints(saleData, sale.id");
     const captureAt = afterFill.indexOf("buildPosWhatsAppCaptureMeta");
     expect(awardAt).toBeGreaterThan(0);
     expect(captureAt).toBeGreaterThan(awardAt);
+    const helper = src.slice(src.indexOf("const applyBillPoints = ("), src.indexOf("const saveSale = async ("));
+    expect(helper).toContain("void awardPoints(");
+    expect(helper).toContain("void redeemPoints(");
+  });
+
+  it("a held bill completed later runs the same points step", () => {
+    const src = readFileSync(resolve(here, "../hooks/useSaveSale.tsx"), "utf8");
+    const resume = src.slice(src.indexOf("const resumeHeldSale = async ("));
+    expect(resume).toContain("applyBillPoints(saleData, sale.id");
+    expect(resume).toContain("points_redeemed_amount: saleData.pointsRedeemedAmount");
   });
 });

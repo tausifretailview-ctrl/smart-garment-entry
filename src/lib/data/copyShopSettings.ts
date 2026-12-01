@@ -34,7 +34,15 @@ export const SALE_KEYS_KEPT_PER_SHOP: ReadonlyArray<string> = [
   "einvoice_settings",
   // Pine Labs card machine: each shop has its own machine and switches it on itself.
   "pine_labs_enabled",
+  // The bank account printed on bills (like the UPI ids, which are kept in the print settings).
+  "bank_details",
 ];
+
+/** report_settings keys that belong to one shop: its GST filing record (filed periods, ARN, locks) and its second firm. */
+export const REPORT_KEYS_KEPT_PER_SHOP: ReadonlyArray<string> = ["gst_filing", "second_firm"];
+
+/** product_settings keys that belong to one shop: the default size group is a row id of that shop. */
+export const PRODUCT_KEYS_KEPT_PER_SHOP: ReadonlyArray<string> = ["default_size_group"];
 
 /** bill_barcode_settings keys that belong to one shop (or one computer). */
 export const PRINT_KEYS_KEPT_PER_SHOP: ReadonlyArray<string> = [
@@ -49,6 +57,8 @@ export const PRINT_KEYS_KEPT_PER_SHOP: ReadonlyArray<string> = [
   "direct_print_sale_printer",
   "direct_print_pos_printer",
   "default_precision_preset_id",
+  // Each shop has its own Google review page.
+  "google_review_link",
 ];
 
 /** sale_settings keys of the customer points scheme. */
@@ -99,9 +109,9 @@ export function buildCopiedSettings(
   }
   if (sections.includes("print")) patch.bill_barcode_settings = overlay(t.bill_barcode_settings, source.bill_barcode_settings, PRINT_KEYS_KEPT_PER_SHOP);
   if (sections.includes("purchase")) patch.purchase_settings = overlay(t.purchase_settings, source.purchase_settings, []);
-  if (sections.includes("product")) patch.product_settings = overlay(t.product_settings, source.product_settings, []);
+  if (sections.includes("product")) patch.product_settings = overlay(t.product_settings, source.product_settings, PRODUCT_KEYS_KEPT_PER_SHOP);
   if (sections.includes("reports")) {
-    patch.report_settings = overlay(t.report_settings, source.report_settings, []);
+    patch.report_settings = overlay(t.report_settings, source.report_settings, REPORT_KEYS_KEPT_PER_SHOP);
     patch.dashboard_settings = overlay(t.dashboard_settings, source.dashboard_settings, []);
   }
   if (sections.includes("company")) {

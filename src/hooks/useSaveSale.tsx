@@ -1280,6 +1280,50 @@ export const useSaveSale = () => {
     } as any;
   };
 
+  /**
+   * Loyalty points of a bill that has just been saved as a real bill: earn on its amount, and
+   * take off the points the customer used on it. Returns the points earned (0 when none).
+   *
+   * One place for a new bill and for a held bill completed later: completing a held bill used to
+   * skip both, so a ₹5,000 held bill earned nothing, and points used on it gave the discount
+   * without leaving the balance (Patel R Choice review, Nov 2026). Each is saved once per bill
+   * by the database, so a repeat call changes nothing.
+   */
+  const applyBillPoints = (
+    saleData: SaleData,
+    saleId: string,
+    saleNumber: string,
+    paymentMethod: string,
+  ): number => {
+    if (!isPointsEnabled || !saleData.customerId) return 0;
+    const customerId = saleData.customerId;
+    const refreshPoints = (result: { success: boolean }) => {
+      if (!result.success) return;
+      invalidateCustomerPointsRelatedQueries(queryClient, {
+        organizationId: currentOrganization?.id,
+        customerId,
+      });
+    };
+    let pointsAwarded = 0;
+    // No points earn on bills that redeem points, or on credit (pay later) bills.
+    const redeemedOnBill = (saleData.pointsRedeemedAmount || 0) > 0;
+    if (paymentMethod !== "pay_later" && !redeemedOnBill) {
+      pointsAwarded = calculatePoints(saleData.netAmount);
+      void awardPoints(customerId, saleId, saleData.netAmount, saleNumber)
+        .then(refreshPoints)
+        .catch((err) => console.error("Award points failed (non-blocking):", err));
+    }
+    // Points used on the bill leave the balance whatever the payment mode: the discount is on
+    // the bill. (A credit bill used to keep the discount and the points.)
+    const pointsRedeemCount = Math.max(0, Math.round(Number(saleData.pointsRedeemed) || 0));
+    if (pointsRedeemCount > 0) {
+      void redeemPoints(customerId, saleId, pointsRedeemCount, saleNumber)
+        .then(refreshPoints)
+        .catch((err) => console.error("Redeem points failed (non-blocking):", err));
+    }
+    return pointsAwarded;
+  };
+
   const saveSale = async (
     saleData: SaleData,
     paymentMethod: 'cash' | 'card' | 'upi' | 'multiple' | 'pay_later',
@@ -1670,45 +1714,7 @@ export const useSaveSale = () => {
 
       posSaveMark("recompute_state");
       saleData = await attachMissingCrmPointsPrint(saleData, paymentMethod);
-      let pointsAwarded = 0;
-      // No points earn on bills that redeem points (pending stays 0).
-      const redeemedOnBill = (saleData.pointsRedeemedAmount || 0) > 0;
-      const pointsRedeemCount = Math.max(0, Math.round(Number(saleData.pointsRedeemed) || 0));
-      if (
-        isPointsEnabled &&
-        saleData.customerId &&
-        paymentMethod !== "pay_later" &&
-        !redeemedOnBill
-      ) {
-        pointsAwarded = calculatePoints(saleData.netAmount);
-        void awardPoints(saleData.customerId, sale.id, saleData.netAmount, saleNumber)
-          .then((result) => {
-            if (result.success) {
-              invalidateCustomerPointsRelatedQueries(queryClient, {
-                organizationId: currentOrganization?.id,
-                customerId: saleData.customerId,
-              });
-            }
-          })
-          .catch((err) => console.error("Award points failed (non-blocking):", err));
-      }
-      if (
-        isPointsEnabled &&
-        saleData.customerId &&
-        paymentMethod !== "pay_later" &&
-        pointsRedeemCount > 0
-      ) {
-        void redeemPoints(saleData.customerId, sale.id, pointsRedeemCount, saleNumber)
-          .then((result) => {
-            if (result.success) {
-              invalidateCustomerPointsRelatedQueries(queryClient, {
-                organizationId: currentOrganization?.id,
-                customerId: saleData.customerId,
-              });
-            }
-          })
-          .catch((err) => console.error("Redeem points failed (non-blocking):", err));
-      }
+      const pointsAwarded = applyBillPoints(saleData, sale.id, saleNumber, paymentMethod);
 
       // Auto-send WhatsApp invoice notification - FIRE AND FORGET (non-blocking)
       // This runs in the background so it doesn't delay the print dialog
@@ -2957,6 +2963,7 @@ export const useSaveSale = () => {
           upi_amount: upiAmt,
           ...(await salesFinanceFields(supabase, financeAmt)),
           refund_amount: refundAmt,
+          points_redeemed_amount: saleData.pointsRedeemedAmount || 0,
           salesman: saleData.salesman || null,
           notes: saleData.notes || null,
           tax_type: saleData.taxType || "inclusive",
@@ -3044,6 +3051,9 @@ export const useSaveSale = () => {
       } catch (recomputeErr) {
         console.error("applyRecomputedSalePaymentState failed after resume:", recomputeErr);
       }
+
+      // A held bill is a real bill from now: its points are earned / taken off like a new bill's.
+      applyBillPoints(saleData, sale.id, String(sale.sale_number || newSaleNumber), finalPaymentMethod);
 
       toast({
         title: "Sale completed",

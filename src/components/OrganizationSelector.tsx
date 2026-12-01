@@ -1,4 +1,5 @@
 import { Building2, Check, ChevronsUpDown } from "lucide-react";
+import { shopsWithoutMovedCopies } from "@/lib/myShopLinks";
 import { Button } from "@/components/ui/button";
 import { shopIdentityLabel } from "@/lib/shopIdentity";
 import {
@@ -52,7 +53,7 @@ export const OrganizationSelector = () => {
           <CommandList>
             <CommandEmpty>No organization found.</CommandEmpty>
             <CommandGroup>
-              {organizations.map((org) => (
+              {shopsWithoutMovedCopies(organizations).map((org) => (
                 <CommandItem
                   key={org.id}
                   value={org.id}

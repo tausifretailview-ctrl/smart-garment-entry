@@ -9,9 +9,14 @@ import { E2E_ORG_ID, E2E_ORG_SLUG, type MockBackend } from "./support/mockBacken
 const OLD_SHOP = { id: "99999999-9999-4999-8999-999999999999", name: "OLD COPY", slug: "old-shop" };
 
 function shopsByLink(backend: MockBackend, oldSettings: Record<string, unknown>) {
+  // Like the live database: the login info passes only a fixed list of settings on (no
+  // moved_to_slug); the moved link comes from its own function.
+  backend.onRpc("get_org_moved_to_slug", (args) =>
+    String(args.p_slug ?? "").toLowerCase() === OLD_SHOP.slug ? (oldSettings.moved_to_slug ?? null) : null,
+  );
   backend.onRpc("get_org_public_info", (args) => {
     const slug = String(args.p_slug ?? "").toLowerCase();
-    if (slug === OLD_SHOP.slug) return { ...OLD_SHOP, settings: oldSettings };
+    if (slug === OLD_SHOP.slug) return { ...OLD_SHOP, settings: {} };
     if (slug === E2E_ORG_SLUG) return { id: E2E_ORG_ID, name: "E2E Demo Shop", slug: E2E_ORG_SLUG, settings: {} };
     return null;
   });

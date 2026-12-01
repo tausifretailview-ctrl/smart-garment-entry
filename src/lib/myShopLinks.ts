@@ -86,13 +86,39 @@ export function movedToShopSlug(settings: unknown, currentSlug?: string | null):
 
 type PublicInfoDb = { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: DbError }> };
 
-/** The link a shop moved to, read from its public login info (null: not moved, or it cannot be read). */
+/**
+ * The link a shop moved to (null: not moved, or it cannot be read).
+ *
+ * Asked from get_org_moved_to_slug (its own small function): the public login info passes only a
+ * fixed list of settings on, so "moved_to_slug" did not reach the login page. A database without
+ * that function falls back to the login info.
+ */
 export async function fetchMovedToShopSlug(db: PublicInfoDb, slug: string): Promise<string | null> {
   try {
+    const moved = await db.rpc("get_org_moved_to_slug", { p_slug: slug });
+    if (!moved.error) {
+      const target = normalizeOrgSlug(typeof moved.data === "string" ? moved.data : "");
+      return isValidOrgSlug(target) && target !== normalizeOrgSlug(slug) ? target : null;
+    }
     const { data, error } = await db.rpc("get_org_public_info", { p_slug: slug });
     if (error || !data) return null;
     return movedToShopSlug((data as { settings?: unknown }).settings, slug);
   } catch {
     return null;
   }
+}
+
+/**
+ * The shops to offer in a shop switcher: a suspended old copy whose present shop is also in the
+ * list is left out (choosing it only led to the "suspended" screen).
+ */
+export function shopsWithoutMovedCopies<T extends { slug: string; settings?: unknown; is_suspended?: boolean | null }>(
+  shops: readonly T[],
+): T[] {
+  const slugs = new Set(shops.map((s) => normalizeOrgSlug(s.slug)));
+  return shops.filter((s) => {
+    if (!s.is_suspended) return true;
+    const target = movedToShopSlug(s.settings, s.slug);
+    return !(target && slugs.has(target));
+  });
 }

@@ -202,3 +202,63 @@ describe("cashier report mode-strip composition (presentation only)", () => {
     expect(flows.cashIn).toBe(4300);
   });
 });
+
+describe("refunds leave the drawer once (Patel R Choice review, Nov 2026)", () => {
+  const none = { sales: [], vouchers: [], advances: [], saleReturns: [], advanceRefunds: [] };
+
+  it("a named customer's cash sale-return refund (its row + its ledger voucher) is one refund", () => {
+    const flows = aggregateCashTallyDrawerFlows({
+      ...none,
+      saleReturns: [{ net_amount: 1000, refund_type: "cash_refund", payment_method: "cash" }],
+      vouchers: [
+        { voucher_type: "payment", reference_type: "customer", total_amount: 1000, payment_method: "cash", description: "Refund paid for sale return: SR/26-27/4" },
+      ],
+    });
+    expect(flows.saleReturnRefunds.cash).toBe(1000);
+    expect(flows.cashOut).toBe(1000);
+  });
+
+  it("an advance refund (its row + its voucher) is one refund", () => {
+    const flows = aggregateCashTallyDrawerFlows({
+      ...none,
+      advanceRefunds: [{ refund_amount: 700, payment_method: "cash" }],
+      vouchers: [
+        { voucher_type: "payment", reference_type: "customer", total_amount: 700, payment_method: "advance_refund", description: "Advance refund ADV/12" },
+      ],
+    });
+    expect(flows.cashOut).toBe(700);
+  });
+
+  it("a POS exchange round-off adjustment is not money out; the refund paid is", () => {
+    const flows = aggregateCashTallyDrawerFlows({
+      ...none,
+      sales: [{ id: "s1", sale_type: "pos", sale_number: "POS/26-27/9", payment_method: "cash", payment_status: "completed", net_amount: 500, paid_amount: 0, refund_amount: 300 }],
+      vouchers: [
+        { voucher_type: "payment", reference_type: "customer", total_amount: 300, payment_method: "cash", description: "Refund paid for POS exchange POS/26-27/9" },
+        { voucher_type: "payment", reference_type: "customer", total_amount: 0.4, payment_method: "round_off", description: "Round off adjustment for POS exchange POS/26-27/9" },
+      ],
+    });
+    // Counted once, from the voucher (the bill's refund_amount is the same money).
+    expect(flows.saleReturnRefunds.cash).toBe(300);
+  });
+
+  it("a walk-in exchange refund has no voucher: it is taken from the bill", () => {
+    const flows = aggregateCashTallyDrawerFlows({
+      ...none,
+      sales: [
+        { id: "s2", sale_type: "pos", sale_number: "POS/26-27/10", payment_method: "cash", payment_status: "completed", net_amount: 800, paid_amount: 0, refund_amount: 250 },
+        { id: "s3", sale_type: "pos", sale_number: "Hold/26-27/1", payment_method: "cash", payment_status: "hold", net_amount: 100, refund_amount: 50 },
+      ],
+    });
+    expect(flows.saleReturnRefunds.cash).toBe(250);
+    expect(flows.cashOut).toBe(250);
+  });
+
+  it("another payment to a customer (not one of the three kinds) still counts", () => {
+    const flows = aggregateCashTallyDrawerFlows({
+      ...none,
+      vouchers: [{ voucher_type: "payment", reference_type: "customer", total_amount: 400, payment_method: "cash", description: "Excess returned" }],
+    });
+    expect(flows.cashOut).toBe(400);
+  });
+});
