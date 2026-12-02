@@ -81,3 +81,21 @@ test("Sale Bill: every colour of the product in one grid with its stock", async 
   await expect(grid).toContainText("Stock: 4");
   await page.screenshot({ path: test.info().outputPath("wholesale-sale-grid.png") });
 });
+
+test("Business type Wholesale alone (Barcode Mode left on Auto): Purchase makes no barcode, no BARCODE / SIZE columns", async ({ page, backend }) => {
+  setup(backend);
+  backend.tables.settings[0].purchase_settings = { barcode_mode: "auto" };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/${E2E_ORG_SLUG}/purchase-entry`);
+  await page.getByPlaceholder("SEARCH BY NAME, BRAND, CATEGORY OR STYLE...").filter({ visible: true }).fill("SHIRT", { timeout: 60_000 });
+  await page.locator(".purchase-search-dropdown").filter({ visible: true }).locator(":scope > div").first().locator("button").first().click();
+  const grid = page.getByRole("dialog").filter({ hasText: "RED" });
+  await grid.locator('input[data-size-qty="1"]').first().fill("2");
+  await grid.locator("button[data-size-grid-add]").first().click();
+  await expect(page.locator("tr.purchase-bill-line-row").filter({ visible: true })).toHaveCount(1);
+  const header = page.locator("thead").filter({ hasText: "ITEM NAME" }).filter({ visible: true }).first();
+  await expect(header).not.toContainText("BARCODE");
+  await expect(header).not.toContainText("SIZE");
+  expect(backend.calls.filter((c) => c.kind === "insert" && c.name === "product_variants")).toHaveLength(0);
+  expect(backend.rpcCalls("generate_next_barcode")).toHaveLength(0);
+});

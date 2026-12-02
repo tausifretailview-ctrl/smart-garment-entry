@@ -2148,6 +2148,7 @@ export function AppRoutes() {
           <Route path="customers" element={<SalesmanCustomers />} />
           <Route path="customer/:customerId" element={<SalesmanCustomerAccount />} />
           <Route path="order/new" element={<SalesmanOrderEntry />} />
+          <Route path="order/:orderId/edit" element={<SalesmanOrderEntry />} />
           <Route path="order/:orderId" element={<SalesmanOrderView />} />
           <Route path="orders" element={<SalesmanOrders />} />
           <Route path="outstanding" element={<SalesmanOutstanding />} />

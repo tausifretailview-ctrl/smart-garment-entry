@@ -1,4 +1,4 @@
-import { NO_BARCODE_SOURCE, isAutoBarcodeMode } from "@/lib/noBarcodeMode";
+import { NO_BARCODE_SOURCE, isAutoBarcodeMode, readBarcodeMode } from "@/lib/noBarcodeMode";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { reportIfFails } from "@/lib/reportIfFails";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -673,7 +673,7 @@ export default function SaleOrderEntry() {
     const orgId = currentOrganization?.id;
     if (!product || !orgId) return;
 
-    const autoBarcode = isAutoBarcodeMode((settings?.purchase_settings as any)?.barcode_mode);
+    const autoBarcode = isAutoBarcodeMode(readBarcodeMode(settings as never));
     const resolved: Array<{ variant: any; qty: number }> = [];
 
     for (const item of items) {
@@ -732,7 +732,7 @@ export default function SaleOrderEntry() {
             .insert({
               ...row,
               barcode: "",
-              ...((settings?.purchase_settings as any)?.barcode_mode === "none" ? { barcode_source: NO_BARCODE_SOURCE } : {}),
+              ...(readBarcodeMode(settings as never) === "none" ? { barcode_source: NO_BARCODE_SOURCE } : {}),
             })
             .select("id")
             .single();
@@ -1832,8 +1832,8 @@ export default function SaleOrderEntry() {
         onOpenChange={setShowProductDialog}
         onProductCreated={handleProductCreated}
         masterOnly
-        isAutoBarcode={isAutoBarcodeMode((settings?.purchase_settings as any)?.barcode_mode)}
-        noBarcode={(settings?.purchase_settings as any)?.barcode_mode === "none"}
+        isAutoBarcode={isAutoBarcodeMode(readBarcodeMode(settings as never))}
+        noBarcode={readBarcodeMode(settings as never) === "none"}
       />
 
       <section className={cn("flex-1 min-h-0 pb-2 overflow-hidden bg-neutral-100 relative w-full min-w-0", entryPageSectionX)}>

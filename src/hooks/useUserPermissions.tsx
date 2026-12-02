@@ -93,7 +93,8 @@ export const useUserPermissions = () => {
   // Special rights that stay off until explicitly enabled in User Rights (even for org admins).
   const OPT_IN_SPECIAL_PERMISSIONS = new Set(["system_health", "pos_margin_indicator", "dc_only", "sale_bill_purchase_cost"]);
   // Special rights enabled by default for all users/orgs when the key is missing.
-  const DEFAULT_ON_SPECIAL_PERMISSIONS = new Set(["ai_chatbot"]);
+  // salesman_edit_order: Field Sales "Edit" on the salesman's own pending orders (SQL 110).
+  const DEFAULT_ON_SPECIAL_PERMISSIONS = new Set(["ai_chatbot", "salesman_edit_order"]);
 
   // Helper to check special permissions
   const hasSpecialPermission = (permissionId: string): boolean => {
