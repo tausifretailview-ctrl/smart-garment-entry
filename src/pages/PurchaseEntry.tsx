@@ -3,7 +3,7 @@ import { findVariantIdByExtraBarcode, type VariantBarcodesDb } from "@/lib/data/
 import { packUnitOf, type PackUnit } from "@/lib/packUnits";
 import { isSupermarket, type BusinessTypeSettings } from "@/lib/businessType";
 import { useIndustrialMode } from "@/hooks/useIndustrialMode";
-import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
+import { fetchInIdBatches, ID_BATCH_SIZE } from "@/lib/data/fetchInIdBatches";
 import { warnTransferredPriceGaps } from "@/utils/transferredPriceWarning";
 import { reportIfFails } from "@/lib/reportIfFails";
 import { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, type ChangeEvent, type ReactNode } from "react";
@@ -5913,20 +5913,23 @@ const PurchaseEntry = () => {
     if (!block || !orgId) return;
     setRestoringDeleted(true);
     try {
-      if (block.productIds.length > 0) {
+      // In batches of ID_BATCH_SIZE: the gateway rejects URLs past ~200 ids.
+      for (let i = 0; i < block.productIds.length; i += ID_BATCH_SIZE) {
+        const batch = block.productIds.slice(i, i + ID_BATCH_SIZE);
         const { error } = await supabase
           .from("products")
           .update({ deleted_at: null, deleted_by: null } as never)
           .eq("organization_id", orgId)
-          .in("id", block.productIds);
+          .in("id", batch);
         if (error) throw error;
       }
-      if (block.skuIds.length > 0) {
+      for (let i = 0; i < block.skuIds.length; i += ID_BATCH_SIZE) {
+        const batch = block.skuIds.slice(i, i + ID_BATCH_SIZE);
         const { error } = await supabase
           .from("product_variants")
           .update({ deleted_at: null, active: true } as never)
           .eq("organization_id", orgId)
-          .in("id", block.skuIds);
+          .in("id", batch);
         if (error) throw error;
       }
       setDeletedLinesBlock(null);
