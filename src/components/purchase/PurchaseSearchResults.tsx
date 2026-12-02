@@ -21,6 +21,8 @@ export type PurchaseSearchRow = Parameters<typeof purchaseSearchRateLabels>[0] &
   size_range?: string | null;
   groupedVariantCount?: number;
   groupedMrpTierCount?: number;
+  /** Rows for this product at different rates (same size bought at a new rate). */
+  groupedRateTierCount?: number;
 };
 
 /** Phone layout: up to 50 matches as cards (chips, size range, Buy / MRP / Sale). */
@@ -60,6 +62,14 @@ export function PurchaseMobileSearchResults<T extends PurchaseSearchRow>({
                   {result.groupedMrpTierCount && result.groupedMrpTierCount > 1 && (
                     <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-semibold">
                       {result.groupedMrpTierCount} MRP
+                    </span>
+                  )}
+                  {result.groupedRateTierCount && result.groupedRateTierCount > 1 && (
+                    <span
+                      className="text-[11px] px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 font-semibold"
+                      data-testid="purchase-search-rate-tiers"
+                    >
+                      {result.groupedRateTierCount} rates
                     </span>
                   )}
                 </div>
@@ -179,6 +189,11 @@ export function PurchaseInlineSearchMenu<T extends PurchaseSearchRow>({
                   {result.groupedMrpTierCount && result.groupedMrpTierCount > 1 && (
                     <span className="text-amber-700 dark:text-amber-400 font-semibold">{result.groupedMrpTierCount} MRP</span>
                   )}
+                  {result.groupedRateTierCount && result.groupedRateTierCount > 1 && (
+                    <span className="text-sky-700 dark:text-sky-400 font-semibold" data-testid="purchase-search-rate-tiers">
+                      {result.groupedRateTierCount} rates
+                    </span>
+                  )}
                   <span className="text-primary font-medium">Pur: {rates.buy}</span>
                   <span className="text-amber-600 dark:text-amber-400 font-bold">MRP: {rates.mrp}</span>
                   <span className="text-green-600 dark:text-green-400 font-medium">Sale: {rates.sale}</span>
@@ -259,6 +274,11 @@ export function PurchaseToolbarSearchDropdown<T extends PurchaseSearchRow & { pr
                     {result.groupedVariantCount && result.groupedVariantCount > 1 && <span>{result.groupedVariantCount} sizes</span>}
                     {result.groupedMrpTierCount && result.groupedMrpTierCount > 1 && (
                       <span className="text-amber-700 dark:text-amber-400 font-semibold">{result.groupedMrpTierCount} MRP</span>
+                    )}
+                    {result.groupedRateTierCount && result.groupedRateTierCount > 1 && (
+                      <span className="text-sky-700 dark:text-sky-400 font-semibold" data-testid="purchase-search-rate-tiers">
+                        {result.groupedRateTierCount} rates
+                      </span>
                     )}
                   </div>
                 </div>

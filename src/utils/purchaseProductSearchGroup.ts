@@ -16,6 +16,17 @@ export type PurchaseSearchVariantLike = {
   groupedProductIds?: string[];
   /** How many distinct MRP tiers exist for this name+brand+style (when show_mrp splits). */
   groupedMrpTierCount?: number;
+  /**
+   * Rate tier of this row (Buy / Sale), set when the product has the same size at more than one
+   * rate (a repurchase at a new rate makes a new size row with its own barcode). Picking the row
+   * opens only that rate's sizes.
+   */
+  rateTier?: { pur: number; sale: number };
+  /** How many rate tiers this name+brand+style (and MRP tier) has (rows shown for it). */
+  groupedRateTierCount?: number;
+  /** When the size row was made / last bought (newest rate first). */
+  created_at?: string | null;
+  last_purchase_date?: string | null;
   /** True when variants in the collapsed row have more than one sale_price. */
   salePricesDiffer?: boolean;
   /** Lowest / highest rates across the collapsed row (set by grouping). */
@@ -175,10 +186,93 @@ export function groupPurchaseSearchByProductMaster<T extends PurchaseSearchVaria
     const styleKey = purchaseStyleKey(row);
     tierCounts.set(styleKey, (tierCounts.get(styleKey) || 0) + 1);
   }
-  return grouped.map((row) => ({
+  const withMrpTiers = grouped.map((row) => ({
     ...row,
     groupedMrpTierCount: tierCounts.get(purchaseStyleKey(row)) || 1,
   }));
+
+  // Same size at more than one rate (MRP alike): one row per rate, newest rate first, so the
+  // shop picks the rate it is buying at (Dec 2026: "09 WINE ROOM" Buy 390–435 / Sale 520–580
+  // loaded 520 and the shop wanted 580).
+  const out: T[] = [];
+  withMrpTiers.forEach((row, i) => {
+    const members = finalGroups[i];
+    const tiers = splitByRateWhenSizesRepeat(members);
+    if (tiers.length < 2) {
+      out.push(row);
+      return;
+    }
+    for (const tier of tiers) {
+      const t = finalizeGroup(tier);
+      out.push({
+        ...t,
+        groupedMrpTierCount: row.groupedMrpTierCount,
+        rateTier: { pur: Number(t.pur_price) || 0, sale: Number(t.sale_price) || 0 },
+        groupedRateTierCount: tiers.length,
+      });
+    }
+  });
+  return out;
+}
+
+/** yyyy-mm-dd / ISO time of the newest of the size row's dates (0 when none). */
+export function variantFreshness(v: { created_at?: string | null; last_purchase_date?: string | null }): number {
+  const times = [v.created_at, v.last_purchase_date].map((d) => (d ? Date.parse(d) : NaN)).filter(Number.isFinite);
+  return times.length ? Math.max(...times) : 0;
+}
+
+const rateBucket = (v: { pur_price?: number | null; sale_price?: number | null }) =>
+  `${moneyBucket(v.pur_price ?? 0)}|${moneyBucket(v.sale_price ?? 0)}`;
+
+/**
+ * Split one row's sizes by rate (Buy + Sale) — only when some size (and colour) is there at more
+ * than one rate. Sizes priced differently by size alone stay one row. Newest rate first.
+ */
+function splitByRateWhenSizesRepeat<T extends PurchaseSearchVariantLike>(group: T[]): T[][] {
+  const ratesBySize = new Map<string, Set<string>>();
+  for (const v of group) {
+    const key = `${norm(v.color)}||${norm(v.size)}`;
+    const set = ratesBySize.get(key) ?? new Set<string>();
+    set.add(rateBucket(v));
+    ratesBySize.set(key, set);
+  }
+  if (![...ratesBySize.values()].some((s) => s.size > 1)) return [group];
+  const byRate = new Map<string, T[]>();
+  for (const v of group) {
+    const k = rateBucket(v);
+    const list = byRate.get(k);
+    if (list) list.push(v);
+    else byRate.set(k, [v]);
+  }
+  const newest = (tier: T[]) => Math.max(...tier.map(variantFreshness));
+  return [...byRate.values()].sort(
+    (a, b) => newest(b) - newest(a) || (Number(b[0].sale_price) || 0) - (Number(a[0].sale_price) || 0),
+  );
+}
+
+/** Which sizes a picked row stands for: its MRP tier and / or rate tier (undefined: all). */
+export type PurchaseTierFilter = { mrp?: number; rate?: { pur: number; sale: number } };
+
+export function purchaseGroupTierFilter(
+  v: Pick<PurchaseSearchVariantLike, "mrp" | "groupedMrpTierCount" | "rateTier">,
+): PurchaseTierFilter | undefined {
+  const mrp = purchaseGroupMrpFilter(v);
+  if (mrp == null && !v.rateTier) return undefined;
+  return { ...(mrp != null ? { mrp } : {}), ...(v.rateTier ? { rate: v.rateTier } : {}) };
+}
+
+/** The sizes of one tier; all of them when the filter matches none (prices changed since). */
+export function filterVariantsToTier<T extends { mrp?: number | null; pur_price?: number | null; sale_price?: number | null }>(
+  rows: readonly T[],
+  filter: PurchaseTierFilter | undefined,
+): T[] {
+  if (!filter) return [...rows];
+  const matching = rows.filter(
+    (v) =>
+      (filter.mrp == null || mrpBucket(v.mrp ?? 0) === mrpBucket(filter.mrp)) &&
+      (!filter.rate || rateBucket(v) === rateBucket({ pur_price: filter.rate.pur, sale_price: filter.rate.sale })),
+  );
+  return matching.length > 0 ? matching : [...rows];
 }
 
 /** Pass MRP into size-grid / +All only when this row is one of several MRP tiers. */

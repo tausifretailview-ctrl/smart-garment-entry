@@ -228,3 +228,50 @@ describe("groupPurchaseSearchByProductMaster", () => {
     );
   });
 });
+
+describe("same size at several rates (Dec 2026: 09 WINE ROOM loaded Sale 520, the shop wanted 580)", () => {
+  const wine = (over: Partial<Parameters<typeof groupPurchaseSearchByProductMaster>[0][0]>) =>
+    shirt({ product_name: "09 WINE ROOM", brand: "SWISS BEAUTY", style: "MATTE LIPSTICK", color: "", size: "None", mrp: 0, ...over });
+
+  it("one row per rate, newest rate first, each opening only its own sizes", async () => {
+    const { filterVariantsToTier, purchaseGroupTierFilter } = await import("./purchaseProductSearchGroup");
+    const rows = [
+      wine({ id: "old", barcode: "420001", pur_price: 390, sale_price: 520, created_at: "2026-08-01T10:00:00Z" }),
+      wine({ id: "new", barcode: "420002", pur_price: 435, sale_price: 580, created_at: "2026-11-20T10:00:00Z" }),
+    ];
+    const grouped = groupPurchaseSearchByProductMaster(rows);
+    expect(grouped).toHaveLength(2);
+    expect(grouped[0]).toMatchObject({ id: "new", pur_price: 435, sale_price: 580, rateTier: { pur: 435, sale: 580 }, groupedRateTierCount: 2, groupedVariantCount: 1 });
+    expect(grouped[1]).toMatchObject({ id: "old", sale_price: 520, rateTier: { pur: 390, sale: 520 } });
+    expect(purchaseSearchRateLabels(grouped[0])).toMatchObject({ buy: "₹435.00", sale: "₹580.00" });
+    // Picking the 580 row opens the 580 size only.
+    const filter = purchaseGroupTierFilter(grouped[0]);
+    expect(filterVariantsToTier(rows, filter).map((r) => r.id)).toEqual(["new"]);
+    // A rate that no size has any more: every size (nothing is hidden).
+    expect(filterVariantsToTier(rows, { rate: { pur: 1, sale: 2 } })).toHaveLength(2);
+  });
+
+  it("last purchase counts as newer than a later-made size; with no dates the higher sale rate leads", () => {
+    const grouped = groupPurchaseSearchByProductMaster([
+      wine({ id: "a", pur_price: 390, sale_price: 520, created_at: "2026-01-01", last_purchase_date: "2026-12-01" }),
+      wine({ id: "b", pur_price: 435, sale_price: 580, created_at: "2026-11-20" }),
+    ]);
+    expect(grouped.map((g) => g.id)).toEqual(["a", "b"]);
+    const undated = groupPurchaseSearchByProductMaster([
+      wine({ id: "a", pur_price: 390, sale_price: 520 }),
+      wine({ id: "b", pur_price: 435, sale_price: 580 }),
+    ]);
+    expect(undated.map((g) => g.id)).toEqual(["b", "a"]);
+  });
+
+  it("sizes priced by size alone stay one row", async () => {
+    const { purchaseGroupTierFilter } = await import("./purchaseProductSearchGroup");
+    const grouped = groupPurchaseSearchByProductMaster([
+      shirt({ id: "s", size: "S", sale_price: 500 }),
+      shirt({ id: "xl", size: "XL", sale_price: 550 }),
+    ]);
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0].rateTier).toBeUndefined();
+    expect(purchaseGroupTierFilter(grouped[0])).toBeUndefined();
+  });
+});

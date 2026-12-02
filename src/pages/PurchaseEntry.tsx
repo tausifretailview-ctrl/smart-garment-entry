@@ -164,9 +164,12 @@ import {
 import { normalizeProductSearchTerm } from "@/utils/productDashboardBarcodeSearch";
 import { restrictProductsToExactNameMatches } from "@/utils/productSearch";
 import {
+  filterVariantsToTier,
   groupPurchaseSearchByProductMaster,
-  purchaseGroupMrpFilter,
+  purchaseGroupTierFilter,
+  type PurchaseTierFilter,
 } from "@/utils/purchaseProductSearchGroup";
+import { mergeRepeatedGridSizes } from "@/utils/purchaseSizeGridMerge";
 import { planExistingSkuBarcodeFill } from "@/utils/purchaseVariantBarcode";
 import {
   alignPurchaseBillLinesToStockedBarcodes,
@@ -421,6 +424,11 @@ interface ProductVariant {
   groupedVariantCount?: number;
   groupedProductIds?: string[];
   groupedMrpTierCount?: number;
+  /** Set when the product has the same size at several rates: this row's Buy / Sale. */
+  rateTier?: { pur: number; sale: number };
+  groupedRateTierCount?: number;
+  created_at?: string | null;
+  last_purchase_date?: string | null;
   salePricesDiffer?: boolean;
 }
 
@@ -508,6 +516,9 @@ interface SizeGridVariant {
   requires_imei?: boolean;
   /** Size not saved for this product yet (from its size group): created on confirm. */
   isCustomSize?: boolean;
+  /** When the size row was made / last bought: the newest of a repeated size wins. */
+  created_at?: string | null;
+  last_purchase_date?: string | null;
 }
 
 
@@ -666,43 +677,8 @@ function ExcelImportLoadingOverlay({
   );
 }
 
-const normalizeSizeGridVariants = (variants: SizeGridVariant[]): SizeGridVariant[] => {
-  const grouped = new Map<string, SizeGridVariant>();
-
-  variants.forEach((variant) => {
-    const color = (variant.color || "").trim();
-    const size = (variant.size || "").trim();
-    const key = `${color.toUpperCase()}||${size.toUpperCase()}`;
-    const existing = grouped.get(key);
-
-    if (!existing) {
-      grouped.set(key, {
-        ...variant,
-        color,
-        size,
-        stock_qty: variant.stock_qty || 0,
-      });
-      return;
-    }
-
-    grouped.set(key, {
-      ...existing,
-      stock_qty: (existing.stock_qty || 0) + (variant.stock_qty || 0),
-      pur_price: existing.pur_price || variant.pur_price,
-      sale_price: existing.sale_price || variant.sale_price,
-      mrp: existing.mrp || variant.mrp,
-      barcode: existing.barcode || variant.barcode,
-      barcode_source: existing.barcode_source || variant.barcode_source,
-      id: existing.id || variant.id,
-    });
-  });
-
-  return Array.from(grouped.values()).sort((a, b) => {
-    const colorCompare = (a.color || "").localeCompare(b.color || "");
-    if (colorCompare !== 0) return colorCompare;
-    return compareSizes(a.size, b.size);
-  });
-};
+const normalizeSizeGridVariants = (variants: SizeGridVariant[]): SizeGridVariant[] =>
+  mergeRepeatedGridSizes(variants);
 
 type PurchaseFinalizedMarker = {
   billId: string;
@@ -3143,6 +3119,8 @@ const PurchaseEntry = () => {
           size_range: sizeRange,
           uom: v.products?.uom || 'NOS',
           requires_imei: v.products?.requires_imei !== false,
+          created_at: v.created_at ?? null,
+          last_purchase_date: v.last_purchase_date ?? null,
         };
       });
 
@@ -3191,7 +3169,7 @@ const PurchaseEntry = () => {
       openSizeGridModal(
         variant.product_id,
         variant.groupedProductIds,
-        purchaseGroupMrpFilter(variant),
+        purchaseGroupTierFilter(variant),
       );
     } else {
       await addInlineRow(variant);
@@ -3976,6 +3954,8 @@ const PurchaseEntry = () => {
           size_range: sizeRange,
           uom: v.products?.uom || 'NOS',
           requires_imei: v.products?.requires_imei !== false,
+          created_at: v.created_at ?? null,
+          last_purchase_date: v.last_purchase_date ?? null,
         };
       });
 
@@ -4092,7 +4072,7 @@ const PurchaseEntry = () => {
       openSizeGridModal(
         variant.product_id,
         variant.groupedProductIds,
-        purchaseGroupMrpFilter(variant),
+        purchaseGroupTierFilter(variant),
       );
     } else {
       await addInlineRow(variant);
@@ -4104,7 +4084,7 @@ const PurchaseEntry = () => {
     }
   };
 
-  const openSizeGridModal = async (productId: string, productIds?: string[], filterMrp?: number) => {
+  const openSizeGridModal = async (productId: string, productIds?: string[], tierFilter?: PurchaseTierFilter) => {
     if (!currentOrganization) return;
 
     const ids = [...new Set((productIds?.length ? productIds : [productId]).filter(Boolean))];
@@ -4134,12 +4114,8 @@ const PurchaseEntry = () => {
       return;
     }
 
-    const mrpBucket = (value?: number) => Math.round((Number(value) || 0) * 100);
-    const variantsForTier =
-      filterMrp == null
-        ? data
-        : data.filter((v: { mrp?: number }) => mrpBucket(v.mrp) === mrpBucket(filterMrp));
-    const tierData = variantsForTier.length > 0 ? variantsForTier : data;
+    // The picked row's MRP tier / rate tier only (all sizes when it matches none).
+    const tierData = filterVariantsToTier(data, tierFilter);
 
     // Sizes added to the product's size group after it was created (Edit Size Group)
     // have no variant yet: offer them in the grid as new sizes. Read fresh from the DB.
@@ -4247,6 +4223,8 @@ const PurchaseEntry = () => {
       barcode_source: v.barcode_source || "generated",
       color: v.color || v.products?.color || "",
       requires_imei: v.products?.requires_imei !== false,
+      created_at: v.created_at ?? null,
+      last_purchase_date: v.last_purchase_date ?? null,
     })));
     if (groupSizePlaceholders.length > 0) {
       mappedVariants.push(
@@ -4970,7 +4948,7 @@ const PurchaseEntry = () => {
   // Add ALL active variants of a product as inline rows (qty=1 each).
   // Useful when the supplier ships every size/color of a style and the user
   // wants every variant pre-loaded into the purchase bill for editing.
-  const addAllVariantsRows = async (productId: string, productIds?: string[], filterMrp?: number) => {
+  const addAllVariantsRows = async (productId: string, productIds?: string[], tierFilter?: PurchaseTierFilter) => {
     if (!currentOrganization) return;
 
     const ids = [...new Set((productIds?.length ? productIds : [productId]).filter(Boolean))];
@@ -5002,12 +4980,8 @@ const PurchaseEntry = () => {
       return;
     }
 
-    const mrpBucket = (value?: number) => Math.round((Number(value) || 0) * 100);
-    const variantsForTier =
-      filterMrp == null
-        ? data
-        : data.filter((v: { mrp?: number }) => mrpBucket(v.mrp) === mrpBucket(filterMrp));
-    const tierData = variantsForTier.length > 0 ? variantsForTier : data;
+    // The picked row's MRP tier / rate tier only (all sizes when it matches none).
+    const tierData = filterVariantsToTier(data, tierFilter);
 
     const sorted = [...tierData].sort((a: any, b: any) => {
       const ca = (a.color || "").toString();
@@ -9319,7 +9293,7 @@ const PurchaseEntry = () => {
                           addAllVariantsRows(
                             result.product_id,
                             result.groupedProductIds,
-                            purchaseGroupMrpFilter(result),
+                            purchaseGroupTierFilter(result),
                           );
                         }
                       }}
