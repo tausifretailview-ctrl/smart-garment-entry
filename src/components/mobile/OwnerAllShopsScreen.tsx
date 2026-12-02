@@ -6,23 +6,54 @@ import { useGroupShops } from "@/hooks/useGroupShops";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { MobileHubHeader } from "@/components/mobile/MobileHubHeader";
 import { PullToRefreshIndicator } from "@/components/mobile/PullToRefreshIndicator";
-import { AllShopsTransactions, GROUP_TXN_QUERY_HEAD } from "@/components/all-shops/AllShopsTransactions";
+import {
+  AllShopsTransactions,
+  GROUP_TXN_QUERY_HEAD,
+  type GroupListPeriodPick,
+} from "@/components/all-shops/AllShopsTransactions";
 import { SendDayCloseToOwner } from "@/components/all-shops/SendDayCloseToOwner";
-import { sumShopStats } from "@/lib/data/groupShops";
+import { groupPeriodRange, sumShopStats } from "@/lib/data/groupShops";
 import { OWNER_ALL_SHOPS_STATS_HEAD, useAllShopsToday } from "@/hooks/useAllShopsToday";
 import type { GroupTxnType } from "@/lib/data/groupTransactions";
 import { cn } from "@/lib/utils";
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString("en-IN")}`;
+const dm = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`;
+
+/** "today", "yesterday", "this month", "last month", "01/11 – 15/11" (header and cards). */
+export function allShopsPeriodLabel(pick: GroupListPeriodPick): string {
+  switch (pick.period) {
+    case "today":
+      return "today";
+    case "yesterday":
+      return "yesterday";
+    case "month":
+      return "this month";
+    case "last_month":
+      return "last month";
+    default:
+      return pick.from === pick.to ? dm(pick.from) : `${dm(pick.from)} – ${dm(pick.to)}`;
+  }
+}
 
 /**
- * Owner phone app → All Shops (Patel R Choice, Dec 2026): today's figures of every shop, then
- * every shop's bills, returns, purchases and payments in one list, without switching shop.
+ * Owner phone app → All Shops (Patel R Choice, Dec 2026): every shop's figures for the period
+ * picked (Today, Yesterday, This month, Last month, Dates), then every shop's bills, returns,
+ * purchases and payments in one list, without switching shop. The cards used to show today
+ * whatever period was picked, and tapping a card put the list back on Today.
  */
 export function OwnerAllShopsScreen() {
   const queryClient = useQueryClient();
-  const { shops, stats, hideDc } = useAllShopsToday(true);
+  const [pick, setPick] = useState<GroupListPeriodPick>(() => ({ period: "today", ...groupPeriodRange("today", new Date()) }));
+  const { shops, stats, hideDc } = useAllShopsToday(true, pick);
   const [drill, setDrill] = useState<{ shops?: string[]; types?: GroupTxnType[]; n: number }>({ n: 0 });
+  const onPeriodChange = useCallback((next: GroupListPeriodPick) => {
+    setPick((p) => (p.period === next.period && p.from === next.from && p.to === next.to ? p : next));
+  }, []);
+  const refreshCards = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: [OWNER_ALL_SHOPS_STATS_HEAD] });
+  }, [queryClient]);
+  const periodLabel = allShopsPeriodLabel(pick);
   const total = useMemo(() => sumShopStats(shops.map((s) => stats.data?.[s.id])), [shops, stats.data]);
   const { scrollRef, isRefreshing, pullHandlers } = usePullToRefresh(
     useCallback(async () => {
@@ -41,7 +72,7 @@ export function OwnerAllShopsScreen() {
       data-testid="owner-all-shops"
     >
       <PullToRefreshIndicator visible={isRefreshing} />
-      <MobileHubHeader title="All Shops" subtitle={`${shops.length} shops · today ${inr(total.total_sales)} sales`} />
+      <MobileHubHeader title="All Shops" subtitle={`${shops.length} shops · ${periodLabel} ${stats.isLoading ? "…" : inr(total.total_sales)} sales`} />
 
       {shops.length <= 1 ? (
         <p className="m-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
@@ -50,6 +81,10 @@ export function OwnerAllShopsScreen() {
       ) : (
         <div className="space-y-3 px-3 pt-3">
           <SendDayCloseToOwner shops={shops} hideDc={hideDc} phone />
+          <div className="flex items-baseline justify-between px-0.5" data-testid="owner-all-shops-period">
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Sales · {periodLabel}</span>
+            <span className="text-[11px] text-slate-400">Change the period below</span>
+          </div>
           <div className="grid grid-cols-2 gap-2" data-testid="owner-all-shops-cards">
             {shops.map((s) => {
               const r = stats.data?.[s.id];
@@ -86,6 +121,10 @@ export function OwnerAllShopsScreen() {
             phone
             initialShops={drill.shops}
             initialTypes={drill.types}
+            initialPeriod={pick.period}
+            initialCustom={pick.period === "custom" ? { from: pick.from, to: pick.to } : undefined}
+            onPeriodChange={onPeriodChange}
+            onRefresh={refreshCards}
             hideDc={hideDc}
           />
         </div>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ArrowRight, ExternalLink, Loader2, RefreshCw, Search, X } from "lucide-react";
@@ -32,7 +32,10 @@ export const GROUP_TXN_QUERY_HEAD = "all-shops-transactions";
 const db = supabase as unknown as GroupTxnDb;
 const inr = (v: number) => `₹${(Math.round(v * 100) / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
-type Period = GroupPeriod | "custom";
+export type GroupListPeriod = GroupPeriod | "custom";
+type Period = GroupListPeriod;
+/** The period picked in the list, with its dates (the owner phone's shop cards follow it). */
+export type GroupListPeriodPick = { period: GroupListPeriod; from: string; to: string };
 
 const TYPE_TONE: Record<GroupTxnType, string> = {
   sale: "bg-emerald-50 text-emerald-700 ring-emerald-200",
@@ -60,12 +63,21 @@ export function AllShopsTransactions({
   initialPeriod = "today",
   initialShops,
   initialTypes,
+  initialCustom,
+  onPeriodChange,
+  onRefresh,
   hideDc = false,
 }: {
   shops: ReadonlyArray<GroupShop>;
   /** Phone layout: cards instead of a table. */
   phone?: boolean;
-  initialPeriod?: GroupPeriod;
+  initialPeriod?: GroupListPeriod;
+  /** Dates of "Dates" (custom) when the list opens on it. */
+  initialCustom?: { from: string; to: string };
+  /** Told whenever the period or its dates change. */
+  onPeriodChange?: (pick: GroupListPeriodPick) => void;
+  /** Refresh also reloads the caller's figures. */
+  onRefresh?: () => void;
   initialShops?: ReadonlyArray<string>;
   initialTypes?: ReadonlyArray<GroupTxnType>;
   hideDc?: boolean;
@@ -73,8 +85,8 @@ export function AllShopsTransactions({
   const navigate = useNavigate();
   const [period, setPeriod] = useState<Period>(initialPeriod);
   const today = groupPeriodRange("today", new Date()).from;
-  const [customFrom, setCustomFrom] = useState(today);
-  const [customTo, setCustomTo] = useState(today);
+  const [customFrom, setCustomFrom] = useState(initialCustom?.from ?? today);
+  const [customTo, setCustomTo] = useState(initialCustom?.to ?? today);
   const [pickedShops, setPickedShops] = useState<string[] | null>(initialShops ? [...initialShops] : null);
   // null = every type; otherwise the types picked (tapping a type picks it, like the shop chips).
   const [pickedTypes, setPickedTypes] = useState<GroupTxnType[] | null>(initialTypes?.length ? [...initialTypes] : null);
@@ -102,6 +114,12 @@ export function AllShopsTransactions({
     if (period !== "custom") return groupPeriodRange(period, new Date());
     return customFrom <= customTo ? { from: customFrom, to: customTo } : { from: customTo, to: customFrom };
   }, [period, customFrom, customTo]);
+
+  const onPeriodChangeRef = useRef(onPeriodChange);
+  onPeriodChangeRef.current = onPeriodChange;
+  useEffect(() => {
+    onPeriodChangeRef.current?.({ period, from: range.from, to: range.to });
+  }, [period, range.from, range.to]);
 
   const allIds = shops.map((s) => s.id);
   const shopIdsShown = (pickedShops ?? allIds).filter((id) => allIds.includes(id));
@@ -163,7 +181,10 @@ export function AllShopsTransactions({
             variant="outline"
             size="sm"
             className="ml-auto gap-1.5"
-            onClick={() => void query.refetch()}
+            onClick={() => {
+              void query.refetch();
+              onRefresh?.();
+            }}
             disabled={query.isFetching}
             aria-label="Refresh"
           >
