@@ -7,6 +7,7 @@ import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { MobileHubHeader } from "@/components/mobile/MobileHubHeader";
 import { PullToRefreshIndicator } from "@/components/mobile/PullToRefreshIndicator";
 import { AllShopsTransactions, GROUP_TXN_QUERY_HEAD } from "@/components/all-shops/AllShopsTransactions";
+import { SendDayCloseToOwner } from "@/components/all-shops/SendDayCloseToOwner";
 import { sumShopStats } from "@/lib/data/groupShops";
 import { OWNER_ALL_SHOPS_STATS_HEAD, useAllShopsToday } from "@/hooks/useAllShopsToday";
 import type { GroupTxnType } from "@/lib/data/groupTransactions";
@@ -48,6 +49,7 @@ export function OwnerAllShopsScreen() {
         </p>
       ) : (
         <div className="space-y-3 px-3 pt-3">
+          <SendDayCloseToOwner shops={shops} hideDc={hideDc} phone />
           <div className="grid grid-cols-2 gap-2" data-testid="owner-all-shops-cards">
             {shops.map((s) => {
               const r = stats.data?.[s.id];

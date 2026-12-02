@@ -29,6 +29,7 @@ import {
 import { fetchErpDashboardStatsAfterSr } from "@/utils/saleReturnAdjustTotal";
 import { fetchShopDayClose, type ShopDayClose } from "@/lib/data/allShopsDayClose";
 import { AllShopsTransactions } from "@/components/all-shops/AllShopsTransactions";
+import { SendDayCloseToOwner } from "@/components/all-shops/SendDayCloseToOwner";
 import type { GroupTxnType } from "@/lib/data/groupTransactions";
 import { useDcVisibility } from "@/hooks/useDcVisibility";
 import { cn } from "@/lib/utils";
@@ -180,6 +181,7 @@ export default function AllShops() {
             <RefreshCw className={cn("mr-1.5 h-4 w-4", stats.isFetching && "animate-spin")} />
             Refresh
           </Button>
+          <SendDayCloseToOwner shops={shops} hideDc={hideDc} />
           </>
           ) : null}
         </>
