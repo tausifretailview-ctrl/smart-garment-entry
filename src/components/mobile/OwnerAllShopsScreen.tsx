@@ -13,29 +13,12 @@ import {
 } from "@/components/all-shops/AllShopsTransactions";
 import { SendDayCloseToOwner } from "@/components/all-shops/SendDayCloseToOwner";
 import { groupPeriodRange, sumShopStats } from "@/lib/data/groupShops";
+import { allShopsPeriodLabel } from "@/lib/allShopsPeriodLabel";
 import { OWNER_ALL_SHOPS_STATS_HEAD, useAllShopsToday } from "@/hooks/useAllShopsToday";
 import type { GroupTxnType } from "@/lib/data/groupTransactions";
 import { cn } from "@/lib/utils";
 
 const inr = (v: number) => `₹${Math.round(v).toLocaleString("en-IN")}`;
-const dm = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`;
-
-/** "today", "yesterday", "this month", "last month", "01/11 – 15/11" (header and cards). */
-export function allShopsPeriodLabel(pick: GroupListPeriodPick): string {
-  switch (pick.period) {
-    case "today":
-      return "today";
-    case "yesterday":
-      return "yesterday";
-    case "month":
-      return "this month";
-    case "last_month":
-      return "last month";
-    default:
-      return pick.from === pick.to ? dm(pick.from) : `${dm(pick.from)} – ${dm(pick.to)}`;
-  }
-}
-
 /**
  * Owner phone app → All Shops (Patel R Choice, Dec 2026): every shop's figures for the period
  * picked (Today, Yesterday, This month, Last month, Dates), then every shop's bills, returns,
