@@ -1,3 +1,4 @@
+import { ArticleSizeStockTab } from "@/components/stock-report/ArticleSizeStockTab";
 import { useEffect, useState, useMemo, useCallback, useRef, type ReactNode } from "react";
 import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
@@ -247,7 +248,7 @@ export default function StockReport() {
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [activeTab, setActiveTab] = useState(() => {
     const tabParam = searchParams.get("tab");
-    return tabParam === "sizewise" ? "sizewise" : "all";
+    return tabParam === "sizewise" || tabParam === "articlesizes" ? tabParam : "all";
   });
   const mrpVariantIds = useMemo(() => stockItems.map((i) => i.id), [stockItems]);
   // get_stock_report has no MRP, so read it for the loaded rows only (≤100 per page).
@@ -2031,6 +2032,9 @@ export default function StockReport() {
           </div>
         </div>
 
+      {/* Article sizes has its own filters: the page's cards and filters give it their space. */}
+      {activeTab !== "articlesizes" ? (
+      <>
       {compactStockKpiStrip}
 
       <Card className="rounded-lg border border-slate-200 shadow-sm overflow-hidden shrink-0 print:hidden">
@@ -2189,14 +2193,49 @@ export default function StockReport() {
         </Collapsible>
         </div>
       </Card>
+      </>
+      ) : null}
 
       <Card className="rounded-lg border border-slate-200 shadow-sm overflow-hidden p-0 flex-1 min-h-0 flex flex-col print:block">
-        {!hasSearched && !allowUnfilteredLoad ? (
+        {activeTab === "articlesizes" && currentOrganization?.id ? (
+          // Article sizes (wholesale): its own filters and data, no search needed first.
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div className="flex items-center gap-2 border-b border-slate-100 bg-white px-3 py-1.5 shrink-0">
+              <div className="flex h-9 rounded-md bg-slate-100 p-0.5" role="tablist">
+                {(
+                  [
+                    ["all", "All Stock"],
+                    ["sizewise", "Size-wise"],
+                    ["articlesizes", "Article sizes"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === id}
+                    onClick={() => setActiveTab(id)}
+                    className={cn(
+                      "rounded px-3 text-sm font-semibold",
+                      activeTab === id ? "bg-white text-blue-700 shadow-sm" : "text-slate-600",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <ArticleSizeStockTab organizationId={currentOrganization.id} brands={filterOptions.brands} />
+          </div>
+        ) : !hasSearched && !allowUnfilteredLoad ? (
           <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 p-6 text-center print:hidden">
             <Search className="h-10 w-10 text-muted-foreground/35" />
             <p className="text-base text-muted-foreground max-w-md">
               Select a <strong>product</strong> or filter above to load size-wise stock, or type in the search box and press <strong>Search</strong>.
             </p>
+            <Button variant="outline" size="sm" onClick={() => setActiveTab("articlesizes")} data-testid="open-article-sizes">
+              Article sizes: article, MRP, colour with size / qty
+            </Button>
           </div>
         ) : loading || !hasSearched ? (
           <div className="flex-1 min-h-0 flex flex-col print:hidden">
@@ -2250,6 +2289,9 @@ export default function StockReport() {
               <TabsTrigger value="sizewise" className="rounded text-sm font-semibold px-3 gap-1.5 data-[state=active]:bg-white data-[state=active]:text-blue-700">
                 <Grid3X3 className="h-3.5 w-3.5" />
                 Size-wise
+              </TabsTrigger>
+              <TabsTrigger value="articlesizes" className="rounded text-sm font-semibold px-3 data-[state=active]:bg-white data-[state=active]:text-blue-700">
+                Article sizes
               </TabsTrigger>
             </TabsList>
             <div className="flex items-center gap-2 flex-wrap">
