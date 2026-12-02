@@ -21,6 +21,11 @@ test("Article sizes: article → MRP → colour, sizes as 5/7, 6/9 with totals; 
     v(dot, 280, "BLUSH", "6", 0),
     v(ortho, 300, "BLACK", "5", 14), v(ortho, 300, "BLACK", "6", 29),
   ]);
+  backend.onRpc("get_stock_report_filter_options", () => ({
+    rawProducts: [dot, ortho].map((p) => ({ id: p.id, product_name: p.product_name, brand: p.brand, category: "", style: "" })),
+    variantRows: [],
+    supplierPairs: [],
+  }));
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto(`/${E2E_ORG_SLUG}/stock-report?tab=articlesizes`);
   const tab = page.getByTestId("article-size-stock");
@@ -35,7 +40,17 @@ test("Article sizes: article → MRP → colour, sizes as 5/7, 6/9 with totals; 
   await expect(rows.nth(2)).toContainText("Doctor Ortho");
   await expect(rows.nth(2).getByTestId("article-size-sizes")).toHaveText("5/146/29");
   await expect(tab).not.toContainText("BLUSH");
+  // Brand has its own column.
+  await expect(tab.getByTestId("article-size-brand-cell").first()).toHaveText("DHL");
   await expect(tab.getByTestId("article-size-summary")).toContainText("2 articles");
   await expect(tab.getByTestId("article-size-summary")).toContainText("64 pcs in stock");
   await page.screenshot({ path: test.info().outputPath("article-sizes.png") });
+
+  // Picking a brand applies at once (no Show needed): the read asks for that brand.
+  await tab.getByTestId("article-size-brand").click();
+  await page.getByRole("option", { name: "DHL" }).click();
+  await expect
+    .poll(() => backend.reads.filter((r) => r.table === "product_variants" && r.query.includes("products.brand=eq.DHL")).length)
+    .toBeGreaterThan(0);
+  await expect(tab.getByTestId("article-size-summary")).toContainText("Brand: DHL");
 });
