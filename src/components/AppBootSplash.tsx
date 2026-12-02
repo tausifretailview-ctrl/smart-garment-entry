@@ -2,7 +2,7 @@
  * Branded full-screen loader for first paint / auth bootstrap.
  * Matches index.html splash so Windows app does not flash a white page + tiny spinner.
  */
-export function AppBootSplash({ message = "Loading…" }: { message?: string }) {
+export function AppBootSplash({ message = "Loading…", children }: { message?: string; children?: React.ReactNode }) {
   return (
     <div
       className="fixed inset-0 z-[99998] flex flex-col items-center justify-center bg-[#F5F7FA] dark:bg-[#0f172a]"
@@ -30,6 +30,7 @@ export function AppBootSplash({ message = "Loading…" }: { message?: string }) 
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#2563EB] [animation-delay:400ms]" />
         </div>
         <p className="text-xs text-slate-400 dark:text-slate-500">{message}</p>
+        {children}
       </div>
       <p className="absolute bottom-8 text-[11px] text-slate-400 dark:text-slate-500">
         © Adtech ERP Solutions

@@ -9373,7 +9373,8 @@ export default function POSSales() {
 
         {/* Totals + shortcuts — locked to viewport bottom (never shifts with line items) */}
         <div className="pos-sales-footer w-full flex flex-col">
-        <div className="w-full bg-gradient-to-r from-cyan-600 to-teal-600 text-white border-t shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]">
+        {/* Darker teal: white figures (Sub Total, Discount…) were hard to read on the light teal. */}
+        <div className="w-full bg-gradient-to-r from-cyan-800 to-teal-800 text-white border-t shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]" data-testid="pos-footer-bar">
           {/* Top Info Bar — Qty → Charges → Sub Total → Discount → Time (matches bill print) */}
           <div className="flex min-h-[52px] flex-nowrap items-center px-6 py-3 gap-0 border-b border-white/10 overflow-x-auto">
             <PosFooterInfo

@@ -16,6 +16,7 @@ import { isElectronShell } from "@/lib/electronShell";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { FIELD_SALES_SAFE_TOP } from "@/hooks/useFieldSalesShell";
 import { cn } from "@/lib/utils";
+import { AUTO_RELOAD_STUCK_MS, claimStuckAutoReload } from "@/lib/stuckAutoReload";
 import {
   STUCK_PAGE_REPORT_AFTER_MS,
   buildStuckPageReport,
@@ -39,7 +40,7 @@ export const SLOW_OUTLET_LOAD_MS = 10_000;
  * After {@link SLOW_OUTLET_LOAD_MS}: reload once by itself onto a newer build when
  * nothing unsaved is open, otherwise show a Reload app button.
  */
-export function SlowOutletLoadHint({ path }: { path: string }) {
+export function SlowOutletLoadHint({ path, autoReload = false }: { path: string; autoReload?: boolean }) {
   const [slow, setSlow] = useState(false);
   const { currentOrganization } = useOrganization() ?? {};
   const orgIdRef = useRef<string | null>(null);
@@ -96,6 +97,21 @@ export function SlowOutletLoadHint({ path }: { path: string }) {
     const timer = window.setTimeout(() => setSlow(true), SLOW_OUTLET_LOAD_MS);
     return () => window.clearTimeout(timer);
   }, []);
+
+  // Bill screens: still loading after 25 s (a stalled download) → reload once by itself, never
+  // over unsaved work, at most once in 5 minutes per screen (src/lib/stuckAutoReload.ts).
+  useEffect(() => {
+    if (!autoReload) return;
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState === "hidden") return;
+      if (hasUnsavedEntryWork() || isSilentReloadCartBusy()) return;
+      if (!claimStuckAutoReload(typeof sessionStorage !== "undefined" ? sessionStorage : null, path, Date.now())) return;
+      void reportRef.current("auto-reload").finally(() =>
+        reloadAppWithUpdateCheck("bill screen stuck loading: reloaded once by itself"),
+      );
+    }, AUTO_RELOAD_STUCK_MS);
+    return () => window.clearTimeout(timer);
+  }, [autoReload, path]);
 
   useEffect(() => {
     if (!slow || isElectronShell()) return;
@@ -166,7 +182,9 @@ export function OutletLoadFallback({ path }: { path: string }) {
   // Field Sales app: a phone loading screen clear of the status bar, not the desktop page
   // skeleton (it drew under the status bar and looked like a broken app).
   if (/^salesman(\/|$)/.test(path)) return <FieldSalesLoading path={path} fullScreen />;
-  if (isEntryFullscreenPath(`/${path}`)) return <EntryBillLoadingFallback />;
+  if (isEntryFullscreenPath(`/${path}`)) {
+    return <EntryBillLoadingFallback hint={<SlowOutletLoadHint path={path} autoReload />} />;
+  }
   if (resolveTabCachePath(path) === "sales-invoice-dashboard") {
     return <SalesInvoiceDashboardLoadShell />;
   }
