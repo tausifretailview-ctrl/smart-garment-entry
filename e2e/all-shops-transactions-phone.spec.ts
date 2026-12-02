@@ -1,6 +1,6 @@
 import { devices } from "@playwright/test";
 import { test, expect } from "./support/test";
-import { E2E_ORG_SLUG } from "./support/mockBackend";
+import { E2E_ORG_ID, E2E_ORG_SLUG } from "./support/mockBackend";
 import { setupAllShopsTxns as setup } from "./support/allShopsTxnFixture";
 
 /**
@@ -38,6 +38,47 @@ test("owner app: Home → All Shops shows each shop's day and every shop's trans
   // More menu has the entry too.
   await page.goto(`/${E2E_ORG_SLUG}/mobile-more`);
   await expect(page.getByRole("button", { name: /All Shops/ }).filter({ visible: true })).toBeVisible({ timeout: 30_000 });
+});
+
+test("owner app: the shop cards follow the period picked (Yesterday, This month); tapping a card keeps it", async ({ page, backend }) => {
+  setup(backend);
+  backend.addRows("products", []).addRows("product_variants", []).addRows("suppliers", []);
+  const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const now = new Date();
+  const today = ymd(now);
+  const yesterday = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  const asked: Array<{ from: string; to: string }> = [];
+  // Each period has its own figures: today 2,124, yesterday 3,300, a longer period 41,000.
+  backend.onRpc("get_erp_dashboard_stats", (args) => {
+    const from = String(args.p_start_date);
+    const to = String(args.p_end_date);
+    asked.push({ from, to });
+    const own = String(args.p_org_id) === E2E_ORG_ID;
+    const sales = from === today && to === today ? 2124 : from === yesterday && to === yesterday ? 3300 : 41000;
+    return own ? { total_sales: sales, invoice_count: 2, cash_collection: sales } : { total_sales: 0, invoice_count: 0, cash_collection: 0 };
+  });
+
+  await page.goto(`/${E2E_ORG_SLUG}/owner-all-shops`);
+  const screen = page.getByTestId("owner-all-shops");
+  const first = screen.getByTestId("owner-all-shops-card").first();
+  await expect(first).toContainText("₹2,124", { timeout: 60_000 });
+  await expect(screen).toContainText("today ₹2,124 sales");
+
+  await screen.getByRole("tab", { name: "Yesterday" }).click();
+  await expect(first).toContainText("₹3,300");
+  await expect(screen).toContainText("yesterday ₹3,300 sales");
+  await expect(screen.getByTestId("owner-all-shops-period")).toContainText("Sales · yesterday");
+  expect(asked.some((a) => a.from === yesterday && a.to === yesterday)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath("phone-all-shops-yesterday.png") });
+
+  // Tapping a card shows that shop's list and stays on Yesterday (it went back to Today before).
+  await first.click();
+  await expect(screen.getByRole("tab", { name: "Yesterday" })).toHaveAttribute("aria-selected", "true");
+  await expect(first).toContainText("₹3,300");
+
+  await screen.getByRole("tab", { name: "This month" }).click();
+  await expect(screen).toContainText(/this month ₹(41,000|2,124) sales/);
+  if (now.getDate() > 1) await expect(first).toContainText("₹41,000");
 });
 
 test("owner of one shop: no All Shops card", async ({ page, backend }) => {
