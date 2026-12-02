@@ -95,7 +95,8 @@ function prefetchTabs() {
     load()
       .then((d) => writeCache(key, d, fetchedWith))
       .catch(() => undefined);
-  void warm("bills:0", () => fetchBills(0));
+  // Bills are read by Home itself (its "Recent bills"), not warmed twice.
+  void warm("points", fetchPoints);
   void warm("offers", fetchOffers);
   void warm("transactions", fetchTransactions);
   void warm("returns", fetchReturns);
@@ -231,6 +232,14 @@ export function AccountPage() {
   const firstName = (data?.customer.name || "").trim().split(/\s+/)[0] || "Customer";
   const shop = useShop();
   const shownDue = useCountUp(Math.abs(due));
+  // The newest bills, on Home itself: opening the app shows the last bill without a second tap.
+  const recent = useAccountData(() => fetchBills(0), [], "bills:0");
+  const recentBills = (recent.data?.bills ?? []).slice(0, 3);
+  const rewards = data?.rewards;
+  const earnLine =
+    rewards?.enabled && rewards.shopGivesNoPoints !== true && rewards.earnPerAmount && rewards.earnPoints
+      ? `Every ${formatINR(rewards.earnPerAmount)} you spend earns ${rewards.earnPoints} point${rewards.earnPoints === 1 ? "" : "s"}`
+      : null;
   return (
     <Shell state={{ error, needLogin, reload, loading: !data }} skeleton={<Skeleton hero rows={3} />}>
       {data ? (
@@ -253,9 +262,41 @@ export function AccountPage() {
             ) : null}
           </div>
 
-          <PushCard shopName={data.shop} />
-          <ShopNowCard shop={shop} />
-          <InstallAppCard shopName={data.shop} compact />
+          {recentBills.length > 0 ? (
+            <div className="c-card c-list" data-testid="recent-bills">
+              <div className="c-section c-section-row">
+                Recent bills
+                <Link to="/bills">See all ›</Link>
+              </div>
+              {recentBills.map((b) => {
+                const billDue = Math.max(0, b.net_amount - b.paid_amount);
+                return (
+                  <Link key={b.id} to={`/bills/${b.id}`}>
+                    <span>
+                      <b>{b.sale_number}</b>
+                      <div className="c-muted">
+                        {formatDate(b.sale_date)} · {b.total_qty} item{b.total_qty === 1 ? "" : "s"}
+                      </div>
+                    </span>
+                    <span style={{ textAlign: "right" }}>
+                      <b>{formatINR(b.net_amount)}</b>
+                      <div className={billDue > 0 ? "c-due" : "c-paid"}>{billDue > 0 ? `${formatINR(billDue)} due` : "Paid"}</div>
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : null}
+
+          {earnLine ? (
+            <Link to="/rewards" className="c-card c-review-link" data-testid="home-points-rule">
+              <span>
+                <b>🎁 {earnLine}</b>
+                <span className="c-muted">See your points history and gifts</span>
+              </span>
+              <span aria-hidden="true">›</span>
+            </Link>
+          ) : null}
 
           <div className="c-stats c-stagger">
             <Link to="/bills" className="c-stat">
@@ -306,6 +347,11 @@ export function AccountPage() {
               ) : null}
             </div>
           </div>
+          {/* The customer's own figures come first; the shop's cards after them. */}
+          <PushCard shopName={data.shop} />
+          <ShopNowCard shop={shop} />
+          <InstallAppCard shopName={data.shop} compact />
+
           <button
             type="button"
             className="c-btn c-btn-ghost no-print"
@@ -538,14 +584,28 @@ export function RewardsPage() {
             </div>
           </div>
 
+          {data.sharedWith && data.sharedWith.length > 0 ? (
+            <div className="c-card c-muted" data-testid="points-shared">
+              🏬 One balance for all our shops: earn or use these points here and at {data.sharedWith.join(", ")}.
+            </div>
+          ) : null}
+
           {rules.enabled ? (
             <div className="c-card">
               <div className="c-section">How it works</div>
               <ul className="c-rules">
-                <li>
-                  🛍️ Every {formatINR(rules.earnPerAmount)} you spend earns <b>{rules.earnPoints} point{rules.earnPoints === 1 ? "" : "s"}</b>
-                  {rules.minPurchaseForPoints > 0 ? ` (on bills over ${formatINR(rules.minPurchaseForPoints)})` : ""}.
-                </li>
+                {rules.shopGivesNoPoints ? (
+                  <li data-testid="points-rule-earn">
+                    🛍️ Bills at this shop do not earn points.
+                    {rules.redemptionEnabled ? " You can use your points here." : ""}
+                  </li>
+                ) : (
+                  <li data-testid="points-rule-earn">
+                    🛍️ Every {formatINR(rules.earnPerAmount)} you spend earns <b>{rules.earnPoints} point{rules.earnPoints === 1 ? "" : "s"}</b>
+                    {rules.minPurchaseForPoints > 0 ? ` (on bills over ${formatINR(rules.minPurchaseForPoints)})` : ""}.
+                    {rules.noPointsOnDiscount ? " Bills with a discount earn no points." : ""}
+                  </li>
+                )}
                 {rules.redemptionEnabled ? (
                   <li>
                     💰 1 point = <b>{formatINR(rules.pointValue)}</b> off at billing
@@ -599,6 +659,7 @@ export function RewardsPage() {
                   <b>{POINTS_LABEL[h.transaction_type] ?? h.transaction_type}</b>
                   <div className="c-muted">
                     {formatDate(h.created_at)}
+                    {h.shop ? ` · at ${h.shop}` : ""}
                     {h.description ? ` · ${h.description}` : ""}
                   </div>
                 </span>

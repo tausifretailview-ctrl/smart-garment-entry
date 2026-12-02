@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { fetchOrgSettingsRow } from "@/lib/data/orgSettingsRow";
-import { appendCustomerPageLinkLine, appendGoogleReviewLine } from "@/utils/customerPageLink";
+import { appendCustomerPageLinkLine, appendGoogleReviewLine, customerPointsOn } from "@/utils/customerPageLink";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { appendSpinLinkLine, fetchSpinCampaignForLink, spinLinkForBill } from "@/lib/spinAndWin";
 
@@ -442,7 +442,7 @@ export async function buildSalesInvoiceWhatsAppCaption(
   const billLink = String(saleData.customer_page_link || "");
   const googleReview = String(withShop.google_review_link || "");
   const withBillLinks = billLink
-    ? appendCustomerPageLinkLine(message, billLink, { billLine: false })
+    ? appendCustomerPageLinkLine(message, billLink, { billLine: false, pointsLine: customerPointsOn(saleSettings) })
     : appendGoogleReviewLine(message, googleReview);
   const withSpin = appendSpinLinkLine(withBillLinks, String(withShop.spin_link || ""));
   return appendSocialLinkLines(withSpin, {

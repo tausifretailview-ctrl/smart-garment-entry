@@ -256,6 +256,10 @@ export type CustomerPointsRules = {
   minPointsToRedeem: number;
   maxRedeemPercent: number;
   expiryDays: number;
+  /** Centralised settings → "Shops that give no points": bills of this shop earn nothing. */
+  shopGivesNoPoints: boolean;
+  /** Settings → Sale → "No points on a bill with a discount". */
+  noPointsOnDiscount: boolean;
 };
 
 const num = (v: unknown, fallback: number, min = 0): number => {
@@ -276,7 +280,58 @@ export function pointsRulesFromSaleSettings(saleSettings: unknown): CustomerPoin
     minPointsToRedeem: num(s.min_points_for_redemption, 1),
     maxRedeemPercent: num(s.max_redemption_percent, 50),
     expiryDays: num(s.points_expiry_days, 0),
+    shopGivesNoPoints: s.shop_earns_no_points === true,
+    noPointsOnDiscount: s.no_points_on_discount === true,
   };
+}
+
+/** One line of a customer's points history, as stored. */
+export type PointsHistoryRow = {
+  id: string;
+  organization_id: string;
+  transaction_type: string;
+  points: number;
+  invoice_amount: number | null;
+  description: string | null;
+  created_at: string;
+};
+
+/**
+ * Points history for the app. In a shop group with common points the balance is one figure for
+ * every shop, so the history lists every shop's entries, newest first; an entry from another
+ * shop of the group carries that shop's name (the balance used to show points whose earning
+ * was nowhere in the list).
+ */
+export function mergePointsHistory(
+  rows: readonly PointsHistoryRow[],
+  thisOrgId: string,
+  shopNames: ReadonlyMap<string, string>,
+  limit = 50,
+): Array<Omit<PointsHistoryRow, "organization_id"> & { shop?: string }> {
+  return [...rows]
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0))
+    .slice(0, limit)
+    .map(({ organization_id, ...row }) => {
+      const shop = organization_id !== thisOrgId ? shopNames.get(organization_id) : undefined;
+      return shop ? { ...row, shop } : row;
+    });
+}
+
+/** Sum of a paged read: every page until one comes back short (the server caps a page at 1,000 rows). */
+export async function readAllPages<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
+  pageRows = 1000,
+  maxRows = 20_000,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; from < maxRows; from += pageRows) {
+    const { data, error } = await page(from, from + pageRows - 1);
+    if (error) throw error;
+    const got = data ?? [];
+    rows.push(...got);
+    if (got.length < pageRows) break;
+  }
+  return rows;
 }
 
 // ── Reviews ────────────────────────────────────────────────────────────────

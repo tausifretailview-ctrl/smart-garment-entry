@@ -6,8 +6,10 @@ import {
   deriveSessionSecret,
   lineTax,
   maskPhone,
+  mergePointsHistory,
   phoneLast10,
   pointsRulesFromSaleSettings,
+  readAllPages,
   reviewBlockReason,
   reviewInputFromBody,
   shopProfileFromSettings,
@@ -55,20 +57,71 @@ function json(status: number, body: unknown): Response {
 type Org = { id: string; name: string };
 type Session = { organizationId: string; customerId: string };
 
+/** Shops this function instance already looked up: saves two reads on every later call. */
+const ORG_CACHE_MS = 60_000;
+const orgCache = new Map<string, { at: number; org: Org | null }>();
+
 async function resolveOrg(supabase: SupabaseClient, subdomain: string): Promise<Org | null> {
   if (!subdomain) return null;
+  const hit = orgCache.get(subdomain);
+  if (hit && Date.now() - hit.at < ORG_CACHE_MS) return hit.org;
   const { data: org } = await supabase
     .from("organizations")
     .select("id, name")
     .eq("public_subdomain", subdomain)
     .maybeSingle();
-  if (!org) return null;
-  const { data: settings } = await supabase
-    .from("customer_page_settings")
-    .select("enabled")
-    .eq("organization_id", org.id)
+  let resolved: Org | null = null;
+  if (org) {
+    const { data: settings } = await supabase
+      .from("customer_page_settings")
+      .select("enabled")
+      .eq("organization_id", org.id)
+      .maybeSingle();
+    resolved = settings?.enabled ? (org as Org) : null;
+  }
+  orgCache.set(subdomain, { at: Date.now(), org: resolved });
+  return resolved;
+}
+
+/**
+ * The customer's rows in the other shops of a group with common points (same mobile number),
+ * with those shops' names. Empty when the shop is in no such group.
+ */
+async function groupPointsCustomers(
+  supabase: SupabaseClient,
+  session: Session,
+  phone: string | null,
+): Promise<{ customerIds: string[]; shopNames: Map<string, string> }> {
+  const none = { customerIds: [] as string[], shopNames: new Map<string, string>() };
+  const last10 = phoneLast10(phone);
+  if (!last10) return none;
+  const { data: member } = await supabase
+    .from("org_group_members")
+    .select("group_id, org_groups!inner(share_points)")
+    .eq("organization_id", session.organizationId)
     .maybeSingle();
-  return settings?.enabled ? (org as Org) : null;
+  const group = member as { group_id?: string; org_groups?: { share_points?: boolean } | null } | null;
+  if (!group?.group_id || group.org_groups?.share_points !== true) return none;
+  const { data: members } = await supabase
+    .from("org_group_members")
+    .select("organization_id, organizations(name)")
+    .eq("group_id", group.group_id);
+  const others = ((members ?? []) as Array<{ organization_id: string; organizations?: { name?: string } | null }>).filter(
+    (m) => m.organization_id !== session.organizationId,
+  );
+  if (others.length === 0) return none;
+  const shopNames = new Map(others.map((m) => [m.organization_id, String(m.organizations?.name ?? "").trim() || "Another shop"]));
+  const { data: rows } = await supabase
+    .from("customers")
+    .select("id, phone, organization_id")
+    .in("organization_id", others.map((m) => m.organization_id))
+    .is("deleted_at", null)
+    .ilike("phone", `%${last10}`)
+    .limit(100);
+  return {
+    customerIds: (rows ?? []).filter((c) => phoneLast10(c.phone) === last10).map((c) => c.id as string),
+    shopNames,
+  };
 }
 
 let sessionSecret: string | null = null;
@@ -288,14 +341,26 @@ const handler = async (req: Request): Promise<Response> => {
     if (!session) return json(401, { error: "session_expired" });
 
     if (action === "summary") {
-      const profile = await customerProfile(supabase, session);
-      if (!profile) return json(401, { error: "session_expired" });
-      const [{ data: snap }, { data: sales }, { data: returns }, { data: saleSettingsRow }] = await Promise.all([
+      // One round trip: the profile is read beside the figures, and the bills are read in
+      // pages (the server returns at most 1,000 rows a read; a customer with more bills had
+      // short totals).
+      const [profile, { data: snap }, billRows, { data: returns }, { data: saleSettingsRow }] = await Promise.all([
+        customerProfile(supabase, session),
         supabase.rpc("get_customer_financial_snapshot", {
           p_customer_id: session.customerId,
           p_organization_id: session.organizationId,
         }),
-        saleBillQuery(supabase, session).limit(5000),
+        readAllPages<{ net_amount: number | null; total_qty: number | null }>((from, to) =>
+          supabase
+            .from("sales")
+            .select("net_amount, total_qty")
+            .eq("organization_id", session.organizationId)
+            .eq("customer_id", session.customerId)
+            .is("deleted_at", null)
+            .eq("is_cancelled", false)
+            .order("id")
+            .range(from, to),
+        ),
         supabase
           .from("sale_returns")
           .select("net_amount")
@@ -304,11 +369,11 @@ const handler = async (req: Request): Promise<Response> => {
           .is("deleted_at", null),
         supabase.from("settings").select("sale_settings").eq("organization_id", session.organizationId).maybeSingle(),
       ]);
+      if (!profile) return json(401, { error: "session_expired" });
       const pointsRules = pointsRulesFromSaleSettings(saleSettingsRow?.sale_settings);
       const s = (Array.isArray(snap) ? snap[0] : snap) as
         | { outstanding_dr?: number; advance_available?: number; cn_available_total?: number }
         | null;
-      const billRows = (sales ?? []) as unknown as Array<{ net_amount: number | null; total_qty: number | null }>;
       return json(200, {
         ok: true,
         shop: org.name,
@@ -317,7 +382,13 @@ const handler = async (req: Request): Promise<Response> => {
           phone: maskPhone(profile.phone),
           points: Number(profile.points_balance) || 0,
         },
-        rewards: { enabled: pointsRules.enabled, pointValue: pointsRules.redemptionEnabled ? pointsRules.pointValue : 0 },
+        rewards: {
+          enabled: pointsRules.enabled,
+          pointValue: pointsRules.redemptionEnabled ? pointsRules.pointValue : 0,
+          earnPerAmount: pointsRules.earnPerAmount,
+          earnPoints: pointsRules.earnPoints,
+          shopGivesNoPoints: pointsRules.shopGivesNoPoints,
+        },
         totals: {
           bills: billRows.length,
           shopping: Math.round(billRows.reduce((t, r) => t + (Number(r.net_amount) || 0), 0)),
@@ -565,21 +636,14 @@ const handler = async (req: Request): Promise<Response> => {
     // ─── POINTS: reward points balance, the shop's rules, gifts and history ──
     if (action === "points") {
       const today = new Date().toISOString().slice(0, 10);
-      const [{ data: profile }, { data: settings }, { data: history }, { data: gifts }] = await Promise.all([
+      const [{ data: profile }, { data: settings }, { data: gifts }] = await Promise.all([
         supabase
           .from("customers")
-          .select("points_balance, total_points_earned, points_redeemed")
+          .select("phone, points_balance, total_points_earned, points_redeemed")
           .eq("id", session.customerId)
           .eq("organization_id", session.organizationId)
           .maybeSingle(),
         supabase.from("settings").select("sale_settings").eq("organization_id", session.organizationId).maybeSingle(),
-        supabase
-          .from("customer_points_history")
-          .select("id, transaction_type, points, invoice_amount, description, created_at")
-          .eq("organization_id", session.organizationId)
-          .eq("customer_id", session.customerId)
-          .order("created_at", { ascending: false })
-          .limit(50),
         supabase
           .from("gift_rewards")
           .select("id, gift_name, description, points_required, valid_until")
@@ -592,14 +656,28 @@ const handler = async (req: Request): Promise<Response> => {
           .limit(20),
       ]);
       if (!profile) return json(401, { error: "session_expired" });
+      // Shop group with common points: the same customer in the other shops. A lookup that
+      // fails (group tables not there) leaves this shop's own history.
+      const group = await groupPointsCustomers(supabase, session, profile.phone).catch(() => ({
+        customerIds: [] as string[],
+        shopNames: new Map<string, string>(),
+      }));
+      const { data: history } = await supabase
+        .from("customer_points_history")
+        .select("id, organization_id, transaction_type, points, invoice_amount, description, created_at")
+        .in("customer_id", [session.customerId, ...group.customerIds])
+        .order("created_at", { ascending: false })
+        .limit(50);
       return json(200, {
         ok: true,
         balance: Math.max(0, Number(profile.points_balance) || 0),
         earned: Math.max(0, Number(profile.total_points_earned) || 0),
         redeemed: Math.max(0, Number(profile.points_redeemed) || 0),
         rules: pointsRulesFromSaleSettings(settings?.sale_settings),
+        /** Names of the other shops whose points are in this balance (common points). */
+        sharedWith: [...group.shopNames.values()],
         gifts: gifts ?? [],
-        history: history ?? [],
+        history: mergePointsHistory(history ?? [], session.organizationId, group.shopNames),
       });
     }
 

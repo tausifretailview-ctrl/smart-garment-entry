@@ -63,6 +63,13 @@ describe("customer page link helpers", () => {
     expect(appendCustomerPageLinkLine(once, "https://x/t/1")).toBe(once);
   });
 
+  it("customer points on: adds the points & offers link, once", () => {
+    const out = appendCustomerPageLinkLine("Hi", "https://x/t/1", { billLine: false, pointsLine: true });
+    expect(out).toBe("Hi\n\n🎁 Your points & offers: https://x/t/1#points\n⭐ Review your shopping: https://x/t/1#rate");
+    expect(appendCustomerPageLinkLine(out, "https://x/t/1", { billLine: false, pointsLine: true })).toBe(out);
+    expect(appendCustomerPageLinkLine("Hi", "", { pointsLine: true })).toBe("Hi");
+  });
+
   it("falls back to the Google review link without a bill link", () => {
     expect(appendGoogleReviewLine("Hi", "https://g.page/r/abc/review")).toBe(
       "Hi\n\n⭐ Review your shopping: https://g.page/r/abc/review",
@@ -106,6 +113,32 @@ describe("createCustomerPageLinkForWhatsApp", () => {
     tableReturning({
       customer_page_settings: { enabled: true, add_link_to_whatsapp: false },
       organizations: { public_subdomain: "demo" },
+    });
+    await expect(createCustomerPageLinkForWhatsApp("org", "sale")).resolves.toBe("");
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it("switch off but customer points on (Settings → Sale): the message still gets the app link", async () => {
+    tableReturning({
+      customer_page_settings: { enabled: true, add_link_to_whatsapp: false },
+      organizations: { public_subdomain: "demo" },
+      settings: { sale_settings: { enable_points_system: true } },
+    });
+    rpcMock.mockResolvedValue({ data: { ok: true, token: "tok" }, error: null });
+    await expect(createCustomerPageLinkForWhatsApp("org", "sale")).resolves.toBe("https://demo.ezzy.shop/t/tok");
+  });
+
+  it("switch off and points off: no link; Customer page off: no link even with points on", async () => {
+    tableReturning({
+      customer_page_settings: { enabled: true, add_link_to_whatsapp: false },
+      organizations: { public_subdomain: "demo" },
+      settings: { sale_settings: { enable_points_system: false } },
+    });
+    await expect(createCustomerPageLinkForWhatsApp("org", "sale")).resolves.toBe("");
+    tableReturning({
+      customer_page_settings: { enabled: false, add_link_to_whatsapp: true },
+      organizations: { public_subdomain: "demo" },
+      settings: { sale_settings: { enable_points_system: true } },
     });
     await expect(createCustomerPageLinkForWhatsApp("org", "sale")).resolves.toBe("");
     expect(rpcMock).not.toHaveBeenCalled();

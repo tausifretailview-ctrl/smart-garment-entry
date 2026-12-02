@@ -41,6 +41,7 @@ const Icon = {
       <path d="M7 7V6a5 5 0 0 1 10 0v1h3a1 1 0 0 1 1 1l-1 12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2L3 8a1 1 0 0 1 1-1h3Zm2 0h6V6a3 3 0 0 0-6 0v1Zm-1 4a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm8 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" />
     </svg>
   ),
+  points: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 2.9 6.26 6.6.74-4.9 4.5 1.35 6.5L12 16.8 6.05 20l1.35-6.5L2.5 9l6.6-.74L12 2Z" /></svg>,
   offers: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.4 11.6 12.4 2.6A2 2 0 0 0 11 2H4a2 2 0 0 0-2 2v7c0 .55.22 1.05.59 1.42l9 9a2 2 0 0 0 2.82 0l7-7a2 2 0 0 0 0-2.82ZM6.5 8A1.5 1.5 0 1 1 6.5 5a1.5 1.5 0 0 1 0 3Z" /></svg>,
 };
 
@@ -95,7 +96,9 @@ export function ShopHeader() {
 const TABS: Array<[string, string, keyof typeof Icon]> = [
   ["/account", "Home", "home"],
   ["/bills", "Bills", "bills"],
-  ["/returns", "Returns", "returns"],
+  // Points sits in the bar (it was only a small chip on Home); Returns opens from Home's
+  // Returns tile and is listed in History.
+  ["/rewards", "Points", "points"],
   ["/transactions", "History", "history"],
   ["/offers", "Offers", "offers"],
 ];

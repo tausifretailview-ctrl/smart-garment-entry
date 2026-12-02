@@ -6,8 +6,10 @@ import {
   deriveSessionSecret,
   lineTax,
   maskPhone,
+  mergePointsHistory,
   phoneLast10,
   pointsRulesFromSaleSettings,
+  readAllPages,
   reviewBlockReason,
   reviewInputFromBody,
   shopProfileFromSettings,
@@ -136,6 +138,44 @@ describe("customer-app points rules", () => {
     });
     expect(pointsRulesFromSaleSettings(null)).toMatchObject({ enabled: false, earnPerAmount: 100, earnPoints: 1, pointValue: 1 });
     expect(pointsRulesFromSaleSettings({ points_ratio_amount: 0 }).earnPerAmount).toBe(100);
+  });
+
+  it("tells the app when this shop gives no points, or none on a discounted bill", () => {
+    expect(pointsRulesFromSaleSettings({ enable_points_system: true })).toMatchObject({
+      shopGivesNoPoints: false,
+      noPointsOnDiscount: false,
+    });
+    expect(
+      pointsRulesFromSaleSettings({ enable_points_system: true, shop_earns_no_points: true, no_points_on_discount: true }),
+    ).toMatchObject({ shopGivesNoPoints: true, noPointsOnDiscount: true });
+  });
+
+  it("common points: the history lists every shop's entries, newest first, naming the other shop", () => {
+    const row = (id: string, org: string, at: string, points: number) => ({
+      id, organization_id: org, transaction_type: points > 0 ? "earned" : "redeemed", points,
+      invoice_amount: 1000, description: null, created_at: at,
+    });
+    const merged = mergePointsHistory(
+      [row("a", "here", "2026-11-01T10:00:00Z", 10), row("b", "prcl", "2026-11-20T10:00:00Z", 25), row("c", "here", "2026-11-25T10:00:00Z", -5)],
+      "here",
+      new Map([["prcl", "PRCL"]]),
+    );
+    expect(merged.map((r) => [r.id, r.shop])).toEqual([["c", undefined], ["b", "PRCL"], ["a", undefined]]);
+    // The shop id never leaves the server.
+    expect(merged[0]).not.toHaveProperty("organization_id");
+    expect(mergePointsHistory([row("a", "here", "2026-11-01T10:00:00Z", 10)], "here", new Map(), 0)).toEqual([]);
+  });
+
+  it("totals read every page: a customer with more than 1,000 bills is counted in full", async () => {
+    const all = Array.from({ length: 2300 }, (_, i) => ({ n: i }));
+    const calls: Array<[number, number]> = [];
+    const rows = await readAllPages((from, to) => {
+      calls.push([from, to]);
+      return Promise.resolve({ data: all.slice(from, to + 1), error: null });
+    });
+    expect(rows).toHaveLength(2300);
+    expect(calls).toEqual([[0, 999], [1000, 1999], [2000, 2999]]);
+    await expect(readAllPages(() => Promise.resolve({ data: null, error: new Error("boom") }))).rejects.toThrow("boom");
   });
 });
 

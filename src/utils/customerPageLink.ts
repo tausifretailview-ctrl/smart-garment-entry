@@ -24,6 +24,26 @@ export type CustomerPageLinkResult =
   | { ok: true; url: string }
   | { ok: false; reason: CustomerPageLinkFailure; detail?: string };
 
+/** Settings → Sale → Customer points is on for this shop. False when it cannot be read. */
+async function shopGivesCustomerPoints(organizationId: string): Promise<boolean> {
+  try {
+    const { data } = await supabase.from("settings").select("sale_settings").eq("organization_id", organizationId).maybeSingle();
+    return customerPointsOn((data as { sale_settings?: unknown } | null)?.sale_settings);
+  } catch {
+    return false;
+  }
+}
+
+/** True when the shop's sale settings have customer points (CRM) switched on. */
+export function customerPointsOn(saleSettings: unknown): boolean {
+  return !!saleSettings && typeof saleSettings === "object" && (saleSettings as Record<string, unknown>).enable_points_system === true;
+}
+
+/** The bill page opened at the customer's points (TokenPage scrolls to #points). */
+export function customerPagePointsUrl(link: string): string {
+  return link ? `${link.split("#")[0]}#points` : "";
+}
+
 async function buildCustomerPageLink(
   organizationId: string,
   saleId: string,
@@ -44,8 +64,13 @@ async function buildCustomerPageLink(
     const settings = settingsRes.data;
     const subdomain = orgRes.data?.public_subdomain?.trim();
     if (!settings?.enabled) return { ok: false, reason: "page_off" };
-    if (requireWhatsAppSwitch && !settings.add_link_to_whatsapp) return { ok: false, reason: "whatsapp_switch_off" };
     if (!subdomain) return { ok: false, reason: "no_subdomain" };
+    // The WhatsApp message carries the link when "Add bill link to WhatsApp" is on, or when
+    // the shop gives customer points (Settings → Sale): the customer checks points and offers
+    // from it. Read only when the switch is off.
+    if (requireWhatsAppSwitch && !settings.add_link_to_whatsapp && !(await shopGivesCustomerPoints(organizationId))) {
+      return { ok: false, reason: "whatsapp_switch_off" };
+    }
 
     const { data, error } = await supabase.rpc("create_customer_link", { p_sale_id: saleId });
     const token = !error && data && typeof data === "object" ? (data as { token?: unknown }).token : null;
@@ -57,9 +82,10 @@ async function buildCustomerPageLink(
 }
 
 /**
- * Link for a WhatsApp message: only when the shop has Customer page + "Add bill link to
- * WhatsApp" on. Returns "" when off or on any error, so the WhatsApp send always goes
- * ahead unchanged. Each call creates one customer link (new bill or a manual send).
+ * Link for a WhatsApp message: when the shop has Customer page on and either "Add bill link
+ * to WhatsApp" or customer points (Settings → Sale). Returns "" when off or on any error, so
+ * the WhatsApp send always goes ahead unchanged. Each call creates one customer link (new
+ * bill or a manual send).
  */
 export async function createCustomerPageLinkForWhatsApp(
   organizationId: string,
@@ -127,13 +153,16 @@ export function customerPageReviewUrl(link: string): string {
 export function appendCustomerPageLinkLine(
   message: string,
   link: string,
-  opts: { billLine?: boolean } = {},
+  opts: { billLine?: boolean; pointsLine?: boolean } = {},
 ): string {
   if (!link) return message;
   const reviewUrl = customerPageReviewUrl(link);
+  const pointsUrl = customerPagePointsUrl(link);
   const lines: string[] = [];
   // The PDF caption already carries the bill, so it asks only for the review.
   if (opts.billLine !== false && !message.includes(link)) lines.push(`🧾 View your bill: ${link}`);
+  // Customer points on (Settings → Sale): the app link, opened at the customer's points.
+  if (opts.pointsLine && !message.includes(pointsUrl)) lines.push(`🎁 Your points & offers: ${pointsUrl}`);
   if (!message.includes(reviewUrl)) lines.push(`⭐ Review your shopping: ${reviewUrl}`);
   return lines.length ? `${message.trimEnd()}\n\n${lines.join("\n")}` : message;
 }
