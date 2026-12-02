@@ -9387,7 +9387,7 @@ const PurchaseEntry = () => {
               }}
             >
               {isBillLocked && <PurchaseLockedOverlay />}
-              <Table className="table-fixed w-full min-w-0 border-separate border-spacing-0 erp-desktop-table erp-entry-lines-table">
+              <Table className={cn("table-fixed w-full min-w-0 border-separate border-spacing-0 erp-desktop-table erp-entry-lines-table", noBarcodeMode && "purchase-lines-no-barcode")}>
                 <PurchaseLinesTableHeader
                   allSelected={lineItems.length > 0 && lineItems.every((li) => !!selectedForPrintObj[li.temp_id])}
                   onToggleAll={toggleSelectAllStable}
@@ -9422,7 +9422,7 @@ const PurchaseEntry = () => {
                       onRemove={removeLineItemStable}
                       onOpenEdit={openEditPanel}
                       onImeiCorrection={handleImeiCorrectionStable}
-                      showBatchExpiry={trackBatchExpiry}
+                      showBatchExpiry={trackBatchExpiry && !noBarcodeMode}
                       onUpdateText={updateLineTextStable}
                     />
                   ))}

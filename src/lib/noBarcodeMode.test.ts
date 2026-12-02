@@ -38,7 +38,7 @@ describe("wholesale, no barcode", () => {
     expect(readBusinessType(after)).toBe("wholesale");
     expect(after.product_settings?.default_size_group).toBe("none");
     expect(after.product_settings?.fields?.color).toEqual({ label: "Shade", enabled: true });
-    expect(after.purchase_settings).toEqual({ barcode_mode: "none", show_mrp: true });
+    expect(after.purchase_settings).toEqual({ barcode_mode: "none", show_mrp: true, track_batch_expiry: false });
     expect(after.bill_barcode_settings?.enable_barcode_prompt).toBe(false);
   });
 });

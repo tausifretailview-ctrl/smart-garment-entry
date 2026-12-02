@@ -99,3 +99,32 @@ test("Business type Wholesale alone (Barcode Mode left on Auto): Purchase makes 
   expect(backend.calls.filter((c) => c.kind === "insert" && c.name === "product_variants")).toHaveLength(0);
   expect(backend.rpcCalls("generate_next_barcode")).toHaveLength(0);
 });
+
+test("Purchase lines fill the window in a wholesale shop: no empty column on the right, no Batch / Expiry", async ({ page, backend }) => {
+  setup(backend);
+  // The shop had batch / expiry switched on earlier; MRP shown.
+  backend.tables.settings[0].purchase_settings = { barcode_mode: "none", track_batch_expiry: true, show_mrp: true };
+  await page.setViewportSize({ width: 1366, height: 728 });
+  await page.goto(`/${E2E_ORG_SLUG}/purchase-entry`);
+  await page.getByPlaceholder("SEARCH BY NAME, BRAND, CATEGORY OR STYLE...").filter({ visible: true }).fill("SHIRT", { timeout: 60_000 });
+  await page.locator(".purchase-search-dropdown").filter({ visible: true }).locator(":scope > div").first().locator("button").first().click();
+  const grid = page.getByRole("dialog").filter({ hasText: "RED" });
+  await grid.locator('input[data-size-qty="1"]').first().fill("5");
+  await grid.locator("button[data-size-grid-add]").first().click();
+  const line = page.locator("tr.purchase-bill-line-row").filter({ visible: true });
+  await expect(line).toHaveCount(1);
+  await expect(line).not.toContainText("BATCH / EXPIRY");
+  const m = await page.evaluate(() => {
+    const t = document.querySelector("table.erp-entry-lines-table") as HTMLElement;
+    const scroll = t.parentElement as HTMLElement;
+    const ths = Array.from(t.querySelectorAll("thead th"));
+    const last = ths[ths.length - 1].getBoundingClientRect();
+    const item = ths.find((th) => (th.textContent || "").includes("ITEM NAME"))!.getBoundingClientRect();
+    return { table: t.getBoundingClientRect(), scrollW: scroll.clientWidth, lastRight: last.right, itemW: item.width };
+  });
+  // The table fits its area (nothing cut off) and its columns reach its right edge (no empty column).
+  expect(Math.round(m.table.width)).toBeLessThanOrEqual(m.scrollW + 1);
+  expect(Math.abs(m.table.right - m.lastRight)).toBeLessThanOrEqual(2);
+  expect(m.itemW).toBeGreaterThan(250);
+  await page.screenshot({ path: test.info().outputPath("wholesale-purchase-fit.png") });
+});

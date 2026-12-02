@@ -581,7 +581,8 @@ export function PurchaseLinesTotalRow({ totalQty, ...cols }: PurchaseLineColumns
       <TableCell colSpan={spans.label} className="text-right font-semibold">
         Total:
       </TableCell>
-      <TableCell></TableCell>
+      {/* Under BARCODE; none when that column is off (an extra cell made an empty column). */}
+      {cols.showBarcode !== false ? <TableCell></TableCell> : null}
       <TableCell className="text-right font-semibold tabular-nums">{totalQty}</TableCell>
       <TableCell colSpan={spans.rest}></TableCell>
     </TableRow>
