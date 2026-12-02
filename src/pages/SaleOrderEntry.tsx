@@ -1,3 +1,4 @@
+import { NO_BARCODE_SOURCE, isAutoBarcodeMode } from "@/lib/noBarcodeMode";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { reportIfFails } from "@/lib/reportIfFails";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -672,7 +673,7 @@ export default function SaleOrderEntry() {
     const orgId = currentOrganization?.id;
     if (!product || !orgId) return;
 
-    const autoBarcode = (settings?.purchase_settings as any)?.barcode_mode !== "scan";
+    const autoBarcode = isAutoBarcodeMode((settings?.purchase_settings as any)?.barcode_mode);
     const resolved: Array<{ variant: any; qty: number }> = [];
 
     for (const item of items) {
@@ -727,7 +728,12 @@ export default function SaleOrderEntry() {
         } else {
           const { data: created, error: createError } = await supabase
             .from("product_variants")
-            .insert({ ...row, barcode: "" })
+            // No-barcode (wholesale) shop: mark the row so Purchase keeps using it.
+            .insert({
+              ...row,
+              barcode: "",
+              ...((settings?.purchase_settings as any)?.barcode_mode === "none" ? { barcode_source: NO_BARCODE_SOURCE } : {}),
+            })
             .select("id")
             .single();
           if (createError) throw createError;
@@ -1826,7 +1832,8 @@ export default function SaleOrderEntry() {
         onOpenChange={setShowProductDialog}
         onProductCreated={handleProductCreated}
         masterOnly
-        isAutoBarcode={(settings?.purchase_settings as any)?.barcode_mode !== "scan"}
+        isAutoBarcode={isAutoBarcodeMode((settings?.purchase_settings as any)?.barcode_mode)}
+        noBarcode={(settings?.purchase_settings as any)?.barcode_mode === "none"}
       />
 
       <section className={cn("flex-1 min-h-0 pb-2 overflow-hidden bg-neutral-100 relative w-full min-w-0", entryPageSectionX)}>

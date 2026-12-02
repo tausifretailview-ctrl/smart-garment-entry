@@ -8760,7 +8760,13 @@ export default function POSSales() {
                                       ₹{rowSalePrice}
                                     </span>
                                     <span className="text-[11px] text-muted-foreground group-data-[selected=true]:text-white/80">
-                                      Size {item.variant.size}
+                                      {/* Colour too (wholesale shops sell by colour; size is often "None"). */}
+                                      {[
+                                        item.variant.color && item.variant.color !== "-" ? item.variant.color : "",
+                                        item.variant.size && item.variant.size !== "None" ? `Size ${item.variant.size}` : "",
+                                      ]
+                                        .filter(Boolean)
+                                        .join(" · ") || `Size ${item.variant.size}`}
                                     </span>
                                     {(() => {
                                       const stockDisp = displaySaleStockQty(product.product_type, item.variant.stock_qty);

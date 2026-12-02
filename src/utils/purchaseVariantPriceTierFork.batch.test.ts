@@ -759,3 +759,49 @@ describe("resolveVariantsForIncomingPriceTiers", () => {
     });
   });
 });
+
+describe("wholesale, no barcode: a new rate stays on the colour's own row (Dec 2026)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    insertMock.mockReset();
+    rpcMock.mockReset();
+  });
+
+  const row: VariantRow = {
+    id: "red-row",
+    product_id: "p-shirt",
+    size: "None",
+    color: "RED",
+    barcode: "",
+    barcode_source: "none",
+    pur_price: 390,
+    sale_price: 520,
+    mrp: null,
+  };
+  const products = [
+    { id: "p-shirt", product_name: "SHIRT 101", brand: "ACME", category: null, color: null, style: null, default_sale_price: 520 },
+  ];
+
+  it("a row made without a barcode is never split for a new rate", async () => {
+    // The row was bought before (posted history): the old code made a new row for the new rate.
+    fromMock.mockImplementation((table: string) =>
+      chainSelect(table === "products" ? products : table === "purchase_items" ? [{ sku_id: "red-row" }] : table === "sale_items" ? [] : [row]),
+    );
+    const [result] = await resolveVariantsForIncomingPriceTiers([
+      { organizationId: "org-1", variantId: "red-row", incomingPurPrice: 435, incomingSalePrice: 580 },
+    ]);
+    expect(result).toMatchObject({ variantId: "red-row", productId: "p-shirt", forked: false });
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it("keepSameRow on save keeps every line on its row (a generated row too)", async () => {
+    const generated = { ...row, barcode: "90001001", barcode_source: "generated" };
+    fromMock.mockImplementation((table: string) =>
+      chainSelect(table === "products" ? products : table === "purchase_items" ? [{ sku_id: "red-row" }] : table === "sale_items" ? [] : [generated]),
+    );
+    const lines = [{ sku_id: "red-row", product_id: "p-shirt", barcode: "", pur_price: 435, sale_price: 580 }];
+    const out = await resolvePurchaseLineItemsForPriceTiers("org-1", lines, "2026-12-02", { keepSameRow: true });
+    expect(out[0].sku_id).toBe("red-row");
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+});

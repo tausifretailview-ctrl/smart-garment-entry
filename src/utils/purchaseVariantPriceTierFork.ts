@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { isNoBarcodeVariant } from "@/lib/noBarcodeMode";
 import { insertProductsPreferringPurchaseFlag } from "@/utils/productCreatedInPurchaseColumn";
 import { insertGeneratedProductVariant, isBarcodeCollisionError } from "@/utils/barcodeCollisionGuard";
 import { classifyBarcodeSource } from "@/utils/barcodeChecksum";
@@ -155,6 +156,11 @@ export type ResolveVariantForIncomingPriceTierParams = {
   incomingSalePrice: number;
   incomingMrp?: number;
   purchaseDate?: string | null;
+  /**
+   * Wholesale, no barcode (src/lib/noBarcodeMode.ts): the line's own row takes the new rate;
+   * never a new row for a new price tier.
+   */
+  keepSameRow?: boolean;
 };
 
 export type ResolveVariantForIncomingPriceTierResult = {
@@ -531,6 +537,16 @@ function resolveWithoutFork(
     sourceVariant = siblings[0] ?? null;
   }
   if (!sourceVariant) return null;
+
+  // No-barcode (wholesale) row: one stock row per colour; a new rate updates it in place.
+  if (params.keepSameRow || isNoBarcodeVariant(sourceVariant)) {
+    return {
+      variantId: sourceVariant.id,
+      productId: sourceVariant.product_id,
+      forked: false,
+      barcode: sourceVariant.barcode,
+    };
+  }
 
   if (
     purchasePriceTiersMatch(

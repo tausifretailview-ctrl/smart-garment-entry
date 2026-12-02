@@ -6,25 +6,29 @@
  */
 export type PurchaseLinesTableColumns = {
   showSize: boolean;
+  /** BARCODE column; off in a no-barcode (wholesale) shop. Default on. */
+  showBarcode?: boolean;
   showMrp: boolean;
   showGst: boolean;
   showDiscPercent: boolean;
 };
 
+const barcodeCols = (c: PurchaseLinesTableColumns) => Number(c.showBarcode !== false);
+
 export function purchaseLinesColumnCount(c: PurchaseLinesTableColumns): number {
-  return 11 + Number(c.showSize) + Number(c.showMrp) + Number(c.showGst) + Number(c.showDiscPercent);
+  return 10 + barcodeCols(c) + Number(c.showSize) + Number(c.showMrp) + Number(c.showGst) + Number(c.showDiscPercent);
 }
 
 /** Inline search row: tick, SR NO, then the search box over item (+ size) + barcode, then the rest. */
 export function purchaseInlineSearchRowSpans(c: PurchaseLinesTableColumns): { search: number; rest: number } {
-  const search = 2 + Number(c.showSize);
+  const search = 1 + barcodeCols(c) + Number(c.showSize);
   return { search, rest: purchaseLinesColumnCount(c) - 2 - search };
 }
 
 /** Total row: "Total:" over tick, SR NO, item (+ size); barcode blank; QTY total; then the rest. */
 export function purchaseTotalRowSpans(c: PurchaseLinesTableColumns): { label: number; rest: number } {
   const label = 3 + Number(c.showSize);
-  return { label, rest: purchaseLinesColumnCount(c) - label - 2 };
+  return { label, rest: purchaseLinesColumnCount(c) - label - barcodeCols(c) - 1 };
 }
 
 /** Arrow keys in the inline search box: move through the results and wrap at either end. */

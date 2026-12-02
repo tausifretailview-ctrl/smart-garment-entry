@@ -6,7 +6,9 @@ import type { ScaleBarcodeConfig } from "@/lib/scaleBarcode";
 import {
   BUSINESS_TYPE_OPTIONS,
   SUPERMARKET_SETUP_ITEMS,
+  WHOLESALE_SETUP_ITEMS,
   applySupermarketSetup,
+  applyWholesaleSetup,
   readBusinessType,
   type BusinessType,
 } from "@/lib/businessType";
@@ -276,7 +278,7 @@ interface PurchaseSettings {
   product_markdown_enabled?: boolean;
   /** Godowns for any shop (Industrial mode always has them). Default off. */
   godown_module_enabled?: boolean;
-  barcode_mode?: 'auto' | 'scan';
+  barcode_mode?: 'auto' | 'scan' | 'none';
   same_barcode_series?: boolean;
   /** Batch no + expiry date boxes on purchase lines (SQL 74). Default off; Supermarket setup turns it on. */
   track_batch_expiry?: boolean;
@@ -2008,7 +2010,7 @@ export default function Settings() {
                   <SettingsField
                     label="Business type"
                     htmlFor="business_type"
-                    help="Supermarket: no sizes or colours, company barcodes (EAN), MRP on every item"
+                    help="Supermarket: no sizes or colours, company barcodes (EAN), MRP on every item. Wholesale: no barcodes, one stock row per colour"
                   >
                     <Select
                       value={readBusinessType(settings)}
@@ -2049,6 +2051,28 @@ export default function Settings() {
                           }}
                         >
                           Apply supermarket setup
+                        </Button>
+                      </div>
+                    ) : null}
+                    {readBusinessType(settings) === "wholesale" ? (
+                      <div className="mt-2 rounded-lg border border-sky-200 bg-sky-50 p-2.5 text-xs text-sky-900" data-testid="wholesale-setup">
+                        <p className="font-semibold">Wholesale setup changes:</p>
+                        <ul className="mt-1 list-disc list-inside space-y-0.5">
+                          {WHOLESALE_SETUP_ITEMS.map((item) => (
+                            <li key={item}>{item}</li>
+                          ))}
+                        </ul>
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="mt-2"
+                          data-testid="apply-wholesale-setup"
+                          onClick={() => {
+                            setSettings(applyWholesaleSetup(settings));
+                            toast({ title: "Wholesale setup applied", description: "Press Save Settings to keep it." });
+                          }}
+                        >
+                          Apply wholesale setup
                         </Button>
                       </div>
                     ) : null}
@@ -2551,7 +2575,7 @@ export default function Settings() {
                     label="Barcode Mode"
                     htmlFor="barcode_mode"
                     important
-                    help="Auto: new barcode for each new product. Scan: type or scan the supplier barcode."
+                    help="Auto: new barcode for each new product. Scan: type or scan the supplier barcode. No barcode: wholesale, one stock row per colour."
                   >
                     <Select
                       value={settings.purchase_settings?.barcode_mode || 'auto'}
@@ -2560,7 +2584,7 @@ export default function Settings() {
                           ...settings,
                           purchase_settings: {
                             ...settings.purchase_settings,
-                            barcode_mode: value as 'auto' | 'scan',
+                            barcode_mode: value as 'auto' | 'scan' | 'none',
                           },
                         })
                       }
@@ -2571,6 +2595,7 @@ export default function Settings() {
                       <SelectContent>
                         <SelectItem value="auto">🔢 Auto Generate</SelectItem>
                         <SelectItem value="scan">📷 Scan / Manual</SelectItem>
+                        <SelectItem value="none">🚫 No barcode (wholesale)</SelectItem>
                       </SelectContent>
                     </Select>
                   </SettingsField>

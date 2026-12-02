@@ -43,3 +43,19 @@ describe("nextInlineSearchIndex", () => {
     expect(nextInlineSearchIndex("ArrowDown", 4, 0)).toBe(4);
   });
 });
+
+describe("no-barcode (wholesale) shop: BARCODE and SIZE columns off", () => {
+  it("spans still add up to the columns shown", async () => {
+    const { purchaseLinesColumnCount, purchaseInlineSearchRowSpans, purchaseTotalRowSpans } = await import("./purchaseLinesTable");
+    const c = { showSize: false, showBarcode: false, showMrp: false, showGst: true, showDiscPercent: false };
+    // tick, SR NO, item, QTY, PUR.RATE, SALE.RATE, GST %, SUB TOTAL, TOTAL, remove, action.
+    expect(purchaseLinesColumnCount(c)).toBe(11);
+    const search = purchaseInlineSearchRowSpans(c);
+    expect(search).toEqual({ search: 1, rest: 8 });
+    expect(2 + search.search + search.rest).toBe(11);
+    const total = purchaseTotalRowSpans(c);
+    // tick + SR NO + item = "Total:", then QTY, then the rest.
+    expect(total.label + 1 + total.rest).toBe(11);
+    expect(total.label).toBe(3);
+  });
+});

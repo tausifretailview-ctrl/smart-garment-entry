@@ -202,6 +202,16 @@ async function variantHasSales(
   return sold > 0;
 }
 
+/**
+ * Lines of this item: its sku, or lines carrying its barcode. A blank barcode matches only the
+ * sku — `barcode.eq.` would match every line without a barcode in the shop (Dec 2026, wholesale
+ * shops with no barcodes: "can return" came out as the whole shop's sales).
+ */
+export function saleReturnLineMatch(variantId: string, barcode: string | null | undefined): string {
+  const code = (barcode || "").trim();
+  return code ? `variant_id.eq.${variantId},barcode.eq.${code}` : `variant_id.eq.${variantId}`;
+}
+
 /** Org-scoped sold − already returned, matching remapped sku or sale-line barcode. */
 export async function countSoldAndReturnedForSaleReturn(
   organizationId: string,
@@ -214,7 +224,7 @@ export async function countSoldAndReturnedForSaleReturn(
     .eq("sales.organization_id", organizationId)
     .is("sales.deleted_at", null)
     .is("deleted_at", null)
-    .or(`variant_id.eq.${variantId},barcode.eq.${barcode}`);
+    .or(saleReturnLineMatch(variantId, barcode));
   if (soldErr) throw soldErr;
 
   const sold = (soldRows || []).reduce((sum, r) => sum + (Number(r.quantity) || 0), 0);
@@ -225,7 +235,7 @@ export async function countSoldAndReturnedForSaleReturn(
     .eq("sale_returns.organization_id", organizationId)
     .is("sale_returns.deleted_at", null)
     .is("deleted_at", null)
-    .or(`variant_id.eq.${variantId},barcode.eq.${barcode}`);
+    .or(saleReturnLineMatch(variantId, barcode));
   if (retErr) throw retErr;
 
   const returned = (retRows || []).reduce((sum, r) => sum + (Number(r.quantity) || 0), 0);
