@@ -2,6 +2,7 @@
 // Generates raw TSPL/TSPL2 commands for direct printing
 
 import { formatLabelSaleDiscPercent } from "@/utils/labelDesignerPlaceholders";
+import { code128ModuleCount, planBarcodeModules } from "@/utils/barcodeModulePlan";
 
 export interface TSPLLabelConfig {
   width: number; // in mm
@@ -218,28 +219,41 @@ function appendTemplateLabelBody(
         const barcodeY = postBarcodeLayout?.barcodeYDots ?? mmToDots(clampedY, dpi);
         const barcodeHeightDots = postBarcodeLayout?.barcodeHeightDots ?? mmToDots(3, dpi);
 
-        const barcodeNarrow = Math.max(1, Math.round(templateConfig.barcodeWidth || 1.5));
+        const chosenNarrow = Math.max(1, Math.round(templateConfig.barcodeWidth || 1.5));
 
-        const barcodeModules = (data.barcode.length + 4) * 11;
-        const barcodeWidthDots = barcodeModules * barcodeNarrow;
-
-        let finalBarcodeX = barcodeX;
-
+        // The space the barcode is placed in (designer width, else the whole label).
+        let fieldStartDots = mmToDots(columnOffsetMm, dpi);
+        let fieldWidthDots = labelWidthDots;
         if (barcodeConfig.width) {
-          let fieldWidthDots = labelWidthDots;
-          if (barcodeConfig.width > contentWidthMm) {
-            fieldWidthDots = mmToDots((barcodeConfig.width / 100) * contentWidthMm, dpi);
-          } else {
-            fieldWidthDots = mmToDots(barcodeConfig.width, dpi);
-          }
+          fieldStartDots = barcodeX;
+          fieldWidthDots =
+            barcodeConfig.width > contentWidthMm
+              ? mmToDots((barcodeConfig.width / 100) * contentWidthMm, dpi)
+              : mmToDots(barcodeConfig.width, dpi);
+        }
 
-          if (barcodeConfig.textAlign === 'center') {
-            finalBarcodeX = barcodeX + Math.max(0, (fieldWidthDots - barcodeWidthDots) / 2);
-          } else if (barcodeConfig.textAlign === 'right') {
-            finalBarcodeX = barcodeX + fieldWidthDots - barcodeWidthDots;
-          }
+        // Real Code 128 width (9 digits: 101 modules, not the (9 + 4) x 11 = 143 guessed before,
+        // which put a centred barcode ~5 mm off centre). Bars in whole dots with a blank quiet
+        // zone each side that fits the space (Dec 2026, small labels needing several scans).
+        const barcodeModules = code128ModuleCount(data.barcode) || (data.barcode.length + 4) * 11;
+        const plan = planBarcodeModules({
+          modules: barcodeModules,
+          slotWidthMm: fieldWidthDots / Math.max(1, Math.round(dpi / 25.4)),
+          desiredDots: chosenNarrow,
+          dpi,
+        });
+        const barcodeNarrow = plan.fits ? Math.min(chosenNarrow, plan.dots) : chosenNarrow;
+        const barcodeWidthDots = barcodeModules * barcodeNarrow;
+        const quietDots = plan.fits ? plan.quiet * plan.dots : 0;
+
+        let finalBarcodeX: number;
+        if (barcodeConfig.width && barcodeConfig.textAlign !== 'center') {
+          finalBarcodeX =
+            barcodeConfig.textAlign === 'right'
+              ? fieldStartDots + fieldWidthDots - barcodeWidthDots - quietDots
+              : fieldStartDots + quietDots;
         } else {
-          finalBarcodeX = mmToDots(columnOffsetMm, dpi) + Math.max(0, (labelWidthDots - barcodeWidthDots) / 2);
+          finalBarcodeX = fieldStartDots + Math.max(0, (fieldWidthDots - barcodeWidthDots) / 2);
         }
 
         commands.push(generateBarcodeCommand({

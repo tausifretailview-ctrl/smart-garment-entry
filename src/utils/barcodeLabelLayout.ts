@@ -1,5 +1,6 @@
 import JsBarcode from "jsbarcode";
 import type { LabelFieldConfig } from "@/types/labelTypes";
+import { planBarcodeModules } from "@/utils/barcodeModulePlan";
 import {
   computeLabelBarcodeLayout,
   mmToDots,
@@ -71,59 +72,15 @@ export function resolveBarcodeSlotMm(
   return { heightMm, widthMm, layout };
 }
 
-/**
- * Bar widths in whole printer dots, with a quiet zone (Dec 2026, Precision Pro 3-up small labels
- * needed 5–6 scans). The barcode used to be drawn with no blank margin (`margin: 0`) and a module
- * of 1.5 CSS px (3.2 dots at 203 dpi) that was squeezed by a fraction to fit: bars printed 2 or 3
- * dots wide at random, and Code 128 is read from those width ratios.
- *
- * Plan: the widest module of whole dots (from the chosen line width, at least 2 dots) that fits
- * the slot with a quiet zone of at least MIN_QUIET modules a side (up to IDEAL_QUIET = 10, the
- * Code 128 rule); else 2-dot bars with what quiet zone fits; else 1-dot bars; else it does not
- * fit (`fits: false`, the caller falls back to squeezing).
- */
-export const BARCODE_IDEAL_QUIET_MODULES = 10;
-export const BARCODE_MIN_QUIET_MODULES = 6;
-
-export type BarcodeModulePlan = {
-  /** Printer dots per module (narrowest bar). */
-  dots: number;
-  /** Quiet zone, in modules, on each side. */
-  quiet: number;
-  moduleMm: number;
-  /** Whole width incl. quiet zones, in mm. */
-  widthMm: number;
-  fits: boolean;
-};
-
-export function planBarcodeModules(opts: {
-  modules: number;
-  slotWidthMm: number;
-  lineWidthPx?: number;
-  dpi?: number;
-}): BarcodeModulePlan {
-  // Label printers print whole dots per mm: "203 dpi" is 8 dots/mm (0.125 mm), "300 dpi" 12.
-  const dotMm = 1 / Math.max(1, Math.round((opts.dpi && opts.dpi > 0 ? opts.dpi : 203) / 25.4));
-  const modules = Math.max(1, Math.round(opts.modules));
-  const desired = Math.max(2, Math.round(((opts.lineWidthPx ?? 1.5) * 25.4) / 96 / dotMm));
-  const plan = (dots: number, quiet: number, fits = true): BarcodeModulePlan => ({
-    dots,
-    quiet,
-    moduleMm: dots * dotMm,
-    widthMm: (modules + 2 * quiet) * dots * dotMm,
-    fits,
-  });
-  const quietFor = (dots: number) => Math.floor((opts.slotWidthMm / (dots * dotMm) - modules) / 2);
-  for (let dots = desired; dots >= 2; dots -= 1) {
-    const q = quietFor(dots);
-    if (q >= BARCODE_MIN_QUIET_MODULES) return plan(dots, Math.min(q, BARCODE_IDEAL_QUIET_MODULES));
-  }
-  for (const dots of [2, 1]) {
-    const q = quietFor(dots);
-    if (q >= 0) return plan(dots, Math.min(q, BARCODE_IDEAL_QUIET_MODULES));
-  }
-  return plan(1, 0, false);
-}
+export {
+  BARCODE_IDEAL_QUIET_MODULES,
+  BARCODE_MIN_QUIET_MODULES,
+  checkBarcodeScan,
+  code128ModuleCount,
+  minBarcodeHeightMm,
+  planBarcodeModules,
+} from "@/utils/barcodeModulePlan";
+export type { BarcodeModulePlan, BarcodeScanCheck } from "@/utils/barcodeModulePlan";
 
 export function applyJsBarcodeToElement(
   svg: SVGSVGElement,

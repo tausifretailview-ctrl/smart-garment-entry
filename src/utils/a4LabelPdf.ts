@@ -11,7 +11,8 @@ import {
   A4_PAGE_HEIGHT_MM,
   type NovaJetSheetBrand,
 } from '@/utils/a4SheetLayout';
-import { barcodeHeightPxFromMm, resolveBarcodeSlotMm } from '@/utils/barcodeLabelLayout';
+import { resolveBarcodeSlotMm } from '@/utils/barcodeLabelLayout';
+import { code128ModuleCount, planBarcodeModules } from '@/utils/barcodeModulePlan';
 import {
   embedLabelPdfStandardFonts,
   labelFontSizePxToPt,
@@ -22,22 +23,51 @@ import type { LabelData, TSPLTemplateConfig } from '@/utils/tsplGenerator';
 /** Exact PDF point conversion (72 pt / inch ÷ 25.4 mm/inch). */
 const mmToPt = (mm: number): number => (mm * 72) / 25.4;
 
-const barcodeToDataURL = (barcode: string, targetWidthMm: number, heightPx: number): string | null => {
+/** Canvas pixels per mm for the barcode image (≈ 300 dpi; sheet printers are 300 / 600 dpi). */
+const BARCODE_PX_PER_MM = 12;
+
+/**
+ * Barcode image for one label: whole pixels per bar (at 12 px/mm), blank quiet zone each side,
+ * drawn at its own exact width. It used to be stretched to the slot width with no quiet zone,
+ * so bars were fractions of a printer dot (Dec 2026, small labels needing several scans).
+ */
+const barcodeToImage = (
+  barcode: string,
+  slotWidthMm: number,
+  slotHeightMm: number,
+): { dataUrl: string; widthMm: number } | null => {
   try {
     const canvas = document.createElement('canvas');
-    // Use high DPI (300) to prevent line distortion when scaling in PDF
-    const targetWidthPx = Math.round(targetWidthMm * 300 / 25.4); // mm to px at 300 DPI
-    const targetHeightPx = Math.round(heightPx * 300 / 96); // scale height proportionally
+    const modules = code128ModuleCount(barcode);
+    const plan = modules
+      ? planBarcodeModules({ modules, slotWidthMm, dpi: BARCODE_PX_PER_MM * 25.4 })
+      : null;
+    const heightPx = Math.max(8, Math.round(slotHeightMm * BARCODE_PX_PER_MM));
+    if (plan?.fits) {
+      JsBarcode(canvas, barcode, {
+        format: 'CODE128',
+        width: plan.dots,
+        height: heightPx,
+        displayValue: false,
+        margin: 0,
+        marginLeft: plan.quiet * plan.dots,
+        marginRight: plan.quiet * plan.dots,
+        background: '#ffffff',
+        lineColor: '#000000',
+      });
+      return { dataUrl: canvas.toDataURL('image/png'), widthMm: plan.widthMm };
+    }
+    // Too long even at 1-pixel bars: stretched to the slot as before.
     JsBarcode(canvas, barcode, {
       format: 'CODE128',
-      width: Math.max(1, Math.round(targetWidthPx / barcode.length / 11)), // auto-fit line width
-      height: targetHeightPx,
+      width: 1,
+      height: heightPx,
       displayValue: false,
       margin: 0,
       background: '#ffffff',
       lineColor: '#000000',
     });
-    return canvas.toDataURL('image/png');
+    return { dataUrl: canvas.toDataURL('image/png'), widthMm: slotWidthMm };
   } catch { return null; }
 };
 
@@ -311,20 +341,19 @@ export const generateA4LabelPdf = async (
         );
         const bcWidthMm = barcodeSlot.widthMm;
         const bcHeightMm = barcodeSlot.heightMm;
-        const barcodeHeightPx = barcodeHeightPxFromMm(bcHeightMm);
-
-        const dataUrl = barcodeToDataURL(item.barcode, bcWidthMm, barcodeHeightPx);
-        if (dataUrl) {
+        const image = barcodeToImage(item.barcode, bcWidthMm, bcHeightMm);
+        if (image) {
           try {
             const pngData = await pdfDoc.embedPng(
-              Uint8Array.from(atob(dataUrl.split(',')[1]), c => c.charCodeAt(0))
+              Uint8Array.from(atob(image.dataUrl.split(',')[1]), c => c.charCodeAt(0))
             );
-            const pdfBcX = toX(bcX);
+            // Centred in its slot, as on screen (the preview centres the barcode).
+            const pdfBcX = toX(bcX) + mmToPt(Math.max(0, (bcWidthMm - image.widthMm) / 2));
             const pdfBcY = y + labelH - mmToPt(bcY) - mmToPt(bcHeightMm);
             page.drawImage(pngData, {
               x: pdfBcX,
               y: pdfBcY,
-              width: mmToPt(bcWidthMm),
+              width: mmToPt(image.widthMm),
               height: mmToPt(bcHeightMm),
             });
           } catch { /* skip */ }
