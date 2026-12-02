@@ -44,6 +44,7 @@ import { isExplicitEntryOpen, useDraftSave, useResumeEntryOnReturn } from "@/hoo
 import {
   buildPurchaseReturnItemPayload,
   derivePurchaseReturnLineDiscount,
+  inferPurchaseReturnTaxType,
   calculatePurchaseReturnTotals,
 } from "@/utils/purchaseReturnDc";
 import { inferPurchaseLineDiscount } from "@/utils/inferPurchaseLineDiscount";
@@ -65,6 +66,9 @@ import {
   lookupVariantRowsByScan,
   pickBestVariantScanRow,
 } from "@/utils/lookupVariantByScan";
+
+/** Rupees to the paisa. */
+const round2 = (n: number): number => Math.round((Number(n) || 0) * 100) / 100;
 
 function parseReturnQty(uom: string | undefined, raw: string): number {
   if (isDecimalUOM(uom)) {
@@ -541,6 +545,16 @@ const PurchaseReturnEntry = () => {
             );
           }
           editBaselineQtyBySkuRef.current = baseline;
+          // A GST Inclusive return reopens as Inclusive (it used to reopen as Exclusive and
+          // add the GST again).
+          setTaxType(
+            inferPurchaseReturnTaxType({
+              isDc: typedReturn.is_dc === true || (typedReturn.is_dc == null && Number(typedReturn.gst_amount || 0) === 0),
+              grossAmount: Number(typedReturn.gross_amount || 0),
+              gstAmount: Number(typedReturn.gst_amount || 0),
+              lineTotal: loadedItems.reduce((sum, it) => sum + (Number(it.line_total) || 0), 0),
+            }),
+          );
           setLineItems(loadedItems);
         };
 
@@ -631,13 +645,13 @@ const PurchaseReturnEntry = () => {
   const handleDiscountPercentChange = (percent: number) => {
     setDiscountPercent(percent);
     const gross = lineItems.reduce((sum, r) => sum + r.line_total, 0);
-    setDiscountAmount(gross * percent / 100);
+    setDiscountAmount(round2(gross * percent / 100));
   };
 
   const handleDiscountAmountChange = (amount: number) => {
     setDiscountAmount(amount);
     const gross = lineItems.reduce((sum, r) => sum + r.line_total, 0);
-    setDiscountPercent(gross > 0 ? (amount / gross) * 100 : 0);
+    setDiscountPercent(gross > 0 ? round2((amount / gross) * 100) : 0);
   };
 
   // Get price from a specific purchase bill's items for a given variant
@@ -826,8 +840,8 @@ const PurchaseReturnEntry = () => {
             if (item.temp_id !== existingItem.temp_id) return item;
             const updated = { ...item, qty: nextQty };
             const baseAmount = updated.qty * updated.pur_price;
-            updated.discount_amount = baseAmount * (updated.discount_percent / 100);
-            updated.line_total = baseAmount - updated.discount_amount;
+            updated.discount_amount = round2(baseAmount * (updated.discount_percent / 100));
+            updated.line_total = round2(baseAmount - updated.discount_amount);
             return updated;
           }),
         );
@@ -860,7 +874,7 @@ const PurchaseReturnEntry = () => {
         gst_per: variant.gst_per || (typeof defaultTaxRate === "number" ? defaultTaxRate : Number(defaultTaxRate) || 0),
         hsn_code: variant.hsn_code,
         barcode: variant.barcode,
-        line_total: unitPrice * initialQty,
+        line_total: round2(unitPrice * initialQty),
         brand: variant.brand,
         style: variant.style || "",
         discount_percent: 0,
@@ -1187,17 +1201,18 @@ const PurchaseReturnEntry = () => {
           const baseAmount = updated.qty * updated.pur_price;
           
           // Handle discount changes
+          // Money to the paisa, the discount % to 2 places, like the purchase bill.
           if (field === "discount_percent") {
-            updated.discount_amount = baseAmount * (updated.discount_percent / 100);
+            updated.discount_amount = round2(baseAmount * (updated.discount_percent / 100));
           } else if (field === "discount_amount") {
-            updated.discount_percent = baseAmount > 0 ? (updated.discount_amount / baseAmount) * 100 : 0;
+            updated.discount_percent = baseAmount > 0 ? round2((updated.discount_amount / baseAmount) * 100) : 0;
           } else if (field === "qty" || field === "pur_price") {
             // Recalculate discount amount when qty or price changes
-            updated.discount_amount = baseAmount * (updated.discount_percent / 100);
+            updated.discount_amount = round2(baseAmount * (updated.discount_percent / 100));
           }
-          
+
           // Calculate line total after discount
-          updated.line_total = baseAmount - updated.discount_amount;
+          updated.line_total = round2(baseAmount - updated.discount_amount);
           return updated;
         }
         return item;
@@ -2079,14 +2094,14 @@ const PurchaseReturnEntry = () => {
         <section className={cn("flex-1 min-h-0 pb-2 overflow-hidden bg-slate-100 relative w-full min-w-0", entryPageSectionX)}>
           <div className="purchase-bill-lines-scroll h-full w-full min-w-0 overflow-x-auto overflow-y-auto isolate rounded-lg border border-slate-200 shadow-sm bg-white">
             {lineItems.length > 0 ? (
-              <Table className="table-fixed w-full min-w-[1260px] border-separate border-spacing-0 erp-desktop-table erp-entry-lines-table">
+              <Table className="purchase-return-lines table-fixed w-full min-w-[1180px] border-separate border-spacing-0 erp-desktop-table erp-entry-lines-table">
                 <TableHeader className="sticky top-0 z-10 erp-invoice-table-header">
                   <TableRow className="bg-slate-800 border-b-2 border-slate-900 hover:bg-slate-800">
                     <TableHead className="w-[40px] text-center uppercase font-bold text-white h-11">#</TableHead>
                     <TableHead className="col-product w-[10rem] max-w-[10rem] text-left uppercase font-bold text-white h-11">Item Name</TableHead>
-                    <TableHead className="w-[80px] text-center uppercase font-bold text-white h-11">Brand</TableHead>
-                    <TableHead className="w-[80px] text-center uppercase font-bold text-white h-11">Style</TableHead>
-                    <TableHead className="w-[70px] text-center uppercase font-bold text-white h-11">Color</TableHead>
+                    <TableHead className="w-[72px] text-center uppercase font-bold text-white h-11">Brand</TableHead>
+                    <TableHead className="w-[72px] text-center uppercase font-bold text-white h-11">Style</TableHead>
+                    <TableHead className="w-[64px] text-center uppercase font-bold text-white h-11">Color</TableHead>
                     <TableHead className="pur-col-size w-[60px] text-center uppercase font-bold text-white h-11">Size</TableHead>
                     <TableHead className="pur-col-barcode w-[100px] text-center uppercase font-bold text-white h-11">Barcode</TableHead>
                     {!isDC && (
@@ -2096,14 +2111,14 @@ const PurchaseReturnEntry = () => {
                     {showMrp && (
                       <TableHead className="w-[80px] text-right uppercase font-bold text-white h-11">MRP</TableHead>
                     )}
-                    <TableHead className="pur-col-num w-[88px] text-right uppercase font-bold text-white h-11">Pur. Rate</TableHead>
-                    <TableHead className="w-[64px] text-center uppercase font-bold text-white h-11">Disc%</TableHead>
-                    <TableHead className="w-[72px] text-right uppercase font-bold text-white h-11">Disc ₹</TableHead>
+                    <TableHead className="pur-col-num w-[108px] text-right uppercase font-bold text-white h-11">Pur. Rate</TableHead>
+                    <TableHead className="w-[80px] text-center uppercase font-bold text-white h-11">Disc%</TableHead>
+                    <TableHead className="w-[100px] text-right uppercase font-bold text-white h-11">Disc ₹</TableHead>
                     {!isDC && (
-                      <TableHead className="w-[64px] text-center uppercase font-bold text-white h-11">GST%</TableHead>
+                      <TableHead className="w-[72px] text-center uppercase font-bold text-white h-11">GST%</TableHead>
                     )}
-                    <TableHead className="pur-col-num w-[88px] text-right uppercase font-bold text-white h-11 border-l-2 border-slate-600">Total</TableHead>
-                    <TableHead className="w-[40px] h-11" />
+                    <TableHead className="pur-col-num w-[100px] text-right uppercase font-bold text-white h-11 border-l-2 border-slate-600">Total</TableHead>
+                    <TableHead className="w-[44px] h-11" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -2124,9 +2139,9 @@ const PurchaseReturnEntry = () => {
                           {formatPurchaseReturnProductDescription(item)}
                         </div>
                       </TableCell>
-                      <TableCell className="text-center font-medium text-slate-900 py-1.5">{item.brand}</TableCell>
+                      <TableCell className="text-center font-medium text-slate-900 py-1.5 truncate" title={item.brand || ""}>{item.brand}</TableCell>
                       <TableCell className="text-center font-medium text-slate-900 py-1.5 truncate" title={item.style || ""}>{item.style || "-"}</TableCell>
-                      <TableCell className="text-center font-medium text-slate-900 py-1.5">{item.color || "-"}</TableCell>
+                      <TableCell className="text-center font-medium text-slate-900 py-1.5 truncate" title={item.color || ""}>{item.color || "-"}</TableCell>
                       <TableCell className="pur-col-size text-center font-mono font-semibold text-slate-900 py-1.5">{item.size}</TableCell>
                       <TableCell className="pur-col-barcode text-center font-mono font-medium text-slate-700 py-1.5">{item.barcode}</TableCell>
                       {!isDC && (
@@ -2186,7 +2201,8 @@ const PurchaseReturnEntry = () => {
                             updateLineItem(item.temp_id, "pur_price", parseFloat(e.target.value) || 0)
                           }
                           onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                          className="w-[84px] text-right border-slate-300 font-mono ml-auto bg-slate-50"
+                          className="w-[100px] px-2 text-right border-slate-300 font-mono ml-auto bg-slate-50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                          data-testid="return-line-rate"
                         />
                       </TableCell>
                       <TableCell className="py-1">
@@ -2196,11 +2212,12 @@ const PurchaseReturnEntry = () => {
                           max="100"
                           step="0.01"
                           value={item.discount_percent}
+                          aria-label="Line discount %"
                           onChange={(e) =>
                             updateLineItem(item.temp_id, "discount_percent", parseFloat(e.target.value) || 0)
                           }
                           onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                          className="w-[60px] text-center border-slate-300 font-mono mx-auto"
+                          className="w-[72px] px-1 text-center border-slate-300 font-mono mx-auto [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                         />
                       </TableCell>
                       <TableCell className="py-1">
@@ -2209,11 +2226,12 @@ const PurchaseReturnEntry = () => {
                           min="0"
                           step="0.01"
                           value={item.discount_amount}
+                          aria-label="Line discount ₹"
                           onChange={(e) =>
                             updateLineItem(item.temp_id, "discount_amount", parseFloat(e.target.value) || 0)
                           }
                           onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                          className="w-[68px] text-right border-slate-300 font-mono ml-auto"
+                          className="w-[92px] px-2 text-right border-slate-300 font-mono ml-auto [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                         />
                       </TableCell>
                       {!isDC && (
@@ -2224,22 +2242,24 @@ const PurchaseReturnEntry = () => {
                             max="100"
                             step="0.01"
                             value={item.gst_per}
+                            aria-label="GST %"
                             onChange={(e) =>
                               updateLineItem(item.temp_id, "gst_per", parseFloat(e.target.value) || 0)
                             }
                             onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                            className="w-[60px] text-center border-slate-300 font-mono mx-auto"
+                            className="w-[64px] px-1 text-center border-slate-300 font-mono mx-auto [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                           />
                         </TableCell>
                       )}
                       <TableCell className="text-right font-bold font-mono tabular-nums text-slate-900 py-1.5 border-l-2 border-slate-200">
                         ₹{item.line_total.toFixed(2)}
                       </TableCell>
-                      <TableCell className="py-1">
+                      <TableCell className="py-1 px-0 text-center">
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="h-9 w-9 p-0 hover:bg-red-50"
+                          className="h-8 w-8 p-0 hover:bg-red-50"
+                          aria-label="Remove line"
                           onClick={() => removeLineItem(item.temp_id)}
                         >
                           <Trash2 className="h-4 w-4 text-red-600" />
@@ -2303,12 +2323,12 @@ const PurchaseReturnEntry = () => {
               <div className="hidden lg:flex flex-col gap-0.5 pl-4 border-l border-black/15">
                 <div className="flex items-center justify-between gap-3 min-w-[140px]">
                   <span className="text-[13px] uppercase tracking-wide font-extrabold text-black/70">Gross</span>
-                  <span className="text-[18px] font-extrabold tabular-nums">₹{grossAmount.toFixed(0)}</span>
+                  <span className="text-[18px] font-extrabold tabular-nums">₹{grossAmount.toFixed(2)}</span>
                 </div>
                 {!isDC && (
                   <div className="flex items-center justify-between gap-3 min-w-[140px]">
                     <span className="text-[13px] uppercase tracking-wide font-extrabold text-black/70">GST</span>
-                    <span className="text-[18px] font-extrabold tabular-nums">₹{gstAmount.toFixed(0)}</span>
+                    <span className="text-[18px] font-extrabold tabular-nums">₹{gstAmount.toFixed(2)}</span>
                   </div>
                 )}
               </div>
@@ -2323,9 +2343,9 @@ const PurchaseReturnEntry = () => {
         </div>
         <div className="bg-neutral-100 border-t border-black/10 flex flex-wrap items-center px-4 py-2.5 gap-x-3 gap-y-1.5">
           <div className="flex items-center gap-2.5 !text-[17px] text-black font-mono flex-1 min-w-0 overflow-x-auto whitespace-nowrap">
-            <span>Gross <span className="font-extrabold">₹{grossAmount.toFixed(0)}</span></span>
+            <span>Gross <span className="font-extrabold">₹{grossAmount.toFixed(2)}</span></span>
             <span className="text-black/30">—</span>
-            <span>Disc <span className="font-extrabold">₹{discountAmount.toFixed(0)}</span></span>
+            <span>Disc <span className="font-extrabold">₹{discountAmount.toFixed(2)}</span></span>
             <span className="text-black/30">=</span>
             <span>Taxable <span className="font-extrabold">₹{taxableAmount.toFixed(2)}</span></span>
             {!isDC && (
@@ -2335,7 +2355,7 @@ const PurchaseReturnEntry = () => {
               </>
             )}
             <span className="text-black/30">=</span>
-            <span>Net <span className="font-black">₹{displayNetAmount.toLocaleString("en-IN")}</span></span>
+            <span data-testid="return-net-line">Net <span className="font-black">₹{displayNetAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></span>
           </div>
           <div className="flex items-center gap-2 shrink-0 ml-auto">
             <Button
