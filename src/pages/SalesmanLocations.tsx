@@ -17,11 +17,13 @@ import {
   formatHhmm,
   googleMapsPointUrl,
   googleMapsRouteUrl,
+  groupStopsIntoAreas,
   groupTrailIntoStops,
   resolveTrackingWindow,
   shiftYmd,
   stopDurationLabel,
   type TrailPoint,
+  type TrailStop,
 } from "@/lib/salesmanTracking";
 
 type LiveRow = {
@@ -68,6 +70,36 @@ function AreaName({ lat, lng }: { lat: number; lng: number }) {
   return <span className="text-muted-foreground">Finding area…</span>;
 }
 
+/**
+ * Area name of each place of the day, filled in as the answers come (lookups run one at a time;
+ * cached ones are known at once). undefined: still asking; null: no answer (coordinates shown).
+ */
+function useStopAreaNames(stops: readonly TrailStop[]): (string | null | undefined)[] {
+  const keys = stops.map((s) => `${s.lat},${s.lng}`).join("|");
+  const [names, setNames] = useState<Record<string, string | null>>({});
+  useEffect(() => {
+    let alive = true;
+    const known: Record<string, string | null> = {};
+    for (const s of stops) {
+      const hit = cachedAreaName(s.lat, s.lng);
+      if (hit) known[`${s.lat},${s.lng}`] = hit;
+    }
+    setNames(known);
+    for (const s of stops) {
+      const key = `${s.lat},${s.lng}`;
+      if (known[key]) continue;
+      void lookupAreaName(s.lat, s.lng).then((n) => {
+        if (alive) setNames((prev) => (prev[key] === n ? prev : { ...prev, [key]: n }));
+      });
+    }
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `keys` stands for the stops
+  }, [keys]);
+  return stops.map((s) => names[`${s.lat},${s.lng}`]);
+}
+
 async function fetchTrail(organizationId: string, userId: string, day: string): Promise<TrailPoint[]> {
   const { data, error } = await (supabase as any).rpc("get_salesman_location_trail", {
     p_organization_id: organizationId,
@@ -94,6 +126,11 @@ function DayTrail({
   const minDay = shiftYmd(istToday(), -6);
   const stops = useMemo(() => groupTrailIntoStops(points), [points]);
   const routeUrl = googleMapsRouteUrl(stops);
+  // Areas (default): places in the same area are one row and each change of area is named.
+  const [view, setView] = useState<"areas" | "places">("areas");
+  const stopNames = useStopAreaNames(stops);
+  const areas = useMemo(() => groupStopsIntoAreas(stops, stopNames), [stops, stopNames]);
+  const changes = areas.filter((a) => a.cameFrom).length;
 
   return (
     <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3" data-testid="salesman-trail">
@@ -121,24 +158,87 @@ function DayTrail({
       ) : stops.length === 0 ? (
         <p className="mt-2 text-sm text-muted-foreground">No location on this day.</p>
       ) : (
-        <ol className="mt-2 overflow-hidden rounded-md border border-slate-200 bg-white">
-          {stops.map((s, i) => (
-            <li key={`${s.from}-${i}`} className="flex items-start gap-2 border-b border-slate-100 px-2.5 py-2 text-sm last:border-b-0 even:bg-slate-50/80 hover:bg-sky-50/70">
-              <span className="w-36 shrink-0 whitespace-nowrap tabular-nums text-slate-600">
-                {istTime(s.from)}{s.to !== s.from ? `–${istTime(s.to)}` : ""}
-                {stopDurationLabel(s.from, s.to) ? (
-                  <span className="block text-[11px] text-slate-500" data-testid="salesman-stop-duration">
-                    {stopDurationLabel(s.from, s.to)}
+        <>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+            <div className="flex rounded-md border border-slate-200 bg-white p-0.5" role="tablist" aria-label="Day view">
+              {(["areas", "places"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === v}
+                  onClick={() => setView(v)}
+                  className={cn(
+                    "rounded px-2.5 py-1 font-semibold",
+                    view === v ? "bg-slate-700 text-white" : "text-slate-600 hover:bg-slate-100",
+                  )}
+                >
+                  {v === "areas" ? "Areas" : "All places"}
+                </button>
+              ))}
+            </div>
+            <span className="text-slate-500" data-testid="salesman-area-summary">
+              {areas.length} {areas.length === 1 ? "area" : "areas"} · {changes} area {changes === 1 ? "change" : "changes"} · {stops.length} {stops.length === 1 ? "place" : "places"}
+            </span>
+          </div>
+          {view === "areas" ? (
+            <ol className="mt-2 overflow-hidden rounded-md border border-slate-200 bg-white" data-testid="salesman-areas">
+              {areas.map((a, i) => (
+                <li
+                  key={`${a.from}-${i}`}
+                  className="flex items-start gap-2 border-b border-slate-100 px-2.5 py-2 text-sm last:border-b-0 even:bg-slate-50/80 hover:bg-sky-50/70"
+                  data-testid="salesman-area-row"
+                >
+                  <span className="w-36 shrink-0 whitespace-nowrap tabular-nums text-slate-600">
+                    {istTime(a.from)}{a.to !== a.from ? `–${istTime(a.to)}` : ""}
+                    {stopDurationLabel(a.from, a.to) ? (
+                      <span className="block text-[11px] text-slate-500" data-testid="salesman-stop-duration">
+                        {stopDurationLabel(a.from, a.to)}
+                      </span>
+                    ) : null}
                   </span>
-                ) : null}
-              </span>
-              <span className="min-w-0 flex-1 font-medium"><AreaName lat={s.lat} lng={s.lng} /></span>
-              <a href={googleMapsPointUrl(s.lat, s.lng)} target="_blank" rel="noreferrer" className="shrink-0 text-primary" aria-label="Open in Google Maps">
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
-            </li>
-          ))}
-        </ol>
+                  <span className="min-w-0 flex-1">
+                    {a.cameFrom ? (
+                      <span className="mb-0.5 block text-xs font-semibold text-amber-700" data-testid="salesman-area-change">
+                        Area change · from {a.cameFrom}
+                      </span>
+                    ) : null}
+                    <span className="font-medium">
+                      {a.name ?? (stopNames[stops.findIndex((s) => s.from === a.from)] === null ? (
+                        <span className="tabular-nums">{coordsLabel(a.lat, a.lng)}</span>
+                      ) : (
+                        <span className="text-muted-foreground">Finding area…</span>
+                      ))}
+                    </span>
+                    {a.places > 1 ? <span className="ml-1.5 text-xs text-slate-500">· {a.places} places</span> : null}
+                  </span>
+                  <a href={googleMapsPointUrl(a.lat, a.lng)} target="_blank" rel="noreferrer" className="shrink-0 text-primary" aria-label="Open in Google Maps">
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <ol className="mt-2 overflow-hidden rounded-md border border-slate-200 bg-white">
+              {stops.map((s, i) => (
+                <li key={`${s.from}-${i}`} className="flex items-start gap-2 border-b border-slate-100 px-2.5 py-2 text-sm last:border-b-0 even:bg-slate-50/80 hover:bg-sky-50/70">
+                  <span className="w-36 shrink-0 whitespace-nowrap tabular-nums text-slate-600">
+                    {istTime(s.from)}{s.to !== s.from ? `–${istTime(s.to)}` : ""}
+                    {stopDurationLabel(s.from, s.to) ? (
+                      <span className="block text-[11px] text-slate-500" data-testid="salesman-stop-duration">
+                        {stopDurationLabel(s.from, s.to)}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="min-w-0 flex-1 font-medium"><AreaName lat={s.lat} lng={s.lng} /></span>
+                  <a href={googleMapsPointUrl(s.lat, s.lng)} target="_blank" rel="noreferrer" className="shrink-0 text-primary" aria-label="Open in Google Maps">
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </li>
+              ))}
+            </ol>
+          )}
+        </>
       )}
     </div>
   );

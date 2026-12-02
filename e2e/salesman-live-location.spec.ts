@@ -80,6 +80,45 @@ test.describe("owner screen", () => {
   });
 });
 
+test.describe("owner screen: areas", () => {
+  test("a day as areas: places in one area are one row, each area change is named; All places still lists every place", async ({ page, backend }) => {
+    const now = Date.now();
+    backend.tables.settings[0].sale_settings = { salesman_tracking: { enabled: true, start: "10:00", end: "20:00" } };
+    backend.onRpc("get_salesman_live_locations", () => [
+      { user_id: "u1", employee_name: "RAHUL", lat: 19.018, lng: 72.8562, accuracy_m: 12, recorded_at: new Date(now - 60_000).toISOString(), source: "background", points_today: 40 },
+    ]);
+    const p = (lat: number, minsAgo: number) => ({ lat, lng: 72.8562, accuracy_m: 10, recorded_at: new Date(now - minsAgo * 60_000).toISOString() });
+    // Two places in Dadar (800 m apart), then Bandra, then back to Dadar.
+    backend.onRpc("get_salesman_location_trail", () => [p(19.0176, 200), p(19.0177, 190), p(19.025, 150), p(19.0251, 130), p(19.0596, 90), p(19.0597, 70), p(19.018, 20)]);
+    await page.route("https://nominatim.openstreetmap.org/**", (route) => {
+      const url = new URL(route.request().url());
+      return route.fulfill({ json: nominatimAnswer(Number(url.searchParams.get("lat"))) });
+    });
+    await page.route("https://tile.openstreetmap.org/**", (route) =>
+      route.fulfill({ contentType: "image/png", body: Buffer.from(BLANK_PNG, "base64") }),
+    );
+
+    await page.goto(`/${E2E_ORG_SLUG}/salesman-locations`);
+    const rahul = page.getByTestId("salesman-location-row").filter({ hasText: "RAHUL" });
+    await expect(rahul).toBeVisible({ timeout: 60_000 });
+    await page.getByTestId("salesman-live-map").locator('[data-testid="map-salesman"][data-user="u1"]').click();
+    const trail = rahul.getByTestId("salesman-trail");
+    const areas = trail.getByTestId("salesman-area-row");
+    await expect(areas).toHaveCount(3, { timeout: 20_000 });
+    await expect(areas.nth(0)).toContainText("Dadar West, Mumbai");
+    await expect(areas.nth(0)).toContainText("2 places");
+    await expect(areas.nth(0).getByTestId("salesman-area-change")).toHaveCount(0);
+    await expect(areas.nth(1)).toContainText("Bandra West, Mumbai");
+    await expect(areas.nth(1).getByTestId("salesman-area-change")).toHaveText(/Area change · from Dadar West, Mumbai/i);
+    await expect(areas.nth(2).getByTestId("salesman-area-change")).toHaveText(/from Bandra West, Mumbai/i);
+    await expect(trail.getByTestId("salesman-area-summary")).toHaveText("3 areas · 2 area changes · 4 places");
+    await page.screenshot({ path: test.info().outputPath("salesman-areas.png") });
+
+    await trail.getByRole("tab", { name: "All places" }).click();
+    await expect(trail.locator("li")).toHaveCount(4);
+  });
+});
+
 test.describe("salesman phone", () => {
   test.use({ permissions: ["geolocation"], geolocation: { latitude: 19.0176, longitude: 72.8562, accuracy: 15 } });
 
