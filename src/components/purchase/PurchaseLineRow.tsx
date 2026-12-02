@@ -57,6 +57,8 @@ export type PurchaseLineEditableField = "qty" | "pur_price" | "sale_price" | "mr
 /** Which optional columns the table shows (user column permissions + Settings → Purchase MRP). */
 export type PurchaseLineColumns = {
   showSize: boolean;
+  /** Off in a no-barcode (wholesale) shop. */
+  showBarcode?: boolean;
   showMrp: boolean;
   showGst: boolean;
   showDiscPercent: boolean;
@@ -239,6 +241,7 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
   imeiEditable,
   selectQtyOnFocus,
   showSize,
+  showBarcode = true,
   showMrp,
   showGst,
   showDiscPercent,
@@ -288,6 +291,7 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
           {(isMobileERPMode ? formatMobileErpSizeCell(item.size) : item.size) || "—"}
         </TableCell>
       )}
+      {showBarcode && (
       <TableCell className="pur-col-barcode w-[9rem]">
         {isMobileERPMode && imeiEditable ? (
           <Input
@@ -317,6 +321,7 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
           </div>
         )}
       </TableCell>
+      )}
       <TableCell className="pur-col-num w-[5.5rem]">
         <div className="flex items-center gap-0.5">
           <QtyInput
@@ -450,6 +455,7 @@ export const PurchaseLinesTableHeader = memo(function PurchaseLinesTableHeader({
   onToggleAll,
   isMobileERPMode,
   showSize,
+  showBarcode = true,
   showMrp,
   showGst,
   showDiscPercent,
@@ -474,7 +480,7 @@ export const PurchaseLinesTableHeader = memo(function PurchaseLinesTableHeader({
         <TableHead className="w-[60px]">SR.NO</TableHead>
         <TableHead className="col-product w-[20rem] max-w-[20rem]">ITEM NAME</TableHead>
         {showSize && <TableHead className="pur-col-size w-[4.5rem] text-center">SIZE</TableHead>}
-        <TableHead className="pur-col-barcode w-[9rem]">{isMobileERPMode ? "IMEI / BARCODE" : "BARCODE"}</TableHead>
+        {showBarcode && <TableHead className="pur-col-barcode w-[9rem]">{isMobileERPMode ? "IMEI / BARCODE" : "BARCODE"}</TableHead>}
         <TableHead className="pur-col-num w-[5.5rem] text-right pur-qty-col">QTY</TableHead>
         <TableHead className="pur-col-num w-[6.5rem] text-right pur-rate-col">PUR.RATE</TableHead>
         <TableHead className="pur-col-num w-[6.5rem] text-right sale-rate-col">SALE.RATE</TableHead>

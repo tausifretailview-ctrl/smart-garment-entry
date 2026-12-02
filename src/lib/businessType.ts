@@ -6,12 +6,13 @@
  * purchase, MRP on every item, loose items by KG. "Supermarket setup" switches the existing
  * settings that do this in one go; the shop can still change each of them afterwards.
  */
-export type BusinessType = "garment" | "supermarket" | "general";
+export type BusinessType = "garment" | "supermarket" | "general" | "wholesale";
 
 export const BUSINESS_TYPE_OPTIONS: ReadonlyArray<{ value: BusinessType; label: string }> = [
   { value: "garment", label: "Garment / footwear" },
   { value: "supermarket", label: "Supermarket / grocery" },
   { value: "general", label: "General retail" },
+  { value: "wholesale", label: "Wholesale (no barcode)" },
 ];
 
 type FieldConfig = { label?: string; enabled?: boolean };
@@ -23,15 +24,16 @@ export type BusinessTypeSettings = {
     fields?: { color?: FieldConfig; style?: FieldConfig };
   } | null;
   purchase_settings?: {
-    barcode_mode?: "auto" | "scan";
+    barcode_mode?: "auto" | "scan" | "none";
     show_mrp?: boolean;
     track_batch_expiry?: boolean;
   } | null;
+  bill_barcode_settings?: { enable_barcode_prompt?: boolean } | null;
 };
 
 export function readBusinessType(settings: BusinessTypeSettings | null | undefined): BusinessType {
   const v = settings?.product_settings?.business_type;
-  return v === "supermarket" || v === "general" ? v : "garment";
+  return v === "supermarket" || v === "general" || v === "wholesale" ? v : "garment";
 }
 
 export function isSupermarket(settings: BusinessTypeSettings | null | undefined): boolean {
@@ -74,5 +76,34 @@ export function applySupermarketSetup<T extends BusinessTypeSettings>(settings: 
       show_mrp: true,
       track_batch_expiry: true,
     },
+  };
+}
+
+/** What "Wholesale setup" changes, in words (src/lib/noBarcodeMode.ts). */
+export const WHOLESALE_SETUP_ITEMS = [
+  "No barcodes: products are a name, brand and colours; nothing asks for a barcode",
+  "Add Product starts with no sizes (put a size in the name or style when needed)",
+  "Each colour is one stock row: a purchase at a new rate updates its rate",
+  "Purchase: no barcode printing after saving",
+] as const;
+
+/**
+ * The settings with the wholesale (no barcode) setup applied. Pure; field labels the shop
+ * renamed are kept, and Colour is switched on.
+ */
+export function applyWholesaleSetup<T extends BusinessTypeSettings>(settings: T): T {
+  const product = settings.product_settings ?? {};
+  const fields = product.fields ?? {};
+  const purchase = settings.purchase_settings ?? {};
+  return {
+    ...settings,
+    product_settings: {
+      ...product,
+      business_type: "wholesale",
+      default_size_group: "none",
+      fields: { ...fields, color: { ...(fields.color ?? {}), enabled: true } },
+    },
+    purchase_settings: { ...purchase, barcode_mode: "none" },
+    bill_barcode_settings: { ...(settings.bill_barcode_settings ?? {}), enable_barcode_prompt: false },
   };
 }

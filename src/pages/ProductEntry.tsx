@@ -1,3 +1,4 @@
+import { barcodeSourceForNewRow } from "@/lib/noBarcodeMode";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { warnTransferredPriceGaps } from "@/utils/transferredPriceWarning";
 import { cleanProductName } from "@/utils/productNameMerge";
@@ -248,6 +249,8 @@ const ProductEntry = () => {
   const [showBrandMarkdown, setShowBrandMarkdown] = useState(false);
   /** Settings → Purchase → "Markdown % on products". Off: the field is hidden (saved values stay). */
   const [markdownFieldEnabled, setMarkdownFieldEnabled] = useState(false);
+  /** Wholesale, no barcode (src/lib/noBarcodeMode.ts): no barcode asked for or made. */
+  const [noBarcodeMode, setNoBarcodeMode] = useState(false);
   const { data: brandMarkdownRows = [] } = useBrandMarkdowns();
   const saveMarkdownForProduct = async (productId: string | undefined) => {
     if (!productId || !currentOrganization?.id) return;
@@ -510,6 +513,7 @@ const ProductEntry = () => {
         };
         setGarmentGstSettings(loadedGarmentGstSettings);
         setMarkdownFieldEnabled(purchaseSettings.product_markdown_enabled === true);
+        setNoBarcodeMode(purchaseSettings.barcode_mode === "none");
         setImportDefaultGst(readConfiguredDefaultTaxRate(purchaseSettings, 18));
         if (!editingProductId) {
           setFormData((prev) => {
@@ -1262,8 +1266,8 @@ const ProductEntry = () => {
         return false;
       }
       
-      // Check barcode is present
-      if (!variant.barcode || variant.barcode.trim() === '') {
+      // Check barcode is present (not in a no-barcode / wholesale shop)
+      if (!noBarcodeMode && (!variant.barcode || variant.barcode.trim() === '')) {
         toast({
           title: "Barcode Required",
           description: `Barcode is required for variant ${variant.size}${variant.color ? ` (${variant.color})` : ''}. Please generate barcode first.`,
@@ -1625,9 +1629,11 @@ const ProductEntry = () => {
                   sale_price: v.sale_price,
                   mrp: v.mrp,
                   barcode: v.barcode,
-                  barcode_source: classifyBarcodeSource(v.barcode, {
-                    organizationNumber: (currentOrganization as { organization_number?: number } | null)?.organization_number,
-                  }).source,
+                  barcode_source: barcodeSourceForNewRow(noBarcodeMode ? "none" : "auto", v.barcode, () =>
+                    classifyBarcodeSource(v.barcode, {
+                      organizationNumber: (currentOrganization as { organization_number?: number } | null)?.organization_number,
+                    }).source,
+                  ),
                   active: v.active,
                   opening_qty: v.opening_qty,
                 })
@@ -1648,9 +1654,11 @@ const ProductEntry = () => {
                 );
               }
             } else {
-              const barcodeSource = classifyBarcodeSource(v.barcode, {
-                organizationNumber: (currentOrganization as { organization_number?: number } | null)?.organization_number,
-              }).source;
+              const barcodeSource = barcodeSourceForNewRow(noBarcodeMode ? "none" : "auto", v.barcode, () =>
+                classifyBarcodeSource(v.barcode, {
+                  organizationNumber: (currentOrganization as { organization_number?: number } | null)?.organization_number,
+                }).source,
+              );
               const variantPayload = {
                 product_id: editingProductId,
                 organization_id: currentOrganization.id,
@@ -1778,9 +1786,11 @@ const ProductEntry = () => {
               if (updateError) throw updateError;
               if (updated) insertedVariants.push(updated);
             } else {
-              const barcodeSource = classifyBarcodeSource(v.barcode, {
-                organizationNumber: (currentOrganization as { organization_number?: number } | null)?.organization_number,
-              }).source;
+              const barcodeSource = barcodeSourceForNewRow(noBarcodeMode ? "none" : "auto", v.barcode, () =>
+                classifyBarcodeSource(v.barcode, {
+                  organizationNumber: (currentOrganization as { organization_number?: number } | null)?.organization_number,
+                }).source,
+              );
               const variantPayload = {
                 product_id: productData.id,
                 organization_id: currentOrganization.id,
@@ -3190,6 +3200,9 @@ const ProductEntry = () => {
                     <h3 className="text-xs font-semibold font-outfit text-violet-700">
                       {formData.product_type === 'service' ? 'Service Details' : `${variants.length} Variant${variants.length !== 1 ? 's' : ''}`}
                     </h3>
+                    {noBarcodeMode ? (
+                      <span className="text-[11px] font-medium px-2 py-0.5 bg-sky-100 text-sky-700 rounded" data-testid="no-barcode-badge">No barcode</span>
+                    ) : (
                     <Button
                       ref={autoGenerateBtnRef}
                       onClick={handleAutoGenerateBarcodes}
@@ -3199,6 +3212,7 @@ const ProductEntry = () => {
                       <Barcode className="h-3 w-3" />
                       Auto-Generate Barcodes
                     </Button>
+                    )}
                   </div>
 
                   <div className="border border-violet-200/60 rounded-lg overflow-hidden overflow-x-auto bg-white shadow-sm">
@@ -3225,9 +3239,11 @@ const ProductEntry = () => {
                           {showMrp && (
                             <TableHead className="text-[11px] py-2 font-bold text-emerald-700 font-outfit">Disc</TableHead>
                           )}
+                          {noBarcodeMode ? null : (
                           <TableHead className="text-[11px] py-2 font-bold text-violet-700 font-outfit">
                             Barcode<span className="text-destructive ml-0.5">*</span>
                           </TableHead>
+                          )}
                           <TableHead className="text-[11px] py-2 font-bold text-violet-700 font-outfit text-center">Active</TableHead>
                           <TableHead className="text-[11px] py-2 w-8"></TableHead>
                         </TableRow>
@@ -3326,6 +3342,7 @@ const ProductEntry = () => {
                                   )}
                                 </TableCell>
                               )}
+                              {noBarcodeMode ? null : (
                               <TableCell className="py-1.5">
                                 {variant.id && soldLockedVariants.has(variant.id) ? (
                                   <div className="flex items-center gap-1 w-28">
@@ -3345,6 +3362,7 @@ const ProductEntry = () => {
                                   />
                                 )}
                               </TableCell>
+                              )}
                               <TableCell className="text-center py-1.5">
                                 <Switch
                                   checked={variant.active}

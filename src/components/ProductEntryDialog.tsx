@@ -1,3 +1,4 @@
+import { NO_BARCODE_SOURCE } from "@/lib/noBarcodeMode";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { fetchProductAttributeLists, type AttributeListsDb } from "@/lib/data/productAttributeLists";
 import { cleanProductName } from "@/utils/productNameMerge";
@@ -222,6 +223,8 @@ interface ProductEntryDialogProps {
   hideOpeningQty?: boolean;
   isDcPurchase?: boolean;
   isAutoBarcode?: boolean;
+  /** Wholesale, no barcode (src/lib/noBarcodeMode.ts): never ask for or make a barcode. */
+  noBarcode?: boolean;
   mobileERPMode?: MobileERPModeConfig;
   /** Prefill barcode / shared EAN when opened from a purchase search-bar miss. */
   initialBarcode?: string;
@@ -739,6 +742,7 @@ export const ProductEntryDialog = ({
   hideOpeningQty,
   isDcPurchase,
   isAutoBarcode = true,
+  noBarcode = false,
   mobileERPMode,
   initialBarcode = "",
   onUseExistingProduct,
@@ -2451,7 +2455,7 @@ export const ProductEntryDialog = ({
       }
 
       // Check barcode is present — skip in purchase / Sale Order master-only context since barcodes are generated at save time
-      if (!hideOpeningQty && !masterOnly && (!variant.barcode || variant.barcode.trim() === '')) {
+      if (!noBarcode && !hideOpeningQty && !masterOnly && (!variant.barcode || variant.barcode.trim() === '')) {
         toast({
           title: "Barcode Required",
           description: `Barcode is required for variant ${variant.size}${variant.color ? ` (${variant.color})` : ''}. Please generate barcode first.`,
@@ -2669,7 +2673,7 @@ export const ProductEntryDialog = ({
       // Sale Order master create has no barcode column on the size chips.
       // Fill any blank barcode here so the checked sizes are real variants.
       // Mobile ERP "Normal product" always gets a generated barcode when none was typed.
-      if ((hideOpeningQty && isAutoBarcode) || masterOnly || (mobileERPMode?.enabled && mobileLocalItem)) {
+      if (!noBarcode && ((hideOpeningQty && isAutoBarcode) || masterOnly || (mobileERPMode?.enabled && mobileLocalItem))) {
         // All blank barcodes in one request (65 pieces = 1 request, not 65 one after another).
         const blankAt = variantsToCreate.flatMap((v, i) => (v.barcode ? [] : [i]));
         if (blankAt.length > 0) {
@@ -2680,7 +2684,7 @@ export const ProductEntryDialog = ({
         }
       }
 
-      const missingBarcode = variantsToCreate.some(v => !v.barcode || !v.barcode.trim());
+      const missingBarcode = !noBarcode && variantsToCreate.some(v => !v.barcode || !v.barcode.trim());
       if (missingBarcode) {
         toast({
           title: mobileERPMode?.enabled && formData.requires_imei ? "IMEI Required" : "Barcode Required",
@@ -2869,7 +2873,7 @@ export const ProductEntryDialog = ({
             sale_price: v.sale_price,
             mrp: v.mrp,
             barcode,
-            barcode_source: isGenerated ? "generated" : "external",
+            barcode_source: noBarcode && !barcode ? NO_BARCODE_SOURCE : isGenerated ? "generated" : "external",
             active: v.active,
             opening_qty: formData.product_type === 'service' || masterOnly ? 0 : v.opening_qty,
             // Service products have unlimited/virtual stock — no physical stock tracking.
@@ -4891,7 +4895,9 @@ export const ProductEntryDialog = ({
                     <div className="flex items-center justify-between">
                       <Label className="text-sm font-semibold text-violet-700 font-outfit flex items-center gap-2">
                         {`${visibleVariantCount} Variant${visibleVariantCount !== 1 ? "s" : ""}`}
-                        {isAutoBarcode ? (
+                        {noBarcode ? (
+                          <span className="text-xs font-medium px-2 py-0.5 bg-sky-100 text-sky-700 rounded" data-testid="no-barcode-badge">No barcode</span>
+                        ) : isAutoBarcode ? (
                           <span className="text-xs font-medium px-2 py-0.5 bg-blue-100 text-blue-700 rounded">Auto Barcode</span>
                         ) : (
                           <span className="text-xs font-medium px-2 py-0.5 bg-orange-100 text-orange-700 rounded">Scan / Manual</span>
@@ -4942,7 +4948,9 @@ export const ProductEntryDialog = ({
                               Sale Price<span className="text-destructive ml-0.5">*</span>
                             </TableHead>
                             {showMrp && <TableHead className="text-[13px] py-3 font-bold text-blue-700 font-outfit bg-blue-50/50">MRP<span className="text-destructive ml-0.5">*</span></TableHead>}
-                            <TableHead className="text-[13px] py-3 font-bold text-violet-700 font-outfit">{mobileERPMode?.enabled && formData.requires_imei !== false ? 'IMEI Number' : 'Barcode'}<span className="text-destructive ml-0.5">*</span></TableHead>
+                            {noBarcode ? null : (
+                              <TableHead className="text-[13px] py-3 font-bold text-violet-700 font-outfit">{mobileERPMode?.enabled && formData.requires_imei !== false ? 'IMEI Number' : 'Barcode'}<span className="text-destructive ml-0.5">*</span></TableHead>
+                            )}
                             {((!hideOpeningQty && !masterOnly) || (mobileERPMode?.locked_size_qty && formData.requires_imei === false)) && (
                               <TableHead className="text-[13px] py-3 font-bold text-violet-700 font-outfit">Qty</TableHead>
                             )}
@@ -5006,6 +5014,7 @@ export const ProductEntryDialog = ({
                                   />
                                 </TableCell>
                               )}
+                              {noBarcode ? null : (
                               <TableCell className="py-2.5">
                                 <Input
                                   value={variant.barcode}
@@ -5029,6 +5038,7 @@ export const ProductEntryDialog = ({
                                   return null;
                                 })()}
                               </TableCell>
+                              )}
                               {((!hideOpeningQty && !masterOnly) || (mobileERPMode?.locked_size_qty && formData.requires_imei === false)) && (
                                 <TableCell className="py-2.5">
                                   {hideOpeningQty ? (

@@ -105,3 +105,12 @@ describe("FloatingSaleReturn add-path wiring", () => {
     expect(source).not.toContain("This item was not found in the specified bill");
   });
 });
+
+describe("sale return count: a blank barcode matches only its own item (wholesale, Dec 2026)", () => {
+  it("blank barcode: sku only; with a barcode: sku or barcode", async () => {
+    const { saleReturnLineMatch } = await import("./saleReturnBarcodeLookup");
+    expect(saleReturnLineMatch("v1", "")).toBe("variant_id.eq.v1");
+    expect(saleReturnLineMatch("v1", null)).toBe("variant_id.eq.v1");
+    expect(saleReturnLineMatch("v1", " 90001 ")).toBe("variant_id.eq.v1,barcode.eq.90001");
+  });
+});

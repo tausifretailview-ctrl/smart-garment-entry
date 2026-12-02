@@ -18,6 +18,8 @@ interface SyncVariantPriceParams {
    * "Last Purchase Price" matches this bill, not only master sale_price.
    */
   purchaseDate?: string | null;
+  /** Wholesale, no barcode: the new rate goes on this row; no new row (src/lib/noBarcodeMode.ts). */
+  keepSameRow?: boolean;
 }
 
 export type SyncVariantPriceResult = {
@@ -49,7 +51,7 @@ function parsePurchaseDate(purchaseDate?: string | null): string {
 export async function syncVariantPriceFromPurchase(
   params: SyncVariantPriceParams,
 ): Promise<SyncVariantPriceResult> {
-  const { barcode, purPrice, salePrice, organizationId, variantId, mrp, purchaseDate } = params;
+  const { barcode, purPrice, salePrice, organizationId, variantId, mrp, purchaseDate, keepSameRow } = params;
 
   if (!organizationId) return null;
   if (!variantId && !barcode) return null;
@@ -63,6 +65,7 @@ export async function syncVariantPriceFromPurchase(
     incomingSalePrice: salePrice,
     incomingMrp: mrp,
     purchaseDate,
+    keepSameRow,
   });
   if (!resolved) return null;
 
@@ -240,6 +243,7 @@ export async function resolvePurchaseLineItemsForPriceTiers<T extends {
   organizationId: string,
   items: T[],
   purchaseDate?: string | null,
+  opts: { keepSameRow?: boolean } = {},
 ): Promise<T[]> {
   const tierParams: Array<{
     index: number;
@@ -263,6 +267,7 @@ export async function resolvePurchaseLineItemsForPriceTiers<T extends {
         incomingSalePrice: item.sale_price,
         incomingMrp: item.mrp,
         purchaseDate,
+        keepSameRow: opts.keepSameRow,
       },
     });
   }

@@ -2,6 +2,7 @@ import { posSaveBegin, posSaveMark } from "@/lib/posSaveTiming";
 import { findVariantIdByExtraBarcode, type VariantBarcodesDb } from "@/lib/data/variantBarcodes";
 import { packUnitOf, type PackUnit } from "@/lib/packUnits";
 import { isSupermarket, type BusinessTypeSettings } from "@/lib/businessType";
+import { NO_BARCODE_SOURCE, isAutoBarcodeMode, isNoBarcodeVariant, readBarcodeMode } from "@/lib/noBarcodeMode";
 import { useIndustrialMode } from "@/hooks/useIndustrialMode";
 import { fetchInIdBatches, ID_BATCH_SIZE } from "@/lib/data/fetchInIdBatches";
 import { warnTransferredPriceGaps } from "@/utils/transferredPriceWarning";
@@ -1089,6 +1090,8 @@ const PurchaseEntry = () => {
           salePrice,
           organizationId: orgId,
           variantId: item.sku_id || undefined,
+          // Wholesale (no barcode): a new rate updates the colour's row, no new row.
+          keepSameRow: noBarcodeModeRef.current,
           mrp: Number(item.mrp) || undefined,
           purchaseDate: format(billDate, "yyyy-MM-dd"),
         }).then((result) => {
@@ -2384,8 +2387,16 @@ const PurchaseEntry = () => {
   const accountingEngineOn = isAccountingEngineEnabled(settings as { accounting_engine_enabled?: boolean } | null);
   
   // Barcode mode: 'auto' (default) or 'scan' (manual/manufacturer barcode)
-  const barcodeMode = (settings?.purchase_settings as any)?.barcode_mode || 'auto';
-  const isAutoBarcode = barcodeMode !== 'scan';
+  // 'none': wholesale, no barcodes (src/lib/noBarcodeMode.ts).
+  const barcodeMode = readBarcodeMode(settings as never);
+  const isAutoBarcode = isAutoBarcodeMode(barcodeMode);
+  const noBarcodeMode = barcodeMode === 'none';
+  const noBarcodeModeRef = useRef(noBarcodeMode);
+  noBarcodeModeRef.current = noBarcodeMode;
+  // Picking an existing product: keep its row (no new row / barcode) for manufacturer codes,
+  // and always in a no-barcode (wholesale) shop — one stock row per colour.
+  const keepSameRowOnSelect = (v: { barcode_source?: string | null; barcode?: string | null }) =>
+    noBarcodeMode || isNoBarcodeVariant(v) || shouldReuseExistingBarcodeOnPurchaseSelect(v);
   const sameBarcodeSeriesEnabled = (settings?.purchase_settings as any)?.same_barcode_series === true;
 
   // Detect if a barcode was system-generated (belongs to this org's auto series)
@@ -2413,6 +2424,43 @@ const PurchaseEntry = () => {
         lineItemsRef.current.map((row) => row.sku_id),
       );
       const reusedBarcode = source.barcode?.trim() || "";
+      // No-barcode (wholesale) shop: one row per product + colour + size. Use the live one, or
+      // make it without a barcode — never a generated barcode or a second row.
+      if (noBarcodeMode && !reusedBarcode && currentOrganization?.id) {
+        const { data: live } = await supabase
+          .from("product_variants")
+          .select("id, barcode, size, color")
+          .eq("organization_id", currentOrganization.id)
+          .eq("product_id", source.product_id)
+          .is("deleted_at", null)
+          .limit(200);
+        const norm = (v: string | null | undefined) => (v || "").trim().toUpperCase();
+        const same = (live ?? []).find(
+          (r: { size: string | null; color: string | null }) =>
+            norm(r.size) === norm(source.size) && norm(r.color) === norm(source.color),
+        ) as { id: string; barcode: string | null } | undefined;
+        if (same) return { id: same.id, barcode: (same.barcode || "").trim(), reused: true };
+        const { data: created, error: createError } = await supabase
+          .from("product_variants")
+          .insert({
+            organization_id: currentOrganization.id,
+            product_id: source.product_id,
+            size: source.size || "",
+            color: source.color || "",
+            barcode: "",
+            barcode_source: NO_BARCODE_SOURCE,
+            pur_price: source.pur_price || 0,
+            sale_price: source.sale_price || 0,
+            mrp: source.mrp || 0,
+            stock_qty: 0,
+            active: true,
+          })
+          .select("id")
+          .single();
+        if (createError) throw createError;
+        draftSkuGuardRef.current.add(created.id);
+        return { id: created.id, barcode: "" };
+      }
       if (reusedBarcode) {
         const { data: newVariant, error } = await supabase
           .from("product_variants")
@@ -2507,7 +2555,7 @@ const PurchaseEntry = () => {
   }, [autoFocusSearch]);
   
   // Check if barcode prompt is enabled (defaults to true if not set)
-  const enableBarcodePrompt = (settings?.bill_barcode_settings as any)?.enable_barcode_prompt !== false;
+  const enableBarcodePrompt = !noBarcodeMode && (settings?.bill_barcode_settings as any)?.enable_barcode_prompt !== false;
   
   // Mobile ERP / IMEI mode
   const mobileERPSettings = (() => {
@@ -4161,7 +4209,7 @@ const PurchaseEntry = () => {
       const tierSalePrice = Number(v.sale_price) || product.default_sale_price || 0;
       
       // Universal / manufacturer barcode: keep the same code. Generated series: new SKU.
-      if (shouldReuseExistingBarcodeOnPurchaseSelect({
+      if (keepSameRowOnSelect({
         barcode_source: v.barcode_source,
         barcode: v.barcode,
       })) {
@@ -4363,7 +4411,7 @@ const PurchaseEntry = () => {
         const newMrp = row.newMrp;
         // Provenance decides the fork: our own generated barcode means a new sticker
         // per price change, but a manufacturer EAN/UPC stays on the same SKU.
-        const isExternalBarcode = shouldReuseExistingBarcodeOnPurchaseSelect({
+        const isExternalBarcode = keepSameRowOnSelect({
           barcode_source: row.barcodeSource,
           barcode: row.barcode,
         });
@@ -4475,7 +4523,7 @@ const PurchaseEntry = () => {
           !String(variant.externalBarcode || "").trim() &&
           (variant.isCustomSize ||
             !!newColor ||
-            !shouldReuseExistingBarcodeOnPurchaseSelect({
+            !keepSameRowOnSelect({
               barcode_source: variant.barcode_source,
               barcode: variant.barcode,
             })),
@@ -4501,7 +4549,7 @@ const PurchaseEntry = () => {
         const { variant } = group as GridItem;
         const route = variant.isCustomSize
           ? "create"
-          : !shouldReuseExistingBarcodeOnPurchaseSelect({ barcode_source: variant.barcode_source, barcode: variant.barcode })
+          : !keepSameRowOnSelect({ barcode_source: variant.barcode_source, barcode: variant.barcode })
             ? "fork"
             : null;
         if (!route) continue;
@@ -4638,6 +4686,7 @@ const PurchaseEntry = () => {
                 sale_price: variant.sale_price || gridProduct.default_sale_price || 0,
                 mrp: variant.mrp || variant.sale_price || gridProduct.default_sale_price || 0,
                 barcode: barcode,
+                ...(noBarcodeMode ? { barcode_source: NO_BARCODE_SOURCE } : {}),
                 stock_qty: 0,
                 active: true,
               })
@@ -4666,7 +4715,7 @@ const PurchaseEntry = () => {
         }
       } else {
         // Existing variant — reuse barcode only for universal / manufacturer codes
-        if (shouldReuseExistingBarcodeOnPurchaseSelect({
+        if (keepSameRowOnSelect({
           barcode_source: variant.barcode_source,
           barcode: variant.barcode,
         })) {
@@ -5075,7 +5124,7 @@ const PurchaseEntry = () => {
 
     let skuId = variant.id;
     let barcode = variant.barcode;
-    const reuseSharedBarcode = shouldReuseExistingBarcodeOnPurchaseSelect({
+    const reuseSharedBarcode = keepSameRowOnSelect({
       barcode_source: variant.barcode_source,
       barcode: variant.barcode,
     });
@@ -6425,6 +6474,7 @@ const PurchaseEntry = () => {
         tierResolveOrgId,
         saveLines,
         format(billDate, "yyyy-MM-dd"),
+        { keepSameRow: noBarcodeMode },
       );
       posSaveMark("price_tier_resolve");
       const tierRepoined = billLinesForSave.some(
@@ -8848,6 +8898,7 @@ const PurchaseEntry = () => {
       hideOpeningQty
       isDcPurchase={isDcPurchase}
       isAutoBarcode={isAutoBarcode}
+      noBarcode={noBarcodeMode}
       mobileERPMode={mobileERPSettings || undefined}
       initialBarcode={productDialogInitialBarcode}
       onUseExistingProduct={handleUseExistingProductFromDialog}
@@ -9341,7 +9392,8 @@ const PurchaseEntry = () => {
                   allSelected={lineItems.length > 0 && lineItems.every((li) => !!selectedForPrintObj[li.temp_id])}
                   onToggleAll={toggleSelectAllStable}
                   isMobileERPMode={isMobileERPMode}
-                  showSize={showPurCol.size}
+                  showSize={showPurCol.size && !noBarcodeMode}
+                  showBarcode={!noBarcodeMode}
                   showMrp={showMrp}
                   showGst={showPurCol.gst}
                   showDiscPercent={showPurCol.disc_percent}
@@ -9359,7 +9411,8 @@ const PurchaseEntry = () => {
                       isMobileERPMode={isMobileERPMode}
                       imeiEditable={!!mobileERPSettings?.allow_imei_edit_after_save && !isBillLocked}
                       selectQtyOnFocus={sameBarcodeSeriesEnabled}
-                      showSize={showPurCol.size}
+                      showSize={showPurCol.size && !noBarcodeMode}
+                  showBarcode={!noBarcodeMode}
                       showMrp={showMrp}
                       showGst={showPurCol.gst}
                       showDiscPercent={showPurCol.disc_percent}
@@ -9386,7 +9439,8 @@ const PurchaseEntry = () => {
                     onPickSelected={() => handleInlineProductSelect(inlineSearchResults[selectedInlineIndex])}
                     onShowMenu={setShowInlineSearch}
                     onAddNew={handleAddNewProductFromInline}
-                    showSize={showPurCol.size}
+                    showSize={showPurCol.size && !noBarcodeMode}
+                  showBarcode={!noBarcodeMode}
                     showMrp={showMrp}
                     showGst={showPurCol.gst}
                     showDiscPercent={showPurCol.disc_percent}
@@ -9409,7 +9463,8 @@ const PurchaseEntry = () => {
                   {lineItems.length > 0 && (
                     <PurchaseLinesTotalRow
                       totalQty={totals.totalQty}
-                      showSize={showPurCol.size}
+                      showSize={showPurCol.size && !noBarcodeMode}
+                  showBarcode={!noBarcodeMode}
                       showMrp={showMrp}
                       showGst={showPurCol.gst}
                       showDiscPercent={showPurCol.disc_percent}
@@ -9438,6 +9493,7 @@ const PurchaseEntry = () => {
         setDiscountAmount={setDiscountAmount}
         setOtherCharges={setOtherCharges}
         showPrintBarcodes={
+          !noBarcodeMode &&
           purchaseBarcodePrintGate.allowed && purchaseBarcodePrintGate.itemSource === "current-edit-lines"
         }
         lineCount={lineItems.length}
