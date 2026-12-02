@@ -19,43 +19,79 @@ export interface PurchaseReturnTotals {
   netAmount: number;
 }
 
+/** Rupees to the paisa (purchase bills use the same rounding). */
+const toPaise = (n: number): number => Math.round((Number(n) || 0) * 100) / 100;
+
+/**
+ * Debit note footer. GST Exclusive follows the purchase bill exactly (computePurchaseBillGst):
+ * the bill discount is shared over the lines by their value, and each line's taxable value and
+ * GST are rounded to the paisa before they are added (Dec 2026: the return showed a net of
+ * ₹1,084.997 and GST a few paise off the supplier's bill). Every figure is to the paisa.
+ */
 export function calculatePurchaseReturnTotals(
   lineItems: Array<Pick<PurchaseReturnLineInput, "line_total" | "gst_per">>,
   taxType: PurchaseReturnTaxType,
   discountAmount: number
 ): PurchaseReturnTotals {
-  const lineTotal = lineItems.reduce((sum, r) => sum + (Number(r.line_total) || 0), 0);
-  const discount = Number(discountAmount) || 0;
+  const lineTotal = lineItems.reduce((sum, r) => sum + toPaise(r.line_total), 0);
+  const discount = toPaise(discountAmount);
 
   if (taxType === "exclusive") {
-    const gross = lineTotal;
-    const discountedGross = gross - discount;
-    const gst = lineItems.reduce((sum, r) => {
-      const itemDiscountedTotal = gross > 0 ? (Number(r.line_total) || 0) - (((Number(r.line_total) || 0) / gross) * discount) : 0;
-      return sum + (itemDiscountedTotal * (Number(r.gst_per) || 0) / 100);
-    }, 0);
-    return { grossAmount: gross, gstAmount: gross > 0 ? gst : 0, netAmount: discountedGross + (gross > 0 ? gst : 0) };
+    const gross = toPaise(lineTotal);
+    if (gross <= 0) return { grossAmount: gross, gstAmount: 0, netAmount: toPaise(gross - discount) };
+    let taxable = 0;
+    let gst = 0;
+    for (const r of lineItems) {
+      const line = toPaise(r.line_total);
+      const share = toPaise((line / gross) * discount);
+      const lineTaxable = toPaise(line - share);
+      taxable += lineTaxable;
+      gst += toPaise((lineTaxable * (Number(r.gst_per) || 0)) / 100);
+    }
+    return { grossAmount: gross, gstAmount: toPaise(gst), netAmount: toPaise(taxable + gst) };
   }
 
   if (taxType === "inclusive") {
+    // Rates include GST: take the bill discount off each line first, then split out the GST.
     let totalGross = 0;
     let totalGst = 0;
-    lineItems.forEach((item) => {
-      const inclusiveTotal = Number(item.line_total) || 0;
-      const gstRate = (Number(item.gst_per) || 0) / 100;
-      const baseAmount = inclusiveTotal / (1 + gstRate);
-      const gstAmt = inclusiveTotal - baseAmount;
-      totalGross += baseAmount;
+    let net = 0;
+    for (const item of lineItems) {
+      const line = toPaise(item.line_total);
+      const share = lineTotal > 0 ? toPaise((line / lineTotal) * discount) : 0;
+      const afterDiscount = toPaise(line - share);
+      const rate = (Number(item.gst_per) || 0) / 100;
+      const base = toPaise(line / (1 + rate));
+      const gstAmt = toPaise(afterDiscount - afterDiscount / (1 + rate));
+      totalGross += base;
       totalGst += gstAmt;
-    });
-    const discountRatio = lineTotal > 0 ? discount / lineTotal : 0;
-    const adjustedGross = totalGross * (1 - discountRatio);
-    const adjustedGst = totalGst * (1 - discountRatio);
-    return { grossAmount: totalGross, gstAmount: adjustedGst, netAmount: adjustedGross + adjustedGst };
+      net += afterDiscount;
+    }
+    return { grossAmount: toPaise(totalGross), gstAmount: toPaise(totalGst), netAmount: toPaise(net) };
   }
 
-  const gross = lineTotal;
-  return { grossAmount: gross, gstAmount: 0, netAmount: gross - discount };
+  const gross = toPaise(lineTotal);
+  return { grossAmount: gross, gstAmount: 0, netAmount: toPaise(gross - discount) };
+}
+
+/**
+ * GST type of a saved return. Returns do not store it, and reopening every return as GST
+ * Exclusive put GST on top of a GST Inclusive return a second time. Exclusive keeps
+ * gross = the lines' total; inclusive keeps gross = the lines without their GST.
+ */
+export function inferPurchaseReturnTaxType(saved: {
+  isDc: boolean;
+  grossAmount: number;
+  gstAmount: number;
+  lineTotal: number;
+}): PurchaseReturnTaxType {
+  if (saved.isDc) return "dc";
+  const gross = Number(saved.grossAmount) || 0;
+  const gst = Number(saved.gstAmount) || 0;
+  const lines = Number(saved.lineTotal) || 0;
+  // Inclusive: the saved gross is the lines with their GST taken out, so clearly below them.
+  if (gst > 0.005 && lines > 0 && gross < lines - 0.5) return "inclusive";
+  return "exclusive";
 }
 
 export function buildPurchaseReturnItemPayload(item: PurchaseReturnLineInput, isDC: boolean) {

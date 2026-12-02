@@ -4221,6 +4221,16 @@ body.entry-bill-screen [data-entry-form].sale-bill-workspace {
     font-size: 13px !important;
   }
 }
+/* Purchase Return: the item name gives up width so Disc%, Disc ₹, GST% and Total all fit a
+   1366px screen with readable boxes (Dec 2026: GST% and Total ran off the right edge). */
+@media (min-width: 1024px) {
+  .purchase-bill-readable.purchase-entry-page .erp-entry-lines-table.purchase-return-lines .col-product {
+    width: 10rem;
+    max-width: 10rem;
+    min-width: 9rem;
+  }
+}
+
 
 .purchase-entry-page .purchase-entry-meta-grid input,
 .purchase-entry-page .purchase-entry-meta-grid button[role="combobox"] {
