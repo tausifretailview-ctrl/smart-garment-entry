@@ -1,3 +1,4 @@
+import { pickSizeStockMatches } from "@/utils/sizeStockSearch";
 import { useState, useCallback, useRef, useEffect, useMemo, type KeyboardEvent } from "react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
@@ -25,6 +26,8 @@ interface Product {
   color: string | null;
   category: string | null;
   style: string | null;
+  /** Read for search ranking only (HSN matches come last). */
+  hsn_code?: string | null;
   size_group_name: string | null;
   mrp: number | null;
   barcode: string | null;
@@ -233,13 +236,14 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
         return tokens.every(t => haystack.includes(t)) || haystackNorm.includes(normalizedQueryLower);
       });
 
-      // Merge results - barcode matches first, then product matches
-      const allProducts = new Map<string, Product>();
-      barcodeProducts.forEach((p, id) => allProducts.set(id, p));
+      // Name / style / brand matches first; part-barcode and HSN matches only when nothing else
+      // matches (src/utils/sizeStockSearch.ts). "1990" used to list products whose barcode or
+      // footwear HSN (6404 19 90) contained 1990 above article 1990.
+      const textProducts = new Map<string, Product>();
       filteredProductData.forEach((p: any) => {
-        if (!allProducts.has(p.id)) {
+        if (!textProducts.has(p.id)) {
           const variant = p.product_variants?.find((v: any) => v.mrp != null) || p.product_variants?.[0];
-          allProducts.set(p.id, {
+          textProducts.set(p.id, {
             id: p.id,
             product_name: p.product_name,
             brand: p.brand,
@@ -247,6 +251,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
             category: p.category,
             style: p.style,
             size_group_name: (p.size_group_id ? sizeGroupNameById.get(p.size_group_id) : null) || null,
+            hsn_code: p.hsn_code ?? null,
             mrp: variant?.mrp || null,
             barcode: variant?.barcode || null,
             pur_price: variant?.pur_price || null,
@@ -257,6 +262,9 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
           });
         }
       });
+      const barcodeOnly = [...barcodeProducts.entries()].filter(([id]) => !textProducts.has(id)).map(([, p]) => p);
+      const ranked = pickSizeStockMatches(query, [...textProducts.values()], barcodeOnly);
+      const allProducts = new Map<string, Product>(ranked.map((p) => [p.id, p]));
 
       // Group products by normalized key (name + brand + category + style) to consolidate colors
       const grouped = new Map<string, Product>();

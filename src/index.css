@@ -4221,6 +4221,17 @@ body.entry-bill-screen [data-entry-form].sale-bill-workspace {
     font-size: 13px !important;
   }
 }
+/* Purchase, no-barcode (wholesale) shop: BARCODE and SIZE are hidden, so the item name takes
+   whatever width is left and the table fits the window exactly (Dec 2026: with a fixed 24rem
+   item column the last columns were cut off on a 1366px screen). */
+.purchase-entry-page .erp-entry-lines-table.purchase-lines-no-barcode .col-product {
+  width: auto !important;
+  max-width: none !important;
+  min-width: 10rem !important;
+}
+.purchase-entry-page .erp-entry-lines-table.purchase-lines-no-barcode .pur-col-num {
+  width: 5.25rem !important;
+}
 /* Purchase Return: the item name gives up width so Disc%, Disc ₹, GST% and Total all fit a
    1366px screen with readable boxes (Dec 2026: GST% and Total ran off the right edge). */
 @media (min-width: 1024px) {

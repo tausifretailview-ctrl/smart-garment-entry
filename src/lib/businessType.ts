@@ -84,7 +84,7 @@ export const WHOLESALE_SETUP_ITEMS = [
   "No barcodes: products are a name, brand and colours; nothing asks for a barcode",
   "Add Product starts with no sizes (put a size in the name or style when needed)",
   "Each colour is one stock row: a purchase at a new rate updates its rate",
-  "Purchase: no barcode printing after saving",
+  "Purchase: no barcode printing after saving, no batch / expiry",
 ] as const;
 
 /**
@@ -103,7 +103,7 @@ export function applyWholesaleSetup<T extends BusinessTypeSettings>(settings: T)
       default_size_group: "none",
       fields: { ...fields, color: { ...(fields.color ?? {}), enabled: true } },
     },
-    purchase_settings: { ...purchase, barcode_mode: "none" },
+    purchase_settings: { ...purchase, barcode_mode: "none", track_batch_expiry: false },
     bill_barcode_settings: { ...(settings.bill_barcode_settings ?? {}), enable_barcode_prompt: false },
   };
 }
