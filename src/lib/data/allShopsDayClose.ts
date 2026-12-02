@@ -18,6 +18,10 @@ export type ShopDayClose = {
   toOwner: number;
   toBank: number;
   keptInDrawer: number;
+  /** Sales by payment mode as saved with the close (null: a count saved without Account Tally details). */
+  sale: { cash: number; card: number; upi: number; total: number } | null;
+  /** Reason written for a short / excess ("" when none). */
+  shortReason: string;
 };
 
 const num = (v: unknown) => {
@@ -47,6 +51,10 @@ export function toShopDayClose(row: unknown): ShopDayClose | null {
     toOwner: Math.max(0, Math.round((counted - keptInDrawer - toBank) * 100) / 100),
     toBank,
     keptInDrawer,
+    sale: meta
+      ? { cash: num(meta.cashSale), card: num(meta.cardSale), upi: num(meta.upiSale), total: num(meta.totalSale) }
+      : null,
+    shortReason: String(meta?.shortReason ?? "").trim(),
   };
 }
 
