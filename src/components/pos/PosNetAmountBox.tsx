@@ -63,7 +63,9 @@ export const PosNetAmountBox = memo(function PosNetAmountBox({
       </div>
       <Input
         type="number"
-        className={`w-40 h-10 text-center text-lg font-semibold border-0 rounded-md bg-white tabular-nums ${finalAmount < 0 || exchangeRefundDue > 0.005 ? 'text-orange-600' : 'text-emerald-700'}`}
+        // Large and bold: the cashier reads the amount to the customer (Dec 2026: 900 was hard to see).
+        className={`pos-net-amount-input w-44 !h-12 text-center !text-[26px] !font-extrabold !leading-none border-0 rounded-md bg-white tabular-nums shadow-inner ${finalAmount < 0 || exchangeRefundDue > 0.005 ? '!text-orange-600' : '!text-emerald-700'}`}
+        data-testid="pos-net-amount-input"
         value={posNetAmountBoxValue(finalAmount, exchangeRefundDue, showToCollect, posTenderDue)}
         onChange={handleChange}
         step="1"

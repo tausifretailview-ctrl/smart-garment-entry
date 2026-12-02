@@ -2120,6 +2120,15 @@ body.pos-hide-toasts [data-sonner-toaster] [data-sonner-toast]:not([data-type="e
 body.pos-large-ui .pos-desktop-readable {
   font-size: 15px;
 }
+/* POS Net Amount: the figure the cashier reads out. The readable-POS rule below sets every input
+   to 16px; this one is more specific (Dec 2026: "900 not visible"). */
+.pos-desktop-readable input.pos-net-amount-input,
+body.pos-large-ui .pos-desktop-readable input.pos-net-amount-input,
+input.pos-net-amount-input {
+  font-size: 26px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+}
 body.pos-large-ui .pos-desktop-readable input,
 body.pos-large-ui .pos-desktop-readable [role="combobox"] {
   font-size: 16px !important;

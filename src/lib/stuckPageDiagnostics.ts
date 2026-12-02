@@ -16,7 +16,7 @@ export const STUCK_PAGE_REPORT_AFTER_MS = 60_000;
 const SESSION_KEY = "ezzy_stuck_page_reports";
 const MAX_REPORTS_PER_SESSION = 3;
 
-export type StuckPageOutcome = "loaded" | "left-page" | "still-loading" | "reload-pressed";
+export type StuckPageOutcome = "loaded" | "left-page" | "still-loading" | "reload-pressed" | "auto-reload";
 
 export type StuckPageWatch = {
   path: string;
@@ -163,6 +163,7 @@ const OUTCOME_TEXT: Record<StuckPageOutcome, string> = {
   "left-page": "User left the page",
   "still-loading": "Page still loading",
   "reload-pressed": "Reload app pressed",
+  "auto-reload": "Bill screen reloaded itself (stuck 25 s)",
 };
 
 export function reportStuckPage(report: StuckPageReport, organizationId: string | null | undefined): Promise<void> {

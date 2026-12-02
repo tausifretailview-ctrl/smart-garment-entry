@@ -38,24 +38,24 @@ export const PosFooterInfo = memo(function PosFooterInfo({
     <>
     {/* Qty */}
     <div className="text-center px-3">
-      <div className="text-xl font-bold leading-tight">{quantity}</div>
-      <div className="text-[11px] text-white/70 uppercase tracking-wider font-semibold">Qty</div>
+      <div className="text-xl font-extrabold leading-tight">{quantity}</div>
+      <div className="text-[11px] text-white/90 uppercase tracking-wider font-semibold">Qty</div>
     </div>
 
     <div className="w-px h-8 bg-white/20 shrink-0" />
 
     {/* Charges */}
     <div className="text-center px-3">
-      <div className="text-lg font-bold leading-tight">₹0</div>
-      <div className="text-[11px] text-white/70 uppercase font-semibold">Charges</div>
+      <div className="text-xl font-extrabold leading-tight">₹0</div>
+      <div className="text-[11px] text-white/90 uppercase font-semibold">Charges</div>
     </div>
 
     <div className="w-px h-8 bg-white/20 shrink-0" />
 
     {/* Sub Total — pre-discount gross (same as bill Sub Total) */}
     <div className="text-center px-3">
-      <div className="text-lg font-bold leading-tight tabular-nums">₹{formatINR2(subTotal)}</div>
-      <div className="text-[11px] text-white/70 uppercase font-semibold">Sub Total</div>
+      <div className="text-xl font-extrabold leading-tight tabular-nums" data-testid="pos-footer-subtotal">₹{formatINR2(subTotal)}</div>
+      <div className="text-[11px] text-white/90 uppercase font-semibold">Sub Total</div>
     </div>
 
     <div className="w-px h-8 bg-white/20 shrink-0" />
@@ -74,7 +74,7 @@ export const PosFooterInfo = memo(function PosFooterInfo({
     <div className="text-center px-2 shrink-0 min-w-[7.5rem]">
       {/* A new bill: today's date above the time (cashiers were unsure of the date). */}
       {loadedInvoiceTime ? (
-        <div className="text-[11px] text-white/70 uppercase tracking-wider font-semibold">Invoice time</div>
+        <div className="text-[11px] text-white/90 uppercase tracking-wider font-semibold">Invoice time</div>
       ) : (
         <div className="text-xs font-extrabold text-white tabular-nums whitespace-nowrap" data-testid="pos-footer-date">
           <PosWallClock part="date" />
@@ -88,7 +88,7 @@ export const PosFooterInfo = memo(function PosFooterInfo({
     {/* Invoice payment mode indicator (helps identify Edit/Last/Previous invoice mode) */}
     <div className="flex-1 hidden xl:flex items-center justify-center">
       <div className="text-center px-3">
-        <div className="text-[11px] text-white/70 uppercase tracking-wider font-semibold">Payment Mode</div>
+        <div className="text-[11px] text-white/90 uppercase tracking-wider font-semibold">Payment Mode</div>
         <div className="text-base font-extrabold text-white mt-0.5">
           {paymentModeLabel}
         </div>

@@ -81,18 +81,18 @@ export function PosDcFooter({
         </div>
       </div>
 
-      <div className="w-full bg-gradient-to-r from-cyan-600 to-teal-600 text-white border-t shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]">
+      <div className="w-full bg-gradient-to-r from-cyan-800 to-teal-800 text-white border-t shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]">
         <div className="flex min-h-[52px] flex-nowrap items-center px-4 md:px-6 py-3 gap-0 border-b border-white/10 overflow-x-auto">
           <div className="text-center px-3">
             <div className="text-xl font-bold leading-tight tabular-nums">{totalQty}</div>
-            <div className="text-[11px] text-white/70 uppercase tracking-wider font-semibold">Qty</div>
+            <div className="text-[11px] text-white/90 uppercase tracking-wider font-semibold">Qty</div>
           </div>
 
           <div className="w-px h-8 bg-white/20 shrink-0" />
 
           <div className="text-center px-3">
             <div className="text-lg font-bold leading-tight tabular-nums">₹{formatINR2(grossAmount)}</div>
-            <div className="text-[11px] text-white/70 uppercase font-semibold">MRP Total</div>
+            <div className="text-[11px] text-white/90 uppercase font-semibold">MRP Total</div>
           </div>
 
           {savingsVisible && (
@@ -112,7 +112,7 @@ export function PosDcFooter({
 
           <div className="text-center px-3">
             <div className="text-lg font-bold leading-tight tabular-nums">₹0</div>
-            <div className="text-[11px] text-white/70 uppercase font-semibold">Charges</div>
+            <div className="text-[11px] text-white/90 uppercase font-semibold">Charges</div>
           </div>
 
           <div className="w-px h-8 bg-white/20 shrink-0" />
@@ -125,7 +125,7 @@ export function PosDcFooter({
           <div className="w-px h-8 bg-white/20 shrink-0" />
 
           <div className="text-center px-2 shrink-0 min-w-[7.5rem]">
-            <div className="text-[11px] text-white/70 uppercase tracking-wider font-semibold">Time</div>
+            <div className="text-[11px] text-white/90 uppercase tracking-wider font-semibold">Time</div>
             <div className="text-sm font-extrabold text-white tabular-nums leading-tight mt-0.5 whitespace-nowrap">
               {format(currentDateTime, "HH:mm:ss")}
             </div>
@@ -133,7 +133,7 @@ export function PosDcFooter({
 
           <div className="flex-1 hidden lg:flex items-center justify-center">
             <div className="text-center px-3">
-              <div className="text-[11px] text-white/70 uppercase tracking-wider font-semibold">Payment Mode</div>
+              <div className="text-[11px] text-white/90 uppercase tracking-wider font-semibold">Payment Mode</div>
               <div className="text-base font-extrabold text-white mt-0.5">{PAYMENT_LABELS[paymentMethod]}</div>
             </div>
           </div>
@@ -202,7 +202,7 @@ export function PosDcFooter({
 
             <div className="text-center shrink-0 min-w-[160px]">
               <div className="text-sm text-white/90 uppercase font-bold mb-1 tracking-wide">Net Amount</div>
-              <div className="w-40 h-10 text-center text-xl font-extrabold border-0 rounded-md bg-white text-emerald-700 tabular-nums flex items-center justify-center mx-auto">
+              <div className="w-44 h-12 text-center text-[26px] font-extrabold border-0 rounded-md bg-white text-emerald-700 tabular-nums flex items-center justify-center mx-auto">
                 ₹{formatINR2(netAmount)}
               </div>
             </div>
