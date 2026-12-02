@@ -4,6 +4,7 @@ import {
   findDeletedPurchaseLines,
   retargetDeletedPurchaseLines,
   retargetLinesOntoLiveCatalog,
+  summariseDeletedLines,
   type DeletedRefsClient,
   type LiveNameCatalogClient,
   type LivePurchaseProduct,
@@ -204,5 +205,22 @@ describe("deletedPurchaseLinesMessage", () => {
   it("caps the list at three names", () => {
     const msg = deletedPurchaseLinesMessage(["A", "B", "C", "D", "E"].map((n) => line(n, n, n)));
     expect(msg).toContain("A, B, C and 2 more");
+  });
+});
+
+describe("blocked lines shown to the shop", () => {
+  it("names the product, size and barcode, and whether the whole product or only the size is deleted", () => {
+    expect(
+      summariseDeletedLines(
+        [
+          { product_id: "p1", sku_id: "v1", product_name: "BRA", size: "34B", barcode: "100034" },
+          { product_id: "p2", sku_id: "v9", product_name: "PANTY", size: "", barcode: "" },
+        ],
+        new Set(["p1"]),
+      ),
+    ).toEqual([
+      { label: "BRA · size 34B · 100034", wholeProduct: true },
+      { label: "PANTY", wholeProduct: false },
+    ]);
   });
 });

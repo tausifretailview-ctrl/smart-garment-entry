@@ -284,3 +284,36 @@ export function deletedPurchaseLinesMessage(lines: PurchaseLineRef[]): string {
   const more = names.length > 3 ? ` and ${names.length - 3} more` : "";
   return `${shown}${more} was deleted after it was added to this bill. Remove those lines, or restore the product from Recycle Bin, then save again. Nothing was saved.`;
 }
+
+/** One blocked line as the shop sees it: name, size, barcode, and whether the whole product or only this size is deleted. */
+export interface DeletedLineSummary {
+  label: string;
+  wholeProduct: boolean;
+}
+
+/** Which ids of the blocked lines are in the Recycle Bin (product, or only the size). */
+export async function findDeletedLineRefs(
+  client: DeletedRefsClient,
+  organizationId: string,
+  lines: PurchaseLineRef[],
+): Promise<{ productIds: string[]; skuIds: string[] }> {
+  const productIds = uniqueIds(lines.map((l) => l.product_id));
+  const skuIds = uniqueIds(lines.map((l) => l.sku_id));
+  const [products, skus] = await Promise.all([
+    productIds.length ? fetchDeletedIds(client, "products", organizationId, productIds) : new Set<string>(),
+    skuIds.length ? fetchDeletedIds(client, "product_variants", organizationId, skuIds) : new Set<string>(),
+  ]);
+  return { productIds: [...products], skuIds: [...skus] };
+}
+
+export function summariseDeletedLines(
+  lines: Array<PurchaseLineRef & { barcode?: string | null }>,
+  deletedProductIds: ReadonlySet<string>,
+): DeletedLineSummary[] {
+  return lines.map((l) => {
+    const parts = [(l.product_name ?? "").trim() || "Product"];
+    if ((l.size ?? "").trim()) parts.push(`size ${(l.size ?? "").trim()}`);
+    if ((l.barcode ?? "").trim()) parts.push((l.barcode ?? "").trim());
+    return { label: parts.join(" · "), wholeProduct: !!l.product_id && deletedProductIds.has(l.product_id) };
+  });
+}

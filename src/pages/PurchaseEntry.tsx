@@ -3,7 +3,7 @@ import { findVariantIdByExtraBarcode, type VariantBarcodesDb } from "@/lib/data/
 import { packUnitOf, type PackUnit } from "@/lib/packUnits";
 import { isSupermarket, type BusinessTypeSettings } from "@/lib/businessType";
 import { useIndustrialMode } from "@/hooks/useIndustrialMode";
-import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
+import { fetchInIdBatches, ID_BATCH_SIZE } from "@/lib/data/fetchInIdBatches";
 import { warnTransferredPriceGaps } from "@/utils/transferredPriceWarning";
 import { reportIfFails } from "@/lib/reportIfFails";
 import { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, type ChangeEvent, type ReactNode } from "react";
@@ -55,6 +55,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Switch } from "@/components/ui/switch";
 import { Loader2, ShoppingCart, Plus, Copy, Printer, Check, Search, Save, Trash2, RotateCcw } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -292,6 +301,9 @@ import { usePurchaseGodown } from "@/hooks/usePurchaseGodown";
 import { DocGodownField } from "@/components/godowns/DocGodownBar";
 import {
   deletedPurchaseLinesMessage,
+  findDeletedLineRefs,
+  summariseDeletedLines,
+  type DeletedLineSummary,
   findDeletedPurchaseLines,
   retargetDeletedPurchaseLines,
   type DeletedRefsClient,
@@ -1227,6 +1239,16 @@ const PurchaseEntry = () => {
   const imeiSessionCreatedVariantsRef = useRef<Map<string, Set<string>>>(new Map());
   /** Admins/managers can flip a mis-flagged product to non-serialized inline. */
   const canFixImeiFlag = organizationRole === "admin" || organizationRole === "manager";
+  /** Save refused: lines on a product (or size) in the Recycle Bin. */
+  const [deletedLinesBlock, setDeletedLinesBlock] = useState<{
+    tempIds: string[];
+    productIds: string[];
+    skuIds: string[];
+    summary: DeletedLineSummary[];
+    message: string;
+  } | null>(null);
+  const [restoringDeleted, setRestoringDeleted] = useState(false);
+  const canRestoreDeleted = organizationRole === "admin" || organizationRole === "manager";
 
   // Roll Entry Dialog state (MTR products)
   const [showRollEntryDialog, setShowRollEntryDialog] = useState(false);
@@ -5884,6 +5906,60 @@ const PurchaseEntry = () => {
     setLoading(false);
   };
 
+  /** "Restore and save": put the blocked products / sizes back from the Recycle Bin, then save. */
+  const restoreDeletedAndSave = async () => {
+    const block = deletedLinesBlock;
+    const orgId = currentOrganization?.id;
+    if (!block || !orgId) return;
+    setRestoringDeleted(true);
+    try {
+      // In batches of ID_BATCH_SIZE: the gateway rejects URLs past ~200 ids.
+      for (let i = 0; i < block.productIds.length; i += ID_BATCH_SIZE) {
+        const batch = block.productIds.slice(i, i + ID_BATCH_SIZE);
+        const { error } = await supabase
+          .from("products")
+          .update({ deleted_at: null, deleted_by: null } as never)
+          .eq("organization_id", orgId)
+          .in("id", batch);
+        if (error) throw error;
+      }
+      for (let i = 0; i < block.skuIds.length; i += ID_BATCH_SIZE) {
+        const batch = block.skuIds.slice(i, i + ID_BATCH_SIZE);
+        const { error } = await supabase
+          .from("product_variants")
+          .update({ deleted_at: null, active: true } as never)
+          .eq("organization_id", orgId)
+          .in("id", batch);
+        if (error) throw error;
+      }
+      setDeletedLinesBlock(null);
+      toast({ title: "Restored from Recycle Bin", description: "Saving the bill…" });
+      await handleSave();
+    } catch (err) {
+      toast({
+        title: "Could not restore",
+        description: `${err instanceof Error ? err.message : String(err)}. Restore it from Recycle Bin, or remove the lines.`,
+        variant: "destructive",
+      });
+    } finally {
+      setRestoringDeleted(false);
+    }
+  };
+
+  /** "Remove these lines": take the blocked lines off the bill. */
+  const removeDeletedLines = () => {
+    const block = deletedLinesBlock;
+    if (!block) return;
+    const drop = new Set(block.tempIds);
+    setLineItems((prev) => {
+      const next = prev.filter((l) => !drop.has(l.temp_id));
+      lineItemsRef.current = next;
+      return next;
+    });
+    setDeletedLinesBlock(null);
+    toast({ title: `${drop.size} line${drop.size === 1 ? "" : "s"} removed`, description: "Check the bill and save again." });
+  };
+
   const handleSave = async () => {
     // Synchronous double-click guard. `loading` alone is async — set both immediately
     // so the button disables before validation/duplicate checks finish.
@@ -5996,11 +6072,20 @@ const PurchaseEntry = () => {
           deletedLines,
         );
         if (retargeted.stillDeleted.length > 0) {
-          toast({
-            title: "Cannot save — product was deleted",
-            description: deletedPurchaseLinesMessage(retargeted.stillDeleted),
-            variant: "destructive",
-            duration: 15000,
+          // Name the exact lines and offer the two ways out on the spot: put the product back
+          // from the Recycle Bin and save, or take the lines off the bill (Dec 2026: the shop
+          // only got a message and had to find the lines and the Recycle Bin by hand).
+          const refs = await findDeletedLineRefs(
+            supabase as unknown as DeletedRefsClient,
+            currentOrganization.id,
+            retargeted.stillDeleted,
+          ).catch(() => ({ productIds: [] as string[], skuIds: [] as string[] }));
+          setDeletedLinesBlock({
+            tempIds: retargeted.stillDeleted.map((l) => l.temp_id),
+            productIds: refs.productIds,
+            skuIds: refs.skuIds,
+            summary: summariseDeletedLines(retargeted.stillDeleted, new Set(refs.productIds)),
+            message: deletedPurchaseLinesMessage(retargeted.stillDeleted),
           });
           return;
         }
@@ -9407,7 +9492,39 @@ const PurchaseEntry = () => {
         />
 
         {/* Print Barcode Dialog with Smart Selection (PurchaseSavedPrintDialog) */}
-        <PurchaseSavedPrintDialog
+        <AlertDialog open={!!deletedLinesBlock} onOpenChange={(open) => !open && !restoringDeleted && setDeletedLinesBlock(null)}>
+        <AlertDialogContent data-testid="purchase-deleted-lines-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cannot save: a product on this bill is deleted</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2 text-sm">
+                <p>These lines point to a product in the Recycle Bin. Nothing was saved.</p>
+                <ul className="list-disc space-y-1 pl-5" data-testid="purchase-deleted-lines">
+                  {deletedLinesBlock?.summary.map((line, i) => (
+                    <li key={`${line.label}-${i}`}>
+                      <b>{line.label}</b>
+                      <span className="text-muted-foreground">{line.wholeProduct ? " (product deleted)" : " (this size deleted)"}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p>Restore puts it back from the Recycle Bin and saves the bill. Or remove these lines and save the rest.</p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="gap-2">
+            <AlertDialogCancel disabled={restoringDeleted}>Back to bill</AlertDialogCancel>
+            <Button variant="outline" onClick={removeDeletedLines} disabled={restoringDeleted}>
+              Remove these lines
+            </Button>
+            {canRestoreDeleted ? (
+              <Button onClick={() => void restoreDeletedAndSave()} disabled={restoringDeleted}>
+                {restoringDeleted ? "Restoring…" : "Restore and save"}
+              </Button>
+            ) : null}
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <PurchaseSavedPrintDialog
           open={showPrintDialog}
           onOpenChange={setShowPrintDialog}
           totalLabels={purchaseLabelCount(savedPurchaseItems)}
