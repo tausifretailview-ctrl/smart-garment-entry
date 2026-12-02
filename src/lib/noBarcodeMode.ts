@@ -13,9 +13,16 @@ export type BarcodeMode = "auto" | "scan" | "none";
 /** barcode_source of a stock row made without a barcode. */
 export const NO_BARCODE_SOURCE = "none";
 
-type SettingsLike = { purchase_settings?: unknown } | null | undefined;
+type SettingsLike = { purchase_settings?: unknown; product_settings?: unknown } | null | undefined;
 
+/**
+ * The shop's barcode mode. Business type "Wholesale (no barcode)" alone means no barcode: a shop
+ * that chose it and saved without pressing "Apply wholesale setup" still had Barcode Mode
+ * "Auto Generate", and Purchase kept making barcodes (Dec 2026).
+ */
 export function readBarcodeMode(settings: SettingsLike): BarcodeMode {
+  const businessType = (settings?.product_settings as { business_type?: unknown } | null | undefined)?.business_type;
+  if (businessType === "wholesale") return "none";
   const v = (settings?.purchase_settings as { barcode_mode?: unknown } | null | undefined)?.barcode_mode;
   return v === "scan" || v === "none" ? v : "auto";
 }

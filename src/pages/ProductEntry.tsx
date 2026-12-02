@@ -1,4 +1,4 @@
-import { barcodeSourceForNewRow } from "@/lib/noBarcodeMode";
+import { barcodeSourceForNewRow, isNoBarcodeMode } from "@/lib/noBarcodeMode";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { warnTransferredPriceGaps } from "@/utils/transferredPriceWarning";
 import { cleanProductName } from "@/utils/productNameMerge";
@@ -503,6 +503,9 @@ const ProductEntry = () => {
         }
       }
       
+      // Wholesale, no barcode (Barcode Mode "No barcode", or Business type Wholesale).
+      setNoBarcodeMode(isNoBarcodeMode(data as never));
+
       // Apply default GST tax rate and show_mrp setting
       if (typeof data.purchase_settings === 'object' && data.purchase_settings !== null) {
         const purchaseSettings = data.purchase_settings as any;
@@ -513,7 +516,6 @@ const ProductEntry = () => {
         };
         setGarmentGstSettings(loadedGarmentGstSettings);
         setMarkdownFieldEnabled(purchaseSettings.product_markdown_enabled === true);
-        setNoBarcodeMode(purchaseSettings.barcode_mode === "none");
         setImportDefaultGst(readConfiguredDefaultTaxRate(purchaseSettings, 18));
         if (!editingProductId) {
           setFormData((prev) => {

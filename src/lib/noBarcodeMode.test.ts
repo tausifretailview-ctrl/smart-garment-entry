@@ -42,3 +42,13 @@ describe("wholesale, no barcode", () => {
     expect(after.bill_barcode_settings?.enable_barcode_prompt).toBe(false);
   });
 });
+
+describe("business type Wholesale alone means no barcode (Dec 2026)", () => {
+  it("chosen and saved without Apply wholesale setup: still no barcode", () => {
+    const settings = { product_settings: { business_type: "wholesale" }, purchase_settings: { barcode_mode: "auto" } };
+    expect(readBarcodeMode(settings)).toBe("none");
+    expect(isNoBarcodeMode(settings)).toBe(true);
+    expect(isNoBarcodeMode({ product_settings: { business_type: "wholesale" }, purchase_settings: null })).toBe(true);
+    expect(readBarcodeMode({ product_settings: { business_type: "garment" }, purchase_settings: { barcode_mode: "scan" } })).toBe("scan");
+  });
+});
