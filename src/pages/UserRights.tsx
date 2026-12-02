@@ -180,6 +180,7 @@ const specialRights = [
   { id: "audit_logs", name: "View Audit Logs", description: "Access audit log history" },
   { id: "view_gross_profit", name: "View Gross Profit", description: "View profit margins and cost data on dashboard" },
   { id: "ai_chatbot", name: "AI Chatbot", description: "Access AI assistant for queries" },
+  { id: "salesman_edit_order", name: "Field Sales: edit own pending orders", description: "The salesman can add or remove products on an order he took until the shop accepts or bills it (on by default; needs SQL 110)" },
   { id: "fee_structure_edit", name: "Edit Fee Structure", description: "Allow editing fee amounts and saving fee structure" },
   { id: "reset_data", name: "Reset Organization Data", description: "Allow resetting all organization data" },
   { id: "system_health", name: "System Health", description: "Access System Health diagnostics page (hidden by default)" },
@@ -447,6 +448,7 @@ const UserRights = () => {
       };
       // AI Assistant is on by default for every user/org unless explicitly disabled later.
       if (special.ai_chatbot === undefined) special.ai_chatbot = true;
+      if (special.salesman_edit_order === undefined) special.salesman_edit_order = true;
       setSpecialPermissions(special);
       setColumnVisibility(perms.columns || {});
       const limit = (perms.limits as { pos_discount_percent?: unknown } | undefined)?.pos_discount_percent;

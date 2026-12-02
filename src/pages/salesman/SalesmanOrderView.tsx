@@ -5,7 +5,10 @@ import { useOrganization } from "@/contexts/OrganizationContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Share2, Printer } from "lucide-react";
+import { ArrowLeft, Share2, Printer, Pencil } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
+import { useUserPermissions } from "@/hooks/useUserPermissions";
+import { SALESMAN_EDIT_ORDER_RIGHT, salesmanOrderEditBlock } from "@/lib/data/salesmanOrderEdit";
 import { format } from "date-fns";
 import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
 import { toast } from "sonner";
@@ -22,6 +25,7 @@ interface OrderItem {
   order_qty: number;
   unit_price: number;
   line_total: number;
+  fulfilled_qty?: number | null;
   brand?: string | null;
   style?: string | null;
 }
@@ -37,12 +41,18 @@ interface Order {
   status: string;
   salesman: string | null;
   notes: string | null;
+  created_by?: string | null;
+  acceptance_status?: string | null;
+  customer_accepted?: boolean | null;
+  deleted_at?: string | null;
 }
 
 const SalesmanOrderView = () => {
   const { orderId } = useParams();
   const { navigate } = useOrgNavigation();
-  const { currentOrganization } = useOrganization();
+  const { currentOrganization, organizationRole } = useOrganization();
+  const { user } = useAuth();
+  const { hasSpecialPermission } = useUserPermissions();
   const { sendWhatsApp } = useWhatsAppSend();
   const printRef = useRef<HTMLDivElement>(null);
 
@@ -75,7 +85,7 @@ const SalesmanOrderView = () => {
 
       const { data: itemsData, error: itemsError } = await supabase
         .from("sale_order_items")
-        .select("id, product_id, product_name, size, color, order_qty, unit_price, line_total")
+        .select("id, product_id, product_name, size, color, order_qty, unit_price, line_total, fulfilled_qty")
         .eq("order_id", orderId)
         .is("deleted_at", null);
 
@@ -160,6 +170,11 @@ const SalesmanOrderView = () => {
   };
 
   const totalQty = items.reduce((sum, item) => sum + item.order_qty, 0);
+  const editBlock = salesmanOrderEditBlock(order, items, {
+    userId: user?.id,
+    isManager: organizationRole === "admin" || organizationRole === "manager",
+    hasRight: hasSpecialPermission(SALESMAN_EDIT_ORDER_RIGHT),
+  });
 
   if (loading) {
     return (
@@ -295,6 +310,21 @@ const SalesmanOrderView = () => {
           )}
         </div>
       </div>
+
+      {/* Edit: until the shop accepts or bills the order (SQL 110 checks the same). */}
+      {editBlock === null ? (
+        <div className="px-3 pb-2">
+          <button
+            type="button"
+            onClick={() => navigate(`/salesman/order/${order.id}/edit`)}
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-orange-300 bg-orange-50 text-[15px] font-semibold text-orange-800 active:bg-orange-100"
+            data-testid="fs-order-edit"
+          >
+            <Pencil className="h-4 w-4" />
+            Edit order (add / remove products)
+          </button>
+        </div>
+      ) : null}
 
       {/* Actions, always on screen */}
       <div

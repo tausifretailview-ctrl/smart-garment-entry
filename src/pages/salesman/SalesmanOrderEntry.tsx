@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useCallback, useRef } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useAuth } from "@/contexts/AuthContext";
@@ -43,6 +43,13 @@ import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { FieldSheet } from "@/components/fieldSales/FieldSheet";
 import { FIELD_SALES_SAFE_BOTTOM, FIELD_SALES_SAFE_TOP } from "@/hooks/useFieldSalesShell";
 import { useDraftSave } from "@/hooks/useDraftSave";
+import { useUserPermissions } from "@/hooks/useUserPermissions";
+import {
+  SALESMAN_EDIT_ORDER_RIGHT,
+  saveSalesmanOrderEdit,
+  salesmanOrderEditBlock,
+  type SalesmanOrderEditLine,
+} from "@/lib/data/salesmanOrderEdit";
 import { DraftResumeDialog } from "@/components/DraftResumeDialog";
 import {
   readDismissedSalesmanDraft,
@@ -168,8 +175,13 @@ function groupOrderItems(items: OrderItem[]): OrderGroup[] {
 const SalesmanOrderEntry = () => {
   const [searchParams] = useSearchParams();
   const { navigate } = useOrgNavigation();
-  const { currentOrganization } = useOrganization();
+  const { currentOrganization, organizationRole } = useOrganization();
   const { user } = useAuth();
+  const { hasSpecialPermission } = useUserPermissions();
+  // Edit a saved order (/salesman/order/:orderId/edit) until the shop accepts or bills it (SQL 110).
+  const { orderId: editOrderId } = useParams<{ orderId?: string }>();
+  const isEdit = !!editOrderId;
+  const [editLoading, setEditLoading] = useState(isEdit);
   const { sendWhatsApp } = useWhatsAppSend();
 
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
@@ -244,6 +256,10 @@ const SalesmanOrderEntry = () => {
   // order being typed, again and again (Jindal Trading, Dec 2026).
   useEffect(() => {
     if (draftAskedRef.current) return;
+    if (isEdit) {
+      draftAskedRef.current = true; // editing a saved order: the new-order draft is not offered
+      return;
+    }
     if (lastSaved) {
       draftAskedRef.current = true; // this visit already saved its own draft
       return;
@@ -260,15 +276,17 @@ const SalesmanOrderEntry = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- asked once, on the draft found at opening
   }, [hasDraft, draftData, lastSaved]);
 
-  // Start auto-save on mount
+  // Start auto-save on mount (a new order only: an edit is saved to the order itself)
   useEffect(() => {
+    if (isEdit) return;
     startAutoSave();
     return () => stopAutoSave();
-  }, [startAutoSave, stopAutoSave]);
+  }, [startAutoSave, stopAutoSave, isEdit]);
 
   // Save draft when app goes to background (mobile-specific)
   useEffect(() => {
     const handleVisibilityChange = () => {
+      if (isEdit) return;
       if (document.visibilityState === 'hidden' && orderItems.length > 0) {
         saveDraft({
           selectedCustomer,
@@ -281,13 +299,14 @@ const SalesmanOrderEntry = () => {
     
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [orderItems, selectedCustomer, notes, orderNumber, saveDraft]);
+  }, [orderItems, selectedCustomer, notes, orderNumber, saveDraft, isEdit]);
 
   // Keep a draft only of an order with products: a customer picked and Back pressed is not an
   // unsaved order (it used to ask "Unsaved Sale Order Found" on every next order). Removing
   // every product removes the draft too.
   const hadItemsRef = useRef(false);
   useEffect(() => {
+    if (isEdit) return; // the new-order draft is left alone while a saved order is edited
     if (orderItems.length === 0 && hadItemsRef.current) {
       hadItemsRef.current = false;
       void deleteDraft();
@@ -303,13 +322,130 @@ const SalesmanOrderEntry = () => {
     } else {
       updateCurrentData(null);
     }
-  }, [selectedCustomer, orderItems, notes, orderNumber, updateCurrentData, deleteDraft]);
+  }, [selectedCustomer, orderItems, notes, orderNumber, updateCurrentData, deleteDraft, isEdit]);
 
   useEffect(() => {
-    if (currentOrganization?.id) {
+    if (currentOrganization?.id && !isEdit) {
       peekOrderNumberPreview();
     }
-  }, [currentOrganization?.id]);
+  }, [currentOrganization?.id, isEdit]);
+
+  // Edit: load the saved order (lines, customer, notes). One the shop already accepted or
+  // billed goes back to its page with the reason.
+  useEffect(() => {
+    if (!isEdit || !currentOrganization?.id || !editOrderId) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const orgId = currentOrganization.id;
+        const { data: order, error } = await supabase
+          .from("sale_orders")
+          .select("*")
+          .eq("id", editOrderId)
+          .eq("organization_id", orgId)
+          .maybeSingle();
+        if (error) throw error;
+        const { data: lines, error: linesError } = await supabase
+          .from("sale_order_items")
+          .select("product_id, variant_id, product_name, size, color, barcode, order_qty, unit_price, mrp, discount_percent, gst_percent, line_total, fulfilled_qty")
+          .eq("order_id", editOrderId)
+          .is("deleted_at", null);
+        if (linesError) throw linesError;
+        if (cancelled) return;
+        const block = salesmanOrderEditBlock(order, lines ?? [], {
+          userId: user?.id,
+          isManager: organizationRole === "admin" || organizationRole === "manager",
+          hasRight: hasSpecialPermission(SALESMAN_EDIT_ORDER_RIGHT),
+        });
+        if (block || !order) {
+          toast.error(block || "This order was not found.");
+          navigate(`/salesman/order/${editOrderId}`);
+          return;
+        }
+        const productIds = [...new Set((lines ?? []).map((l) => l.product_id).filter(Boolean))] as string[];
+        const variantIds = [...new Set((lines ?? []).map((l) => l.variant_id).filter(Boolean))] as string[];
+        const [productRows, variantRows] = await Promise.all([
+          fetchInIdBatches<Product>(productIds, (ids) =>
+            supabase
+              .from("products")
+              .select("id, product_name, brand, category, gst_per, purchase_gst_percent, sale_gst_percent, size_group_id, image_url")
+              .eq("organization_id", orgId)
+              .in("id", ids)
+              .order("id") as never,
+          ),
+          fetchInIdBatches<Variant>(variantIds, (ids) =>
+            supabase
+              .from("product_variants")
+              .select("id, product_id, size, color, barcode, mrp, sale_price, stock_qty")
+              .eq("organization_id", orgId)
+              .in("id", ids)
+              .order("id") as never,
+          ),
+        ]);
+        if (cancelled) return;
+        const productById = new Map(productRows.map((p) => [p.id, p]));
+        const variantById = new Map(variantRows.map((v) => [v.id, v]));
+        setOrderItems(
+          (lines ?? []).map((l) => {
+            const qty = Number(l.order_qty) || 0;
+            const unitPrice = Number(l.unit_price) || 0;
+            const product: Product = productById.get(l.product_id) ?? {
+              id: l.product_id,
+              product_name: l.product_name,
+              brand: null,
+              category: null,
+              gst_per: Number(l.gst_percent) || 0,
+            };
+            const known = l.variant_id ? variantById.get(l.variant_id) : undefined;
+            const variant: Variant = known
+              ? { ...known, product_name: product.product_name }
+              : {
+                  id: l.variant_id || crypto.randomUUID(),
+                  product_id: l.product_id,
+                  size: l.size,
+                  color: l.color,
+                  barcode: l.barcode,
+                  mrp: Number(l.mrp) || 0,
+                  sale_price: unitPrice,
+                  stock_qty: 0,
+                  isCustomSize: !l.variant_id,
+                };
+            return {
+              id: crypto.randomUUID(),
+              product,
+              variant,
+              quantity: qty,
+              unit_price: unitPrice,
+              discount_percent: Number(l.discount_percent) || 0,
+              gst_percent: Number(l.gst_percent) || 0,
+              line_total: Number(l.line_total) || unitPrice * qty,
+              isCustomSize: !l.variant_id,
+            };
+          }),
+        );
+        setNotes(order.notes || "");
+        setOrderNumber(order.order_number || "");
+        if (order.customer_id) {
+          await fetchCustomerById(order.customer_id);
+        } else {
+          setSelectedCustomer({
+            id: "",
+            customer_name: order.customer_name || "",
+            phone: order.customer_phone ?? null,
+            address: order.customer_address ?? null,
+          });
+        }
+      } catch (err) {
+        if (!cancelled) toast.error(err instanceof Error ? err.message : "Could not open this order");
+      } finally {
+        if (!cancelled) setEditLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per order
+  }, [isEdit, editOrderId, currentOrganization?.id]);
 
   useEffect(() => {
     const customerId = searchParams.get("customerId");
@@ -892,6 +1028,7 @@ const SalesmanOrderEntry = () => {
   };
 
   const saveOrder = async (shareAfter: boolean = false) => {
+    if (editLoading) return; // the saved order is still loading
     if (savingLockRef.current) return;
     savingLockRef.current = true;
 
@@ -926,6 +1063,47 @@ const SalesmanOrderEntry = () => {
     }
 
     setSaving(true);
+    if (isEdit && editOrderId) {
+      try {
+        const lines: SalesmanOrderEditLine[] = orderItems.map((item) => ({
+          product_id: item.product.id,
+          variant_id: item.isCustomSize ? null : item.variant.id,
+          product_name: item.product.product_name,
+          size: item.variant.size,
+          color: item.variant.color,
+          barcode: item.isCustomSize ? null : item.variant.barcode,
+          order_qty: item.quantity,
+          unit_price: item.unit_price,
+          mrp: item.variant.mrp || item.unit_price,
+          discount_percent: item.discount_percent,
+          gst_percent: item.gst_percent,
+          line_total: item.line_total,
+        }));
+        await saveSalesmanOrderEdit(
+          supabase as never,
+          editOrderId,
+          { gross_amount: grossAmount, discount_amount: 0, gst_amount: gstAmount, net_amount: netAmount, notes },
+          lines,
+        );
+        toast.success("Order updated");
+        if (shareAfter && selectedCustomer.phone) {
+          const itemsList = orderItems
+            .map((i) => `• ${i.product.product_name}${i.variant.color ? ` - ${i.variant.color}` : ""} (${i.variant.size}) x ${i.quantity} = ₹${i.line_total.toLocaleString("en-IN")}`)
+            .join("\n");
+          await sendWhatsApp(
+            selectedCustomer.phone,
+            `🛒 *Sales Order (updated)*\n\nOrder No: ${orderNumber}\nCustomer: ${selectedCustomer.customer_name}\n\n*Items:*\n${itemsList}\n\n*Total: ₹${netAmount.toLocaleString("en-IN")}*`,
+          );
+        }
+        navigate(`/salesman/order/${editOrderId}`);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "The order was not saved");
+      } finally {
+        savingLockRef.current = false;
+        setSaving(false);
+      }
+      return;
+    }
     try {
       let freshOrderNumber = await generateOrderNumber();
       let order: { id: string } | null = null;
@@ -1042,7 +1220,12 @@ const SalesmanOrderEntry = () => {
   const rupees = (n: number | null | undefined) => `₹${(Number(n) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
   return (
-    <div className="flex min-h-full flex-col bg-slate-50" data-testid="fs-order-entry">
+    <div className="flex min-h-full flex-col bg-slate-50" data-testid="fs-order-entry" data-editing={isEdit ? "1" : undefined}>
+      {editLoading ? (
+        <div className="fixed inset-x-0 top-1/3 z-30 mx-auto w-fit rounded-full bg-slate-900/85 px-4 py-2 text-sm text-white" data-testid="fs-order-edit-loading">
+          Opening the order…
+        </div>
+      ) : null}
       {/* App bar + customer */}
       <div
         className="sticky top-0 z-20 bg-gradient-to-r from-orange-600 to-orange-500 text-white shadow-sm"
@@ -1051,14 +1234,14 @@ const SalesmanOrderEntry = () => {
         <div className="flex h-14 items-center gap-1 px-1.5">
           <button
             type="button"
-            onClick={() => navigate("/salesman")}
+            onClick={() => navigate(isEdit ? `/salesman/order/${editOrderId}` : "/salesman")}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full active:bg-white/20"
             aria-label="Back"
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-[17px] font-semibold leading-tight">New Order</h1>
+            <h1 className="truncate text-[17px] font-semibold leading-tight">{isEdit ? "Edit Order" : "New Order"}</h1>
             <p className="truncate text-xs leading-tight text-white/80">{orderNumber || "…"}</p>
           </div>
           {totalPieces > 0 && (
@@ -1071,7 +1254,10 @@ const SalesmanOrderEntry = () => {
         <div className="px-3 pb-3">
           <button
             type="button"
-            onClick={() => setShowCustomerSearch(true)}
+            // An order being edited keeps its customer (a new customer is a new order).
+            onClick={() => {
+              if (!isEdit) setShowCustomerSearch(true);
+            }}
             className={cn(
               "flex w-full items-center gap-3 rounded-2xl bg-white px-3 py-2.5 text-left text-slate-900 shadow-sm active:bg-slate-50",
               !selectedCustomer && "ring-2 ring-white/60",
