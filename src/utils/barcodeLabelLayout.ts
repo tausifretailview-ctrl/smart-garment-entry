@@ -1,5 +1,6 @@
 import JsBarcode from "jsbarcode";
 import type { LabelFieldConfig } from "@/types/labelTypes";
+import { planBarcodeModules } from "@/utils/barcodeModulePlan";
 import {
   computeLabelBarcodeLayout,
   mmToDots,
@@ -71,29 +72,69 @@ export function resolveBarcodeSlotMm(
   return { heightMm, widthMm, layout };
 }
 
-/** Render CODE128 at fixed bar height; shrink module width only when the code is too wide. */
+export {
+  BARCODE_IDEAL_QUIET_MODULES,
+  BARCODE_MIN_QUIET_MODULES,
+  checkBarcodeScan,
+  code128ModuleCount,
+  minBarcodeHeightMm,
+  planBarcodeModules,
+} from "@/utils/barcodeModulePlan";
+export type { BarcodeModulePlan, BarcodeScanCheck } from "@/utils/barcodeModulePlan";
+
 export function applyJsBarcodeToElement(
   svg: SVGSVGElement,
   code: string,
   slotWidthMm: number,
   slotHeightMm: number,
   lineWidth = 1.5,
+  dpi = 203,
 ): void {
   const heightPx = Math.max(8, slotHeightMm * BARCODE_MM_TO_PX);
   const maxWidthPx = Math.max(12, slotWidthMm * BARCODE_MM_TO_PX);
 
-  const render = (moduleWidth: number) => {
+  const render = (moduleWidth: number, quiet = 0, height = heightPx) => {
     JsBarcode(svg, code, {
       format: "CODE128",
-      height: heightPx,
+      height,
       width: moduleWidth,
       displayValue: false,
       margin: 0,
+      marginLeft: quiet,
+      marginRight: quiet,
       background: "transparent",
       lineColor: "#000000",
     });
   };
 
+  // Module count from the encoder itself (start, check and stop characters included).
+  render(1);
+  const modules = parseFloat(svg.getAttribute("width") || "0");
+  const plan = modules > 0 ? planBarcodeModules({ modules, slotWidthMm, lineWidthPx: lineWidth, dpi }) : null;
+
+  if (plan?.fits) {
+    // One unit per module plus the quiet zones, drawn at exactly whole printer dots per module.
+    // Height in the same units (modules), so the drawing keeps the label's real shape even where
+    // print CSS sets `height: auto` and the size comes from the viewBox.
+    const heightUnits = Math.round((slotHeightMm / plan.moduleMm) * 1000) / 1000;
+    render(1, plan.quiet, heightUnits);
+    const units = parseFloat(svg.getAttribute("width") || "0") || modules + 2 * plan.quiet;
+    svg.setAttribute("viewBox", `0 0 ${units} ${heightUnits}`);
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("shape-rendering", "crispEdges");
+    svg.setAttribute("width", `${plan.widthMm}mm`);
+    svg.setAttribute("height", `${slotHeightMm}mm`);
+    svg.style.width = `${plan.widthMm}mm`;
+    svg.style.height = `${slotHeightMm}mm`;
+    svg.style.maxWidth = "none";
+    svg.style.display = "block";
+    svg.style.flexShrink = "0";
+    svg.setAttribute("data-barcode-dots", String(plan.dots));
+    svg.setAttribute("data-barcode-quiet", String(plan.quiet));
+    return;
+  }
+
+  // Too long for the slot even at 1-dot bars: the old squeeze (better a hard read than none).
   render(lineWidth);
   const renderedW = parseFloat(svg.getAttribute("width") || "0");
   if (renderedW > maxWidthPx && renderedW > 0) {

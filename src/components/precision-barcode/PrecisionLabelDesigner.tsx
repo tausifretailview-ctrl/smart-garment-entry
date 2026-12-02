@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useMemo } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -39,6 +39,8 @@ import {
   nudgeLabelDesignerConfig,
   type LabelDesignerPositionSnapshot,
 } from "@/utils/labelDesignerGroupMove";
+import { checkBarcodeScan, legacyBarcodeHeightMm, resolveBarcodeSlotMm } from "@/utils/barcodeLabelLayout";
+import type { TSPLTemplateConfig } from "@/utils/tsplGenerator";
 
 interface PrecisionLabelDesignerProps {
   labelWidth: number;
@@ -270,6 +272,36 @@ export function PrecisionLabelDesigner({
   );
 
   const previewItem = sampleItem || { ...SAMPLE_ITEM, uom: defaultUom };
+
+  // Will the barcode scan in its space? (Dec 2026: 3-up small labels needed several scans.)
+  const barcodeScan = useMemo(() => {
+    if (!config.barcode?.show || isBoutiqueGridLabelStyle(config)) return null;
+    const scanItem: LabelItem = sampleItem || SAMPLE_ITEM;
+    const code = scanItem.barcode || "420003514";
+    const slot = resolveBarcodeSlotMm(
+      { width: labelWidth, height: labelHeight },
+      config as unknown as TSPLTemplateConfig,
+      {
+        productName: scanItem.product_name,
+        brand: scanItem.brand,
+        category: scanItem.category,
+        style: scanItem.style,
+        color: scanItem.color,
+        size: scanItem.size,
+        mrp: scanItem.mrp,
+        saleDiscPercent: scanItem.sale_disc_percent,
+        salePrice: scanItem.sale_price,
+        barcode: code,
+        billNumber: scanItem.bill_number,
+        purchaseCode: scanItem.purchase_code,
+        supplierCode: scanItem.supplier_code,
+        supplierInvoiceNo: scanItem.supplier_invoice_no,
+        businessName: scanItem.businessName,
+      },
+    );
+    const heightMm = slot.layout?.barcodeHeightMm ?? legacyBarcodeHeightMm(config.barcodeHeight, labelHeight);
+    return checkBarcodeScan({ code, slotWidthMm: slot.widthMm, slotHeightMm: heightMm, lineWidthPx: config.barcodeWidth ?? 1.5 });
+  }, [config, labelWidth, labelHeight, sampleItem]);
   const multiUpCols = Math.max(1, thermalCols);
   const isMultiUp = multiUpCols >= 2;
   const gapPx = horizontalGap * 3.7795 * zoom;
@@ -537,6 +569,25 @@ export function PrecisionLabelDesigner({
             />
           </div>
         </div>
+        {barcodeScan?.plan && (
+          <div
+            data-barcode-scan-check={barcodeScan.problems.length ? "warn" : "ok"}
+            className={`rounded-md border px-2 py-1.5 text-[11px] leading-snug ${
+              barcodeScan.problems.length
+                ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+                : "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+            }`}
+          >
+            {barcodeScan.problems.length ? (
+              barcodeScan.problems.map((p) => <div key={p}>⚠ {p}</div>)
+            ) : (
+              <div>
+                ✓ Barcode prints well: bars {barcodeScan.plan.moduleMm.toFixed(3)} mm ({barcodeScan.plan.dots} printer dots), blank{" "}
+                {(barcodeScan.plan.quiet * barcodeScan.plan.moduleMm).toFixed(1)} mm each side.
+              </div>
+            )}
+          </div>
+        )}
 
           <div className="space-y-1.5">
             {allFieldKeys.map((key) => {
