@@ -1,18 +1,25 @@
 import { pickSizeStockMatches } from "@/utils/sizeStockSearch";
 import { useState, useCallback, useRef, useEffect, useMemo, type KeyboardEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
-import { Search, Grid3X3, X, FileText, Loader2 } from "lucide-react";
+import { Search, Grid3X3, X, FileText, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
-import { sizeMatrixKey, sortSizes } from "@/utils/sizeSort";
 import { useSizeGroups } from "@/lib/data/sizeGroups";
 import { ProductThumb } from "@/components/ProductThumb";
-import { fitImageInBox, isUsableImageUrl, loadImagesForPdf } from "@/lib/productImages";
+import { fitImageInBox, loadImagesForPdf } from "@/lib/productImages";
+import {
+  SIZE_STOCK_GRID_QUERY_HEAD,
+  SIZE_STOCK_GRID_REFRESH_MS,
+  buildSizeStockGrid,
+  type SizeStockGrid,
+  type SizeStockVariantRow,
+} from "@/utils/sizeStockGrid";
 
 interface SizeStockDialogProps {
   open: boolean;
@@ -55,16 +62,7 @@ const formatProductDescription = (product: {
   return parts.join(' | ');
 };
 
-interface SizeWiseRow {
-  productKey: string;
-  productName: string;
-  brand: string;
-  color: string;
-  sizeStocks: Record<string, number>;
-  totalStock: number;
-  /** Product photo (first one found for this name + brand + colour). */
-  imageUrl?: string;
-}
+const EMPTY_GRID: SizeStockGrid = { sizes: [], rows: [] };
 
 export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
   const { currentOrganization } = useOrganization();
@@ -72,9 +70,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
   const [products, setProducts] = useState<Product[]>([]);
   const [selectedProducts, setSelectedProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
-  const [sizeWiseData, setSizeWiseData] = useState<{ sizes: string[]; rows: SizeWiseRow[] }>({ sizes: [], rows: [] });
   const [productDisplayLimit, setProductDisplayLimit] = useState(100);
   const [highlightIndex, setHighlightIndex] = useState(0);
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -98,7 +94,6 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
       setProductSearch("");
       setProducts([]);
       setSelectedProducts([]);
-      setSizeWiseData({ sizes: [], rows: [] });
       setHighlightIndex(0);
     } else {
       // Land the cursor in the search box
@@ -358,96 +353,47 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
     }
   };
 
-  // Load stock data when products are selected
-  useEffect(() => {
-    const loadStockData = async () => {
-      if (selectedProducts.length === 0 || !currentOrganization?.id) {
-        setSizeWiseData({ sizes: [], rows: [] });
-        return;
-      }
-
-      setLoading(true);
-      try {
-        // Collect ALL product IDs from all grouped selections
-        const productIds = selectedProducts.flatMap(p => p.productIds);
-        
-        const { data, error } = await supabase
-          .from("product_variants")
-          .select(`
+  // Stock of the picked article. A live-stock screen (liveStockRefresh.ts): it reloads when a bill,
+  // return or purchase changes stock (this tab, another tab, or a bill from another computer),
+  // when the window comes back to the front, and every 30 s while it is on screen — the Field
+  // Sales app gets no live events, and a screen left open showed old figures (KS Footwear,
+  // Dec 2026). Never in the background (closed dialog or hidden browser tab).
+  const productIds = useMemo(() => selectedProducts.flatMap((p) => p.productIds), [selectedProducts]);
+  const stockQuery = useQuery({
+    queryKey: [SIZE_STOCK_GRID_QUERY_HEAD, currentOrganization?.id, productIds],
+    enabled: open && productIds.length > 0 && !!currentOrganization?.id,
+    staleTime: 5_000,
+    refetchInterval: SIZE_STOCK_GRID_REFRESH_MS,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: "always",
+    queryFn: async (): Promise<SizeStockGrid> => {
+      const { data, error } = await supabase
+        .from("product_variants")
+        .select(`
+          id,
+          size,
+          stock_qty,
+          color,
+          barcode,
+          product_id,
+          products!inner(
             id,
-            size,
-            stock_qty,
-            color,
-            barcode,
-            product_id,
-            products!inner(
-              id,
-              product_name,
-              brand,
-              image_url
-            )
-          `)
-          .eq("organization_id", currentOrganization.id)
-          .is("deleted_at", null)
-          .is("products.deleted_at", null)
-          .in("product_id", productIds);
-
-        if (error) throw error;
-
-        // Process into size-wise format - each color as separate row
-        const productMap = new Map<string, SizeWiseRow>();
-        const allSizes = new Set<string>();
-
-        (data || []).forEach((variant: any) => {
-          const product = variant.products;
-          if (!product) return;
-
-          const variantColor = (variant.color || "").trim();
-          // Merge duplicate product rows that share name + brand + colour so the
-          // same article never renders as several rows.
-          const productKey = `${(product.product_name || "").trim().toUpperCase()}|${(product.brand || "").trim().toUpperCase()}|${variantColor.toUpperCase()}`;
-          const sizeKey = sizeMatrixKey(variant.size);
-          if (!sizeKey) return;
-          allSizes.add(sizeKey);
-
-          if (!productMap.has(productKey)) {
-            productMap.set(productKey, {
-              productKey,
-              productName: product.product_name,
-              brand: product.brand || "",
-              color: variantColor,
-              sizeStocks: {},
-              totalStock: 0,
-            });
-          }
-
-          const row = productMap.get(productKey)!;
-          if (!row.imageUrl && isUsableImageUrl(product.image_url)) row.imageUrl = product.image_url;
-          const qty = Number(variant.stock_qty) || 0;
-          row.sizeStocks[sizeKey] = (row.sizeStocks[sizeKey] || 0) + qty;
-          row.totalStock += qty;
-        });
-
-        // Sort sizes using standard garment order
-        const sortedSizes = sortSizes(Array.from(allSizes));
-
-        setSizeWiseData({
-          sizes: sortedSizes,
-          rows: Array.from(productMap.values()).sort((a, b) => {
-            const nameCompare = a.productName.localeCompare(b.productName);
-            if (nameCompare !== 0) return nameCompare;
-            return a.color.localeCompare(b.color);
-          }),
-        });
-      } catch (error) {
-        console.error("Error loading stock:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadStockData();
-  }, [selectedProducts, currentOrganization?.id]);
+            product_name,
+            brand,
+            image_url
+          )
+        `)
+        .eq("organization_id", currentOrganization!.id)
+        .is("deleted_at", null)
+        .is("products.deleted_at", null)
+        .in("product_id", productIds);
+      if (error) throw error;
+      return buildSizeStockGrid((data ?? []) as unknown as SizeStockVariantRow[]);
+    },
+  });
+  const sizeWiseData = productIds.length > 0 ? (stockQuery.data ?? EMPTY_GRID) : EMPTY_GRID;
+  const loading = productIds.length > 0 && stockQuery.isLoading;
+  const updatedAt = stockQuery.dataUpdatedAt;
 
   // Calculate totals
   const sizeTotals: Record<string, number> = {};
@@ -643,6 +589,24 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
             <span className="text-sm font-semibold">Size Stock</span>
           </div>
           <div className="flex items-center gap-1">
+            {productIds.length > 0 && updatedAt > 0 ? (
+              <span className="text-[11px] text-muted-foreground" data-testid="size-stock-updated">
+                Updated {format(updatedAt, "h:mm:ss a")}
+              </span>
+            ) : null}
+            {productIds.length > 0 ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-6 px-2 text-xs gap-1"
+                onClick={() => void stockQuery.refetch()}
+                disabled={stockQuery.isFetching}
+                aria-label="Refresh stock"
+                data-testid="size-stock-refresh"
+              >
+                <RefreshCw className={cn("h-3 w-3", stockQuery.isFetching && "animate-spin")} />
+              </Button>
+            ) : null}
             <Button
               variant="outline"
               size="sm"
@@ -866,14 +830,16 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
                       );
                     })}
                     {/* Totals Row */}
-                    <tr className="bg-red-500 text-white font-bold">
-                      <td className="py-1.5 px-2" colSpan={hasImages ? 2 : 1}>Total Stock</td>
+                    {/* Colours on the cells: the app-wide zebra / hover row colour paints over a row's
+                        own colour, which left white totals on a pale row. */}
+                    <tr className="font-bold text-white" data-testid="size-stock-total-row">
+                      <td className="py-1.5 px-2 bg-red-500" colSpan={hasImages ? 2 : 1}>Total Stock</td>
                       {sizeWiseData.sizes.map((size) => (
-                        <td key={size} className="text-center py-1.5 px-0.5">
+                        <td key={size} className="text-center py-1.5 px-0.5 bg-red-500">
                           {sizeTotals[size] || 0}
                         </td>
                       ))}
-                      <td className="text-center py-1.5 px-1 bg-red-600">{grandTotal}</td>
+                      <td className="text-center py-1.5 px-1 bg-red-600" data-testid="size-stock-grand-total">{grandTotal}</td>
                     </tr>
                   </tbody>
                 </table>

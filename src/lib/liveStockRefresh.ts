@@ -284,6 +284,8 @@ export const LIVE_STOCK_QUERY_HEADS = [
   "product-dashboard-stats",
   "stock-wastage",
   "expiry-report",
+  // Size Stock pop-up (SizeStockDialog: header, POS, Field Sales app)
+  "size-stock-grid",
 ] as const;
 
 const HEADS: ReadonlySet<unknown> = new Set(LIVE_STOCK_QUERY_HEADS);
