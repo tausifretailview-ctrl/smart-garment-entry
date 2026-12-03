@@ -1,11 +1,12 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Share2, Printer, Pencil } from "lucide-react";
+import { ArrowLeft, FileDown, Loader2, Share2, Printer, Pencil } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
 import { SALESMAN_EDIT_ORDER_RIGHT, salesmanOrderEditBlock } from "@/lib/data/salesmanOrderEdit";
@@ -16,9 +17,18 @@ import { cn } from "@/lib/utils";
 import { useReactToPrint } from "@/hooks/useGuardedReactToPrint";
 import { useSettings } from "@/hooks/useSettings";
 import { FIELD_SALES_SAFE_BOTTOM, FIELD_SALES_SAFE_TOP } from "@/hooks/useFieldSalesShell";
+import { OrderDetailsPrint } from "@/components/sale-order/OrderDetailsPrint";
+import { buildOrderDetails } from "@/utils/orderDetailsPrint";
+import { fetchProductSizeGroups } from "@/lib/data/orderSizeGroups";
+import { captureElementToPdfBlob } from "@/utils/invoiceElementToPdf";
+import { deliverPdfBlob } from "@/utils/mobileDocumentDelivery";
+
+/** The order screen shows "Order details" (by article, colour and sizes) or the bill-style list. */
+type OrderViewMode = "details" | "bill";
 
 interface OrderItem {
   id: string;
+  product_id?: string | null;
   product_name: string;
   size: string;
   color: string | null;
@@ -41,6 +51,7 @@ interface Order {
   status: string;
   salesman: string | null;
   notes: string | null;
+  expected_delivery_date?: string | null;
   created_by?: string | null;
   acceptance_status?: string | null;
   customer_accepted?: boolean | null;
@@ -60,6 +71,39 @@ const SalesmanOrderView = () => {
   const [items, setItems] = useState<OrderItem[]>([]);
   const { data: settings } = useSettings();
   const [loading, setLoading] = useState(true);
+  const [view, setView] = useState<OrderViewMode>("details");
+  const [sizeGroups, setSizeGroups] = useState<Map<string, string[]>>(() => new Map());
+  const [savingPdf, setSavingPdf] = useState(false);
+  const queryClient = useQueryClient();
+
+  const orderDetails = useMemo(
+    () =>
+      buildOrderDetails(
+        items.map((i) => ({
+          productId: i.product_id,
+          productName: i.product_name,
+          color: i.color,
+          size: i.size,
+          qty: i.order_qty,
+          price: i.unit_price,
+        })),
+        (id) => sizeGroups.get(id),
+      ),
+    [items, sizeGroups],
+  );
+
+  const sharePdf = async () => {
+    if (!order || !printRef.current || savingPdf) return;
+    setSavingPdf(true);
+    try {
+      const blob = await captureElementToPdfBlob(printRef.current, { pageFormat: "a4", mobileOptimized: true });
+      await deliverPdfBlob(blob, `Order-${order.order_number.replace(/[^\w-]+/g, "_")}.pdf`);
+    } catch (error) {
+      if ((error as Error)?.name !== "AbortError") toast.error("Could not make the order PDF");
+    } finally {
+      setSavingPdf(false);
+    }
+  };
 
   const handlePrint = useReactToPrint({
     contentRef: printRef,
@@ -116,6 +160,14 @@ const SalesmanOrderView = () => {
       }));
 
       setItems(enrichedItems);
+
+      if (currentOrganization?.id && productIds.length > 0) {
+        fetchProductSizeGroups(supabase, queryClient, currentOrganization.id, productIds as string[])
+          .then(setSizeGroups)
+          .catch(() => {
+            /* no size groups: the size range comes from the ordered sizes */
+          });
+      }
     } catch (error) {
       console.error("Error fetching order:", error);
     } finally {
@@ -230,8 +282,46 @@ const SalesmanOrderView = () => {
         </div>
       </div>
 
-      {/* Compact Order View - Printable */}
+      {/* Order details (by article / colour / sizes) or the bill-style list; Print and PDF use the one on show. */}
       <div className="flex-1 p-3">
+        <div className="mb-2 grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 p-1 text-[13px] font-semibold" role="tablist">
+          {([
+            ["details", "Order details"],
+            ["bill", "Bill view"],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={view === key}
+              onClick={() => setView(key)}
+              className={cn(
+                "h-9 rounded-lg",
+                view === key ? "bg-white text-orange-700 shadow-sm" : "text-slate-600 active:bg-white/60",
+              )}
+              data-testid={`fs-order-view-${key}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {view === "details" ? (
+          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <OrderDetailsPrint
+              ref={printRef}
+              compact
+              companyName={settings?.business_name || currentOrganization?.name || ""}
+              orderNumber={order.order_number}
+              orderDate={new Date(order.order_date)}
+              customerId={order.customer_phone}
+              customerName={order.customer_name}
+              deliveryDate={order.expected_delivery_date ? new Date(order.expected_delivery_date) : null}
+              salesman={order.salesman}
+              narration={order.notes}
+              details={orderDetails}
+            />
+          </div>
+        ) : (
         <div 
           ref={printRef} 
           className="overflow-hidden rounded-2xl border border-slate-200 bg-white text-black shadow-sm"
@@ -309,6 +399,12 @@ const SalesmanOrderView = () => {
             </div>
           )}
         </div>
+        )}
+        {view === "details" && Math.abs(orderDetails.totalAmount - order.net_amount) >= 1 ? (
+          <p className="mt-2 px-1 text-xs text-slate-500" data-testid="fs-order-net-note">
+            Order total with GST / discount: ₹{order.net_amount.toLocaleString("en-IN")} (Bill view shows the breakup).
+          </p>
+        ) : null}
       </div>
 
       {/* Edit: until the shop accepts or bills the order (SQL 110 checks the same). */}
@@ -341,11 +437,21 @@ const SalesmanOrderView = () => {
         </button>
         <button
           type="button"
+          onClick={() => void sharePdf()}
+          disabled={savingPdf}
+          className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white text-[15px] font-semibold text-slate-800 active:bg-slate-50 disabled:opacity-60"
+          data-testid="fs-order-pdf"
+        >
+          {savingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+          PDF
+        </button>
+        <button
+          type="button"
           onClick={shareOrder}
           className="flex h-12 flex-[1.4] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-[15px] font-bold text-white shadow-md shadow-orange-500/30 active:scale-[0.99]"
         >
           <Share2 className="h-4 w-4" />
-          Share on WhatsApp
+          WhatsApp
         </button>
       </div>
     </div>
