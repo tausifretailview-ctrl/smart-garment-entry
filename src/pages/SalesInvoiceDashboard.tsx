@@ -56,6 +56,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { captureElementToPdfBase64 } from "@/utils/captureInvoicePdf";
 import { captureElementToPdfBlob } from "@/utils/invoiceElementToPdf";
 import { resendSaleInvoiceWhatsApp } from "@/utils/resendSaleInvoiceWhatsApp";
+import { createCustomerPageLinkForWhatsApp } from "@/utils/customerPageLink";
 import { deliverPdfBlob, shouldUseMobileDocumentDelivery } from "@/utils/mobileDocumentDelivery";
 import { useIsNativeApp } from "@/hooks/useNativeApp";
 import type html2canvasType from "html2canvas";
@@ -2620,6 +2621,8 @@ export default function SalesInvoiceDashboard() {
         sales_bill_format: saleSettings?.sales_bill_format || "",
         pos_bill_format: saleSettings?.pos_bill_format || "",
         invoice_template: saleSettings?.invoice_template || "",
+        // The bill / Bills & Offers app link, as on a new bill ("" when Customer page is off).
+        customer_page_link: await createCustomerPageLinkForWhatsApp(currentOrganization.id, invoice.id),
       };
 
       await resendSaleInvoiceWhatsApp({
