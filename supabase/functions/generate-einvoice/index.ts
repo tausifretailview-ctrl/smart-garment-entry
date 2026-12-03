@@ -468,8 +468,8 @@ Deno.serve(async (req) => {
     });
 
     const authData: PeriOneAuthResponse = await authResponse.json();
+    // Status only: the response body holds the e-invoice AuthToken.
     console.log('Auth response status:', authData.status_cd);
-    console.log('Auth response details:', JSON.stringify(authData));
 
     if (authData.status_cd !== 'Success' || !authData.data?.AuthToken) {
       const extractErrorMsg = (details: any): string => {

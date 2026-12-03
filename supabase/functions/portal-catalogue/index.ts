@@ -60,8 +60,12 @@ Deno.serve(async (req) => {
       query = query.eq('category', category);
     }
 
-    if (search) {
-      query = query.or(`product_name.ilike.%${search}%,brand.ilike.%${search}%`);
+    // The text goes inside a PostgREST filter, where , ( ) " \ split or group conditions: each
+    // becomes "_" (any one character), so the search still finds the name but a typed comma or
+    // bracket cannot add a condition on another column.
+    const safeSearch = String(search ?? '').trim().slice(0, 80).replace(/[,()"\\]/g, '_');
+    if (safeSearch) {
+      query = query.or(`product_name.ilike.%${safeSearch}%,brand.ilike.%${safeSearch}%`);
     }
 
     const { data: products } = await query.order('product_name').limit(500);

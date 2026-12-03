@@ -104,7 +104,21 @@ serve(async (req) => {
       .maybeSingle();
 
     if (membershipError) throw membershipError;
-    if (!membership || !["admin", "manager"].includes(String(membership.role))) {
+
+    const { data: platformRole, error: platformRoleError } = await supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", caller.id)
+      .eq("role", "platform_admin")
+      .maybeSingle();
+    if (platformRoleError) throw platformRoleError;
+    const isPlatformAdmin = !!platformRole;
+
+    const isOrgAdminOrManager = !!membership && ["admin", "manager"].includes(String(membership.role));
+    // Writing a shop's name and address into a template the caller names is a support job:
+    // on the shared WhatsApp account that template may be the one every shop sends, so only
+    // the platform admin may do it. Shops submit the fixed official template (below).
+    if (replaceLogoWithShopDetails ? !isPlatformAdmin : !(isOrgAdminOrManager || isPlatformAdmin)) {
       return new Response(JSON.stringify({ success: false, error: "Forbidden" }), {
         status: 403,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
