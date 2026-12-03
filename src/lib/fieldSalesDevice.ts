@@ -1,0 +1,128 @@
+/**
+ * Field Sales: one phone per salesman login (Dec 2026, SQL 116).
+ *
+ * The owner sometimes signed in to the Field Sales app with a salesman's login on the owner's
+ * phone, and that phone's location went into the salesman's route. The first phone that opens the
+ * app with a salesman login becomes his phone (claim_salesman_device); any other phone is shown
+ * "used on another phone" and the server keeps no location points from it. The owner frees the
+ * login with Reset phone in Salesman Locations.
+ *
+ * A phone is known by a random id kept in this app's storage (it changes only when the app's data
+ * is cleared or the app is reinstalled; then the owner presses Reset phone).
+ */
+
+const DEVICE_ID_KEY = "ezzy_field_sales_device_id";
+let memoryId: string | null = null;
+
+function randomId(): string {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  } catch {
+    /* fall through */
+  }
+  return `fs-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}${Math.random().toString(36).slice(2, 12)}`;
+}
+
+/** This phone's id (made once and kept). */
+export function getFieldSalesDeviceId(): string {
+  try {
+    const saved = localStorage.getItem(DEVICE_ID_KEY);
+    if (saved && saved.length >= 8) return saved;
+    const id = randomId();
+    localStorage.setItem(DEVICE_ID_KEY, id);
+    return id;
+  } catch {
+    // No storage (private window): one id for this visit.
+    if (!memoryId) memoryId = randomId();
+    return memoryId;
+  }
+}
+
+/** A name the owner can recognise: "Android 14 · SM-A146B · app" / "iPhone · browser". */
+export function fieldSalesDeviceLabel(userAgent: string, isNativeApp: boolean): string {
+  const ua = userAgent || "";
+  const parts: string[] = [];
+  const android = /Android\s+([\d.]+)(?:;\s*([^;)]+))?/i.exec(ua);
+  if (android) {
+    parts.push(`Android ${android[1].split(".")[0]}`);
+    const model = (android[2] || "").replace(/\s*Build\/.*$/i, "").trim();
+    // Chrome hides the model ("K") on newer Android.
+    if (model && model.length > 1 && !/^(wv|mobile|linux|u)$/i.test(model)) parts.push(model);
+  } else if (/iPhone|iPad/i.test(ua)) {
+    parts.push(/iPad/i.test(ua) ? "iPad" : "iPhone");
+  } else if (/Windows/i.test(ua)) {
+    parts.push("Windows computer");
+  } else if (/Macintosh/i.test(ua)) {
+    parts.push("Mac");
+  } else {
+    parts.push("Phone");
+  }
+  parts.push(isNativeApp ? "app" : "browser");
+  return parts.join(" · ").slice(0, 80);
+}
+
+export type FieldSalesDeviceClaim =
+  | { status: "ok" }
+  | { status: "other_device"; deviceLabel: string | null; boundAt: string | null; lastSeenAt: string | null }
+  /** Not a field sales login, or SQL 116 not run yet: nothing to check. */
+  | { status: "not_checked" };
+
+type Rpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message?: string; code?: string } | null }>;
+
+/** True when the server does not have SQL 116 yet (the app then works as before). */
+export function isMissingDeviceCheck(error: { message?: string; code?: string } | null | undefined): boolean {
+  if (!error) return false;
+  return error.code === "PGRST202" || /claim_salesman_device|could not find the function/i.test(String(error.message ?? ""));
+}
+
+/**
+ * Ask the server whether this phone may use the login. A network error throws (the caller keeps
+ * its last answer); a server without SQL 116 answers "not_checked".
+ */
+export async function claimFieldSalesDevice(
+  rpc: Rpc,
+  organizationId: string,
+  deviceId: string,
+  deviceLabel: string,
+): Promise<FieldSalesDeviceClaim> {
+  const { data, error } = await rpc("claim_salesman_device", {
+    p_organization_id: organizationId,
+    p_device_id: deviceId,
+    p_device_label: deviceLabel,
+  });
+  if (error) {
+    if (isMissingDeviceCheck(error)) return { status: "not_checked" };
+    throw new Error(error.message || "Could not check this phone");
+  }
+  const row = (data ?? {}) as { status?: string; device_label?: string | null; bound_at?: string | null; last_seen_at?: string | null };
+  if (row.status === "ok") return { status: "ok" };
+  if (row.status === "other_device") {
+    return {
+      status: "other_device",
+      deviceLabel: row.device_label ?? null,
+      boundAt: row.bound_at ?? null,
+      lastSeenAt: row.last_seen_at ?? null,
+    };
+  }
+  return { status: "not_checked" };
+}
+
+const LAST_CLAIM_KEY = "ezzy_field_sales_device_claim";
+
+/** The last answer for this login on this phone (used when offline). */
+export function readLastDeviceClaim(orgId: string, userId: string): FieldSalesDeviceClaim["status"] | null {
+  try {
+    const raw = localStorage.getItem(`${LAST_CLAIM_KEY}:${orgId}:${userId}`);
+    return raw === "ok" || raw === "other_device" || raw === "not_checked" ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLastDeviceClaim(orgId: string, userId: string, status: FieldSalesDeviceClaim["status"]): void {
+  try {
+    localStorage.setItem(`${LAST_CLAIM_KEY}:${orgId}:${userId}`, status);
+  } catch {
+    /* not remembered */
+  }
+}

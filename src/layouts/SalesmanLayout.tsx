@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { FIELD_SALES_SAFE_BOTTOM, FIELD_SALES_SAFE_TOP, useFieldSalesShell } from "@/hooks/useFieldSalesShell";
 import { refreshOrgSettingsCache, useSettings } from "@/hooks/useSettings";
+import { useFieldSalesDeviceGate } from "@/hooks/useFieldSalesDeviceGate";
 import { useSalesmanLocationTracker } from "@/hooks/useSalesmanLocationTracker";
 import { formatHhmm, resolveTrackingWindow, DEFAULT_TRACKING_END, DEFAULT_TRACKING_START } from "@/lib/salesmanTracking";
 import { PlannerMorningAlert } from "@/components/planner/PlannerMorningAlert";
@@ -77,11 +78,19 @@ const SalesmanLayout = () => {
   const saleSettings = (settingsData as { sale_settings?: Record<string, unknown> } | null)?.sale_settings;
   const trackingWindow = useMemo(() => resolveTrackingWindow(saleSettings), [saleSettings]);
   const trackingHours = (saleSettings?.salesman_tracking ?? {}) as { start?: string; end?: string };
+  // One phone per salesman login (SQL 116): another phone with the same login is stopped here
+  // and sends no location.
+  const deviceGate = useFieldSalesDeviceGate({
+    organizationId: currentOrganization?.id,
+    userId: user?.id,
+    enabled: hasAccess,
+  });
   const liveLocation = useSalesmanLocationTracker({
     organizationId: currentOrganization?.id,
     userId: user?.id,
-    isSalesman: hasAccess,
+    isSalesman: hasAccess && (deviceGate.state === "ok" || deviceGate.state === "not_checked"),
     window: trackingWindow,
+    deviceId: deviceGate.state === "ok" ? deviceGate.deviceId : null,
   });
   const trackingFrom = formatHhmm(trackingHours.start || DEFAULT_TRACKING_START);
   const trackingTo = formatHhmm(trackingHours.end || DEFAULT_TRACKING_END);
@@ -250,7 +259,8 @@ const SalesmanLayout = () => {
   };
 
   // Show loading state with orange spinner (with timeout fallback)
-  if (isLoading && !loadingTimedOut) {
+  const checkingPhone = hasAccess && deviceGate.state === "checking" && isOnline;
+  if ((isLoading || checkingPhone) && !loadingTimedOut) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
@@ -285,6 +295,53 @@ const SalesmanLayout = () => {
                 className="bg-orange-500 hover:bg-orange-600 text-white"
               >
                 Retry
+              </Button>
+              <Button variant="outline" onClick={() => signOut()}>
+                <LogOut className="h-4 w-4 mr-2" />
+                Logout
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  // Another phone already uses this salesman login.
+  if (hasAccess && deviceGate.state === "other_device") {
+    const bound = deviceGate.claim?.status === "other_device" ? deviceGate.claim : null;
+    const since = bound?.boundAt ? new Date(bound.boundAt) : null;
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center p-4" data-testid="fs-other-phone">
+        <Card className="max-w-md w-full border-orange-500/20">
+          <CardHeader className="text-center">
+            <div className="mx-auto w-12 h-12 bg-orange-500/10 rounded-full flex items-center justify-center mb-4">
+              <AlertCircle className="h-6 w-6 text-orange-500" />
+            </div>
+            <CardTitle className="text-xl">Login used on another phone</CardTitle>
+          </CardHeader>
+          <CardContent className="text-center space-y-4">
+            <p className="text-muted-foreground">
+              {employeeName ? `${employeeName}'s` : "This salesman's"} login works only on his own phone
+              {bound?.deviceLabel ? ` (${bound.deviceLabel}` : ""}
+              {bound?.deviceLabel && since && !Number.isNaN(since.getTime())
+                ? `, since ${since.toLocaleDateString("en-IN", { day: "2-digit", month: "short" })})`
+                : bound?.deviceLabel
+                  ? ")"
+                  : ""}
+              , so his location is tracked correctly.
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Owner: use your own login to see orders and purchases. If the salesman has a new phone, open Salesman
+              Locations and press Reset phone, then open the app on the new phone.
+            </p>
+            <div className="flex flex-col gap-2">
+              <Button
+                onClick={() => void deviceGate.recheck()}
+                disabled={deviceGate.isRechecking}
+                className="bg-orange-500 hover:bg-orange-600 text-white"
+              >
+                {deviceGate.isRechecking ? "Checking…" : "Check again"}
               </Button>
               <Button variant="outline" onClick={() => signOut()}>
                 <LogOut className="h-4 w-4 mr-2" />

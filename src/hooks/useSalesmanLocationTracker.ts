@@ -88,7 +88,7 @@ export function readConsent(orgId: string, userId: string): "accepted" | "declin
   }
 }
 
-async function sendPoints(organizationId: string, points: LocationPoint[]): Promise<void> {
+async function sendPoints(organizationId: string, points: LocationPoint[], deviceId: string | null): Promise<void> {
   if (points.length === 0) return;
   const payload = points.map((p) => ({ lat: p.lat, lng: p.lng, accuracy: p.accuracy, at: p.at, source: p.source }));
   if (Capacitor.isNativePlatform()) {
@@ -104,7 +104,7 @@ async function sendPoints(organizationId: string, points: LocationPoint[]): Prom
         apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
         Authorization: `Bearer ${token}`,
       },
-      data: { p_organization_id: organizationId, p_points: payload },
+      data: { p_organization_id: organizationId, p_points: payload, ...(deviceId ? { p_device_id: deviceId } : {}) },
     });
     if (res.status >= 300) throw new Error(`Location send failed (${res.status})`);
     return;
@@ -112,6 +112,7 @@ async function sendPoints(organizationId: string, points: LocationPoint[]): Prom
   const { error } = await (supabase as any).rpc("record_salesman_locations", {
     p_organization_id: organizationId,
     p_points: payload,
+    ...(deviceId ? { p_device_id: deviceId } : {}),
   });
   if (error) throw error;
 }
@@ -122,8 +123,15 @@ export function useSalesmanLocationTracker(opts: {
   /** A field sales user of this shop. */
   isSalesman: boolean;
   window: TrackingWindow | null;
+  /**
+   * This phone's id once the server knows it as the salesman's phone (SQL 116); the server keeps
+   * no points from another phone. Null before SQL 116: points are sent as before.
+   */
+  deviceId?: string | null;
 }) {
   const { organizationId, userId, isSalesman, window: trackingWindow } = opts;
+  const deviceIdRef = useRef<string | null>(opts.deviceId ?? null);
+  deviceIdRef.current = opts.deviceId ?? null;
   const [inHours, setInHours] = useState(() => isWithinWindow(trackingWindow, new Date()));
   const [consent, setConsent] = useState<ReturnType<typeof readConsent>>(null);
   const [status, setStatus] = useState<TrackerStatus>("off");
@@ -214,7 +222,7 @@ export function useSalesmanLocationTracker(opts: {
       sendingRef.current = true;
       const batch = queueRef.current.slice(0, 200);
       try {
-        await sendPoints(orgId, batch);
+        await sendPoints(orgId, batch, deviceIdRef.current);
         queueRef.current = queueRef.current.slice(batch.length);
         writeJson(qKey, queueRef.current);
       } catch {
