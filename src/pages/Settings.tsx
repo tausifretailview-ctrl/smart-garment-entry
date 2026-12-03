@@ -3084,7 +3084,7 @@ export default function Settings() {
                   <SettingsToggle
                     id="same_barcode_series"
                     label="Same barcode series"
-                    description="For MTR / KG / dozen items: one fixed barcode per product, no new barcode on repeat buys. Keep OFF for garments."
+                    description="A product keeps the barcode it was first bought or imported with — no new barcode on repeat purchases (scan, name search, size grid or re-purchase). A new sale price / MRP is added as a second price on the same barcode; old stock keeps its price."
                     checked={settings.purchase_settings?.same_barcode_series === true}
                     onCheckedChange={(checked) =>
                       setSettings({

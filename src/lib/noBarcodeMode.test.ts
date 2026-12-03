@@ -3,6 +3,7 @@ import {
   barcodeSourceForNewRow,
   isAutoBarcodeMode,
   isNoBarcodeMode,
+  readSameBarcodeSeries,
   isNoBarcodeVariant,
   readBarcodeMode,
 } from "./noBarcodeMode";
@@ -50,5 +51,14 @@ describe("business type Wholesale alone means no barcode (Dec 2026)", () => {
     expect(isNoBarcodeMode(settings)).toBe(true);
     expect(isNoBarcodeMode({ product_settings: { business_type: "wholesale" }, purchase_settings: null })).toBe(true);
     expect(readBarcodeMode({ product_settings: { business_type: "garment" }, purchase_settings: { barcode_mode: "scan" } })).toBe("scan");
+  });
+});
+
+describe("readSameBarcodeSeries", () => {
+  it("only an explicit true switches it on", () => {
+    expect(readSameBarcodeSeries({ purchase_settings: { same_barcode_series: true } })).toBe(true);
+    expect(readSameBarcodeSeries({ purchase_settings: { same_barcode_series: "true" } })).toBe(false);
+    expect(readSameBarcodeSeries({ purchase_settings: {} })).toBe(false);
+    expect(readSameBarcodeSeries(null)).toBe(false);
   });
 });

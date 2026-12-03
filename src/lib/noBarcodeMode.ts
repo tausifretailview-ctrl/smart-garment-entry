@@ -27,6 +27,15 @@ export function readBarcodeMode(settings: SettingsLike): BarcodeMode {
   return v === "scan" || v === "none" ? v : "auto";
 }
 
+/**
+ * Settings → Purchase → Same barcode series: a product keeps one barcode on every repeat
+ * purchase (picked by barcode, name, size grid or re-purchase); a new sale price / MRP becomes a
+ * second price under the same barcode — old stock keeps its price (Patel R Choice, Dec 2026).
+ */
+export function readSameBarcodeSeries(settings: SettingsLike): boolean {
+  return (settings?.purchase_settings as { same_barcode_series?: unknown } | null | undefined)?.same_barcode_series === true;
+}
+
 /** The shop works without barcodes. */
 export function isNoBarcodeMode(settings: SettingsLike): boolean {
   return readBarcodeMode(settings) === "none";
