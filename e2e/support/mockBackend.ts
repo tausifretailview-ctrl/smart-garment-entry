@@ -109,6 +109,15 @@ export class MockBackend {
     return this;
   }
 
+  /** Tables whose reads honour `col=ilike.value` (case-insensitive; `%` / `*` match anything). */
+  private readonly ilikeFilterTables = new Set<string>();
+
+  /** Make reads of `tables` keep only rows whose column matches the `ilike.` pattern sent. */
+  honourIlikeFilters(...tables: string[]): this {
+    for (const table of tables) this.ilikeFilterTables.add(table);
+    return this;
+  }
+
   addRows(table: string, rows: Row[]): this {
     (this.tables[table] ??= []).push(...rows);
     return this;
@@ -277,6 +286,14 @@ export class MockBackend {
       if (inList && this.inFilterTables.has(table)) {
         const values = new Set(inList[1].split(",").map((v) => v.trim().replace(/^"(.*)"$/, "$1")));
         rows = rows.filter((r) => !(col in r) || values.has(String(r[col])));
+        continue;
+      }
+      // `col=ilike.pattern`, only for tables that asked for it (honourIlikeFilters).
+      const ilike = /^ilike\.(.*)$/.exec(raw);
+      if (ilike && this.ilikeFilterTables.has(table)) {
+        const escaped = ilike[1].replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/[%*]/g, ".*");
+        const re = new RegExp(`^${escaped}$`, "i");
+        rows = rows.filter((r) => !(col in r) || re.test(String(r[col] ?? "")));
         continue;
       }
       // `col=gt.n` (e.g. only variants with stock).
