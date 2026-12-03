@@ -119,6 +119,83 @@ test.describe("owner screen: areas", () => {
   });
 });
 
+test.describe("one phone per salesman login", () => {
+  test("owner sees each salesman's phone, a stopped phone, and resets the phone", async ({ page, backend }) => {
+    const now = Date.now();
+    backend.tables.settings[0].sale_settings = { salesman_tracking: { enabled: true, start: "10:00", end: "20:00" } };
+    backend.onRpc("get_salesman_live_locations", () => [
+      { user_id: "u1", employee_name: "RAHUL", lat: null, lng: null, accuracy_m: null, recorded_at: null, source: null, points_today: 0 },
+      { user_id: "u2", employee_name: "AMIT", lat: null, lng: null, accuracy_m: null, recorded_at: null, source: null, points_today: 0 },
+    ]);
+    let devices = [
+      {
+        user_id: "u1", device_label: "Android 14 · SM-A146B · app", bound_at: "2026-12-01T05:00:00Z",
+        last_seen_at: new Date(now).toISOString(), last_refused_at: "2026-12-02T06:30:00Z", last_refused_label: "Android 15 · CPH2611 · app",
+      },
+    ];
+    backend.onRpc("get_salesman_devices", () => devices);
+    backend.onRpc("reset_salesman_device", (args) => {
+      devices = devices.filter((d) => d.user_id !== args.p_user_id);
+      return true;
+    });
+
+    await page.goto(`/${E2E_ORG_SLUG}/salesman-locations`);
+    const rows = page.getByTestId("salesman-location-row");
+    await expect(rows).toHaveCount(2, { timeout: 60_000 });
+    const rahul = rows.filter({ hasText: "RAHUL" });
+    await expect(rahul.getByTestId("salesman-phone-label")).toHaveText("Phone: Android 14 · SM-A146B · app · since 01 Dec");
+    await expect(rahul.getByTestId("salesman-phone-refused")).toContainText("Another phone (Android 15 · CPH2611 · app) tried this login");
+    await expect(rows.filter({ hasText: "AMIT" }).getByTestId("salesman-phone-label")).toContainText("No phone yet");
+    await expect(rows.filter({ hasText: "AMIT" }).getByTestId("salesman-phone-reset")).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath("salesman-phones.png") });
+
+    await rahul.getByTestId("salesman-phone-reset").click();
+    await page.getByTestId("salesman-phone-reset-confirm").click();
+    await expect.poll(() => backend.rpcCalls("reset_salesman_device")).toEqual([{ p_organization_id: E2E_ORG_ID, p_user_id: "u1" }]);
+    await expect(rahul.getByTestId("salesman-phone-label")).toContainText("No phone yet");
+  });
+
+  test.describe("salesman app", () => {
+    test.use({ permissions: ["geolocation"], geolocation: { latitude: 19.0176, longitude: 72.8562, accuracy: 15 } });
+    const salesman = { id: "e1", organization_id: E2E_ORG_ID, user_id: E2E_USER_ID, employee_name: "JAVED BHAI", field_sales_access: true, status: "active", deleted_at: null };
+
+    test("another phone with the same login is stopped and sends no location; after Reset it works", async ({ page, backend }) => {
+      await page.clock.install({ time: new Date("2026-11-24T12:00:00+05:30") });
+      backend.addRows("employees", [salesman]);
+      backend.tables.settings[0].sale_settings = { salesman_tracking: { enabled: true, start: "10:00", end: "20:00" } };
+      let bound: string | null = "the-salesmans-phone";
+      backend.onRpc("claim_salesman_device", (args) => {
+        if (!bound) bound = String(args.p_device_id);
+        return bound === args.p_device_id
+          ? { status: "ok" }
+          : { status: "other_device", device_label: "Android 14 · SM-A146B · app", bound_at: "2026-12-01T05:00:00Z", last_seen_at: null };
+      });
+      backend.onRpc("record_salesman_locations", (args) => (args.p_points as unknown[]).length);
+
+      await page.goto(`/${E2E_ORG_SLUG}/salesman`);
+      const blocked = page.getByTestId("fs-other-phone");
+      await expect(blocked).toBeVisible({ timeout: 60_000 });
+      await expect(blocked).toContainText("Login used on another phone");
+      await expect(blocked).toContainText("Android 14 · SM-A146B · app, since 01 Dec");
+      await expect(page.getByTestId("field-sales-app")).toHaveCount(0);
+      await page.screenshot({ path: test.info().outputPath("field-sales-other-phone.png") });
+      await page.clock.fastForward(61_000);
+      expect(backend.rpcCalls("record_salesman_locations")).toHaveLength(0);
+
+      // The owner presses Reset phone; the salesman taps Check again on his new phone.
+      bound = null;
+      await blocked.getByRole("button", { name: "Check again" }).click();
+      await expect(page.getByTestId("field-sales-app")).toBeVisible({ timeout: 30_000 });
+      const consent = page.getByTestId("field-sales-location-consent");
+      if (await consent.isVisible().catch(() => false)) await consent.getByRole("button", { name: "Allow" }).click();
+      await page.clock.fastForward(61_000);
+      await expect.poll(() => backend.rpcCalls("record_salesman_locations").length).toBeGreaterThan(0);
+      const [call] = backend.rpcCalls("record_salesman_locations");
+      expect(call.p_device_id).toBe(bound);
+    });
+  });
+});
+
 test.describe("salesman phone", () => {
   test.use({ permissions: ["geolocation"], geolocation: { latitude: 19.0176, longitude: 72.8562, accuracy: 15 } });
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Loader2, MapPin, Route, Settings2 } from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
@@ -13,6 +13,7 @@ import { istCalendarYmd } from "@/lib/localDayBounds";
 import { cachedAreaName, coordsLabel, lookupAreaName } from "@/lib/reverseGeocode";
 import { SalesmanLiveMap, type MapSalesman } from "@/components/salesman/SalesmanLiveMap";
 import { WorkspacePage } from "@/components/workspace/WorkspacePage";
+import { SalesmanPhoneLine, type SalesmanDeviceRow } from "@/components/salesman/SalesmanPhoneLine";
 import {
   formatHhmm,
   googleMapsPointUrl,
@@ -36,6 +37,11 @@ type LiveRow = {
   source: string | null;
   points_today: number;
 };
+
+type DeviceRpc = (
+  fn: string,
+  args: Record<string, unknown>,
+) => PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>;
 
 /** A salesman counts as "live" when his last point is this recent. */
 const LIVE_WITHIN_MS = 10 * 60_000;
@@ -272,6 +278,31 @@ export default function SalesmanLocations() {
     refetchInterval: 60_000,
   });
 
+  // Each salesman's phone (SQL 116; before that SQL is run the page shows no phone lines).
+  const queryClient = useQueryClient();
+  const rpc = (supabase as unknown as { rpc: DeviceRpc }).rpc.bind(supabase);
+  const { data: devices } = useQuery({
+    queryKey: ["salesman-devices", orgId],
+    queryFn: async () => {
+      const { data, error } = await rpc("get_salesman_devices", { p_organization_id: orgId });
+      if (error) {
+        if (error.code === "PGRST202" || /get_salesman_devices|could not find the function/i.test(String(error.message))) return null;
+        throw error;
+      }
+      return (data ?? []) as SalesmanDeviceRow[];
+    },
+    enabled: !!orgId,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    retry: 1,
+  });
+  const deviceByUser = useMemo(() => new Map((devices ?? []).map((d) => [d.user_id, d])), [devices]);
+  const resetPhone = async (userId: string) => {
+    const { error } = await rpc("reset_salesman_device", { p_organization_id: orgId, p_user_id: userId });
+    if (error) throw error;
+    await queryClient.invalidateQueries({ queryKey: ["salesman-devices", orgId] });
+  };
+
   const trailIsToday = trailDay === istToday();
   const { data: trail = [], isLoading: trailLoading } = useQuery({
     queryKey: ["salesman-location-trail", orgId, openTrail, trailDay],
@@ -391,6 +422,13 @@ export default function SalesmanLocations() {
                       </a>
                     </Button>
                   </div>
+                )}
+                {devices && (
+                  <SalesmanPhoneLine
+                    employeeName={r.employee_name}
+                    device={deviceByUser.get(r.user_id) ?? null}
+                    onReset={() => resetPhone(r.user_id)}
+                  />
                 )}
                 <button
                   type="button"
