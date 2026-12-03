@@ -73,6 +73,7 @@ export const PAGE_TITLE_CONFIG: Record<string, { label: string; icon: string }> 
   "hourly-sales-analysis": { label: "Hourly Sales", icon: "BarChart3" },
   "sales-analytics": { label: "Sales Analytics", icon: "BarChart3" },
   "net-profit-analysis": { label: "Net Profit", icon: "BarChart3" },
+  "products-sold": { label: "Products Sold", icon: "BarChart3" },
   "einvoice-report": { label: "E-Invoice Report", icon: "FileSpreadsheet" },
   "customer-ledger-report": { label: "Customer Ledger", icon: "BookOpen" },
   "customer-points-report": { label: "Customer Points", icon: "BarChart3" },

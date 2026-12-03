@@ -94,6 +94,15 @@ const ALL_REPORTS: ReportItem[] = [
     permission: "item_wise_sales",
   },
   {
+    icon: Layers,
+    label: "Products Sold",
+    path: "/products-sold",
+    desc: "Shop-wise products by category with saving and margin %",
+    tab: "sales",
+    favourite: true,
+    permission: "net_profit_analysis",
+  },
+  {
     icon: Users,
     label: "Customer Sales",
     path: "/sales-report",

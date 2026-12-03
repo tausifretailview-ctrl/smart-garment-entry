@@ -38,6 +38,7 @@ const TAB_LOAD_LABELS: Record<string, string> = {
   "daily-cashier-report": "Opening Business Report…",
   "sales-analytics": "Opening Sales Analytics…",
   "net-profit-analysis": "Opening Net Profit…",
+  "products-sold": "Opening Products Sold…",
   "supplier-party-balances": "Opening Supplier Balances…",
   "sale-returns": "Opening Sale Returns…",
   "sale-return-dashboard": "Opening Sale Returns…",
