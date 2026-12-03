@@ -36,6 +36,8 @@ interface MergeProductsDialogProps {
   onOpenChange: (open: boolean) => void;
   products: ProductInfo[];
   onMergeComplete: () => void;
+  /** Product to keep unless the user clicks the other one (default: the one with more stock). */
+  defaultTargetId?: string;
 }
 
 export const MergeProductsDialog = ({
@@ -43,6 +45,7 @@ export const MergeProductsDialog = ({
   onOpenChange,
   products,
   onMergeComplete,
+  defaultTargetId,
 }: MergeProductsDialogProps) => {
   const [targetId, setTargetId] = useState<string>("");
   const [isMerging, setIsMerging] = useState(false);
@@ -50,12 +53,15 @@ export const MergeProductsDialog = ({
   // Auto-select product with more stock as target
   const getDefaultTarget = () => {
     if (products.length !== 2) return "";
+    if (defaultTargetId && products.some((p) => p.product_id === defaultTargetId)) return defaultTargetId;
     return products[0].total_stock >= products[1].total_stock
       ? products[0].product_id
       : products[1].product_id;
   };
 
-  const effectiveTargetId = targetId || getDefaultTarget();
+  // A choice from an earlier pair of products does not carry over to this pair.
+  const effectiveTargetId =
+    targetId && products.some((p) => p.product_id === targetId) ? targetId : getDefaultTarget();
   const target = products.find((p) => p.product_id === effectiveTargetId);
   const source = products.find((p) => p.product_id !== effectiveTargetId);
 

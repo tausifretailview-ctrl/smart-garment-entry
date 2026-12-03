@@ -1,4 +1,4 @@
-import { AlertTriangle, Ban } from "lucide-react";
+import { AlertTriangle, Ban, Merge } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,6 +32,11 @@ interface ProductRelationDialogProps {
   stockOnHand?: ProductStockOnHandRow[];
   onMarkInactive?: () => void;
   isMarkingInactive?: boolean;
+  /**
+   * Product with bills (duplicate / misspelt name): merge it into the right product instead —
+   * its sizes, stock and history move there and it goes to the Recycle Bin.
+   */
+  onMergeIntoAnother?: () => void;
 }
 
 export function ProductRelationDialog({
@@ -42,6 +47,7 @@ export function ProductRelationDialog({
   stockOnHand = [],
   onMarkInactive,
   isMarkingInactive = false,
+  onMergeIntoAnother,
 }: ProductRelationDialogProps) {
   const totalTransactions = relations.reduce((sum, rel) => sum + rel.count, 0);
   const hasReferences = relations.length > 0;
@@ -56,7 +62,7 @@ export function ProductRelationDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="max-w-lg">
+      <AlertDialogContent className="max-w-2xl">
         <AlertDialogHeader>
           <div className="flex items-center gap-2">
             <Ban className="h-5 w-5 text-destructive" />
@@ -148,6 +154,12 @@ export function ProductRelationDialog({
               <div className="flex items-start gap-2 p-3 bg-amber-50 dark:bg-amber-900/20 rounded-md border border-amber-200 dark:border-amber-800">
                 <AlertTriangle className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
                 <p className="text-sm text-amber-800 dark:text-amber-200">
+                  {onMergeIntoAnother && hasReferences ? (
+                    <>
+                      A duplicate or misspelt name? Use <strong>Merge into another product</strong>: its stock and
+                      bill history move to the right product.{" "}
+                    </>
+                  ) : null}
                   To hide this product from active use, mark it as <strong>Inactive</strong> instead.
                   This preserves all historical records while preventing new transactions.
                   {hasStock && !hasReferences
@@ -158,7 +170,7 @@ export function ProductRelationDialog({
             </div>
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter className="flex-col sm:flex-row gap-2">
+        <AlertDialogFooter className="flex-col sm:flex-row sm:flex-wrap gap-2">
           {onMarkInactive && (
             <Button
               variant="secondary"
@@ -167,6 +179,12 @@ export function ProductRelationDialog({
               className="sm:mr-auto"
             >
               {isMarkingInactive ? "Marking Inactive..." : "Mark as Inactive"}
+            </Button>
+          )}
+          {onMergeIntoAnother && hasReferences && (
+            <Button variant="outline" onClick={onMergeIntoAnother} className="gap-2" data-testid="relation-merge-into">
+              <Merge className="h-4 w-4" />
+              Merge into another product
             </Button>
           )}
           <AlertDialogCancel>Close</AlertDialogCancel>
