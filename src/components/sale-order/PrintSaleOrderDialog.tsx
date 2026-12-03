@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Download, Loader2, Printer } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -21,6 +22,11 @@ import { INVOICE_PRINT_VISIBILITY_OVERRIDE_CSS } from "@/utils/thermalReceiptPri
 import { waitForPrintReady } from "@/utils/printReady";
 import { cn } from "@/lib/utils";
 import { resolveSaleBillFormatFromSaleSettings } from "@/utils/invoicePrintFormat";
+import { OrderDetailsPrint } from "@/components/sale-order/OrderDetailsPrint";
+import { buildOrderDetails } from "@/utils/orderDetailsPrint";
+import { fetchProductSizeGroups } from "@/lib/data/orderSizeGroups";
+import { downloadJsPdf } from "@/utils/mobileDocumentDelivery";
+import { useOrganization } from "@/contexts/OrganizationContext";
 
 /**
  * Sale order print / PDF dialog (order, or the available-stock pick list). Shared by the Sale
@@ -53,6 +59,35 @@ export interface ConversionItem {
 }
 
 type SaleOrderPrintPaper = "a4" | "a5" | "a5-horizontal" | "thermal";
+type SaleOrderPrintStyle = "standard" | "wholesale-size-grouping" | "order-details";
+/** The sale_order_items fields the Order Details print reads. */
+type OrderDetailsItem = {
+  deleted_at?: string | null;
+  product_id?: string | null;
+  product_name: string | null;
+  color?: string | null;
+  size?: string | null;
+  order_qty: number | null;
+  unit_price: number | null;
+};
+
+/** The style picked last on this computer (Sale Order dashboard and Dispatch share it). */
+const PRINT_STYLE_KEY = "ezzy.saleOrderPrintStyle";
+function readSavedPrintStyle(): SaleOrderPrintStyle | null {
+  try {
+    const v = localStorage.getItem(PRINT_STYLE_KEY);
+    return v === "standard" || v === "wholesale-size-grouping" || v === "order-details" ? v : null;
+  } catch {
+    return null;
+  }
+}
+function savePrintStyle(v: SaleOrderPrintStyle) {
+  try {
+    localStorage.setItem(PRINT_STYLE_KEY, v);
+  } catch {
+    /* private window: not remembered */
+  }
+}
 
 function saleOrderDialogPaper(
   saleSettings?: Parameters<typeof resolveSaleBillFormatFromSaleSettings>[0],
@@ -127,7 +162,8 @@ async function downloadSaleOrderPDF(
     }
   }
 
-  pdf.save(`SaleOrder-${orderNumber}.pdf`);
+  // jsPDF save() is ignored inside the Android and Windows apps: hand the file over as a blob.
+  await downloadJsPdf(pdf, `SaleOrder-${String(orderNumber).replace(/[^\w-]+/g, "_")}.pdf`);
 }
 
 // Print Dialog Component
@@ -155,8 +191,54 @@ export function PrintSaleOrderDialog({
     if (mode === "available-stock") return "a4";
     return saleOrderDialogPaper(settings?.sale_settings);
   });
-  const [invoiceStyle, setInvoiceStyle] = useState<"standard" | "wholesale-size-grouping">(
-    isAvailableStock ? "standard" : "wholesale-size-grouping",
+  const [invoiceStyle, setInvoiceStyle] = useState<SaleOrderPrintStyle>(() =>
+    isAvailableStock ? "standard" : readSavedPrintStyle() ?? "wholesale-size-grouping",
+  );
+  const isOrderDetails = !isAvailableStock && invoiceStyle === "order-details" && selectedFormat !== "thermal";
+  const queryClient = useQueryClient();
+  const orgContext = useOrganization();
+  const [sizeGroups, setSizeGroups] = useState<Map<string, string[]>>(() => new Map());
+
+  // Order Details: each product's size group, for the "(6X10)" size range.
+  useEffect(() => {
+    if (!isOrderDetails || !order?.organization_id) return;
+    let cancelled = false;
+    const ids = [
+      ...new Set(
+        ((order.sale_order_items || []) as OrderDetailsItem[])
+          .filter((i) => !i.deleted_at)
+          .map((i) => i.product_id)
+          .filter(Boolean),
+      ),
+    ] as string[];
+    fetchProductSizeGroups(supabase, queryClient, order.organization_id, ids)
+      .then((m) => {
+        if (!cancelled) setSizeGroups(m);
+      })
+      .catch(() => {
+        /* no size groups: the range comes from the ordered sizes */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOrderDetails, order, queryClient]);
+
+  const orderDetails = useMemo(
+    () =>
+      buildOrderDetails(
+        ((order?.sale_order_items || []) as OrderDetailsItem[])
+          .filter((i) => !i.deleted_at)
+          .map((i) => ({
+            productId: i.product_id,
+            productName: i.product_name,
+            color: i.color,
+            size: i.size,
+            qty: i.order_qty,
+            price: i.unit_price,
+          })),
+        (id) => sizeGroups.get(id),
+      ),
+    [order, sizeGroups],
   );
   
   const getPageStyle = () => {
@@ -321,13 +403,20 @@ export function PrintSaleOrderDialog({
               {!isAvailableStock && selectedFormat !== 'thermal' && (
                 <div className="flex items-center gap-2">
                   <Label className="text-foreground">Invoice Style:</Label>
-                  <Select value={invoiceStyle} onValueChange={(v: "standard" | "wholesale-size-grouping") => setInvoiceStyle(v)}>
+                  <Select
+                    value={invoiceStyle}
+                    onValueChange={(v: SaleOrderPrintStyle) => {
+                      setInvoiceStyle(v);
+                      savePrintStyle(v);
+                    }}
+                  >
                     <SelectTrigger className="w-[250px]">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="standard">Standard</SelectItem>
                       <SelectItem value="wholesale-size-grouping">Modern Wholesale Size Grouping</SelectItem>
+                      <SelectItem value="order-details">Order Details (colour / size qty)</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -353,6 +442,17 @@ export function PrintSaleOrderDialog({
                 This order may have been created without items. Please re-create the order.
               </p>
             </div>
+          ) : isOrderDetails ? (
+            <OrderDetailsPrint
+              ref={printRef}
+              companyName={settings?.business_name || orgContext?.currentOrganization?.name || ""}
+              orderNumber={order.order_number}
+              customerId={order.customer_phone}
+              customerName={order.customer_name}
+              deliveryDate={order.expected_delivery_date ? new Date(order.expected_delivery_date) : null}
+              narration={order.notes}
+              details={orderDetails}
+            />
           ) : selectedFormat === 'thermal' && !isAvailableStock ? (
             <ThermalPrint80mm
               ref={printRef}
@@ -409,7 +509,7 @@ export function PrintSaleOrderDialog({
               taxType={order.tax_type}
               format={isAvailableStock ? 'a4' : selectedFormat === 'a5' ? 'a5-vertical' : selectedFormat === 'a5-horizontal' ? 'a5-horizontal' : 'a4'}
               colorScheme={settings?.sale_settings?.invoice_color_scheme || 'blue'}
-              invoiceFormat={isAvailableStock ? "standard" : invoiceStyle}
+              invoiceFormat={isAvailableStock || invoiceStyle === "order-details" ? "standard" : invoiceStyle}
               documentMode={isAvailableStock ? "available-stock" : "order"}
               printedAt={isAvailableStock ? (printedAt || new Date()) : undefined}
             />
