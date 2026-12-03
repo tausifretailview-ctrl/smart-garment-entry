@@ -1701,12 +1701,16 @@ Deno.serve(async (req) => {
                     const routedSettings = await findOrganizationByCustomerPhone(supabase, senderPhone);
                     if (routedSettings) {
                       console.log('Routed to organization:', routedSettings.organization_id);
-                      // Merge platform credentials with org settings
+                      // Merge platform credentials with org settings. The platform's key goes
+                      // only to the platform's own API address: the shop's row keeps its
+                      // messages and switches, never the address the key is sent to.
                       settings = {
                         ...routedSettings,
                         phone_number_id: settings.phone_number_id,
                         access_token: settings.access_token,
                         waba_id: settings.waba_id,
+                        custom_api_url: settings.custom_api_url ?? null,
+                        api_version: settings.api_version ?? null,
                       };
                     } else {
                       console.error('Could not route message - no organization found for customer:', senderPhone);

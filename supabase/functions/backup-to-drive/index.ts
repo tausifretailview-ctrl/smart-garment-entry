@@ -17,9 +17,10 @@ async function getAccessToken(): Promise<string> {
   const refreshToken = Deno.env.get('GOOGLE_REFRESH_TOKEN');
 
   console.log('Checking Google credentials...');
-  console.log('Client ID present:', !!clientId, clientId ? `(${clientId.substring(0, 20)}...)` : '');
+  // Presence only: no part of a key or token is written to the function logs.
+  console.log('Client ID present:', !!clientId);
   console.log('Client Secret present:', !!clientSecret);
-  console.log('Refresh Token present:', !!refreshToken, refreshToken ? `(${refreshToken.substring(0, 20)}...)` : '');
+  console.log('Refresh Token present:', !!refreshToken);
 
   if (!clientId || !clientSecret || !refreshToken) {
     const missing = [];
@@ -43,8 +44,8 @@ async function getAccessToken(): Promise<string> {
   });
 
   const responseText = await response.text();
+  // Status only: the response body holds the access token.
   console.log('Google OAuth response status:', response.status);
-  console.log('Google OAuth response:', responseText);
 
   if (!response.ok) {
     throw new Error(`Failed to refresh Google access token: ${responseText}`);
@@ -155,16 +156,20 @@ Deno.serve(async (req) => {
       throw new Error('Organization ID is required');
     }
 
-    // Verify user belongs to organization
+    // A full export of the shop's data: the shop's admin or manager only (the Backup screen
+    // is theirs), not every staff login.
     const { data: membership } = await supabase
       .from('organization_members')
-      .select('id')
+      .select('id, role')
       .eq('organization_id', organizationId)
       .eq('user_id', user.id)
-      .single();
+      .maybeSingle();
 
     if (!membership) {
       throw new Error('User does not belong to this organization');
+    }
+    if (!['admin', 'manager'].includes(String(membership.role))) {
+      throw new Error('Only the shop admin or manager can take a backup');
     }
 
     // Get organization name

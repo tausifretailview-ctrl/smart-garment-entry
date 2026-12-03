@@ -5,7 +5,7 @@ import {
   normalizeWhatsAppAccessToken,
   parseWhatsAppProviderError,
 } from "../_shared/whatsappAuth.ts";
-import { normalizeWhatsAppApiBaseUrl, normalizeWhatsAppApiVersion } from "../_shared/whatsappUrl.ts";
+import { isPublicHttpsUrl, normalizeWhatsAppApiBaseUrl, normalizeWhatsAppApiVersion } from "../_shared/whatsappUrl.ts";
 import { buildPublicInvoiceViewUrl, WHATSAPP_FALLBACK_HEADER_IMAGE_URL } from "../_shared/publicInvoiceLink.ts";
 import { formatPhoneNumber } from "../_shared/whatsappPhone.ts";
 import { getGatewayConfig, sendViaBuiltinGateway } from "../_shared/builtinGatewaySend.ts";
@@ -581,6 +581,14 @@ serve(async (req) => {
       );
     }
 
+    // A file link from the caller is fetched by this server (WappConnect / gateway sends):
+    // only an https link to a public host is accepted, never one into the server's own network.
+    if (String(documentUrl ?? '').trim() && !isPublicHttpsUrl(documentUrl)) {
+      return new Response(
+        JSON.stringify({ success: false, error: 'documentUrl must be a public https link' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
 
     // For non-template messages, message is required unless a file attachment is provided
     const isTemplateMessage = templateType || templateName;
