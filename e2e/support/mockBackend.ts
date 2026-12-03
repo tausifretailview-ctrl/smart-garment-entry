@@ -100,6 +100,15 @@ export class MockBackend {
     return this;
   }
 
+  /** Tables whose reads honour `col=in.(a,b)` (off by default: older tests rely on it being ignored). */
+  private readonly inFilterTables = new Set<string>();
+
+  /** Make reads of `tables` keep only rows whose column is in the `in.(…)` list sent. */
+  honourInFilters(...tables: string[]): this {
+    for (const table of tables) this.inFilterTables.add(table);
+    return this;
+  }
+
   addRows(table: string, rows: Row[]): this {
     (this.tables[table] ??= []).push(...rows);
     return this;
@@ -261,6 +270,13 @@ export class MockBackend {
       }
       if (raw === "not.is.null") {
         rows = rows.filter((r) => r[col] !== null && r[col] !== undefined);
+        continue;
+      }
+      // `col=in.(a,b)`, only for tables that asked for it (honourInFilters).
+      const inList = /^in\.\((.*)\)$/.exec(raw);
+      if (inList && this.inFilterTables.has(table)) {
+        const values = new Set(inList[1].split(",").map((v) => v.trim().replace(/^"(.*)"$/, "$1")));
+        rows = rows.filter((r) => !(col in r) || values.has(String(r[col])));
         continue;
       }
       // `col=gt.n` (e.g. only variants with stock).

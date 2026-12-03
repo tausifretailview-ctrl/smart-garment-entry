@@ -49,6 +49,10 @@ export interface ProfitLine {
   returnAmount: number;
   /** Purchase cost of the returned qty (return lines only). Used by the S/R Adjusted view. */
   returnCOGS?: number;
+  /** MRP value of the returned qty (return lines only; variant MRP, else the return amount). */
+  returnMrp?: number;
+  /** Scanned barcode on the bill line, when there is one. */
+  barcode?: string | null;
   supplierId: string | null;
   supplierName: string;
   productId: string;
@@ -215,7 +219,10 @@ async function fetchAllPages<T>(
 }
 
 type VariantCostMaps = {
-  variantMap: Map<string, { id: string; pur_price: number | null; product_id: string }>;
+  variantMap: Map<
+    string,
+    { id: string; pur_price: number | null; product_id: string; mrp?: number | null }
+  >;
   variantPurchasePriceMap: Map<string, number>;
   variantToSupplier: Map<string, { id: string | null; name: string }>;
 };
@@ -235,7 +242,7 @@ async function buildVariantCostMaps(
       variantBatches.map((batchIds) =>
         supabase
           .from("product_variants")
-          .select("id, pur_price, product_id")
+          .select("id, pur_price, product_id, mrp")
           .eq("organization_id", organizationId)
           .in("id", batchIds)
           .then(({ data }) => data ?? []),
@@ -545,6 +552,7 @@ export async function loadProfitDataset(
       sign: 1,
       returnQty: 0,
       returnAmount: 0,
+      barcode: item.barcode ?? null,
       supplierId: supplier.id,
       supplierName: supplier.name,
       productId: productId || item.product_name || "unknown",
@@ -586,8 +594,10 @@ export async function loadProfitDataset(
     const lineTotal = Number(item.line_total) || 0;
     if (qty === 0 && lineTotal === 0) return;
 
-    const { cogs, purPrice } = lineCogs(qty, item.variant_id, productType, maps);
+    const { cogs } = lineCogs(qty, item.variant_id, productType, maps);
     const supplier = resolveSupplier(item.variant_id, productType);
+    const variantMrp = Number(variant?.mrp) || 0;
+    const returnMrp = variantMrp > 0 ? Math.abs(qty) * variantMrp : Math.abs(lineTotal);
 
     // Returns are informational only — never reverse revenue/COGS in profit math.
     lines.push({
@@ -602,6 +612,8 @@ export async function loadProfitDataset(
       returnQty: qty,
       returnAmount: Math.abs(lineTotal),
       returnCOGS: cogs,
+      returnMrp,
+      barcode: item.barcode ?? null,
       supplierId: supplier.id,
       supplierName: supplier.name,
       productId: productId || item.product_name || "unknown",

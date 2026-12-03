@@ -90,6 +90,7 @@ export const SalesAnalyticsDashboard = lazyWithRetry(() => import("@/pages/Sales
 export const AccountingReports = lazyWithRetry(() => import("@/pages/AccountingReports"));
 export const ExpenseSalaryReport = lazyWithRetry(() => import("@/pages/ExpenseSalaryReport"));
 export const NetProfitAnalysis = lazyWithRetry(() => import("@/pages/NetProfitAnalysis"));
+export const ProductsSoldReport = lazyWithRetry(() => import("@/pages/ProductsSoldReport"));
 export const HourlySalesAnalysis = lazyWithRetry(() => import("@/pages/HourlySalesAnalysis"));
 export const RecycleBin = lazyWithRetry(() => import("@/pages/RecycleBin"));
 export const ListSkeletonSpotCheck = import.meta.env.DEV

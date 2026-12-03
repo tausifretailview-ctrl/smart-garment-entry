@@ -98,6 +98,7 @@ import {
   AccountingReports,
   ExpenseSalaryReport,
   NetProfitAnalysis,
+  ProductsSoldReport,
   HourlySalesAnalysis,
   RecycleBin,
   ListSkeletonSpotCheck,
@@ -1743,6 +1744,18 @@ export function AppRoutes() {
               <RoleProtectedRoute allowedRoles={["admin", "manager"]}>
                 <Layout>
                   <NetProfitAnalysis />
+                </Layout>
+              </RoleProtectedRoute>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="products-sold"
+          element={
+            <ProtectedRoute>
+              <RoleProtectedRoute allowedRoles={["admin", "manager"]}>
+                <Layout>
+                  <ProductsSoldReport />
                 </Layout>
               </RoleProtectedRoute>
             </ProtectedRoute>
