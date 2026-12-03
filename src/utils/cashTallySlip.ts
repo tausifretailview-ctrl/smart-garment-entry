@@ -1,8 +1,12 @@
 /**
  * Cash tally acknowledgement slip (thermal), printed from Account Tally (day close), the POS Cash
- * Tally pop-up and Close Shift. Laid out like a bank deposit slip: receipt no., branch code, user,
- * machine (counter), cashier, note denominations, Cash / Card / UPI, total in words, signatures.
- * Below that: sale, sale return, discount and loyalty points redeemed for the period.
+ * Tally pop-up and Close Shift.
+ *
+ * Dec 2026 (Patel R Choice: "Total sale 8730, Sale return 1440, Discount 965" under Cash / UPI did
+ * not show how the figures add up). Now laid out as a calculation:
+ *   Sale (before discount) − Discount − Points − Sale return = NET SALE,
+ *   then the net sale by Cash / Card / UPI (/ Bank / Credit / credit note), adding up to it,
+ *   then the cash count: notes, opening cash, cash expected, cash counted, short / excess.
  */
 import { paymentAmountToWords } from "@/utils/paymentReceiptWords";
 
@@ -35,7 +39,93 @@ export type CashTallySlipData = {
   pointsRedeemed: { amount: number; bills: number } | null;
   /** Counted cash − expected cash (short is negative); null to leave out. */
   difference: number | null;
+  /** Bills in the sale total. */
+  bills?: number | null;
+  /** The net sale by how it was received (sale money less return refunds); see slipReceivedFromFlows. */
+  received?: SlipReceived | null;
+  /** Cash in the drawer at the start of the day / shift. */
+  openingCash?: number | null;
 };
+
+export type SlipReceived = { cash: number; card: number; upi: number; bank: number; credit: number };
+
+type FlowModes = { cash: number; card: number; upi: number; bank: number; credit: number };
+
+/**
+ * Net sale by mode from the tally's drawer flows: what the bills took by Cash / Card / UPI / Bank,
+ * less sale-return money paid back by that mode; Credit = pay-later bills.
+ */
+export function slipReceivedFromFlows(flows: {
+  posSales: FlowModes;
+  invoiceSales?: FlowModes | null;
+  saleReturnRefunds?: FlowModes | null;
+}): SlipReceived {
+  const inv = flows.invoiceSales;
+  const back = flows.saleReturnRefunds;
+  const mode = (k: keyof FlowModes) => r2(num(flows.posSales[k]) + num(inv?.[k]) - (k === "credit" ? 0 : num(back?.[k])));
+  return { cash: mode("cash"), card: mode("card"), upi: mode("upi"), bank: mode("bank"), credit: mode("credit") };
+}
+
+export type SlipSummaryLine = { key: string; label: string; amount: number };
+
+export type SlipSaleSummary = {
+  /** Sale before discount and points (bills' net + discount + points). */
+  gross: number;
+  discount: number;
+  points: number;
+  pointBills: number;
+  returnAmount: number;
+  returnCount: number;
+  /** Bills' net less sale returns. */
+  net: number;
+  /** Net sale by mode; only modes with money, Cash / Card / UPI always. */
+  received: SlipSummaryLine[];
+  /** Sum of `received` (equals `net`). */
+  receivedTotal: number;
+};
+
+/**
+ * The slip's sale calculation. A difference between the net sale and the money received by mode
+ * (a return kept as a credit note, a bill paid by credit note or advance) prints as its own line so
+ * the column always adds up to the net sale.
+ */
+export function slipSaleSummary(d: CashTallySlipData): SlipSaleSummary | null {
+  if (d.sale == null) return null;
+  const discount = r2(num(d.discount));
+  const points = r2(num(d.pointsRedeemed?.amount));
+  const returnAmount = r2(num(d.saleReturn?.amount));
+  const gross = r2(num(d.sale) + discount + points);
+  const net = r2(num(d.sale) - returnAmount);
+  const rec: SlipReceived = d.received ?? { cash: num(d.cash), card: num(d.card), upi: num(d.upi), bank: 0, credit: 0 };
+  const received: SlipSummaryLine[] = [
+    { key: "cash", label: "Cash", amount: r2(num(rec.cash)) },
+    { key: "card", label: "Card", amount: r2(num(rec.card)) },
+    { key: "upi", label: "UPI", amount: r2(num(rec.upi)) },
+  ];
+  if (Math.abs(num(rec.bank)) >= 0.01) received.push({ key: "bank", label: "Bank", amount: r2(num(rec.bank)) });
+  if (Math.abs(num(rec.credit)) >= 0.01) received.push({ key: "credit", label: "Credit (pay later)", amount: r2(num(rec.credit)) });
+  if (d.received) {
+    const other = r2(net - received.reduce((t, l) => t + l.amount, 0));
+    if (Math.abs(other) >= 0.01) {
+      received.push({
+        key: "adjusted",
+        label: other > 0 ? "Credit note / advance used" : "Return kept as credit note",
+        amount: other,
+      });
+    }
+  }
+  return {
+    gross,
+    discount,
+    points,
+    pointBills: num(d.pointsRedeemed?.bills),
+    returnAmount,
+    returnCount: num(d.saleReturn?.count),
+    net,
+    received,
+    receivedTotal: r2(received.reduce((t, l) => t + l.amount, 0)),
+  };
+}
 
 const num = (v: unknown) => {
   const n = Number(v);
@@ -124,13 +214,15 @@ const isHold = (s: SlipSaleInput) =>
 export function slipSaleAdjustments(
   sales: ReadonlyArray<SlipSaleInput> | null | undefined,
   returns: ReadonlyArray<SlipReturnInput> | null | undefined,
-): Pick<CashTallySlipData, "sale" | "discount" | "pointsRedeemed" | "saleReturn"> {
+): Pick<CashTallySlipData, "sale" | "discount" | "pointsRedeemed" | "saleReturn" | "bills"> {
   let sale = 0;
+  let bills = 0;
   let discount = 0;
   let points = 0;
   let pointBills = 0;
   for (const s of sales ?? []) {
     if (!s || isHold(s)) continue;
+    bills += 1;
     sale += num(s.net_amount);
     discount += num(s.discount_amount) + num(s.flat_discount_amount);
     const p = num(s.points_redeemed_amount);
@@ -142,6 +234,7 @@ export function slipSaleAdjustments(
   const rs = (returns ?? []).filter(Boolean);
   return {
     sale: r2(sale),
+    bills,
     discount: r2(discount),
     pointsRedeemed: { amount: r2(points), bills: pointBills },
     saleReturn: { amount: r2(rs.reduce((t, r) => t + num(r.net_amount), 0)), count: rs.length },
@@ -156,7 +249,7 @@ export function slipMoney(n: number): string {
 /** A shift's bills: returns are the ones taken back on those bills (exchange), by bill. */
 export function shiftSlipAdjustments(
   sales: ReadonlyArray<SlipSaleInput & { is_cancelled?: boolean | null; sale_return_adjust?: number | null }> | null | undefined,
-): Pick<CashTallySlipData, "sale" | "discount" | "pointsRedeemed" | "saleReturn"> {
+): Pick<CashTallySlipData, "sale" | "discount" | "pointsRedeemed" | "saleReturn" | "bills"> {
   const live = (sales ?? []).filter((s) => s && !s.is_cancelled && !isHold(s));
   const adj = slipSaleAdjustments(live, []);
   const withReturn = live.filter((s) => num(s.sale_return_adjust) > 0);

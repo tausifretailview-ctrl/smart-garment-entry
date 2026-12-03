@@ -3,8 +3,8 @@ import { E2E_ORG_ID, E2E_ORG_SLUG } from "./support/mockBackend";
 
 /**
  * Patel R Choice (Nov 2026): the day's cash handed over is printed on the thermal printer like a
- * bank acknowledgement receipt (branch code, notes, Cash / Card / UPI, total in words), with the
- * day's sale return, discount and points redeemed below it.
+ * bank acknowledgement receipt. Dec 2026: as a calculation, Sale − Discount − Points − Sale return =
+ * Net sale, then Cash / Card / UPI adding up to it, then the cash count.
  */
 const today = (() => {
   const d = new Date();
@@ -63,20 +63,29 @@ test("Account Tally prints the thermal acknowledgement slip", async ({ page, bac
   await expect(slip).toContainText("Patel R Choice");
   await expect(slip).toContainText("No. 244");
   await expect(slip).toContainText("Branch : PRCL");
-  await expect(slip.locator('[data-slip-line="cash"]')).toHaveText("CASH3849.00");
-  await expect(slip.locator('[data-slip-line="card"]')).toHaveText("CREDIT/DEBIT CARD6840.00");
+  // Sale − Discount − Points − Return = Net sale, then the net sale by mode (adds up to it).
+  await expect(slip.locator('[data-slip-line="sale"]')).toHaveText("Sale (3 bills)22818.00");
+  await expect(slip.locator('[data-slip-line="discount"]')).toHaveText("Less: Discount-170.00");
+  await expect(slip.locator('[data-slip-line="points"]')).toHaveText("Less: Points (1 bill)-30.00");
+  await expect(slip.locator('[data-slip-line="sale-return"]')).toHaveText("Less: Sale return (1)-299.00");
+  await expect(slip.locator('[data-slip-line="net-sale"]')).toHaveText("NET SALE22319.00");
+  await expect(slip.locator('[data-slip-line="cash"]')).toHaveText("Cash3849.00");
+  await expect(slip.locator('[data-slip-line="card"]')).toHaveText("Card6840.00");
   await expect(slip.locator('[data-slip-line="upi"]')).toHaveText("UPI11630.00");
-  await expect(slip.locator('[data-slip-line="total"]')).toHaveText("TOTAL AMOUNT :22319.00");
+  await expect(slip.locator('[data-slip-line="total"]')).toHaveText("TOTAL :22319.00");
   await expect(slip).toContainText("Rupees Twenty Two Thousand Three Hundred Nineteen Only");
-  await expect(slip.locator('[data-slip-line="sale-return"]')).toHaveText("Sale return (1)299.00");
-  await expect(slip.locator('[data-slip-line="discount"]')).toHaveText("Discount170.00");
-  await expect(slip.locator('[data-slip-line="points"]')).toHaveText("Points redeemed (1 bill)30.00");
+  // Cash count: opening + cash received = expected; counted; no short / excess.
+  await expect(slip.locator('[data-slip-line="opening"]')).toHaveText("Opening cash0.00");
+  await expect(slip.locator('[data-slip-line="cash-received"]')).toHaveText("+ Cash received3849.00");
+  await expect(slip.locator('[data-slip-line="expected"]')).toHaveText("Cash expected3849.00");
+  await expect(slip.locator('[data-slip-line="counted"]')).toHaveText("CASH COUNTED3849.00");
+  await expect(slip.locator('[data-slip-line="difference"]')).toHaveCount(0);
 
   await page.getByTestId("cash-tally-slip-print").filter({ visible: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __printed?: unknown[] }).__printed?.length ?? 0), { timeout: 20_000 }).toBe(1);
   const [printed] = (await page.evaluate(() => (window as unknown as { __printed: string[] }).__printed));
   expect(printed).toContain("Acknowledgement Receipt");
-  expect(printed).toContain("TOTAL AMOUNT :22319.00");
+  expect(printed).toContain("NET SALE22319.00");
 
   // Screenshot of the slip itself, as the printer gets it.
   const html = await slip.evaluate((el) => el.outerHTML);

@@ -19,7 +19,7 @@ import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useReactToPrint } from "@/hooks/useGuardedReactToPrint";
 import { useCashTallySlipPrint } from "@/hooks/useCashTallySlipPrint";
 import { CashTallyThermalSlip } from "@/components/CashTallyThermalSlip";
-import { resolveBranchCode, slipSaleAdjustments, type CashTallySlipData } from "@/utils/cashTallySlip";
+import { resolveBranchCode, slipReceivedFromFlows, slipSaleAdjustments, type CashTallySlipData } from "@/utils/cashTallySlip";
 import { fetchDayCloseSlipNo } from "@/lib/data/cashTallySlipNo";
 import { POS_BUSINESS_DAY_QUERY_HEAD } from "@/hooks/usePosBusinessDay";
 import { readDeviceCounter } from "@/lib/data/posShifts";
@@ -543,9 +543,12 @@ export default function DailyAccountTally() {
       card: actualCard ?? expectedCard,
       upi: actualUpi ?? expectedUpi,
       ...slipSaleAdjustments(salesQ.data, refundsQ.data),
+      received: slipReceivedFromFlows(flows),
+      openingCash,
       difference,
     };
   }, [
+    flows, openingCash,
     settings, currentOrganization?.name, slipNoQ.data, dateStr, userLabel, orgId, savedMeta, notes, shortReason,
     counts, coins, counted, actualCard, expectedCard, actualUpi, expectedUpi, salesQ.data, refundsQ.data, difference,
   ]);

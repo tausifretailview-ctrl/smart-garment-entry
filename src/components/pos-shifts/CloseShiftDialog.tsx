@@ -88,6 +88,8 @@ export function CloseShiftDialog({
       card: summary.card,
       upi: summary.upi,
       ...shiftSlipAdjustments(sales),
+      received: { cash: summary.cash, card: summary.card, upi: summary.upi, bank: 0, credit: summary.credit },
+      openingCash: Number(shift.opening_cash) || 0,
       difference,
     };
   }, [settings, currentOrganization?.name, slipNo, shift, remarks, notes, counted, summary, sales, difference]);

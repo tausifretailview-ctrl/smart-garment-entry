@@ -6,6 +6,7 @@ import {
   slipDateTime,
   slipDenominationRows,
   slipMoney,
+  slipSaleSummary,
   slipTotal,
   type CashTallySlipData,
 } from "@/utils/cashTallySlip";
@@ -32,9 +33,24 @@ export const CashTallyThermalSlip = forwardRef<HTMLDivElement, { data: CashTally
     const rule: CSSProperties = { borderTop: "1px dashed #000", margin: "3px 0" };
     const row: CSSProperties = { display: "flex", justifyContent: "space-between", gap: "4px" };
     const total = slipTotal(data);
+    const summary = slipSaleSummary(data);
+    const heading: CSSProperties = { fontWeight: 900, marginTop: "2px" };
+    const big: CSSProperties = { fontSize: narrow ? "12.5px" : "14px", fontWeight: 900 };
+    const minus = (n: number) => (n ? `-${slipMoney(n)}` : slipMoney(0));
+    // Cash expected = opening + cash received for the net sale + other cash in / out (old balance,
+    // advance, expenses, supplier payments…), shown when the expected cash is known.
+    const drawer =
+      data.difference != null && summary
+        ? (() => {
+            const expected = Math.round((Number(data.cash) - data.difference) * 100) / 100;
+            const opening = Math.round((Number(data.openingCash) || 0) * 100) / 100;
+            const cashReceived = summary.received.find((l) => l.key === "cash")?.amount ?? 0;
+            return { opening, cashReceived, expected, other: Math.round((expected - opening - cashReceived) * 100) / 100 };
+          })()
+        : null;
 
-    const Line = ({ label, value, testId }: { label: ReactNode; value: string; testId?: string }) => (
-      <div style={row} data-slip-line={testId}>
+    const Line = ({ label, value, testId, indent }: { label: ReactNode; value: string; testId?: string; indent?: boolean }) => (
+      <div style={indent ? { ...row, paddingLeft: "2ch" } : row} data-slip-line={testId}>
         <span>{label}</span>
         <span style={{ whiteSpace: "nowrap" }}>{value}</span>
       </div>
@@ -53,7 +69,57 @@ export const CashTallyThermalSlip = forwardRef<HTMLDivElement, { data: CashTally
         <div>Cashier: {data.cashier || "-"}</div>
         <div>Narration: {data.narration || ""}</div>
         <div>Deposited on: {slipDateTime(data.depositedAt)}</div>
-        <div style={rule} />
+        {summary ? (
+          <>
+            <div style={rule} />
+            <div style={heading}>SALE SUMMARY</div>
+            <Line
+              label={`Sale${data.bills ? ` (${data.bills} bill${data.bills === 1 ? "" : "s"})` : ""}`}
+              value={slipMoney(summary.gross)}
+              testId="sale"
+            />
+            <Line label="Less: Discount" value={minus(summary.discount)} testId="discount" />
+            {summary.points ? (
+              <Line
+                label={`Less: Points${summary.pointBills ? ` (${summary.pointBills} bill${summary.pointBills === 1 ? "" : "s"})` : ""}`}
+                value={minus(summary.points)}
+                testId="points"
+              />
+            ) : null}
+            <Line
+              label={`Less: Sale return${summary.returnCount ? ` (${summary.returnCount})` : ""}`}
+              value={minus(summary.returnAmount)}
+              testId="sale-return"
+            />
+            <div style={rule} />
+            <div style={big}>
+              <Line label="NET SALE" value={slipMoney(summary.net)} testId="net-sale" />
+            </div>
+            <div style={rule} />
+            <div style={heading}>RECEIVED BY</div>
+            {summary.received.map((l) => (
+              <Line key={l.key} label={l.label} value={slipMoney(l.amount)} testId={l.key} indent />
+            ))}
+            <div style={rule} />
+            <div style={big}>
+              <Line label="TOTAL :" value={slipMoney(summary.receivedTotal)} testId="total" />
+            </div>
+            <div style={{ fontWeight: 400 }}>{slipAmountWords(summary.receivedTotal)}</div>
+          </>
+        ) : (
+          <>
+            <div style={rule} />
+            <Line label="CASH" value={slipMoney(data.cash)} testId="cash" />
+            <Line label="CREDIT/DEBIT CARD" value={slipMoney(data.card)} testId="card" />
+            <Line label="UPI" value={slipMoney(data.upi)} testId="upi" />
+            <div style={rule} />
+            <Line label="TOTAL AMOUNT :" value={slipMoney(total)} testId="total" />
+            <div style={{ fontWeight: 400 }}>{slipAmountWords(total)}</div>
+          </>
+        )}
+
+        <div style={{ ...rule, borderTopStyle: "double", borderTopWidth: "3px" }} />
+        <div style={heading}>CASH COUNT</div>
         <div>Denomination (Notes)</div>
         {slipDenominationRows(data.notes, data.coins).map((r) => (
           <div key={r.label} style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", gap: "4px" }}>
@@ -63,42 +129,29 @@ export const CashTallyThermalSlip = forwardRef<HTMLDivElement, { data: CashTally
           </div>
         ))}
         <div style={rule} />
-        <Line label="CASH" value={slipMoney(data.cash)} testId="cash" />
-        <div style={rule} />
-        <Line label="CREDIT/DEBIT CARD" value={slipMoney(data.card)} testId="card" />
-        <div style={rule} />
-        <Line label="UPI" value={slipMoney(data.upi)} testId="upi" />
-        <div style={rule} />
-        <Line label="TOTAL AMOUNT :" value={slipMoney(total)} testId="total" />
-        <div style={{ fontWeight: 400 }}>{slipAmountWords(total)}</div>
-
-        {data.sale != null || data.saleReturn || data.discount != null || data.pointsRedeemed ? (
+        {drawer ? (
           <>
-            <div style={rule} />
-            {data.sale != null ? <Line label="Total sale" value={slipMoney(data.sale)} testId="sale" /> : null}
-            {data.saleReturn ? (
+            <Line label="Opening cash" value={slipMoney(drawer.opening)} testId="opening" />
+            <Line label="+ Cash received" value={slipMoney(drawer.cashReceived)} testId="cash-received" />
+            {Math.abs(drawer.other) >= 0.01 ? (
               <Line
-                label={`Sale return${data.saleReturn.count ? ` (${data.saleReturn.count})` : ""}`}
-                value={slipMoney(data.saleReturn.amount)}
-                testId="sale-return"
+                label={drawer.other < 0 ? "- Cash paid out" : "+ Other cash in"}
+                value={slipMoney(Math.abs(drawer.other))}
+                testId="other-cash"
               />
             ) : null}
-            {data.discount != null ? <Line label="Discount" value={slipMoney(data.discount)} testId="discount" /> : null}
-            {data.pointsRedeemed ? (
-              <Line
-                label={`Points redeemed${data.pointsRedeemed.bills ? ` (${data.pointsRedeemed.bills} bill${data.pointsRedeemed.bills === 1 ? "" : "s"})` : ""}`}
-                value={slipMoney(data.pointsRedeemed.amount)}
-                testId="points"
-              />
-            ) : null}
-            {data.difference != null && Math.abs(data.difference) >= 0.01 ? (
-              <Line
-                label={data.difference < 0 ? "Cash short" : "Cash excess"}
-                value={slipMoney(Math.abs(data.difference))}
-                testId="difference"
-              />
-            ) : null}
+            <Line label="Cash expected" value={slipMoney(drawer.expected)} testId="expected" />
           </>
+        ) : null}
+        <div style={big}>
+          <Line label="CASH COUNTED" value={slipMoney(data.cash)} testId="counted" />
+        </div>
+        {data.difference != null && Math.abs(data.difference) >= 0.01 ? (
+          <Line
+            label={data.difference < 0 ? "Cash short" : "Cash excess"}
+            value={slipMoney(Math.abs(data.difference))}
+            testId="difference"
+          />
         ) : null}
 
         <div style={{ ...row, marginTop: "14mm", fontWeight: 400, alignItems: "flex-start" }}>
