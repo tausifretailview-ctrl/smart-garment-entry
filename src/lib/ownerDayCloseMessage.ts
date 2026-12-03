@@ -109,9 +109,17 @@ function shopSection(s: OwnerDayCloseShop, date: string): string[] {
   return lines;
 }
 
-/** The whole WhatsApp message: heading, one slip section per shop, then all shops' totals. */
-export function buildOwnerDayCloseMessage(input: { date: string; shops: readonly OwnerDayCloseShop[] }): string {
-  const { date, shops } = input;
+/**
+ * The whole WhatsApp message: heading, one slip section per shop, then all shops' totals.
+ * One shop (the message sent by itself when that shop closes the day): the heading names the
+ * shop; `updated` marks a day close changed after it was first sent.
+ */
+export function buildOwnerDayCloseMessage(input: {
+  date: string;
+  shops: readonly OwnerDayCloseShop[];
+  updated?: boolean;
+}): string {
+  const { date, shops, updated = false } = input;
   const closed = shops.filter((s) => closeOn(s, date)?.closed);
   const notClosed = shops.filter((s) => !closeOn(s, date)?.closed);
   const rule = "-".repeat(SLIP_WIDTH);
@@ -141,9 +149,15 @@ export function buildOwnerDayCloseMessage(input: { date: string; shops: readonly
     if (notClosed.length > 0) body.push(...wrapSlip(`Not closed: ${notClosed.map((s) => s.name).join(", ")}`));
   }
 
+  const heading =
+    shops.length === 1
+      ? [`*Day close${updated ? " updated" : ""} · ${shops[0].name}*`, `${dayLabel(date)} · amounts in ₹`]
+      : [
+          `*Day close${updated ? " updated" : ""} · all shops*`,
+          `${dayLabel(date)} · ${closed.length} of ${shops.length} closed · amounts in ₹`,
+        ];
   return [
-    "*Day close · all shops*",
-    `${dayLabel(date)} · ${closed.length} of ${shops.length} closed · amounts in ₹`,
+    ...heading,
     "```",
     ...body,
     "```",
