@@ -60,6 +60,16 @@ export interface ConversionItem {
 
 type SaleOrderPrintPaper = "a4" | "a5" | "a5-horizontal" | "thermal";
 type SaleOrderPrintStyle = "standard" | "wholesale-size-grouping" | "order-details";
+/** The sale_order_items fields the Order Details print reads. */
+type OrderDetailsItem = {
+  deleted_at?: string | null;
+  product_id?: string | null;
+  product_name: string | null;
+  color?: string | null;
+  size?: string | null;
+  order_qty: number | null;
+  unit_price: number | null;
+};
 
 /** The style picked last on this computer (Sale Order dashboard and Dispatch share it). */
 const PRINT_STYLE_KEY = "ezzy.saleOrderPrintStyle";
@@ -195,7 +205,7 @@ export function PrintSaleOrderDialog({
     let cancelled = false;
     const ids = [
       ...new Set(
-        ((order.sale_order_items || []) as any[])
+        ((order.sale_order_items || []) as OrderDetailsItem[])
           .filter((i) => !i.deleted_at)
           .map((i) => i.product_id)
           .filter(Boolean),
@@ -216,7 +226,7 @@ export function PrintSaleOrderDialog({
   const orderDetails = useMemo(
     () =>
       buildOrderDetails(
-        ((order?.sale_order_items || []) as any[])
+        ((order?.sale_order_items || []) as OrderDetailsItem[])
           .filter((i) => !i.deleted_at)
           .map((i) => ({
             productId: i.product_id,
