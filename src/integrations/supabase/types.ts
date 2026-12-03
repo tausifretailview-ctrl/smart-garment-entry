@@ -17448,6 +17448,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      salesman_update_sale_order: {
+        Args: { p_header: Json; p_lines: Json; p_order_id: string }
+        Returns: Json
+      }
       save_document_with_lines: {
         Args: {
           p_document_id: string
