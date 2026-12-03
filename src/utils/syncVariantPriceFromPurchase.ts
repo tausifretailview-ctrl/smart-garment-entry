@@ -20,6 +20,8 @@ interface SyncVariantPriceParams {
   purchaseDate?: string | null;
   /** Wholesale, no barcode: the new rate goes on this row; no new row (src/lib/noBarcodeMode.ts). */
   keepSameRow?: boolean;
+  /** Same barcode series: a new price tier keeps this barcode (sibling row, same barcode). */
+  sameBarcodeSeries?: boolean;
 }
 
 export type SyncVariantPriceResult = {
@@ -51,7 +53,17 @@ function parsePurchaseDate(purchaseDate?: string | null): string {
 export async function syncVariantPriceFromPurchase(
   params: SyncVariantPriceParams,
 ): Promise<SyncVariantPriceResult> {
-  const { barcode, purPrice, salePrice, organizationId, variantId, mrp, purchaseDate, keepSameRow } = params;
+  const {
+    barcode,
+    purPrice,
+    salePrice,
+    organizationId,
+    variantId,
+    mrp,
+    purchaseDate,
+    keepSameRow,
+    sameBarcodeSeries,
+  } = params;
 
   if (!organizationId) return null;
   if (!variantId && !barcode) return null;
@@ -66,6 +78,7 @@ export async function syncVariantPriceFromPurchase(
     incomingMrp: mrp,
     purchaseDate,
     keepSameRow,
+    sameBarcodeSeries,
   });
   if (!resolved) return null;
 
@@ -130,8 +143,15 @@ export async function syncLastPurchaseFromBillLines(opts: {
   organizationId: string;
   purchaseDate?: string | null;
   items: SyncLastPurchaseBillItem[];
+  /**
+   * Wholesale (no barcode) / Same barcode series: a new price updates the line's own row; no
+   * sibling row with a new barcode is made.
+   */
+  keepSameRow?: boolean;
+  /** Same barcode series: a new price tier keeps the line's barcode (sibling row, same barcode). */
+  sameBarcodeSeries?: boolean;
 }): Promise<number> {
-  const { organizationId, purchaseDate, items } = opts;
+  const { organizationId, purchaseDate, items, keepSameRow, sameBarcodeSeries } = opts;
   if (!organizationId || items.length === 0) return 0;
 
   const unique: SyncLastPurchaseBillItem[] = [];
@@ -155,6 +175,8 @@ export async function syncLastPurchaseFromBillLines(opts: {
     incomingSalePrice: Number(item.sale_price) || 0,
     incomingMrp: item.mrp != null ? Number(item.mrp) : undefined,
     purchaseDate,
+    keepSameRow,
+    sameBarcodeSeries,
   }));
 
   const resolvedTiers = await resolveVariantsForIncomingPriceTiers(resolveParams);
@@ -243,7 +265,7 @@ export async function resolvePurchaseLineItemsForPriceTiers<T extends {
   organizationId: string,
   items: T[],
   purchaseDate?: string | null,
-  opts: { keepSameRow?: boolean } = {},
+  opts: { keepSameRow?: boolean; sameBarcodeSeries?: boolean } = {},
 ): Promise<T[]> {
   const tierParams: Array<{
     index: number;
@@ -268,6 +290,7 @@ export async function resolvePurchaseLineItemsForPriceTiers<T extends {
         incomingMrp: item.mrp,
         purchaseDate,
         keepSameRow: opts.keepSameRow,
+        sameBarcodeSeries: opts.sameBarcodeSeries,
       },
     });
   }

@@ -2,7 +2,13 @@ import { posSaveBegin, posSaveMark } from "@/lib/posSaveTiming";
 import { findVariantIdByExtraBarcode, type VariantBarcodesDb } from "@/lib/data/variantBarcodes";
 import { packUnitOf, type PackUnit } from "@/lib/packUnits";
 import { isSupermarket, type BusinessTypeSettings } from "@/lib/businessType";
-import { NO_BARCODE_SOURCE, isAutoBarcodeMode, isNoBarcodeVariant, readBarcodeMode } from "@/lib/noBarcodeMode";
+import {
+  NO_BARCODE_SOURCE,
+  isAutoBarcodeMode,
+  isNoBarcodeVariant,
+  readBarcodeMode,
+  readSameBarcodeSeries,
+} from "@/lib/noBarcodeMode";
 import { useIndustrialMode } from "@/hooks/useIndustrialMode";
 import { fetchInIdBatches, ID_BATCH_SIZE } from "@/lib/data/fetchInIdBatches";
 import { warnTransferredPriceGaps } from "@/utils/transferredPriceWarning";
@@ -1092,6 +1098,7 @@ const PurchaseEntry = () => {
           variantId: item.sku_id || undefined,
           // Wholesale (no barcode): a new rate updates the colour's row, no new row.
           keepSameRow: noBarcodeModeRef.current,
+          sameBarcodeSeries: sameBarcodeSeriesRef.current,
           mrp: Number(item.mrp) || undefined,
           purchaseDate: format(billDate, "yyyy-MM-dd"),
         }).then((result) => {
@@ -2393,11 +2400,20 @@ const PurchaseEntry = () => {
   const noBarcodeMode = barcodeMode === 'none';
   const noBarcodeModeRef = useRef(noBarcodeMode);
   noBarcodeModeRef.current = noBarcodeMode;
+  // Settings → Purchase → Same barcode series (Patel R Choice, Dec 2026): a product keeps the
+  // barcode it was first bought / imported with on every repeat purchase. A new sale price or
+  // MRP becomes a second price under the SAME barcode (old stock keeps its price), as for
+  // manufacturer codes; POS asks which price when a barcode has more than one.
+  const sameBarcodeSeriesEnabled = readSameBarcodeSeries(settings);
+  const sameBarcodeSeriesRef = useRef(sameBarcodeSeriesEnabled);
+  sameBarcodeSeriesRef.current = sameBarcodeSeriesEnabled;
   // Picking an existing product: keep its row (no new row / barcode) for manufacturer codes,
-  // and always in a no-barcode (wholesale) shop — one stock row per colour.
+  // always in a no-barcode (wholesale) shop — one stock row per colour — and with Same barcode series.
   const keepSameRowOnSelect = (v: { barcode_source?: string | null; barcode?: string | null }) =>
-    noBarcodeMode || isNoBarcodeVariant(v) || shouldReuseExistingBarcodeOnPurchaseSelect(v);
-  const sameBarcodeSeriesEnabled = (settings?.purchase_settings as any)?.same_barcode_series === true;
+    noBarcodeMode ||
+    sameBarcodeSeriesEnabled ||
+    isNoBarcodeVariant(v) ||
+    shouldReuseExistingBarcodeOnPurchaseSelect(v);
 
   // Detect if a barcode was system-generated (belongs to this org's auto series)
   // System barcodes: orgNumber * 10000000 + sequence (e.g., org #9 → 90001001, 90001002...)
@@ -3840,6 +3856,8 @@ const PurchaseEntry = () => {
         incomingSalePrice: linePrices.sale_price,
         incomingMrp: linePrices.mrp,
         purchaseDate: format(billDate, "yyyy-MM-dd"),
+        keepSameRow: noBarcodeMode,
+        sameBarcodeSeries: sameBarcodeSeriesEnabled,
       });
 
       if (!resolved) {
@@ -6474,7 +6492,7 @@ const PurchaseEntry = () => {
         tierResolveOrgId,
         saveLines,
         format(billDate, "yyyy-MM-dd"),
-        { keepSameRow: noBarcodeMode },
+        { keepSameRow: noBarcodeMode, sameBarcodeSeries: sameBarcodeSeriesEnabled },
       );
       posSaveMark("price_tier_resolve");
       const tierRepoined = billLinesForSave.some(
@@ -6987,6 +7005,8 @@ const PurchaseEntry = () => {
             await syncLastPurchaseFromBillLines({
               organizationId: orgId,
               purchaseDate: format(billDate, "yyyy-MM-dd"),
+              keepSameRow: noBarcodeMode,
+              sameBarcodeSeries: sameBarcodeSeriesEnabled,
               items: priceTouchedItems.map((item) => ({
                 sku_id: item.sku_id,
                 product_id: item.product_id,
@@ -7520,6 +7540,8 @@ const PurchaseEntry = () => {
             await syncLastPurchaseFromBillLines({
               organizationId: postSaveOrgId,
               purchaseDate: format(billDate, "yyyy-MM-dd"),
+              keepSameRow: noBarcodeMode,
+              sameBarcodeSeries: sameBarcodeSeriesEnabled,
               items: billLinesForSave.map((item) => ({
                 sku_id: item.sku_id,
                 product_id: item.product_id,

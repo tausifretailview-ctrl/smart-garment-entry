@@ -161,6 +161,12 @@ export type ResolveVariantForIncomingPriceTierParams = {
    * never a new row for a new price tier.
    */
   keepSameRow?: boolean;
+  /**
+   * Settings → Purchase → Same barcode series: the shop's own barcode is kept like a
+   * manufacturer code — a new sale price / MRP gets a sibling row with the SAME barcode (old
+   * stock keeps its price), never a new barcode.
+   */
+  sameBarcodeSeries?: boolean;
 };
 
 export type ResolveVariantForIncomingPriceTierResult = {
@@ -190,6 +196,7 @@ type ForkRequest = {
   incomingSalePrice: number;
   incomingMrp?: number;
   purchaseDate?: string | null;
+  sameBarcodeSeries?: boolean;
 };
 
 function parsePurchaseDate(purchaseDate?: string | null): string {
@@ -515,10 +522,12 @@ function resolveWithoutFork(
         shouldAttachPurchaseLineToExistingBarcode({
           lineBarcode,
           liveHits: asBarcodeHits(hits),
-          reuseBarcodeOnFork: shouldReuseBarcodeOnPriceTierFork({
-            barcode_source: attachFrom.barcode_source,
-            barcode: lineBarcode,
-          }),
+          reuseBarcodeOnFork:
+            params.sameBarcodeSeries === true ||
+            shouldReuseBarcodeOnPriceTierFork({
+              barcode_source: attachFrom.barcode_source,
+              barcode: lineBarcode,
+            }),
         })
       ) {
         return {
@@ -589,6 +598,7 @@ function resolveWithoutFork(
     incomingSalePrice,
     incomingMrp,
     purchaseDate,
+    sameBarcodeSeries: params.sameBarcodeSeries,
   };
 }
 
@@ -658,6 +668,7 @@ async function forkProductAndVariantForTier(args: {
   incomingSalePrice: number;
   incomingMrp?: number;
   purchaseDate?: string | null;
+  sameBarcodeSeries?: boolean;
   ctx: TierResolutionContext;
 }): Promise<ResolveVariantForIncomingPriceTierResult> {
   const {
@@ -726,10 +737,12 @@ async function forkProductAndVariantForTier(args: {
   }
 
   const sourceBarcode = (sourceVariant.barcode || "").trim();
-  const reuseBarcode = shouldReuseBarcodeOnPriceTierFork({
-    barcode_source: sourceVariant.barcode_source,
-    barcode: sourceBarcode,
-  });
+  const reuseBarcode =
+    args.sameBarcodeSeries === true ||
+    shouldReuseBarcodeOnPriceTierFork({
+      barcode_source: sourceVariant.barcode_source,
+      barcode: sourceBarcode,
+    });
   const lastPurchaseDate = parsePurchaseDate(purchaseDate);
   const mrpVal = Number(incomingMrp) || 0;
 
@@ -836,6 +849,7 @@ async function executeForkRequests(
           incomingSalePrice: req.incomingSalePrice,
           incomingMrp: req.incomingMrp,
           purchaseDate: req.purchaseDate,
+          sameBarcodeSeries: req.sameBarcodeSeries,
           ctx,
         });
         pending.set(req.cacheKey, promise);
