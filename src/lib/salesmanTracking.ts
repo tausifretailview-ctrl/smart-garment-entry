@@ -161,3 +161,46 @@ export function shiftYmd(ymd: string, days: number): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
 }
+
+export type TrailArea = {
+  /** Area name ("Dadar West, Mumbai"); null while not known (the coordinates are shown). */
+  name: string | null;
+  lat: number;
+  lng: number;
+  from: string;
+  to: string;
+  /** Places (stops) in the area. */
+  places: number;
+  /** The area before this one, when the salesman moved from a known area to another. */
+  cameFrom: string | null;
+};
+
+/**
+ * Field Sales, Dec 2026 (Jindal Trading): the day as areas instead of every 250 m stop. Places
+ * one after another in the same area (same name) are one row with the time he was in it, and a
+ * change of area is named ("Dadar West → Parel"). A place whose name is not known yet stays a
+ * row of its own. `names[i]` is the area of `stops[i]`.
+ */
+export function groupStopsIntoAreas(stops: readonly TrailStop[], names: readonly (string | null | undefined)[]): TrailArea[] {
+  const areas: TrailArea[] = [];
+  stops.forEach((s, i) => {
+    const name = names[i] || null;
+    const last = areas[areas.length - 1];
+    if (last && name && last.name === name) {
+      last.to = s.to;
+      last.places += 1;
+      return;
+    }
+    const previous = last?.name ?? null;
+    areas.push({
+      name,
+      lat: s.lat,
+      lng: s.lng,
+      from: s.from,
+      to: s.to,
+      places: 1,
+      cameFrom: previous && name && previous !== name ? previous : null,
+    });
+  });
+  return areas;
+}
