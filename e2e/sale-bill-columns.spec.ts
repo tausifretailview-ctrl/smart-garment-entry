@@ -49,9 +49,14 @@ test("hide Barcode and Size, new products at the bottom; kept after reload", asy
   expect(after).not.toContain("BARCODE");
   expect(after).not.toContain("SIZE");
   expect(after).toEqual(expect.arrayContaining(["PRODUCT", "STOCK", "QTY", "PRICE", "TOTAL"]));
-  // In the order added; the size now shows under the product name.
-  await expect(page.locator("tbody tr[role='row']").first().getByTestId("sale-line-size-inline")).toHaveText("Size 8");
-  await expect(page.locator("tbody tr[role='row']").nth(1).getByTestId("sale-line-size-inline")).toHaveText("Size 9");
+  // In the order added. A hidden Size column is not repeated under the product name.
+  const rows = page.locator("tbody tr[role='row']");
+  await expect(rows.first()).toHaveAttribute("data-line-barcode", "200008");
+  await expect(rows.nth(1)).toHaveAttribute("data-line-barcode", "200009");
+  await expect(rows.first().getByTestId("sale-line-product-name")).toHaveText("MR50-A WALK-SHOES");
+  await expect(rows.first()).not.toContainText("Size 8");
+  // The product name reads at the line's text size (17px, the same as the qty and price numbers; was 15px).
+  expect(await rows.first().getByTestId("sale-line-product-name").evaluate((el) => getComputedStyle(el).fontSize)).toBe("17px");
   await page.screenshot({ path: test.info().outputPath("sale-bill-columns.png") });
 
   // Kept for this user after a reload.

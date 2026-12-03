@@ -185,6 +185,7 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
         shortOfStock && "!bg-red-50 text-red-700 [&_td:first-child]:border-l-4 [&_td:first-child]:border-l-red-500",
       )}
       data-short-of-stock={shortOfStock ? "true" : undefined}
+      data-line-barcode={item.barcode || undefined}
       title={shortOfStock ? "Not enough stock for this line" : undefined}
     >
       <td {...cellProps("index", { baseClassName: "text-center text-[15px] text-muted-foreground px-3 py-2.5" })}>
@@ -197,7 +198,8 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
             e.stopPropagation();
             actions.showHistory({ id: item.productId, name: item.productName });
           }}
-          className="text-primary hover:underline text-left font-semibold break-words whitespace-normal leading-tight text-[14px]"
+          className="text-primary hover:underline text-left font-semibold break-words whitespace-normal leading-snug text-[17px]"
+          data-testid="sale-line-product-name"
         >
           {item.productName}
         </button>
@@ -205,10 +207,8 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
         {item.color && !showCol.color && (
           <div className="text-xs text-muted-foreground mt-0.5">{item.color}</div>
         )}
-        {/* Size column hidden (Columns button): the size stays readable under the name. */}
-        {item.size && !showCol.size && (
-          <div className="text-xs font-semibold text-slate-500 mt-0.5" data-testid="sale-line-size-inline">Size {item.size}</div>
-        )}
+        {/* Size column hidden (Columns button) means hidden: the size is not repeated under the
+            name (shop request, Dec 2026). */}
       </td>
       {showCol.stock && (
         <td className="sale-col-stock text-center px-1 py-2 align-middle">
