@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, Suspense, type ReactNode } from "react";
 import { kickCashDrawer } from "@/hooks/useCashDrawer";
 import { ScaleBarcodeSettings } from "@/components/settings/ScaleBarcodeSettings";
+import { PointsAppLinkStatus } from "@/components/settings/PointsAppLinkStatus";
 import { PosShiftSettings } from "@/components/settings/PosShiftSettings";
 import type { ScaleBarcodeConfig } from "@/lib/scaleBarcode";
 import {
@@ -5203,6 +5204,9 @@ export default function Settings() {
                         <p className="text-xs text-muted-foreground">When enabled, customers earn points on their purchases</p>
                       </div>
                     </div>
+                    {(settings.sale_settings as { enable_points_system?: boolean } | undefined)?.enable_points_system && (
+                      <PointsAppLinkStatus organizationId={currentOrganization?.id} />
+                    )}
 
                     {(settings.sale_settings as any)?.enable_points_system && (
                       <div className="space-y-4">

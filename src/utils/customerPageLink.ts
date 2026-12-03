@@ -176,3 +176,20 @@ export function appendGoogleReviewLine(message: string, googleReviewLink: string
   if (!/^https?:\/\//i.test(link) || message.includes(link)) return message;
   return `${message.trimEnd()}\n\n⭐ Review your shopping: ${link}`;
 }
+
+export type CustomerAppLinkProblem = "no_domain" | "page_off" | "no_subdomain";
+
+/**
+ * Settings → Sale (customer points on): why a WhatsApp bill message would carry no Bills & Offers
+ * app link, or null when it does. Same conditions as buildCustomerPageLink.
+ */
+export function customerAppLinkProblem(opts: {
+  baseDomain: string;
+  pageEnabled: boolean;
+  subdomain: string | null | undefined;
+}): CustomerAppLinkProblem | null {
+  if (!opts.baseDomain) return "no_domain";
+  if (!opts.pageEnabled) return "page_off";
+  if (!String(opts.subdomain ?? "").trim()) return "no_subdomain";
+  return null;
+}

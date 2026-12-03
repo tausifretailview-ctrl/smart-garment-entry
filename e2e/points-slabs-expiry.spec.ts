@@ -69,3 +69,16 @@ test("POS: picking a customer expires their old points before the balance is sho
   expect(backend.rpcCalls("expire_customer_points")[0]).toEqual({ p_organization_id: E2E_ORG_ID, p_customer_id: "cust-1" });
   await expect(page.getByText(/400\s*(pts|points)/i).filter({ visible: true }).first()).toBeVisible();
 });
+
+test("Settings → Sale with points on says whether WhatsApp bills carry the Bills & Offers app link", async ({ page, backend }) => {
+  backend.tables.settings[0].sale_settings = { ...scheme };
+  backend.addRows("customer_page_settings", [{ organization_id: E2E_ORG_ID, enabled: false }]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/${E2E_ORG_SLUG}/settings`);
+  await page.getByRole("tab", { name: /^Sale$/ }).filter({ visible: true }).first().click({ timeout: 60_000 });
+  const status = page.getByTestId("points-app-link-status").filter({ visible: true });
+  await status.scrollIntoViewIfNeeded();
+  // The test build has no customer page web address; a live shop with one sees "Customer page is off".
+  await expect(status).toContainText("WhatsApp bill messages have no Bills & Offers app link yet.");
+  await expect(status).toHaveAttribute("data-state", /^(no_domain|page_off)$/);
+});

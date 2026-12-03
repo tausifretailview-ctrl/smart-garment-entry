@@ -225,3 +225,13 @@ describe("createCustomerPageLinkForSale (copy button)", () => {
     if (result.ok === false) expect(customerPageLinkFailureMessage(result)).toMatch(/10-digit mobile/);
   });
 });
+
+describe("customerAppLinkProblem", () => {
+  it("says what stops the Bills & Offers link", async () => {
+    const { customerAppLinkProblem } = await import("./customerPageLink");
+    expect(customerAppLinkProblem({ baseDomain: "", pageEnabled: true, subdomain: "prc" })).toBe("no_domain");
+    expect(customerAppLinkProblem({ baseDomain: "ezzy.shop", pageEnabled: false, subdomain: "prc" })).toBe("page_off");
+    expect(customerAppLinkProblem({ baseDomain: "ezzy.shop", pageEnabled: true, subdomain: " " })).toBe("no_subdomain");
+    expect(customerAppLinkProblem({ baseDomain: "ezzy.shop", pageEnabled: true, subdomain: "prc" })).toBeNull();
+  });
+});
