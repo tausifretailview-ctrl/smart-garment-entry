@@ -151,6 +151,9 @@ function props(p: Partial<PosSrAdjustFieldProps> = {}): PosSrAdjustFieldProps {
     setManualSrPrompt: vi.fn(),
     onClampSaleReturnAdjust: vi.fn(),
     onOpenAdjustedBill: vi.fn(),
+    customerName: "Riya",
+    onFindCreditNoteNumber: vi.fn(async () => ({ kind: "not_found" as const })),
+    onUseCreditNoteNumber: vi.fn(async () => true),
     ...p,
   };
 }

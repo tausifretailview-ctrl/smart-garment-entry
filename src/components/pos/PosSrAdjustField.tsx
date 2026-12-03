@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { resolveSrAdjustOnBlur, srAdjustTyped, type ManualSrPrompt } from "./posSrAdjust";
+import { PosCreditNoteByNumber, type PosCreditNoteByNumberProps } from "./PosCreditNoteByNumber";
 
 function formatINR2(value: number): string {
   const parsed = Number(value);
@@ -44,6 +45,12 @@ export type PosSrAdjustFieldProps = {
   onClampSaleReturnAdjust: (requested: number, opts?: { silent?: boolean }) => unknown;
   /** Stable: open the bill a credit note was adjusted in. */
   onOpenAdjustedBill: (saleId: string) => unknown;
+  /** Bill's customer name ("CN No." move-to-customer question). */
+  customerName: string;
+  /** Stable: "CN No." — find a credit note by its number. */
+  onFindCreditNoteNumber: PosCreditNoteByNumberProps["onFind"];
+  /** Stable: "CN No." — use the credit note found. */
+  onUseCreditNoteNumber: PosCreditNoteByNumberProps["onUse"];
 };
 
 /**
@@ -68,6 +75,9 @@ export const PosSrAdjustField = memo(function PosSrAdjustField({
   setManualSrPrompt,
   onClampSaleReturnAdjust,
   onOpenAdjustedBill,
+  customerName,
+  onFindCreditNoteNumber,
+  onUseCreditNoteNumber,
 }: PosSrAdjustFieldProps) {
   const [showCredits, setShowCredits] = useState(false);
   const cnLabel = hasCustomer && availableSrCredit > 0.005;
@@ -219,6 +229,11 @@ export const PosSrAdjustField = memo(function PosSrAdjustField({
             </PopoverContent>
           </Popover>
         )}
+        <PosCreditNoteByNumber
+          customerName={customerName}
+          onFind={onFindCreditNoteNumber}
+          onUse={onUseCreditNoteNumber}
+        />
       </div>
       {hasCustomer && availableSrCredit > 0.005 && saleReturnAdjust <= 0.005 && maxSrFromBill > 0.005 ? (
         <button

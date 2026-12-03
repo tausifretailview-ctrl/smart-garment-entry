@@ -268,6 +268,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { fetchSalePrintFirm, normalizePrintFirm, resolveSecondFirm, type PrintFirm } from "@/utils/secondFirm";
 import { posLineDisplayTotal } from "@/utils/posGstTotals";
 import { getAvailableCN } from "@/utils/saleSettlement";
+import {
+  findCreditNoteByNumber,
+  moveWalkInCreditNoteToCustomer,
+  planCreditNoteByNumber,
+  type CreditNoteByNumberPlan,
+} from "@/utils/creditNoteByNumber";
 import { clampQty, minQtyForUom } from "@/utils/qtyInput";
 import { fetchProductQtyMeta } from "@/utils/productQtyMeta";
 import {
@@ -5049,6 +5055,87 @@ export default function POSSales() {
   );
   const loadSaleForEditStable = useCallback((saleId: string) => loadSaleForEditRef.current(saleId), []);
 
+  // S/R Adj → "CN No." (Patel R Choice SR/26-27/1): use a credit note by its number. One saved
+  // without a customer moves to this bill's customer first, then it is used like any of the
+  // customer's credit notes (apply_pos_credit_fifo on save), so it cannot be spent twice.
+  const posCnCustomerIdRef = useRef(customerId);
+  const findCreditNoteNumber = async (number: string): Promise<CreditNoteByNumberPlan | null> => {
+    if (!currentOrganization?.id) return null;
+    try {
+      const found = await findCreditNoteByNumber(supabase, currentOrganization.id, number);
+      return planCreditNoteByNumber(found, { customerId });
+    } catch (err) {
+      console.error("POS: credit note lookup failed", err);
+      toast.error("Could not look up the credit note. Check the connection and try again.");
+      return null;
+    }
+  };
+  const applyCreditNoteNumber = async (plan: Extract<CreditNoteByNumberPlan, { kind: "use" }>): Promise<boolean> => {
+    const orgId = currentOrganization?.id;
+    const billCustomerId = customerId;
+    if (!orgId || !billCustomerId) return false;
+    if (maxSrFromBill <= 0.005) {
+      toast.warning("Add the items to the bill first, then use the credit note.");
+      return false;
+    }
+    if (isSameBillExchangeSr) {
+      toast.warning("This bill already has an exchange return. Save it first, then use the credit note on the next bill.");
+      return false;
+    }
+    const num = plan.found.returnNumber;
+    try {
+      if (plan.moveToCustomer) {
+        const moved = await moveWalkInCreditNoteToCustomer(supabase, {
+          organizationId: orgId,
+          returnId: plan.found.returnId,
+          creditNoteId: plan.found.creditNoteId,
+          customerId: billCustomerId,
+          customerName: customerName || "Customer",
+        });
+        if (!moved) {
+          toast.error(`${num} was just moved or used on another counter. Find it again.`);
+          return false;
+        }
+      }
+      const { returns: cnPool } = await getAvailableCN(supabase, billCustomerId, orgId, {
+        includeUnlinkedAdjusted: true,
+      });
+      if (posCnCustomerIdRef.current !== billCustomerId) return false;
+      setPendingSaleReturnCredits(
+        [...cnPool]
+          .sort((x, y) => String(y.return_date || "").localeCompare(String(x.return_date || "")))
+          .map((r) => ({ id: r.id, return_number: r.return_number || "", net_amount: r.available, credit_note_id: null })),
+      );
+      const poolTotal = cnPool.reduce((sum, r) => sum + (Number(r.available) || 0), 0);
+      const thisCredit = cnPool.find((r) => r.id === plan.found.returnId)?.available ?? plan.amount;
+      const target =
+        Math.round(Math.min(saleReturnAdjust + thisCredit, maxSrFromBill, poolTotal) * 100) / 100;
+      setSaleReturnAdjust(target);
+      const left = Math.round((saleReturnAdjust + thisCredit - target) * 100) / 100;
+      toast.success(
+        `${num}${plan.moveToCustomer ? ` moved to ${customerName || "the customer"} —` : " —"} ₹${formatINR2(Math.max(0, target - saleReturnAdjust))} used on this bill`,
+        left > 0.01 ? { description: `₹${formatINR2(left)} stays on the customer's credit for a later bill.` } : undefined,
+      );
+      return true;
+    } catch (err) {
+      console.error("POS: use credit note by number failed", err);
+      toast.error(`Could not use ${num}. Try again.`);
+      return false;
+    }
+  };
+  const findCreditNoteNumberRef = useRef(findCreditNoteNumber);
+  const applyCreditNoteNumberRef = useRef(applyCreditNoteNumber);
+  useLayoutEffect(() => {
+    posCnCustomerIdRef.current = customerId;
+    findCreditNoteNumberRef.current = findCreditNoteNumber;
+    applyCreditNoteNumberRef.current = applyCreditNoteNumber;
+  });
+  const findCreditNoteNumberStable = useCallback((n: string) => findCreditNoteNumberRef.current(n), []);
+  const applyCreditNoteNumberStable = useCallback(
+    (plan: Extract<CreditNoteByNumberPlan, { kind: "use" }>) => applyCreditNoteNumberRef.current(plan),
+    [],
+  );
+
   const handleSaleReturnSavedToBill = (
     amount: number,
     returnNumber: string,
@@ -9424,6 +9511,9 @@ export default function POSSales() {
                 setManualSrPrompt={setManualSrPrompt}
                 onClampSaleReturnAdjust={clampSaleReturnAdjustStable}
                 onOpenAdjustedBill={loadSaleForEditStable}
+                customerName={customerName}
+                onFindCreditNoteNumber={findCreditNoteNumberStable}
+                onUseCreditNoteNumber={applyCreditNoteNumberStable}
               />
 
               {/* Round (PosRoundOffField) */}
