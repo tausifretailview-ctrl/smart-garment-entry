@@ -124,8 +124,10 @@ test("open shift: the bill carries the shift; closing counts the cash and shows 
   const slip = close.getByTestId("cash-tally-slip");
   await expect(slip).toContainText("Machine : Counter 2");
   await expect(slip).toContainText("Cashier: RAJU");
-  await expect(slip.locator('[data-slip-line="cash"]')).toHaveText("CASH1480.00");
+  await expect(slip.locator('[data-slip-line="counted"]')).toHaveText("CASH COUNTED1480.00");
   await expect(slip.locator('[data-slip-line="upi"]')).toHaveText("UPI300.00");
+  await expect(slip.locator('[data-slip-line="opening"]')).toHaveText("Opening cash1000.00");
+  await expect(slip.locator('[data-slip-line="expected"]')).toHaveText("Cash expected1500.00");
   await expect(slip.locator('[data-slip-line="difference"]')).toHaveText("Cash short20.00");
   await expect(close.getByTestId("cash-tally-slip-print")).toBeEnabled();
   await page.screenshot({ path: test.info().outputPath("pos-close-shift.png") });

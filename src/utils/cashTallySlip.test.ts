@@ -8,8 +8,11 @@ import {
   slipDateTime,
   slipDenominationRows,
   slipMoney,
+  slipReceivedFromFlows,
   slipSaleAdjustments,
+  slipSaleSummary,
   slipTotal,
+  type CashTallySlipData,
 } from "./cashTallySlip";
 
 describe("cash tally slip", () => {
@@ -65,6 +68,7 @@ describe("cash tally slip", () => {
     );
     expect(out).toEqual({
       sale: 1500,
+      bills: 2,
       discount: 80,
       pointsRedeemed: { amount: 30, bills: 1 },
       saleReturn: { amount: 400, count: 2 },
@@ -79,5 +83,53 @@ describe("cash tally slip", () => {
     expect(out.saleReturn).toEqual({ amount: 300, count: 1 });
     expect(out.pointsRedeemed).toEqual({ amount: 50, bills: 1 });
     expect(out.sale).toBe(700);
+  });
+
+  describe("sale summary (Dec 2026: Sale − Discount − Return = Net sale, then by mode)", () => {
+    const base: CashTallySlipData = {
+      businessName: "Patel R Choice", receiptNo: 3, branch: "PRCAMEN", date: "2026-12-02", user: "", machine: "",
+      cashier: "", narration: "", depositedAt: "2026-12-02T16:25:00Z", notes: {}, coins: 0,
+      cash: 1890, card: 0, upi: 5400,
+      sale: 8730, bills: 12, discount: 965, saleReturn: { amount: 1440, count: 1 }, pointsRedeemed: { amount: 0, bills: 0 },
+      difference: 0,
+    };
+
+    it("Patel R Choice's day: 9695 − 965 − 1440 = 7290 = Cash 1890 + UPI 5400", () => {
+      const out = slipSaleSummary({ ...base, received: { cash: 1890, card: 0, upi: 5400, bank: 0, credit: 0 } })!;
+      expect(out.gross).toBe(9695);
+      expect(out.net).toBe(7290);
+      expect(out.received.map((l) => [l.key, l.amount])).toEqual([["cash", 1890], ["card", 0], ["upi", 5400]]);
+      expect(out.receivedTotal).toBe(7290);
+    });
+
+    it("points come off the sale; credit and a return kept as credit note print so the column adds up", () => {
+      const out = slipSaleSummary({
+        ...base,
+        sale: 5000, discount: 100, pointsRedeemed: { amount: 200, bills: 2 }, saleReturn: { amount: 500, count: 1 },
+        received: { cash: 3000, card: 0, upi: 1500, bank: 0, credit: 500 },
+      })!;
+      expect(out.gross).toBe(5300);
+      expect(out.net).toBe(4500);
+      expect(out.received.map((l) => [l.key, l.amount])).toEqual([
+        ["cash", 3000], ["card", 0], ["upi", 1500], ["credit", 500], ["adjusted", -500],
+      ]);
+      expect(out.received.at(-1)?.label).toBe("Return kept as credit note");
+      expect(out.receivedTotal).toBe(4500);
+    });
+
+    it("no sale figures: no summary", () => {
+      expect(slipSaleSummary({ ...base, sale: null })).toBeNull();
+    });
+
+    it("received by mode: bills' money less refunds by the same mode", () => {
+      const modes = (cash: number, card: number, upi: number, bank = 0, credit = 0) => ({ cash, card, upi, bank, credit });
+      expect(
+        slipReceivedFromFlows({
+          posSales: modes(2000, 500, 3000, 0, 400),
+          invoiceSales: modes(100, 0, 0),
+          saleReturnRefunds: modes(299, 0, 100),
+        }),
+      ).toEqual(modes(1801, 500, 2900, 0, 400));
+    });
   });
 });

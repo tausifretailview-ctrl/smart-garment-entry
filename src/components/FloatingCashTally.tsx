@@ -30,7 +30,7 @@ import { localDayBounds } from "@/lib/localDayBounds";
 import DailyTallyReport from "@/components/DailyTallyReport";
 import { CashTallyThermalSlip } from "@/components/CashTallyThermalSlip";
 import { useCashTallySlipPrint } from "@/hooks/useCashTallySlipPrint";
-import { resolveBranchCode, slipSaleAdjustments, type CashTallySlipData } from "@/utils/cashTallySlip";
+import { resolveBranchCode, slipReceivedFromFlows, slipSaleAdjustments, type CashTallySlipData } from "@/utils/cashTallySlip";
 import { fetchDayCloseSlipNo } from "@/lib/data/cashTallySlipNo";
 import { readDeviceCounter } from "@/lib/data/posShifts";
 import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
@@ -412,9 +412,12 @@ export const FloatingCashTally = ({ open, onOpenChange }: FloatingCashTallyProps
       card: totalIn.card,
       upi: totalIn.upi,
       ...slipSaleAdjustments(salesData as never, refundsData as never),
+      received: slipReceivedFromFlows(aggregated),
+      openingCash,
       difference,
     };
   }, [
+    aggregated, openingCash,
     settings, user, tallyTab, currentOrganization?.name, slipNo, dateStr, orgId, notes, denomCounts, coinsBulk,
     physicalCash, totalIn, salesData, refundsData, difference,
   ]);
