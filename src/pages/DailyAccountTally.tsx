@@ -14,7 +14,7 @@ import { useOrganization } from "@/contexts/OrganizationContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useUserRoles } from "@/hooks/useUserRoles";
 import { useDcVisibility } from "@/hooks/useDcVisibility";
-import { useSettings } from "@/hooks/useSettings";
+import { getOrgSettingsRow, useSettings } from "@/hooks/useSettings";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useReactToPrint } from "@/hooks/useGuardedReactToPrint";
 import { useCashTallySlipPrint } from "@/hooks/useCashTallySlipPrint";
@@ -37,6 +37,11 @@ import { fetchAllSalesWithFilters } from "@/utils/fetchAllRows";
 import { POS_SALES_REFRESH_EVENT } from "@/utils/posSalesRefresh";
 import { syncDailyTallyBankDeposit } from "@/utils/accounting/bankStatement";
 import { syncDayCloseCashJournal } from "@/utils/accounting/dayCloseJournal";
+import { toShopDayClose } from "@/lib/data/allShopsDayClose";
+import { fetchGroupShops } from "@/lib/data/groupShops";
+import { autoOwnerDayCloseEnabled, autoOwnerDayCloseNote, sendDayCloseToOwner } from "@/lib/data/autoOwnerDayClose";
+import { shopDisplayName } from "@/lib/shopShortName";
+import { getEdgeFunctionErrorMessage } from "@/utils/edgeFunctionError";
 import {
   aggregateCashTallyDrawerFlows,
   computeExpectedDrawerCash,
@@ -392,6 +397,7 @@ export default function DailyAccountTally() {
         created_by: user?.id || null,
         denomination_data: buildAccountTallyData(counts, coins, meta) as unknown as Json,
       };
+      const wasClosed = isClosed;
       const { data, error } = await supabase
         .from("daily_tally_snapshot")
         .upsert(payload, { onConflict: "organization_id,tally_date" })
@@ -421,8 +427,9 @@ export default function DailyAccountTally() {
       } catch (e) {
         toast.warning(`Day closed, but the owner handover / cash difference was not posted: ${(e as Error).message}`);
       }
+      return { payload, wasClosed, bills: (salesQ.data || []).length };
     },
-    onSuccess: () => {
+    onSuccess: (saved) => {
       // Settings → POS "Close day": POS bills now go to the next day.
       const posCloseDay =
         (settings as { sale_settings?: { pos_close_day_enabled?: boolean } } | null)?.sale_settings?.pos_close_day_enabled === true;
@@ -440,9 +447,45 @@ export default function DailyAccountTally() {
       void registerQ.refetch();
       void queryClient.invalidateQueries({ queryKey: ["daily-tally-snapshot", orgId] });
       void queryClient.invalidateQueries({ queryKey: ["account-tally-previous", orgId] });
+      if (saved && autoOwnerDayCloseEnabled((settings as { sale_settings?: unknown } | null)?.sale_settings)) {
+        void sendOwnerDayClose(saved);
+      }
     },
     onError: (e: Error) => toast.error(`Could not close the day: ${e.message}`),
   });
+
+  // Settings → POS "Send day close to owner on WhatsApp": this shop's close slip goes to the
+  // Owner WhatsApp Number by itself. Runs after the close is saved and never undoes it.
+  const sendOwnerDayClose = async (saved: { payload: Record<string, unknown>; wasClosed: boolean; bills: number }) => {
+    const org = currentOrganization;
+    const close = toShopDayClose(saved.payload);
+    if (!org || !close) return;
+    const shops = await queryClient
+      .fetchQuery({
+        queryKey: ["group-shops", org.id],
+        staleTime: 10 * 60_000,
+        queryFn: () => fetchGroupShops(supabase as never, { id: org.id, name: org.name, slug: org.slug }),
+      })
+      .catch(() => [{ id: org.id }]);
+    const result = await sendDayCloseToOwner(
+      {
+        db: supabase as never,
+        readSettingsRow: (id) => getOrgSettingsRow(queryClient, id) as never,
+        invokeSend: (body) => supabase.functions.invoke("send-whatsapp", { body }),
+        errorMessage: (error, data) => getEdgeFunctionErrorMessage(error, data, "Could not send"),
+      },
+      {
+        shopOrder: [org.id, ...shops.map((s) => s.id).filter((id) => id !== org.id)],
+        shopName: shopDisplayName(org, org.name),
+        close,
+        sales: close.sale ? { total: close.sale.total, bills: saved.bills } : null,
+        updated: saved.wasClosed,
+      },
+    );
+    const note = autoOwnerDayCloseNote(result);
+    if (note.kind === "success") toast.success(note.text);
+    else toast.warning(note.text, { duration: 10_000 });
+  };
 
   const handleClose = () => {
     if (!orgId) return;

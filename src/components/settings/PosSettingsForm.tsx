@@ -44,6 +44,8 @@ type SaleSlice = {
   pos_close_day_enabled?: boolean;
   /** yyyy-MM-dd: emergency "bill today anyway" (only honoured on that day). */
   pos_close_day_override_date?: string | null;
+  /** Account Tally → Close the day sends this shop's close slip to the Owner WhatsApp Number. Default off. */
+  day_close_owner_whatsapp?: boolean;
   /** Ask for the customer's mobile after the payment mode is chosen. Default false. */
   pos_require_customer_mobile?: boolean;
   allow_pos_edit_unit_price?: boolean;
@@ -241,6 +243,21 @@ export function PosSettingsForm<T extends PosSettingsFormState>({
                 onOverrideToday={(on) => patchSale({ pos_close_day_override_date: on ? todayYmd : null })}
               />
             ) : null}
+          </SettingsToggle>
+
+          <SettingsToggle
+            id="day_close_owner_whatsapp"
+            label="Send day close to owner on WhatsApp"
+            checked={sale.day_close_owner_whatsapp === true}
+            onCheckedChange={(checked) => patchSale({ day_close_owner_whatsapp: checked })}
+            className="sm:col-span-2"
+          >
+            <SettingOnOffHint
+              compact
+              active={sale.day_close_owner_whatsapp === true ? "on" : "off"}
+              on="Account Tally → Close the day sends this shop's day-close slip to the Owner WhatsApp Number (Company Profile) through Ezzy ERP WhatsApp. Put the number in every shop's Company Profile."
+              off="The owner gets the day close only when someone presses All Shops → Day close to owner."
+            />
           </SettingsToggle>
 
           <SettingsToggle

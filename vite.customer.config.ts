@@ -24,6 +24,10 @@ const customerHtmlFallback = {
 
 export default defineConfig({
   plugins: [react(), customerHtmlFallback],
+  // Own dependency cache: the ERP dev server uses node_modules/.vite. When the browser tests run
+  // both servers at once, a shared folder lets one server rewrite the other's prebuilt files, and
+  // the ERP app then fails to load its pages ("Outdated Optimize Dep", 504).
+  cacheDir: "node_modules/.vite-customer",
   publicDir: resolve(__dirname, "public-customer"),
   build: {
     outDir: "dist-customer",
