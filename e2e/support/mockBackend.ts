@@ -243,7 +243,7 @@ export class MockBackend {
     }
   }
 
-  /** Very small PostgREST: `col=eq.value`, `col=neq.value`, `col=is.null` and `col=not.is.null` filters; everything else ignored. */
+  /** Very small PostgREST: `col=eq.value`, `col=neq.value`, `col=gt.n`, `col=is.null` and `col=not.is.null` filters; everything else ignored. */
   private select(route: Route, table: string, url: URL): Promise<void> {
     let rows = this.tables[table] ?? [];
     for (const [col, raw] of url.searchParams) {
@@ -261,6 +261,12 @@ export class MockBackend {
       }
       if (raw === "not.is.null") {
         rows = rows.filter((r) => r[col] !== null && r[col] !== undefined);
+        continue;
+      }
+      // `col=gt.n` (e.g. only variants with stock).
+      const gt = /^gt\.(-?[\d.]+)$/.exec(raw);
+      if (gt) {
+        rows = rows.filter((r) => !(col in r) || Number(r[col]) > Number(gt[1]));
         continue;
       }
       const m = /^eq\.(.*)$/.exec(raw);

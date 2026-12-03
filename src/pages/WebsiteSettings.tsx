@@ -56,10 +56,11 @@ import {
 } from "@/lib/storefrontShare";
 import { classifyStorefrontStock, formatStorefrontPrice, aggregateWebsiteVariantStock } from "@/lib/storefrontStock";
 import {
-  fetchAllProductVariantStockRows,
-  fetchOrgProductsByIds,
-  fetchOrgProductsForWebsitePicker,
-} from "@/utils/fetchAllRows";
+  fetchPublishedVariants,
+  fetchWebsitePickerData,
+  matchesCatalogueStockFilter,
+  type CatalogueStockFilter,
+} from "@/lib/data/websitePicker";
 import {
   aggregateVariantRows,
   bookedVariantIdsFromMessage,
@@ -608,162 +609,58 @@ function AddProducts({
     }
   }, [publishSectionId, sections]);
 
+  // The search runs once typing stops (not on every key press).
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(search.trim()), 350);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  // In-stock products with their stock, sizes, colours and barcodes in one load
+  // (src/lib/data/websitePicker.ts).
   const productsQuery = useQuery({
-    queryKey: ["website_product_picker", orgId, search],
+    queryKey: ["website_product_picker", orgId, debouncedSearch],
     enabled: !!orgId,
     staleTime: STALE_LIVE,
-    queryFn: async () => {
-      const term = search.trim();
-      const productSelect = "id, product_name, brand, category, image_url, default_sale_price";
-
-      let candidates: CatalogProduct[];
-      let variantRows: Array<{ product_id: string; sale_price: number | null; stock_qty: number | null }>;
-
-      if (!term) {
-        // Stock-first: every in-stock product, not only the first N names alphabetically.
-        variantRows = await fetchAllProductVariantStockRows(orgId!);
-        const stockByProductAll = aggregateWebsiteVariantStock(variantRows);
-        const idsWithStock = Object.keys(stockByProductAll).filter((id) => stockByProductAll[id].qty > 0);
-        candidates = (await fetchOrgProductsByIds(orgId!, idsWithStock, productSelect)) as CatalogProduct[];
-        candidates.sort((a, b) => (a.product_name ?? "").localeCompare(b.product_name ?? "", "en"));
-      } else {
-        candidates = (await fetchOrgProductsForWebsitePicker(orgId!, term, productSelect)) as CatalogProduct[];
-        if (candidates.length === 0) {
-          return {
-            products: [] as CatalogProduct[],
-            stock: {} as Record<string, { qty: number; price: number | null }>,
-          };
-        }
-        const ids = candidates.map((p) => p.id);
-        variantRows = [];
-        for (let i = 0; i < ids.length; i += 100) {
-          const { data: chunk, error: variantError } = await supabase
-            .from("product_variants")
-            .select("product_id, sale_price, stock_qty")
-            .eq("organization_id", orgId!)
-            .in("product_id", ids.slice(i, i + 100))
-            .is("deleted_at", null);
-          if (variantError) throw variantError;
-          variantRows.push(...((chunk || []) as typeof variantRows));
-        }
-      }
-
-      if (candidates.length === 0) {
-        return {
-          products: [] as CatalogProduct[],
-          stock: {} as Record<string, { qty: number; price: number | null }>,
-        };
-      }
-
-      const stockByProduct = aggregateWebsiteVariantStock(variantRows);
-      // Proven-zero-stock hides; no variant rows at all keeps (no stock signal).
-      // Client-side pagination below shows the full filtered list (no display cap).
-      const products = candidates.filter((p) => {
-        const entry = stockByProduct[p.id];
-        if (!entry) return true;
-        return (entry.qty ?? 0) > 0;
-      });
-      const stock: Record<string, { qty: number; price: number | null }> = {};
-      for (const p of products) {
-        const row = stockByProduct[p.id];
-        if (row) stock[p.id] = row;
-      }
-      return { products, stock };
-    },
+    placeholderData: (prev) => prev,
+    queryFn: () => fetchWebsitePickerData(supabase, orgId!, debouncedSearch),
   });
 
-  const rows = (productsQuery.data?.products ?? []).filter((p) => !publishedIds.has(p.id));
+  const rows = (productsQuery.data?.products ?? []).filter((p) => !publishedIds.has(p.id)) as CatalogProduct[];
   const pickerStock = productsQuery.data?.stock ?? {};
-  const rowIds = rows.map((p) => p.id).join(",");
-
-  const variantsQuery = useQuery({
-    queryKey: ["website_picker_variants", orgId, rowIds],
-    enabled: !!orgId && rows.length > 0,
-    staleTime: STALE_LIVE,
-    queryFn: async () => {
-      const ids = rows.map((p) => p.id);
-      // Chunk the IN-list so large catalogues don't blow past URL length limits.
-      const vrows: {
-        product_id: string;
-        size?: string | null;
-        color?: string | null;
-        barcode?: string | null;
-        stock_qty?: number | null;
-      }[] = [];
-      for (let i = 0; i < ids.length; i += 100) {
-        const { data, error } = await supabase
-          .from("product_variants")
-          .select("product_id, size, color, barcode, stock_qty")
-          .eq("organization_id", orgId!)
-          .in("product_id", ids.slice(i, i + 100))
-          .is("deleted_at", null);
-        if (error) throw error;
-        vrows.push(...((data || []) as typeof vrows));
-      }
-      const stockById: Record<string, number> = {};
-      for (const v of vrows) {
-        stockById[v.product_id] = (stockById[v.product_id] ?? 0) + (Number(v.stock_qty) || 0);
-      }
-      return {
-        labels: aggregateVariantRows(vrows),
-        stockById,
-      };
-    },
-  });
-
-  // Proven-zero-stock hides; a product with no variant rows at all is kept
-  // (no stock signal either way). Stock totals arrive with the variants, so
-  // hold the list empty until they resolve.
-  const stockReady = !variantsQuery.isLoading && !variantsQuery.isPending;
-  const inStockRows = stockReady
-    ? rows.filter((p) => {
-        const stock = variantsQuery.data?.stockById[p.id];
-        // No variant rows at all → no stock signal → keep the product.
-        if (stock == null) return true;
-        return stock > 0;
-      })
-    : [];
+  const pickerLabels = productsQuery.data?.labels ?? {};
+  const stockReady = !productsQuery.isPending;
+  const inStockRows = rows;
 
   const stockListSummary = useMemo(() => {
-    const stockById = variantsQuery.data?.stockById;
-    if (!stockReady || !stockById) return null;
+    if (!stockReady) return null;
     let totalUnits = 0;
     let unknownStockProducts = 0;
-    let zeroStockLeaks = 0;
     for (const p of inStockRows) {
-      const stock = stockById[p.id];
-      if (stock == null) {
+      const stock = pickerStock[p.id];
+      if (!stock) {
         unknownStockProducts += 1;
         continue;
       }
-      if (stock <= 0) zeroStockLeaks += 1;
-      totalUnits += stock;
+      totalUnits += Math.max(0, stock.qty);
     }
-    return {
-      totalUnits,
-      unknownStockProducts,
-      zeroStockLeaks,
-    };
-  }, [stockReady, variantsQuery.data?.stockById, inStockRows]);
+    return { totalUnits, unknownStockProducts, zeroStockLeaks: 0 };
+  }, [stockReady, pickerStock, inStockRows]);
 
   useEffect(() => {
     setPage(0);
-  }, [search, orgId]);
+  }, [debouncedSearch, orgId]);
 
   const pageCount = Math.max(1, Math.ceil(inStockRows.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
   const pageRows = inStockRows.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
 
   const pageStockSummary = useMemo(() => {
-    const stockById = variantsQuery.data?.stockById;
-    if (!stockReady || !stockById) return null;
+    if (!stockReady) return null;
     let totalUnits = 0;
-    for (const p of pageRows) {
-      const stock = stockById[p.id];
-      if (stock != null && stock > 0) totalUnits += stock;
-    }
+    for (const p of pageRows) totalUnits += Math.max(0, pickerStock[p.id]?.qty ?? 0);
     return totalUnits;
-  }, [stockReady, variantsQuery.data?.stockById, pageRows]);
+  }, [stockReady, pickerStock, pageRows]);
 
   const publish = useMutation({
     mutationFn: async () => {
@@ -897,7 +794,7 @@ function AddProducts({
           <div className="flex w-full items-center justify-between gap-2">
             <span className="text-xs text-muted-foreground tabular-nums">
               {!stockReady ? (
-                "Loading stock totals…"
+                "Loading in-stock products…"
               ) : (
                 <>
                   {inStockRows.length} in-stock unpublished product
@@ -974,16 +871,10 @@ function AddProducts({
           </InsightsTableHeader>
           <TableBody>
             {pageRows.map((p) => {
-              const variantMeta = lookupMap<VariantPieceLabels>(
-                variantsQuery.data?.labels,
-                p.id,
-              );
-              const stockFromVariants = variantsQuery.data?.stockById[p.id];
-              const stockQty =
-                stockFromVariants ??
-                lookupMap<{ qty: number; price: number | null }>(pickerStock, p.id)?.qty;
+              const variantMeta = lookupMap<VariantPieceLabels>(pickerLabels, p.id);
+              const stockQty = lookupMap<{ qty: number; price: number | null }>(pickerStock, p.id)?.qty;
               return (
-              <TableRow key={p.id} className={INSIGHTS_BODY_ROW}>
+              <TableRow key={p.id} className={INSIGHTS_BODY_ROW} data-testid="website-add-row">
                 <TableCell className={INSIGHTS_BODY_CELL}>
                   <input
                     type="checkbox"
@@ -1067,8 +958,8 @@ function AddProducts({
             {inStockRows.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={11} className="px-3 py-10 text-center text-sm text-muted-foreground">
-                  {productsQuery.isLoading || !stockReady
-                    ? "Loading…"
+                  {productsQuery.isPending
+                    ? "Loading in-stock products…"
                     : "No in-stock unpublished products match."}
                 </TableCell>
               </TableRow>
@@ -1126,17 +1017,15 @@ function PublishedCatalogue({
     enabled: !!orgId && productIds.length > 0,
     staleTime: STALE_REFERENCE,
     queryFn: async () => {
-      // Chunk the IN-list so large catalogues don't blow past URL length limits.
-      const rows: CatalogProduct[] = [];
-      for (let i = 0; i < productIds.length; i += 200) {
-        const { data, error } = await supabase
+      // Batches of 200 ids, every row (no silent 1,000-row cut).
+      const rows = await fetchInIdBatches<CatalogProduct>(productIds, (batch) =>
+        supabase
           .from("products")
           .select("id, product_name, brand, category, image_url, default_sale_price")
           .eq("organization_id", orgId!)
-          .in("id", productIds.slice(i, i + 200));
-        if (error) throw error;
-        rows.push(...((data || []) as CatalogProduct[]));
-      }
+          .in("id", batch)
+          .order("id"),
+      );
       return Object.fromEntries(rows.map((p) => [p.id, p]));
     },
   });
@@ -1146,18 +1035,9 @@ function PublishedCatalogue({
     enabled: !!orgId && productIds.length > 0,
     staleTime: STALE_FREQUENT,
     queryFn: async () => {
-      // Chunk the IN-list so large catalogues don't blow past URL length limits.
-      const rows: VariantRow[] = [];
-      for (let i = 0; i < productIds.length; i += 200) {
-        const { data, error } = await supabase
-          .from("product_variants")
-          .select("id, product_id, sale_price, stock_qty, size, color, barcode")
-          .eq("organization_id", orgId!)
-          .in("product_id", productIds.slice(i, i + 200))
-          .is("deleted_at", null);
-        if (error) throw error;
-        rows.push(...(((data || []) as VariantRow[])));
-      }
+      // Every variant row: 200 products can have more than the server's 1,000 rows per request,
+      // and a cut-off list showed products with stock as "Out of Stock".
+      const rows = (await fetchPublishedVariants(supabase, orgId!, productIds)) as VariantRow[];
       return {
         stock: aggregateWebsiteVariantStock(rows),
         variants: aggregateVariantRows(rows),
@@ -1184,9 +1064,31 @@ function PublishedCatalogue({
     prevListingCountRef.current = listings.length;
   }, [listings]);
 
-  const pageCount = Math.max(1, Math.ceil(order.length / PAGE_SIZE));
+  // Stock filter: All / In stock / Out of stock (stock of all the product's variants).
+  const [stockFilter, setStockFilter] = useState<CatalogueStockFilter>("all");
+  const filtering = stockFilter !== "all";
+  const stockByProduct = variantsQuery.data?.stock;
+  const stockCounts = useMemo(() => {
+    if (!stockByProduct) return null;
+    let inStock = 0;
+    for (const l of listings) if (matchesCatalogueStockFilter(stockByProduct[l.product_id]?.qty, "in_stock")) inStock += 1;
+    return { inStock, outOfStock: listings.length - inStock };
+  }, [listings, stockByProduct]);
+  const visibleOrder = useMemo(() => {
+    if (!filtering) return order;
+    if (!stockByProduct) return [];
+    return order.filter((id) => {
+      const l = listingById[id];
+      return !!l && matchesCatalogueStockFilter(stockByProduct[l.product_id]?.qty, stockFilter);
+    });
+  }, [filtering, order, stockByProduct, listingById, stockFilter]);
+  useEffect(() => {
+    setPage(0);
+  }, [stockFilter]);
+
+  const pageCount = Math.max(1, Math.ceil(visibleOrder.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
-  const pageIds = order.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+  const pageIds = visibleOrder.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
 
   const persistOrder = async (ids: string[]) => {
     await Promise.all(
@@ -1199,7 +1101,7 @@ function PublishedCatalogue({
 
   const onDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
-    if (!over || active.id === over.id) return;
+    if (filtering || !over || active.id === over.id) return;
     const oldIndex = order.indexOf(String(active.id));
     const newIndex = order.indexOf(String(over.id));
     const next = arrayMove(order, oldIndex, newIndex);
@@ -1240,13 +1142,34 @@ function PublishedCatalogue({
     <div className={INSIGHTS_TAB_SHELL}>
       <InsightsPanel
         title="Published catalogue"
-        subtitle="Drag rows to reorder · assign a section · edit name, price and description · add or replace photos · switch on to publish"
+        subtitle={
+          filtering
+            ? "Filtered by stock: show All to drag rows into a new order"
+            : "Drag rows to reorder · assign a section · edit name, price and description · add or replace photos · switch on to publish"
+        }
         className="flex-1 min-h-0"
+        toolbar={
+          <div className="ml-auto flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">Stock</span>
+            <select
+              value={stockFilter}
+              onChange={(e) => setStockFilter(e.target.value as CatalogueStockFilter)}
+              className="h-9 rounded-md border border-slate-200 bg-white px-2 text-sm"
+              aria-label="Stock filter"
+              data-testid="website-catalogue-stock-filter"
+            >
+              <option value="all">All ({listings.length})</option>
+              <option value="in_stock">In stock{stockCounts ? ` (${stockCounts.inStock})` : ""}</option>
+              <option value="out_of_stock">Out of stock{stockCounts ? ` (${stockCounts.outOfStock})` : ""}</option>
+            </select>
+          </div>
+        }
         footer={
           <div className="flex w-full items-center justify-between gap-2">
             <span className="text-xs text-muted-foreground tabular-nums">
               {liveCount} product{liveCount === 1 ? "" : "s"} live on store
               {listings.length > liveCount ? ` · ${listings.length - liveCount} waiting: switch on to publish` : ""}
+              {filtering ? ` · ${variantsQuery.data ? visibleOrder.length : "…"} shown` : ""}
             </span>
             {pageCount > 1 ? (
               <span className="flex items-center gap-1">
@@ -1336,9 +1259,21 @@ function PublishedCatalogue({
                       sections={sections}
                       productSections={productSections}
                       onChanged={onChanged}
+                      dragDisabled={filtering}
                     />
                   );
                 })}
+                {filtering && pageIds.length === 0 ? (
+                  <TableRow className="hover:bg-transparent">
+                    <TableCell colSpan={15} className="px-3 py-10 text-center text-sm text-muted-foreground">
+                      {variantsQuery.data
+                        ? stockFilter === "in_stock"
+                          ? "No published product has stock."
+                          : "Every published product has stock."
+                        : "Loading stock…"}
+                    </TableCell>
+                  </TableRow>
+                ) : null}
               </TableBody>
             </Table>
           </SortableContext>
@@ -1361,6 +1296,7 @@ function SortableListingRow({
   sections,
   productSections,
   onChanged,
+  dragDisabled = false,
 }: {
   listing: WebsiteProduct;
   product?: CatalogProduct;
@@ -1374,8 +1310,10 @@ function SortableListingRow({
   sections: ReturnType<typeof activeWebsiteSections>;
   productSections: Record<string, string>;
   onChanged: () => void;
+  /** Rows cannot be dragged while the stock filter hides some of them. */
+  dragDisabled?: boolean;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: listing.id });
+  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: listing.id, disabled: dragDisabled });
   const style = { transform: CSS.Transform.toString(transform), transition };
   const [price, setPrice] = useState(listing.display_price != null ? String(listing.display_price) : "");
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -1475,7 +1413,7 @@ function SortableListingRow({
   const photoCount = (listing.photo_urls || []).length;
 
   return (
-    <TableRow ref={setNodeRef} style={style} className={INSIGHTS_BODY_ROW}>
+    <TableRow data-testid="website-catalogue-row" ref={setNodeRef} style={style} className={INSIGHTS_BODY_ROW}>
       <TableCell className={cn(INSIGHTS_BODY_CELL, "w-10")}>
         <button
           type="button"
