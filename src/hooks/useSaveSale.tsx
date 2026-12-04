@@ -87,7 +87,11 @@ import {
   softCancelEmptySaleHeader,
 } from "@/utils/saleEmptyHeaderRollback";
 import { saleItemSalesmanInsertField } from "@/utils/posLineSalesman";
-import { linkOrCreateCustomerFromSaleParty } from "@/utils/salePartyCustomerMaster";
+import {
+  isWalkInCustomerName,
+  linkOrCreateCustomerFromSaleParty,
+  linkWalkInCustomerByPhone,
+} from "@/utils/salePartyCustomerMaster";
 import { salePrintFirmPatch, type PrintFirm } from "@/utils/secondFirm";
 import { getInvoiceWhatsAppSettings } from "@/lib/data/invoiceWhatsAppSettings";
 import { saveSaleEditWithLines } from "@/lib/data/saveSaleEdit";
@@ -1106,13 +1110,24 @@ export const useSaveSale = () => {
     };
   };
 
-  /** Typed POS name/mobile becomes a Customer Master row before the bill is stored. */
+  /**
+   * Typed POS name/mobile becomes a Customer Master row before the bill is stored. With customer
+   * points on, a walk-in bill with a full mobile goes on that mobile's customer, so it earns points.
+   */
   async function attachSaleCustomerMasterId(
     saleData: SaleData,
     organizationId: string,
   ): Promise<SaleData> {
     if (saleData.customerId) return saleData;
     try {
+      if (isPointsEnabled && isWalkInCustomerName(saleData.customerName)) {
+        const linked = await linkWalkInCustomerByPhone(supabase, {
+          organizationId,
+          customerPhone: saleData.customerPhone,
+        });
+        if (!linked) return saleData;
+        return { ...saleData, customerId: linked.id, customerName: linked.name ?? saleData.customerName };
+      }
       const customerId = await linkOrCreateCustomerFromSaleParty(supabase, {
         organizationId,
         customerName: saleData.customerName,

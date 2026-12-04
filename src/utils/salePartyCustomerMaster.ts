@@ -347,6 +347,46 @@ export async function linkOrCreateCustomerFromSaleParty(
   return (data?.id as string) || null;
 }
 
+/** A full 10-digit Indian mobile, or "" (short or partly typed numbers are never linked). */
+export function walkInMobileForPoints(phone?: string | null): string {
+  const p = normalizePhoneNumber(phone);
+  return /^[6-9]\d{9}$/.test(p) ? p : "";
+}
+
+/**
+ * Customer points on (Patel R Choice, Dec 2026): a walk-in bill with a mobile number goes on that
+ * mobile's customer, made if new and named by the mobile, so it earns points and the WhatsApp bill
+ * shows them. `name` is the customer's own name, or null when it is only the mobile.
+ * null without a full mobile.
+ */
+export async function linkWalkInCustomerByPhone(
+  client: SupabaseClient,
+  params: { organizationId: string; customerPhone?: string | null },
+): Promise<{ id: string; name: string | null } | null> {
+  const phone = walkInMobileForPoints(params.customerPhone);
+  if (!phone) return null;
+  const existing = await loadCandidateCustomers(client, params.organizationId, null, phone);
+  const match = existing.find((c) => normalizePhoneNumber(c.phone) === phone);
+  if (match) {
+    const name = canonicalCustomerName(match.customer_name);
+    const named = !!name && !isWalkInCustomerName(name) && name.replace(/\D/g, "") !== phone;
+    return { id: match.id, name: named ? String(match.customer_name).trim() : null };
+  }
+  const { data, error } = await client
+    .from("customers")
+    .insert({
+      customer_name: phone,
+      phone,
+      organization_id: params.organizationId,
+      opening_balance: 0,
+      discount_percent: 0,
+    })
+    .select("id")
+    .single();
+  if (error) throw error;
+  return data?.id ? { id: data.id as string, name: null } : null;
+}
+
 async function loadAllCustomers(
   client: SupabaseClient,
   organizationId: string,
