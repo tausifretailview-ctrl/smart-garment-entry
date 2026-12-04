@@ -138,7 +138,7 @@ export async function fetchCreditNoteSrRegisterSource(
     if (chunk.length === 0) continue;
     const { data, error } = await supabase
       .from("credit_notes")
-      .select("id, credit_note_number, credit_amount")
+      .select("id, credit_note_number, credit_amount, used_amount")
       .eq("organization_id", organizationId)
       .in("id", chunk)
       .is("deleted_at", null);
@@ -147,6 +147,7 @@ export async function fetchCreditNoteSrRegisterSource(
       creditNotesById[c.id] = {
         credit_note_number: c.credit_note_number,
         credit_amount: Number(c.credit_amount) || 0,
+        used_amount: Number(c.used_amount) || 0,
       };
     }
   }
