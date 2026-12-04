@@ -103,6 +103,7 @@ import { cn } from "@/lib/utils";
 import { useDashboardFilterPersistence } from "@/hooks/useDashboardFilterPersistence";
 import { restoreDashboardFilters } from "@/lib/dashboardFilterPersistence";
 import { SizeStockDialog } from "@/components/SizeStockDialog";
+import { isDashboardCacheDataEvent } from "@/utils/dashboardCacheEvents";
 
 type DateRangeType = "monthly" | "quarterly" | "yearly" | "all";
 
@@ -383,6 +384,10 @@ const DesktopDashboard = () => {
     };
     syncFromCache();
     return queryClient.getQueryCache().subscribe((event) => {
+      // Data events only. Every render of this screen tells its queries about their options
+      // ("observerOptionsUpdated"), so reacting to observer events redrew the Dashboard without
+      // end (Dec 2026: ~100 redraws a second, the PC fully busy while the Dashboard was open).
+      if (!isDashboardCacheDataEvent(event)) return;
       const head = String(event.query?.queryKey?.[0] ?? "");
       if (
         head === "dashboard-stats" ||

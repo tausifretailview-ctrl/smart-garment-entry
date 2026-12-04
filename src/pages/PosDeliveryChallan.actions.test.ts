@@ -7,9 +7,10 @@ const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "PosDe
 
 describe("POS DC header actions", () => {
   it("stores header callbacks instead of running them when the page opens", () => {
-    expect(src).toContain("setOnNewChallan(() => dc.resetChallan)");
-    expect(src).toContain("setOnClearCart(() => dc.resetChallan)");
-    expect(src).toContain("setOnReprintLast(() => dc.handleReprintLast)");
+    // Registered once through a ref (a new handler each render redrew the screen in a loop).
+    expect(src).toContain("setOnNewChallan(() => () => dcRef.current.resetChallan())");
+    expect(src).toContain("setOnClearCart(() => () => dcRef.current.resetChallan())");
+    expect(src).toContain("setOnReprintLast(() => () => dcRef.current.handleReprintLast())");
     expect(src).not.toMatch(/setOnReprintLast\(dc\.handleReprintLast\)/);
     expect(src).not.toMatch(/setOnNewChallan\(dc\.resetChallan\)/);
     expect(src).not.toMatch(/setOnClearCart\(dc\.resetChallan\)/);

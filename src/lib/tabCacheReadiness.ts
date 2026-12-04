@@ -88,6 +88,22 @@ export function shouldArmOutletFallbackTimer(opts: {
   return true;
 }
 
+/**
+ * A POS / bill screen first painted by <Outlet> while its window-tab copy is still loading in
+ * the background. Once the user is working in the Outlet copy (a click or key inside it), that
+ * copy keeps the screen for the rest of the visit. Handing over to the tab copy when it finished
+ * loading remounted POS mid-bill on a slow PC: the save completed in the discarded copy and its
+ * "Invoice Saved!" print dialog was lost (Dec 2026, after the POS redraw loop was fixed; the loop
+ * had starved the tab copy so it never finished).
+ */
+export function shouldPinOutletEntry(opts: {
+  renderOwner: "tab-cache" | "outlet";
+  path: string;
+  outletHasEntryUi: boolean;
+}): boolean {
+  return opts.renderOwner === "outlet" && opts.outletHasEntryUi && isLongBudgetOutletEntryPath(opts.path);
+}
+
 /** True when the workspace has real entry UI — not an empty pane or load shell alone. */
 export function workspaceHasCommittedEntryUi(el: HTMLElement | null): boolean {
   if (!el) return false;

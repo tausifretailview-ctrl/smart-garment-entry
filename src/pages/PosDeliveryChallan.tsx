@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Banknote,
   Clock,
@@ -41,17 +41,20 @@ export default function PosDeliveryChallan() {
   const [showFloatingSaleReturn, setShowFloatingSaleReturn] = useState(false);
   const [showFloatingStockReport, setShowFloatingStockReport] = useState(false);
 
+  // Header buttons get fixed functions, registered once, that call the latest handlers. Registering
+  // dc.resetChallan / dc.handleReprintLast themselves (new on every render) redrew this screen
+  // through the header context on every registration: a redraw loop (Dec 2026, the PC fully busy
+  // while POS Delivery Challan was open), like POS (pos-no-redraw-loop.spec.ts).
+  const dcRef = useRef(dc);
+  dcRef.current = dc;
   useEffect(() => {
     // useState setters call a function argument. Wrap so these are stored, not run on open.
-    setOnNewChallan(() => dc.resetChallan);
-    setOnClearCart(() => dc.resetChallan);
+    setOnNewChallan(() => () => dcRef.current.resetChallan());
+    setOnClearCart(() => () => dcRef.current.resetChallan());
     setOnOpenCashierReport(() => () => setShowFloatingCashierReport(true));
     setOnOpenStockReport(() => () => setShowFloatingStockReport(true));
     setOnOpenSaleReturn(() => () => setShowFloatingSaleReturn(true));
-    setOnReprintLast(() => dc.handleReprintLast);
-    setHasItems(dc.items.length > 0);
-    setCanReprint(dc.hasSavedForReprint);
-    setIsSaving(dc.isSavingDC);
+    setOnReprintLast(() => () => dcRef.current.handleReprintLast());
     return () => {
       setOnNewChallan(null);
       setOnClearCart(null);
@@ -61,21 +64,19 @@ export default function PosDeliveryChallan() {
       setOnReprintLast(null);
     };
   }, [
-    dc.items.length,
-    dc.isSavingDC,
-    dc.resetChallan,
-    dc.handleReprintLast,
-    dc.hasSavedForReprint,
     setOnNewChallan,
     setOnClearCart,
     setOnOpenCashierReport,
     setOnOpenStockReport,
     setOnOpenSaleReturn,
     setOnReprintLast,
-    setHasItems,
-    setCanReprint,
-    setIsSaving,
   ]);
+
+  useEffect(() => {
+    setHasItems(dc.items.length > 0);
+    setCanReprint(dc.hasSavedForReprint);
+    setIsSaving(dc.isSavingDC);
+  }, [dc.items.length, dc.hasSavedForReprint, dc.isSavingDC, setHasItems, setCanReprint, setIsSaving]);
 
   useEffect(() => {
     const handleKeyPress = (e: KeyboardEvent) => {

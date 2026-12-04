@@ -960,7 +960,10 @@ const PurchaseReturnEntry = () => {
 
   useEffect(() => {
     if (!searchQuery || searchQuery.length < 1) {
-      setSearchResults([]);
+      // Keep the same empty list: this effect also runs when barcodeScanner / searchProducts
+      // change (every render), and a new [] each time redrew the screen without end (Dec 2026,
+      // the PC fully busy while Purchase Return was open).
+      setSearchResults((prev) => (prev.length === 0 ? prev : []));
       setShowSearch(false);
       return;
     }

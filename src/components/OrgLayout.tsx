@@ -68,6 +68,7 @@ import {
 import {
   hasPaintedWorkspaceContent,
   isLongBudgetOutletEntryPath,
+  shouldPinOutletEntry,
   isPaintedTabSibling,
   LONG_BUDGET_STUCK_RESCUE_MS,
   shouldArmLongBudgetStuckRescue,
@@ -188,6 +189,8 @@ export const OrgLayout = () => {
   /** Bumped to remount a stuck long-budget Outlet entry (POS / bill screens). */
   const [outletRescueKey, setOutletRescueKey] = useState(0);
   const outletRescuedPathRef = useRef<string | null>(null);
+  /** POS / bill screen the user is working in on <Outlet>: no handover to its tab copy this visit. */
+  const [pinnedOutletEntryPath, setPinnedOutletEntryPath] = useState<string | null>(null);
   /** Paths whose lazy chunk already mounted — skip Outlet flash when switching back. */
   const tabPaneReadyPathsRef = useRef<Set<string>>(new Set());
   /** Workspace container — watched by the blank-frame watchdog. */
@@ -458,14 +461,34 @@ export const OrgLayout = () => {
    *
    * Cases 1-8 map 1:1 to the previous behaviour; case 9 is the bug being removed.
    */
+  const outletEntryPinned = pinnedOutletEntryPath === resolvedCurrentPath;
   const renderOwner: RenderOwner =
     wantsTabCache &&
     !forceOutletFallback &&
+    !outletEntryPinned &&
     (isCacheableEntryActive || effectiveTabPaneReady || showTabCacheDuringColdNav)
       ? "tab-cache"
       : "outlet";
   const renderViaTabCache = renderOwner === "tab-cache";
   const hideTabCacheContainer = renderOwner !== "tab-cache";
+
+  useEffect(() => {
+    if (pinnedOutletEntryPath && pinnedOutletEntryPath !== resolvedCurrentPath) setPinnedOutletEntryPath(null);
+  }, [pinnedOutletEntryPath, resolvedCurrentPath]);
+
+  const pinOutletEntryOnUse = (e: { currentTarget: HTMLElement }) => {
+    if (outletEntryPinned) return;
+    if (
+      !shouldPinOutletEntry({
+        renderOwner,
+        path: resolvedCurrentPath,
+        outletHasEntryUi: workspaceHasCommittedEntryUi(e.currentTarget),
+      })
+    ) {
+      return;
+    }
+    setPinnedOutletEntryPath(resolvedCurrentPath);
+  };
   /**
    * Which cached pane is visible. Non-cacheable entry routes use INACTIVE so dashboard
    * panes stay mounted (hidden). Cacheable entry must use currentPath — otherwise
@@ -1003,6 +1026,9 @@ export const OrgLayout = () => {
       )}
       {!renderViaTabCache && (
         <div
+          onPointerDownCapture={pinOutletEntryOnUse}
+          onKeyDownCapture={pinOutletEntryOnUse}
+          onInputCapture={pinOutletEntryOnUse}
           className={
             isEntryPage || isFillHeightPage || isViewportFixedEntry
               ? "flex min-h-0 flex-1 flex-col overflow-hidden w-full h-full"
