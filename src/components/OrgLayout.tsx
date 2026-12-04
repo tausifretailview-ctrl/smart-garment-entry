@@ -478,6 +478,8 @@ export const OrgLayout = () => {
 
   const pinOutletEntryOnUse = (e: { currentTarget: HTMLElement }) => {
     if (outletEntryPinned) return;
+    // The sign-in form on a POS address is not the POS screen: signing in must not keep it.
+    if (!user || !isOrgSynced) return;
     if (
       !shouldPinOutletEntry({
         renderOwner,
