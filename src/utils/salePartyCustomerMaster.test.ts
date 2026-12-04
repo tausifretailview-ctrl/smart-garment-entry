@@ -4,9 +4,11 @@ import { describe, expect, it } from "vitest";
 import {
   canonicalCustomerName,
   isWalkInCustomerName,
+  linkWalkInCustomerByPhone,
   planUnlinkedSaleParties,
   syncUnlinkedSalesIntoCustomerMaster,
   totalCustomerCount,
+  walkInMobileForPoints,
 } from "./salePartyCustomerMaster";
 
 const master = [
@@ -171,5 +173,77 @@ describe("Customer Master open: unlinked-bill sync", () => {
     );
     expect(result).toEqual({ created: 0, linked: 0 });
     expect(tables).toEqual(["sales"]);
+  });
+});
+
+describe("walk-in bill with a mobile, customer points on (Patel R Choice, Dec 2026)", () => {
+  type Row = { id: string; customer_name: string; phone: string | null };
+  const fakeDb = (rows: Row[]) => {
+    const inserted: Record<string, unknown>[] = [];
+    const client = {
+      from: () => ({
+        select: () => {
+          const q = {
+            eq: () => q,
+            is: () => q,
+            ilike: (_col: string, pattern: string) => {
+              const tail = pattern.replace(/%/g, "");
+              (q as { rows?: Row[] }).rows = rows.filter((r) => (r.phone || "").endsWith(tail));
+              return q;
+            },
+            limit: async () => ({ data: (q as { rows?: Row[] }).rows ?? rows, error: null }),
+          };
+          return q;
+        },
+        insert: (row: Record<string, unknown>) => {
+          inserted.push(row);
+          return { select: () => ({ single: async () => ({ data: { id: "new-1" }, error: null }) }) };
+        },
+      }),
+    };
+    return { client: client as never, inserted };
+  };
+
+  it("links only a full 10-digit mobile", () => {
+    expect(walkInMobileForPoints("+91 99695 85800")).toBe("9969585800");
+    expect(walkInMobileForPoints("09969585800")).toBe("9969585800");
+    expect(walkInMobileForPoints("99695")).toBe("");
+    expect(walkInMobileForPoints("1234567890")).toBe("");
+    expect(walkInMobileForPoints("")).toBe("");
+  });
+
+  it("uses the customer who has the mobile, with their own name", async () => {
+    const { client, inserted } = fakeDb([{ id: "c-rahul", customer_name: "RAHUL", phone: "9969585800" }]);
+    expect(await linkWalkInCustomerByPhone(client, { organizationId: "o", customerPhone: "9969585800" })).toEqual({
+      id: "c-rahul",
+      name: "RAHUL",
+    });
+    expect(inserted).toEqual([]);
+  });
+
+  it("a customer named only by the mobile keeps the bill's walk-in name", async () => {
+    const { client } = fakeDb([{ id: "c-1", customer_name: "9969585800", phone: "+919969585800" }]);
+    expect(await linkWalkInCustomerByPhone(client, { organizationId: "o", customerPhone: "9969585800" })).toEqual({
+      id: "c-1",
+      name: null,
+    });
+  });
+
+  it("makes a customer named by the mobile when none has it; nothing for a short number", async () => {
+    const { client, inserted } = fakeDb([]);
+    expect(await linkWalkInCustomerByPhone(client, { organizationId: "o", customerPhone: "9969585800" })).toEqual({
+      id: "new-1",
+      name: null,
+    });
+    expect(inserted).toEqual([
+      { customer_name: "9969585800", phone: "9969585800", organization_id: "o", opening_balance: 0, discount_percent: 0 },
+    ]);
+    expect(await linkWalkInCustomerByPhone(client, { organizationId: "o", customerPhone: "99695" })).toBeNull();
+    expect(inserted).toHaveLength(1);
+  });
+
+  it("the save links walk-in bills only when points are on", () => {
+    const saveSale = readFileSync(resolve(__dirname, "../hooks/useSaveSale.tsx"), "utf8");
+    expect(saveSale).toMatch(/isPointsEnabled && isWalkInCustomerName\(saleData\.customerName\)/);
   });
 });

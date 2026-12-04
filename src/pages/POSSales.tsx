@@ -8991,7 +8991,7 @@ export default function POSSales() {
             getCustomerCreditNote={getCustomerCreditNote}
           />
 
-          {/* Walk-in WhatsApp number — does not create a customers row */}
+          {/* Walk-in WhatsApp number. With customer points on, saving puts the bill on this mobile's customer (made if new) so it earns points. */}
           <div className="relative w-40 shrink-0">
             <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1 block">
               Mobile
