@@ -2721,11 +2721,18 @@ export default function POSSales() {
     }
   }, [currentSaleId, currentOrganization?.id, customerId, customerName, customerPhone, selectedSalesman, saleNotes, saleReturnAdjust, isHeldSale, user?.id, toast, queryClient, setIsSavingChanges, posAllowDateChange, posInvoiceDate]);
 
-  // Register save changes handler
+  // Save changes for the POS header: one fixed function that calls the latest handler, so a
+  // new handler does not redraw POS through the header context (see Estimate print below).
+  const handleSaveMetadataChangesRef = useRef(handleSaveMetadataChanges);
   useEffect(() => {
-    setOnSaveChanges(() => handleSaveMetadataChanges);
+    handleSaveMetadataChangesRef.current = handleSaveMetadataChanges;
+  }, [handleSaveMetadataChanges]);
+  useEffect(() => {
+    setOnSaveChanges(() => () => {
+      void handleSaveMetadataChangesRef.current();
+    });
     return () => setOnSaveChanges(null);
-  }, [setOnSaveChanges, handleSaveMetadataChanges]);
+  }, [setOnSaveChanges]);
 
   // Preview next invoice number when not editing existing sale
   useEffect(() => {
@@ -5578,12 +5585,21 @@ export default function POSSales() {
     }, 150);
   }, [items, totals, flatDiscountAmount, saleReturnAdjust, finalAmount, customerName, customerPhone, customerId, roundOff, creditApplied, saleNotes, customerBalance, customerUnusedAdvance, isDirectPrintEnabled, posBillFormat, directPrint, currentOrganization?.id, taxType, posPrintFirm]);
 
-  // Register estimate print in POS header and ref for keyboard shortcut
+  // Estimate print for the POS header and the keyboard shortcut. The header gets one fixed
+  // function for as long as POS is open, which calls the latest handler: registering
+  // handleEstimatePrint itself (new on every render, it follows the bill) redrew POS through
+  // the header context on every registration — a redraw loop (Dec 2026: ~175 redraws a
+  // second, POS hidden in a tab included, and Sale Bill opened after POS stayed on
+  // "Loading bill screen…").
   useEffect(() => {
     handleEstimatePrintRef.current = handleEstimatePrint;
-    setOnEstimatePrint(() => handleEstimatePrint);
+  }, [handleEstimatePrint]);
+  useEffect(() => {
+    setOnEstimatePrint(() => () => {
+      void handleEstimatePrintRef.current?.();
+    });
     return () => { setOnEstimatePrint(null); };
-  }, [setOnEstimatePrint, handleEstimatePrint]);
+  }, [setOnEstimatePrint]);
   const handleApplyCredit = (amount: number) => {
     if (!customerId) {
       toast.error("Customer Required", { description: "Please select a customer to apply credit" });
