@@ -9,6 +9,8 @@ import { FREE_INVOICE_NUMBERS_QUERY_HEAD, FreeInvoiceNumberPicker } from "@/comp
 import { isInvoiceNumberReuseOn } from "@/lib/data/freeInvoiceNumbers";
 import { isSaleNumberActiveUniqueViolation } from "@/utils/saleRestoreNumber";
 import { useSaleBillViewPrefs } from "@/hooks/useSaleBillViewPrefs";
+import { useSaleLinesCost } from "@/hooks/useSaleLinesCost";
+import { saleLineMargin, type SaleLineMargin } from "@/lib/saleLineLandingCost";
 import { applySaleBillViewPrefs, orderSaleBillLines, type SaleBillChoosableCol } from "@/lib/saleBillViewPrefs";
 import { SALE_BILL_LINES_VIEWS, readSaleBillLinesView, type SaleBillLinesView } from "@/lib/saleBillSizeGrid";
 import { LIVE_STOCK_REFRESH_MS, fetchVariantStock, qtyByVariant, saleLineLiveStock } from "@/lib/saleLineLiveStock";
@@ -491,8 +493,10 @@ export default function SalesInvoice() {
       disc_percent: showDiscPercentCol,
       disc_amount: showDiscAmountCol,
       gst: showGstCol,
+      // Margin after Total: only for users who may see purchase cost; off until ticked.
+      margin: !!saleLineCostOrgId,
     }),
-    [showHsnCol, showBoxCol, showColorCol, showMrpCol, showDiscPercentCol, showDiscAmountCol, showGstCol],
+    [showHsnCol, showBoxCol, showColorCol, showMrpCol, showDiscPercentCol, showDiscAmountCol, showGstCol, saleLineCostOrgId],
   );
   const allowedColSet = useMemo(
     () => new Set((Object.keys(allowedCol) as SaleBillChoosableCol[]).filter((k) => allowedCol[k])),
@@ -3556,6 +3560,44 @@ export default function SalesInvoice() {
     () => orderSaleBillLines(filledLineItems, saleViewPrefs.newestFirst),
     [filledLineItems, saleViewPrefs.newestFirst],
   );
+  // Margin column (Columns → Margin): purchase cost with GST of each barcode, read only while it is on.
+  const marginVariantIds = useMemo(
+    () => (showCol.margin ? filledLineItems.map((l) => l.variantId) : []),
+    [showCol.margin, filledLineItems],
+  );
+  const { costs: saleLineCosts, loading: saleLineCostsLoading } = useSaleLinesCost(
+    showCol.margin ? saleLineCostOrgId : null,
+    marginVariantIds,
+  );
+  const marginByLineId = useMemo(() => {
+    const out = new Map<string, SaleLineMargin | null>();
+    if (!showCol.margin) return out;
+    for (const l of filledLineItems) {
+      out.set(
+        l.id,
+        saleLineMargin({
+          lineTotal: l.lineTotal,
+          units: getMtrMultiplier(l),
+          cost: saleLineCosts[l.variantId],
+          purchaseGstPercent: l.purchaseGstPercent ?? l.gstPercent,
+        }),
+      );
+    }
+    return out;
+  }, [showCol.margin, filledLineItems, saleLineCosts]);
+  const marginTotal = useMemo(() => {
+    let amount = 0;
+    let sale = 0;
+    let known = 0;
+    for (const l of filledLineItems) {
+      const m = marginByLineId.get(l.id);
+      if (!m) continue;
+      amount += m.amount;
+      sale += l.lineTotal;
+      known++;
+    }
+    return { amount: Math.round(amount * 100) / 100, percent: sale > 0.005 ? Math.round((amount / sale) * 1000) / 10 : null, known };
+  }, [filledLineItems, marginByLineId]);
   // New products at the bottom: a product just added (scan / search) is scrolled into view.
   // A bill opened for editing (many lines at once) stays at the top.
   const prevFilledCountRef = useRef(filledLineItems.length);
@@ -6592,7 +6634,16 @@ Thank you for choosing us!`;
                 {showCol.disc_percent && <th className="text-right text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-2 w-20">DISC%</th>}
                 {showCol.disc_amount && <th className="text-right text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-2 w-24">DISC ₹</th>}
                 {showCol.gst && <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-2 w-[5.5rem]">GST%</th>}
-                <th className="text-right text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-2 sale-col-total bg-blue-700 rounded-tr-lg">TOTAL</th>
+                <th className={cn("text-right text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-2 sale-col-total bg-blue-700", !showCol.margin && "rounded-tr-lg")}>TOTAL</th>
+                {showCol.margin && (
+                  <th
+                    className="text-right text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-2 w-[7.5rem] bg-emerald-700 rounded-tr-lg"
+                    title="Line total less the purchase cost with GST (landing cost of the latest purchase bill). Screen only, not printed."
+                    data-testid="sale-col-margin-head"
+                  >
+                    MARGIN
+                  </th>
+                )}
                 <th className="col-action h-10 bg-slate-800" aria-hidden="true" />
               </tr>
             </thead>
@@ -6601,7 +6652,7 @@ Thank you for choosing us!`;
                 if (filledLineItems.length === 0) {
                   // #, product, qty, price, total, action + stock, size, barcode when shown
                   const baseCols = 6 + (showCol.stock ? 1 : 0) + (showCol.size ? 1 : 0) + (showCol.barcode ? 1 : 0);
-                  const optCols = [showCol.color, showCol.hsn, showOrderQtyCol, showCol.box, showCol.mrp, showMarkdownCol, showCol.disc_percent, showCol.disc_amount, showCol.gst].filter(Boolean).length;
+                  const optCols = [showCol.color, showCol.hsn, showOrderQtyCol, showCol.box, showCol.mrp, showMarkdownCol, showCol.disc_percent, showCol.disc_amount, showCol.gst, showCol.margin].filter(Boolean).length;
                   const totalCols = baseCols + optCols;
                   return Array.from({ length: tablePadRowCount }, (_, i) => (
                     <tr key={`empty-${i}`} className="sale-bill-pad-row border-b border-muted/30">
@@ -6614,7 +6665,7 @@ Thank you for choosing us!`;
                 }
 
                 const baseCols = 6 + (showCol.stock ? 1 : 0) + (showCol.size ? 1 : 0) + (showCol.barcode ? 1 : 0);
-                const optCols = [showCol.color, showCol.hsn, showOrderQtyCol, showCol.box, showCol.mrp, showMarkdownCol, showCol.disc_percent, showCol.disc_amount, showCol.gst].filter(Boolean).length;
+                const optCols = [showCol.color, showCol.hsn, showOrderQtyCol, showCol.box, showCol.mrp, showMarkdownCol, showCol.disc_percent, showCol.disc_amount, showCol.gst, showCol.margin].filter(Boolean).length;
                 const totalCols = baseCols + optCols;
                 const padCount = tablePadRowCount;
 
@@ -6622,6 +6673,7 @@ Thank you for choosing us!`;
                   const rowFocused = gridFocusRow === displayIndex;
                   const stock = liveStockFor(item);
                   const orderNeed = showOrderQtyCol && item.productId ? orderQtyFor(item) : null;
+                  const margin = showCol.margin ? marginByLineId.get(item.id) : undefined;
                   return (
                     <SaleBillLineRow
                       key={item.id}
@@ -6641,6 +6693,11 @@ Thank you for choosing us!`;
                           : null
                       }
                       costOrganizationId={saleLineCostOrgId}
+                      showMarginCol={!!showCol.margin}
+                      marginAmount={margin ? margin.amount : null}
+                      marginPercent={margin ? margin.percent : null}
+                      marginCostEach={margin ? margin.costEachWithGst : null}
+                      marginLoading={!margin && saleLineCostsLoading && !(item.variantId in saleLineCosts)}
                       olderStock={olderStockByLine.get(item.id)}
                       shortOfStock={!!duplicateOf && stock?.tone === "out"}
                       showOrderQtyCol={showOrderQtyCol}
@@ -6687,6 +6744,29 @@ Thank you for choosing us!`;
                   )}
                   <td className="px-3 py-2" colSpan={saleLineMidColSpan + (showMarkdownCol ? 1 : 0)} />
                   <td className="sale-col-total text-right font-bold text-sm tabular-nums px-2 py-2">₹{grossAmount.toFixed(2)}</td>
+                  {showCol.margin && (
+                    <td
+                      className={cn(
+                        "text-right font-bold text-sm tabular-nums px-2 py-2 leading-tight",
+                        marginTotal.amount < 0 ? "text-red-600" : "text-emerald-700",
+                      )}
+                      data-testid="sale-margin-total"
+                      title={
+                        marginTotal.known < filledLineItems.length
+                          ? `Lines with a known purchase cost only (${marginTotal.known} of ${filledLineItems.length})`
+                          : "All lines, before the bill discount"
+                      }
+                    >
+                      {marginTotal.known > 0 ? (
+                        <>
+                          <span className="block">₹{marginTotal.amount.toFixed(2)}</span>
+                          {marginTotal.percent != null ? <span className="block text-[11px] font-semibold">{marginTotal.percent.toFixed(1)}%</span> : null}
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  )}
                   <td className="px-1 py-2" />
                 </tr>
               )}

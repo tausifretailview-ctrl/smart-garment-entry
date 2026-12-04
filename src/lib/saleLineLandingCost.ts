@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
+import { fetchAllRows, fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 
 /**
  * Purchase rate and landing cost per piece for a Sale Bill line, from the product's latest
@@ -154,4 +154,113 @@ export async function fetchSaleLineCost(organizationId: string, variantId: strin
   if (vErr) throw vErr;
   const rate = Number((variant as { pur_price?: number | null } | null)?.pur_price) || 0;
   return rate > 0 ? { source: "product", purchaseRate: round2(rate) } : { source: "none" };
+}
+
+type PurchaseRowWithSku = PurchaseRow & { sku_id: string };
+
+const PURCHASE_COST_SELECT =
+  "sku_id, pur_price, qty, line_total, gst_per, created_at, bill_id, purchase_bills!inner(software_bill_no, supplier_name, bill_date, created_at, gross_amount, discount_amount, other_charges, round_off, is_dc_purchase, is_cancelled, organization_id, deleted_at)";
+
+/**
+ * The same cost as fetchSaleLineCost, for many barcodes at once (Sale Bill Margin column):
+ * three batched reads whatever the number of lines, instead of two per line.
+ */
+export async function fetchSaleLinesCost(
+  organizationId: string,
+  variantIds: readonly string[],
+): Promise<Record<string, SaleLineCostInfo>> {
+  const ids = [...new Set(variantIds.filter(Boolean))];
+  const out: Record<string, SaleLineCostInfo> = {};
+  if (!ids.length) return out;
+
+  const rows = (await fetchInIdBatches(ids, (batch) =>
+    supabase
+      .from("purchase_items")
+      .select(PURCHASE_COST_SELECT)
+      .in("sku_id", batch)
+      .is("deleted_at", null)
+      .eq("purchase_bills.organization_id", organizationId)
+      .is("purchase_bills.deleted_at", null)
+      .order("id"),
+  )) as unknown as PurchaseRowWithSku[];
+
+  const bySku = new Map<string, PurchaseRowWithSku[]>();
+  for (const r of rows) {
+    if (!r.purchase_bills || r.purchase_bills.is_cancelled === true) continue;
+    const list = bySku.get(r.sku_id);
+    if (list) list.push(r);
+    else bySku.set(r.sku_id, [r]);
+  }
+  const latestBySku = new Map<string, PurchaseRowWithSku>();
+  for (const [sku, list] of bySku) {
+    const latest = pickLatestPurchaseLine(list);
+    if (latest) latestBySku.set(sku, latest);
+  }
+
+  const billIds = [...new Set([...latestBySku.values()].map((r) => r.bill_id))];
+  const billLines = (await fetchInIdBatches(billIds, (batch) =>
+    supabase.from("purchase_items").select("bill_id, line_total").in("bill_id", batch).is("deleted_at", null).order("id"),
+  )) as unknown as { bill_id: string; line_total: number | null }[];
+  const billTotals = new Map<string, number>();
+  for (const l of billLines) billTotals.set(l.bill_id, (billTotals.get(l.bill_id) ?? 0) + (Number(l.line_total) || 0));
+
+  const needRate: string[] = [];
+  for (const id of ids) {
+    const latest = latestBySku.get(id);
+    const cost = latest ? landingCostFromPurchase(latest, latest.purchase_bills, billTotals.get(latest.bill_id) ?? 0) : null;
+    if (latest && cost) {
+      out[id] = {
+        source: "purchase",
+        billNo: latest.purchase_bills.software_bill_no || "",
+        supplierName: latest.purchase_bills.supplier_name || "",
+        billDate: latest.purchase_bills.bill_date,
+        ...cost,
+      };
+    } else {
+      needRate.push(id);
+    }
+  }
+
+  if (needRate.length) {
+    const variants = (await fetchInIdBatches(needRate, (batch) =>
+      supabase.from("product_variants").select("id, pur_price").eq("organization_id", organizationId).in("id", batch).order("id"),
+    )) as unknown as { id: string; pur_price: number | null }[];
+    const rateById = new Map(variants.map((v) => [v.id, Number(v.pur_price) || 0]));
+    for (const id of needRate) {
+      const rate = rateById.get(id) ?? 0;
+      out[id] = rate > 0 ? { source: "product", purchaseRate: round2(rate) } : { source: "none" };
+    }
+  }
+  return out;
+}
+
+export type SaleLineMargin = {
+  /** Purchase cost of one piece with GST. */
+  costEachWithGst: number;
+  /** Line total (with GST, after the line discount) less the purchase cost with GST of its quantity. */
+  amount: number;
+  /** Margin as a share of the line total. Null when the line total is 0. */
+  percent: number | null;
+};
+
+/**
+ * Sale Bill Margin column. Cost with GST is the landing cost of the latest purchase bill
+ * (bill discount, charges and GST shared in, as the ▲ cost pop-up shows); for stock never bought
+ * on a purchase bill, the product's purchase rate plus its purchase GST. Null when no cost is known.
+ */
+export function saleLineMargin(input: {
+  lineTotal: number;
+  /** Pieces (or metres) the line total is for. */
+  units: number;
+  cost: SaleLineCostInfo | undefined;
+  purchaseGstPercent: number;
+}): SaleLineMargin | null {
+  const { cost } = input;
+  if (!cost || cost.source === "none") return null;
+  const costEachWithGst =
+    cost.source === "purchase" ? cost.landingWithGst : round2(cost.purchaseRate * (1 + n(input.purchaseGstPercent) / 100));
+  if (!(costEachWithGst > 0)) return null;
+  const sale = n(input.lineTotal);
+  const amount = round2(sale - costEachWithGst * n(input.units));
+  return { costEachWithGst, amount, percent: sale > 0.005 ? Math.round((amount / sale) * 1000) / 10 : null };
 }

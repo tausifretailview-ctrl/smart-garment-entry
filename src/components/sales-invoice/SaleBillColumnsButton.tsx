@@ -6,6 +6,9 @@ import { cn } from "@/lib/utils";
 import {
   DEFAULT_SALE_BILL_VIEW_PREFS,
   SALE_BILL_CHOOSABLE_COLS,
+  SALE_BILL_OPT_IN_COLS,
+  isSaleBillColOn,
+  setSaleBillColOn,
   type SaleBillChoosableCol,
   type SaleBillViewPrefs,
 } from "@/lib/saleBillViewPrefs";
@@ -28,9 +31,9 @@ export function SaleBillColumnsButton({
   labels?: Partial<Record<SaleBillChoosableCol, string>>;
 }) {
   const cols = SALE_BILL_CHOOSABLE_COLS.filter((c) => available.has(c.key));
-  const hiddenCount = prefs.hidden.filter((k) => available.has(k)).length;
-  const toggle = (key: SaleBillChoosableCol, on: boolean) =>
-    onChange({ ...prefs, hidden: on ? prefs.hidden.filter((k) => k !== key) : [...new Set([...prefs.hidden, key])] });
+  // Off-by-default columns (Margin) are not counted as hidden.
+  const hiddenCount = prefs.hidden.filter((k) => available.has(k) && !SALE_BILL_OPT_IN_COLS.has(k)).length;
+  const toggle = (key: SaleBillChoosableCol, on: boolean) => onChange(setSaleBillColOn(prefs, key, on));
   const order = (newestFirst: boolean) => onChange({ ...prefs, newestFirst });
 
   return (
@@ -47,9 +50,14 @@ export function SaleBillColumnsButton({
       <PopoverContent align="start" className="w-72 p-3" data-testid="sale-columns-panel">
         <p className="text-[13px] font-bold text-slate-800">Columns on the bill</p>
         <p className="mb-2 text-[11px] text-slate-500">Product, Qty, Price and Total always show. Saved for you on this computer.</p>
+        {available.has("margin") ? (
+          <p className="mb-2 text-[11px] text-slate-500" data-testid="sale-columns-margin-note">
+            Margin (after Total): line total less the purchase cost with GST, in ₹ and %. Off until you tick it.
+          </p>
+        ) : null}
         <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
           {cols.map((c) => {
-            const on = !prefs.hidden.includes(c.key);
+            const on = isSaleBillColOn(prefs, c.key);
             const id = `sale-col-toggle-${c.key}`;
             return (
               <label key={c.key} htmlFor={id} className="flex cursor-pointer items-center gap-2 text-[13px] text-slate-700">
@@ -90,7 +98,7 @@ export function SaleBillColumnsButton({
           <button
             type="button"
             className="mt-2 text-[12px] font-semibold text-blue-700 hover:underline"
-            onClick={() => onChange(DEFAULT_SALE_BILL_VIEW_PREFS)}
+            onClick={() => onChange({ ...DEFAULT_SALE_BILL_VIEW_PREFS, shown: prefs.shown })}
           >
             Show all columns, newest on top
           </button>
