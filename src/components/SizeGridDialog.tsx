@@ -235,6 +235,15 @@ export function SizeGridDialog({
     );
   };
 
+  // Put the cursor in the first qty box once the sizes show, but not when the user is already in a
+  // qty box: the delayed focus would pull the next digit typed into the first colour (BLUE 6 then
+  // RED 3 read as BLUE 63, RED empty).
+  const focusFirstQtyUnlessTyping = () => {
+    const active = document.activeElement as HTMLElement | null;
+    if (active?.getAttribute("data-size-qty") === "1") return;
+    firstInputRef.current?.focus();
+  };
+
   // Reset quantities and color selection when dialog opens with new product
   useEffect(() => {
     if (open) {
@@ -262,14 +271,14 @@ export function SizeGridDialog({
       if (!allowMultiColor && uniqueColors.length === 1) {
         setSelectedColor(uniqueColors[0]);
       }
-      setTimeout(() => firstInputRef.current?.focus(), 100);
+      setTimeout(focusFirstQtyUnlessTyping, 100);
     }
   }, [open, product?.id, allowMultiColor]);
 
   // Focus first input when color is selected
   useEffect(() => {
     if (selectedColor && filteredVariants.length > 0) {
-      setTimeout(() => firstInputRef.current?.focus(), 100);
+      setTimeout(focusFirstQtyUnlessTyping, 100);
     }
   }, [selectedColor, filteredVariants.length]);
 

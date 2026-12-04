@@ -66,6 +66,7 @@ import { ProductImageGallery, ProductImage } from "@/components/ProductImageGall
 import { ProductImageViewer } from "@/components/ProductImageViewer";
 import { ProductImageUploader } from "@/components/ProductImageUploader";
 import { MergeProductsDialog } from "@/components/MergeProductsDialog";
+import { MergeIntoProductPicker, type MergeProductInfo } from "@/components/MergeIntoProductPicker";
 import { BulkHsnGstDialog } from "@/components/products/BulkHsnGstDialog";
 import { useSettings, useProductFieldSettings } from "@/hooks/useSettings";
 import { useDcVisibility } from "@/hooks/useDcVisibility";
@@ -319,6 +320,9 @@ const ProductDashboard = () => {
   }>({ productId: "", productName: "", images: [] });
   const [galleryRefreshKey, setGalleryRefreshKey] = useState(0);
   const [showMergeDialog, setShowMergeDialog] = useState(false);
+  /** Delete refused (bills) → merge this product into another: picker, then Merge Products. */
+  const [mergeIntoSource, setMergeIntoSource] = useState<MergeProductInfo | null>(null);
+  const [mergePair, setMergePair] = useState<MergeProductInfo[] | null>(null);
   const [showHsnGstDialog, setShowHsnGstDialog] = useState(false);
 
   type ProductCatalogPage = { rows: ProductRow[]; totalCount: number };
@@ -2453,7 +2457,43 @@ const ProductDashboard = () => {
         stockOnHand={relationDialog.stockOnHand}
         onMarkInactive={relationDialog.productId ? handleMarkProductInactive : undefined}
         isMarkingInactive={isMarkingInactive}
+        onMergeIntoAnother={
+          relationDialog.productId && productRows.some((p) => p.product_id === relationDialog.productId)
+            ? () => {
+                const row = productRows.find((p) => p.product_id === relationDialog.productId);
+                if (!row) return;
+                setMergeIntoSource({
+                  product_id: row.product_id,
+                  product_name: row.product_name,
+                  category: row.category,
+                  brand: row.brand,
+                  style: row.style,
+                  color: row.color,
+                  total_stock: row.total_stock,
+                  variants: row.variants,
+                });
+                setRelationDialog({ open: false, productName: "", productId: "", relations: [], stockOnHand: [] });
+              }
+            : undefined
+        }
       />
+
+      {currentOrganization?.id && (
+        <MergeIntoProductPicker
+          open={!!mergeIntoSource}
+          onOpenChange={(open) => {
+            if (!open) setMergeIntoSource(null);
+          }}
+          organizationId={currentOrganization.id}
+          source={mergeIntoSource}
+          onPick={(target) => {
+            if (!mergeIntoSource) return;
+            setMergePair([target, mergeIntoSource]);
+            setMergeIntoSource(null);
+            setShowMergeDialog(true);
+          }}
+        />
+      )}
 
       {/* Desktop Context Menus */}
       {isDesktop && (
@@ -2515,8 +2555,12 @@ const ProductDashboard = () => {
       {/* Merge Products Dialog */}
       <MergeProductsDialog
         open={showMergeDialog}
-        onOpenChange={setShowMergeDialog}
-        products={productRows
+        onOpenChange={(open) => {
+          setShowMergeDialog(open);
+          if (!open) setMergePair(null);
+        }}
+        defaultTargetId={mergePair?.[0]?.product_id}
+        products={mergePair ?? productRows
           .filter((p) => selectedProducts.has(p.product_id))
           .map((p) => ({
             product_id: p.product_id,
