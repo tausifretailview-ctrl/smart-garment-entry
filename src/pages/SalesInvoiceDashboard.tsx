@@ -4439,6 +4439,9 @@ export default function SalesInvoiceDashboard() {
               <div id="erp-toolbar-portal" className="flex items-center gap-1.5 ml-auto flex-shrink-0" />
             </div>
             <div className="flex-1 min-h-0 flex flex-col">
+              {/* The bulk bar sits over the list, outside its scroll area, so it stays on screen
+                  however far the list is scrolled (it was out of sight on a PC). */}
+              <div className="relative flex min-h-0 flex-1 flex-col">
                 <div
                   ref={tableContainerRef}
                   data-tab-scroll
@@ -5023,6 +5026,9 @@ export default function SalesInvoiceDashboard() {
                     )}
                   </TableBody>
                 </Table>
+                {/* Room under the last bill so the bulk bar does not cover it. */}
+                {bulkSelectionSummary.count > 0 && <div className="h-20" aria-hidden />}
+                </div>
                 <InvoiceDashboardBulkBar
                   selectedCount={bulkSelectionSummary.count}
                   selectedTotal={bulkSelectionSummary.total}
@@ -5034,7 +5040,7 @@ export default function SalesInvoiceDashboard() {
                   onMarkPaid={() => setShowBulkMarkPaidDialog(true)}
                   onClear={handleBulkClearSelection}
                 />
-                </div>
+              </div>
             {totalCount > 0 && (
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-white px-4 py-2.5">
                 <div className="flex flex-wrap items-center gap-4">
