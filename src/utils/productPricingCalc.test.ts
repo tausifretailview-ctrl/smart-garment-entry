@@ -4,6 +4,7 @@ import {
   calcMarkedUpPrice,
   calcSaleFromMrp,
   normalizePricingSaleDiscPercent,
+  saleDiscPercentFromMrp,
 } from "./productPricingCalc";
 
 describe("productPricingCalc", () => {
@@ -77,5 +78,26 @@ describe("productPricingCalc", () => {
     expect(normalizePricingSaleDiscPercent("25")).toBe(25);
     expect(normalizePricingSaleDiscPercent("")).toBeNull();
     expect(normalizePricingSaleDiscPercent(0)).toBeNull();
+  });
+});
+
+describe("saleDiscPercentFromMrp", () => {
+  it("works the Sale Disc % back from MRP and Sale Price", () => {
+    expect(saleDiscPercentFromMrp(1500, 1300)).toBe("13.33");
+    expect(saleDiscPercentFromMrp(1000, 800)).toBe("20");
+    expect(saleDiscPercentFromMrp(999, 499)).toBe("50.05");
+  });
+  it("gives back the same sale price through calcSaleFromMrp", () => {
+    for (const [mrp, sale] of [[1500, 1300], [999, 749], [2499, 1999], [350, 299]]) {
+      expect(calcSaleFromMrp(mrp, parseFloat(saleDiscPercentFromMrp(mrp, sale)))).toBe(sale);
+    }
+  });
+  it("is blank when there is nothing to show", () => {
+    expect(saleDiscPercentFromMrp(1500, 1500)).toBe("");
+    expect(saleDiscPercentFromMrp(1500, 1600)).toBe("");
+    expect(saleDiscPercentFromMrp(0, 1300)).toBe("");
+    expect(saleDiscPercentFromMrp(undefined, 1300)).toBe("");
+    expect(saleDiscPercentFromMrp(1500, undefined)).toBe("");
+    expect(saleDiscPercentFromMrp(1500, 0)).toBe("");
   });
 });

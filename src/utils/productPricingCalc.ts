@@ -74,3 +74,18 @@ export function pricingSaleDiscPercentInputValue(
   const n = normalizePricingSaleDiscPercent(stored);
   return n == null ? "" : String(n);
 }
+
+/**
+ * Sale Disc % worked back from MRP and Sale Price (MRP 1500, Sale 1300 → "13.33"), for the
+ * Sale Disc % box when the Sale Price is typed. Blank when there is no MRP, no sale price, or the
+ * sale price is not below MRP (no discount to show).
+ */
+export function saleDiscPercentFromMrp(
+  mrp: number | null | undefined,
+  salePrice: number | null | undefined,
+): string {
+  const m = Number(mrp);
+  const s = Number(salePrice);
+  if (!Number.isFinite(m) || !Number.isFinite(s) || m <= 0 || s <= 0 || s >= m) return "";
+  return String(Math.round(((m - s) / m) * 10000) / 100);
+}

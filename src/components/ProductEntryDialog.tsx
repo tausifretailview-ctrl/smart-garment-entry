@@ -40,6 +40,7 @@ import {
   calcSaleFromMrp,
   normalizePricingSaleDiscPercent,
   pricingSaleDiscPercentInputValue,
+  saleDiscPercentFromMrp,
 } from "@/utils/productPricingCalc";
 import {
   resolveGarmentGstForLine,
@@ -3764,8 +3765,12 @@ export const ProductEntryDialog = ({
                         garmentGstSettings,
                       );
                       setFormData({ ...formData, default_sale_price: salePrice, sale_gst_percent: newGst });
-                      // When MRP chain is on, Markup tracks MRP↔Pur (not Sale). Do not reverse-fill MRP.
-                      if (showMrp) return;
+                      // When MRP chain is on, Markup tracks MRP↔Pur (not Sale). Do not reverse-fill MRP;
+                      // show the Sale Disc % this sale price gives off MRP (1500 → 1300 = 13.33%).
+                      if (showMrp) {
+                        setPricingDiscPercent(saleDiscPercentFromMrp(formData.default_mrp, salePrice));
+                        return;
+                      }
                       const purPrice = formData.default_pur_price;
                       if (salePrice && salePrice > 0 && purPrice && purPrice > 0) {
                         setMarkupPercent((((salePrice - purPrice) / purPrice) * 100).toFixed(2));
