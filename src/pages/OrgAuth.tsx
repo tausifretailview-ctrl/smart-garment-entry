@@ -19,7 +19,7 @@ import { ChangeOrganization } from "@/components/orgLogin/ChangeOrganization";
 import { logSuccessfulOrgLogin } from "@/utils/orgLoginAudit";
 import { fetchMovedToShopSlug, fetchMyShops, movedToShopSlug, notMemberOfShopMessage } from "@/lib/myShopLinks";
 import { clearShopLoginRefusal, setShopLoginRefusal, useShopLoginRefusal } from "@/lib/shopLoginRefusal";
-import { setOrgSignInProgress } from "@/lib/orgSignInProgress";
+import { setOrgSignInLanding, setOrgSignInProgress } from "@/lib/orgSignInProgress";
 
 interface Organization {
   id: string;
@@ -455,10 +455,12 @@ export default function OrgAuth() {
       if (fieldSalesEmployee) {
         sessionStorage.setItem('fieldSalesPWA', 'true');
         toast.success(`Welcome to Field Sales, ${resolvedOrg.name}!`);
+        setOrgSignInLanding(`/${resolvedOrg.slug}/salesman`);
         navigate(`/${resolvedOrg.slug}/salesman`);
       } else {
         sessionStorage.removeItem('fieldSalesPWA');
         toast.success(`Welcome to ${resolvedOrg.name}!`);
+        setOrgSignInLanding(`/${resolvedOrg.slug}`);
         navigate(`/${resolvedOrg.slug}`);
       }
     } catch (err: any) {
