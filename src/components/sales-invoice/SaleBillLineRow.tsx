@@ -86,6 +86,16 @@ export type SaleBillLineRowProps = {
   historicalRate: number | null;
   /** Organisation id when this user may see purchase rate / landing cost; null hides the ▲. */
   costOrganizationId?: string | null;
+  /** Margin column after Total (Columns → Margin; users who may see purchase cost). */
+  showMarginCol?: boolean;
+  /** Line total less the purchase cost with GST; null when the cost is not known. */
+  marginAmount?: number | null;
+  /** Margin as % of the line total. */
+  marginPercent?: number | null;
+  /** Purchase cost of one piece with GST, for the tooltip. */
+  marginCostEach?: number | null;
+  /** The cost is still being read. */
+  marginLoading?: boolean;
   /** Older barcodes of the same item with stock (icon in the STOCK column); empty for none. */
   olderStock?: OlderStockOption[];
   /** Copied bill (Duplicate Invoice): this line needs more than the stock has, so it shows in red. */
@@ -140,6 +150,11 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
   stockTitle,
   historicalRate,
   costOrganizationId = null,
+  showMarginCol = false,
+  marginAmount = null,
+  marginPercent = null,
+  marginCostEach = null,
+  marginLoading = false,
   olderStock = NO_OLDER_STOCK,
   shortOfStock = false,
   showOrderQtyCol = false,
@@ -545,6 +560,34 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
           ₹{item.lineTotal.toFixed(2)}
         </span>
       </td>
+      {showMarginCol && (
+        <td
+          className="text-right px-2 py-1 align-middle overflow-hidden bg-emerald-50/40 leading-tight"
+          data-testid="sale-line-margin"
+          title={
+            marginAmount != null && marginCostEach != null
+              ? `Purchase cost with GST ₹${marginCostEach.toFixed(2)} each`
+              : marginLoading
+                ? "Reading the purchase cost…"
+                : "No purchase cost found for this item"
+          }
+        >
+          {marginAmount != null ? (
+            <>
+              <span className={cn("block font-mono text-[15px] font-bold tabular-nums truncate", marginAmount < 0 ? "text-red-600" : "text-emerald-700")}>
+                ₹{marginAmount.toFixed(2)}
+              </span>
+              {marginPercent != null ? (
+                <span className={cn("block text-[11px] font-semibold tabular-nums", marginAmount < 0 ? "text-red-500" : "text-emerald-600")}>
+                  {marginPercent.toFixed(1)}%
+                </span>
+              ) : null}
+            </>
+          ) : (
+            <span className="text-slate-400">{marginLoading ? "…" : "—"}</span>
+          )}
+        </td>
+      )}
       <td className="col-action px-0 py-1.5 text-center">
         <Button variant="ghost" size="icon" className="h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => actions.removeItem(item.id)}>
           <X className="h-3.5 w-3.5" />
