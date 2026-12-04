@@ -638,3 +638,119 @@ describe("CN / S-R Adjustment Register — customer on a return saved without on
     expect(none[0].customerName).toBe("Walk-in Customer");
   });
 });
+
+describe("CN / S-R Adjustment Register — refunded returns", () => {
+  it("a return refunded to the customer (UPI) has no balance left (SR/26-27/20)", () => {
+    const rows = buildCreditNoteSrRegisterRows({
+      saleReturns: [
+        {
+          id: "sr-20",
+          return_number: "SR/26-27/20",
+          return_date: "2026-12-02",
+          customer_id: "c-nitin",
+          customer_name: "NITIN",
+          net_amount: 1099,
+          credit_status: "refunded",
+          credit_note_id: null,
+          refund_type: "credit_note",
+          linked_sale_id: null,
+        },
+      ],
+      customersById: { "c-nitin": { customer_name: "NITIN", phone: "9403371266" } },
+      salesById: {},
+      creditNotesById: {},
+      vouchers: [],
+    });
+    expect(rows[0].statusLabel).toBe("Refunded to Customer");
+    expect(rows[0].remainingAmount).toBe(0);
+    expect(rows[0].appliedAmount).toBe(0);
+    expect(filterCreditNoteSrRegisterRows(rows, {})).toHaveLength(0);
+    // The Sale Return Dashboard takes Redeemed / Balance from the register row.
+    const shown = saleReturnRedeemFromRegister(
+      { id: "sr-20", actual_adjusted_amt: 0, remaining_cn_amt: 0 },
+      rows[0],
+    );
+    expect(shown.remaining_cn_amt).toBe(0);
+  });
+});
+
+describe("CN / S-R Adjustment Register — exchange with an extra (SHALINI, POS/26-27/251)", () => {
+  // Returned 2,929.11, new goods 2,850. Mix "Issue C/Note": CN/26-27/17 (on SR/21) is fully used,
+  // and the 79.11 extra sits on its own return SR/26-27/22 with CN/26-27/18.
+  const source = (withExcessReturn: boolean) => ({
+    saleReturns: [
+      {
+        id: "sr-21",
+        return_number: "SR/26-27/21",
+        return_date: "2026-12-04",
+        customer_id: "c-shalini",
+        customer_name: "SHALINI",
+        net_amount: 2929.11,
+        credit_status: "adjusted",
+        credit_note_id: "cn-17",
+        refund_type: "exchange",
+        linked_sale_id: "pos-251",
+      },
+      ...(withExcessReturn
+        ? [
+            {
+              id: "sr-22",
+              return_number: "SR/26-27/22",
+              return_date: "2026-12-04",
+              customer_id: "c-shalini",
+              customer_name: "SHALINI",
+              net_amount: 79.11,
+              credit_status: "pending",
+              credit_note_id: "cn-18",
+              refund_type: "credit_note",
+              linked_sale_id: null,
+            },
+          ]
+        : []),
+    ],
+    customersById: { "c-shalini": { customer_name: "SHALINI", phone: "9152055550" } },
+    salesById: {
+      "pos-251": {
+        customer_id: "c-shalini",
+        sale_number: "POS/26-27/251",
+        sale_type: "pos",
+        sale_date: "2026-12-04",
+        sale_return_adjust: 2850,
+      },
+    },
+    creditNotesById: {
+      "cn-17": { credit_note_number: "CN/26-27/17", credit_amount: 2929, used_amount: 2929 },
+      "cn-18": { credit_note_number: "CN/26-27/18", credit_amount: 79.11, used_amount: 0 },
+    },
+    vouchers: [
+      {
+        voucher_type: "receipt",
+        payment_method: "credit_note_adjustment",
+        reference_id: "pos-251",
+        total_amount: 2850,
+        voucher_date: "2026-12-04",
+      },
+    ],
+  });
+
+  it("the extra shows once, on its own return, not again on the exchange return", () => {
+    const rows = buildCreditNoteSrRegisterRows(source(true));
+    const sr21 = rows.find((r) => r.returnNumber === "SR/26-27/21")!;
+    const sr22 = rows.find((r) => r.returnNumber === "SR/26-27/22")!;
+    expect(sr21.remainingAmount).toBe(0);
+    expect(sr21.statusLabel).toBe("S/R Adjusted in Invoice");
+    expect(sr22.remainingAmount).toBeCloseTo(79.11, 2);
+  });
+
+  it("with the extra's return deleted, the exchange return still has nothing left (its note is used up)", () => {
+    const [sr21] = buildCreditNoteSrRegisterRows(source(false));
+    expect(sr21.remainingAmount).toBe(0);
+  });
+
+  it("an exchange return whose note still has money keeps that balance", () => {
+    const src = source(false);
+    src.creditNotesById["cn-17"] = { credit_note_number: "CN/26-27/17", credit_amount: 2929, used_amount: 2850 };
+    const [sr21] = buildCreditNoteSrRegisterRows(src);
+    expect(sr21.remainingAmount).toBeCloseTo(79, 2);
+  });
+});

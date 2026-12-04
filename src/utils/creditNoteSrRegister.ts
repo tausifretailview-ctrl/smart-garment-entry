@@ -58,7 +58,10 @@ export type CreditNoteSrRegisterSource = {
       sale_date?: string | null;
     }
   >;
-  creditNotesById: Record<string, { credit_note_number?: string | null; credit_amount?: number | null }>;
+  creditNotesById: Record<
+    string,
+    { credit_note_number?: string | null; credit_amount?: number | null; used_amount?: number | null }
+  >;
   vouchers: CreditNoteSrRegisterVoucher[];
 };
 
@@ -249,10 +252,27 @@ export function buildCreditNoteSrRegisterRows(
         absorbedOnLinkedInvoice: absorbedOnInvoice,
         linkedSaleCnVoucherTotal: linkedSaleId ? cnVoucherBySaleId[linkedSaleId] || 0 : 0,
       });
-      const remainingAmount = saleReturnRemainingCredit({
-        grossNetAmount: amount,
-        consumedAmount,
-      });
+      // A refunded return paid its credit out (cash / UPI), so nothing is left to redeem.
+      const status = String(sr.credit_status || "").toLowerCase();
+      const computedRemaining =
+        status === "refunded"
+          ? 0
+          : saleReturnRemainingCredit({
+              grossNetAmount: amount,
+              consumedAmount,
+            });
+      // A return used up on its bill (adjusted + linked) has only what its credit note has
+      // left. An exchange's extra goes to a separate "exchange excess" return and note
+      // (SR/26-27/22, CN/26-27/18), and this return's note is marked fully used: counting the
+      // extra here too showed it twice, and the POS (which reads the note) offered none of it.
+      const cnForCap = sr.credit_note_id ? source.creditNotesById[sr.credit_note_id] : undefined;
+      const remainingAmount =
+        status === "adjusted" && linkedSaleId && cnForCap && cnForCap.used_amount != null
+          ? Math.min(
+              computedRemaining,
+              Math.max(0, Math.round(((Number(cnForCap.credit_amount) || 0) - (Number(cnForCap.used_amount) || 0)) * 100) / 100),
+            )
+          : computedRemaining;
       const isMemo = remainingAmount <= SETTLED_REMAINING && consumedAmount > 0.005;
       const cn = sr.credit_note_id ? source.creditNotesById[sr.credit_note_id] : undefined;
       const slices = (appliedInfo?.slices || []).filter((slice) => slice.applied > 0.005);
