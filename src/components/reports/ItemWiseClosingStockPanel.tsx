@@ -41,6 +41,7 @@ import {
   fetchItemWiseStockPage,
   fetchItemWiseStockTotals,
   ITEM_WISE_STOCK_PAGE_SIZE,
+  sameOrgPlaceholder,
   type ItemWiseStockClosingFilter,
   type ItemWiseStockFilters,
   type ItemWiseStockGroupBy,
@@ -149,6 +150,7 @@ export function ItemWiseClosingStockPanel({
     data: listPageData,
     isLoading: listLoading,
     isFetching: listFetching,
+    isPlaceholderData: listIsPlaceholder,
     error: listError,
     refetch: refetchList,
   } = useQuery({
@@ -157,6 +159,8 @@ export function ItemWiseClosingStockPanel({
       fetchItemWiseStockPage(currentOrganization!.id, rpcFilters, currentPage, ITEM_WISE_STOCK_PAGE_SIZE),
     enabled: !!currentOrganization?.id,
     ...STABLE_TAB_OPTIONS,
+    // Page / filter change: keep this shop's last rows on screen (dimmed) until the new ones come.
+    placeholderData: sameOrgPlaceholder(currentOrganization?.id),
   });
 
   const {
@@ -169,6 +173,7 @@ export function ItemWiseClosingStockPanel({
     queryFn: () => fetchItemWiseStockTotals(currentOrganization!.id, rpcFilters),
     enabled: !!currentOrganization?.id,
     ...STABLE_TAB_OPTIONS,
+    placeholderData: sameOrgPlaceholder(currentOrganization?.id),
   });
 
   const paginatedData: ItemWiseStockRow[] = listPageData?.rows ?? [];
@@ -184,7 +189,9 @@ export function ItemWiseClosingStockPanel({
 
   const isInitialLoading = listLoading || totalsLoading;
   const isRefreshing = (listFetching || totalsFetching) && !isInitialLoading;
-  const showTableLoading = isInitialLoading || listFetching;
+  // Grey rows only when there is nothing to show yet. A refresh (the report reopens, Refresh,
+  // stock changed elsewhere) keeps the rows on screen; "Refreshing…" shows it is updating.
+  const showTableLoading = !listPageData && listLoading;
 
   useEffect(() => {
     if (currentPage > totalPages) {
@@ -576,7 +583,14 @@ export function ItemWiseClosingStockPanel({
           <div className="p-2"><ReportSkeleton /></div>
         ) : (
           <>
-            <div className="tab-scroll-stable min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-white">
+            <div
+              className={cn(
+                "tab-scroll-stable min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-white transition-opacity",
+                listIsPlaceholder && "opacity-60",
+              )}
+              aria-busy={listFetching}
+              data-testid="item-wise-stock-table"
+            >
               <Table className="[&_td]:px-4 [&_th]:px-4">
                 <TableHeader className="sticky top-0 z-10">
                   <TableRow className="border-none bg-slate-800 hover:bg-slate-800">

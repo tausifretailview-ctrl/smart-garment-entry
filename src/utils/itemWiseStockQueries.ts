@@ -2,6 +2,15 @@ import { supabase } from "@/integrations/supabase/client";
 
 export const ITEM_WISE_STOCK_PAGE_SIZE = 100;
 
+/**
+ * placeholderData for the report's queries: while a new page / filter loads, keep the last
+ * result of the same shop (query key [head, orgId, ...]); never another shop's numbers.
+ */
+export function sameOrgPlaceholder(orgId: string | null | undefined) {
+  return <T>(prev: T | undefined, prevQuery?: { queryKey: readonly unknown[] } | undefined): T | undefined =>
+    prev !== undefined && orgId && prevQuery?.queryKey?.[1] === orgId ? prev : undefined;
+}
+
 export type ItemWiseStockGroupBy =
   | "product_name"
   | "supplier"
