@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import { defaultShopScope, fetchShopsHideDc, scopeShopIds, shopHasNoBills, shopScopeKey, sumNetProfitKpis, sumShopFigures } from "./shopScope";
+import { emptyNetProfitKpis } from "@/utils/netProfitKpis";
+
+describe("shop scope", () => {
+  const group = ["a", "b", "c"];
+  it("covers this shop, all shops or one shop; one shop's login always gets its own", () => {
+    expect(scopeShopIds("this", "a", group)).toEqual(["a"]);
+    expect(scopeShopIds("all", "a", group)).toEqual(["a", "b", "c"]);
+    expect(scopeShopIds("b", "a", group)).toEqual(["b"]);
+    expect(scopeShopIds("zz", "a", group)).toEqual(["a"]);
+    expect(scopeShopIds("all", "a", ["a"])).toEqual(["a"]);
+    expect(scopeShopIds("all", null, group)).toEqual([]);
+  });
+
+  it("keeps query keys unchanged for this shop alone", () => {
+    expect(shopScopeKey("a", ["a"])).toBeNull();
+    expect(shopScopeKey("a", ["a", "b"])).toBe("a,b");
+    expect(shopScopeKey("a", ["b"])).toBe("b");
+  });
+
+  it("adds up number fields (also numbers sent as text) and skips empty shops", () => {
+    const sum = sumShopFigures<Record<string, unknown>>([
+      { total_sales: 100, invoice_count: "2", note: "x" },
+      null,
+      { total_sales: 50.5, invoice_count: 1, extra: 3 },
+    ]);
+    expect(sum).toEqual({ total_sales: 150.5, invoice_count: 3, note: "x", extra: 3 });
+    expect(sumShopFigures([null, undefined])).toBeNull();
+  });
+
+  it("works margins out again from the added-up profit", () => {
+    const a = { ...emptyNetProfitKpis(), net_sales: 1000, gross_profit: 300, margin_percent: 30, sr_adjusted: true, net_sales_after_sr: 900, gross_profit_after_sr: 250, margin_after_sr: 27.78 };
+    const b = { ...emptyNetProfitKpis(), net_sales: 3000, gross_profit: 300, margin_percent: 10, sr_adjusted: true, net_sales_after_sr: 3000, gross_profit_after_sr: 300, margin_after_sr: 10 };
+    const sum = sumNetProfitKpis([a, b])!;
+    expect(sum.gross_profit).toBe(600);
+    expect(sum.margin_percent).toBe(15);
+    expect(sum.margin_after_sr).toBe(14.1);
+    expect(sum.sr_adjusted).toBe(true);
+    expect(sumNetProfitKpis([a, { ...b, sr_adjusted: false }])!.sr_adjusted).toBe(false);
+  });
+
+  it("hides DC per shop: this shop as on screen, others by their own setting", async () => {
+    const rows: Record<string, { purchase_settings: unknown } | null> = {
+      b: { purchase_settings: { dc_visibility_mode: "hide" } },
+      c: { purchase_settings: null },
+    };
+    const read = async (id: string) => {
+      if (id === "e") throw new Error("offline");
+      return rows[id] ?? null;
+    };
+    const map = await fetchShopsHideDc(read, ["a", "b", "c", "d", "e"], "a", false);
+    expect(Object.fromEntries(map)).toEqual({ a: false, b: true, c: false, d: false, e: false });
+  });
+
+  it("opens a head office (no bills of its own) on all shops unless a choice is saved", () => {
+    expect(defaultShopScope(null, false)).toBe("this");
+    expect(defaultShopScope(null, true)).toBe("all");
+    expect(defaultShopScope("this", true)).toBe("this");
+    expect(defaultShopScope("b", false)).toBe("b");
+  });
+
+  it("finds a shop with no sale or purchase bills; an error counts as having bills", async () => {
+    const dbWith = (rows: Record<string, unknown[]>, error: unknown = null) => ({
+      from: (t: string) => ({
+        select: () => ({ eq: () => ({ is: () => ({ limit: async () => ({ data: rows[t] ?? [], error }) }) }) }),
+      }),
+    });
+    expect(await shopHasNoBills(dbWith({}), "a")).toBe(true);
+    expect(await shopHasNoBills(dbWith({ sales: [{ id: 1 }] }), "a")).toBe(false);
+    expect(await shopHasNoBills(dbWith({ purchase_bills: [{ id: 1 }] }), "a")).toBe(false);
+    expect(await shopHasNoBills(dbWith({}, { message: "x" }), "a")).toBe(false);
+  });
+});

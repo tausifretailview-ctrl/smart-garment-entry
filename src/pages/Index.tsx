@@ -1,4 +1,4 @@
-import { useSettings } from "@/hooks/useSettings";
+import { getOrgSettingsRow, useSettings } from "@/hooks/useSettings";
 import { WholesaleLauncher } from "@/components/dashboard/WholesaleLauncher";
 import { LAUNCHER_VIEW_KEY, isWholesaleDashboardEnabled } from "@/lib/wholesaleLauncher";
 import { useState, useRef, useEffect, useMemo } from "react";
@@ -104,6 +104,9 @@ import { useDashboardFilterPersistence } from "@/hooks/useDashboardFilterPersist
 import { restoreDashboardFilters } from "@/lib/dashboardFilterPersistence";
 import { SizeStockDialog } from "@/components/SizeStockDialog";
 import { isDashboardCacheDataEvent } from "@/utils/dashboardCacheEvents";
+import { useShopScope } from "@/hooks/useShopScope";
+import { ShopScopePicker } from "@/components/ShopScopePicker";
+import { fetchShopsHideDc, sumNetProfitKpis, sumShopFigures } from "@/lib/data/shopScope";
 
 type DateRangeType = "monthly" | "quarterly" | "yearly" | "all";
 
@@ -196,6 +199,12 @@ function readDashboardFiguresHidden(): boolean {
 const DesktopDashboard = () => {
   const { currentOrganization, organizationRole } = useOrganization();
   const { hideDc, onlyDc } = useDcVisibility();
+  // Owner of several shops: this shop's figures, or several shops' added up.
+  const shopScope = useShopScope("dashboard");
+  const scopeKeyParts = useMemo(
+    () => (shopScope.scopeKey ? (["shops", shopScope.scopeKey] as const) : ([] as const)),
+    [shopScope.scopeKey],
+  );
   const { orgNavigate: navigate } = useOrgNavigation();
   const { hasAccess: hasFieldSalesAccess, employeeName } = useFieldSalesAccess();
   // Hide the card's Install button only inside an installed / native shell.
@@ -326,8 +335,9 @@ const DesktopDashboard = () => {
         startDate,
         endDate,
         ...dcViewKeyParts({ hideDc, onlyDc }),
+        ...scopeKeyParts,
       ] as const,
-    [currentOrganization?.id, startDate, endDate, hideDc, onlyDc],
+    [currentOrganization?.id, startDate, endDate, hideDc, onlyDc, scopeKeyParts],
   );
   const customerSegmentsQueryKey = useMemo(
     () => ["customer-segment-counts", currentOrganization?.id] as const,
@@ -429,10 +439,12 @@ const DesktopDashboard = () => {
   // Master rows plus named bills that were never saved as customers. The stats
   // RPC only counts the customers table, which under-reports the shop.
   const { data: liveCustomerTotal, isFetching: customerTotalFetching, isError: customerTotalError } = useQuery({
-    queryKey: ["dashboard-customer-total", currentOrganization?.id],
+    queryKey: ["dashboard-customer-total", currentOrganization?.id, ...scopeKeyParts],
     queryFn: async () => {
       if (!currentOrganization?.id) return 0;
-      return fetchTotalCustomerCount(currentOrganization.id);
+      if (!shopScope.isCrossShop) return fetchTotalCustomerCount(currentOrganization.id);
+      const counts = await Promise.all(shopScope.shopIds.map((id) => fetchTotalCustomerCount(id)));
+      return counts.reduce((a, b) => a + b, 0);
     },
     enabled: metricsQueryEnabled,
     ...DASHBOARD_MANUAL_REFRESH_OPTIONS,
@@ -444,9 +456,19 @@ const DesktopDashboard = () => {
     queryFn: async () => {
       if (!currentOrganization) return null;
       
-      const stats = await fetchErpDashboardStatsAfterSr<DashStats>(currentOrganization.id, startDate, endDate, { hideDc, onlyDc });
+      if (!shopScope.isCrossShop) {
+        const stats = await fetchErpDashboardStatsAfterSr<DashStats>(currentOrganization.id, startDate, endDate, { hideDc, onlyDc });
+        setLastUpdated(new Date());
+        return stats;
+      }
+      const shopHideDc = await fetchShopsHideDc((id) => getOrgSettingsRow(queryClient, id), shopScope.shopIds, currentOrganization.id, hideDc);
+      const perShop = await Promise.all(
+        shopScope.shopIds.map((id) =>
+          fetchErpDashboardStatsAfterSr<DashStats>(id, startDate, endDate, { hideDc: shopHideDc.get(id) ?? false, onlyDc }),
+        ),
+      );
       setLastUpdated(new Date());
-      return stats;
+      return sumShopFigures(perShop);
     },
     enabled: metricsQueryEnabled,
     ...DASHBOARD_MANUAL_REFRESH_OPTIONS,
@@ -461,15 +483,21 @@ const DesktopDashboard = () => {
         startDate,
         endDate,
         ...dcViewKeyParts({ hideDc, onlyDc }),
+        ...scopeKeyParts,
       ] as const,
-    [currentOrganization?.id, startDate, endDate, hideDc, onlyDc],
+    [currentOrganization?.id, startDate, endDate, hideDc, onlyDc, scopeKeyParts],
   );
 
   const { data: liveNpaKpis, isFetching: npaKpisFetching } = useQuery({
     queryKey: npaKpisQueryKey,
     queryFn: async () => {
       if (!currentOrganization) return null;
-      return fetchNetProfitKpis(currentOrganization.id, startDate, endDate, hideDc);
+      if (!shopScope.isCrossShop) return fetchNetProfitKpis(currentOrganization.id, startDate, endDate, hideDc);
+      const shopHideDc = await fetchShopsHideDc((id) => getOrgSettingsRow(queryClient, id), shopScope.shopIds, currentOrganization.id, hideDc);
+      const perShop = await Promise.all(
+        shopScope.shopIds.map((id) => fetchNetProfitKpis(id, startDate, endDate, shopHideDc.get(id) ?? false)),
+      );
+      return sumNetProfitKpis(perShop);
     },
     enabled: metricsQueryEnabled && canViewGrossProfit,
     ...DASHBOARD_MANUAL_REFRESH_OPTIONS,
@@ -895,6 +923,11 @@ const DesktopDashboard = () => {
         : metricsLoadRequested
           ? "Loading dashboard…"
           : "Click Refresh to load dashboard data";
+  const scopeLabel = shopScope.isCrossShop
+    ? shopScope.shopIds.length > 1
+      ? `${shopScope.shopIds.length} shops added up · `
+      : `${shopScope.shopName(shopScope.shopIds[0])} · `
+    : "";
   const segmentsBusy = metricsLoadRequested && segmentsLoading && !displayedCustomerSegments;
 
   return (
@@ -922,10 +955,11 @@ const DesktopDashboard = () => {
           </h1>
           <div className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
             <div className={cn("h-2 w-2 shrink-0 rounded-full", isLoading ? "animate-pulse bg-amber-400" : "bg-emerald-500")} />
-            <span className="truncate">{statusLabel}</span>
+            <span className="truncate" data-testid="dashboard-status">{scopeLabel}{statusLabel}</span>
           </div>
         </div>
         <div className="flex shrink-0 flex-nowrap items-center gap-2">
+          <ShopScopePicker state={shopScope} />
           <div className="flex h-9 items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 shadow-sm">
             <Calendar className="h-4 w-4 shrink-0 text-muted-foreground" />
             <Select value={dateRange} onValueChange={(v: DateRangeType) => setDateRange(v)}>
@@ -1244,7 +1278,7 @@ const DesktopDashboard = () => {
               icon={Archive}
               accentColor="bg-amber-500"
               onClick={() => navigate("/insights", { state: INSIGHTS_DEAD_SLOW_MOVING_STATE })}
-              tooltip="In-stock variants with no sale in 60 days. Click to open Dead / Slow Moving."
+              tooltip={`${shopScope.isCrossShop ? "This shop only. " : ""}In-stock variants with no sale in 60 days. Click to open Dead / Slow Moving.`}
               caption="Dead / Slow Moving"
               placeholder={showPlaceholders || (slowMovingPending && (slowMovingLoading || !auxiliaryMetricsEnabled))}
               loading={slowMovingFetching && slowMovingStock !== undefined}
@@ -1328,6 +1362,11 @@ const DesktopDashboard = () => {
           )}
 
           {/* Charts Section */}
+          {shopScope.isCrossShop && (
+            <p className="-mb-1 text-xs text-muted-foreground" data-testid="dashboard-charts-this-shop">
+              Charts and customer groups below are for this shop only.
+            </p>
+          )}
           <div className="relative">
             <div
               className={cn(figuresHidden && "pointer-events-none select-none blur-md")}
