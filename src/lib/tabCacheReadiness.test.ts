@@ -14,6 +14,7 @@ import {
   paneLooksPaintedFromFlags,
   resolveTabPageFallbackKind,
   shouldArmOutletFallbackTimer,
+  shouldPinOutletEntry,
   shouldRemountStuckCacheableEntry,
   shouldSilentTabSuspenseFallback,
   tabCacheWorkspaceLooksPainted,
@@ -213,5 +214,18 @@ describe("hasPaintedWorkspaceContent / pane paint flags", () => {
         hasMediaOrControls: false,
       }),
     ).toBe(true);
+  });
+});
+
+describe("shouldPinOutletEntry", () => {
+  it("keeps a POS / bill screen the user is working in on Outlet", () => {
+    expect(shouldPinOutletEntry({ renderOwner: "outlet", path: "pos-sales", outletHasEntryUi: true })).toBe(true);
+    expect(shouldPinOutletEntry({ renderOwner: "outlet", path: "/sales-invoice/", outletHasEntryUi: true })).toBe(true);
+  });
+
+  it("does not pin a load shell, a tab-cache screen or a non-entry page", () => {
+    expect(shouldPinOutletEntry({ renderOwner: "outlet", path: "pos-sales", outletHasEntryUi: false })).toBe(false);
+    expect(shouldPinOutletEntry({ renderOwner: "tab-cache", path: "pos-sales", outletHasEntryUi: true })).toBe(false);
+    expect(shouldPinOutletEntry({ renderOwner: "outlet", path: "stock-report", outletHasEntryUi: true })).toBe(false);
   });
 });
