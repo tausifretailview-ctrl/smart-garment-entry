@@ -3584,8 +3584,6 @@ export default function SalesInvoice() {
       );
     }
     return out;
-    // getMtrMultiplier reads only the line.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showCol.margin, filledLineItems, saleLineCosts]);
   const marginTotal = useMemo(() => {
     let amount = 0;
