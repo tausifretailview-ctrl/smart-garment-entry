@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultShopScope, fetchShopsHideDc, scopeShopIds, shopHasNoBills, shopScopeKey, sumNetProfitKpis, sumShopFigures } from "./shopScope";
+import { byTimeThenId, defaultShopScope, fetchMergedShopPage, fetchShopsHideDc, scopeShopIds, shopHasNoBills, shopScopeKey, sumNetProfitKpis, sumShopFigures } from "./shopScope";
 import { emptyNetProfitKpis } from "@/utils/netProfitKpis";
 
 describe("shop scope", () => {
@@ -70,5 +70,28 @@ describe("shop scope", () => {
     expect(await shopHasNoBills(dbWith({ sales: [{ id: 1 }] }), "a")).toBe(false);
     expect(await shopHasNoBills(dbWith({ purchase_bills: [{ id: 1 }] }), "a")).toBe(false);
     expect(await shopHasNoBills(dbWith({}, { message: "x" }), "a")).toBe(false);
+  });
+
+  it("merges several shops' pages in one order, exactly, with each row's shop", async () => {
+    const shopRows: Record<string, Array<{ id: string; t: string }>> = {
+      a: [{ id: "a3", t: "2026-12-03" }, { id: "a1", t: "2026-12-01" }],
+      b: [{ id: "b4", t: "2026-12-04" }, { id: "b2", t: "2026-12-02" }, { id: "b0", t: "2026-11-30" }],
+    };
+    const asked: Array<[string, number]> = [];
+    const fetchShop = async (org: string, limit: number) => {
+      asked.push([org, limit]);
+      return { rows: shopRows[org].slice(0, limit), totalCount: shopRows[org].length, summary: { total: shopRows[org].length * 10 } };
+    };
+    const order = byTimeThenId<{ id: string; t: string }>((r) => r.t, false);
+    const p1 = await fetchMergedShopPage(["a", "b"], 1, 2, fetchShop, order);
+    expect(p1.rows.map((r) => r.id)).toEqual(["b4", "a3"]);
+    expect(p1.rows[0].organization_id).toBe("b");
+    expect(p1.totalCount).toBe(5);
+    expect(p1.summaries).toEqual([{ total: 20 }, { total: 30 }]);
+    const p2 = await fetchMergedShopPage(["a", "b"], 2, 2, fetchShop, order);
+    expect(p2.rows.map((r) => r.id)).toEqual(["b2", "a1"]);
+    expect(asked.slice(-2)).toEqual([["a", 4], ["b", 4]]);
+    const p3 = await fetchMergedShopPage(["a", "b"], 3, 2, fetchShop, order);
+    expect(p3.rows.map((r) => r.id)).toEqual(["b0"]);
   });
 });

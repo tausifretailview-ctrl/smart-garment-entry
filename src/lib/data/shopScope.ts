@@ -127,3 +127,40 @@ export async function shopHasNoBills(db: Db, orgId: string): Promise<boolean> {
 export function defaultShopScope(saved: ShopScope | null, headOffice: boolean): ShopScope {
   return saved || (headOffice ? ALL_SHOPS : THIS_SHOP);
 }
+
+export type ShopListPage<Row, Summary> = { rows: Row[]; totalCount: number; summary: Summary | null };
+
+/**
+ * Page `page` of several shops' bill lists, merged in one order. Each shop is asked for its first
+ * `page × pageSize` rows (its own order), so the merged page is exact. Rows carry the shop's
+ * `organization_id`; totals are each shop's added up by the caller (`summaries`).
+ */
+export async function fetchMergedShopPage<Row extends object, Summary>(
+  shopIds: ReadonlyArray<string>,
+  page: number,
+  pageSize: number,
+  fetchShop: (orgId: string, limit: number) => Promise<ShopListPage<Row, Summary>>,
+  compare: (a: Row, b: Row) => number,
+): Promise<{ rows: Array<Row & { organization_id: string }>; totalCount: number; summaries: Summary[] }> {
+  const limit = Math.max(1, page) * pageSize;
+  const pages = await Promise.all(shopIds.map((id) => fetchShop(id, limit).then((p) => ({ id, p }))));
+  const merged = pages
+    .flatMap(({ id, p }) => p.rows.map((r) => ({ ...r, organization_id: id })))
+    .sort(compare);
+  const start = (Math.max(1, page) - 1) * pageSize;
+  return {
+    rows: merged.slice(start, start + pageSize),
+    totalCount: pages.reduce((n, { p }) => n + (Number(p.totalCount) || 0), 0),
+    summaries: pages.map(({ p }) => p.summary).filter((s): s is Summary => s != null),
+  };
+}
+
+/** Newest (or oldest) first by a timestamp field; ties by id, so pages never overlap. */
+export function byTimeThenId<Row extends { id: string }>(time: (r: Row) => string | null | undefined, asc: boolean) {
+  return (a: Row, b: Row): number => {
+    const ta = new Date(time(a) || 0).getTime();
+    const tb = new Date(time(b) || 0).getTime();
+    if (ta !== tb) return asc ? ta - tb : tb - ta;
+    return String(a.id).localeCompare(String(b.id));
+  };
+}

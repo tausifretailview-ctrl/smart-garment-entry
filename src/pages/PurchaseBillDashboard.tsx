@@ -3,7 +3,7 @@ import { insertVoucherRetryingNumber } from "@/utils/voucherNumberRetry";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import {
   deleteJournalEntryByReference,
@@ -49,7 +49,7 @@ import {
   subscribePurchaseDashboardDraftSync,
   type PurchaseEntryDraftMeta,
 } from "@/lib/purchaseEntryPersistence";
-import { useBusinessInfo, useSettings } from "@/hooks/useSettings";
+import { getOrgSettingsRow, useBusinessInfo, useSettings } from "@/hooks/useSettings";
 import { DASHBOARD_TAB_RETURN_QUERY_OPTIONS } from "@/lib/dashboardQueryOptions";
 import { QuietRefreshBar, useQuietRefreshActiveKeys } from "@/components/QuietRefreshBar";
 import { invalidatePurchaseDashboardQueries } from "@/utils/invalidateDashboardQueries";
@@ -86,7 +86,7 @@ import { useEntryOwnership } from "@/hooks/useEntryOwnership";
 import { useNavPerfPage, useNavPerfQueryWatch } from "@/hooks/useNavigationPerf";
 import { fetchPurchaseBillsDashboardPage } from "@/utils/purchaseBillDashboardPage";
 import { purchaseBillDisplaySupplierName } from "@/utils/purchaseBillDashboardSearch";
-import { buildPurchaseReturnAdjustByBillId } from "@/utils/purchaseBillReturnAdjust";
+import { buildPurchaseReturnAdjustByBillId, type PurchaseReturnLinkedRow } from "@/utils/purchaseBillReturnAdjust";
 import { fetchPurchaseDashboardSummary } from "@/utils/purchaseDashboardSummary";
 import {
   resolvePurchaseDashboardInitialPeriod,
@@ -111,6 +111,9 @@ import {
   refetchOnMountIfInvalidated,
 } from "@/utils/supplierPaymentViews";
 import { useDcVisibility } from "@/hooks/useDcVisibility";
+import { useShopScope } from "@/hooks/useShopScope";
+import { ShopScopePicker } from "@/components/ShopScopePicker";
+import { byTimeThenId, fetchMergedShopPage, fetchShopsHideDc, sumShopFigures } from "@/lib/data/shopScope";
 import { rollbackStep } from "@/lib/rollbackStep";
 
 /** Purchase bills table — hidden by default; enable via Columns menu. */
@@ -172,6 +175,8 @@ const formatProductDescription = (item: {
 
 interface PurchaseBill {
   id: string;
+  /** Set on "All shops" lists: the shop the bill belongs to. */
+  organization_id?: string;
   supplier_id?: string;
   /** Master name when resolved from list fetch; else snapshot. */
   supplier_name: string;
@@ -288,6 +293,22 @@ const PurchaseBillDashboard = () => {
   const { hideDc, onlyDc } = useDcVisibility();
   // DC User: DC bills only. DC hidden: GST bills only. Either way the Bill Type filter is hidden.
   const effectiveDcFilter = onlyDc ? "dc" : hideDc ? "gst" : dcFilter;
+  // Owner of several shops: this shop, all shops, or one other shop (Patel R Choice, Dec 2026).
+  const shopScope = useShopScope("purchase-bills");
+  const routerNavigate = useNavigate();
+  /** A bill of another shop on an "All shops" list: shown, never changed, from here. */
+  const isOtherShopBill = useCallback(
+    (bill: { organization_id?: string | null }) =>
+      shopScope.isCrossShop && !!bill.organization_id && bill.organization_id !== currentOrganization?.id,
+    [shopScope.isCrossShop, currentOrganization?.id],
+  );
+  const openInShop = useCallback(
+    (orgId: string | null | undefined) => {
+      const slug = shopScope.shops.find((s) => s.id === orgId)?.slug;
+      if (slug) routerNavigate(`/${slug}/purchase-bills`);
+    },
+    [shopScope.shops, routerNavigate],
+  );
 
   const queryDateRange = useMemo(
     () => resolvePurchaseDashboardQueryDates(periodFilter, startDate, endDate),
@@ -668,6 +689,7 @@ const PurchaseBillDashboard = () => {
   // Handle row right-click
   const handleRowContextMenu = (e: React.MouseEvent, bill: PurchaseBill) => {
     if (!isDesktop) return;
+    if (isOtherShopBill(bill)) return;
     rowContextMenu.openMenu(e, bill);
   };
 
@@ -710,6 +732,7 @@ const PurchaseBillDashboard = () => {
     itemsPerPage,
     paymentStatusFilter,
     effectiveDcFilter,
+    ...(shopScope.scopeKey ? (["shops", shopScope.scopeKey] as const) : []),
   ] as const;
 
   const patchPurchaseBillsCache = useCallback(
@@ -741,6 +764,44 @@ const PurchaseBillDashboard = () => {
           bills: [] as PurchaseBill[],
           totalCount: 0,
           summary: {
+            total_count: 0,
+            total_amount: 0,
+            paid_amount: 0,
+            unpaid_amount: 0,
+            partial_amount: 0,
+          },
+        };
+      }
+
+      if (shopScope.isCrossShop) {
+        // Each shop's first pages, merged by entry time. DC bills follow each shop's own setting.
+        const currentId = currentOrganization.id;
+        const hideDcByShop = await fetchShopsHideDc((id) => getOrgSettingsRow(queryClient, id), shopScope.shopIds, currentId, hideDc);
+        const merged = await fetchMergedShopPage(
+          shopScope.shopIds,
+          currentPage,
+          itemsPerPage,
+          async (orgId, limit) => {
+            const p = await fetchPurchaseBillsDashboardPage({
+              organizationId: orgId,
+              startDate: queryDateRange.startDate,
+              endDate: queryDateRange.endDate,
+              paymentStatusFilter,
+              dcFilter: orgId === currentId ? effectiveDcFilter : hideDcByShop.get(orgId) ? "gst" : dcFilter,
+              debouncedSearch,
+              sortOrder,
+              page: 1,
+              pageSize: limit,
+              signal,
+            });
+            return { rows: p.bills, totalCount: p.totalCount, summary: p.summary };
+          },
+          byTimeThenId((b) => getPurchaseBillEntryAt(b as never), sortOrder === "asc"),
+        );
+        return {
+          bills: merged.rows,
+          totalCount: merged.totalCount,
+          summary: sumShopFigures(merged.summaries) ?? {
             total_count: 0,
             total_amount: 0,
             paid_amount: 0,
@@ -789,6 +850,7 @@ const PurchaseBillDashboard = () => {
     queryDateRange.endDate,
     paymentStatusFilter,
     effectiveDcFilter,
+    ...(shopScope.scopeKey ? (["shops", shopScope.scopeKey] as const) : []),
   ] as const;
 
   const {
@@ -809,6 +871,23 @@ const PurchaseBillDashboard = () => {
       }
       // Abort if the list query's signal aborted (tab change / remount).
       if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+      if (shopScope.isCrossShop) {
+        const currentId = currentOrganization.id;
+        const hideDcByShop = await fetchShopsHideDc((id) => getOrgSettingsRow(queryClient, id), shopScope.shopIds, currentId, hideDc);
+        const perShop = await Promise.all(
+          shopScope.shopIds.map((orgId) =>
+            fetchPurchaseDashboardSummary({
+              organizationId: orgId,
+              startDate: queryDateRange.startDate,
+              endDate: queryDateRange.endDate,
+              paymentStatusFilter,
+              dcFilter: orgId === currentId ? effectiveDcFilter : hideDcByShop.get(orgId) ? "gst" : dcFilter,
+              debouncedSearch,
+            }),
+          ),
+        );
+        return sumShopFigures(perShop)!;
+      }
       return fetchPurchaseDashboardSummary({
         organizationId: currentOrganization.id,
         startDate: queryDateRange.startDate,
@@ -844,6 +923,37 @@ const PurchaseBillDashboard = () => {
     },
     options: { staleTime: 2 * 60 * 1000 },
   });
+
+  // The other shops' adjusted returns on an "All shops" list (a few shops, not a growing list).
+  const otherShops = useMemo(
+    () => shopScope.shopIds.filter((id) => id !== currentOrganization?.id),
+    [shopScope.shopIds, currentOrganization?.id],
+  );
+  const { data: otherShopsReturnAdjust } = useQuery({
+    queryKey: ["purchase-return-bill-adjusts", "shops", otherShops.join(",")],
+    enabled: otherShops.length > 0,
+    staleTime: 2 * 60 * 1000,
+    queryFn: async () => {
+      const rows = await fetchAllRows<PurchaseReturnLinkedRow>(() =>
+        supabase
+          .from("purchase_returns" as never)
+          .select("id, linked_bill_id, net_amount, credit_available_balance, credit_status, return_date")
+          .in("organization_id", otherShops)
+          .is("deleted_at", null)
+          .not("linked_bill_id", "is", null)
+          .in("credit_status", ["adjusted", "partially_adjusted"])
+          .order("id") as never,
+      );
+      return buildPurchaseReturnAdjustByBillId(rows);
+    },
+  });
+  const returnAdjustByBill = useMemo(
+    () =>
+      otherShops.length > 0 && otherShopsReturnAdjust
+        ? { ...purchaseReturnAdjustByBill, ...otherShopsReturnAdjust }
+        : purchaseReturnAdjustByBill,
+    [otherShops.length, otherShopsReturnAdjust, purchaseReturnAdjustByBill],
+  );
 
   const fetchBills = () => {
     refetchBills();
@@ -1585,7 +1695,7 @@ const PurchaseBillDashboard = () => {
   const filteredBills = useMemo(() => {
     return bills
       .map((bill) => {
-        const adj = purchaseReturnAdjustByBill[bill.id];
+        const adj = returnAdjustByBill[bill.id];
         if (!adj) return bill;
         return {
           ...bill,
@@ -1603,7 +1713,7 @@ const PurchaseBillDashboard = () => {
         // Stable tie-break
         return String(a.id).localeCompare(String(b.id));
       });
-  }, [bills, sortOrder, purchaseReturnAdjustByBill]);
+  }, [bills, sortOrder, returnAdjustByBill]);
 
   // Summary: prefer RPC-bundled page summary; else deferred KPI query (client fallback path).
   const purchaseSummaryData = pageSummaryLooksValid
@@ -1667,13 +1777,18 @@ const PurchaseBillDashboard = () => {
   const paginatedBills = filteredBills;
 
   // Memoized event handlers (defined after filteredBills/paginatedBills)
+  // Bills of other shops ("All shops") are never selected: bulk actions change this shop only.
+  const selectableBills = useMemo(
+    () => paginatedBills.filter((b) => !isOtherShopBill(b)),
+    [paginatedBills, isOtherShopBill],
+  );
   const toggleSelectAll = useCallback(() => {
-    if (selectedBills.size === paginatedBills.length) {
+    if (selectedBills.size === selectableBills.length) {
       setSelectedBills(new Set());
     } else {
-      setSelectedBills(new Set(paginatedBills.map(b => b.id)));
+      setSelectedBills(new Set(selectableBills.map(b => b.id)));
     }
-  }, [selectedBills.size, paginatedBills]);
+  }, [selectedBills.size, selectableBills]);
 
   const toggleSelectBill = useCallback((billId: string) => {
     setSelectedBills(prev => {
@@ -1740,18 +1855,19 @@ const PurchaseBillDashboard = () => {
       id: "select",
       header: () => (
         <Checkbox
-          checked={selectedBills.size === paginatedBills.length && paginatedBills.length > 0}
+          checked={selectedBills.size === selectableBills.length && selectableBills.length > 0}
           onCheckedChange={toggleSelectAll}
         />
       ),
-      cell: ({ row }) => (
-        <div onClick={(e) => e.stopPropagation()}>
-          <Checkbox
-            checked={selectedBills.has(row.original.id)}
-            onCheckedChange={() => toggleSelectBill(row.original.id)}
-          />
-        </div>
-      ),
+      cell: ({ row }) =>
+        isOtherShopBill(row.original) ? null : (
+          <div onClick={(e) => e.stopPropagation()}>
+            <Checkbox
+              checked={selectedBills.has(row.original.id)}
+              onCheckedChange={() => toggleSelectBill(row.original.id)}
+            />
+          </div>
+        ),
       size: 44,
       minSize: 40,
     },
@@ -1765,6 +1881,21 @@ const PurchaseBillDashboard = () => {
       size: 52,
       minSize: 44,
     },
+    ...(shopScope.isCrossShop
+      ? [
+          {
+            id: "shop",
+            header: "Shop",
+            cell: ({ row }: { row: { original: PurchaseBill } }) => (
+              <span className="text-sm font-semibold text-violet-700" data-testid="purchase-bill-shop">
+                {shopScope.shopName(row.original.organization_id)}
+              </span>
+            ),
+            size: 120,
+            minSize: 80,
+          } as ColumnDef<PurchaseBill>,
+        ]
+      : []),
     {
       accessorKey: "software_bill_no",
       header: "Bill No.",
@@ -1777,9 +1908,10 @@ const PurchaseBillDashboard = () => {
                 "font-mono text-base font-semibold text-blue-600 hover:text-blue-800 px-0.5 leading-tight cursor-pointer hover:underline",
                 bill.is_cancelled && "line-through",
               )}
-              title="View bill history"
+              title={isOtherShopBill(bill) ? undefined : "View bill history"}
               onClick={(e) => {
                 e.stopPropagation();
+                if (isOtherShopBill(bill)) return;
                 setSelectedBillForHistory({ id: bill.id });
                 setShowBillHistory(true);
               }}
@@ -2060,6 +2192,22 @@ const PurchaseBillDashboard = () => {
       meta: { stickyRight: true },
       cell: ({ row }) => {
         const bill = row.original;
+        if (isOtherShopBill(bill)) {
+          return (
+            <div className="flex items-center" onClick={(e) => e.stopPropagation()}>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 border-violet-200 px-2 text-xs text-violet-700 hover:bg-violet-50"
+                onClick={() => openInShop(bill.organization_id)}
+                title="This bill belongs to another shop: open that shop to change, pay or print it"
+                data-testid="purchase-bill-open-in-shop"
+              >
+                Open in shop
+              </Button>
+            </div>
+          );
+        }
         const ownership = canModifyEntry((bill as any).created_by);
         return (
           <div className="flex items-center gap-0" onClick={(e) => e.stopPropagation()}>
@@ -2117,7 +2265,7 @@ const PurchaseBillDashboard = () => {
       size: 120,
       minSize: 112,
     },
-  ], [selectedBills, paginatedBills, toggleSelectAll, toggleSelectBill, billItems, currentPage, itemsPerPage, printingBill, pdfLoading, pdfBill, handleOpenPurchaseBillPdf, deletingBill, uploadingImageForBill, togglingLock]);
+  ], [selectedBills, paginatedBills, selectableBills, toggleSelectAll, toggleSelectBill, billItems, currentPage, itemsPerPage, printingBill, pdfLoading, pdfBill, handleOpenPurchaseBillPdf, deletingBill, uploadingImageForBill, togglingLock, shopScope.isCrossShop, shopScope.shopName, isOtherShopBill, openInShop]);
 
   // Render sub-row content for expanded bills
   const renderSubRow = useCallback((bill: PurchaseBill) => {
@@ -2211,37 +2359,48 @@ const PurchaseBillDashboard = () => {
   const handleExportExcel = useCallback(async () => {
     if (!currentOrganization?.id) return;
     try {
-      // Fetch ALL filtered bills (no pagination) for export
-      let query = supabase
-        .from("purchase_bills")
-        .select("supplier_name, supplier_invoice_no, software_bill_no, bill_date, bill_entry_at, created_at, gross_amount, discount_amount, gst_amount, net_amount, payment_status, paid_amount, total_qty, is_dc_purchase, suppliers(supplier_name)")
-        .eq("organization_id", currentOrganization.id)
-        .is("deleted_at", null);
+      // Fetch ALL filtered bills (no pagination) for export. "All shops": every shop in the
+      // picker (DC bills follow each shop's own setting), with a Shop column.
+      const currentId = currentOrganization.id;
+      const exportShopIds = shopScope.isCrossShop ? shopScope.shopIds : [currentId];
+      const hideDcByShop = shopScope.isCrossShop
+        ? await fetchShopsHideDc((id) => getOrgSettingsRow(queryClient, id), exportShopIds, currentId, hideDc)
+        : new Map<string, boolean>();
+      const fetchShopBills = async (orgId: string) => {
+        const shopDcFilter = orgId === currentId ? effectiveDcFilter : hideDcByShop.get(orgId) ? "gst" : dcFilter;
+        let query = supabase
+          .from("purchase_bills")
+          .select("organization_id, supplier_name, supplier_invoice_no, software_bill_no, bill_date, bill_entry_at, created_at, gross_amount, discount_amount, gst_amount, net_amount, payment_status, paid_amount, total_qty, is_dc_purchase, suppliers(supplier_name)")
+          .eq("organization_id", orgId)
+          .is("deleted_at", null);
 
-      if (queryDateRange.startDate) query = query.gte("bill_date", queryDateRange.startDate);
-      if (queryDateRange.endDate) query = query.lte("bill_date", queryDateRange.endDate);
-      if (paymentStatusFilter && paymentStatusFilter !== "all") {
-        if (paymentStatusFilter === "not_paid") {
-          query = query.or("payment_status.is.null,payment_status.eq.unpaid,payment_status.eq.pending");
-        } else {
-          query = query.eq("payment_status", paymentStatusFilter);
+        if (queryDateRange.startDate) query = query.gte("bill_date", queryDateRange.startDate);
+        if (queryDateRange.endDate) query = query.lte("bill_date", queryDateRange.endDate);
+        if (paymentStatusFilter && paymentStatusFilter !== "all") {
+          if (paymentStatusFilter === "not_paid") {
+            query = query.or("payment_status.is.null,payment_status.eq.unpaid,payment_status.eq.pending");
+          } else {
+            query = query.eq("payment_status", paymentStatusFilter);
+          }
         }
-      }
-      if (effectiveDcFilter === "dc") query = query.eq("is_dc_purchase", true);
-      else if (effectiveDcFilter === "gst") query = query.or("is_dc_purchase.is.null,is_dc_purchase.eq.false");
+        if (shopDcFilter === "dc") query = query.eq("is_dc_purchase", true);
+        else if (shopDcFilter === "gst") query = query.or("is_dc_purchase.is.null,is_dc_purchase.eq.false");
 
-      query = query
-        .order("bill_entry_at", { ascending: false, nullsFirst: false })
-        .order("created_at", { ascending: false, nullsFirst: false });
+        query = query
+          .order("bill_entry_at", { ascending: false, nullsFirst: false })
+          .order("created_at", { ascending: false, nullsFirst: false });
 
-      const allBills: any[] = [];
-      let from = 0;
-      let hasMore = true;
-      while (hasMore) {
-        const { data } = await query.range(from, from + 999);
-        if (data && data.length > 0) { allBills.push(...data); from += 1000; hasMore = data.length === 1000; }
-        else hasMore = false;
-      }
+        const shopBills: Array<Record<string, unknown>> = [];
+        let from = 0;
+        let hasMore = true;
+        while (hasMore) {
+          const { data } = await query.range(from, from + 999);
+          if (data && data.length > 0) { shopBills.push(...(data as Array<Record<string, unknown>>)); from += 1000; hasMore = data.length === 1000; }
+          else hasMore = false;
+        }
+        return shopBills;
+      };
+      const allBills: any[] = (await Promise.all(exportShopIds.map(fetchShopBills))).flat();
 
       allBills.sort((a, b) => {
         const dateA = new Date(getPurchaseBillEntryAt(a) || 0).getTime();
@@ -2251,6 +2410,7 @@ const PurchaseBillDashboard = () => {
 
       const rows = allBills.map((b, i) => ({
         "Sr No": i + 1,
+        ...(shopScope.isCrossShop ? { Shop: shopScope.shopName(b.organization_id) } : {}),
         "Bill No": b.software_bill_no || "",
         "Supplier Bill Date": b.bill_date ? format(new Date(b.bill_date), "dd-MM-yyyy") : "",
         "Entry Date & Time": formatPurchaseBillEntryAt(b, "dd-MM-yyyy HH:mm"),
@@ -2270,7 +2430,7 @@ const PurchaseBillDashboard = () => {
       const XLSX = await import("xlsx");
       const ws = XLSX.utils.json_to_sheet(rows);
       ws["!cols"] = [
-        { wch: 6 }, { wch: 14 }, { wch: 12 }, { wch: 16 }, { wch: 24 },
+        { wch: 6 }, ...(shopScope.isCrossShop ? [{ wch: 18 }] : []), { wch: 14 }, { wch: 12 }, { wch: 16 }, { wch: 24 },
         { wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 14 }, { wch: 12 },
         { wch: 10 }, { wch: 8 }, { wch: 6 },
       ];
@@ -2283,7 +2443,7 @@ const PurchaseBillDashboard = () => {
     } catch (err: any) {
       toast({ title: "Export failed", description: err.message, variant: "destructive" });
     }
-  }, [currentOrganization?.id, periodFilter, queryDateRange.startDate, queryDateRange.endDate, paymentStatusFilter, effectiveDcFilter, toast]);
+  }, [currentOrganization?.id, periodFilter, queryDateRange.startDate, queryDateRange.endDate, paymentStatusFilter, effectiveDcFilter, toast, shopScope, hideDc, dcFilter, queryClient]);
 
   // No full-page blocker — layout renders immediately, ERPTable shows skeletons via isLoading
   const isMobile = useIsMobile();
@@ -2342,7 +2502,7 @@ const PurchaseBillDashboard = () => {
               : "bg-rose-50 text-rose-700 border-rose-200";
             const statusLabel = isPaid ? "Paid" : isPartial ? "Partial" : "Unpaid";
             return (
-              <div key={bill.id} onClick={() => !bill.is_cancelled && navigate("/purchase-entry", { state: { editBillId: bill.id } })}
+              <div key={bill.id} onClick={() => !bill.is_cancelled && !isOtherShopBill(bill) && navigate("/purchase-entry", { state: { editBillId: bill.id } })}
                 className={cn("bg-card rounded-2xl p-3.5 border border-border/40 shadow-sm active:scale-[0.99] transition-all touch-manipulation", bill.is_cancelled && "opacity-60")}>
                 <div className="flex items-start justify-between">
                   <div className="min-w-0 flex-1">
@@ -2354,12 +2514,18 @@ const PurchaseBillDashboard = () => {
                         )}
                         onClick={(e) => {
                           e.stopPropagation();
+                          if (isOtherShopBill(bill)) return;
                           setSelectedBillForHistory({ id: bill.id });
                           setShowBillHistory(true);
                         }}
                       >
                         {bill.software_bill_no}
                       </span>
+                      {shopScope.isCrossShop && (
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-200">
+                          {shopScope.shopName(bill.organization_id)}
+                        </span>
+                      )}
                       {bill.is_dc_purchase && (
                         <span className="text-xs font-bold px-1 py-0.5 rounded bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-400 border border-orange-300 dark:border-orange-700">DC</span>
                       )}
@@ -2487,7 +2653,7 @@ const PurchaseBillDashboard = () => {
               <Home className="h-4 w-4 shrink-0 opacity-70" />
               Purchase Bills
             </h1>
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500" data-testid="purchase-bills-count">
               {isDashboardBackgroundRefresh ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2733,6 +2899,7 @@ const PurchaseBillDashboard = () => {
                   <SelectItem value="asc">Oldest Entry First</SelectItem>
                 </SelectContent>
               </Select>
+              <ShopScopePicker state={shopScope} />
               <Select value={paymentStatusFilter} onValueChange={setPaymentStatusFilter}>
                 <SelectTrigger className="w-[130px] h-9 text-sm gap-1.5 border-slate-200 bg-slate-50 hover:bg-white">
                   <Wallet className="h-4 w-4" />

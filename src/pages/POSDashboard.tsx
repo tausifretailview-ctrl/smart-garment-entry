@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from "react"
 import { reportIfFails } from "@/lib/reportIfFails";
 import { isWappConnectSendProvider } from "@/constants/whatsappSendProvider";
 import { createPortal, flushSync } from "react-dom";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useNavPerfPage, useNavPerfQueryWatch } from "@/hooks/useNavigationPerf";
 import { DASHBOARD_TAB_RETURN_QUERY_OPTIONS } from "@/lib/dashboardQueryOptions";
 import {
@@ -225,6 +225,10 @@ import {
 import { ResetPersistedFiltersButton } from "@/components/ResetPersistedFiltersButton";
 import { invalidateAndRefetchWithQueryFn } from "@/utils/refetchQueriesWithFn";
 import { useDcVisibility } from "@/hooks/useDcVisibility";
+import { useShopScope } from "@/hooks/useShopScope";
+import { ShopScopePicker } from "@/components/ShopScopePicker";
+import { fetchMergedShopPage, fetchShopsHideDc, sumShopFigures } from "@/lib/data/shopScope";
+import { getOrgSettingsRow } from "@/hooks/useSettings";
 import { dcViewKeyParts, saleLineInDcView } from "@/utils/dcView";
 import {
   encodePosLinePurchaseCode,
@@ -260,6 +264,8 @@ interface SaleItem {
 }
 
 interface Sale {
+  /** Set on "All shops" lists: the shop the bill belongs to. */
+  organization_id?: string;
   id: string;
   sale_number: string;
   customer_id?: string | null;
@@ -394,6 +400,23 @@ const POSDashboard = () => {
   const { orgNavigate: navigate, orgSlug } = useOrgNavigation();
   const { currentOrganization, organizationRole } = useOrganization();
   const { hideDc, onlyDc } = useDcVisibility();
+  // Owner of several shops: this shop, all shops, or one other shop (Patel R Choice, Dec 2026).
+  const shopScope = useShopScope("pos-dashboard");
+  const routerNavigate = useNavigate();
+  const shopScopeKeyParts = shopScope.scopeKey ? (["shops", shopScope.scopeKey] as const) : ([] as const);
+  /** A bill of another shop on an "All shops" list: shown, never changed, from here. */
+  const isOtherShopSale = useCallback(
+    (sale: { organization_id?: string | null }) =>
+      shopScope.isCrossShop && !!sale.organization_id && sale.organization_id !== currentOrganization?.id,
+    [shopScope.isCrossShop, currentOrganization?.id],
+  );
+  const openInShop = useCallback(
+    (orgId: string | null | undefined) => {
+      const slug = shopScope.shops.find((s) => s.id === orgId)?.slug;
+      if (slug) routerNavigate(`/${slug}/pos-dashboard`);
+    },
+    [shopScope.shops, routerNavigate],
+  );
   const moneyViewVisibilityKeys = useMemo(
     () =>
       currentOrganization?.id
@@ -822,6 +845,7 @@ const POSDashboard = () => {
 
   const handleRowContextMenu = (e: React.MouseEvent, sale: Sale) => {
     if (!isDesktop) return;
+    if (isOtherShopSale(sale)) return;
     rowContextMenu.openMenu(e, sale);
   };
 
@@ -936,7 +960,7 @@ const POSDashboard = () => {
     routePathSegment === "pos-dashboard" &&
     userFilter !== "__pending__";
 
-  const posDashboardQueryKey = buildPosDashboardListKey({
+  const posDashboardQueryKey = [...buildPosDashboardListKey({
     organizationId: currentOrganization?.id,
     search: debouncedSearch,
     period: periodFilter,
@@ -954,7 +978,24 @@ const POSDashboard = () => {
     pageSize: itemsPerPage,
     // Only when DC is hidden / DC User, so normal keys (and the save-time cache seeding) stay as they were.
     dcParts: dcViewKeyParts({ hideDc, onlyDc }),
-  });
+  }), ...shopScopeKeyParts] as const;
+
+  /** This screen's filters for one shop of an "All shops" list: DC follows each shop's own setting. */
+  const posFiltersForShops = useCallback(async () => {
+    const currentId = currentOrganization!.id;
+    const hideDcByShop = await fetchShopsHideDc(
+      (id) => getOrgSettingsRow(queryClient, id),
+      shopScope.shopIds,
+      currentId,
+      hideDc,
+    );
+    return (orgId: string) => ({
+      ...posDashboardFilters,
+      organizationId: orgId,
+      hideDc: hideDcByShop.get(orgId) ?? false,
+      onlyDc: orgId === currentId ? onlyDc : false,
+    });
+  }, [currentOrganization, queryClient, shopScope.shopIds, hideDc, onlyDc, posDashboardFilters]);
 
   const {
     data: salesPayload,
@@ -971,6 +1012,28 @@ const POSDashboard = () => {
           creditNoteUsage: {} as Record<string, { credit_amount: number; used_amount: number; status: string }>,
           totalCount: 0,
         };
+      }
+      if (shopScope.isCrossShop) {
+        // Each shop's first pages (settled), merged newest first.
+        const filtersFor = await posFiltersForShops();
+        const creditNoteUsage: Record<string, { credit_amount: number; used_amount: number; status: string }> = {};
+        const merged = await fetchMergedShopPage(
+          shopScope.shopIds,
+          currentPage,
+          itemsPerPage,
+          async (orgId, limit) => {
+            const p = await fetchPosDashboardPage(supabase, filtersFor(orgId), { page: 1, pageSize: limit, reconcile: true });
+            Object.assign(creditNoteUsage, p.creditNoteUsage);
+            return { rows: p.sales as Sale[], totalCount: p.totalCount, summary: null };
+          },
+          (a, b) => {
+            const ta = new Date(a.sale_date || 0).getTime();
+            const tb = new Date(b.sale_date || 0).getTime();
+            if (ta !== tb) return tb - ta;
+            return String(b.id).localeCompare(String(a.id));
+          },
+        );
+        return { sales: merged.rows, creditNoteUsage, totalCount: merged.totalCount };
       }
       return fetchPosDashboardPage(supabase, posDashboardFilters, {
         page: currentPage,
@@ -1042,6 +1105,7 @@ const POSDashboard = () => {
     normalizePosSalesmanFilter(salesmanFilter),
     cancelFilter,
     ...dcViewKeyParts({ hideDc, onlyDc }),
+    ...shopScopeKeyParts,
   ] as const;
 
   const {
@@ -1078,6 +1142,15 @@ const POSDashboard = () => {
           cardBillCount: 0,
           upiBillCount: 0,
         } satisfies PosDashboardSummaryStats;
+      }
+      if (shopScope.isCrossShop) {
+        const filtersFor = await posFiltersForShops();
+        const perShop = await Promise.all(
+          shopScope.shopIds.map((orgId) =>
+            fetchPosDashboardSummary(supabase, filtersFor(orgId), { correctModeTotals: true }),
+          ),
+        );
+        return sumShopFigures(perShop)!;
       }
       return fetchPosDashboardSummary(supabase, posDashboardFilters, {
         correctModeTotals: false,
@@ -1141,7 +1214,9 @@ const POSDashboard = () => {
       );
       return { corrected, baseSignature: summaryCorrectionSignature };
     },
-    enabled: posQueryEnabled && summaryNeedsModeCorrection && summaryCorrectionSignature != null,
+    // "All shops": each shop's totals were corrected before they were added up.
+    enabled:
+      posQueryEnabled && !shopScope.isCrossShop && summaryNeedsModeCorrection && summaryCorrectionSignature != null,
     ...DASHBOARD_TAB_RETURN_QUERY_OPTIONS,
   });
 
@@ -2954,11 +3029,24 @@ const POSDashboard = () => {
     if (!currentOrganization?.id) return;
     try {
       toast({ title: "Exporting...", description: "Fetching all matching records" });
-      const { sales: exportSales } = await fetchPosDashboardExportRows(
-        supabase,
-        posDashboardFilters,
-      );
+      // "All shops": every shop in the picker, newest first, with a Shop column.
+      let exportSales: Sale[];
+      if (shopScope.isCrossShop) {
+        const filtersFor = await posFiltersForShops();
+        const perShop = await Promise.all(
+          shopScope.shopIds.map(async (orgId) => {
+            const { sales } = await fetchPosDashboardExportRows(supabase, filtersFor(orgId));
+            return (sales as Sale[]).map((s) => ({ ...s, organization_id: orgId }));
+          }),
+        );
+        exportSales = perShop
+          .flat()
+          .sort((a, b) => new Date(b.sale_date || 0).getTime() - new Date(a.sale_date || 0).getTime());
+      } else {
+        ({ sales: exportSales } = await fetchPosDashboardExportRows(supabase, posDashboardFilters));
+      }
       const exportData = exportSales.map((sale: Sale) => ({
+        ...(shopScope.isCrossShop ? { Shop: shopScope.shopName(sale.organization_id) } : {}),
         'Bill No': sale.sale_number || '',
         'Date': sale.sale_date ? format(new Date(sale.sale_date), 'dd/MM/yyyy') : '',
         'Customer': sale.customer_name || '',
@@ -2989,10 +3077,14 @@ const POSDashboard = () => {
         variant: "destructive",
       });
     }
-  }, [currentOrganization?.id, posDashboardFilters, toast]);
+  }, [currentOrganization?.id, posDashboardFilters, toast, shopScope, posFiltersForShops]);
 
   // Memoized event handlers (defined after filteredSales/paginatedSales)
-  const selectableSales = useMemo(() => paginatedSales, [paginatedSales]);
+  // Bills of other shops ("All shops") are never selected: bulk actions change this shop only.
+  const selectableSales = useMemo(
+    () => paginatedSales.filter((s) => !isOtherShopSale(s)),
+    [paginatedSales, isOtherShopSale],
+  );
 
   const toggleSelectAll = useCallback(() => {
     if (selectableSales.length > 0 && selectedSales.size === selectableSales.length) {
@@ -3526,8 +3618,8 @@ const POSDashboard = () => {
                   <MobileListCard
                     key={sale.id}
                     muted={cancelled}
-                    onClick={() => !cancelled && navigate(`/pos-sales?saleId=${sale.id}`)}
-                    title={sale.sale_number}
+                    onClick={() => !cancelled && !isOtherShopSale(sale) && navigate(`/pos-sales?saleId=${sale.id}`)}
+                    title={shopScope.isCrossShop ? `${sale.sale_number} · ${shopScope.shopName(sale.organization_id)}` : sale.sale_number}
                     subtitle={(sale.customer_name || "Walk-in").toUpperCase()}
                     badge={
                       <span
@@ -3925,6 +4017,11 @@ const POSDashboard = () => {
                 </PopoverContent>
               </Popover>
               </div>
+              {shopScope.multiShop && (
+                <div className="shrink-0">
+                  <ShopScopePicker state={shopScope} />
+                </div>
+              )}
               <div className="flex-1 min-w-[88px]">
               <Select value={saleTypeFilter} onValueChange={setSaleTypeFilter}>
                 <SelectTrigger className="w-full h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white">
@@ -4228,10 +4325,12 @@ const POSDashboard = () => {
                             onContextMenu={(e) => handleRowContextMenu(e, sale)}
                           >
                             <TableCell className="px-2 py-2.5" onClick={(e) => e.stopPropagation()}>
-                              <Checkbox
-                                checked={selectedSales.has(sale.id)}
-                                onCheckedChange={() => toggleSelectSale(sale.id)}
-                              />
+                              {isOtherShopSale(sale) ? null : (
+                                <Checkbox
+                                  checked={selectedSales.has(sale.id)}
+                                  onCheckedChange={() => toggleSelectSale(sale.id)}
+                                />
+                              )}
                             </TableCell>
                             <TableCell className="px-2 py-2.5" onClick={() => toggleExpanded(sale.id)}>
                               {expandedSale === sale.id ? (
@@ -4246,6 +4345,14 @@ const POSDashboard = () => {
                                   <span className={cn("text-blue-600 hover:text-blue-800 font-semibold", cancelStrike)}>
                                     {sale.sale_number}
                                   </span>
+                                  {shopScope.isCrossShop && (
+                                    <span
+                                      className="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-bold bg-violet-50 text-violet-700 border border-violet-200 leading-none"
+                                      data-testid="pos-sale-shop"
+                                    >
+                                      {shopScope.shopName(sale.organization_id)}
+                                    </span>
+                                  )}
                                   {cancelled && (
                                     <Badge variant="destructive" className="text-[10px] px-1.5 py-0 font-bold leading-none">
                                       Cancelled
@@ -4269,6 +4376,8 @@ const POSDashboard = () => {
                               )}
                               onClick={(e) => {
                                 e.stopPropagation();
+                                // Another shop's customer: their account is in that shop.
+                                if (isOtherShopSale(sale)) return;
                                 openCustomerAccount(sale.customer_id, sale.customer_name);
                               }}
                             >
@@ -4525,6 +4634,20 @@ const POSDashboard = () => {
                               </TableCell>
                             )}
                             <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                              {isOtherShopSale(sale) ? (
+                                <div className="flex items-center justify-end">
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-8 border-violet-200 px-2 text-xs text-violet-700 hover:bg-violet-50"
+                                    onClick={() => openInShop(sale.organization_id)}
+                                    title="This bill belongs to another shop: open that shop to change, print or send it"
+                                    data-testid="pos-sale-open-in-shop"
+                                  >
+                                    Open in shop
+                                  </Button>
+                                </div>
+                              ) : (
                               <div className="flex items-center justify-end gap-1">
                                 {columnSettings.print && (
                                   <Button
@@ -4657,6 +4780,7 @@ const POSDashboard = () => {
                                   );
                                 })()}
                               </div>
+                              )}
                             </TableCell>
                           </TableRow>
                           {expandedSale === sale.id && saleItems[sale.id] && (
