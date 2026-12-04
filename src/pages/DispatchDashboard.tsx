@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useSettings } from "@/hooks/useSettings";
+import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { WorkspacePage } from "@/components/workspace/WorkspacePage";
 import {
   INSIGHTS_BODY_CELL,
@@ -36,10 +37,22 @@ import {
   type DispatchOrderRow,
   type DispatchStatus,
 } from "@/lib/data/saleOrderDispatch";
+import {
+  countDispatchRows,
+  dispatchSaleBillsFrom,
+  fetchDispatchSaleBills,
+  fetchSaleBillLines,
+  markBillDelivered,
+  mergeDispatchRows,
+  startBillDispatch,
+  undoBillDispatchStep,
+} from "@/lib/data/saleBillDispatch";
 
 /**
  * Sales → Dispatch (Nov 2026): accepted sale orders waiting to go out. Check the items,
  * download / print them, Start (staff who dispatches), then Delivered.
+ * With Settings → Sale → "Dispatch Sale Bills too", Sale Bills made with no sale order are
+ * listed as well, from the day the option was switched on (saleBillDispatch.ts).
  */
 const db = supabase as unknown as DispatchDb;
 const money = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -67,6 +80,8 @@ const DispatchDashboard = () => {
   const orgId = currentOrganization?.id;
   const queryClient = useQueryClient();
   const { data: settings } = useSettings();
+  const { orgNavigate } = useOrgNavigation();
+  const billsFrom = dispatchSaleBillsFrom((settings as { sale_settings?: unknown } | undefined)?.sale_settings);
   const [tab, setTab] = useState<DispatchStatus | "all">("pending");
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -75,19 +90,45 @@ const DispatchDashboard = () => {
   const [staffName, setStaffName] = useState("");
   const [printOrder, setPrintOrder] = useState<Record<string, unknown> | null>(null);
 
-  const { data: rows, isLoading, error } = useQuery({
+  const { data: orderRows, isLoading: ordersLoading, error } = useQuery({
     queryKey: ["dispatch-orders", orgId, tab],
     enabled: !!orgId,
     queryFn: () => fetchDispatchOrders(db, orgId!, tab),
   });
-  const { data: counts } = useQuery({
+  const { data: orderCounts } = useQuery({
     queryKey: ["dispatch-counts", orgId],
     enabled: !!orgId,
     queryFn: () => fetchDispatchCounts(db, orgId!),
   });
-  const missingSql = rows === null || counts === null;
+  // Sale Bills made with no sale order (every step; the tab filters below).
+  const { data: billData, isLoading: billsLoading, error: billsError } = useQuery({
+    queryKey: ["dispatch-sale-bills", orgId, billsFrom],
+    enabled: !!orgId && !!billsFrom,
+    queryFn: () => fetchDispatchSaleBills(supabase, orgId!, billsFrom!),
+  });
+  const missingSql = orderRows === null || orderCounts === null;
+  const billRows = useMemo(
+    () => (billData?.rows ?? []).filter((r) => tab === "all" || r.dispatch_status === tab),
+    [billData, tab],
+  );
+  const rows = useMemo(
+    () => (orderRows === null ? null : mergeDispatchRows(orderRows ?? [], billRows)),
+    [orderRows, billRows],
+  );
+  const counts = useMemo(() => {
+    if (orderCounts === null) return null;
+    const billCounts = countDispatchRows(billData?.rows ?? []);
+    const o = orderCounts ?? { pending: 0, in_process: 0, delivered: 0 };
+    return {
+      pending: o.pending + billCounts.pending,
+      in_process: o.in_process + billCounts.in_process,
+      delivered: o.delivered + billCounts.delivered,
+    };
+  }, [orderCounts, billData]);
+  const isLoading = ordersLoading || (!!billsFrom && billsLoading);
+  const kindOf = (id: string | null) => (id && (billData?.rows ?? []).some((r) => r.id === id) ? "bill" : "order");
 
-  const orderIds = useMemo(() => (rows ?? []).map((r) => r.id), [rows]);
+  const orderIds = useMemo(() => (rows ?? []).filter((r) => r.kind !== "bill").map((r) => r.id), [rows]);
   const { data: billNos = {} } = useQuery({
     queryKey: ["dispatch-bill-numbers", orgId, orderIds.join(",")],
     enabled: orderIds.length > 0,
@@ -110,10 +151,12 @@ const DispatchDashboard = () => {
     },
   });
 
+  const expandedKind = kindOf(expanded);
   const { data: lines = [], isFetching: linesLoading } = useQuery({
-    queryKey: ["dispatch-order-lines", expanded],
+    queryKey: ["dispatch-order-lines", expanded, expandedKind],
     enabled: !!expanded,
-    queryFn: () => fetchSaleOrderLineItems(expanded!),
+    queryFn: () =>
+      expandedKind === "bill" ? fetchSaleBillLines(supabase, expanded!) : fetchSaleOrderLineItems(expanded!),
   });
 
   const shown = useMemo(() => {
@@ -132,6 +175,13 @@ const DispatchDashboard = () => {
   const reload = () => {
     void queryClient.invalidateQueries({ queryKey: ["dispatch-orders", orgId] });
     void queryClient.invalidateQueries({ queryKey: ["dispatch-counts", orgId] });
+    void queryClient.invalidateQueries({ queryKey: ["dispatch-sale-bills", orgId] });
+    if (billsFrom) {
+      // A bill's delivery status also shows on the Sale Bill and Delivery dashboards.
+      void queryClient.invalidateQueries({ queryKey: ["invoice-dashboard-unified", orgId] });
+      void queryClient.invalidateQueries({ queryKey: ["filtered-invoices", orgId] });
+      void queryClient.invalidateQueries({ queryKey: ["delivery-summary", orgId] });
+    }
     void queryClient.invalidateQueries({ queryKey: ["sale-orders-list", orgId] });
   };
 
@@ -149,6 +199,11 @@ const DispatchDashboard = () => {
   };
 
   const openPrint = async (r: DispatchOrderRow) => {
+    if (r.kind === "bill") {
+      // The bill's own invoice PDF (Sale Bill dashboard downloads it and clears the link).
+      orgNavigate(`/sales-invoice-dashboard?downloadPdf=${encodeURIComponent(r.id)}`);
+      return;
+    }
     setBusy(r.id);
     try {
       const full = await fetchSaleOrderWithItems(r.id);
@@ -168,7 +223,12 @@ const DispatchDashboard = () => {
     setStartFor(null);
     await run(
       order.id,
-      () => startDispatch(db, orgId, order.id, { name: emp?.employee_name ?? staffName, employeeId: emp?.id ?? null }),
+      () => {
+        const staff = { name: emp?.employee_name ?? staffName, employeeId: emp?.id ?? null };
+        return order.kind === "bill"
+          ? startBillDispatch(supabase, orgId, order.id, staff)
+          : startDispatch(db, orgId, order.id, staff);
+      },
       `${order.order_number}: dispatch started by ${emp?.employee_name ?? staffName.trim()}`,
     );
   };
@@ -177,7 +237,11 @@ const DispatchDashboard = () => {
     <WorkspacePage
       icon={Truck}
       title="Dispatch"
-      subtitle="Accepted sale orders. Check the items, download or print them, press Start with the staff who dispatches, then Delivered."
+      subtitle={
+        billsFrom
+          ? "Accepted sale orders and Sale Bills made without an order. Check the items, download or print them, press Start with the staff who dispatches, then Delivered."
+          : "Accepted sale orders. Check the items, download or print them, press Start with the staff who dispatches, then Delivered."
+      }
       back={{ label: "Sale Orders", to: "/sale-order-dashboard" }}
       scrollBody={false}
       actions={
@@ -236,10 +300,22 @@ const DispatchDashboard = () => {
         </p>
       ) : null}
       {error ? <p className="shrink-0 text-sm text-destructive">{(error as Error).message}</p> : null}
+      {billsError ? (
+        <p className="shrink-0 text-sm text-destructive">Sale Bills: {(billsError as Error).message}</p>
+      ) : null}
+      {billData && !billData.staffSaved ? (
+        <p className="shrink-0 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Sale Bills: run SQL 134 in the database to keep the dispatch staff and times. Until then only the status is saved.
+        </p>
+      ) : null}
       {isLoading ? <p className="shrink-0 text-sm text-muted-foreground">Loading…</p> : null}
       {!isLoading && !missingSql && shown.length === 0 ? (
         <Card className="shrink-0 rounded-lg border-slate-200 p-4 text-sm text-muted-foreground shadow-sm">
-          {tab === "pending" ? "No accepted orders waiting for dispatch." : "No orders here."}
+          {tab === "pending"
+            ? billsFrom
+              ? "No orders or Sale Bills waiting for dispatch."
+              : "No accepted orders waiting for dispatch."
+            : "No orders here."}
         </Card>
       ) : null}
 
@@ -276,7 +352,16 @@ const DispatchDashboard = () => {
                         </button>
                       </td>
                       <td className={INSIGHTS_BODY_CELL}>
-                        <div className="whitespace-nowrap font-semibold text-blue-700">{r.order_number}</div>
+                        {r.kind === "bill" ? (
+                          <span
+                            data-testid="dispatch-direct-bill"
+                            className="inline-block whitespace-nowrap rounded border border-violet-300 bg-violet-50 px-1.5 py-0.5 text-xs font-bold text-violet-800"
+                          >
+                            Sale Bill (no order)
+                          </span>
+                        ) : (
+                          <div className="whitespace-nowrap font-semibold text-blue-700">{r.order_number}</div>
+                        )}
                         <div className="text-xs text-muted-foreground">{dmy(r.order_date)}</div>
                       </td>
                       <td className={INSIGHTS_BODY_CELL}>
@@ -289,7 +374,13 @@ const DispatchDashboard = () => {
                       <td className={INSIGHTS_BODY_CELL_NUM}>{r.total_qty}</td>
                       <td className={cn(INSIGHTS_BODY_CELL_NUM, "font-semibold")}>{money(r.net_amount)}</td>
                       <td className={cn(INSIGHTS_BODY_CELL, "whitespace-nowrap")} data-testid="dispatch-bill-no">
-                        {billNos[r.id] ? <span className="font-semibold text-green-700">{billNos[r.id]}</span> : <span className="text-muted-foreground">—</span>}
+                        {r.kind === "bill" ? (
+                          <span className="font-semibold text-green-700">{r.order_number}</span>
+                        ) : billNos[r.id] ? (
+                          <span className="font-semibold text-green-700">{billNos[r.id]}</span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
                       </td>
                       <td className={INSIGHTS_BODY_CELL} data-testid="dispatch-staff">
                         {r.dispatch_staff ? (
@@ -343,7 +434,14 @@ const DispatchDashboard = () => {
                               className="bg-green-600 hover:bg-green-700 text-white"
                               disabled={busy === r.id}
                               onClick={() =>
-                                void run(r.id, () => markDelivered(db, orgId!, r.id), `${r.order_number}: delivered`)
+                                void run(
+                                  r.id,
+                                  () =>
+                                    r.kind === "bill"
+                                      ? markBillDelivered(supabase, orgId!, r.id)
+                                      : markDelivered(db, orgId!, r.id),
+                                  `${r.order_number}: delivered`,
+                                )
                               }
                               aria-label={`Mark delivered ${r.order_number}`}
                             >
@@ -360,7 +458,10 @@ const DispatchDashboard = () => {
                               onClick={() =>
                                 void run(
                                   r.id,
-                                  () => undoDispatchStep(db, orgId!, r.id, r.dispatch_status),
+                                  () =>
+                                    r.kind === "bill"
+                                      ? undoBillDispatchStep(supabase, orgId!, r.id, r.dispatch_status)
+                                      : undoDispatchStep(db, orgId!, r.id, r.dispatch_status),
                                   `${r.order_number}: moved back to ${r.dispatch_status === "delivered" ? "Dispatching" : "Pending"}`,
                                 )
                               }

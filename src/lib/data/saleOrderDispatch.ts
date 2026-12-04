@@ -17,6 +17,8 @@ export function dispatchStatusLabel(s: string | null | undefined): string {
 
 export type DispatchOrderRow = {
   id: string;
+  /** "bill": a Sale Bill made with no sale order (saleBillDispatch.ts). Orders leave it unset. */
+  kind?: "order" | "bill";
   order_number: string;
   order_date: string;
   customer_name: string;

@@ -24,6 +24,8 @@ import { useIndustrialModeAvailable } from "@/hooks/useIndustrialMode";
 import { IndustrialModeSettingsCard } from "@/components/settings/IndustrialModeSettingsCard";
 import type { IndustrialModeConfig } from "@/utils/industrialMode";
 import { EwayBillSettingsSection } from "@/components/ewaybill/EwayBillSettingsSection";
+import { DISPATCH_SALE_BILLS_FROM_KEY, dispatchSaleBillsFrom } from "@/lib/data/saleBillDispatch";
+import { istCalendarYmd } from "@/lib/localDayBounds";
 import { OptionalMenusSettings } from "@/components/settings/OptionalMenusSettings";
 import { DEFAULT_MANUFACTURER_ERP, type ManufacturerERPConfig } from "@/utils/manufacturing";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
@@ -5052,6 +5054,38 @@ export default function Settings() {
                         setSettings({
                           ...settings,
                           sale_settings: { ...settings.sale_settings, duplicate_invoice: checked === true },
+                        })
+                      }
+                    />
+                  </div>
+                </SettingsSection>
+
+                <SettingsSection
+                  title="Dispatch"
+                  subtitle="Sales → Dispatch lists accepted sale orders"
+                  icon={Truck}
+                  tone="amber"
+                >
+                  <div className="p-4">
+                    <SettingsToggle
+                      id="dispatch_sale_bills"
+                      label="Dispatch Sale Bills too"
+                      description={
+                        dispatchSaleBillsFrom(settings.sale_settings)
+                          ? `On since ${String(dispatchSaleBillsFrom(settings.sale_settings)).split("-").reverse().join("/")}. Sale Bills made without a sale order, dated from that day, also show on Dispatch (Start with the staff, then Delivered). POS bills do not. A bill made for a sale order stays on its order.`
+                          : "Sale Bills made without a sale order also show on Dispatch (Start with the staff, then Delivered), from the day this is switched on. POS bills do not. A bill made for a sale order stays on its order. Off by default."
+                      }
+                      checked={!!dispatchSaleBillsFrom(settings.sale_settings)}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            [DISPATCH_SALE_BILLS_FROM_KEY]:
+                              checked === true
+                                ? dispatchSaleBillsFrom(settings.sale_settings) ?? istCalendarYmd()
+                                : null,
+                          } as SaleSettings,
                         })
                       }
                     />
