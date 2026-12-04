@@ -141,8 +141,9 @@ export function estimatePurchaseSavePipeline(input: PurchaseSavePipelineInput): 
     roundTrips: syncResolve + syncWaves,
     fatStatementUnderDefaultTimeout: false,
     notes:
-      `Re-resolve then ${PURCHASE_SYNC_UPDATE_PARALLEL} parallel single-row updates ` +
-      `(${priceTouched} statements, ${syncWaves} serial waves). After commit — not Draft Preserved.`,
+      `Re-resolve then one IN-update per distinct price set, ${PURCHASE_SYNC_UPDATE_PARALLEL} in parallel ` +
+      `(worst case every line priced differently: ${priceTouched} statements, ${syncWaves} serial waves). ` +
+      `After commit — not Draft Preserved.`,
   });
 
   const totalRoundTrips = stages.reduce((s, st) => s + st.roundTrips, 0);

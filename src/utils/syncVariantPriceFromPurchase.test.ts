@@ -4,14 +4,21 @@ const updateMock = vi.fn();
 const eqCalls: unknown[][] = [];
 
 const resolveMock = vi.fn();
+const resolveManyMock = vi.fn();
+const inCalls: unknown[][] = [];
+const fromCalls: string[] = [];
+let failUpdateFor: ((ids: string[]) => boolean) | null = null;
 
 vi.mock("@/utils/purchaseVariantPriceTierFork", () => ({
   resolveVariantForIncomingPriceTier: (...args: unknown[]) => resolveMock(...args),
+  resolveVariantsForIncomingPriceTiers: (...args: unknown[]) => resolveManyMock(...args),
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
-    from: vi.fn(() => {
+    from: vi.fn((table: string) => {
+      fromCalls.push(table);
+      let ids: string[] = [];
       const chain: Record<string, unknown> = {};
       const self = () => chain;
       chain.update = (...args: unknown[]) => {
@@ -22,15 +29,27 @@ vi.mock("@/integrations/supabase/client", () => ({
         eqCalls.push(args);
         return self();
       };
+      chain.in = (...args: unknown[]) => {
+        inCalls.push(args);
+        ids = args[1] as string[];
+        return self();
+      };
       chain.is = () => self();
       chain.then = (resolve: (v: unknown) => unknown) =>
-        Promise.resolve({ error: null }).then(resolve);
+        Promise.resolve({
+          error: failUpdateFor && ids.length && failUpdateFor(ids) ? { message: "boom" } : null,
+        }).then(resolve);
       return chain;
     }),
   },
 }));
 
-import { syncVariantPriceFromPurchase } from "./syncVariantPriceFromPurchase";
+import {
+  LAST_PURCHASE_UPDATE_ID_CHUNK,
+  groupLastPurchaseUpdates,
+  syncLastPurchaseFromBillLines,
+  syncVariantPriceFromPurchase,
+} from "./syncVariantPriceFromPurchase";
 
 describe("syncVariantPriceFromPurchase", () => {
   beforeEach(() => {
@@ -104,5 +123,113 @@ describe("syncVariantPriceFromPurchase", () => {
     });
     expect(resolveMock).not.toHaveBeenCalled();
     expect(updateMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("syncLastPurchaseFromBillLines (grouped updates)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    eqCalls.length = 0;
+    inCalls.length = 0;
+    fromCalls.length = 0;
+    failUpdateFor = null;
+    resolveManyMock.mockReset();
+  });
+
+  const line = (sku: string, pur: number, sale: number, mrp?: number, purchaseItemId?: string) => ({
+    sku_id: sku,
+    product_id: "prod-1",
+    barcode: `bc-${sku}`,
+    pur_price: pur,
+    sale_price: sale,
+    mrp,
+    purchaseItemId: purchaseItemId ?? `pi-${sku}`,
+  });
+  const same = (params: Array<{ variantId?: string }>) =>
+    params.map((p) => ({ variantId: p.variantId, productId: "prod-1", forked: false }));
+
+  it("sends one update for a whole size grid at the same prices", async () => {
+    resolveManyMock.mockImplementation(async (p) => same(p));
+    const items = ["s1", "s2", "s3", "s4", "s5", "s6"].map((s) => line(s, 300, 599, 799));
+
+    const n = await syncLastPurchaseFromBillLines({ organizationId: "org-1", purchaseDate: "2026-12-04", items });
+
+    expect(n).toBe(6);
+    expect(updateMock).toHaveBeenCalledTimes(1);
+    expect(updateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pur_price: 300,
+        sale_price: 599,
+        last_purchase_pur_price: 300,
+        last_purchase_sale_price: 599,
+        mrp: 799,
+        last_purchase_mrp: 799,
+      }),
+    );
+    expect(inCalls).toEqual([["id", ["s1", "s2", "s3", "s4", "s5", "s6"]]]);
+    expect(eqCalls).toContainEqual(["organization_id", "org-1"]);
+    expect(fromCalls).not.toContain("purchase_items");
+  });
+
+  it("sends one update per distinct price set", async () => {
+    resolveManyMock.mockImplementation(async (p) => same(p));
+    const items = [line("a", 300, 599), line("b", 300, 599), line("c", 320, 649), line("d", 300, 599, 899)];
+
+    await syncLastPurchaseFromBillLines({ organizationId: "org-1", items });
+
+    expect(updateMock).toHaveBeenCalledTimes(3);
+    const ids = inCalls.map((c) => c[1]);
+    expect(ids).toContainEqual(["a", "b"]);
+    expect(ids).toContainEqual(["c"]);
+    expect(ids).toContainEqual(["d"]);
+  });
+
+  it("splits a large group into id chunks", async () => {
+    resolveManyMock.mockImplementation(async (p) => same(p));
+    const items = Array.from({ length: LAST_PURCHASE_UPDATE_ID_CHUNK + 5 }, (_, i) => line(`v${i}`, 100, 200));
+
+    await syncLastPurchaseFromBillLines({ organizationId: "org-1", items });
+
+    expect(inCalls.map((c) => (c[1] as string[]).length)).toEqual([LAST_PURCHASE_UPDATE_ID_CHUNK, 5]);
+  });
+
+  it("repoints purchase_items for forked lines only after their update succeeded", async () => {
+    resolveManyMock.mockImplementation(async (p: Array<{ variantId?: string }>) =>
+      p.map((x) =>
+        x.variantId === "old-1"
+          ? { variantId: "new-1", productId: "prod-2", forked: true }
+          : x.variantId === "old-2"
+            ? { variantId: "new-2", productId: "prod-1", forked: true }
+            : { variantId: x.variantId, productId: "prod-1", forked: false },
+      ),
+    );
+    failUpdateFor = (ids) => ids.includes("new-2");
+    const items = [line("old-1", 300, 749), line("keep", 300, 599), line("old-2", 310, 799)];
+
+    await syncLastPurchaseFromBillLines({ organizationId: "org-1", items });
+
+    const repointEqs = eqCalls.filter((c) => c[0] === "id");
+    expect(repointEqs).toEqual([["id", "pi-old-1"]]);
+    expect(updateMock).toHaveBeenCalledWith({ sku_id: "new-1", product_id: "prod-2" });
+  });
+
+  it("skips lines with no resolved variant", async () => {
+    resolveManyMock.mockImplementation(async (p: Array<{ variantId?: string }>) =>
+      p.map((x) => (x.variantId === "gone" ? null : { variantId: x.variantId, productId: "prod-1", forked: false })),
+    );
+    await syncLastPurchaseFromBillLines({ organizationId: "org-1", items: [line("gone", 1, 2), line("ok", 1, 2)] });
+    expect(inCalls).toEqual([["id", ["ok"]]]);
+  });
+});
+
+describe("groupLastPurchaseUpdates", () => {
+  it("writes the later line's prices when two lines land on one variant, and keeps both for repoint", () => {
+    const a = { sku_id: "x", pur_price: 100, sale_price: 200, purchaseItemId: "p1" };
+    const b = { sku_id: "y", pur_price: 110, sale_price: 220, purchaseItemId: "p2" };
+    const r = { variantId: "v", productId: "prod", forked: true };
+    const groups = groupLastPurchaseUpdates([a, b], [r, r], "2026-12-04T12:00:00.000Z");
+    expect(groups).toHaveLength(1);
+    expect(groups[0].updates).toMatchObject({ pur_price: 110, sale_price: 220 });
+    expect(groups[0].entries[0].lines).toEqual([a, b]);
   });
 });

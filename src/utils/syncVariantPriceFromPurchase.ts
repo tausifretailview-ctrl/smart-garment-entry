@@ -134,6 +134,76 @@ export type SyncLastPurchaseBillItem = {
   linkExistingSku?: boolean;
 };
 
+type ResolvedTier = NonNullable<SyncVariantPriceResult>;
+
+/** Ids per `.in("id", …)` update: well under the gateway's ~200-UUID URL limit. */
+export const LAST_PURCHASE_UPDATE_ID_CHUNK = 100;
+/** Requests in flight at once (same as before this change). */
+export const LAST_PURCHASE_UPDATE_PARALLEL = 20;
+
+async function runInWaves(jobs: Array<() => Promise<void>>, parallel: number): Promise<void> {
+  for (let i = 0; i < jobs.length; i += parallel) {
+    await Promise.all(jobs.slice(i, i + parallel).map((job) => job()));
+  }
+}
+
+export type LastPurchaseUpdateGroup = {
+  updates: Record<string, number | string>;
+  /** One entry per variant; `lines` = every bill line that resolved to it (for the repoint). */
+  entries: Array<{ resolved: ResolvedTier; item: SyncLastPurchaseBillItem; lines: SyncLastPurchaseBillItem[] }>;
+};
+
+function lastPurchaseUpdatesFor(
+  item: SyncLastPurchaseBillItem,
+  lastPurchaseDate: string,
+): Record<string, number | string> {
+  const purPrice = Number(item.pur_price) || 0;
+  const salePrice = Number(item.sale_price) || 0;
+  const updates: Record<string, number | string> = {
+    pur_price: purPrice,
+    sale_price: salePrice,
+    last_purchase_pur_price: purPrice,
+    last_purchase_sale_price: salePrice,
+    last_purchase_date: lastPurchaseDate,
+  };
+  const mrpVal = item.mrp != null ? Number(item.mrp) : NaN;
+  if (Number.isFinite(mrpVal) && mrpVal > 0) {
+    updates.mrp = mrpVal;
+    updates.last_purchase_mrp = mrpVal;
+  }
+  return updates;
+}
+
+/**
+ * Groups resolved bill lines by the exact price update they write, one entry per variant.
+ * When two lines resolve to the same variant, the later line's prices are written (and both
+ * lines are kept for the purchase_items repoint).
+ */
+export function groupLastPurchaseUpdates(
+  items: SyncLastPurchaseBillItem[],
+  resolvedTiers: Array<ResolvedTier | null>,
+  lastPurchaseDate: string,
+): LastPurchaseUpdateGroup[] {
+  const byVariant = new Map<string, { resolved: ResolvedTier; item: SyncLastPurchaseBillItem; lines: SyncLastPurchaseBillItem[] }>();
+  items.forEach((item, index) => {
+    const resolved = resolvedTiers[index];
+    if (!resolved) return;
+    const prev = byVariant.get(resolved.variantId);
+    const lines = prev ? [...prev.lines, item] : [item];
+    byVariant.delete(resolved.variantId);
+    byVariant.set(resolved.variantId, { resolved, item, lines });
+  });
+  const groups = new Map<string, LastPurchaseUpdateGroup>();
+  for (const entry of byVariant.values()) {
+    const updates = lastPurchaseUpdatesFor(entry.item, lastPurchaseDate);
+    const key = JSON.stringify(updates);
+    const group = groups.get(key) ?? { updates, entries: [] };
+    group.entries.push(entry);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
 /**
  * After a purchase bill save/edit, force last_purchase_* (and master) to match
  * the bill lines for the given SKUs — covers the case where live master sync
@@ -182,69 +252,56 @@ export async function syncLastPurchaseFromBillLines(opts: {
   const resolvedTiers = await resolveVariantsForIncomingPriceTiers(resolveParams);
   const lastPurchaseDate = parsePurchaseDate(purchaseDate);
 
-  const UPDATE_CHUNK = 20;
-  for (let i = 0; i < unique.length; i += UPDATE_CHUNK) {
-    const chunk = unique.slice(i, i + UPDATE_CHUNK);
-    await Promise.all(
-      chunk.map(async (item, chunkIndex) => {
-        const resolved = resolvedTiers[i + chunkIndex];
-        if (!resolved) return;
-
-        const purPrice = Number(item.pur_price) || 0;
-        const salePrice = Number(item.sale_price) || 0;
-        const updates: Record<string, number | string> = {
-          pur_price: purPrice,
-          sale_price: salePrice,
-          last_purchase_pur_price: purPrice,
-          last_purchase_sale_price: salePrice,
-          last_purchase_date: lastPurchaseDate,
-        };
-        const mrpVal = item.mrp != null ? Number(item.mrp) : NaN;
-        if (Number.isFinite(mrpVal) && mrpVal > 0) {
-          updates.mrp = mrpVal;
-          updates.last_purchase_mrp = mrpVal;
-        }
-
+  // Lines from one size grid usually carry the same prices: one update per distinct price set
+  // (ids in chunks) instead of one request per line. Two lines on one variant: the later line wins.
+  const groups = groupLastPurchaseUpdates(unique, resolvedTiers, lastPurchaseDate);
+  const repoints: Array<{ item: SyncLastPurchaseBillItem; resolved: ResolvedTier }> = [];
+  const jobs: Array<() => Promise<void>> = [];
+  for (const group of groups) {
+    for (let i = 0; i < group.entries.length; i += LAST_PURCHASE_UPDATE_ID_CHUNK) {
+      const chunk = group.entries.slice(i, i + LAST_PURCHASE_UPDATE_ID_CHUNK);
+      jobs.push(async () => {
+        const chunkVariantIds = chunk.map((e) => e.resolved.variantId);
         const { error } = await supabase
           .from("product_variants")
-          .update(updates as never)
+          .update(group.updates as never)
           .eq("organization_id", organizationId)
-          .eq("id", resolved.variantId)
+          .in("id", chunkVariantIds)
           .is("deleted_at", null);
-
         if (error) {
           console.warn(
-            "[syncVariantPrice] Failed to sync price for barcode:",
-            item.barcode || item.sku_id,
+            "[syncVariantPrice] Failed to sync price for barcodes:",
+            chunk.map((e) => e.item.barcode || e.item.sku_id).join(", "),
             error.message,
           );
           return;
         }
-
-        if (
-          resolved.forked &&
-          item.purchaseItemId &&
-          resolved.variantId !== item.sku_id
-        ) {
-          const itemUpdates: Record<string, string> = { sku_id: resolved.variantId };
-          if (item.product_id && resolved.productId !== item.product_id) {
-            itemUpdates.product_id = resolved.productId;
-          }
-          const { error: repointErr } = await supabase
-            .from("purchase_items")
-            .update(itemUpdates as never)
-            .eq("id", item.purchaseItemId);
-          if (repointErr) {
-            console.warn(
-              "[syncVariantPrice] Failed to repoint purchase_items after tier fork:",
-              item.purchaseItemId,
-              repointErr.message,
-            );
-          }
-        }
-      }),
-    );
+        for (const e of chunk) repoints.push(...e.lines.map((item) => ({ item, resolved: e.resolved })));
+      });
+    }
   }
+  await runInWaves(jobs, LAST_PURCHASE_UPDATE_PARALLEL);
+
+  const repointJobs = repoints
+    .filter(({ item, resolved }) => resolved.forked && item.purchaseItemId && resolved.variantId !== item.sku_id)
+    .map(({ item, resolved }) => async () => {
+      const itemUpdates: Record<string, string> = { sku_id: resolved.variantId };
+      if (item.product_id && resolved.productId !== item.product_id) {
+        itemUpdates.product_id = resolved.productId;
+      }
+      const { error: repointErr } = await supabase
+        .from("purchase_items")
+        .update(itemUpdates as never)
+        .eq("id", item.purchaseItemId as string);
+      if (repointErr) {
+        console.warn(
+          "[syncVariantPrice] Failed to repoint purchase_items after tier fork:",
+          item.purchaseItemId,
+          repointErr.message,
+        );
+      }
+    });
+  await runInWaves(repointJobs, LAST_PURCHASE_UPDATE_PARALLEL);
   return unique.length;
 }
 
