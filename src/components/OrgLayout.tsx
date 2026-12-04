@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useOrgSignInProgress } from "@/lib/orgSignInProgress";
+import { clearOrgSignInLanding, isOrgSignInLandingReached, useOrgSignInProgress } from "@/lib/orgSignInProgress";
 import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, Outlet, useParams, useLocation } from "react-router-dom";
 import { isFieldSalesAppPath, isFieldSalesLoggedOutPath } from "@/lib/fieldSalesPaths";
@@ -163,7 +163,11 @@ export const OrgLayout = () => {
   const orgSlug = rawOrgSlug ? normalizeOrgSlug(rawOrgSlug) : rawOrgSlug;
   const { user, loading: authLoading } = useAuth();
   // Signing in on the shop login page: the login page stays up until it has chosen where to go.
-  const signingIn = useOrgSignInProgress();
+  const signInPathname = useLocation().pathname;
+  const signingIn = useOrgSignInProgress(signInPathname);
+  useLayoutEffect(() => {
+    if (isOrgSignInLandingReached(signInPathname)) clearOrgSignInLanding();
+  }, [signInPathname]);
   const {
     currentOrganization,
     organizations,
@@ -280,10 +284,15 @@ export const OrgLayout = () => {
   const recentVisitedAtRef = useRef<Map<string, number>>(new Map());
   const prevResolvedPathRef = useRef<string | null>(null);
   const [recentRetainedPaths, setRecentRetainedPaths] = useState<string[]>([]);
+  // The sign-in form on a POS address is not a visit to POS: signing in there must not keep a
+  // POS copy loading behind the Dashboard (login-lands-once).
+  const signedInRef = useRef(!!user && !signingIn);
+  signedInRef.current = !!user && !signingIn;
 
   useLayoutEffect(() => {
     const prev = prevResolvedPathRef.current;
-    prevResolvedPathRef.current = resolvedCurrentPath;
+    prevResolvedPathRef.current = signedInRef.current ? resolvedCurrentPath : null;
+    if (!signedInRef.current) return;
 
     if (shouldElectronMountOnlyActiveTab()) {
       recentVisitedAtRef.current.clear();

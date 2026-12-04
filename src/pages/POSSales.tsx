@@ -167,7 +167,7 @@ import {
 } from "@/utils/posBarcodeRepeatGuard";
 import { useIsMobile, useIsTablet } from "@/hooks/use-mobile";
 import { isElectronShell } from "@/lib/electronShell";
-import { isPosSalesRoute } from "@/lib/keyboardShortcuts";
+import { isPosFKeyBlocked, isPosSalesRoute } from "@/lib/keyboardShortcuts";
 import {
   POS_OPEN_SALESMAN_PICKER_EVENT,
   shouldClearPosSalesmanAfterSave,
@@ -2392,13 +2392,12 @@ export default function POSSales() {
     // F1–F11: a dialog that is closing (data-state="closed" while it fades out) no longer counts, so
     // F1 right after Esc on a message saves. Every other key (Esc = Clear!) still waits until the
     // dialog is gone: the Esc that closes a message must never also clear the cart.
+    // A pop-up that is closing (the customer list just picked from) does not block F-keys either.
     const fKey = /^F\d{1,2}$/.test(e.key);
     if (
-      document.querySelector(
-        fKey
-          ? '[role="dialog"]:not([data-state="closed"]), [role="alertdialog"]:not([data-state="closed"]), [data-radix-popper-content-wrapper]'
-          : '[role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]',
-      )
+      fKey
+        ? isPosFKeyBlocked()
+        : document.querySelector('[role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]')
     ) {
       return;
     }
