@@ -288,6 +288,8 @@ interface PurchaseSettings {
   auto_focus_search?: boolean;
   size_grid_review_mode?: boolean;
   roll_wise_mtr_entry?: boolean;
+  /** Excel-style purchase entry: new bills typed in a sheet; typed items made in Product Master. */
+  excel_style_entry?: boolean;
   per_piece_barcode?: boolean;
   cursor_after_style?: 'pur_price' | 'hsn';
   /** Add New Product (purchase): Enter / Tab on the last size qty. Default Add to Bill. */
@@ -3064,6 +3066,21 @@ export default function Settings() {
                         purchase_settings: {
                           ...settings.purchase_settings,
                           auto_focus_search: checked as boolean,
+                        },
+                      })
+                    }
+                  />
+                  <SettingsToggle
+                    id="excel_style_entry"
+                    label="Excel-style purchase entry"
+                    description="Type a new purchase bill like a spreadsheet: one row per item, Enter / Tab to the next cell, Columns button for Category, Brand, Size… An item not yet in Product Master is made when the bill is saved. A Sheet / Normal switch stays on the purchase screen; saved bills are edited in the normal screen."
+                    checked={settings.purchase_settings?.excel_style_entry === true}
+                    onCheckedChange={(checked) =>
+                      setSettings({
+                        ...settings,
+                        purchase_settings: {
+                          ...settings.purchase_settings,
+                          excel_style_entry: checked,
                         },
                       })
                     }

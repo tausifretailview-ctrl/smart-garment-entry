@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import {
+  applySheetProductResults,
+  defaultSheetColumns,
+  isPurchaseSheetEnabled,
+  isSheetNewLine,
+  readSheetColumns,
+  sheetDefaultSuggestion,
+  sheetLineFromVariant,
+  sheetLineProblems,
+  sheetLinesToMasterRows,
+  type SheetLine,
+} from "./purchaseSheet";
+
+const line = (p: Partial<SheetLine>): SheetLine => ({
+  temp_id: "t", product_id: "", sku_id: "", product_name: "", size: "", qty: 1, pur_price: 0, sale_price: 0, mrp: 0,
+  gst_per: 5, hsn_code: "", barcode: "", discount_percent: 0, line_total: 0, ...p,
+});
+
+describe("Excel-style purchase sheet", () => {
+  it("is off unless Settings → Purchase turns it on", () => {
+    expect(isPurchaseSheetEnabled(null)).toBe(false);
+    expect(isPurchaseSheetEnabled({ purchase_settings: {} })).toBe(false);
+    expect(isPurchaseSheetEnabled({ purchase_settings: { excel_style_entry: true } })).toBe(true);
+  });
+
+  it("columns: default GST % and Disc % (+ MRP when used); a saved choice is kept, junk ignored", () => {
+    expect(defaultSheetColumns(false)).toEqual(["gst_per", "discount_percent"]);
+    expect(defaultSheetColumns(true)).toEqual(["mrp", "gst_per", "discount_percent"]);
+    expect(readSheetColumns(null, ["mrp"])).toEqual(["mrp"]);
+    expect(readSheetColumns("{bad", ["mrp"])).toEqual(["mrp"]);
+    expect(readSheetColumns('["brand","nope","size"]', [])).toEqual(["brand", "size"]);
+    expect(readSheetColumns("[]", ["mrp"])).toEqual([]);
+  });
+
+  it("only typed, not-yet-made rows become Product Master rows, with stock 0", () => {
+    const lines = [
+      line({ sku_id: "v1", product_id: "p1", product_name: "OLD" }),
+      line({ product_name: " Cotton Shirt ", brand: "ACME", pur_price: 450, sale_price: 799, mrp: 999, gst_per: 5, sheet_new: true }),
+      line({ product_name: "Plain Tee", size: "M", sheet_new: true }),
+    ];
+    expect(lines.map(isSheetNewLine)).toEqual([false, true, true]);
+    const { rows, indexes } = sheetLinesToMasterRows(lines);
+    expect(indexes).toEqual([1, 2]);
+    expect(rows[0]).toMatchObject({ product_name: "Cotton Shirt", brand: "ACME", pur_price: "450", sale_price: "799", mrp: "999", gst_per: "5", opening_qty: "0" });
+    expect(rows[1]).toMatchObject({ product_name: "Plain Tee", size: "M", pur_price: "", mrp: "" });
+  });
+
+  it("made items go on their lines; a row that failed is listed with its line number", () => {
+    const lines = [line({ sku_id: "v1" }), line({ product_name: "A", sheet_new: true }), line({ product_name: "B", sheet_new: true })];
+    const { lines: out, errors } = applySheetProductResults(lines, [1, 2], [
+      { index: 0, status: "created", productId: "pA", variantId: "vA", barcode: "1001" },
+      { index: 1, status: "error", message: "Barcode 9 is already on another item" },
+    ]);
+    expect(out[1]).toMatchObject({ product_id: "pA", sku_id: "vA", barcode: "1001", size: "None", sheet_new: false });
+    expect(out[2]).toMatchObject({ sku_id: "", sheet_new: true });
+    expect(errors).toEqual(["Row 3: Barcode 9 is already on another item"]);
+  });
+
+  it("a picked suggestion fills the line from the item and its product", () => {
+    expect(
+      sheetLineFromVariant({
+        id: "v9", size: "L", color: null, barcode: "555", pur_price: 400, sale_price: 699, mrp: 899, product_id: "p9",
+        products: { product_name: "DENIM", brand: "LEE", category: "JEANS", color: "BLUE", hsn_code: "6203", gst_per: 12, purchase_gst_percent: 5, uom: "PCS" },
+      }),
+    ).toMatchObject({ product_id: "p9", sku_id: "v9", product_name: "DENIM", size: "L", color: "BLUE", gst_per: 5, hsn_code: "6203", sheet_new: false });
+  });
+
+  it("pre-selects a suggestion only for an exact name", () => {
+    expect(sheetDefaultSuggestion("denim", ["DENIM", "DENIM SHIRT"])).toBe(0);
+    expect(sheetDefaultSuggestion("den", ["DENIM"])).toBe(-1);
+    expect(sheetDefaultSuggestion("", ["DENIM"])).toBe(-1);
+  });
+
+  it("a row needs a name and a qty", () => {
+    expect(sheetLineProblems([line({ product_name: "A", qty: 2 }), line({ product_name: "B", qty: 0 }), line({ product_name: " ", qty: 1 })])).toEqual([
+      "Row 2: qty is missing",
+      "Row 3: product name is missing",
+    ]);
+  });
+});
