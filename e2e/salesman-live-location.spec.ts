@@ -70,7 +70,8 @@ test.describe("owner screen", () => {
     const trail = rahul.getByTestId("salesman-trail");
     await expect(trail).toBeVisible();
     await expect(map.getByTestId("map-rider")).toHaveCount(1);
-    await expect(map.locator("path.leaflet-interactive").first()).toBeVisible();
+    // 80 → 30 minutes ago has no point: that stretch of the route is dashed (app closed / no signal).
+    await expect(map.locator('path.leaflet-interactive[stroke-dasharray="6 8"]')).toBeVisible();
     await expect(trail.getByTestId("salesman-stop-duration").first()).toHaveText("10 min");
     await expect(trail.locator("li")).toHaveCount(2); // the two close points are one place
     await expect(trail.locator("li").first()).toContainText("Dadar West, Mumbai");
@@ -254,5 +255,62 @@ test.describe("salesman phone", () => {
     backend.tables.settings[0].sale_settings = { salesman_tracking: { enabled: true, start: "10:00", end: "20:00" } };
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(page.getByTestId("field-sales-location-consent")).toBeVisible({ timeout: 15_000 });
+  });
+});
+
+test.describe("owner screen: route lines", () => {
+  test("everyone's route today in his colour, dashed where the app was closed, km summary, browser hint, Play route", async ({ page, backend }) => {
+    const now = Date.now();
+    backend.tables.settings[0].sale_settings = { salesman_tracking: { enabled: true, start: "10:00", end: "21:00" } };
+    backend.onRpc("get_salesman_live_locations", () => [
+      { user_id: "u1", employee_name: "GOVIND BHAI", lat: 19.212, lng: 72.87, accuracy_m: 6, recorded_at: new Date(now - 60_000).toISOString(), source: "foreground", points_today: 4 },
+      { user_id: "u2", employee_name: "JAVED BHAI", lat: 19.205, lng: 72.86, accuracy_m: 3, recorded_at: new Date(now - 5 * 60_000).toISOString(), source: "background", points_today: 2 },
+    ]);
+    const p = (lat: number, lng: number, minsAgo: number) => ({ lat, lng, accuracy_m: 10, recorded_at: new Date(now - minsAgo * 60_000).toISOString() });
+    const trails: Record<string, unknown[]> = {
+      // GOVIND: two stretches, 60 minutes with no location between them (browser closed).
+      u1: [p(19.2, 72.87, 90), p(19.201, 72.87, 88), p(19.21, 72.87, 28), p(19.212, 72.87, 20)],
+      u2: [p(19.2, 72.86, 20), p(19.205, 72.86, 5)],
+    };
+    backend.onRpc("get_salesman_location_trail", (args) => trails[String((args as { p_user_id?: string })?.p_user_id)] ?? []);
+    backend.onRpc("get_salesman_devices", () => [
+      { user_id: "u1", device_label: "Android 10 · browser", bound_at: new Date(now - 86_400_000).toISOString(), last_seen_at: new Date(now).toISOString(), last_refused_at: null, last_refused_label: null },
+      { user_id: "u2", device_label: "Android 13 · app", bound_at: new Date(now - 86_400_000).toISOString(), last_seen_at: new Date(now).toISOString(), last_refused_at: null, last_refused_label: null },
+    ]);
+    await page.route("https://nominatim.openstreetmap.org/**", (route) => route.fulfill({ json: { address: { suburb: "Thakur Village", city: "Mumbai" } } }));
+    await page.route("https://tile.openstreetmap.org/**", (route) =>
+      route.fulfill({ contentType: "image/png", body: Buffer.from(BLANK_PNG, "base64") }),
+    );
+
+    await page.goto(`/${E2E_ORG_SLUG}/salesman-locations`);
+    const rows = page.getByTestId("salesman-location-row");
+    await expect(rows).toHaveCount(2, { timeout: 60_000 });
+    const map = page.getByTestId("salesman-live-map");
+
+    // Nobody picked: both routes are on the map, each in its own colour; GOVIND's gap is dashed.
+    const lines = map.locator("path.leaflet-interactive");
+    await expect.poll(() => lines.count()).toBeGreaterThanOrEqual(4); // 3 solid stretches + 1 dashed gap (+ start dots)
+    const strokes = await lines.evaluateAll((els) => els.map((e) => e.getAttribute("stroke")));
+    expect(new Set(strokes.filter(Boolean)).size).toBeGreaterThanOrEqual(2);
+    await expect(map.locator('path.leaflet-interactive[stroke-dasharray="6 8"]')).toHaveCount(1);
+    await expect(page.getByTestId("salesman-map-legend")).toContainText("Each salesman's route today");
+
+    const govind = rows.filter({ hasText: "GOVIND BHAI" });
+    await expect(govind.getByTestId("salesman-route-summary")).toContainText(/Today: ≈ 1\.3 km · .* · no location for 1 h$/);
+    await expect(govind.getByTestId("salesman-browser-hint")).toContainText("install the EzzyERP Field Sales Android app");
+    await expect(rows.filter({ hasText: "JAVED BHAI" }).getByTestId("salesman-browser-hint")).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath("salesman-route-lines.png") });
+
+    // Pick GOVIND: only his route, then replay it along the line.
+    await map.locator('[data-testid="map-salesman"][data-user="u1"]').click();
+    await expect(map.locator('path.leaflet-interactive[stroke-dasharray="6 8"]')).toHaveCount(1);
+    await page.getByTestId("salesman-play-route").click();
+    await expect(map.getByTestId("map-replay")).toBeVisible();
+    await expect(page.getByTestId("salesman-play-route")).toHaveText(/Playing/);
+    await expect(map.getByTestId("map-replay")).toHaveCount(0, { timeout: 15_000 });
+    await expect(page.getByTestId("salesman-play-route")).toHaveText(/Play route/);
+
+    await page.getByRole("button", { name: "Show everyone" }).click();
+    await expect(page.getByTestId("salesman-map-legend")).toContainText("Each salesman's route today");
   });
 });
