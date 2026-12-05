@@ -52,6 +52,7 @@ import {
   type PurchaseProductMatch,
   type PurchaseVariantRow,
 } from "@/lib/data/purchaseVariantLookups";
+import { blankProductDetailsFromRow, importProductNameKey } from "@/utils/purchaseImportProductReuse";
 import { syncPurchaseLineBrands, updatePurchaseLines, updatePurchaseLinesEach } from "@/lib/data/purchaseLineWrites";
 import { generateNextBarcodes } from "@/lib/data/barcodeSeries";
 import { createPieceVariantsInBulk, type PieceVariant } from "@/utils/purchasePieceVariants";
@@ -8486,12 +8487,30 @@ const PurchaseEntry = () => {
     const generatedBarcodeRowIndexes = new Set(rowsNeedingGeneratedBarcode);
 
     // ── Phase 3: Batch-create missing products (200 per insert) ───────────
+    // One product name is one product master (the shop-wide rule): a row whose name is already
+    // in the catalog, or earlier in this file, uses that product even when its brand / category /
+    // style / price differ, and fills the details the master is missing (see below). A bill
+    // imported, deleted and imported again from a corrected file made a second master before.
     const newProductsToInsert: { key: string; insertData: Record<string, unknown> }[] = [];
     const seenNewProductKeys = new Set<string>();
+    const firstNewKeyByName = new Map<string, string>();
+    const sameNameNewKeys: Array<[key: string, firstKey: string]> = [];
     for (const row of validRows) {
       const key = makeProductKey(row);
       if (!productMap.has(key) && !seenNewProductKeys.has(key)) {
         seenNewProductKeys.add(key);
+        const nameKey = importProductNameKey(row.product_name);
+        const catalogId = nameKey ? catalogIdByNameKey.get(nameKey) : undefined;
+        if (catalogId) {
+          productMap.set(key, catalogId);
+          continue;
+        }
+        const firstKey = nameKey ? firstNewKeyByName.get(nameKey) : undefined;
+        if (firstKey) {
+          sameNameNewKeys.push([key, firstKey]);
+          continue;
+        }
+        if (nameKey) firstNewKeyByName.set(nameKey, key);
         newProductsToInsert.push({
           key,
           insertData: {
@@ -8589,6 +8608,49 @@ const PurchaseEntry = () => {
             }
           }
         }
+      }
+    }
+
+    // Rows of a product created above under another key (same name) use that product.
+    for (const [key, firstKey] of sameNameNewKeys) {
+      const id = productMap.get(firstKey);
+      if (id) productMap.set(key, id);
+      else {
+        const why = productInsertErrorByKey.get(firstKey);
+        if (why) productInsertErrorByKey.set(key, why);
+      }
+    }
+
+    // Fill the details a product master is missing (brand, category, style, HSN) from the file;
+    // a detail the master already has is never changed. Best effort: a failed update leaves the
+    // master as it was and the bill imports all the same.
+    {
+      const knownDetails = new Map<string, Record<string, unknown>>();
+      catalog.forEach((p) => knownDetails.set(p.id, p as unknown as Record<string, unknown>));
+      newProductsToInsert.forEach((p) => {
+        const id = productMap.get(p.key);
+        if (id && !knownDetails.has(id)) knownDetails.set(id, p.insertData);
+      });
+      const patchById = new Map<string, Record<string, string>>();
+      for (const row of validRows) {
+        const id = productMap.get(makeProductKey(row));
+        const master = id ? knownDetails.get(id) : undefined;
+        if (!id || !master) continue;
+        const patch = blankProductDetailsFromRow({ ...master, ...patchById.get(id) }, row);
+        if (Object.keys(patch).length > 0) patchById.set(id, { ...patchById.get(id), ...patch });
+      }
+      const patches = [...patchById.entries()];
+      for (let i = 0; i < patches.length; i += 10) {
+        await Promise.all(
+          patches.slice(i, i + 10).map(async ([id, patch]) => {
+            const { error } = await supabase
+              .from('products')
+              .update(patch)
+              .eq('id', id)
+              .eq('organization_id', currentOrganization.id);
+            if (error) console.warn('[ExcelImport] product details not filled:', id, error);
+          }),
+        );
       }
     }
 

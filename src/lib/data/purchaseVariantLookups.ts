@@ -142,6 +142,7 @@ export type ImportCatalogProduct = {
   category: string | null;
   color: string | null;
   style: string | null;
+  hsn_code?: string | null;
   default_sale_price: number | null;
 };
 
@@ -156,7 +157,7 @@ export async function fetchProductCatalogForImport(orgId: string, pageSize = 100
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await supabase
       .from("products")
-      .select("id, product_name, brand, category, color, style, default_sale_price")
+      .select("id, product_name, brand, category, color, style, hsn_code, default_sale_price")
       .eq("organization_id", orgId)
       .is("deleted_at", null)
       .order("id", { ascending: true })
