@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useSettings } from "@/hooks/useSettings";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
+import { isNativeApp, saveFileNative, shareFilesNative } from "@/lib/nativeFiles";
 import { fetchProductImageMap } from "@/lib/productImages";
 import { STALE_FREQUENT } from "@/lib/queryStaleTimes";
 import { whatsappShareUrl } from "@/lib/storefrontShare";
@@ -268,14 +269,20 @@ export function useProductCatalogue() {
     try {
       const files = await makePdfs();
       if (!files) return;
+      // Android app: download links do nothing in its WebView; save to Documents/EzzyERP instead.
+      if (isNativeApp()) {
+        for (const f of files) await saveFileNative(f, f.name);
+        return;
+      }
       files.forEach((f) => saveBlob(f, f.name));
       toast.success(
         files.length > 1
           ? `Catalogue ready — ${selected.length} products in ${files.length} PDFs`
           : `Catalogue ready — ${selected.length} products`,
       );
-    } catch {
-      toast.error("Could not make the catalogue PDF");
+    } catch (err) {
+      // AbortError: the app already said why (e.g. an old app that cannot save files).
+      if ((err as { name?: string })?.name !== "AbortError") toast.error("Could not make the catalogue PDF");
     } finally {
       setBusy("");
     }
@@ -291,6 +298,11 @@ export function useProductCatalogue() {
       const files = await makePdfs();
       if (!files) return;
       const text = `${title} — ${shop.name}`;
+      // Android app: no browser share sheet in its WebView; Android's own share sheet (WhatsApp…).
+      if (isNativeApp()) {
+        await shareFilesNative(files.map((f) => ({ blob: f, name: f.name })), text);
+        return;
+      }
       const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
       if (nav.canShare?.({ files })) {
         await navigator.share({ files, title: text, text });

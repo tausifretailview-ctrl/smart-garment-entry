@@ -24,7 +24,7 @@ vi.mock("@capacitor/filesystem", () => ({
 vi.mock("@capacitor/share", () => ({ Share: { share: (o: unknown) => share(o) } }));
 vi.mock("sonner", () => ({ toast: { error: (...a: unknown[]) => toastError(...a), success: (...a: unknown[]) => toastSuccess(...a) } }));
 
-import { nativeFilesSupported, safeNativeFileName, saveFileNative, shareFileNative } from "./nativeFiles";
+import { nativeFilesSupported, safeNativeFileName, saveFileNative, shareFileNative, shareFilesNative } from "./nativeFiles";
 
 const pdf = () => new Blob(["%PDF-1.4"], { type: "application/pdf" });
 
@@ -52,6 +52,16 @@ describe("PDFs in the Android app", () => {
       expect.objectContaining({ path: "EzzyERP/Order SO_1.pdf", directory: "DOCUMENTS", recursive: true }),
     );
     expect(toastSuccess).toHaveBeenCalledWith("Saved in Documents/EzzyERP", expect.objectContaining({ description: "Order SO_1.pdf" }));
+  });
+
+  it("Send several files: all go to one share sheet (catalogue in parts)", async () => {
+    await expect(
+      shareFilesNative([{ blob: pdf(), name: "Cat_Part1of2.pdf" }, { blob: pdf(), name: "Cat_Part2of2.pdf" }], "Catalogue"),
+    ).resolves.toBe("shared");
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(share).toHaveBeenCalledWith(
+      expect.objectContaining({ files: ["file:///CACHE/Cat_Part1of2.pdf", "file:///CACHE/Cat_Part2of2.pdf"] }),
+    );
   });
 
   it("closing the share sheet is not an error", async () => {

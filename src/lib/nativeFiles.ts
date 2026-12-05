@@ -103,6 +103,20 @@ export async function shareFileNative(blob: Blob, fileName: string, text?: strin
   return "shared";
 }
 
+/** Android share sheet with several files at once (a catalogue made in parts). */
+export async function shareFilesNative(files: Array<{ blob: Blob; name: string }>, text?: string): Promise<"shared"> {
+  if (!nativeFilesSupported()) throw nativeAppUpdateNeeded();
+  const uris: string[] = [];
+  for (const f of files) uris.push(await writeToCache(f.blob, safeNativeFileName(f.name)));
+  try {
+    await Share.share({ title: text, text, files: uris, dialogTitle: "Send" });
+  } catch (err) {
+    if (isShareCancel(err)) throw abortError("share-cancelled");
+    throw err;
+  }
+  return "shared";
+}
+
 /** Save to Documents/EzzyERP; the toast offers to open / send it. */
 export async function saveFileNative(blob: Blob, fileName: string): Promise<"downloaded"> {
   if (!nativeFilesSupported()) throw nativeAppUpdateNeeded();
