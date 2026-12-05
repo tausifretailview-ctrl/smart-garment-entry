@@ -317,10 +317,14 @@ describe("Purchase Entry uses it (source guards)", () => {
   it("the supplier-invoice and same-day checks leave the partly saved bill out (they would change the invoice number or stop the Save)", () => {
     // Found by the browser test: the second Save bumped the invoice number and started another bill.
     const same = page.indexOf("const partlySavedSameBill =");
-    const unique = page.indexOf("const clash = await findActiveBillWithSupplierInvoice(");
+    const unique = page.indexOf("const clashExcludeId = isEditMode ? editingBillId : partlySavedSameBill ? partlySavedPrior!.billId : null;");
     expect(same).toBeGreaterThan(0);
     expect(unique).toBeGreaterThan(same);
-    expect(page).toContain("isEditMode ? editingBillId : partlySavedSameBill ? partlySavedPrior!.billId : null,");
+    // A clash check started early is used only when it left out the same bill (else it is asked again).
+    expect(page).toContain("prefetchedClash.excludeBillId === (clashExcludeId ?? null)");
+    // The early check asks which bill to leave out by the same partly saved rule.
+    expect(page).toContain("clashExcludeBillId: (invoiceNo) => purchaseClashExcludeBillId(invoiceNo),");
+    expect(page).toContain("return prior.identity ===");
     expect(page).toContain("if (!isEditMode && !overrideDuplicateRef.current && !partlySavedSameBill && billData.supplier_id && currentOrganization?.id) {");
   });
 

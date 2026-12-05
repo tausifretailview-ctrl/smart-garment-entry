@@ -805,3 +805,107 @@ describe("wholesale, no barcode: a new rate stays on the colour's own row (Dec 2
     expect(rpcMock).not.toHaveBeenCalled();
   });
 });
+
+describe("tier context reads", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function recordingChain(table: string, rowsFor: (col: string, ids: string[]) => unknown[], log: string[]) {
+    const c: Record<string, unknown> = {};
+    let col = "";
+    let ids: string[] = [];
+    const self = () => c;
+    c.select = () => self();
+    c.eq = () => self();
+    c.is = () => self();
+    c.in = (k: string, v: string[]) => {
+      col = k;
+      ids = v;
+      return self();
+    };
+    c.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) => {
+      log.push(`${table}.${col}:${ids.join("|")}`);
+      return Promise.resolve({ data: rowsFor(col, ids), error: null }).then(resolve, reject);
+    };
+    return c;
+  }
+
+  const variant = (id: string, productId: string, barcode: string, sale: number) => ({
+    id,
+    product_id: productId,
+    size: "M",
+    color: null,
+    barcode,
+    barcode_source: "manufacturer",
+    pur_price: 100,
+    sale_price: sale,
+    mrp: null,
+  });
+  const product = (id: string) => ({ id, product_name: `P ${id}`, brand: null, category: null, color: null, style: null });
+
+  it("reads the lines' products with the variants, and only another product afterwards", async () => {
+    const log: string[] = [];
+    let releaseVariants: () => void = () => {};
+    const variantsHeld = new Promise<void>((r) => {
+      releaseVariants = r;
+    });
+    const variants = [variant("v1", "p1", "111", 200), variant("v9", "p9", "999", 200)];
+    fromMock.mockImplementation((table: string) => {
+      const c = recordingChain(
+        table,
+        (col, ids) =>
+          table === "product_variants"
+            ? variants.filter((v) => (col === "id" ? ids.includes(v.id) : ids.includes(v.barcode)))
+            : ids.map(product),
+        log,
+      );
+      if (table !== "product_variants") return c;
+      // Variant reads answer only when released: the products read must already be on its way.
+      const then = c.then as (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => Promise<unknown>;
+      c.then = (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) =>
+        variantsHeld.then(() => then(res, rej));
+      return c;
+    });
+
+    const liveBarcodes = new Map<string, string>();
+    const pending = resolveVariantsForIncomingPriceTiers(
+      [
+        { organizationId: "org-1", variantId: "v1", productId: "p1", barcode: "111", incomingPurPrice: 100, incomingSalePrice: 200 },
+        // Barcode held by another product's item: its product is read after the variants.
+        { organizationId: "org-1", productId: "p1", barcode: "999", incomingPurPrice: 100, incomingSalePrice: 200 },
+      ],
+      { liveBarcodes },
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(log).toEqual(["products.id:p1"]);
+    releaseVariants();
+    const results = await pending;
+
+    expect(results.map((r) => r?.variantId)).toEqual(["v1", "v9"]);
+    expect(log.filter((l) => l.startsWith("products"))).toEqual(["products.id:p1", "products.id:p9"]);
+    expect(Object.fromEntries(liveBarcodes)).toEqual({ v1: "111", v9: "999" });
+  });
+
+  it("makes no second products read when every variant is on its line's product", async () => {
+    const log: string[] = [];
+    const variants = [variant("v1", "p1", "111", 200), variant("v2", "p1", "112", 200)];
+    fromMock.mockImplementation((table: string) =>
+      recordingChain(
+        table,
+        (col, ids) =>
+          table === "product_variants"
+            ? variants.filter((v) => (col === "id" ? ids.includes(v.id) : ids.includes(v.barcode)))
+            : ids.map(product),
+        log,
+      ),
+    );
+
+    await resolveVariantsForIncomingPriceTiers([
+      { organizationId: "org-1", variantId: "v1", productId: "p1", barcode: "111", incomingPurPrice: 100, incomingSalePrice: 200 },
+      { organizationId: "org-1", variantId: "v2", productId: "p1", barcode: "112", incomingPurPrice: 100, incomingSalePrice: 200 },
+    ]);
+
+    expect(log.filter((l) => l.startsWith("products"))).toEqual(["products.id:p1"]);
+  });
+});

@@ -29,6 +29,11 @@ import {
   purchaseBillIdsQueryKey,
 } from "@/lib/data/purchaseBillReads";
 import {
+  allocateSupplierInvoiceNumber,
+  skuSetKey,
+  startPurchaseSavePrefetch,
+} from "@/lib/data/purchaseSavePrefetch";
+import {
   fetchPurchaseBillTotals,
   fetchSameDaySupplierBills,
   findActiveBillWithSupplierInvoice,
@@ -6081,12 +6086,54 @@ const PurchaseEntry = () => {
       return;
     }
 
+    // Reads that need only what is on screen start together now, instead of one after another
+    // below (each is ~0.3-1 s on a shop's connection). They write nothing; their results are
+    // used at the same points and in the same order as before, after the same dialogs.
+    const prefetchOrgId = currentOrganization?.id ?? null;
+    const prefetchSupplierId = billData.supplier_id || null;
+    const prefetchBillDate = format(billDate, "yyyy-MM-dd");
+    const barcodeDialogPending = barcodeWarnings.size > 0 && !pendingBarcodeSaveRef.current;
+    const purchaseClashExcludeBillId = (invoiceNo: string): string | null => {
+      if (isEditMode) return editingBillId ?? null;
+      if (!prefetchOrgId) return null;
+      const prior =
+        partlySavedPurchaseRef.current ?? (user?.id ? readPartlySavedPurchase(prefetchOrgId, user.id) : null);
+      if (!prior) return null;
+      return prior.identity ===
+        purchaseBillIdentity({
+          supplierId: billData.supplier_id,
+          supplierName: billData.supplier_name,
+          supplierInvoiceNo: invoiceNo,
+          billDate: prefetchBillDate,
+        })
+        ? prior.billId
+        : null;
+    };
+    let prefetch = barcodeDialogPending
+      ? null
+      : startPurchaseSavePrefetch({
+          organizationId: prefetchOrgId,
+          supplierId: prefetchSupplierId,
+          billDate: prefetchBillDate,
+          isEditMode,
+          allocateInvoiceNo: !supplierInvManuallyEditedRef.current,
+          typedInvoiceNo: billData.supplier_invoice_no.trim(),
+          lines: lineItems,
+          askDcMix:
+            !!prefetchOrgId &&
+            shouldAskAboutDcMix({ isEditMode, billIsDc: isDcPurchase, loadedBillWasDc: loadedBillWasDcRef.current }),
+          isDcPurchase,
+          clashExcludeBillId: (invoiceNo) => purchaseClashExcludeBillId(invoiceNo),
+        });
+
     // A product deleted from the Product screen while this bill was open would get stock
     // booked into a deleted product (dashboard/stock reports then come up short). New bills
     // only; runs before anything is written. A lookup error never blocks the save.
     // If the dashboard already has a live product of the same name, the line is moved
     // onto that product — the Recycle Bin row is the old copy, not the one being billed.
     let saveLines = lineItems;
+    /** The SKU set the first restore already handled; the restore after the tier step skips it. */
+    let restoredSkuSetKey: string | null = null;
     if (!isEditMode && currentOrganization?.id) {
       // Size-grid SKUs recycled while the bill was open are restored first, so the
       // deleted check below does not refuse them or move them onto another variant.
@@ -6096,6 +6143,7 @@ const PurchaseEntry = () => {
           organizationId: currentOrganization.id,
           skuIds: saveLines.map((item) => item.sku_id),
         });
+        restoredSkuSetKey = skuSetKey(saveLines);
       } catch {
         /* retried by the restore step later in the save */
       }
@@ -6150,9 +6198,14 @@ const PurchaseEntry = () => {
       currentOrganization?.id &&
       shouldAskAboutDcMix({ isEditMode, billIsDc: isDcPurchase, loadedBillWasDc: loadedBillWasDcRef.current })
     ) {
-      const dcMixed = await findDcMixedBarcodes(supabase, currentOrganization.id, saveLines, isDcPurchase);
-      if (dcMixed.length > 0 && !window.confirm(dcMixConfirmMessage(dcMixed, isDcPurchase))) {
-        return;
+      const dcMixed =
+        prefetch?.dcMixed && saveLines === lineItems
+          ? await prefetch.dcMixed
+          : await findDcMixedBarcodes(supabase, currentOrganization.id, saveLines, isDcPurchase);
+      if (dcMixed.length > 0) {
+        if (!window.confirm(dcMixConfirmMessage(dcMixed, isDcPurchase))) return;
+        // The shop may have waited on the question: ask the number and clash checks afresh.
+        prefetch = null;
       }
     }
 
@@ -6164,13 +6217,9 @@ const PurchaseEntry = () => {
       currentOrganization?.id &&
       !supplierInvManuallyEditedRef.current
     ) {
-      const { data: allocated, error: allocErr } = await supabase.rpc(
-        "allocate_supplier_invoice_number",
-        {
-          p_organization_id: currentOrganization.id,
-          p_supplier_id: billData.supplier_id,
-        },
-      );
+      const { data: allocated, error: allocErr } =
+        (prefetch?.allocation ? await prefetch.allocation : null) ??
+        (await allocateSupplierInvoiceNumber(currentOrganization.id, billData.supplier_id));
 
       if (!allocErr && allocated) {
         const allocatedStr = String(allocated);
@@ -6239,12 +6288,21 @@ const PurchaseEntry = () => {
     if (billData.supplier_id && currentOrganization?.id) {
       let dupBills: BillWithInvoiceNo[] | null = null;
       try {
-        const clash = await findActiveBillWithSupplierInvoice(
-          currentOrganization.id,
-          billData.supplier_id,
-          billData.supplier_invoice_no.trim(),
-          isEditMode ? editingBillId : partlySavedSameBill ? partlySavedPrior!.billId : null,
-        );
+        const clashInvoiceNo = billData.supplier_invoice_no.trim();
+        const clashExcludeId = isEditMode ? editingBillId : partlySavedSameBill ? partlySavedPrior!.billId : null;
+        const prefetchedClash = prefetch?.clash ? await prefetch.clash : null;
+        const clash =
+          prefetchedClash &&
+          prefetchedClash.supplierId === billData.supplier_id &&
+          prefetchedClash.invoiceNo === clashInvoiceNo &&
+          prefetchedClash.excludeBillId === (clashExcludeId ?? null)
+            ? prefetchedClash.bill
+            : await findActiveBillWithSupplierInvoice(
+                currentOrganization.id,
+                billData.supplier_id,
+                clashInvoiceNo,
+                clashExcludeId,
+              );
         dupBills = clash ? [clash] : [];
       } catch (dupErr) {
         // A failed check never blocks the save (as before); the unique rules still apply.
@@ -6321,9 +6379,12 @@ const PurchaseEntry = () => {
       if (filledQty > 0) {
         const billDateStr = format(billDate, "yyyy-MM-dd");
         // A failed read never blocks the save (as before).
-        const sameDayBills = await fetchSameDaySupplierBills(currentOrganization.id, billData.supplier_id, billDateStr).catch(
-          () => [] as SameDayBill[],
-        );
+        const sameDayBills =
+          prefetch?.sameDayBills && billDateStr === prefetchBillDate && billData.supplier_id === prefetchSupplierId
+            ? await prefetch.sameDayBills
+            : await fetchSameDaySupplierBills(currentOrganization.id, billData.supplier_id, billDateStr).catch(
+                () => [] as SameDayBill[],
+              );
 
         if (sameDayBills.length > 0) {
           const dupTotals = computePurchaseBillTotals(saveLines, discountAmount, otherCharges, isDcPurchase);
@@ -6486,14 +6547,25 @@ const PurchaseEntry = () => {
     // Universal EAN: fork sibling SKU when bill line sale price tier differs from matched variant.
     let billLinesForSave = saveLines;
     const tierResolveOrgId = currentOrganization?.id;
+    /** id → barcode of the live variants the tier step read; the barcode align reuses them. */
+    const tierLiveBarcodes = new Map<string, string>();
+    /** Variants the tier step resolved the lines to; the price write after a new bill reuses them. */
+    let tierResolvedSkuIds: Set<string> | undefined;
     if (tierResolveOrgId) {
       purchaseSavePhase = "price-tier-resolve";
+      const resolvedSkuIds = new Set<string>();
       billLinesForSave = await resolvePurchaseLineItemsForPriceTiers(
         tierResolveOrgId,
         saveLines,
         format(billDate, "yyyy-MM-dd"),
-        { keepSameRow: noBarcodeMode, sameBarcodeSeries: sameBarcodeSeriesEnabled },
+        {
+          keepSameRow: noBarcodeMode,
+          sameBarcodeSeries: sameBarcodeSeriesEnabled,
+          liveBarcodes: tierLiveBarcodes,
+          resolvedSkuIds,
+        },
       );
+      tierResolvedSkuIds = resolvedSkuIds;
       posSaveMark("price_tier_resolve");
       const tierRepoined = billLinesForSave.some(
         (row, index) =>
@@ -6507,15 +6579,20 @@ const PurchaseEntry = () => {
     }
 
     if (currentOrganization?.id) {
-      await restoreRecycledPurchaseDraftSkus({
-        organizationId: currentOrganization.id,
-        skuIds: billLinesForSave.map((item) => item.sku_id),
-      });
+      // Already done for this exact SKU set at the start of the save (rows the tier step
+      // moved lines onto were read live, so they are not recycled).
+      if (restoredSkuSetKey === null || restoredSkuSetKey !== skuSetKey(billLinesForSave)) {
+        await restoreRecycledPurchaseDraftSkus({
+          organizationId: currentOrganization.id,
+          skuIds: billLinesForSave.map((item) => item.sku_id),
+        });
+      }
       posSaveMark("restore_recycled_skus");
       purchaseSavePhase = "align-line-barcode";
       const aligned = await alignPurchaseBillLinesToStockedBarcodes(
         currentOrganization.id,
         billLinesForSave,
+        tierLiveBarcodes,
       );
       if (aligned.conflict) {
         toast({
@@ -7542,6 +7619,7 @@ const PurchaseEntry = () => {
               purchaseDate: format(billDate, "yyyy-MM-dd"),
               keepSameRow: noBarcodeMode,
               sameBarcodeSeries: sameBarcodeSeriesEnabled,
+              resolvedSkuIds: tierResolvedSkuIds,
               items: billLinesForSave.map((item) => ({
                 sku_id: item.sku_id,
                 product_id: item.product_id,

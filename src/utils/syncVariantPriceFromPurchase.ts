@@ -220,8 +220,15 @@ export async function syncLastPurchaseFromBillLines(opts: {
   keepSameRow?: boolean;
   /** Same barcode series: a new price tier keeps the line's barcode (sibling row, same barcode). */
   sameBarcodeSeries?: boolean;
+  /**
+   * New bill: the price tiers were resolved just before the save (`resolvePurchaseLineItemsForPriceTiers`)
+   * and the lines carry the variants the bill was saved on. These are the variants that resolve
+   * ended on; they are updated directly, without resolving again (2 round trips). A line whose
+   * variant is not in the set is skipped, as that resolve skipped it.
+   */
+  resolvedSkuIds?: ReadonlySet<string>;
 }): Promise<number> {
-  const { organizationId, purchaseDate, items, keepSameRow, sameBarcodeSeries } = opts;
+  const { organizationId, purchaseDate, items, keepSameRow, sameBarcodeSeries, resolvedSkuIds } = opts;
   if (!organizationId || items.length === 0) return 0;
 
   const unique: SyncLastPurchaseBillItem[] = [];
@@ -240,6 +247,7 @@ export async function syncLastPurchaseFromBillLines(opts: {
   const resolveParams = unique.map((item) => ({
     organizationId,
     variantId: item.sku_id || undefined,
+    productId: item.product_id || undefined,
     barcode: item.barcode || undefined,
     incomingPurPrice: Number(item.pur_price) || 0,
     incomingSalePrice: Number(item.sale_price) || 0,
@@ -249,7 +257,13 @@ export async function syncLastPurchaseFromBillLines(opts: {
     sameBarcodeSeries,
   }));
 
-  const resolvedTiers = await resolveVariantsForIncomingPriceTiers(resolveParams);
+  const resolvedTiers: Array<ResolvedTier | null> = resolvedSkuIds
+    ? unique.map((item) =>
+        item.sku_id && resolvedSkuIds.has(item.sku_id)
+          ? { variantId: item.sku_id, productId: item.product_id || "", forked: false }
+          : null,
+      )
+    : await resolveVariantsForIncomingPriceTiers(resolveParams);
   const lastPurchaseDate = parsePurchaseDate(purchaseDate);
 
   // Lines from one size grid usually carry the same prices: one update per distinct price set
@@ -322,7 +336,14 @@ export async function resolvePurchaseLineItemsForPriceTiers<T extends {
   organizationId: string,
   items: T[],
   purchaseDate?: string | null,
-  opts: { keepSameRow?: boolean; sameBarcodeSeries?: boolean } = {},
+  opts: {
+    keepSameRow?: boolean;
+    sameBarcodeSeries?: boolean;
+    /** Filled with id → barcode of the live variants read here, so the save need not read them again. */
+    liveBarcodes?: Map<string, string>;
+    /** Filled with the variant each resolved line ends on (lines the resolve skipped are absent). */
+    resolvedSkuIds?: Set<string>;
+  } = {},
 ): Promise<T[]> {
   const tierParams: Array<{
     index: number;
@@ -340,6 +361,7 @@ export async function resolvePurchaseLineItemsForPriceTiers<T extends {
       params: {
         organizationId,
         variantId: item.sku_id || undefined,
+        productId: item.product_id || undefined,
         barcode: item.barcode,
         size: item.size,
         incomingPurPrice: item.pur_price,
@@ -356,11 +378,13 @@ export async function resolvePurchaseLineItemsForPriceTiers<T extends {
 
   const tierResults = await resolveVariantsForIncomingPriceTiers(
     tierParams.map((row) => row.params),
+    { liveBarcodes: opts.liveBarcodes },
   );
 
   const resolved = [...items];
   tierParams.forEach((row, resultIndex) => {
     const forked = tierResults[resultIndex];
+    if (forked) opts.resolvedSkuIds?.add(forked.variantId);
     if (!forked || forked.variantId === items[row.index].sku_id) return;
     const nextBarcode = (forked.barcode || "").trim();
     resolved[row.index] = {

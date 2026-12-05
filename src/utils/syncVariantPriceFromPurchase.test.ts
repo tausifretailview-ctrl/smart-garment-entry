@@ -47,6 +47,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 import {
   LAST_PURCHASE_UPDATE_ID_CHUNK,
   groupLastPurchaseUpdates,
+  resolvePurchaseLineItemsForPriceTiers,
   syncLastPurchaseFromBillLines,
   syncVariantPriceFromPurchase,
 } from "./syncVariantPriceFromPurchase";
@@ -213,6 +214,20 @@ describe("syncLastPurchaseFromBillLines (grouped updates)", () => {
     expect(updateMock).toHaveBeenCalledWith({ sku_id: "new-1", product_id: "prod-2" });
   });
 
+  it("a new bill resolved before the save is updated directly, without resolving again", async () => {
+    const items = [line("s1", 300, 599), line("s2", 300, 599), line("skipped", 300, 599)];
+
+    await syncLastPurchaseFromBillLines({
+      organizationId: "org-1",
+      items,
+      resolvedSkuIds: new Set(["s1", "s2"]),
+    });
+
+    expect(resolveManyMock).not.toHaveBeenCalled();
+    expect(inCalls).toEqual([["id", ["s1", "s2"]]]);
+    expect(fromCalls).not.toContain("purchase_items");
+  });
+
   it("skips lines with no resolved variant", async () => {
     resolveManyMock.mockImplementation(async (p: Array<{ variantId?: string }>) =>
       p.map((x) => (x.variantId === "gone" ? null : { variantId: x.variantId, productId: "prod-1", forked: false })),
@@ -231,5 +246,42 @@ describe("groupLastPurchaseUpdates", () => {
     expect(groups).toHaveLength(1);
     expect(groups[0].updates).toMatchObject({ pur_price: 110, sale_price: 220 });
     expect(groups[0].entries[0].lines).toEqual([a, b]);
+  });
+});
+
+describe("resolvePurchaseLineItemsForPriceTiers", () => {
+  beforeEach(() => {
+    resolveManyMock.mockReset();
+  });
+
+  it("sends each line's product, and reports the variants the lines end on", async () => {
+    resolveManyMock.mockImplementation(async (params: Array<{ variantId?: string }>, opts?: { liveBarcodes?: Map<string, string> }) => {
+      opts?.liveBarcodes?.set("a", "111");
+      return params.map((p) =>
+        p.variantId === "a"
+          ? { variantId: "a", productId: "prod-1", forked: false }
+          : p.variantId === "b"
+            ? { variantId: "b2", productId: "prod-1", forked: true, barcode: "222" }
+            : null,
+      );
+    });
+    const liveBarcodes = new Map<string, string>();
+    const resolvedSkuIds = new Set<string>();
+    const lines = [
+      { sku_id: "a", product_id: "prod-1", barcode: "111", pur_price: 1, sale_price: 2 },
+      { sku_id: "b", product_id: "prod-1", barcode: "", pur_price: 1, sale_price: 3 },
+      { sku_id: "gone", product_id: "prod-1", barcode: "333", pur_price: 1, sale_price: 2 },
+    ];
+
+    const out = await resolvePurchaseLineItemsForPriceTiers("org-1", lines, "2026-12-05", { liveBarcodes, resolvedSkuIds });
+
+    expect(resolveManyMock.mock.calls[0][0].map((p: { productId?: string }) => p.productId)).toEqual([
+      "prod-1",
+      "prod-1",
+      "prod-1",
+    ]);
+    expect(out.map((l) => l.sku_id)).toEqual(["a", "b2", "gone"]);
+    expect([...resolvedSkuIds].sort()).toEqual(["a", "b2"]);
+    expect(liveBarcodes.get("a")).toBe("111");
   });
 });

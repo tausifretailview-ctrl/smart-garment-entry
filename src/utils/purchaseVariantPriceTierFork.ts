@@ -150,6 +150,11 @@ type ProductRow = {
 export type ResolveVariantForIncomingPriceTierParams = {
   organizationId: string;
   variantId?: string;
+  /**
+   * The line's product. Read together with the variants, so the source products need no
+   * second round trip (only a barcode hit on another product is read afterwards).
+   */
+  productId?: string;
   barcode?: string;
   size?: string;
   incomingPurPrice: number;
@@ -372,20 +377,29 @@ function indexProductsByName(rows: ProductRow[]): Map<string, ProductRow[]> {
 async function buildTierResolutionContext(
   organizationId: string,
   params: ResolveVariantForIncomingPriceTierParams[],
+  liveBarcodes?: Map<string, string>,
 ): Promise<TierResolutionContext> {
   const variantIds: string[] = [];
   const barcodes: string[] = [];
+  const hintedProductIds = new Set<string>();
 
   for (const p of params) {
     if (p.variantId) variantIds.push(p.variantId);
     const bc = (p.barcode || "").trim();
     if (bc) barcodes.push(bc);
+    if (p.productId) hintedProductIds.add(p.productId);
   }
 
-  const [variantsByIdRows, variantsByBarcodeRows] = await Promise.all([
+  const [variantsByIdRows, variantsByBarcodeRows, hintedProducts] = await Promise.all([
     fetchVariantsByIds(organizationId, variantIds),
     fetchVariantsByBarcodes(organizationId, barcodes),
+    fetchProductsByIds(organizationId, [...hintedProductIds]),
   ]);
+  if (liveBarcodes) {
+    for (const row of [...variantsByIdRows, ...variantsByBarcodeRows]) {
+      liveBarcodes.set(row.id, (row.barcode || "").trim());
+    }
+  }
 
   const variantById = new Map<string, VariantPriceRow>();
   for (const row of variantsByIdRows) variantById.set(row.id, row);
@@ -398,9 +412,14 @@ async function buildTierResolutionContext(
     ...variantsByBarcodeRows,
   ]);
 
-  const productIds = [...new Set([...variantById.values()].map((v) => v.product_id))];
-  const sourceProducts = await fetchProductsByIds(organizationId, productIds);
-  const productById = new Map(sourceProducts.map((p) => [p.id, p]));
+  const productIds = new Set([...variantById.values()].map((v) => v.product_id));
+  const missingProductIds = [...productIds].filter((id) => !hintedProductIds.has(id));
+  const otherProducts =
+    missingProductIds.length > 0 ? await fetchProductsByIds(organizationId, missingProductIds) : [];
+  // Only the variants' own products, as before (a line's product the variant left is not one).
+  const productById = new Map(
+    [...hintedProducts, ...otherProducts].filter((p) => productIds.has(p.id)).map((p) => [p.id, p]),
+  );
 
   return {
     organizationId,
@@ -868,6 +887,10 @@ async function executeForkRequests(
  */
 export async function resolveVariantsForIncomingPriceTiers(
   params: ResolveVariantForIncomingPriceTierParams[],
+  opts: {
+    /** Filled with id → barcode of every live variant read here (not the rows forked here). */
+    liveBarcodes?: Map<string, string>;
+  } = {},
 ): Promise<Array<ResolveVariantForIncomingPriceTierResult | null>> {
   if (params.length === 0) return [];
 
@@ -885,7 +908,7 @@ export async function resolveVariantsForIncomingPriceTiers(
     return params.map(() => null);
   }
 
-  const ctx = await buildTierResolutionContext(organizationId, toResolve);
+  const ctx = await buildTierResolutionContext(organizationId, toResolve, opts.liveBarcodes);
 
   const forkRequests: ForkRequest[] = [];
   const forkRequestKeys = new Set<string>();
