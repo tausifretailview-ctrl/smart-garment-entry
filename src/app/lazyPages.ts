@@ -53,6 +53,7 @@ export const JournalVouchers = lazyWithRetry(() => import("@/pages/accounts/Jour
 export const ManualJournalEntry = lazyWithRetry(() => import("@/pages/accounts/ManualJournalEntry"));
 export const ThirdPartyVoucherEntry = lazyWithRetry(() => import("@/pages/accounts/ThirdPartyVoucherEntry"));
 export const CapitalInvestment = lazyWithRetry(() => import("@/pages/accounts/CapitalInvestment"));
+export const LoansEmi = lazyWithRetry(() => import("@/pages/accounts/LoansEmi"));
 export const ThirdPartyBalancesPage = lazyWithRetry(() => import("@/pages/accounts/ThirdPartyBalancesPage"));
 export const BankStatementPage = lazyWithRetry(() => import("@/pages/accounts/BankStatementPage"));
 export const LedgerOpeningBalances = lazyWithRetry(() => import("@/pages/accounts/LedgerOpeningBalances"));

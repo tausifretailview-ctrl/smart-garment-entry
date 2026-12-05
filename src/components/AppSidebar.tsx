@@ -69,6 +69,7 @@ import {
   Factory,
   Warehouse,
   Landmark,
+  HandCoins,
   SlidersHorizontal,
   CopyX,
   UserCheck,
@@ -233,6 +234,7 @@ export function AppSidebar() {
     "/manual-journal",
     "/third-party-entry",
     "/capital-investment",
+    "/loans-emi",
     "/third-party-balances",
     "/bank-statement",
     "/ledger-opening-balances",
@@ -1582,6 +1584,16 @@ export function AppSidebar() {
                               <NavLink to="/capital-investment" className="flex items-center gap-2 group">
                                 <Landmark className="h-4 w-4 sidebar-icon text-primary" />
                                 <span className="text-sidebar-foreground font-semibold group-hover:text-primary">Capital &amp; Investment</span>
+                              </NavLink>
+                            </SidebarMenuSubButton>
+                          </SidebarMenuSubItem>
+                        )}
+                        {(isAdminPermissions || hasMenuAccess("accounts_dashboard")) && (
+                          <SidebarMenuSubItem>
+                            <SidebarMenuSubButton asChild isActive={isActive("/loans-emi")} className="text-sidebar-foreground hover:bg-sidebar-accent data-[active=true]:border-l-[3px] data-[active=true]:border-l-primary data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-bold">
+                              <NavLink to="/loans-emi" className="flex items-center gap-2 group">
+                                <HandCoins className="h-4 w-4 sidebar-icon text-primary" />
+                                <span className="text-sidebar-foreground font-semibold group-hover:text-primary">Loans &amp; EMI</span>
                               </NavLink>
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>

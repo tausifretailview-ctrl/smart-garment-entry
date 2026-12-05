@@ -112,6 +112,8 @@ export const MONEY_WRITE_TABLES: ReadonlySet<string> = new Set([
   "student_fees",
   "purchase_bills",
   "purchase_returns",
+  "loans",
+  "loan_payments",
 ]);
 
 /** Database functions that change payments or balances. Reads are never listed. */

@@ -1041,6 +1041,27 @@ export async function repostJournalForRestoredVoucher(voucherId: string, client:
     return;
   }
 
+  if (rt === "third_party" && (vt === "payment" || vt === "receipt")) {
+    // Loans & EMI vouchers: post the principal / interest split again, not the two-line entry.
+    const { loanJournalLinesForVoucher } = await import("@/utils/accounting/loanService");
+    const loanLines = await loanJournalLinesForVoucher(
+      { id: voucherId, organization_id: orgId, description: desc },
+      client,
+    );
+    if (loanLines?.length) {
+      await postJournalEntry({
+        organizationId: orgId,
+        date: vDate,
+        referenceType: "ThirdPartyVoucher",
+        referenceId: voucherId,
+        description: desc || `Loan voucher ${voucherId.slice(0, 8)}`,
+        lines: loanLines,
+        client,
+      });
+      return;
+    }
+  }
+
   if (vt === "payment" && rt === "third_party") {
     const { data: coaRows, error: coaErr } = await client
       .from("chart_of_accounts")
