@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { groupTrailIntoStops, splitRouteSegments, stopDurationLabel, type TrailPoint } from "@/lib/salesmanTracking";
+import { groupTrailIntoStops, replayPosition, splitRouteSegments, stopDurationLabel, type TrailPoint } from "@/lib/salesmanTracking";
 
 /**
  * Salesman Location map (Nov 2026), like a delivery app's live tracking: every salesman's last
@@ -308,14 +308,12 @@ export function SalesmanLiveMap({
     let raf = 0;
     let done = false;
     const step = (t: number) => {
-      const pos = Math.min(trail.length - 1, (t - start) / per);
-      const i = Math.floor(pos);
+      const { index: i, k, done: atEnd } = replayPosition(t, start, per, trail.length);
       const a = trail[i];
       const b = trail[Math.min(trail.length - 1, i + 1)];
-      const k = pos - i;
       marker.setLatLng([a.lat + (b.lat - a.lat) * k, a.lng + (b.lng - a.lng) * k]);
       marker.setTooltipContent(istTime((k < 0.5 ? a : b).recorded_at));
-      if (pos < trail.length - 1) raf = requestAnimationFrame(step);
+      if (!atEnd) raf = requestAnimationFrame(step);
       else if (!done) {
         done = true;
         window.setTimeout(() => {

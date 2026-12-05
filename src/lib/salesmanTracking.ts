@@ -272,3 +272,15 @@ export const routeColor = (index: number) => ROUTE_COLORS[((index % ROUTE_COLORS
 
 /** The phone sends from a browser (location only while the page is open), not the Android app. */
 export const isBrowserDevice = (label: string | null | undefined) => /\bbrowser\b/i.test(String(label ?? ""));
+
+/**
+ * "Play route": where the dot is at frame time `t` — the index of the point it has left and how
+ * far (0–1) it is towards the next. The first frame's time can be a little before the replay's
+ * start; it is held at the first point (index −1 stopped the replay with the dot stuck on the map).
+ */
+export function replayPosition(t: number, start: number, perPointMs: number, points: number): { index: number; k: number; done: boolean } {
+  const last = Math.max(0, points - 1);
+  const pos = perPointMs > 0 ? Math.min(last, Math.max(0, (t - start) / perPointMs)) : last;
+  const index = Math.min(Math.floor(pos), Math.max(0, last - 1));
+  return { index, k: last === 0 ? 0 : pos - index, done: pos >= last };
+}

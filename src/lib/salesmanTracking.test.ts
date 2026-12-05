@@ -79,7 +79,7 @@ it("formats hours for the notice", () => {
   expect(formatHhmm("0:15")).toBe("12:15 AM");
 });
 
-import { googleMapsRouteUrl, groupTrailIntoStops } from "./salesmanTracking";
+import { googleMapsRouteUrl, groupTrailIntoStops, replayPosition } from "./salesmanTracking";
 
 describe("day's places", () => {
   const at = (m: number) => new Date(Date.UTC(2026, 10, 24, 5, m)).toISOString();
@@ -150,5 +150,16 @@ describe("route lines (Dec 2026)", () => {
     expect(isBrowserDevice("Android 10 · browser")).toBe(true);
     expect(isBrowserDevice("Android 13 · app")).toBe(false);
     expect(isBrowserDevice(null)).toBe(false);
+  });
+});
+
+describe("replayPosition (Play route)", () => {
+  it("a first frame stamped before the start stays on the first point", () => {
+    expect(replayPosition(995, 1000, 2000, 4)).toEqual({ index: 0, k: 0, done: false });
+  });
+  it("moves along the line and ends on the last point", () => {
+    expect(replayPosition(4000, 1000, 2000, 4)).toEqual({ index: 1, k: 0.5, done: false });
+    expect(replayPosition(7000, 1000, 2000, 4)).toEqual({ index: 2, k: 1, done: true });
+    expect(replayPosition(99_000, 1000, 2000, 4)).toEqual({ index: 2, k: 1, done: true });
   });
 });
