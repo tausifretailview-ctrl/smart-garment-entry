@@ -29,7 +29,8 @@ import {
   Loader2,
 } from "lucide-react";
 import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
-import { cn, sortSearchResults } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { sortFieldSalesSearchResults } from "@/lib/fieldSalesSearchRank";
 import { ProductThumb } from "@/components/ProductThumb";
 import { ProductPhotoViewer } from "@/components/ProductPhotoViewer";
 import { isUsableImageUrl } from "@/lib/productImages";
@@ -629,7 +630,7 @@ const SalesmanOrderEntry = () => {
           .from("product_variants")
           .select(`
             id, size, color, barcode, mrp, sale_price, stock_qty, product_id,
-            products!inner(id, product_name, brand, category, gst_per, organization_id, size_group_id, image_url, color)
+            products!inner(id, product_name, brand, category, gst_per, organization_id, size_group_id, image_url, color, style)
           `)
           .eq("organization_id", currentOrganization.id)
           .eq("products.organization_id", currentOrganization.id)
@@ -657,7 +658,7 @@ const SalesmanOrderEntry = () => {
           .from("product_variants")
           .select(`
             id, size, color, barcode, mrp, sale_price, stock_qty, product_id,
-            products!inner(id, product_name, brand, category, gst_per, organization_id, size_group_id, image_url, color)
+            products!inner(id, product_name, brand, category, gst_per, organization_id, size_group_id, image_url, color, style)
           `)
           .eq("organization_id", currentOrganization.id)
           .eq("products.organization_id", currentOrganization.id)
@@ -735,14 +736,14 @@ const SalesmanOrderEntry = () => {
       type VariantWithProduct = { id: string; product_id: string; color: string | null; products: { product_name: string; color?: string | null } };
       const variantsWithProduct = uniqueVariants as VariantWithProduct[];
 
-      // Apply smart sorting based on product name (an article sorts and shows by its article name).
-      const sortedProducts = sortSearchResults(
+      // The typed article first: exact name / barcode, then name starts with, then barcode starts
+      // with (an article sorts and shows by its article name). See fieldSalesSearchRank.ts.
+      const sortedProducts = sortFieldSalesSearchResults(
         Array.from(productMap.values()).map(({ product, variants, names }) => ({
           product: product.articleName && names.size > 1 ? { ...product, product_name: product.articleName } : product,
           variants,
         })),
         term,
-        { productName: 'product.product_name' }
       );
 
       // Multi-term client-side filtering
