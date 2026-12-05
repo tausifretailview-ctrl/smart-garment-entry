@@ -1,7 +1,7 @@
 /**
  * Column spans for the Purchase Entry desktop lines table. The table always has 11 columns
  * (tick, SR NO, item, barcode, QTY, PUR.RATE, SALE.RATE, SUB TOTAL, TOTAL, remove, action) plus
- * SIZE, MRP, GST % and DISC % when shown. The inline search row and the Total row used fixed
+ * SIZE, MRP, HSN, GST % and DISC % when shown. The inline search row and the Total row used fixed
  * spans that only fitted with SIZE shown: with SIZE hidden the QTY total sat under PUR.RATE.
  */
 export type PurchaseLinesTableColumns = {
@@ -9,6 +9,8 @@ export type PurchaseLinesTableColumns = {
   /** BARCODE column; off in a no-barcode (wholesale) shop. Default on. */
   showBarcode?: boolean;
   showMrp: boolean;
+  /** HSN column (user column right + Settings → product fields HSN). Default off. */
+  showHsn?: boolean;
   showGst: boolean;
   showDiscPercent: boolean;
 };
@@ -16,7 +18,7 @@ export type PurchaseLinesTableColumns = {
 const barcodeCols = (c: PurchaseLinesTableColumns) => Number(c.showBarcode !== false);
 
 export function purchaseLinesColumnCount(c: PurchaseLinesTableColumns): number {
-  return 10 + barcodeCols(c) + Number(c.showSize) + Number(c.showMrp) + Number(c.showGst) + Number(c.showDiscPercent);
+  return 10 + barcodeCols(c) + Number(c.showSize) + Number(c.showMrp) + Number(!!c.showHsn) + Number(c.showGst) + Number(c.showDiscPercent);
 }
 
 /** Inline search row: tick, SR NO, then the search box over item (+ size) + barcode, then the rest. */

@@ -58,7 +58,7 @@ import { createPieceVariantsInBulk, type PieceVariant } from "@/utils/purchasePi
 import { insertProductsPreferringPurchaseFlag } from "@/utils/productCreatedInPurchaseColumn";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useAuth } from "@/contexts/AuthContext";
-import { useSettings } from "@/hooks/useSettings";
+import { useSettings, useProductFieldSettings } from "@/hooks/useSettings";
 import { useDcVisibility } from "@/hooks/useDcVisibility";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -794,6 +794,7 @@ const PurchaseEntry = () => {
     gst: isColumnVisible('purchase_bill', 'gst'),
     disc_percent: isColumnVisible('purchase_bill', 'disc_percent'),
     mrp: isColumnVisible('purchase_bill', 'mrp'),
+    hsn: isColumnVisible('purchase_bill', 'hsn'),
   };
   const [loading, setLoading] = useState(false);
   const savingRef = useRef(false);
@@ -2360,6 +2361,7 @@ const PurchaseEntry = () => {
   }, [lineItems.length, currentOrganization?.id, currentOrganization?.organization_number]);
 
   const { data: settings } = useSettings();
+  const productFieldSettings = useProductFieldSettings();
   const photoImportOn = isPhotoImportEnabled(settings?.purchase_settings);
 
   // Buying in cases (supermarket go-live, Nov 2026): the pack unit of each item on the bill
@@ -2405,6 +2407,9 @@ const PurchaseEntry = () => {
   const purchaseShowMrp = (settings?.purchase_settings as any)?.show_mrp === true;
   const trackBatchExpiry = readExpirySettings(settings).trackOnPurchase;
   const showMrp = purchaseShowMrp && showPurCol.mrp;
+  // HSN column (as Sale Bill): user column right, and off when Settings → product fields hides HSN.
+  const showHsnCol = showPurCol.hsn && productFieldSettings.hsn_code?.enabled !== false;
+  const hsnColLabel = productFieldSettings.hsn_code?.label?.trim() || "HSN";
   const accountingEngineOn = isAccountingEngineEnabled(settings as { accounting_engine_enabled?: boolean } | null);
   
   // Barcode mode: 'auto' (default) or 'scan' (manual/manufacturer barcode)
@@ -9520,6 +9525,8 @@ const PurchaseEntry = () => {
                   showSize={showPurCol.size && !noBarcodeMode}
                   showBarcode={!noBarcodeMode}
                   showMrp={showMrp}
+                  showHsn={showHsnCol}
+                  hsnLabel={hsnColLabel}
                   showGst={showPurCol.gst}
                   showDiscPercent={showPurCol.disc_percent}
                 />
@@ -9539,6 +9546,7 @@ const PurchaseEntry = () => {
                       showSize={showPurCol.size && !noBarcodeMode}
                   showBarcode={!noBarcodeMode}
                       showMrp={showMrp}
+                      showHsn={showHsnCol}
                       showGst={showPurCol.gst}
                       showDiscPercent={showPurCol.disc_percent}
                       packUnit={packUnitsByProduct[item.product_id] ?? null}
@@ -9567,6 +9575,7 @@ const PurchaseEntry = () => {
                     showSize={showPurCol.size && !noBarcodeMode}
                   showBarcode={!noBarcodeMode}
                     showMrp={showMrp}
+                    showHsn={showHsnCol}
                     showGst={showPurCol.gst}
                     showDiscPercent={showPurCol.disc_percent}
                     menu={
@@ -9591,6 +9600,7 @@ const PurchaseEntry = () => {
                       showSize={showPurCol.size && !noBarcodeMode}
                   showBarcode={!noBarcodeMode}
                       showMrp={showMrp}
+                      showHsn={showHsnCol}
                       showGst={showPurCol.gst}
                       showDiscPercent={showPurCol.disc_percent}
                     />

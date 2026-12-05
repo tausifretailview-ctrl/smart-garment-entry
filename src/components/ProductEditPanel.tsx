@@ -618,7 +618,7 @@ const ProductEditPanel = ({
               <SectionBlock title="Basic Info" color="border-l-primary" open={sections.basic} onToggle={() => toggleSection("basic")}>
                 <div className="grid grid-cols-2 gap-3">
                   {renderField("Product Name", "product_name", "text", { ref: focusField === "product_name" ? focusRef : undefined })}
-                  {isFieldEnabled("hsn_code") && renderField(fieldLabel("hsn_code", "HSN Code"), "hsn_code")}
+                  {isFieldEnabled("hsn_code") && renderField(fieldLabel("hsn_code", "HSN Code"), "hsn_code", "text", { ref: focusField === "hsn_code" ? focusRef : undefined })}
                 </div>
               </SectionBlock>
 

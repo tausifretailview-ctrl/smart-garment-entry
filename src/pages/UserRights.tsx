@@ -209,6 +209,7 @@ const columnConfig = [
     name: "Purchase Bill Columns",
     columns: [
       { id: "size", name: "Size" },
+      { id: "hsn", name: "HSN" },
       { id: "gst", name: "GST%" },
       { id: "disc_percent", name: "Disc%" },
       { id: "mrp", name: "MRP" },

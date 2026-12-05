@@ -14,6 +14,16 @@ describe("purchase lines table spans", () => {
     expect(purchaseLinesColumnCount(all)).toBe(15);
     expect(purchaseLinesColumnCount(none)).toBe(11);
     expect(purchaseLinesColumnCount({ ...none, showMrp: true })).toBe(12);
+    expect(purchaseLinesColumnCount({ ...all, showHsn: true })).toBe(16);
+  });
+  it("HSN column: search and total rows still span every column, QTY total stays under QTY", () => {
+    for (const c of [{ ...all, showHsn: true }, { ...none, showHsn: true }]) {
+      const s = purchaseInlineSearchRowSpans(c);
+      expect(2 + s.search + s.rest).toBe(purchaseLinesColumnCount(c));
+      const t = purchaseTotalRowSpans(c);
+      expect(t.label + 2).toBe(c.showSize ? 6 : 5);
+      expect(t.label + 2 + t.rest).toBe(purchaseLinesColumnCount(c));
+    }
   });
   it("inline search row: tick + SR + search + rest = every column", () => {
     for (const c of [all, none, { ...all, showSize: false }, { ...none, showSize: true }]) {

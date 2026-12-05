@@ -4215,6 +4215,7 @@ body.entry-bill-screen [data-entry-form].sale-bill-workspace {
 
 .purchase-entry-page .erp-entry-lines-table thead .pur-col-size,
 .purchase-entry-page .erp-entry-lines-table thead .pur-col-barcode,
+.purchase-entry-page .erp-entry-lines-table thead .pur-col-hsn,
 .purchase-entry-page .erp-entry-lines-table thead .pur-col-num {
   font-size: 12px;
 }
@@ -4227,6 +4228,7 @@ body.entry-bill-screen [data-entry-form].sale-bill-workspace {
   }
   .purchase-bill-readable.purchase-entry-page .erp-entry-lines-table thead .pur-col-size,
   .purchase-bill-readable.purchase-entry-page .erp-entry-lines-table thead .pur-col-barcode,
+  .purchase-bill-readable.purchase-entry-page .erp-entry-lines-table thead .pur-col-hsn,
   .purchase-bill-readable.purchase-entry-page .erp-entry-lines-table thead .pur-col-num {
     font-size: 13px !important;
   }

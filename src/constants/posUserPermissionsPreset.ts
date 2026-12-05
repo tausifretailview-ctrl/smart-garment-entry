@@ -67,6 +67,7 @@ export const POS_USER_PERMISSIONS_PRESET = {
     customer_account_statement: false,
   },
   columns: {
+    "purchase_bill.hsn": false,
     "purchase_bill.mrp": false,
     "sales_invoice.box": false,
     "sales_invoice.hsn": false,

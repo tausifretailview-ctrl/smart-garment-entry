@@ -37,6 +37,7 @@ export type PurchaseLineRowItem = {
   sale_price: number;
   mrp?: number;
   gst_per: number;
+  hsn_code?: string;
   barcode: string;
   discount_percent: number;
   line_total: number;
@@ -60,6 +61,8 @@ export type PurchaseLineColumns = {
   /** Off in a no-barcode (wholesale) shop. */
   showBarcode?: boolean;
   showMrp: boolean;
+  /** HSN code of the line; double-click opens the Edit panel on it (it is the product's HSN). */
+  showHsn?: boolean;
   showGst: boolean;
   showDiscPercent: boolean;
 };
@@ -243,6 +246,7 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
   showSize,
   showBarcode = true,
   showMrp,
+  showHsn,
   showGst,
   showDiscPercent,
   packUnit,
@@ -378,6 +382,15 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
           />
         </TableCell>
       )}
+      {showHsn && (
+        <TableCell
+          className="pur-col-hsn w-[6rem] cursor-pointer text-center font-mono text-[14px] font-semibold tabular-nums"
+          title={item.hsn_code ? `HSN ${item.hsn_code} (double-click to change)` : "No HSN (double-click to add)"}
+          onDoubleClick={() => onOpenEdit(index, "hsn_code")}
+        >
+          {item.hsn_code?.trim() || <span className="text-muted-foreground">—</span>}
+        </TableCell>
+      )}
       {showGst && (
         <TableCell className="pur-col-num w-[5.5rem]">
           <Select value={String(item.gst_per)} onValueChange={(value) => onUpdate(item.temp_id, "gst_per", Number(value))}>
@@ -444,7 +457,7 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
 
 /**
  * One Purchase Entry desktop line: print tick, SR no, item, size, barcode/IMEI, QTY, rates, MRP,
- * GST, sub total, disc %, total, remove and edit. Moved out of PurchaseEntry.tsx (Plan Phase 4,
+ * HSN, GST, sub total, disc %, total, remove and edit. Moved out of PurchaseEntry.tsx (Plan Phase 4,
  * S4). Memoised: typing in one line no longer redraws every other line of a large bill.
  */
 export const PurchaseLineRow = memo(PurchaseLineRowInner) as typeof PurchaseLineRowInner;
@@ -457,12 +470,16 @@ export const PurchaseLinesTableHeader = memo(function PurchaseLinesTableHeader({
   showSize,
   showBarcode = true,
   showMrp,
+  showHsn,
   showGst,
   showDiscPercent,
+  hsnLabel = "HSN",
 }: PurchaseLineColumns & {
   allSelected: boolean;
   onToggleAll: () => void;
   isMobileERPMode: boolean;
+  /** Settings → product fields label of HSN (e.g. "HSN/SAC"). */
+  hsnLabel?: string;
 }) {
   return (
     <TableHeader className="sticky top-0 z-10 erp-invoice-table-header">
@@ -485,6 +502,7 @@ export const PurchaseLinesTableHeader = memo(function PurchaseLinesTableHeader({
         <TableHead className="pur-col-num w-[6.5rem] text-right pur-rate-col">PUR.RATE</TableHead>
         <TableHead className="pur-col-num w-[6.5rem] text-right sale-rate-col">SALE.RATE</TableHead>
         {showMrp && <TableHead className="pur-col-num w-[6.5rem] text-right">MRP</TableHead>}
+        {showHsn && <TableHead className="pur-col-hsn w-[6rem] text-center">{hsnLabel.toUpperCase()}</TableHead>}
         {showGst && <TableHead className="pur-col-num w-[5.5rem] text-right">GST %</TableHead>}
         <TableHead className="pur-col-num w-[6rem] text-right">SUB TOTAL</TableHead>
         {showDiscPercent && <TableHead className="pur-col-num w-[5.5rem] text-right">DISC %</TableHead>}

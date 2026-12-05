@@ -93,6 +93,20 @@ describe("PurchaseLineRow", () => {
     expect(cells().length).toBe(15);
   });
 
+  it("HSN column: shows the line's HSN before GST %, double-click opens the Edit panel on HSN", () => {
+    const p = props({ index: 1, showHsn: true, item: { ...item, hsn_code: "6205" } });
+    render(p);
+    expect(cells().length).toBe(16);
+    const hsn = q<HTMLTableCellElement>("td.pur-col-hsn");
+    expect(hsn.textContent).toBe("6205");
+    // Right after MRP, before the GST % box.
+    expect(cells().indexOf(hsn)).toBe(9);
+    act(() => hsn.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+    expect(p.onOpenEdit).toHaveBeenCalledWith(1, "hsn_code");
+    render(props({ showHsn: true, item: { ...item, hsn_code: "" } }));
+    expect(q<HTMLTableCellElement>("td.pur-col-hsn").textContent).toBe("—");
+  });
+
   it("hidden columns drop their cells", () => {
     render(props({ showSize: false, showMrp: false, showGst: false, showDiscPercent: false }));
     expect(cells().length).toBe(11);
@@ -213,6 +227,20 @@ describe("PurchaseLinesTableHeader", () => {
     );
     expect(q<HTMLInputElement>('input[type="checkbox"]').checked).toBe(true);
     expect(host.textContent).toContain("IMEI / BARCODE");
+  });
+
+  it("HSN heading (with the shop's own label) sits before GST %", () => {
+    const cols = { showSize: true, showMrp: true, showHsn: true, showGst: true, showDiscPercent: false };
+    act(() =>
+      root.render(
+        <Table>
+          <PurchaseLinesTableHeader allSelected={false} onToggleAll={vi.fn()} isMobileERPMode={false} hsnLabel="Hsn/Sac" {...cols} />
+        </Table>,
+      ),
+    );
+    expect([...host.querySelectorAll("th")].map((t) => t.textContent)).toEqual([
+      "", "SR.NO", "ITEM NAME", "SIZE", "BARCODE", "QTY", "PUR.RATE", "SALE.RATE", "MRP", "HSN/SAC", "GST %", "SUB TOTAL", "TOTAL", "", "Action",
+    ]);
   });
 });
 
