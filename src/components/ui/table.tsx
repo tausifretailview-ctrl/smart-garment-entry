@@ -2,9 +2,14 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableElement>>(
-  ({ className, ...props }, ref) => (
-    <table ref={ref} className={cn("w-full caption-bottom text-sm", className)} {...props} />
+/**
+ * Arrow keys move a highlighted cell in every table built with this (src/lib/tableKeyNav.ts).
+ * Pass `data-keynav="off"` for a table that must not take them; entry grids with input boxes
+ * are left out by themselves.
+ */
+const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableElement> & { "data-keynav"?: "cells" | "off" }>(
+  ({ className, "data-keynav": keyNav = "cells", ...props }, ref) => (
+    <table ref={ref} data-keynav={keyNav} className={cn("w-full caption-bottom text-sm", className)} {...props} />
   ),
 );
 Table.displayName = "Table";
