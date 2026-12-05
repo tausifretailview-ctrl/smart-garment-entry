@@ -60,6 +60,11 @@ export async function alignPurchaseBillLinesToStockedBarcodes<
 >(
   organizationId: string,
   lines: T[],
+  /**
+   * id → barcode of live variants this save has just read (the price-tier resolve). Only the
+   * SKUs missing from it are read here; an empty barcode is still re-read before it is filled.
+   */
+  knownLiveBarcodes?: ReadonlyMap<string, string>,
 ): Promise<PurchaseLineBarcodeAlignPlan<T>> {
   const skuIds = [
     ...new Set(lines.map((line) => (line.sku_id || "").trim()).filter(Boolean)),
@@ -69,8 +74,14 @@ export async function alignPurchaseBillLinesToStockedBarcodes<
   }
 
   const skuBarcodeById = new Map<string, string>();
-  for (let offset = 0; offset < skuIds.length; offset += ID_CHUNK) {
-    const chunk = skuIds.slice(offset, offset + ID_CHUNK);
+  const toRead: string[] = [];
+  for (const id of skuIds) {
+    const known = knownLiveBarcodes?.get(id);
+    if (known !== undefined) skuBarcodeById.set(id, known.trim());
+    else toRead.push(id);
+  }
+  for (let offset = 0; offset < toRead.length; offset += ID_CHUNK) {
+    const chunk = toRead.slice(offset, offset + ID_CHUNK);
     const { data, error } = await supabase
       .from("product_variants")
       .select("id, barcode")
