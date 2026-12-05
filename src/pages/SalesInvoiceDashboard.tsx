@@ -160,6 +160,7 @@ import {
   buildBulkInvoicePrintCss,
   injectCssIntoHtmlDocument,
 } from "@/utils/bulkInvoicePrint";
+import { loadBulkPrintInvoices } from "@/lib/data/bulkInvoicePrintData";
 import { autoSendPaymentReceiptWhatsApp, whatsappPaymentReceiptDiscountLines } from "@/utils/paymentReceiptWhatsApp";
 import {
   applyCreditNoteFifoToSale,
@@ -2249,10 +2250,26 @@ export default function SalesInvoiceDashboard() {
     setBulkBusyAction("print");
     container.replaceChildren();
     try {
+      // Every ticked bill's lines, customer and finance details in a few batched reads (was 4-5
+      // requests per bill, bill after bill). A failed load falls back to one bill at a time.
+      let prepared: Awaited<ReturnType<typeof loadBulkPrintInvoices>>["invoices"] | null = null;
+      if (currentOrganization?.id) {
+        setBulkProgressLabel(`Loading ${rows.length} invoice${rows.length === 1 ? "" : "s"}…`);
+        try {
+          const loaded = await loadBulkPrintInvoices(currentOrganization.id, rows);
+          prepared = loaded.invoices;
+          // The invoice looks up the customer's "Print on bill" details itself: answer it now.
+          loaded.customerPrint?.forEach((details, customerId) => {
+            queryClient.setQueryData(["invoice-customer-print", currentOrganization.id, customerId], details);
+          });
+        } catch {
+          prepared = null;
+        }
+      }
       for (let i = 0; i < rows.length; i++) {
         setBulkProgressLabel(`Preparing ${i + 1}/${rows.length}…`);
         try {
-          const withItems = await ensureSaleItems(rows[i]);
+          const withItems = prepared?.[i] ?? (await ensureSaleItems(rows[i]));
           // Unmount the previous bill first so we never copy stale content.
           setInvoiceToPrint(null);
           await nextFrame();
@@ -2310,7 +2327,7 @@ export default function SalesInvoiceDashboard() {
       setBulkBusyAction(null);
       setBulkProgressLabel(null);
     }
-  }, [bulkSelectedRows, describeBulkOutcome, handleBulkPrintJob, isThermalSaleBill, saleThermalPaper, toast]);
+  }, [bulkSelectedRows, currentOrganization?.id, describeBulkOutcome, handleBulkPrintJob, isThermalSaleBill, queryClient, saleThermalPaper, toast]);
 
   const handlePrintInvoice = async (invoice: any) => {
     const invoiceWithItems = await ensureSaleItems(invoice);
