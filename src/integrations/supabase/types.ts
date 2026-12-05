@@ -10040,8 +10040,12 @@ export type Database = {
           debit_note_details: Json | null
           deleted_at: string | null
           deleted_by: string | null
+          delivered_at: string | null
           delivery_status: string | null
           discount_amount: number
+          dispatch_staff: string | null
+          dispatch_staff_id: string | null
+          dispatch_started_at: string | null
           due_date: string | null
           einvoice_error: string | null
           einvoice_qr_code: string | null
@@ -10115,8 +10119,12 @@ export type Database = {
           debit_note_details?: Json | null
           deleted_at?: string | null
           deleted_by?: string | null
+          delivered_at?: string | null
           delivery_status?: string | null
           discount_amount?: number
+          dispatch_staff?: string | null
+          dispatch_staff_id?: string | null
+          dispatch_started_at?: string | null
           due_date?: string | null
           einvoice_error?: string | null
           einvoice_qr_code?: string | null
@@ -10189,8 +10197,12 @@ export type Database = {
           debit_note_details?: Json | null
           deleted_at?: string | null
           deleted_by?: string | null
+          delivered_at?: string | null
           delivery_status?: string | null
           discount_amount?: number
+          dispatch_staff?: string | null
+          dispatch_staff_id?: string | null
+          dispatch_started_at?: string | null
           due_date?: string | null
           einvoice_error?: string | null
           einvoice_qr_code?: string | null
@@ -10390,6 +10402,55 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "sales_with_customer"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      salesman_devices: {
+        Row: {
+          bound_at: string
+          device_id: string
+          device_label: string | null
+          last_refused_at: string | null
+          last_refused_label: string | null
+          last_seen_at: string
+          organization_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          bound_at?: string
+          device_id: string
+          device_label?: string | null
+          last_refused_at?: string | null
+          last_refused_label?: string | null
+          last_seen_at?: string
+          organization_id: string
+          user_id: string
+        }
+        Update: {
+          bound_at?: string
+          device_id?: string
+          device_label?: string | null
+          last_refused_at?: string | null
+          last_refused_label?: string | null
+          last_seen_at?: string
+          organization_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "salesman_devices_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "salesman_devices_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
           },
         ]
       }
@@ -15320,6 +15381,14 @@ export type Database = {
         Args: { p_code: string; p_org: string }
         Returns: Json
       }
+      claim_salesman_device: {
+        Args: {
+          p_device_id: string
+          p_device_label?: string
+          p_organization_id: string
+        }
+        Returns: Json
+      }
       cleanup_old_login_attempts: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -16525,6 +16594,17 @@ export type Database = {
         Args: { p_end_date: string; p_org_id: string; p_start_date: string }
         Returns: Json
       }
+      get_salesman_devices: {
+        Args: { p_organization_id: string }
+        Returns: {
+          bound_at: string
+          device_label: string
+          last_refused_at: string
+          last_refused_label: string
+          last_seen_at: string
+          user_id: string
+        }[]
+      }
       get_salesman_live_locations: {
         Args: { p_organization_id: string }
         Returns: {
@@ -17302,7 +17382,11 @@ export type Database = {
         Returns: string
       }
       record_salesman_locations: {
-        Args: { p_organization_id: string; p_points: Json }
+        Args: {
+          p_device_id?: string
+          p_organization_id: string
+          p_points: Json
+        }
         Returns: number
       }
       record_stock_wastage: {
@@ -17372,6 +17456,10 @@ export type Database = {
           p_zero_opening_balances?: boolean
         }
         Returns: Json
+      }
+      reset_salesman_device: {
+        Args: { p_organization_id: string; p_user_id: string }
+        Returns: boolean
       }
       reset_stock_from_transactions: {
         Args: { p_organization_id: string }
