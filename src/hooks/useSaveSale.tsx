@@ -304,7 +304,9 @@ export const useSaveSale = () => {
   const savingLockRef = useRef(false); // Synchronous lock to prevent duplicate saves
   // Request id of the bill being saved; kept across a failed attempt so a retry is not a second bill.
   const saleRequestsRef = useRef(createSaleRequestTracker());
-  const { awardPoints, redeemPoints, isPointsEnabled, calculatePoints } = useCustomerPoints();
+  // Save code reads points on/off with isPointsEnabledNow(): the bill may be saved before this
+  // screen has the settings row (attachSaleCustomerMasterId waits for it first).
+  const { awardPoints, redeemPoints, calculatePoints, ensurePointsSettings, isPointsEnabledNow } = useCustomerPoints();
   const queryClient = useQueryClient();
 
   const applyPostSaleInvalidation = (
@@ -1118,9 +1120,12 @@ export const useSaveSale = () => {
     saleData: SaleData,
     organizationId: string,
   ): Promise<SaleData> {
+    // POS opened and billed at once on a slow line: wait for the shop's points setting, or a
+    // walk-in mobile stays walk-in and the bill earns nothing.
+    await ensurePointsSettings();
     if (saleData.customerId) return saleData;
     try {
-      if (isPointsEnabled && isWalkInCustomerName(saleData.customerName)) {
+      if (isPointsEnabledNow() && isWalkInCustomerName(saleData.customerName)) {
         const linked = await linkWalkInCustomerByPhone(supabase, {
           organizationId,
           customerPhone: saleData.customerPhone,
@@ -1154,7 +1159,7 @@ export const useSaveSale = () => {
     if (typeof saleData.pointsBalance === "number" && Number.isFinite(saleData.pointsBalance)) {
       return saleData;
     }
-    if (!isPointsEnabled || !saleData.customerId) return saleData;
+    if (!isPointsEnabledNow() || !saleData.customerId) return saleData;
     try {
       const { data, error } = await supabase
         .from("customers")
@@ -1311,7 +1316,7 @@ export const useSaveSale = () => {
     saleNumber: string,
     paymentMethod: string,
   ): number => {
-    if (!isPointsEnabled || !saleData.customerId) return 0;
+    if (!isPointsEnabledNow() || !saleData.customerId) return 0;
     const customerId = saleData.customerId;
     const refreshPoints = (result: { success: boolean }) => {
       if (!result.success) return;
@@ -1353,7 +1358,7 @@ export const useSaveSale = () => {
     paymentMethod: string,
     previousCustomerId: string | null,
   ): Promise<void> => {
-    if (!isPointsEnabled || !currentOrganization?.id) return;
+    if (!isPointsEnabledNow() || !currentOrganization?.id) return;
     const organizationId = currentOrganization.id;
     const customerId = saleData.customerId || null;
     const pointsSyncDb = supabase as unknown as Pick<PointsDb, "rpc">;

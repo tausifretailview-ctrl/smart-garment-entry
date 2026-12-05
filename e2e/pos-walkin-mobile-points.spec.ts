@@ -42,10 +42,7 @@ async function walkInBillWithMobile(page: import("@playwright/test").Page, mobil
 const savedSale = (backend: import("./support/mockBackend").MockBackend) =>
   backend.rpcCalls("save_sale_with_items_numbered")[0].p_sale as Record<string, unknown>;
 
-test("points on: a new mobile becomes a customer, the bill goes on it and earns points", async ({ page, backend }) => {
-  setUp(backend, scheme);
-  await walkInBillWithMobile(page, "9969585800");
-
+async function expectNewCustomerEarnsPoints(backend: import("./support/mockBackend").MockBackend) {
   const created = backend.calls.filter((c) => c.kind === "insert" && c.name === "customers");
   expect(created).toHaveLength(1);
   expect(created[0].body).toMatchObject({ customer_name: "9969585800", phone: "9969585800", organization_id: E2E_ORG_ID });
@@ -60,6 +57,21 @@ test("points on: a new mobile becomes a customer, the bill goes on it and earns 
     p_points: 10,
     p_sale_id: "sale-1",
   });
+}
+
+test("points on: a new mobile becomes a customer, the bill goes on it and earns points", async ({ page, backend }) => {
+  setUp(backend, scheme);
+  await walkInBillWithMobile(page, "9969585800");
+  await expectNewCustomerEarnsPoints(backend);
+});
+
+test("points on, settings still loading when the bill is saved: the save waits for them and the bill earns points", async ({ page, backend }) => {
+  // A slow line: POS opened and the bill rung before the shop's settings arrived. The save used
+  // to go ahead as if points were off (walk-in, nothing earned); it failed this way on CI.
+  setUp(backend, scheme);
+  backend.delayReads("settings", 4000);
+  await walkInBillWithMobile(page, "9969585800");
+  await expectNewCustomerEarnsPoints(backend);
 });
 
 test("points on: a mobile that a customer already has goes on that customer, with their name", async ({ page, backend }) => {

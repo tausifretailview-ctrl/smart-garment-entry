@@ -109,6 +109,15 @@ export class MockBackend {
     return this;
   }
 
+  /** Reads of these tables answer only after the given milliseconds (a slow connection). */
+  private readonly readDelays = new Map<string, number>();
+
+  /** Make reads of `table` answer `ms` later (they are recorded at once). */
+  delayReads(table: string, ms: number): this {
+    this.readDelays.set(table, ms);
+    return this;
+  }
+
   /** Tables whose reads honour `col=in.(a,b)` (off by default: older tests rely on it being ignored). */
   private readonly inFilterTables = new Set<string>();
 
@@ -222,6 +231,8 @@ export class MockBackend {
         if (table === "organization_members" && !(request.headers()["authorization"] || "").endsWith(".e2e")) {
           return route.fulfill({ json: [] });
         }
+        const readDelay = this.readDelays.get(table);
+        if (readDelay) await new Promise((r) => setTimeout(r, readDelay));
         return this.select(route, table, url);
       }
       const kind = method === "DELETE" ? "delete" : method === "PATCH" ? "update" : (request.headers()["prefer"] || "").includes("merge-duplicates") ? "upsert" : "insert";
