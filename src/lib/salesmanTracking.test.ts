@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   MAX_QUEUED_POINTS,
+  ROUTE_COLORS,
   distanceMetres,
   enqueuePoint,
   formatHhmm,
   isWithinWindow,
+  isBrowserDevice,
   resolveTrackingWindow,
+  routeColor,
+  routeSummary,
   shouldKeepPoint,
+  splitRouteSegments,
   type LocationPoint,
 } from "./salesmanTracking";
 
@@ -117,3 +122,33 @@ describe("stop duration", () => {
   });
 });
 
+
+describe("route lines (Dec 2026)", () => {
+  // Thakur Village, Mumbai: ~111 m per 0.001° of latitude.
+  const pt = (hhmm: string, lat: number, lng = 72.87) => ({ lat, lng, recorded_at: `2026-12-05T${hhmm}:00+05:30` });
+
+  it("a stretch with no point for over 15 minutes is a gap (dashed), not a solid line", () => {
+    const pts = [pt("10:00", 19.2), pt("10:02", 19.201), pt("10:40", 19.21), pt("10:44", 19.211)];
+    const { solid, gaps } = splitRouteSegments(pts);
+    expect(solid.map((run) => run.length)).toEqual([2, 2]);
+    expect(gaps.map(([a, b]) => [a.recorded_at.slice(11, 16), b.recorded_at.slice(11, 16)])).toEqual([["10:02", "10:40"]]);
+  });
+
+  it("summary: km along the line, first and last time, minutes with no location", () => {
+    const pts = [pt("10:00", 19.2), pt("10:02", 19.2001), pt("10:10", 19.21), pt("11:10", 19.22)];
+    const sum = routeSummary(pts);
+    expect(sum.km).toBeCloseTo(2.2, 1); // the 11 m jitter is not counted
+    expect(sum.from).toBe(pts[0].recorded_at);
+    expect(sum.to).toBe(pts[3].recorded_at);
+    expect(sum).toMatchObject({ points: 4, gaps: 1, gapMinutes: 60 });
+    expect(routeSummary([])).toMatchObject({ km: 0, from: null, to: null, gaps: 0 });
+  });
+
+  it("one colour per salesman; browser phones are told apart", () => {
+    expect(routeColor(0)).not.toBe(routeColor(1));
+    expect(routeColor(ROUTE_COLORS.length)).toBe(routeColor(0));
+    expect(isBrowserDevice("Android 10 · browser")).toBe(true);
+    expect(isBrowserDevice("Android 13 · app")).toBe(false);
+    expect(isBrowserDevice(null)).toBe(false);
+  });
+});

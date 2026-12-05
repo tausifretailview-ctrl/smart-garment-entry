@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Loader2, MapPin, Route, Settings2 } from "lucide-react";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ExternalLink, Loader2, MapPin, Play, Route, Settings2, Smartphone } from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { istCalendarYmd } from "@/lib/localDayBounds";
 import { cachedAreaName, coordsLabel, lookupAreaName } from "@/lib/reverseGeocode";
-import { SalesmanLiveMap, type MapSalesman } from "@/components/salesman/SalesmanLiveMap";
+import { SalesmanLiveMap, type MapRoute, type MapSalesman } from "@/components/salesman/SalesmanLiveMap";
 import { WorkspacePage } from "@/components/workspace/WorkspacePage";
 import { SalesmanPhoneLine, type SalesmanDeviceRow } from "@/components/salesman/SalesmanPhoneLine";
 import {
@@ -20,7 +20,10 @@ import {
   googleMapsRouteUrl,
   groupStopsIntoAreas,
   groupTrailIntoStops,
+  isBrowserDevice,
   resolveTrackingWindow,
+  routeColor,
+  routeSummary,
   shiftYmd,
   stopDurationLabel,
   type TrailPoint,
@@ -45,6 +48,15 @@ type DeviceRpc = (
 
 /** A salesman counts as "live" when his last point is this recent. */
 const LIVE_WITHIN_MS = 10 * 60_000;
+/** Routes drawn together on the map (salesmen with points today). */
+const MAX_OVERVIEW_ROUTES = 25;
+
+const minutesLabel = (mins: number) => {
+  if (mins < 60) return `${mins} min`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+};
 
 const istToday = () => istCalendarYmd();
 const istTime = (iso: string) =>
@@ -304,6 +316,7 @@ export default function SalesmanLocations() {
   };
 
   const trailIsToday = trailDay === istToday();
+  // The server keeps only points inside the work hours (record_salesman_locations).
   const { data: trail = [], isLoading: trailLoading } = useQuery({
     queryKey: ["salesman-location-trail", orgId, openTrail, trailDay],
     queryFn: () => fetchTrail(orgId, openTrail as string, trailDay),
@@ -312,6 +325,47 @@ export default function SalesmanLocations() {
     // Today's route follows the salesman; an old day does not change.
     refetchInterval: trailIsToday ? 60_000 : false,
   });
+
+  // Everyone's route for today, drawn on the map in his own colour (same cache as the picked one).
+  const today = istToday();
+  const routeUserIds = useMemo(
+    () => rows.filter((r) => r.points_today > 0).slice(0, MAX_OVERVIEW_ROUTES).map((r) => r.user_id),
+    [rows],
+  );
+  const todayTrails = useQueries({
+    queries: routeUserIds.map((userId) => ({
+      queryKey: ["salesman-location-trail", orgId, userId, today],
+      queryFn: () => fetchTrail(orgId, userId, today),
+      enabled: !!orgId,
+      staleTime: 30_000,
+      refetchInterval: 60_000,
+    })),
+  });
+  const todayTrailsKey = todayTrails.map((q) => q.dataUpdatedAt).join(",");
+  const todayByUser = useMemo(() => {
+    const m = new Map<string, TrailPoint[]>();
+    routeUserIds.forEach((id, i) => {
+      const pts = todayTrails[i]?.data;
+      if (pts) m.set(id, pts);
+    });
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- todayTrailsKey stands for the query results
+  }, [routeUserIds, todayTrailsKey]);
+  const colorByUser = useMemo(() => new Map(rows.map((r, i) => [r.user_id, routeColor(i)])), [rows]);
+  const overviewRoutes = useMemo<MapRoute[]>(
+    () =>
+      rows
+        .filter((r) => (todayByUser.get(r.user_id)?.length ?? 0) > 0)
+        .map((r) => ({
+          user_id: r.user_id,
+          employee_name: r.employee_name,
+          color: colorByUser.get(r.user_id) ?? routeColor(0),
+          points: todayByUser.get(r.user_id) ?? [],
+        })),
+    [rows, todayByUser, colorByUser],
+  );
+  const [playToken, setPlayToken] = useState(0);
+  const [playing, setPlaying] = useState(false);
   const mapSalesmen = useMemo<MapSalesman[]>(
     () =>
       rows
@@ -323,12 +377,14 @@ export default function SalesmanLocations() {
           lng: r.lng as number,
           recorded_at: r.recorded_at as string,
           live: Date.now() - Date.parse(r.recorded_at as string) <= LIVE_WITHIN_MS,
+          color: colorByUser.get(r.user_id),
         })),
-    [rows],
+    [rows, colorByUser],
   );
   const pickSalesman = (userId: string) => {
     setOpenTrail(userId);
     setTrailDay(istToday());
+    setPlaying(false);
   };
 
   const missingSql = !!error && /get_salesman_live_locations|could not find the function/i.test(String((error as Error).message));
@@ -372,12 +428,37 @@ export default function SalesmanLocations() {
             trailIsToday={trailIsToday}
             viewKey={`${openTrail ?? "all"}|${trailDay}`}
             onSelect={pickSalesman}
+            routes={overviewRoutes}
+            selectedColor={(openTrail && colorByUser.get(openTrail)) || undefined}
+            playToken={playing ? playToken : 0}
+            onPlayEnd={() => setPlaying(false)}
           />
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            {openTrail
-              ? `Blue line: the route${trailIsToday ? " so far (follows him every minute)" : ""}. Orange dots: places he stopped (hover for the time). Green: start.`
-              : "Tap a name to see the day's route."}
-          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            {openTrail && trail.length > 1 && (
+              <Button
+                size="sm"
+                variant={playing ? "secondary" : "outline"}
+                className="h-8 gap-1.5"
+                onClick={() => {
+                  setPlayToken((t) => t + 1);
+                  setPlaying(true);
+                }}
+                data-testid="salesman-play-route"
+              >
+                <Play className="h-3.5 w-3.5" /> {playing ? "Playing…" : "Play route"}
+              </Button>
+            )}
+            {openTrail && (
+              <Button size="sm" variant="ghost" className="h-8" onClick={() => setOpenTrail(null)}>
+                Show everyone
+              </Button>
+            )}
+            <p className="min-w-0 flex-1 text-[11px] text-muted-foreground" data-testid="salesman-map-legend">
+              {openTrail
+                ? `The line: his route in work hours${trailIsToday ? " so far (follows him every minute)" : ""}. Dashed: no location (app closed or no signal). Orange dots: places he stopped (hover for the time). Green: start.`
+                : "Each salesman's route today in work hours, in his colour. Dashed: no location (app closed or no signal). Tap a name for his day."}
+            </p>
+          </div>
         </div>
         <ul className="space-y-2">
           {rows.map((r) => {
@@ -395,6 +476,12 @@ export default function SalesmanLocations() {
               >
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", live ? "bg-emerald-500" : has ? "bg-amber-400" : "bg-slate-300")} />
+                  <span
+                    className="h-1 w-5 shrink-0 rounded-full"
+                    style={{ background: colorByUser.get(r.user_id) }}
+                    title="His route colour on the map"
+                    aria-hidden
+                  />
                   <span className="text-[15px] font-bold text-slate-900">{r.employee_name}</span>
                   <span className={cn("text-xs font-medium", live ? "text-emerald-700" : "text-muted-foreground")}>
                     {!has
@@ -422,6 +509,30 @@ export default function SalesmanLocations() {
                       </a>
                     </Button>
                   </div>
+                )}
+                {(() => {
+                  const pts = todayByUser.get(r.user_id);
+                  if (!pts || pts.length === 0) return null;
+                  const sum = routeSummary(pts);
+                  return (
+                    <p className="mt-1 text-xs text-slate-600" data-testid="salesman-route-summary">
+                      Today: <span className="font-semibold tabular-nums">≈ {sum.km.toLocaleString("en-IN")} km</span>
+                      {sum.from && sum.to ? ` · ${istTime(sum.from)} – ${istTime(sum.to)}` : ""}
+                      {sum.gapMinutes > 0 ? (
+                        <span className="text-amber-700"> · no location for {minutesLabel(sum.gapMinutes)}</span>
+                      ) : null}
+                    </p>
+                  );
+                })()}
+                {isBrowserDevice(deviceByUser.get(r.user_id)?.device_label) && (
+                  <p
+                    className="mt-1 flex items-start gap-1.5 rounded-md bg-sky-50 px-2 py-1 text-[11px] text-sky-900"
+                    data-testid="salesman-browser-hint"
+                  >
+                    <Smartphone className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    Uses the browser: location is sent only while the Field Sales page is open. For the full route with the
+                    screen off, install the EzzyERP Field Sales Android app.
+                  </p>
                 )}
                 {devices && (
                   <SalesmanPhoneLine
