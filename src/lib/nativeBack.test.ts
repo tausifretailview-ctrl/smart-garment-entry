@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  backHomePath,
   blockBack,
   decideNativeBack,
   EXIT_CONFIRM_MS,
@@ -33,6 +34,14 @@ describe("Android Back key", () => {
     expect(decideNativeBack({ ...base, pathname: "/acme/owner-reports", routerIndex: 0 })).toBe("home");
     expect(shopRootPath("/acme/owner-reports")).toBe("/acme");
     expect(shopRootPath("/")).toBe("/");
+  });
+
+  it("Field Sales pages go to Field Sales Home on the first page, and Field Sales Home offers to exit", () => {
+    expect(backHomePath("/acme/salesman/customer/c1")).toBe("/acme/salesman");
+    expect(backHomePath("/acme/salesman/invoice/s1")).toBe("/acme/salesman");
+    expect(backHomePath("/acme/owner-reports")).toBe("/acme");
+    expect(decideNativeBack({ ...base, pathname: "/acme/salesman/tasks", routerIndex: 0 })).toBe("home");
+    expect(decideNativeBack({ ...base, pathname: "/acme/salesman", msSinceExitPrompt: Infinity })).toBe("confirm-exit");
   });
 
   it("does nothing while a bill saves, until the save releases it", () => {

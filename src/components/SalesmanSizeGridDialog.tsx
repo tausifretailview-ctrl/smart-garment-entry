@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
+import { OverlayBackStep } from "@/components/ui/overlay-back-step";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ProductThumb } from "@/components/ProductThumb";
 import { ProductPhotoViewer } from "@/components/ProductPhotoViewer";
@@ -419,6 +420,8 @@ export function SalesmanSizeGridDialog({
           className="fixed inset-0 z-[100] flex flex-col overflow-hidden bg-slate-50 text-slate-900 outline-none sm:inset-auto sm:left-1/2 sm:top-1/2 sm:h-[min(90dvh,780px)] sm:w-[440px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:shadow-2xl"
           data-testid="size-qty-sheet"
         >
+          {/* Phone Back closes the size sheet first (src/lib/overlayBack.ts). */}
+          <OverlayBackStep />
           {/* Header: back, photo, product, price */}
           <div className="shrink-0 border-b border-slate-200 bg-white" style={{ paddingTop: FIELD_SALES_SAFE_TOP }}>
             <div className="flex min-h-14 items-center gap-2.5 px-2 py-2">

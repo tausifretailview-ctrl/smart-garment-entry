@@ -20,8 +20,12 @@ import {
   Clock,
   FileText,
   MessageCircle,
-  Percent
+  Percent,
+  FileDown,
+  Loader2,
 } from "lucide-react";
+import { toast } from "sonner";
+import { isNativeApp, shareFileNative } from "@/lib/nativeFiles";
 import { format } from "date-fns";
 import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
 import { cn } from "@/lib/utils";
@@ -96,6 +100,7 @@ const SalesmanCustomerAccount = () => {
     days_overdue: number;
     discount_amount: number;
   }>>([]);
+  const [ledgerPdfBusy, setLedgerPdfBusy] = useState<null | "save" | "send">(null);
 
   useEffect(() => {
     if (currentOrganization?.id && customerId) {
@@ -397,7 +402,7 @@ const SalesmanCustomerAccount = () => {
   };
 
   const sendInvoiceReminder = async (invoice: typeof pendingInvoices[0]) => {
-    if (!customer?.phone) return;
+    if (!customer) return;
 
     const orgSlug = currentOrganization?.slug || '';
     const invoiceLink = `https://app.inventoryshop.in/${orgSlug}/invoice/view/${invoice.id}`;
@@ -415,11 +420,36 @@ const SalesmanCustomerAccount = () => {
       `📄 View Invoice:\n${invoiceLink}\n\n` +
       `Please clear your dues at the earliest. Thank you! 🙏`;
 
-    await sendWhatsApp(customer.phone, message);
+    // No mobile number saved: WhatsApp opens to pick the chat.
+    await sendWhatsApp(customer.phone || "", message, true, { anyContact: true });
   };
 
+  /**
+   * "Send outstanding on WhatsApp". It did nothing (Field app, Dec 2026) for a customer without
+   * a mobile number, and for a balance that is not on any bill (opening balance, or receipts not
+   * matched to bills): the button was greyed out. Now WhatsApp opens to pick the chat, and a
+   * balance without pending bills is sent as the balance.
+   */
   const sendAllOutstandingReminder = async () => {
-    if (!customer?.phone || pendingInvoices.length === 0) return;
+    if (!customer) return;
+    if (pendingInvoices.length === 0) {
+      const bal = Math.round(ledgerOutstanding);
+      if (bal <= 0) {
+        toast.message("Nothing outstanding for this customer");
+        return;
+      }
+      const openingBal = Math.round(customer.opening_balance || 0);
+      const balanceMessage =
+        `🔔 *Payment Reminder*\n\n` +
+        `Dear *${customer.customer_name}*,\n\n` +
+        (openingBal > 0 ? `Opening Balance: ₹${openingBal.toLocaleString('en-IN')}\n` : '') +
+        `*Outstanding: ₹${bal.toLocaleString('en-IN')}*\n` +
+        `As on: ${format(new Date(), 'dd MMM yyyy')}\n\n` +
+        `Please clear your dues at the earliest.\n` +
+        `Thank you for your business! 🙏`;
+      await sendWhatsApp(customer.phone || "", balanceMessage, true, { anyContact: true });
+      return;
+    }
 
     const totalOutstanding = ledgerOutstanding;
     const openingBal = customer.opening_balance || 0;
@@ -452,7 +482,7 @@ const SalesmanCustomerAccount = () => {
       `Please clear your dues at the earliest.\n` +
       `Thank you for your business! 🙏`;
 
-    await sendWhatsApp(customer.phone, message);
+    await sendWhatsApp(customer.phone || "", message, true, { anyContact: true });
 
     if (excessOverLedger >= 1) {
       try {
@@ -462,6 +492,51 @@ const SalesmanCustomerAccount = () => {
           { duration: 8000 },
         );
       } catch { /* ignore */ }
+    }
+  };
+
+  /** The account statement as a PDF: "save" downloads it, "send" shares it (WhatsApp). */
+  const ledgerPdf = async (mode: "save" | "send") => {
+    if (!customer || !summary || ledgerPdfBusy) return;
+    setLedgerPdfBusy(mode);
+    try {
+      const { buildFieldLedgerPdf, fieldLedgerFileName, fieldLedgerMessage } = await import("@/utils/fieldSalesLedgerPdf");
+      const shopName = currentOrganization?.name ?? "";
+      const outstanding = Number(ledgerOutstanding) || 0;
+      const blob = await buildFieldLedgerPdf({
+        shopName,
+        customerName: customer.customer_name,
+        customerPhone: customer.phone,
+        customerAddress: customer.address,
+        rows: transactions,
+        openingBalance: hookOpeningBalance || summary.openingBalance,
+        totalSales: hookTotalSales || summary.totalSales,
+        totalPaid: hookTotalPaid || summary.totalPaid,
+        outstanding,
+      });
+      const name = fieldLedgerFileName(customer.customer_name);
+      const message = fieldLedgerMessage({ customerName: customer.customer_name, shopName, outstanding });
+      const { deliverPdfBlob } = await import("@/utils/mobileDocumentDelivery");
+      if (mode === "save") {
+        const res = await deliverPdfBlob(blob, name, { preferDownload: true });
+        if (res === "downloaded" && !isNativeApp()) toast.success("Ledger PDF downloaded");
+        return;
+      }
+      if (isNativeApp()) {
+        // Android app: the share sheet sends the PDF with the message (pick WhatsApp).
+        await shareFileNative(blob, name, message);
+        return;
+      }
+      const res = await deliverPdfBlob(blob, name);
+      if (res === "downloaded") {
+        // No file sharing in this browser (computer): the PDF is downloaded; attach it in the chat.
+        toast.success("Ledger PDF downloaded — attach it in WhatsApp");
+        await sendWhatsApp(customer.phone || "", message, true, { anyContact: true });
+      }
+    } catch (error) {
+      if ((error as Error)?.name !== "AbortError") toast.error("Could not make the ledger PDF");
+    } finally {
+      setLedgerPdfBusy(null);
     }
   };
 
@@ -559,13 +634,38 @@ const SalesmanCustomerAccount = () => {
 
         <button
           type="button"
-          onClick={sendAllOutstandingReminder}
-          disabled={!customer.phone || pendingInvoices.length === 0}
+          onClick={() => void sendAllOutstandingReminder()}
+          disabled={pendingInvoices.length === 0 && Math.round(displayBalance) <= 0}
           className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 text-sm font-semibold text-emerald-700 active:bg-emerald-100 disabled:opacity-40"
+          data-testid="fs-send-outstanding"
         >
           <MessageCircle className="h-4 w-4 shrink-0" />
           Send outstanding on WhatsApp
         </button>
+
+        {/* Account statement (ledger) PDF: download, or send on WhatsApp. */}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => void ledgerPdf("save")}
+            disabled={!!ledgerPdfBusy}
+            className="flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 active:bg-slate-50 disabled:opacity-60"
+            data-testid="fs-ledger-pdf"
+          >
+            {ledgerPdfBusy === "save" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4 shrink-0" />}
+            Ledger PDF
+          </button>
+          <button
+            type="button"
+            onClick={() => void ledgerPdf("send")}
+            disabled={!!ledgerPdfBusy}
+            className="flex h-11 items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-white text-sm font-semibold text-emerald-700 active:bg-emerald-50 disabled:opacity-60"
+            data-testid="fs-ledger-send"
+          >
+            {ledgerPdfBusy === "send" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4 shrink-0" />}
+            Send ledger PDF
+          </button>
+        </div>
 
         <div className="grid grid-cols-2 gap-2">
           {summaryCards.map((card) => {
@@ -647,8 +747,7 @@ const SalesmanCustomerAccount = () => {
                 <Button
                   variant="outline"
                   className="w-full h-11 text-green-700 border-green-300 hover:bg-green-50"
-                  onClick={sendAllOutstandingReminder}
-                  disabled={!customer.phone}
+                  onClick={() => void sendAllOutstandingReminder()}
                 >
                   <MessageCircle className="h-4 w-4 mr-2" />
                   Send All {pendingInvoices.length} Outstanding on WhatsApp
@@ -715,8 +814,7 @@ const SalesmanCustomerAccount = () => {
                           View Invoice
                         </button>
                         <button
-                          onClick={() => sendInvoiceReminder(invoice)}
-                          disabled={!customer.phone}
+                          onClick={() => void sendInvoiceReminder(invoice)}
                           className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-medium text-green-700 hover:bg-green-50 disabled:opacity-40"
                         >
                           <MessageCircle className="h-3.5 w-3.5" />

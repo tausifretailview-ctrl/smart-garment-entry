@@ -3,7 +3,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@capacitor/core", () => ({
   Capacitor: { isNativePlatform: vi.fn(() => false) },
+  registerPlugin: vi.fn(() => ({})),
 }));
+
+const nativeSave = vi.fn(async () => "downloaded" as const);
+const nativeShare = vi.fn(async () => "shared" as const);
+vi.mock("@/lib/nativeFiles", async () => {
+  const { Capacitor: Cap } = await import("@capacitor/core");
+  return {
+    isNativeApp: () => Cap.isNativePlatform(),
+    saveFileNative: (...a: unknown[]) => nativeSave(...(a as [])),
+    shareFileNative: (...a: unknown[]) => nativeShare(...(a as [])),
+  };
+});
 
 import { Capacitor } from "@capacitor/core";
 import { deliverFileBlob, deliverPdfBlob, downloadJsPdf } from "./mobileDocumentDelivery";
@@ -96,20 +108,18 @@ describe("deliverFileBlob / deliverPdfBlob", () => {
     expect(createObjectURL).toHaveBeenCalledWith(blob);
   });
 
-  it("downloads via an anchor on native instead of opening a PDF preview tab", async () => {
+  it("the Android app saves / shares through the native plugins, not a download link", async () => {
     vi.mocked(Capacitor.isNativePlatform).mockReturnValue(true);
     vi.stubGlobal("navigator", { ...navigator, share: undefined, canShare: undefined });
     const open = vi.fn();
     vi.stubGlobal("open", open);
+    const blob = new Blob(["%PDF"], { type: "application/pdf" });
 
-    const result = await deliverFileBlob(
-      new Blob(["%PDF"], { type: "application/pdf" }),
-      "Invoice.pdf",
-      "application/pdf",
-    );
-
-    expect(result).toBe("downloaded");
-    expect(click).toHaveBeenCalledTimes(1);
+    expect(await deliverFileBlob(blob, "Invoice.pdf", "application/pdf")).toBe("shared");
+    expect(nativeShare).toHaveBeenCalledWith(blob, "Invoice.pdf");
+    expect(await deliverFileBlob(blob, "Invoice.pdf", "application/pdf", { preferDownload: true })).toBe("downloaded");
+    expect(nativeSave).toHaveBeenCalledWith(blob, "Invoice.pdf");
+    expect(click).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
   });
 

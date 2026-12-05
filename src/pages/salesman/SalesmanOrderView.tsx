@@ -6,7 +6,8 @@ import { useOrganization } from "@/contexts/OrganizationContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, FileDown, Loader2, Share2, Printer, Pencil } from "lucide-react";
+import { ArrowLeft, Download, FileDown, Loader2, Share2, Printer, Pencil } from "lucide-react";
+import { isNativeApp } from "@/lib/nativeFiles";
 import { useAuth } from "@/contexts/AuthContext";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
 import { SALESMAN_EDIT_ORDER_RIGHT, salesmanOrderEditBlock } from "@/lib/data/salesmanOrderEdit";
@@ -74,6 +75,7 @@ const SalesmanOrderView = () => {
   const [view, setView] = useState<OrderViewMode>("details");
   const [sizeGroups, setSizeGroups] = useState<Map<string, string[]>>(() => new Map());
   const [savingPdf, setSavingPdf] = useState(false);
+  const nativeApp = isNativeApp();
   const queryClient = useQueryClient();
 
   const orderDetails = useMemo(
@@ -92,12 +94,15 @@ const SalesmanOrderView = () => {
     [items, sizeGroups],
   );
 
-  const sharePdf = async () => {
+  /** "send" opens the share sheet (WhatsApp…); "save" downloads it (the Android app: Documents/EzzyERP). */
+  const sharePdf = async (mode: "send" | "save" = "send") => {
     if (!order || !printRef.current || savingPdf) return;
     setSavingPdf(true);
     try {
       const blob = await captureElementToPdfBlob(printRef.current, { pageFormat: "a4", mobileOptimized: true });
-      await deliverPdfBlob(blob, `Order-${order.order_number.replace(/[^\w-]+/g, "_")}.pdf`);
+      await deliverPdfBlob(blob, `Order-${order.order_number.replace(/[^\w-]+/g, "_")}.pdf`, {
+        preferDownload: mode === "save",
+      });
     } catch (error) {
       if ((error as Error)?.name !== "AbortError") toast.error("Could not make the order PDF");
     } finally {
@@ -194,19 +199,13 @@ const SalesmanOrderView = () => {
     try {
       if (navigator.share) {
         await navigator.share({ title: order.order_number, text: message });
-      } else if (order.customer_phone) {
-        await sendWhatsApp(order.customer_phone, message);
       } else {
-        await navigator.clipboard.writeText(message);
-        toast.success("Order details copied to clipboard");
+        // The Android app has no share sheet for text: WhatsApp to the customer, or pick a chat.
+        await sendWhatsApp(order.customer_phone || "", message, true, { anyContact: true });
       }
-    } catch {
-      if (order.customer_phone) {
-        await sendWhatsApp(order.customer_phone, message);
-      } else {
-        await navigator.clipboard.writeText(message);
-        toast.success("Order details copied to clipboard");
-      }
+    } catch (err) {
+      if ((err as Error)?.name === "AbortError") return;
+      await sendWhatsApp(order.customer_phone || "", message, true, { anyContact: true });
     }
   };
 
@@ -427,13 +426,16 @@ const SalesmanOrderView = () => {
         className="sticky bottom-0 z-20 flex gap-2 border-t border-slate-200 bg-white px-3 pt-2.5 shadow-[0_-4px_12px_rgba(15,23,42,0.06)]"
         style={{ paddingBottom: `calc(${FIELD_SALES_SAFE_BOTTOM} + 10px)` }}
       >
+        {/* The Android app cannot print from the WebView: it saves the PDF instead. */}
         <button
           type="button"
-          onClick={() => handlePrint()}
-          className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white text-[15px] font-semibold text-slate-800 active:bg-slate-50"
+          onClick={() => (nativeApp ? void sharePdf("save") : handlePrint())}
+          disabled={nativeApp && savingPdf}
+          className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white text-[15px] font-semibold text-slate-800 active:bg-slate-50 disabled:opacity-60"
+          data-testid="fs-order-print"
         >
-          <Printer className="h-4 w-4" />
-          Print
+          {nativeApp ? <Download className="h-4 w-4" /> : <Printer className="h-4 w-4" />}
+          {nativeApp ? "Save" : "Print"}
         </button>
         <button
           type="button"

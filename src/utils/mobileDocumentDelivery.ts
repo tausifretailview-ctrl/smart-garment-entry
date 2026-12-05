@@ -1,4 +1,5 @@
 import { Capacitor } from "@capacitor/core";
+import { isNativeApp, saveFileNative, shareFileNative } from "@/lib/nativeFiles";
 
 export type FileDeliveryResult = "shared" | "downloaded" | "opened";
 
@@ -62,8 +63,15 @@ export async function deliverFileBlob(
   mimeType: string,
   options?: FileDeliveryOptions,
 ): Promise<FileDeliveryResult> {
-  const file = new File([blob], fileName, { type: mimeType });
   const preferDownload = options?.preferDownload === true;
+
+  // Android app (WebView): no file share sheet and download links are ignored. Native plugins
+  // save to Documents/EzzyERP or open Android's share sheet (src/lib/nativeFiles.ts).
+  if (isNativeApp()) {
+    return preferDownload ? saveFileNative(blob, fileName) : shareFileNative(blob, fileName);
+  }
+
+  const file = new File([blob], fileName, { type: mimeType });
 
   if (!preferDownload && typeof navigator.share === "function") {
     try {

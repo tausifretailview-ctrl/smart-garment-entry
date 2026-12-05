@@ -133,6 +133,10 @@ Remove `server.url` before **local live-reload** dev only. Keep `server.url` for
 | Keyboard resize | `@capacitor/keyboard` |
 | Hardware back | `@capacitor/app` |
 | Offline detection | `@capacitor/network` |
+| Save / send PDFs (Documents/EzzyERP, share sheet) — app 1.4.0+ | `@capacitor/filesystem`, `@capacitor/share` (`src/lib/nativeFiles.ts`) |
+| Field Sales task reminders at their time — app 1.4.0+ | `@capacitor/local-notifications` (`src/lib/fieldTaskReminders.ts`) |
+
+**Native plugins need a new APK.** Web changes reach installed apps without a reinstall, but a new plugin only works in an APK built after it was added (`npx cap sync android` then build). Apps older than 1.4.0 show "Update the EzzyERP app to save or send PDFs" instead of doing nothing, and ring task reminders only while the app is open.
 
 `PwaInstallBanner` is hidden in the native WebView. Offline UI uses `OfflineIndicator` + network plugin on native.
 

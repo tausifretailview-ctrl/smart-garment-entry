@@ -65,6 +65,16 @@ export function shopRootPath(pathname: string): string {
   return first ? `/${first}` : "/";
 }
 
+/**
+ * Where Back goes from the first page of a visit: Field Sales pages go to Field Sales Home
+ * ("/acme/salesman"), not to the owner's Home, which a salesman has no use for.
+ */
+export function backHomePath(pathname: string): string {
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments.length >= 2 && segments[1] === "salesman") return `/${segments[0]}/salesman`;
+  return shopRootPath(pathname);
+}
+
 // ── Back blocked while a bill saves ─────────────────────────────────────────
 
 let blockers = 0;
