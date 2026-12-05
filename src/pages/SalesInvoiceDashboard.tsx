@@ -161,7 +161,8 @@ import {
   injectCssIntoHtmlDocument,
 } from "@/utils/bulkInvoicePrint";
 import { loadBulkPrintInvoices } from "@/lib/data/bulkInvoicePrintData";
-import { autoSendPaymentReceiptWhatsApp, whatsappPaymentReceiptDiscountLines } from "@/utils/paymentReceiptWhatsApp";
+import { autoSendPaymentReceiptWhatsApp, chequeDescriptionSuffix, whatsappPaymentReceiptDiscountLines, whatsappPaymentReceiptPaymentDetailLines } from "@/utils/paymentReceiptWhatsApp";
+import { ChequeDetailsInputs } from "@/components/payments/ChequeDetailsInputs";
 import {
   applyCreditNoteFifoToSale,
   createReceiptVoucher,
@@ -533,6 +534,8 @@ export default function SalesInvoiceDashboard() {
   const [paymentMode, setPaymentMode] = useState("cash");
   const [receivingBankAccountId, setReceivingBankAccountId] = useState<string | null>(null);
   const [paymentNarration, setPaymentNarration] = useState("");
+  const [paymentChequeNumber, setPaymentChequeNumber] = useState("");
+  const [paymentChequeDate, setPaymentChequeDate] = useState("");
   const [isRecordingPayment, setIsRecordingPayment] = useState(false);
   const recordingPaymentRef = useRef(false);
   const [advanceBalance, setAdvanceBalance] = useState<number>(0);
@@ -2684,6 +2687,8 @@ export default function SalesInvoiceDashboard() {
     setPaymentMode("cash");
     setReceivingBankAccountId(null);
     setPaymentNarration("");
+    setPaymentChequeNumber("");
+    setPaymentChequeDate("");
     setAdvanceBalance(0);
     setAdvanceFromBookings(0);
     setLockedAdvanceReleasable(0);
@@ -2972,7 +2977,7 @@ export default function SalesInvoiceDashboard() {
           ? `Adjusted from advance balance for invoice ${selectedInvoiceForPayment.sale_number}${paymentNarration ? " - " + paymentNarration : ""}`
           : paymentMode === "credit_note"
             ? `Credit note adjusted against invoice ${selectedInvoiceForPayment.sale_number}${paymentNarration ? " - " + paymentNarration : ""}`
-            : `Payment received for invoice ${selectedInvoiceForPayment.sale_number}${paymentNarration ? " - " + paymentNarration : ""}`;
+            : `Payment received for invoice ${selectedInvoiceForPayment.sale_number}${paymentNarration ? " - " + paymentNarration : ""}${paymentMode === "cheque" ? chequeDescriptionSuffix(paymentChequeNumber, paymentChequeDate) : ""}`;
       const receivingBankAccount = resolvedReceivingBankAccountId
         ? bankAccounts.find((a) => a.id === resolvedReceivingBankAccountId) ?? null
         : null;
@@ -3212,6 +3217,8 @@ export default function SalesInvoiceDashboard() {
         currentBalance: Math.max(0, selectedInvoiceForPayment.net_amount - effectivePaidAmount - effectiveCNAdjust),
         paymentMethod: paymentMode,
         narration: paymentNarration,
+        chequeNumber: paymentMode === "cheque" ? paymentChequeNumber.trim() : "",
+        chequeDate: paymentMode === "cheque" ? paymentChequeDate : "",
       };
 
       setReceiptData(newReceiptData);
@@ -3276,7 +3283,7 @@ export default function SalesInvoiceDashboard() {
       data.discountReason,
       (n) => n.toFixed(2)
     );
-    return `*PAYMENT RECEIPT*\n\nReceipt No: ${data.voucherNumber}\nDate: ${data.voucherDate ? format(new Date(data.voucherDate), 'dd/MM/yyyy') : '-'}\n\nCustomer: ${data.customerName}\nInvoice: ${data.invoiceNumber}\n\nInvoice Amount: ₹${data.invoiceAmount.toFixed(2)}\nPaid Amount: ₹${data.paidAmount.toFixed(2)}${disc}\nBalance: ₹${data.currentBalance.toFixed(2)}\n\nPayment Mode: ${payMode}\n${data.narration ? `\nNotes: ${data.narration}` : ''}\n\nThank you for your payment!`;
+    return `*PAYMENT RECEIPT*\n\nReceipt No: ${data.voucherNumber}\nDate: ${data.voucherDate ? format(new Date(data.voucherDate), 'dd/MM/yyyy') : '-'}\n\nCustomer: ${data.customerName}\nInvoice: ${data.invoiceNumber}\n\nInvoice Amount: ₹${data.invoiceAmount.toFixed(2)}\nPaid Amount: ₹${data.paidAmount.toFixed(2)}${disc}\nBalance: ₹${data.currentBalance.toFixed(2)}\n\nPayment Mode: ${payMode}${whatsappPaymentReceiptPaymentDetailLines(data)}\n${data.narration ? `\nNotes: ${data.narration}` : ''}\n\nThank you for your payment!`;
   };
 
   const handleSendReceiptWhatsApp = () => {
@@ -5551,6 +5558,14 @@ export default function SalesInvoiceDashboard() {
                   paymentMethod={paymentMode}
                   value={receivingBankAccountId}
                   onChange={setReceivingBankAccountId}
+                />
+              )}
+              {paymentMode === "cheque" && (
+                <ChequeDetailsInputs
+                  chequeNumber={paymentChequeNumber}
+                  chequeDate={paymentChequeDate}
+                  onChequeNumberChange={setPaymentChequeNumber}
+                  onChequeDateChange={setPaymentChequeDate}
                 />
               )}
               <div>

@@ -1255,6 +1255,12 @@ export function CustomerPaymentTab({
       const discountValue = data.discountAmount || 0;
       queryClient.invalidateQueries({ queryKey: ["customer-opening-balance-remaining"] });
 
+      // Cheque no. / date or UTR for the receipt's WhatsApp message (KS Footwear, Dec 2026).
+      const receiptChequeDetails = {
+        chequeNumber: paymentMethod === 'cheque' ? chequeNumber : '',
+        chequeDate: paymentMethod === 'cheque' && chequeDate ? format(chequeDate, 'dd/MM/yyyy') : '',
+        transactionId: paymentMethod !== 'cheque' && paymentMethod !== 'cash' ? transactionId : '',
+      };
       if (data.isOpeningBalancePayment) {
         const customer = customersWithBalance?.find(c => c.id === referenceId);
         const totalSettled = totalPaid + discountValue;
@@ -1266,6 +1272,7 @@ export function CustomerPaymentTab({
           paidAmount: totalPaid, discountAmount: discountValue, discountReason: data.discountReason || '',
           previousBalance: customerBalance || 0, currentBalance: (customerBalance || 0) - totalSettled,
           paymentMethod: data.paymentMethod, multipleInvoices: [],
+          ...receiptChequeDetails,
         });
       } else if (data.processedInvoices.length > 0) {
         const first = data.processedInvoices[0].invoice;
@@ -1292,6 +1299,7 @@ export function CustomerPaymentTab({
               ? syncedCurrentBalance
               : Math.max(0, previousBalance - totalSettledReceipt),
           paymentMethod: data.paymentMethod, multipleInvoices: data.processedInvoices,
+          ...receiptChequeDetails,
         });
       }
       resetForm();
@@ -2422,6 +2430,7 @@ export function CustomerPaymentTab({
                                 discountAmount: discAmt,
                                 discountReason: discReason,
                                 paymentMethod: voucher.payment_method || "cash",
+                                paymentDescription: voucher.description || "",
                                 previousBalance: reprint?.previousBalance ?? 0,
                                 currentBalance: reprint?.currentBalance ?? 0,
                               });
@@ -2587,6 +2596,7 @@ export function CustomerPaymentTab({
                               invoiceAmount: invNet,
                               paidAmount: paid, discountAmount: discAmt, discountReason: discReason,
                               paymentMethod: voucher.payment_method || "cash",
+                              paymentDescription: voucher.description || "",
                               previousBalance: reprint?.previousBalance ?? 0, currentBalance: reprint?.currentBalance ?? 0
                             });
                           }}>

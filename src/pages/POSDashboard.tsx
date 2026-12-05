@@ -147,7 +147,8 @@ import {
   typedSaleNumberMatches,
 } from "@/utils/posSaleDeleteGuard";
 import { waitForPrintReady } from "@/utils/printReady";
-import { autoSendPaymentReceiptWhatsApp, whatsappPaymentReceiptDiscountLines } from "@/utils/paymentReceiptWhatsApp";
+import { autoSendPaymentReceiptWhatsApp, chequeDescriptionSuffix, whatsappPaymentReceiptDiscountLines, whatsappPaymentReceiptPaymentDetailLines } from "@/utils/paymentReceiptWhatsApp";
+import { ChequeDetailsInputs } from "@/components/payments/ChequeDetailsInputs";
 import { buildPublicInvoiceViewUrl } from "@/utils/publicInvoiceLink";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
 import { useEntryOwnership } from "@/hooks/useEntryOwnership";
@@ -699,6 +700,8 @@ const POSDashboard = () => {
   const [paymentDate, setPaymentDate] = useState<Date>(new Date());
   const [paymentMode, setPaymentMode] = useState("cash");
   const [paymentNarration, setPaymentNarration] = useState("");
+  const [paymentChequeNumber, setPaymentChequeNumber] = useState("");
+  const [paymentChequeDate, setPaymentChequeDate] = useState("");
   const [mixAmounts, setMixAmounts] = useState<MixReceiptAmounts>(EMPTY_MIX_RECEIPT_AMOUNTS);
   const [mixTouched, setMixTouched] = useState<Set<MixReceiptMethod>>(new Set());
   const [isRecordingPayment, setIsRecordingPayment] = useState(false);
@@ -2604,6 +2607,8 @@ const POSDashboard = () => {
     setPaymentDate(new Date());
     setPaymentMode("cash");
     setPaymentNarration("");
+    setPaymentChequeNumber("");
+    setPaymentChequeDate("");
     setMixAmounts(EMPTY_MIX_RECEIPT_AMOUNTS);
     setMixTouched(new Set());
     setAdvanceBalance(0);
@@ -2756,7 +2761,7 @@ const POSDashboard = () => {
           });
         }
       } else {
-        const receiptDescription = `Payment received for POS sale ${selectedSaleForPayment.sale_number}${paymentNarration ? " - " + paymentNarration : ""}`;
+        const receiptDescription = `Payment received for POS sale ${selectedSaleForPayment.sale_number}${paymentNarration ? " - " + paymentNarration : ""}${paymentMode === "cheque" ? chequeDescriptionSuffix(paymentChequeNumber, paymentChequeDate) : ""}`;
         const legs: { method: string; amount: number }[] = isMix
           ? mixLegs
           : [{ method: paymentMode, amount }];
@@ -2861,6 +2866,8 @@ const POSDashboard = () => {
         currentBalance,
         paymentMethod: receiptMethodLabel,
         narration: paymentNarration,
+        chequeNumber: paymentMode === "cheque" ? paymentChequeNumber.trim() : "",
+        chequeDate: paymentMode === "cheque" ? paymentChequeDate : "",
       };
 
       setReceiptData(newReceiptData);
@@ -2942,7 +2949,7 @@ const POSDashboard = () => {
   const buildReceiptWhatsAppMessage = (data: NonNullable<typeof receiptData>) => {
     const fmt = (n: number) => Math.round(n).toLocaleString("en-IN");
     const disc = whatsappPaymentReceiptDiscountLines(data.discountAmount, data.discountReason, fmt);
-    return `*PAYMENT RECEIPT*\n\nReceipt No: ${data.voucherNumber}\nDate: ${data.voucherDate ? format(new Date(data.voucherDate), 'dd/MM/yyyy') : '-'}\n\nCustomer: ${data.customerName?.toUpperCase()}\nInvoice: ${data.invoiceNumber}\n\nInvoice Amount: ₹${fmt(data.invoiceAmount)}\nPaid Amount: ₹${fmt(data.paidAmount)}${disc}\nBalance: ₹${fmt(data.currentBalance)}\n\nPayment Mode: ${data.paymentMethod.toUpperCase()}\n${data.narration ? `\nNotes: ${data.narration}` : ''}\n\nThank you for your payment!`;
+    return `*PAYMENT RECEIPT*\n\nReceipt No: ${data.voucherNumber}\nDate: ${data.voucherDate ? format(new Date(data.voucherDate), 'dd/MM/yyyy') : '-'}\n\nCustomer: ${data.customerName?.toUpperCase()}\nInvoice: ${data.invoiceNumber}\n\nInvoice Amount: ₹${fmt(data.invoiceAmount)}\nPaid Amount: ₹${fmt(data.paidAmount)}${disc}\nBalance: ₹${fmt(data.currentBalance)}\n\nPayment Mode: ${data.paymentMethod.toUpperCase()}${whatsappPaymentReceiptPaymentDetailLines(data)}\n${data.narration ? `\nNotes: ${data.narration}` : ''}\n\nThank you for your payment!`;
   };
 
   const handleSendReceiptWhatsApp = () => {
@@ -5507,6 +5514,14 @@ const POSDashboard = () => {
                 </Select>
               </div>
             </div>
+            {paymentMode === "cheque" && (
+              <ChequeDetailsInputs
+                chequeNumber={paymentChequeNumber}
+                chequeDate={paymentChequeDate}
+                onChequeNumberChange={setPaymentChequeNumber}
+                onChequeDateChange={setPaymentChequeDate}
+              />
+            )}
             {paymentMode === MIX_RECEIPT_METHOD && (
               <MixReceiptInputs
                 amounts={mixAmounts}

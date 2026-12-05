@@ -54,7 +54,7 @@ import { setCloudUsageRouteOverlay } from "@/lib/cloudUsageDiagnostics";
 import { safeMapGet } from "@/lib/coerceToMap";
 import { loadSupplierBalanceMapForOrg } from "@/utils/supplierBalanceUtils";
 import { fetchAllSuppliers } from "@/utils/fetchAllRows";
-import { whatsappPaymentReceiptDiscountLines } from "@/utils/paymentReceiptWhatsApp";
+import { chequeDescriptionSuffix, whatsappPaymentReceiptDiscountLines, whatsappPaymentReceiptPaymentDetailLines } from "@/utils/paymentReceiptWhatsApp";
 import {
   assertCustomerPaymentWithinOutstandingCap,
   formatPaymentExceedsOutstandingMessage,
@@ -178,7 +178,7 @@ export const FloatingPayments = ({ open, onOpenChange, prefill, onCustomerReceip
                   if (!receiptData?.customerPhone) { toast.error("No phone number"); return; }
                   const fmt = (n: number) => Math.round(n).toLocaleString("en-IN");
                   const disc = whatsappPaymentReceiptDiscountLines(receiptData.discountAmount, receiptData.discountReason, fmt);
-                  const msg = `*PAYMENT RECEIPT*\nReceipt: ${receiptData.voucherNumber}\nDate: ${receiptData.voucherDate}\nCustomer: ${receiptData.customerName}\nPaid: ₹${fmt(receiptData.paidAmount)}${disc}\nBalance: ₹${fmt(receiptData.currentBalance)}\nMode: ${receiptData.paymentMethod?.toUpperCase()}`;
+                  const msg = `*PAYMENT RECEIPT*\nReceipt: ${receiptData.voucherNumber}\nDate: ${receiptData.voucherDate}\nCustomer: ${receiptData.customerName}\nPaid: ₹${fmt(receiptData.paidAmount)}${disc}\nBalance: ₹${fmt(receiptData.currentBalance)}\nMode: ${receiptData.paymentMethod?.toUpperCase()}${whatsappPaymentReceiptPaymentDetailLines(receiptData)}`;
                   const phone = receiptData.customerPhone.replace(/\D/g, '');
                   window.open(`https://wa.me/${phone.startsWith('91') ? phone : '91' + phone}?text=${encodeURIComponent(msg)}`, '_blank');
                 }}>
@@ -225,6 +225,7 @@ function CustomerPaymentForm({
   const [amount, setAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [chequeNumber, setChequeNumber] = useState("");
+  const [chequeDate, setChequeDate] = useState("");
   const [transactionId, setTransactionId] = useState("");
   const [description, setDescription] = useState("");
   const [customerSearchOpen, setCustomerSearchOpen] = useState(false);
@@ -419,6 +420,7 @@ function CustomerPaymentForm({
     setAmount("");
     setPaymentMethod("cash");
     setChequeNumber("");
+    setChequeDate("");
     setTransactionId("");
     setDescription("");
   };
@@ -491,7 +493,7 @@ function CustomerPaymentForm({
       let voucherNumber = await generateVoucherNumber(supabase, "receipt", receiptDateYmd);
 
       let paymentDetails = '';
-      if (paymentMethod === 'cheque' && chequeNumber) paymentDetails = ` | Cheque No: ${chequeNumber}`;
+      if (paymentMethod === 'cheque' && chequeNumber) paymentDetails = chequeDescriptionSuffix(chequeNumber, chequeDate);
       else if ((paymentMethod === 'upi' || paymentMethod === 'bank_transfer') && transactionId) paymentDetails = ` | Transaction ID: ${transactionId}`;
 
       const createdIds: string[] = [];
@@ -670,6 +672,12 @@ function CustomerPaymentForm({
       invalidateMoneyViewsAfterMutation(queryClient, organizationId, referenceId);
 
       const totalPaid = parseFloat(amount);
+      // Cheque no. / date or UTR for the receipt's WhatsApp message.
+      const receiptChequeDetails = {
+        chequeNumber: paymentMethod === 'cheque' ? chequeNumber : '',
+        chequeDate: paymentMethod === 'cheque' ? chequeDate : '',
+        transactionId: paymentMethod === 'upi' || paymentMethod === 'bank_transfer' ? transactionId : '',
+      };
       if (data.isOpeningBalancePayment) {
         const customer = customersWithBalance?.find(c => c.id === referenceId);
         onShowReceipt({
@@ -679,6 +687,7 @@ function CustomerPaymentForm({
           invoiceDate: format(voucherDate, 'yyyy-MM-dd'), invoiceAmount: customerBalance || 0,
           paidAmount: totalPaid, previousBalance: customerBalance || 0,
           currentBalance: (customerBalance || 0) - totalPaid, paymentMethod,
+          ...receiptChequeDetails,
         });
       } else if (data.processedInvoices.length > 0) {
         const first = data.processedInvoices[0].invoice;
@@ -693,6 +702,7 @@ function CustomerPaymentForm({
           previousBalance: data.processedInvoices.reduce((sum: number, p: any) => sum + p.previousBalance, 0),
           currentBalance: data.processedInvoices.reduce((sum: number, p: any) => sum + p.currentBalance, 0),
           paymentMethod,
+          ...receiptChequeDetails,
         });
       }
       onSaved?.();
@@ -837,6 +847,8 @@ function CustomerPaymentForm({
         <div className="space-y-1">
           <Label className="text-xs">Cheque Number</Label>
           <Input placeholder="Cheque no." value={chequeNumber} onChange={(e) => setChequeNumber(e.target.value)} className="h-9 text-xs" />
+          <Label className="text-xs">Cheque Date</Label>
+          <Input type="date" aria-label="Cheque date" value={chequeDate} onChange={(e) => setChequeDate(e.target.value)} className="h-9 text-xs" />
         </div>
       )}
       {(paymentMethod === 'upi' || paymentMethod === 'bank_transfer') && (

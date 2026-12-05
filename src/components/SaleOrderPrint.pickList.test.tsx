@@ -68,9 +68,10 @@ describe("Available Stock Pick List: which figure is stock and which is the orde
     // Size 5: 22 in stock for 1 ordered. Size 6: 9 in stock for 12 ordered.
     expect(stock[0].style.color).not.toBe(stock[1].style.color);
     expect(stock[1].style.color).toBe("rgb(185, 28, 28)");
-    // The order figure has its own colour, so the two never look alike.
-    expect(order[0].style.color).toBe(order[1].style.color);
-    expect(order[0].style.color).not.toBe(stock[0].style.color);
+    // Stock in blue, the order in black (KS Footwear, Dec 2026), so the two never look alike.
+    expect(stock[0].style.color).toBe("rgb(29, 78, 216)");
+    expect(order[0].style.color).toBe("rgb(0, 0, 0)");
+    expect(order[1].style.color).toBe("rgb(0, 0, 0)");
   });
 
   it("a line above the table says what the two words mean, on every page", () => {

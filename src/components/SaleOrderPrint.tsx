@@ -596,14 +596,16 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
 
     // ── Available-stock: article-wise size matrix page ──────────────────────
     // Each size shows two labelled figures, one under the other:
-    //     STOCK 22      pieces in hand now (red when fewer than ordered)
-    //     ORDER  1      pieces ordered
+    //     STOCK 22      pieces in hand now: blue (red when fewer than ordered)
+    //     ORDER  1      pieces ordered: black
     // It was "22/1" in small type: staff could not tell which number was stock and which the order.
+    // Dec 2026 (KS Footwear): stock in blue and the order in black, so the order stands out.
     const stockOrderLabels = pickCellLayout.labels;
-    const ORDER_COLOR = '#1d4ed8';
+    const STOCK_COLOR = '#1d4ed8';
+    const ORDER_COLOR = '#000';
     const renderAvlOrd = (available: number, ordered: number) => {
       const short = ordered > 0 && available < ordered;
-      const avlColor = short || (ordered > 0 && available <= 0) ? '#b91c1c' : '#000';
+      const avlColor = short || (ordered > 0 && available <= 0) ? '#b91c1c' : STOCK_COLOR;
       const label: React.CSSProperties = {
         fontSize: `${pickCellLayout.labelPt}pt`, fontWeight: 800, color: '#444', letterSpacing: '0.04em',
         textAlign: 'left', whiteSpace: 'nowrap',
@@ -617,9 +619,9 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
             alignItems: 'baseline', lineHeight: 1.12,
           }}
         >
-          <span style={label}>{stockOrderLabels[0]}</span>
+          {/* One-letter labels stay grey: a coloured "S" / "O" beside a number reads as a digit. */}
+          <span style={{ ...label, color: pickCellLayout.oneLetter ? '#444' : STOCK_COLOR }}>{stockOrderLabels[0]}</span>
           <span data-pick-stock style={{ ...num, color: avlColor }}>{available}</span>
-          {/* One-letter label stays grey: a blue "O" beside a blue number reads as a zero. */}
           <span style={{ ...label, color: pickCellLayout.oneLetter ? '#444' : ORDER_COLOR }}>{stockOrderLabels[1]}</span>
           <span data-pick-order style={{ ...num, color: ORDER_COLOR }}>{ordered}</span>
         </span>
@@ -635,7 +637,7 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
           padding: isA4 ? '4px 6px' : '3px 4px', fontSize: isA4 ? '9pt' : '7.5pt', fontWeight: 800, color: '#000',
         }}
       >
-        <span>
+        <span style={{ color: STOCK_COLOR }}>
           <span style={{ fontWeight: 900 }}>{stockOrderLabels[0]}</span> = pieces in stock now
         </span>
         <span style={{ color: ORDER_COLOR }}>
