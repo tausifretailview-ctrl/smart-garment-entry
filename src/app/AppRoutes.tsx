@@ -66,6 +66,7 @@ import {
   ManualJournalEntry,
   ThirdPartyVoucherEntry,
   CapitalInvestment,
+  LoansEmi,
   ThirdPartyBalancesPage,
   BankStatementPage,
   LedgerOpeningBalances,
@@ -1855,6 +1856,18 @@ export function AppRoutes() {
               <RoleProtectedRoute allowedRoles={["admin", "manager"]}>
                 <Layout>
                   <CapitalInvestment />
+                </Layout>
+              </RoleProtectedRoute>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="loans-emi"
+          element={
+            <ProtectedRoute>
+              <RoleProtectedRoute allowedRoles={["admin", "manager"]}>
+                <Layout>
+                  <LoansEmi />
                 </Layout>
               </RoleProtectedRoute>
             </ProtectedRoute>

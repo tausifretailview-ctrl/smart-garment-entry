@@ -107,6 +107,9 @@ export const LIVE_MONEY_QUERY_HEADS = [
   "rpt-customer-balance",
   "rpt-daily-cashier",
   "students-fee-collection",
+  // Accounts → Loans & EMI (outstanding, EMIs paid / overdue).
+  "loans",
+  "loan-payments",
   "fee-collection-summary",
   "student-fee-payments-history",
 ] as const;

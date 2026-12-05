@@ -60,6 +60,7 @@ import {
 } from "@/utils/accounting/thirdPartyVoucherHistory";
 import { calculateGlAccountLedger } from "@/utils/accountingReportUtils";
 import { filterCapitalLedgers } from "@/utils/accounting/capitalAccounts";
+import { isLoanVoucherDescription } from "@/utils/accounting/loans";
 
 type Direction = "paid_out" | "received";
 type MasterAccountType = "Asset" | "Liability";
@@ -858,6 +859,19 @@ export default function ThirdPartyVoucherEntry() {
                                   {parseThirdPartyNarration(v.description) || "—"}
                                 </TableCell>
                                 <TableCell className="py-2.5 text-right">
+                                  {isLoanVoucherDescription(v.description) ? (
+                                    // EMI / loan entries carry a principal + interest split: change them in Loans & EMI.
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      className="h-8 px-2 text-xs"
+                                      data-testid="third-party-loan-entry"
+                                      onClick={() => orgNavigate("/loans-emi")}
+                                    >
+                                      Loans &amp; EMI
+                                    </Button>
+                                  ) : (
                                   <div className="inline-flex items-center gap-1">
                                     <Button
                                       type="button"
@@ -879,6 +893,7 @@ export default function ThirdPartyVoucherEntry() {
                                       <Trash2 className="h-3.5 w-3.5" />
                                     </Button>
                                   </div>
+                                  )}
                                 </TableCell>
                               </TableRow>
                             );
