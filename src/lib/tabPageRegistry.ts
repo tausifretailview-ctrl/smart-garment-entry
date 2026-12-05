@@ -344,6 +344,11 @@ export const TAB_PAGE_REGISTRY: Record<string, TabPageDef> = {
     layout: "layout",
     roles: ["admin", "manager"],
   },
+  "loans-emi": {
+    loader: () => import("@/pages/accounts/LoansEmi"),
+    layout: "layout",
+    roles: ["admin", "manager"],
+  },
   "third-party-balances": {
     loader: () => import("@/pages/accounts/ThirdPartyBalancesPage"),
     layout: "layout",
