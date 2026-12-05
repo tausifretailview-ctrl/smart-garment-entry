@@ -1,0 +1,143 @@
+import { test, expect } from "./support/test";
+import { E2E_ORG_ID, E2E_ORG_SLUG } from "./support/mockBackend";
+
+/**
+ * Settings → Purchase → Excel-style purchase entry (Dec 2026, wholesale distributors): a new
+ * bill typed like a spreadsheet. Two new items typed freely and one existing item picked from
+ * the suggestions; Brand turned on from Columns. Save makes the two items in Product Master
+ * (stock 0, the purchase adds it) and the bill saves with all three lines.
+ */
+const supplier = { id: "sup-1", organization_id: E2E_ORG_ID, supplier_name: "ACME TEXTILES", deleted_at: null };
+const denim = {
+  id: "p-denim", organization_id: E2E_ORG_ID, product_name: "DENIM JEANS", brand: "LEE", category: "JEANS", style: null, color: null,
+  hsn_code: "6203", gst_per: 5, purchase_gst_percent: 5, sale_gst_percent: 5, uom: "PCS", status: "active", product_type: "goods", deleted_at: null,
+};
+const denim32 = {
+  id: "v-denim-32", organization_id: E2E_ORG_ID, product_id: "p-denim", size: "32", color: null, barcode: "100001", barcode_source: "generated",
+  pur_price: 400, sale_price: 699, mrp: 999, stock_qty: 3, active: true, deleted_at: null, products: denim,
+};
+
+test("Excel-style purchase: type new items, pick an existing one, save makes the items and the bill", async ({ page, backend }) => {
+  backend.tables.settings[0].purchase_settings = { excel_style_entry: true, default_tax_rate: 5 };
+  backend.addRows("suppliers", [supplier]).addRows("products", [denim]).addRows("product_variants", [denim32]);
+  backend.keepInserts("products", "product_variants");
+  let nextBarcode = 90001001;
+  backend.onRpc("generate_next_barcode", () => String(nextBarcode++));
+  backend.onRpc("save_purchase_bill_with_items_atomic", (args) => ({
+    ...(args.p_bill as Record<string, unknown>),
+    id: "bill-1",
+    software_bill_no: "PUR/26-27/1",
+    organization_id: E2E_ORG_ID,
+  }));
+
+  await page.goto(`/${E2E_ORG_SLUG}/purchase-entry`);
+  const sheet = page.getByTestId("purchase-excel-sheet");
+  await expect(sheet).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("purchase-sheet-switch")).toBeVisible();
+  // The normal screen's search box is not shown in the sheet.
+  await expect(page.getByPlaceholder("SEARCH BY NAME, BRAND, CATEGORY OR STYLE...")).toHaveCount(0);
+
+  const names = sheet.getByTestId("purchase-sheet-name");
+  // Row 1: a new item, Enter / Tab across the row.
+  await names.last().fill("Cotton Shirt Plain");
+  await names.first().press("Tab");
+  const row1 = sheet.getByTestId("purchase-sheet-row").nth(0);
+  await expect(row1.getByTestId("purchase-sheet-qty")).toBeFocused();
+  await page.keyboard.type("20");
+  await page.keyboard.press("Enter");
+  await expect(row1.getByTestId("purchase-sheet-pur_price")).toBeFocused();
+  await page.keyboard.type("450");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("799");
+  await expect(row1.getByTestId("purchase-sheet-amount")).toHaveText("9,000.00");
+  await expect(row1).toContainText("NEW");
+  // On through MRP (when the shop uses it), GST %, Disc % and to the new row.
+  await expect(row1.getByTestId("purchase-sheet-gst_per")).toHaveValue("5");
+  const afterSale = (await row1.getByTestId("purchase-sheet-mrp").count()) + 3;
+  for (let i = 0; i < afterSale; i += 1) await page.keyboard.press("Enter");
+  await expect(names.last()).toBeFocused();
+
+  // Row 2: an existing item from the suggestions.
+  await page.keyboard.type("denim");
+  const suggestions = page.getByTestId("purchase-sheet-suggestions");
+  await expect(suggestions).toContainText("DENIM JEANS");
+  await suggestions.getByRole("option").first().click();
+  const row2 = sheet.getByTestId("purchase-sheet-row").nth(1);
+  await expect(row2.getByTestId("purchase-sheet-qty")).toBeFocused();
+  await page.keyboard.type("5");
+  await expect(row2.getByTestId("purchase-sheet-pur_price")).toHaveValue("400");
+  await expect(row2).not.toContainText("NEW");
+
+  // Row 3: another new item; its Brand from the Columns button.
+  await names.last().fill("Polo Tee");
+  const row3 = sheet.getByTestId("purchase-sheet-row").nth(2);
+  await row3.getByTestId("purchase-sheet-qty").fill("10");
+  await row3.getByTestId("purchase-sheet-pur_price").fill("200");
+  await row3.getByTestId("purchase-sheet-sale_price").fill("399");
+  await page.getByTestId("purchase-sheet-columns").click();
+  await page.getByRole("checkbox", { name: "Brand" }).click();
+  await page.keyboard.press("Escape");
+  await row3.getByTestId("purchase-sheet-brand").fill("ACME");
+  // An existing item's details come from Product Master.
+  await expect(row2.getByTestId("purchase-sheet-brand")).toBeDisabled();
+  await expect(row2.getByTestId("purchase-sheet-brand")).toHaveValue("LEE");
+  await expect(page.getByTestId("purchase-sheet-summary")).toContainText("3 items");
+  await expect(page.getByTestId("purchase-sheet-summary")).toContainText("2 new");
+  await expect(page.getByTestId("purchase-sheet-summary")).toContainText("Qty 35");
+
+  // Normal screen is refused while new items wait in the sheet.
+  await page.getByTestId("purchase-sheet-switch").getByRole("radio", { name: "Normal" }).click();
+  await expect(page.getByText("New items are in the sheet").first()).toBeVisible();
+  await expect(sheet).toBeVisible();
+
+  await page.locator("#supplier_name").click();
+  await page.getByRole("option", { name: "ACME TEXTILES" }).click();
+  await page.locator("#supplier_invoice_no").fill("INV-88");
+  await page.locator("footer.entry-page-footer").getByRole("button", { name: /Save Bill/ }).click();
+  await expect(page.getByRole("dialog", { name: /Bill Saved Successfully/ })).toBeVisible({ timeout: 20_000 });
+
+  // The two typed items were made, with 0 stock (the purchase adds it).
+  const madeProducts = backend.tables.products.filter((p) => p.id !== "p-denim");
+  expect(madeProducts.map((p) => [p.product_name, p.brand ?? null])).toEqual([
+    ["Cotton Shirt Plain", null],
+    ["Polo Tee", "ACME"],
+  ]);
+  const madeSizes = backend.tables.product_variants.filter((v) => v.id !== "v-denim-32");
+  expect(madeSizes).toHaveLength(2);
+  for (const v of madeSizes) expect(v).toMatchObject({ stock_qty: 0, size: "None" });
+
+  const { p_items } = backend.rpcCalls("save_purchase_bill_with_items_atomic")[0] as { p_items: Record<string, unknown>[] };
+  expect(p_items).toHaveLength(3);
+  const shirt = madeSizes.find((v) => v.product_id === madeProducts[0].id)!;
+  const polo = madeSizes.find((v) => v.product_id === madeProducts[1].id)!;
+  expect(p_items[0]).toMatchObject({ sku_id: shirt.id, qty: 20, pur_price: 450, sale_price: 799, line_total: 9000 });
+  expect(p_items[1]).toMatchObject({ sku_id: "v-denim-32", product_id: "p-denim", qty: 5, pur_price: 400 });
+  expect(p_items[2]).toMatchObject({ sku_id: polo.id, qty: 10, pur_price: 200, line_total: 2000 });
+});
+
+test("Excel-style purchase: a row without qty is not saved and nothing is made", async ({ page, backend }) => {
+  backend.tables.settings[0].purchase_settings = { excel_style_entry: true };
+  backend.addRows("suppliers", [supplier]);
+  backend.keepInserts("products", "product_variants");
+  backend.onRpc("save_purchase_bill_with_items_atomic", () => ({ id: "x" }));
+
+  await page.goto(`/${E2E_ORG_SLUG}/purchase-entry`);
+  const sheet = page.getByTestId("purchase-excel-sheet");
+  await expect(sheet).toBeVisible({ timeout: 60_000 });
+  await sheet.getByTestId("purchase-sheet-name").last().fill("Plain Tee");
+  await page.locator("#supplier_name").click();
+  await page.getByRole("option", { name: "ACME TEXTILES" }).click();
+  await page.locator("#supplier_invoice_no").fill("INV-89");
+  await page.locator("footer.entry-page-footer").getByRole("button", { name: /Save Bill/ }).click();
+  await expect(page.getByText("Row 1: qty is missing").first()).toBeVisible();
+  expect(backend.tables.products ?? []).toHaveLength(0);
+  expect(backend.rpcCalls("save_purchase_bill_with_items_atomic")).toHaveLength(0);
+});
+
+test("Setting off: the normal purchase screen, no sheet", async ({ page, backend }) => {
+  backend.addRows("suppliers", [supplier]);
+  await page.goto(`/${E2E_ORG_SLUG}/purchase-entry`);
+  await expect(page.getByPlaceholder("SEARCH BY NAME, BRAND, CATEGORY OR STYLE...")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("purchase-excel-sheet")).toHaveCount(0);
+  await expect(page.getByTestId("purchase-sheet-switch")).toHaveCount(0);
+});

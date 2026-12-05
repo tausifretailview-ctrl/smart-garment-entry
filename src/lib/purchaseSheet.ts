@@ -1,0 +1,223 @@
+/**
+ * Excel-style purchase entry (Dec 2026, wholesale distributors).
+ *
+ * Settings → Purchase → "Excel-style purchase entry" (purchase_settings.excel_style_entry, off by
+ * default). A new purchase bill is typed like a spreadsheet: one row per item, Product Name wide
+ * on the left, then Qty, Pur Rate, Sale Rate, MRP, GST %, Disc % and Amount; Category, Brand,
+ * Style, HSN, Unit, Colour, Size and Barcode come from the Columns button.
+ *
+ * A row picked from the suggestions is that existing item. A row typed freely is a new item
+ * (`sheet_new`, no sku_id yet): when the bill is saved, the items are made first, the way
+ * Product Master → Create products makes them (saveProductMasterRows, sizes the product already
+ * has are used), then the bill saves through the normal purchase save, which adds the stock.
+ * The normal purchase screen is not changed.
+ */
+import type { ProductMasterRow, RowResult } from "@/lib/data/productMasterRows";
+
+export type SheetLine = {
+  temp_id: string;
+  product_id: string;
+  sku_id: string;
+  product_name: string;
+  size: string;
+  qty: number;
+  pur_price: number;
+  sale_price: number;
+  mrp?: number;
+  gst_per: number;
+  hsn_code: string;
+  barcode: string;
+  discount_percent: number;
+  line_total: number;
+  brand?: string;
+  category?: string;
+  color?: string;
+  style?: string;
+  uom?: string;
+  /** Typed in the Excel-style sheet and not yet in Product Master: made when the bill is saved. */
+  sheet_new?: boolean;
+};
+
+/** Columns the user can show or hide (Product Name, Qty, Pur Rate, Sale Rate and Amount always show). */
+export type SheetColumnKey =
+  | "category"
+  | "brand"
+  | "style"
+  | "color"
+  | "size"
+  | "hsn_code"
+  | "uom"
+  | "barcode"
+  | "mrp"
+  | "gst_per"
+  | "discount_percent";
+
+export const SHEET_OPTIONAL_COLUMNS: Array<{ key: SheetColumnKey; label: string }> = [
+  { key: "category", label: "Category" },
+  { key: "brand", label: "Brand" },
+  { key: "style", label: "Style" },
+  { key: "hsn_code", label: "HSN" },
+  { key: "uom", label: "Unit" },
+  { key: "color", label: "Colour" },
+  { key: "size", label: "Size" },
+  { key: "barcode", label: "Barcode" },
+  { key: "mrp", label: "MRP" },
+  { key: "gst_per", label: "GST %" },
+  { key: "discount_percent", label: "Disc %" },
+];
+
+const KEYS = new Set<string>(SHEET_OPTIONAL_COLUMNS.map((c) => c.key));
+
+/** Shown until the user picks: GST % and Disc %, and MRP when the shop uses MRP. */
+export function defaultSheetColumns(showMrp: boolean): SheetColumnKey[] {
+  return [...(showMrp ? (["mrp"] as const) : []), "gst_per", "discount_percent"];
+}
+
+export const SHEET_COLUMNS_STORAGE_KEY = "ezzy.purchaseSheet.columns.v1";
+export const SHEET_VIEW_STORAGE_KEY = "ezzy.purchaseSheet.view.v1";
+
+/** The saved column choice, or the default when nothing (or nothing readable) is saved. */
+export function readSheetColumns(raw: string | null | undefined, fallback: SheetColumnKey[]): SheetColumnKey[] {
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return fallback;
+    return parsed.filter((k): k is SheetColumnKey => typeof k === "string" && KEYS.has(k));
+  } catch {
+    return fallback;
+  }
+}
+
+type SettingsLike = { purchase_settings?: unknown } | null | undefined;
+
+export function isPurchaseSheetEnabled(settings: SettingsLike): boolean {
+  return (settings?.purchase_settings as { excel_style_entry?: unknown } | null | undefined)?.excel_style_entry === true;
+}
+
+export function isSheetNewLine(line: Pick<SheetLine, "sku_id" | "sheet_new">): boolean {
+  return !line.sku_id && line.sheet_new === true;
+}
+
+const str = (v: unknown) => (v == null ? "" : String(v).trim());
+const numStr = (v: number | undefined | null) => (v == null || !Number.isFinite(Number(v)) || Number(v) === 0 ? "" : String(v));
+
+/**
+ * The bill's new items as Product Master rows (stock 0: the purchase adds it), with the line
+ * index each row came from.
+ */
+export function sheetLinesToMasterRows(lines: readonly SheetLine[]): { rows: ProductMasterRow[]; indexes: number[] } {
+  const rows: ProductMasterRow[] = [];
+  const indexes: number[] = [];
+  lines.forEach((l, i) => {
+    if (!isSheetNewLine(l)) return;
+    indexes.push(i);
+    rows.push({
+      product_name: str(l.product_name),
+      brand: str(l.brand),
+      category: str(l.category),
+      style: str(l.style),
+      color: str(l.color),
+      size: str(l.size),
+      hsn_code: str(l.hsn_code),
+      gst_per: l.gst_per == null ? "" : String(l.gst_per),
+      uom: str(l.uom),
+      pur_price: numStr(l.pur_price),
+      sale_price: numStr(l.sale_price),
+      mrp: numStr(l.mrp),
+      barcode: str(l.barcode),
+      opening_qty: "0",
+    });
+  });
+  return { rows, indexes };
+}
+
+/**
+ * Put the made items on their lines (product, item id, barcode, size "None" when blank). Rows
+ * that could not be made stay new and are listed as "Row 3: …" (row = line number on screen).
+ */
+export function applySheetProductResults<T extends SheetLine>(
+  lines: readonly T[],
+  indexes: readonly number[],
+  results: readonly RowResult[],
+): { lines: T[]; errors: string[] } {
+  const out = [...lines];
+  const errors: string[] = [];
+  const byRow = new Map(results.map((r) => [r.index, r]));
+  indexes.forEach((lineIndex, rowIndex) => {
+    const res = byRow.get(rowIndex);
+    const line = out[lineIndex];
+    if (res && (res.status === "created" || res.status === "existing") && res.variantId && res.productId) {
+      out[lineIndex] = {
+        ...line,
+        product_id: res.productId,
+        sku_id: res.variantId,
+        barcode: str(line.barcode) || res.barcode || "",
+        size: str(line.size) || "None",
+        sheet_new: false,
+      };
+    } else {
+      errors.push(`Row ${lineIndex + 1}: ${res?.message || "item not made"}`);
+    }
+  });
+  return { lines: out, errors };
+}
+
+/** A suggestion's item (a size row with its product) as the line's fields. */
+export function sheetLineFromVariant(v: {
+  id: string;
+  size?: string | null;
+  color?: string | null;
+  barcode?: string | null;
+  pur_price?: number | null;
+  sale_price?: number | null;
+  mrp?: number | null;
+  product_id?: string | null;
+  products?: {
+    id?: string;
+    product_name?: string | null;
+    brand?: string | null;
+    category?: string | null;
+    style?: string | null;
+    color?: string | null;
+    hsn_code?: string | null;
+    gst_per?: number | null;
+    purchase_gst_percent?: number | null;
+    uom?: string | null;
+  } | null;
+}): Omit<SheetLine, "temp_id" | "qty" | "discount_percent" | "line_total"> {
+  const p = v.products ?? {};
+  return {
+    product_id: str(v.product_id || p.id),
+    sku_id: v.id,
+    product_name: str(p.product_name),
+    size: str(v.size),
+    pur_price: Number(v.pur_price) || 0,
+    sale_price: Number(v.sale_price) || 0,
+    mrp: Number(v.mrp) || 0,
+    gst_per: Number(p.purchase_gst_percent ?? p.gst_per) || 0,
+    hsn_code: str(p.hsn_code),
+    barcode: str(v.barcode),
+    brand: str(p.brand),
+    category: str(p.category),
+    style: str(p.style),
+    color: str(v.color || p.color),
+    uom: str(p.uom),
+    sheet_new: false,
+  };
+}
+
+/** The suggestion to pre-select: the first one only when its name is exactly what was typed. */
+export function sheetDefaultSuggestion(typed: string, names: readonly string[]): number {
+  const k = typed.trim().toLowerCase();
+  return k && names.length > 0 && names[0].trim().toLowerCase() === k ? 0 : -1;
+}
+
+/** Rows the sheet cannot save: no name, or no qty ("Row 2: qty is missing"). */
+export function sheetLineProblems(lines: readonly Pick<SheetLine, "product_name" | "qty">[]): string[] {
+  const out: string[] = [];
+  lines.forEach((l, i) => {
+    if (!str(l.product_name)) out.push(`Row ${i + 1}: product name is missing`);
+    else if (!(Number(l.qty) > 0)) out.push(`Row ${i + 1}: qty is missing`);
+  });
+  return out;
+}

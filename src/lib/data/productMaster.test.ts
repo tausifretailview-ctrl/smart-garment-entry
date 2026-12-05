@@ -65,7 +65,7 @@ function fakeDb(seed: { products?: Array<Record<string, unknown>>; variants?: Ar
       insert: (r: Record<string, unknown>) => ({
         select: () => ({
           single: () => {
-            if (table === "product_variants" && variants.some((v) => v.barcode === r.barcode && v.deleted_at == null)) {
+            if (table === "product_variants" && r.barcode && variants.some((v) => v.barcode === r.barcode && v.deleted_at == null)) {
               return Promise.resolve({ data: null, error: { code: "23505", message: "dup" } });
             }
             const id = `${table}-${next++}`;
@@ -115,5 +115,38 @@ describe("saving the sheet", () => {
       ["created", ""],
       ["error", "Barcode 777 is twice in this sheet"],
     ]);
+  });
+});
+
+describe("Excel-style purchase: reuse sizes, return ids", () => {
+  it("an existing size is used with its id; new ones are made with 0 stock; a repeat row reuses the new size", async () => {
+    const { db, variants } = fakeDb({
+      products: [{ id: "p-old", organization_id: "o", product_name: "ELN-DUP", brand: "ACME", category: null, style: null, color: null, deleted_at: null }],
+      variants: [{ id: "v-old", organization_id: "o", product_id: "p-old", size: "M", barcode: "111", deleted_at: null }],
+    });
+    const res = await saveProductMasterRows(
+      db,
+      "o",
+      [
+        row({ product_name: "eln dup", brand: "ACME", size: "M" }),
+        row({ product_name: "Cotton Shirt", pur_price: "450", sale_price: "799", opening_qty: "0" }),
+        row({ product_name: "cotton shirt", opening_qty: "0" }),
+      ],
+      { reuseExistingSizes: true },
+    );
+    expect(res[0]).toMatchObject({ status: "existing", productId: "p-old", variantId: "v-old", barcode: "111" });
+    expect(res[1]).toMatchObject({ status: "created" });
+    expect(res[1].variantId).toBeTruthy();
+    expect(res[2]).toMatchObject({ status: "existing", variantId: res[1].variantId });
+    expect(variants.find((v) => v.id === res[1].variantId)).toMatchObject({ stock_qty: 0, pur_price: 450, sale_price: 799 });
+  });
+
+  it("no-barcode shop: a blank barcode stays blank", async () => {
+    const { db, variants } = fakeDb();
+    const res = await saveProductMasterRows(db, "o", [row({ product_name: "Rice Bag" }), row({ product_name: "Dal Bag" })], {
+      noBarcode: true,
+    });
+    expect(res.map((r) => r.status)).toEqual(["created", "created"]);
+    expect(variants.map((v) => [v.barcode, v.barcode_source])).toEqual([["", "none"], ["", "none"]]);
   });
 });

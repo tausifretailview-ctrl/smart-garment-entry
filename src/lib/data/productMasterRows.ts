@@ -38,7 +38,19 @@ export const EMPTY_PRODUCT_MASTER_ROW: ProductMasterRow = {
   uom: "", pur_price: "", sale_price: "", mrp: "", barcode: "", opening_qty: "",
 };
 
-export type RowResult = { index: number; status: "created" | "skipped" | "error"; message?: string };
+/**
+ * One sheet row's outcome. "existing": the size was already there and `reuseExistingSizes` was
+ * asked (Excel-style purchase uses that item). productId / variantId / barcode are set for
+ * "created" and "existing".
+ */
+export type RowResult = {
+  index: number;
+  status: "created" | "skipped" | "existing" | "error";
+  message?: string;
+  productId?: string;
+  variantId?: string;
+  barcode?: string;
+};
 
 const t = (v: string | undefined | null) => String(v ?? "").replace(/\s+/g, " ").trim();
 const num = (v: string | undefined | null): number => {
@@ -92,10 +104,10 @@ export type ProductMasterDb = {
       eq: (k: string, v: unknown) => {
         is: (k: string, v: null) => {
           order: (c: string) => RangeQuery<ProductLite>;
-          eq: (k: string, v: unknown) => PromiseLike<{ data: Array<{ id: string; product_id?: string; size?: string | null }> | null; error: DbError }>;
+          eq: (k: string, v: unknown) => PromiseLike<{ data: Array<{ id: string; product_id?: string; size?: string | null; barcode?: string | null }> | null; error: DbError }>;
         };
         eq: (k: string, v: unknown) => {
-          is: (k: string, v: null) => PromiseLike<{ data: Array<{ id: string; product_id: string; size: string | null }> | null; error: DbError }>;
+          is: (k: string, v: null) => PromiseLike<{ data: Array<{ id: string; product_id: string; size: string | null; barcode?: string | null }> | null; error: DbError }>;
         };
       };
     };
@@ -108,7 +120,15 @@ export async function saveProductMasterRows(
   db: ProductMasterDb,
   organizationId: string,
   rows: readonly ProductMasterRow[],
-  opts: { defaultGst?: number; defaultUom?: string; organizationNumber?: number | null } = {},
+  opts: {
+    defaultGst?: number;
+    defaultUom?: string;
+    organizationNumber?: number | null;
+    /** A size the product already has is used ("existing", with its id) instead of skipped. */
+    reuseExistingSizes?: boolean;
+    /** Wholesale shop without barcodes: a blank barcode stays blank (barcode_source 'none'). */
+    noBarcode?: boolean;
+  } = {},
 ): Promise<RowResult[]> {
   const results: RowResult[] = [];
   const valid: number[] = [];
@@ -187,19 +207,28 @@ export async function saveProductMasterRows(
       continue;
     }
 
-    const { data: variants } = await db.from("product_variants").select("id, product_id, size").eq("organization_id", organizationId).eq("product_id", productId).is("deleted_at", null);
-    const sizes = new Set((variants ?? []).map((v) => t(v.size).toLowerCase() || "none"));
+    const { data: variants } = await db.from("product_variants").select("id, product_id, size, barcode").eq("organization_id", organizationId).eq("product_id", productId).is("deleted_at", null);
+    const sizes = new Map<string, { id: string; barcode: string }>(
+      (variants ?? []).map((v) => [t(v.size).toLowerCase() || "none", { id: v.id, barcode: t(v.barcode) }]),
+    );
 
     for (const { i, r } of items) {
       const size = t(r.size) || "None";
-      if (sizes.has(size.toLowerCase())) {
-        results.push({ index: i, status: "skipped", message: `${name} already has size ${size}` });
+      const had = sizes.get(size.toLowerCase());
+      if (had) {
+        results.push(
+          opts.reuseExistingSizes
+            ? { index: i, status: "existing", productId, variantId: had.id, barcode: had.barcode }
+            : { index: i, status: "skipped", message: `${name} already has size ${size}` },
+        );
         continue;
       }
       try {
         let barcode = t(r.barcode);
-        let source: "generated" | "external" = "generated";
-        if (barcode) {
+        let source: "generated" | "external" | "none" = "generated";
+        if (!barcode && opts.noBarcode) {
+          source = "none";
+        } else if (barcode) {
           if (barcodesInSheet.has(barcode.toLowerCase())) throw new Error(`Barcode ${barcode} is twice in this sheet`);
           const { data: taken } = await db.from("product_variants").select("id").eq("organization_id", organizationId).is("deleted_at", null).eq("barcode", barcode);
           if ((taken ?? []).length > 0) throw new Error(`Barcode ${barcode} is already on another item`);
@@ -209,10 +238,10 @@ export async function saveProductMasterRows(
           if (nextErr || !next) throw new Error("Could not get the next barcode number");
           barcode = String(next);
         }
-        barcodesInSheet.add(barcode.toLowerCase());
+        if (barcode) barcodesInSheet.add(barcode.toLowerCase());
         const opening = num(r.opening_qty);
         const mrp = num(r.mrp);
-        const { error } = await db
+        const { data: made, error } = await db
           .from("product_variants")
           .insert({
             organization_id: organizationId,
@@ -231,8 +260,8 @@ export async function saveProductMasterRows(
           .select("id")
           .single();
         if (error) throw new Error(error.code === "23505" ? `Barcode ${barcode} is already used` : error.message || "Size not saved");
-        sizes.add(size.toLowerCase());
-        results.push({ index: i, status: "created" });
+        sizes.set(size.toLowerCase(), { id: made?.id ?? "", barcode });
+        results.push({ index: i, status: "created", productId, variantId: made?.id, barcode });
       } catch (e) {
         results.push({ index: i, status: "error", message: e instanceof Error ? e.message : "Not saved" });
       }

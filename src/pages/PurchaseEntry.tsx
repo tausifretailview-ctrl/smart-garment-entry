@@ -156,7 +156,17 @@ import { isPhotoImportEnabled, newProductExtrasFromImportRow } from "@/utils/pur
 import type { PhotoBillHeader } from "@/components/purchase/PhotoPurchaseImportDialog";
 import { useDraftSave } from "@/hooks/useDraftSave";
 import { useDashboardInvalidation } from "@/hooks/useDashboardInvalidation";
-import { invalidateStatusBarSummary } from "@/utils/invalidateDashboardQueries";
+import { invalidateProductDashboardQueries, invalidateStatusBarSummary } from "@/utils/invalidateDashboardQueries";
+import { PurchaseExcelSheet } from "@/components/purchase/PurchaseExcelSheet";
+import {
+  SHEET_VIEW_STORAGE_KEY,
+  applySheetProductResults,
+  isPurchaseSheetEnabled,
+  isSheetNewLine,
+  sheetLineProblems,
+  sheetLinesToMasterRows,
+} from "@/lib/purchaseSheet";
+import { saveProductMasterRows, type ProductMasterDb } from "@/lib/data/productMasterRows";
 import { adjustQtyByStep, minQtyForUom } from "@/utils/qtyInput";
 import {
   incrementSupplierInvoiceNumber,
@@ -472,6 +482,8 @@ interface LineItem {
   /** Batch & expiry (SQL 74); written after the bill saves (set_purchase_line_batches). */
   batch_no?: string;
   expiry_date?: string;
+  /** Excel-style sheet: typed as a new item, made in Product Master when the bill is saved. */
+  sheet_new?: boolean;
 }
 
 function normalizeItemCompareString(val: string | null | undefined): string | null {
@@ -2420,6 +2432,99 @@ const PurchaseEntry = () => {
   const noBarcodeMode = barcodeMode === 'none';
   const noBarcodeModeRef = useRef(noBarcodeMode);
   noBarcodeModeRef.current = noBarcodeMode;
+
+  // Settings → Purchase → Excel-style purchase entry (Dec 2026, wholesale distributors): a new
+  // bill's items are typed in a sheet (src/components/purchase/PurchaseExcelSheet.tsx); typed
+  // items are made in Product Master when the bill saves. Off: this screen is unchanged. An
+  // existing bill is always edited in the normal screen.
+  const sheetSettingOn = isPurchaseSheetEnabled(settings);
+  const [sheetView, setSheetViewState] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(SHEET_VIEW_STORAGE_KEY) !== "normal";
+    } catch {
+      return true;
+    }
+  });
+  const sheetActive = sheetSettingOn && sheetView && !isEditMode;
+  const [sheetRowErrors, setSheetRowErrors] = useState<Record<string, string>>({});
+  const setSheetView = (on: boolean) => {
+    if (!on && lineItemsRef.current.some(isSheetNewLine)) {
+      toast({
+        title: "New items are in the sheet",
+        description: "Save the bill (or remove the rows marked NEW) before switching to the normal screen.",
+      });
+      return;
+    }
+    setSheetViewState(on);
+    try {
+      window.localStorage.setItem(SHEET_VIEW_STORAGE_KEY, on ? "sheet" : "normal");
+    } catch {
+      /* this visit only */
+    }
+  };
+  const purchaseDefaults = settings?.purchase_settings as { default_tax_rate?: number; default_uom?: string } | undefined;
+  const makeSheetLine = useCallback(
+    (fields: Partial<LineItem>, tempId: string): LineItem => ({
+      temp_id: tempId,
+      product_id: "",
+      sku_id: "",
+      product_name: "",
+      size: "",
+      qty: 0,
+      pur_price: 0,
+      sale_price: 0,
+      mrp: 0,
+      gst_per: Number(purchaseDefaults?.default_tax_rate) || 0,
+      hsn_code: "",
+      barcode: "",
+      discount_percent: 0,
+      line_total: 0,
+      uom: purchaseDefaults?.default_uom || undefined,
+      ...fields,
+    }),
+    [purchaseDefaults?.default_tax_rate, purchaseDefaults?.default_uom],
+  );
+
+  /**
+   * Save, Excel-style sheet: rows checked, then the typed items made in Product Master (sizes a
+   * product already has are used), their ids put on the lines. Null: nothing saved (told why).
+   * Items already made stay made, so saving again uses them.
+   */
+  const makeSheetItems = async (lines: LineItem[]): Promise<LineItem[] | null> => {
+    const problems = sheetLineProblems(lines);
+    if (problems.length > 0) {
+      toast({ title: "Fill the sheet first", description: problems.slice(0, 4).join(" · "), variant: "destructive" });
+      return null;
+    }
+    if (!lines.some(isSheetNewLine) || !currentOrganization?.id) return lines;
+    const { rows, indexes } = sheetLinesToMasterRows(lines);
+    const results = await saveProductMasterRows(supabase as unknown as ProductMasterDb, currentOrganization.id, rows, {
+      defaultGst: Number(purchaseDefaults?.default_tax_rate) || 0,
+      defaultUom: purchaseDefaults?.default_uom || "NOS",
+      organizationNumber: (currentOrganization as { organization_number?: number } | null)?.organization_number,
+      reuseExistingSizes: true,
+      noBarcode: noBarcodeMode,
+    });
+    const { lines: made, errors } = applySheetProductResults(lines, indexes, results);
+    setLineItems(made);
+    lineItemsRef.current = made;
+    void invalidateProductDashboardQueries(queryClient, currentOrganization.id);
+    const failed: Record<string, string> = {};
+    made.forEach((l) => {
+      if (isSheetNewLine(l)) failed[l.temp_id] = errors.find((e) => e.startsWith(`Row ${made.indexOf(l) + 1}:`)) ?? "Not made";
+    });
+    setSheetRowErrors(failed);
+    if (errors.length > 0) {
+      toast({
+        title: `${errors.length} item${errors.length === 1 ? "" : "s"} could not be made`,
+        description: errors.slice(0, 4).join(" · "),
+        variant: "destructive",
+        duration: 12000,
+      });
+      return null;
+    }
+    return made;
+  };
   // Settings → Purchase → Same barcode series (Patel R Choice, Dec 2026): a product keeps the
   // barcode it was first bought / imported with on every repeat purchase. A new sale price or
   // MRP becomes a second price under the SAME barcode (old stock keeps its price), as for
@@ -6090,7 +6195,7 @@ const PurchaseEntry = () => {
     // Saved meanwhile, the save made the same row again (two rows, same barcode). Syncs not yet
     // started are dropped (the save resolves the price tier itself); running ones are awaited and
     // their lines read again.
-    const startLines = await settleLivePriceSyncs();
+    let startLines = await settleLivePriceSyncs();
     
     // Use Zod schema validation
     const validation = validatePurchaseBill({
@@ -6115,6 +6220,13 @@ const PurchaseEntry = () => {
         variant: "destructive",
       });
       return;
+    }
+
+    // Excel-style sheet: make the typed items first; the bill then saves as usual.
+    if (sheetActive || startLines.some(isSheetNewLine)) {
+      const made = await makeSheetItems(startLines);
+      if (!made) return;
+      startLines = made;
     }
 
     // Reads that need only what is on screen start together now, instead of one after another
@@ -9443,6 +9555,39 @@ const PurchaseEntry = () => {
 
         <section className={cn("purchase-bill-toolbar bg-slate-50 border-b border-slate-200 py-2 shrink-0", entryPageSectionX)}>
           <div className="flex items-center gap-3 flex-wrap">
+            {sheetSettingOn && !isEditMode && (
+              <div
+                role="radiogroup"
+                aria-label="Entry screen"
+                className="flex shrink-0 items-center rounded-lg bg-slate-200/70 p-0.5"
+                data-testid="purchase-sheet-switch"
+              >
+                {([
+                  { on: true, label: "Sheet" },
+                  { on: false, label: "Normal" },
+                ] as const).map((o) => (
+                  <button
+                    key={o.label}
+                    type="button"
+                    role="radio"
+                    aria-checked={sheetView === o.on}
+                    onClick={() => setSheetView(o.on)}
+                    className={cn(
+                      "h-8 rounded-md px-3 text-sm font-medium transition",
+                      sheetView === o.on ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800",
+                    )}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {sheetActive ? (
+              <p className="text-xs text-slate-500">
+                Type each item on its own row. Pick a suggestion for an item you already have; a new name is made in Product Master when you save.
+              </p>
+            ) : (
+            <>
             <div className="flex items-center gap-2 shrink-0">
               <span className={cn("text-sm", entryMode === "grid" ? "font-semibold text-foreground" : "text-muted-foreground")}>
                 Size Grid
@@ -9554,6 +9699,8 @@ const PurchaseEntry = () => {
                 onAddProduct={() => void openAddProductDialog()}
                 onPrefetchAddProduct={prefetchProductEntryDialog}
               />
+            </>
+            )}
 
             <PurchaseTotalQtyBadge totalQty={lineItems.reduce((sum, item) => sum + item.qty, 0)} />
           </div>
@@ -9565,6 +9712,21 @@ const PurchaseEntry = () => {
         </section>
 
         <section className={cn("purchase-bill-lines-panel flex-1 min-h-0 pb-1 overflow-hidden bg-slate-100 relative", entryPageSectionX)}>
+          {sheetActive && currentOrganization?.id ? (
+            <PurchaseExcelSheet
+              organizationId={currentOrganization.id}
+              lines={lineItems}
+              onLinesChange={(next) => {
+                lineItemsRef.current = next;
+                setLineItems(next);
+              }}
+              makeLine={makeSheetLine}
+              recalc={recalcLineTotal}
+              showMrp={purchaseShowMrp}
+              disabled={isBillLocked || loading}
+              rowErrors={sheetRowErrors}
+            />
+          ) : (
           <div className="h-full flex flex-col overflow-hidden rounded-lg border border-slate-200 shadow-sm bg-white">
             <PurchaseLargeBillNotice lineCount={lineItems.length} shownCount={visibleItemCount} />
             <PurchaseBarcodeConflictStrip count={barcodeWarnings.size} />
@@ -9674,6 +9836,7 @@ const PurchaseEntry = () => {
               <p className="text-xs text-center py-2 text-muted-foreground shrink-0">Tip: Press Alt+↓ to copy the last row</p>
             )}
           </div>
+          )}
         </section>
 
       </main>

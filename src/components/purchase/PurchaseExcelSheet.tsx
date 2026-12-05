@@ -1,0 +1,551 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Columns3, FileSpreadsheet, Sparkles, X } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { UOM_OPTIONS } from "@/constants/uom";
+import { cn } from "@/lib/utils";
+import { fetchProductAttributeLists, type AttributeListsDb } from "@/lib/data/productAttributeLists";
+import { searchPurchaseProducts, searchPurchaseVariants, type PurchaseVariantRow } from "@/lib/data/purchaseVariantLookups";
+import {
+  SHEET_COLUMNS_STORAGE_KEY,
+  SHEET_OPTIONAL_COLUMNS,
+  defaultSheetColumns,
+  readSheetColumns,
+  sheetDefaultSuggestion,
+  sheetLineFromVariant,
+  type SheetColumnKey,
+  type SheetLine,
+} from "@/lib/purchaseSheet";
+
+/**
+ * Excel-style purchase entry (Settings → Purchase): the bill's items typed like a spreadsheet.
+ * Product Name is wide and pinned on the left; Enter / Tab go to the next cell and on to the next
+ * row; a new row appears by itself. Typing a name suggests the shop's items (pick one = that
+ * item); a name typed freely is a new item, made in Product Master when the bill is saved
+ * (src/lib/purchaseSheet.ts). The lines are the bill's own lines, so totals, drafts and Save
+ * work as on the normal screen.
+ */
+
+type TextKey = "category" | "brand" | "style" | "hsn_code" | "uom" | "color" | "size" | "barcode";
+type NumKey = "qty" | "pur_price" | "sale_price" | "mrp" | "gst_per" | "discount_percent";
+
+type Col =
+  | { key: "product_name"; kind: "name"; label: string }
+  | { key: TextKey; kind: "text"; label: string; list?: string; width: string }
+  | { key: NumKey; kind: "num"; label: string; width: string; accent?: string }
+  | { key: "line_total"; kind: "amount"; label: string };
+
+const TEXT_COLS: Array<Extract<Col, { kind: "text" }>> = [
+  { key: "category", kind: "text", label: "Category", list: "category", width: "w-36" },
+  { key: "brand", kind: "text", label: "Brand", list: "brand", width: "w-36" },
+  { key: "style", kind: "text", label: "Style", list: "style", width: "w-32" },
+  { key: "hsn_code", kind: "text", label: "HSN", list: "hsn", width: "w-28" },
+  { key: "uom", kind: "text", label: "Unit", list: "uom", width: "w-24" },
+  { key: "color", kind: "text", label: "Colour", list: "color", width: "w-28" },
+  { key: "size", kind: "text", label: "Size", width: "w-20" },
+  { key: "barcode", kind: "text", label: "Barcode", width: "w-36" },
+];
+
+const money = (n: number) =>
+  (Number(n) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const newTempId = () => `sheet_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+
+function readStoredColumns(showMrp: boolean): SheetColumnKey[] {
+  try {
+    return readSheetColumns(window.localStorage.getItem(SHEET_COLUMNS_STORAGE_KEY), defaultSheetColumns(showMrp));
+  } catch {
+    return defaultSheetColumns(showMrp);
+  }
+}
+
+type Suggest = { tempId: string; items: PurchaseVariantRow[]; highlight: number; rect: { left: number; top: number; width: number } };
+
+export type PurchaseExcelSheetProps<T extends SheetLine> = {
+  organizationId: string;
+  lines: T[];
+  onLinesChange: (next: T[]) => void;
+  /** A new line with the shop's defaults (GST, unit) and these fields. */
+  makeLine: (fields: Partial<SheetLine>, tempId: string) => T;
+  /** Works out line_total (UOM-aware, discount), as the normal screen does. */
+  recalc: (line: T) => T;
+  showMrp: boolean;
+  disabled?: boolean;
+  /** Why a row could not be saved, by temp_id. */
+  rowErrors?: Record<string, string>;
+};
+
+export function PurchaseExcelSheet<T extends SheetLine>({
+  organizationId,
+  lines,
+  onLinesChange,
+  makeLine,
+  recalc,
+  showMrp,
+  disabled,
+  rowErrors,
+}: PurchaseExcelSheetProps<T>) {
+  const [optional, setOptional] = useState<SheetColumnKey[]>(() => readStoredColumns(showMrp));
+  const [ghostId, setGhostId] = useState(newTempId);
+  const [suggest, setSuggest] = useState<Suggest | null>(null);
+  const tableRef = useRef<HTMLDivElement>(null);
+  const searchSeq = useRef(0);
+  const searchTimer = useRef<number | null>(null);
+  const linesRef = useRef(lines);
+  linesRef.current = lines;
+
+  const { data: lists } = useQuery({
+    queryKey: ["product-attribute-lists", organizationId],
+    queryFn: () => fetchProductAttributeLists(supabase as unknown as AttributeListsDb, organizationId),
+    staleTime: 60_000,
+  });
+
+  const toggleColumn = (key: SheetColumnKey, on: boolean) => {
+    setOptional((prev) => {
+      const next = on ? SHEET_OPTIONAL_COLUMNS.map((c) => c.key).filter((k) => k === key || prev.includes(k)) : prev.filter((k) => k !== key);
+      try {
+        window.localStorage.setItem(SHEET_COLUMNS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        /* the choice lasts this visit only */
+      }
+      return next;
+    });
+  };
+
+  const columns = useMemo<Col[]>(() => {
+    const on = new Set(optional);
+    return [
+      { key: "product_name", kind: "name", label: "Product name" },
+      ...TEXT_COLS.filter((c) => on.has(c.key)),
+      { key: "qty", kind: "num", label: "Qty", width: "w-20", accent: "after:bg-orange-400" },
+      { key: "pur_price", kind: "num", label: "Pur rate", width: "w-28", accent: "after:bg-amber-400" },
+      { key: "sale_price", kind: "num", label: "Sale rate", width: "w-28", accent: "after:bg-emerald-400" },
+      ...(on.has("mrp") ? [{ key: "mrp", kind: "num", label: "MRP", width: "w-24", accent: "after:bg-sky-400" } as const] : []),
+      ...(on.has("gst_per") ? [{ key: "gst_per", kind: "num", label: "GST %", width: "w-20" } as const] : []),
+      ...(on.has("discount_percent") ? [{ key: "discount_percent", kind: "num", label: "Disc %", width: "w-20" } as const] : []),
+      { key: "line_total", kind: "amount", label: "Amount" },
+    ];
+  }, [optional]);
+  /** Cells the cursor visits (Amount is worked out). */
+  const editableCount = columns.filter((c) => c.kind !== "amount").length;
+
+  /**
+   * Move the cursor. A cell already on screen gets it at once, so a fast typist's next key lands
+   * in it, not in the cell just left; a row still being drawn (just added) gets it next frame.
+   */
+  const focusCell = useCallback((row: number, col: number) => {
+    const tryFocus = () => {
+      const el = tableRef.current?.querySelector<HTMLInputElement>(`[data-sheet-row="${row}"][data-sheet-col="${col}"]`);
+      if (!el || el.disabled) return false;
+      el.focus();
+      el.select?.();
+      return true;
+    };
+    if (!tryFocus()) window.requestAnimationFrame(() => void tryFocus());
+  }, []);
+
+  const updateLine = useCallback(
+    (tempId: string, patch: Partial<SheetLine>) => {
+      const next = linesRef.current.map((l) => (l.temp_id === tempId ? recalc({ ...l, ...patch } as T) : l));
+      onLinesChange(next);
+    },
+    [onLinesChange, recalc],
+  );
+
+  const runSearch = useCallback(
+    (tempId: string, text: string, input: HTMLInputElement) => {
+      if (searchTimer.current) window.clearTimeout(searchTimer.current);
+      const q = text.trim();
+      if (q.length < 2) {
+        setSuggest(null);
+        return;
+      }
+      const seq = ++searchSeq.current;
+      searchTimer.current = window.setTimeout(async () => {
+        try {
+          const products = await searchPurchaseProducts(organizationId, q);
+          const ids = products.slice(0, 40).map((p) => p.id);
+          const items = ids.length
+            ? await searchPurchaseVariants(organizationId, { query: q, productIds: ids, exactNameMatch: true, limit: 30 })
+            : [];
+          if (seq !== searchSeq.current) return;
+          if (items.length === 0) {
+            setSuggest(null);
+            return;
+          }
+          const r = input.getBoundingClientRect();
+          setSuggest({
+            tempId,
+            items,
+            highlight: sheetDefaultSuggestion(q, items.map((i: PurchaseVariantRow) => String(i.products?.product_name ?? ""))),
+            rect: { left: r.left, top: r.bottom + 2, width: Math.max(r.width, 420) },
+          });
+        } catch {
+          if (seq === searchSeq.current) setSuggest(null);
+        }
+      }, 250);
+    },
+    [organizationId],
+  );
+
+  /** Typing a name: the ghost row becomes a line; a picked item's line becomes a new item. */
+  const onNameChange = (tempId: string, text: string, input: HTMLInputElement) => {
+    const existing = linesRef.current.find((l) => l.temp_id === tempId);
+    if (!existing) {
+      if (!text.trim()) return;
+      onLinesChange([...linesRef.current, recalc(makeLine({ product_name: text, sheet_new: true }, tempId))]);
+      setGhostId(newTempId());
+    } else if (existing.sku_id) {
+      // Another name on a row that was an existing item: it is a new item now.
+      updateLine(tempId, { product_name: text, product_id: "", sku_id: "", barcode: "", sheet_new: true });
+    } else {
+      updateLine(tempId, { product_name: text });
+    }
+    runSearch(tempId, text, input);
+  };
+
+  const pick = (tempId: string, item: PurchaseVariantRow, row: number) => {
+    const fields = sheetLineFromVariant(item);
+    const existing = linesRef.current.find((l) => l.temp_id === tempId);
+    if (existing) updateLine(tempId, fields);
+    else {
+      onLinesChange([...linesRef.current, recalc(makeLine(fields, tempId))]);
+      setGhostId(newTempId());
+    }
+    setSuggest(null);
+    const qtyCol = columns.findIndex((c) => c.key === "qty");
+    focusCell(row, qtyCol);
+  };
+
+  const removeLine = (tempId: string, row: number) => {
+    onLinesChange(linesRef.current.filter((l) => l.temp_id !== tempId));
+    setSuggest(null);
+    focusCell(Math.max(0, row - 1), 0);
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, row: number, col: number, tempId: string, isGhost: boolean) => {
+    const open = suggest && suggest.tempId === tempId && col === 0;
+    if (open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      const n = suggest.items.length;
+      setSuggest({ ...suggest, highlight: e.key === "ArrowDown" ? (suggest.highlight + 1) % n : (suggest.highlight - 1 + n) % n });
+      return;
+    }
+    if (open && e.key === "Escape") {
+      e.preventDefault();
+      setSuggest(null);
+      return;
+    }
+    if ((e.key === "Delete" || e.key === "Backspace") && (e.ctrlKey || e.metaKey) && !isGhost) {
+      e.preventDefault();
+      removeLine(tempId, row);
+      return;
+    }
+    if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) {
+      if (open && suggest.highlight >= 0 && e.key === "Enter") {
+        e.preventDefault();
+        pick(tempId, suggest.items[suggest.highlight], row);
+        return;
+      }
+      if (isGhost) {
+        if (e.key === "Enter") e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      setSuggest(null);
+      if (col + 1 < editableCount) focusCell(row, col + 1);
+      else focusCell(row + 1, 0);
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      setSuggest(null);
+      focusCell(e.key === "ArrowDown" ? row + 1 : Math.max(0, row - 1), col);
+    }
+  };
+
+  // Close suggestions when the sheet scrolls (they are placed on screen, not in the table).
+  useEffect(() => {
+    const el = tableRef.current;
+    if (!el) return;
+    const close = () => setSuggest(null);
+    el.addEventListener("scroll", close, { passive: true });
+    return () => el.removeEventListener("scroll", close);
+  }, []);
+
+  const rows: Array<{ line: T | null; tempId: string }> = [
+    ...lines.map((l) => ({ line: l, tempId: l.temp_id })),
+    { line: null, tempId: ghostId },
+  ];
+  const newCount = lines.filter((l) => l.sheet_new && !l.sku_id).length;
+  const totalQty = lines.reduce((s, l) => s + (Number(l.qty) || 0), 0);
+  const totalAmount = lines.reduce((s, l) => s + (Number(l.line_total) || 0), 0);
+
+  const datalists: Record<string, string[]> = {
+    category: lists?.category ?? [],
+    brand: lists?.brand ?? [],
+    style: lists?.style ?? [],
+    color: lists?.color ?? [],
+    hsn: lists?.hsn ?? [],
+    uom: UOM_OPTIONS.map((o) => o.value),
+  };
+
+  const cellInput =
+    "h-10 w-full bg-transparent px-2.5 text-[13px] text-slate-800 outline-none transition-colors placeholder:text-slate-300 focus:bg-sky-50 focus:ring-2 focus:ring-inset focus:ring-sky-500 disabled:cursor-not-allowed";
+
+  return (
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" data-testid="purchase-excel-sheet">
+      {Object.entries(datalists).map(([id, values]) => (
+        <datalist key={id} id={`pes-list-${id}`}>
+          {values.map((v) => (
+            <option key={v} value={v} />
+          ))}
+        </datalist>
+      ))}
+
+      {/* Sheet bar */}
+      <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 bg-gradient-to-r from-slate-50 via-white to-emerald-50/40 px-3 py-2">
+        <div className="flex items-center gap-2">
+          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-emerald-600 text-white shadow-sm">
+            <FileSpreadsheet className="h-4 w-4" />
+          </span>
+          <div className="leading-tight">
+            <p className="text-[13px] font-semibold text-slate-800">Item sheet</p>
+            <p className="text-[11px] text-slate-500">Enter / Tab: next cell · ↑ ↓: rows · Ctrl+Del: remove row</p>
+          </div>
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 bg-white" data-testid="purchase-sheet-columns">
+                <Columns3 className="h-4 w-4" /> Columns
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-60 p-2">
+              <p className="px-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Show columns</p>
+              <div className="grid grid-cols-2 gap-1">
+                {SHEET_OPTIONAL_COLUMNS.map((c) => (
+                  <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-slate-50">
+                    <Checkbox
+                      checked={optional.includes(c.key)}
+                      onCheckedChange={(v) => toggleColumn(c.key, v === true)}
+                      aria-label={c.label}
+                    />
+                    {c.label}
+                  </label>
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
+      </div>
+
+      {/* Sheet */}
+      <div ref={tableRef} className="relative min-h-0 flex-1 overflow-auto">
+        <table className="w-max min-w-full border-separate border-spacing-0 text-left">
+          <thead className="sticky top-0 z-20">
+            <tr className="bg-slate-900 text-[11px] font-semibold uppercase tracking-wider text-slate-200">
+              <th className="sticky left-0 z-30 w-10 bg-slate-900 px-2 py-2.5 text-center">#</th>
+              {columns.map((c) => (
+                <th
+                  key={c.key}
+                  className={cn(
+                    "relative whitespace-nowrap px-2.5 py-2.5",
+                    c.kind === "name" && "sticky left-10 z-30 min-w-[320px] bg-slate-900 shadow-[4px_0_6px_-4px_rgba(0,0,0,0.5)]",
+                    (c.kind === "num" || c.kind === "amount") && "text-right",
+                    c.kind === "num" && c.accent && `after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full ${c.accent}`,
+                    c.kind === "amount" && "min-w-[120px] text-emerald-300",
+                  )}
+                >
+                  {c.label}
+                  {c.kind === "name" && <span className="ml-0.5 text-rose-400">*</span>}
+                </th>
+              ))}
+              <th className="w-9 bg-slate-900" aria-label="Remove" />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ line, tempId }, row) => {
+              const isGhost = line === null;
+              const linked = !!line?.sku_id;
+              const error = rowErrors?.[tempId];
+              const zebra = row % 2 === 1 ? "bg-slate-50/70" : "bg-white";
+              let colIndex = -1;
+              return (
+                <tr key={tempId} className={cn("group", zebra)} data-testid={isGhost ? "purchase-sheet-ghost" : "purchase-sheet-row"} title={error}>
+                  <td
+                    className={cn(
+                      "sticky left-0 z-10 border-b border-r border-slate-100 px-2 text-center text-[12px] tabular-nums text-slate-400",
+                      zebra,
+                      error && "border-l-4 border-l-rose-500 text-rose-600",
+                    )}
+                  >
+                    {isGhost ? <Sparkles className="mx-auto h-3.5 w-3.5 text-slate-300" /> : row + 1}
+                  </td>
+                  {columns.map((c) => {
+                    if (c.kind === "amount") {
+                      return (
+                        <td key={c.key} className="border-b border-r border-slate-100 px-3 text-right text-[13px] font-semibold tabular-nums text-slate-900" data-testid="purchase-sheet-amount">
+                          {isGhost ? "" : money(line.line_total)}
+                        </td>
+                      );
+                    }
+                    colIndex += 1;
+                    const col = colIndex;
+                    if (c.kind === "name") {
+                      const open = suggest && suggest.tempId === tempId;
+                      return (
+                        <td key={c.key} className={cn("sticky left-10 z-10 border-b border-r border-slate-100 p-0 shadow-[4px_0_6px_-5px_rgba(15,23,42,0.25)]", zebra)}>
+                          <div className="flex items-center">
+                            <input
+                              data-sheet-row={row}
+                              data-sheet-col={col}
+                              data-testid="purchase-sheet-name"
+                              value={line?.product_name ?? ""}
+                              disabled={disabled}
+                              autoComplete="off"
+                              placeholder={isGhost ? "Type a product name…" : ""}
+                              aria-label={`Row ${row + 1} product name`}
+                              aria-expanded={!!open}
+                              className={cn(cellInput, "min-w-[300px] font-medium uppercase")}
+                              onChange={(e) => onNameChange(tempId, e.target.value, e.currentTarget)}
+                              onKeyDown={(e) => onKeyDown(e, row, col, tempId, isGhost)}
+                              onBlur={() => window.setTimeout(() => setSuggest((s) => (s?.tempId === tempId ? null : s)), 180)}
+                            />
+                            {!isGhost && !linked && (
+                              <span className="mr-2 shrink-0 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-emerald-700" title="Made in Product Master when the bill is saved">
+                                NEW
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      );
+                    }
+                    if (c.kind === "text") {
+                      const value = line ? String(line[c.key] ?? "") : "";
+                      return (
+                        <td key={c.key} className="border-b border-r border-slate-100 p-0">
+                          <input
+                            data-sheet-row={row}
+                            data-sheet-col={col}
+                            data-testid={`purchase-sheet-${c.key}`}
+                            value={value}
+                            list={c.list ? `pes-list-${c.list}` : undefined}
+                            // An existing item's details come from Product Master.
+                            disabled={disabled || isGhost || linked}
+                            aria-label={`Row ${row + 1} ${c.label}`}
+                            className={cn(cellInput, c.width, linked && "text-slate-500")}
+                            onChange={(e) => line && updateLine(tempId, { [c.key]: e.target.value })}
+                            onKeyDown={(e) => onKeyDown(e, row, col, tempId, isGhost)}
+                          />
+                        </td>
+                      );
+                    }
+                    const value = line ? Number(line[c.key] ?? 0) : 0;
+                    return (
+                      <td key={c.key} className="border-b border-r border-slate-100 p-0">
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          step="any"
+                          min={0}
+                          data-sheet-row={row}
+                          data-sheet-col={col}
+                          data-testid={`purchase-sheet-${c.key}`}
+                          value={isGhost || value === 0 ? "" : value}
+                          disabled={disabled || isGhost}
+                          aria-label={`Row ${row + 1} ${c.label}`}
+                          className={cn(cellInput, c.width, "text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none")}
+                          onChange={(e) => {
+                            if (!line) return;
+                            const n = e.target.value === "" ? 0 : Number(e.target.value);
+                            updateLine(tempId, { [c.key]: Number.isFinite(n) && n >= 0 ? n : 0 });
+                          }}
+                          onKeyDown={(e) => onKeyDown(e, row, col, tempId, isGhost)}
+                        />
+                      </td>
+                    );
+                  })}
+                  <td className="border-b border-slate-100 px-1 text-center">
+                    {!isGhost && (
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        disabled={disabled}
+                        onClick={() => removeLine(tempId, row)}
+                        className="rounded-md p-1 text-slate-300 opacity-0 transition hover:bg-rose-50 hover:text-rose-600 group-hover:opacity-100 focus:opacity-100"
+                        aria-label={`Remove row ${row + 1}`}
+                        data-testid="purchase-sheet-remove"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Sheet totals */}
+      <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 bg-slate-50 px-3 py-2 text-[12px]" data-testid="purchase-sheet-summary">
+        <span className="rounded-full bg-white px-2.5 py-1 font-medium text-slate-700 ring-1 ring-slate-200">{lines.length} items</span>
+        {newCount > 0 && (
+          <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700 ring-1 ring-emerald-200">
+            {newCount} new: made in Product Master when you save
+          </span>
+        )}
+        <span className="ml-auto rounded-full bg-white px-2.5 py-1 font-semibold tabular-nums text-slate-800 ring-1 ring-slate-200">Qty {totalQty}</span>
+        <span className="rounded-full bg-slate-900 px-3 py-1 font-semibold tabular-nums text-white">₹ {money(totalAmount)}</span>
+      </div>
+
+      {/* Suggestions: placed on screen so the sheet's scroll box does not cut them off. */}
+      {suggest && (
+        <div
+          role="listbox"
+          data-testid="purchase-sheet-suggestions"
+          className="fixed z-[80] max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-xl ring-1 ring-black/5"
+          style={{ left: suggest.rect.left, top: suggest.rect.top, width: suggest.rect.width }}
+        >
+          <p className="px-3 pb-1 pt-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Items in the shop · Enter picks</p>
+          {suggest.items.map((item: PurchaseVariantRow, i: number) => {
+            const p = item.products ?? {};
+            const details = [p.brand, item.size && item.size !== "None" ? `Size ${item.size}` : "", item.color || p.color, item.barcode]
+              .filter(Boolean)
+              .join(" · ");
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="option"
+                aria-selected={i === suggest.highlight}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  const row = rows.findIndex((r) => r.tempId === suggest.tempId);
+                  pick(suggest.tempId, item, row);
+                }}
+                className={cn(
+                  "flex w-full items-center gap-3 px-3 py-1.5 text-left",
+                  i === suggest.highlight ? "bg-sky-50" : "hover:bg-slate-50",
+                )}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-semibold text-slate-800">{p.product_name}</span>
+                  {details && <span className="block truncate text-[11px] text-slate-500">{details}</span>}
+                </span>
+                <span className="shrink-0 text-right text-[11px] tabular-nums text-slate-500">
+                  <span className="block text-amber-700">₹{money(item.pur_price)}</span>
+                  <span className="block text-emerald-700">₹{money(item.sale_price)}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
