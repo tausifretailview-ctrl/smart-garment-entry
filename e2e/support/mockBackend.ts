@@ -248,12 +248,22 @@ export class MockBackend {
       }
       return;
     }
-    const filters = [...url.searchParams].flatMap(([col, raw]) => {
-      const m = /^eq\.(.*)$/.exec(raw);
-      return m ? [[col, m[1]] as const] : [];
+    // `col=eq.value`, `col=in.(a,b)` and `col=is.null` narrow a write, as in the database (an
+    // update by `.in("id", ids)` must not reach every row of the shop).
+    const filters = [...url.searchParams].flatMap(([col, raw]): Array<readonly [string, (v: unknown) => boolean]> => {
+      const eq = /^eq\.(.*)$/.exec(raw);
+      if (eq) return [[col, (v) => String(v) === eq[1]]];
+      const inList = /^in\.\((.*)\)$/.exec(raw);
+      if (inList) {
+        const values = new Set(inList[1].split(",").map((v) => v.trim().replace(/^"(.*)"$/, "$1")));
+        return [[col, (v) => values.has(String(v))]];
+      }
+      if (raw === "is.null") return [[col, (v) => v === null || v === undefined]];
+      return [];
     });
-    if (filters.length === 0) return; // never touch every row on an unfiltered write
-    const matches = (r: Row) => filters.every(([col, value]) => String(r[col]) === value);
+    // Never touch every row on a write not narrowed by an `eq` or `in` filter.
+    if (![...url.searchParams.values()].some((raw) => /^(eq|in)\./.test(raw))) return;
+    const matches = (r: Row) => filters.every(([col, test]) => test(r[col]));
     if (kind === "update") {
       for (const r of stored) if (matches(r)) Object.assign(r, rows[0] ?? {});
     } else if (kind === "delete") {
