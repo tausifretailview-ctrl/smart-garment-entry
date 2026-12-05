@@ -38,7 +38,7 @@ test("a salesman of two shops switches shop in the header and books the order th
   await page.goto(`/${E2E_ORG_SLUG}/salesman`);
   await expect(page.getByTestId("fs-home")).toBeVisible({ timeout: 60_000 });
   const switchShop = page.getByTestId("fs-switch-shop");
-  await expect(switchShop).toContainText(e2eOrganization.name);
+  await expect(switchShop).toContainText(String(e2eOrganization.name));
 
   await switchShop.click();
   const sheet = page.getByTestId("fs-shop-switcher");
