@@ -41,6 +41,7 @@ import {
   normalizePricingSaleDiscPercent,
   pricingSaleDiscPercentInputValue,
   saleDiscPercentFromMrp,
+  variantSaleForNewMrp,
 } from "@/utils/productPricingCalc";
 import {
   resolveGarmentGstForLine,
@@ -790,6 +791,13 @@ export const ProductEntryDialog = ({
   const mrpSettingOffRef = useRef(false);
   /** Ephemeral Sale Disc % for MRP→Sale pricing only — never persisted to sale_discount_*. */
   const [pricingDiscPercent, setPricingDiscPercent] = useState("");
+  /**
+   * Sale Disc % typed on a Variant Details row (key colour|size), kept with the MRP / Sale Price it
+   * gave so the box shows what was typed (not 12.99 for 13); ignored once either price changes.
+   */
+  const [variantDiscTyped, setVariantDiscTyped] = useState<
+    Record<string, { text: string; mrp: number | null | undefined; sale: number }>
+  >({});
   const [showDiscountFields, setShowDiscountFields] = useState(false);
   /** Markdown % for the Sale Bill ("" = follow the brand's markdown). Saved to products.markdown_percent. */
   const [markdownInput, setMarkdownInput] = useState("");
@@ -2342,33 +2350,78 @@ export const ProductEntryDialog = ({
   };
 
   const handleVariantChange = (index: number, field: keyof ProductVariant, value: any) => {
+    handleVariantPatch(index, { [field]: value } as Partial<ProductVariant>);
+  };
+
+  /** Change one or more fields of a Variant Details row (MRP + the Sale Price it moves, together). */
+  const handleVariantPatch = (index: number, patch: Partial<ProductVariant>) => {
     // Accessories share one EAN + prices across unit rows (collapse to one SKU on save).
     const syncAccessoryFields =
       mobileERPMode?.locked_size_qty &&
       formData.requires_imei === false &&
-      (field === "barcode" || field === "pur_price" || field === "sale_price" || field === "mrp");
+      (["barcode", "pur_price", "sale_price", "mrp"] as const).some((f) => f in patch);
     if (syncAccessoryFields) {
-      const nextValue =
-        field === "barcode"
-          ? String(value ?? "").replace(/[^a-zA-Z0-9\-_.\/]/g, "").toUpperCase()
-          : value;
+      const { barcode, ...rest } = patch;
+      const nextBarcode =
+        "barcode" in patch
+          ? String(barcode ?? "").replace(/[^a-zA-Z0-9\-_.\/]/g, "").toUpperCase()
+          : undefined;
       setVariants((prev) =>
         prev.map((v) => {
-          if (field === "barcode") {
-            return { ...variantWithExternalBarcode(v, nextValue), purchase_qty: 1 };
-          }
-          return { ...v, [field]: nextValue, purchase_qty: 1 };
+          const next = nextBarcode !== undefined ? variantWithExternalBarcode(v, nextBarcode) : v;
+          return { ...next, ...rest, purchase_qty: 1 };
         }),
       );
       return;
     }
     const updated = [...variants];
-    if (field === "barcode") {
-      updated[index] = variantWithExternalBarcode(updated[index], String(value ?? ""));
-    } else {
-      updated[index] = { ...updated[index], [field]: value };
-    }
+    const { barcode, ...rest } = patch;
+    let row = updated[index];
+    if ("barcode" in patch) row = variantWithExternalBarcode(row, String(barcode ?? ""));
+    updated[index] = { ...row, ...rest };
     setVariants(updated);
+  };
+
+  const variantDiscKey = (v: ProductVariant) => `${v.color ?? ""}|${v.size}`;
+
+  /** Sale Disc % shown on a Variant Details row: what was typed there, else worked out from MRP / Sale. */
+  const variantDiscText = (v: ProductVariant): string => {
+    const typed = variantDiscTyped[variantDiscKey(v)];
+    if (typed && typed.mrp === v.mrp && typed.sale === v.sale_price) return typed.text;
+    return saleDiscPercentFromMrp(v.mrp, v.sale_price);
+  };
+
+  /** Variant row MRP typed: the Sale Price follows, keeping the row's Sale Disc %. */
+  const handleVariantMrpChange = (index: number, mrp: number | null) => {
+    const v = variants[index];
+    const typed = variantDiscTyped[variantDiscKey(v)];
+    const typedDisc = typed && typed.mrp === v.mrp && typed.sale === v.sale_price ? typed.text : null;
+    const sale = variantSaleForNewMrp({
+      newMrp: mrp,
+      oldMrp: v.mrp,
+      salePrice: v.sale_price,
+      typedDisc,
+      formDisc: pricingDiscPercent,
+    });
+    if (sale == null) {
+      handleVariantPatch(index, { mrp });
+      return;
+    }
+    if (typedDisc != null) {
+      setVariantDiscTyped((prev) => ({ ...prev, [variantDiscKey(v)]: { text: typedDisc, mrp, sale } }));
+    }
+    handleVariantPatch(index, { mrp, sale_price: sale });
+  };
+
+  /** Variant row Sale Disc % typed: Sale Price = MRP less the discount. */
+  const handleVariantDiscChange = (index: number, text: string) => {
+    const v = variants[index];
+    const mrp = Number(v.mrp);
+    if (!Number.isFinite(mrp) || mrp <= 0) return;
+    const disc = parseFloat(text);
+    const sale = calcSaleFromMrp(mrp, Number.isFinite(disc) ? disc : 0);
+    setVariantDiscTyped((prev) => ({ ...prev, [variantDiscKey(v)]: { text, mrp: v.mrp, sale } }));
+    handleVariantPatch(index, { sale_price: sale });
   };
 
   const validateForm = (variantRows: ProductVariant[] = variants): boolean => {
@@ -4949,10 +5002,12 @@ export const ProductEntryDialog = ({
                             <TableHead className={cn("py-3 font-bold text-amber-700 font-outfit bg-amber-50/50", isPurchaseBillForm ? "text-[15px]" : "text-[13px]")}>
                               Pur Price{!masterOnly && <span className="text-destructive ml-0.5">*</span>}
                             </TableHead>
+                            {/* MRP on: MRP → Sale Disc % → Sale Price, the same order as the form above. */}
+                            {showMrp && <TableHead className="text-[13px] py-3 font-bold text-blue-700 font-outfit bg-blue-50/50">MRP<span className="text-destructive ml-0.5">*</span></TableHead>}
+                            {showMrp && <TableHead className="text-[13px] py-3 font-bold text-slate-600 font-outfit">Sale Disc %</TableHead>}
                             <TableHead className={cn("py-3 font-bold text-emerald-700 font-outfit bg-emerald-50/50", isPurchaseBillForm ? "text-[15px]" : "text-[13px]")}>
                               Sale Price<span className="text-destructive ml-0.5">*</span>
                             </TableHead>
-                            {showMrp && <TableHead className="text-[13px] py-3 font-bold text-blue-700 font-outfit bg-blue-50/50">MRP<span className="text-destructive ml-0.5">*</span></TableHead>}
                             {noBarcode ? null : (
                               <TableHead className="text-[13px] py-3 font-bold text-violet-700 font-outfit">{mobileERPMode?.enabled && formData.requires_imei !== false ? 'IMEI Number' : 'Barcode'}<span className="text-destructive ml-0.5">*</span></TableHead>
                             )}
@@ -4998,8 +5053,35 @@ export const ProductEntryDialog = ({
                                   <span className="text-[10px] text-destructive font-semibold mt-0.5 block">Pur &gt; Sale!</span>
                                 )}
                               </TableCell>
+                              {showMrp && (
+                                <TableCell className="py-2.5 bg-blue-50/20">
+                                  <CalculatorInput
+                                    id={`variant-mrp-${index}`}
+                                    value={variant.mrp ?? ""}
+                                    onChange={(val) => handleVariantMrpChange(index, val || null)}
+                                    className="w-28 h-9 text-sm border-blue-200"
+                                  />
+                                </TableCell>
+                              )}
+                              {showMrp && (
+                                <TableCell className="py-2.5">
+                                  <Input
+                                    id={`variant-sale-disc-${index}`}
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    value={variantDiscText(variant)}
+                                    onChange={(e) => handleVariantDiscChange(index, e.target.value)}
+                                    disabled={!(Number(variant.mrp) > 0)}
+                                    title={Number(variant.mrp) > 0 ? "Sale Price = MRP less this %" : "Enter MRP first"}
+                                    className="w-20 h-9 text-sm"
+                                    placeholder="0"
+                                  />
+                                </TableCell>
+                              )}
                               <TableCell className="py-2.5 bg-emerald-50/20">
                                 <CalculatorInput
+                                  id={`variant-sale-price-${index}`}
                                   value={variant.sale_price || ""}
                                   onChange={(val) => handleVariantChange(index, "sale_price", val)}
                                   className={cn(
@@ -5010,15 +5092,6 @@ export const ProductEntryDialog = ({
                                   placeholder="0"
                                 />
                               </TableCell>
-                              {showMrp && (
-                                <TableCell className="py-2.5 bg-blue-50/20">
-                                  <CalculatorInput
-                                    value={variant.mrp ?? ""}
-                                    onChange={(val) => handleVariantChange(index, "mrp", val || null)}
-                                    className="w-28 h-9 text-sm border-blue-200"
-                                  />
-                                </TableCell>
-                              )}
                               {noBarcode ? null : (
                               <TableCell className="py-2.5">
                                 <Input

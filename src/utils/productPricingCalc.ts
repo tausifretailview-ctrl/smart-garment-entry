@@ -89,3 +89,34 @@ export function saleDiscPercentFromMrp(
   if (!Number.isFinite(m) || !Number.isFinite(s) || m <= 0 || s <= 0 || s >= m) return "";
   return String(Math.round(((m - s) / m) * 10000) / 100);
 }
+
+/**
+ * Variant Details row (Add Product, MRP on): the Sale Price after the row's MRP is changed, so
+ * the row keeps its Sale Disc % (MRP 2250 / Sale 1304, MRP → 2300 keeps 42.04% → 1333).
+ * - `typedDisc`: the Sale Disc % typed on that row (when it still matches the row), used first.
+ * - A row with no Sale Price yet takes the form's Sale Disc % (`formDisc`).
+ * - A row whose Sale Price was entered without an MRP, or is above the old MRP, keeps its price.
+ * Returns null when the Sale Price should stay as it is.
+ */
+export function variantSaleForNewMrp(opts: {
+  newMrp: number | null | undefined;
+  oldMrp: number | null | undefined;
+  salePrice: number | null | undefined;
+  typedDisc?: string | null;
+  formDisc?: string | null;
+}): number | null {
+  const mrp = Number(opts.newMrp);
+  if (!Number.isFinite(mrp) || mrp <= 0) return null;
+  const typed = opts.typedDisc != null && opts.typedDisc !== "" ? parseFloat(opts.typedDisc) : NaN;
+  if (Number.isFinite(typed)) return calcSaleFromMrp(mrp, typed);
+  const sale = Number(opts.salePrice);
+  const old = Number(opts.oldMrp);
+  if (!Number.isFinite(sale) || sale <= 0) {
+    const formDisc = parseFloat(opts.formDisc ?? "");
+    return calcSaleFromMrp(mrp, Number.isFinite(formDisc) ? formDisc : 0);
+  }
+  if (Number.isFinite(old) && old > 0 && sale <= old) {
+    return calcSaleFromMrp(mrp, ((old - sale) / old) * 100);
+  }
+  return null;
+}
