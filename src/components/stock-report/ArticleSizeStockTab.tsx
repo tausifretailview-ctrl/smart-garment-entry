@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, Search, X } from "lucide-react";
+import { FileDown, Loader2, Search, X } from "lucide-react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
 import { Input } from "@/components/ui/input";
@@ -9,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { buildArticleSizeStock, type ArticleSizeStockRow } from "@/utils/articleSizeStock";
 import { cn } from "@/lib/utils";
+import { useOrganization } from "@/contexts/OrganizationContext";
 
 /**
  * Stock Report → "Article sizes" (Dec 2026, wholesale footwear): each article by MRP and colour,
@@ -64,6 +66,8 @@ export function ArticleSizeStockTab({ organizationId, brands }: { organizationId
   const [qtyMin, setQtyMin] = useState("");
   const [qtyMax, setQtyMax] = useState("");
   const [showAll, setShowAll] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const { currentOrganization } = useOrganization();
 
   const query = useQuery({
     queryKey: ["stock-article-sizes", organizationId, applied],
@@ -76,6 +80,28 @@ export function ArticleSizeStockTab({ organizationId, brands }: { organizationId
     [query.data, applied.hideZero, qtyMin, qtyMax],
   );
   const shown = showAll ? data.articles : data.articles.slice(0, SHOW_ARTICLES);
+  // Colourful A4 PDF of every article the filters show (not only the first SHOW_ARTICLES).
+  const downloadPdf = async () => {
+    if (!data.articles.length || pdfBusy) return;
+    setPdfBusy(true);
+    try {
+      const { exportArticleSizeStockPdf } = await import("@/lib/articleSizeStockPdf");
+      const filterText = [
+        applied.brand !== "all" ? `Brand: ${applied.brand}` : "",
+        applied.article ? `Article: ${applied.article}` : "",
+        applied.colour ? `Colour: ${applied.colour}` : "",
+        applied.mrpMin || applied.mrpMax ? `MRP ${applied.mrpMin || "0"}–${applied.mrpMax || "any"}` : "",
+        qtyMin || qtyMax ? `Qty ${qtyMin || "0"}–${qtyMax || "any"}` : "",
+      ]
+        .filter(Boolean)
+        .join("  ·  ");
+      await exportArticleSizeStockPdf({ ...data, shopName: currentOrganization?.name || "", filterText });
+    } catch (err) {
+      toast.error((err as Error)?.message || "Could not make the PDF");
+    } finally {
+      setPdfBusy(false);
+    }
+  };
   const apply = () => {
     setShowAll(false);
     setApplied(draft);
@@ -192,6 +218,16 @@ export function ArticleSizeStockTab({ organizationId, brands }: { organizationId
             <Loader2 className="h-4 w-4 animate-spin" /> Loading…
           </span>
         ) : null}
+        <Button
+          variant="outline"
+          onClick={() => void downloadPdf()}
+          disabled={!data.articles.length || pdfBusy}
+          className="ml-auto h-9 border-rose-200 bg-gradient-to-r from-rose-50 to-violet-50 text-sm font-bold text-rose-700 hover:from-rose-100 hover:to-violet-100"
+          data-testid="article-size-pdf"
+        >
+          {pdfBusy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileDown className="mr-1.5 h-4 w-4" />}
+          PDF
+        </Button>
       </div>
 
       {/* Table */}

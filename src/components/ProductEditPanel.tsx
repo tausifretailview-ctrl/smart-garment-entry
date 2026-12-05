@@ -331,6 +331,12 @@ const ProductEditPanel = ({
 
   const criticalFields = ["hsn_code", "gst_per", "uom"];
   const hasCriticalChanges = criticalFields.some(f => modifiedFields.has(f));
+  // The confirm boxes sit at the end of the scrolling body: bring them into view when they open
+  // (Save is also at the top of the panel now).
+  const confirmBoxRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (showCriticalConfirm || showUnsavedPrompt) confirmBoxRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [showCriticalConfirm, showUnsavedPrompt]);
 
   const handleSave = async (options?: { keepOpen?: boolean }) => {
     if (!form || !item) return;
@@ -570,11 +576,24 @@ const ProductEditPanel = ({
       <SheetContent side="right" className="w-full sm:max-w-lg p-0 flex flex-col h-[100dvh] max-h-[100dvh] z-[60]">
         {/* Header */}
         <div className="sticky top-0 z-10 bg-card border-b px-4 py-2 space-y-1.5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <SheetTitle className="text-base font-bold flex items-center gap-2">
               <Pencil className="h-4 w-4 text-primary" />
               Edit Product
             </SheetTitle>
+            {/* Save at the top too: on a short screen (Windows 7 shop PC, KS Footwear) the footer
+                Save sat below the taskbar. Same action as the footer button. */}
+            <LoadingButton
+              size="sm"
+              loading={saving}
+              loadingText="Saving..."
+              disabled={modifiedFields.size === 0}
+              onClick={() => { void handleSave(); }}
+              className={cn("h-7 text-xs gap-1 shrink-0", saved && "bg-green-600 hover:bg-green-700")}
+              data-testid="product-edit-save-top"
+            >
+              {saved ? <><Check className="h-3 w-3" /> Saved!</> : <><Save className="h-3 w-3" /> Save</>}
+            </LoadingButton>
           </div>
           <div className="flex items-center gap-2">
             <Badge variant="outline" className="font-mono text-xs">{item.sku_id?.slice(0, 8)}</Badge>
@@ -1102,7 +1121,7 @@ const ProductEditPanel = ({
 
           {/* Critical changes confirmation */}
           {showCriticalConfirm && (
-            <div className="border border-amber-300 bg-amber-50 dark:bg-amber-950/30 rounded-lg p-3 space-y-2">
+            <div ref={confirmBoxRef} className="border border-amber-300 bg-amber-50 dark:bg-amber-950/30 rounded-lg p-3 space-y-2">
               <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
                 ⚠️ Critical Changes Detected
               </p>
@@ -1123,7 +1142,7 @@ const ProductEditPanel = ({
 
           {/* Unsaved changes prompt */}
           {showUnsavedPrompt && (
-            <div className="border border-primary/30 bg-primary/5 rounded-lg p-3 space-y-2">
+            <div ref={showCriticalConfirm ? undefined : confirmBoxRef} className="border border-primary/30 bg-primary/5 rounded-lg p-3 space-y-2">
               <p className="text-sm font-medium">You have unsaved changes</p>
               <div className="flex gap-2">
                 <Button size="sm" variant="outline" onClick={() => { setShowUnsavedPrompt(false); setPendingNavIndex(null); }} className="h-7 text-xs">Cancel</Button>

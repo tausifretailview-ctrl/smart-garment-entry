@@ -14,6 +14,64 @@ export function whatsappPaymentReceiptDiscountLines(
   return `\nDiscount: ₹${formatInrBody(d)}${reasonPart}`;
 }
 
+/** Cheque / bank reference of a receipt, as shown on its WhatsApp message. */
+export type ReceiptPaymentDetails = {
+  chequeNumber?: string | null;
+  /** dd/MM/yyyy or yyyy-MM-dd. */
+  chequeDate?: string | null;
+  transactionId?: string | null;
+};
+
+/** yyyy-MM-dd → dd/MM/yyyy; dd/MM/yyyy stays as it is. */
+function receiptDateText(raw: string | null | undefined): string {
+  const t = String(raw ?? "").trim();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
+  return iso ? `${iso[3]}/${iso[2]}/${iso[1]}` : t;
+}
+
+/**
+ * The voucher description suffix every receipt screen writes for a cheque
+ * (" | Cheque No: 123456, Date: 05/12/2026"), so reprints can read it back.
+ */
+export function chequeDescriptionSuffix(chequeNumber: string | null | undefined, chequeDate?: string | null): string {
+  const no = String(chequeNumber ?? "").trim();
+  if (!no) return "";
+  const date = receiptDateText(chequeDate);
+  return ` | Cheque No: ${no}${date ? `, Date: ${date}` : ""}`;
+}
+
+/** Cheque no. / date and transaction id written into a receipt voucher's description. */
+export function parseReceiptPaymentDetails(description: string | null | undefined): ReceiptPaymentDetails {
+  const d = String(description ?? "");
+  const out: ReceiptPaymentDetails = {};
+  const cheque = /Cheque No:\s*([^,|]+?)\s*(?:,\s*Date:\s*(\d{1,2}\/\d{1,2}\/\d{4}))?\s*(?:\||$)/i.exec(d);
+  if (cheque) {
+    out.chequeNumber = cheque[1].trim();
+    if (cheque[2]) out.chequeDate = cheque[2];
+  }
+  const txn = /Transaction ID:\s*([^,|]+)/i.exec(d);
+  if (txn) out.transactionId = txn[1].trim();
+  return out;
+}
+
+/**
+ * WhatsApp lines after "Payment Mode:" — cheque number and date (KS Footwear, Dec 2026), or the
+ * bank / UPI reference. Values given directly win over what the description says.
+ */
+export function whatsappPaymentReceiptPaymentDetailLines(
+  details: ReceiptPaymentDetails & { description?: string | null; paymentDescription?: string | null },
+): string {
+  const parsed = parseReceiptPaymentDetails(details.description ?? details.paymentDescription);
+  const chequeNumber = String(details.chequeNumber || parsed.chequeNumber || "").trim();
+  const chequeDate = receiptDateText(details.chequeDate || parsed.chequeDate);
+  const transactionId = String(details.transactionId || parsed.transactionId || "").trim();
+  let out = "";
+  if (chequeNumber) out += `\nCheque No: ${chequeNumber}`;
+  if (chequeNumber && chequeDate) out += `\nCheque Date: ${chequeDate}`;
+  if (!chequeNumber && transactionId) out += `\nRef / Txn ID: ${transactionId}`;
+  return out;
+}
+
 /** WhatsApp settings fields that decide the automatic payment receipt. */
 export type PaymentReceiptAutoSendSettings = {
   is_active?: boolean | null;

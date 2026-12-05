@@ -199,6 +199,7 @@ export function PaymentTransactionHistoryPanel({
       discountAmount: discAmt,
       discountReason: discReason,
       paymentMethod: voucher.payment_method || "cash",
+      paymentDescription: voucher.description || "",
       previousBalance: reprint?.previousBalance ?? 0,
       currentBalance: reprint?.currentBalance ?? 0,
     });
