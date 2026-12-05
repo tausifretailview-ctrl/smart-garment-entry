@@ -1,12 +1,12 @@
 import { istCalendarYmd } from "@/lib/localDayBounds";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { bestEffortWrite } from "@/lib/rollbackStep";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useOrgQuery } from "@/hooks/useOrgQuery";
 import { useAuth } from "@/contexts/AuthContext";
-import { useSettings } from "@/hooks/useSettings";
-import { useMemo } from "react";
+import { getOrgSettingsRow, useSettings } from "@/hooks/useSettings";
+import { useMemo, useRef } from "react";
 import { applyCustomerPoints, type PointsDb } from "@/lib/data/customerPoints";
 import { expireCustomerPoints, pointsExpiryConfigured } from "@/lib/data/customerPointsExpiry";
 import { pointsForBillAmount, type PointsBillDiscount } from "@/utils/whatsappInvoiceCaption";
@@ -67,39 +67,68 @@ const defaultPointsSettings: PointsSettings = {
   min_purchase_for_redemption: 0,
 };
 
+/** The shop's points settings from its settings row (Settings → Sale). */
+export function pointsSettingsFromRow(settingsRow: unknown): PointsSettings {
+  const saleSettings = (settingsRow as any)?.sale_settings as Record<string, unknown> | null;
+  return {
+    enable_points_system: (saleSettings?.enable_points_system as boolean) ?? false,
+    points_ratio_amount: (saleSettings?.points_ratio_amount as number) ?? 100,
+    points_per_ratio: (saleSettings?.points_per_ratio as number) ?? 1,
+    points_rounding: (saleSettings?.points_rounding as PointsSettings['points_rounding']) ?? 'floor',
+    min_purchase_for_points: (saleSettings?.min_purchase_for_points as number) ?? 0,
+    max_points_per_bill: Number(saleSettings?.max_points_per_bill) || 0,
+    no_points_on_discount: saleSettings?.no_points_on_discount === true,
+    no_points_below_mrp: saleSettings?.no_points_below_mrp === true,
+    shop_earns_no_points: saleSettings?.shop_earns_no_points === true,
+    points_expiry_days: (saleSettings?.points_expiry_days as number) ?? 0,
+    points_expiry_months: Number(saleSettings?.points_expiry_months) || 0,
+    enable_points_redemption: (saleSettings?.enable_points_redemption as boolean) ?? false,
+    points_redemption_value: (saleSettings?.points_redemption_value as number) ?? 1,
+    max_redemption_percent: (saleSettings?.max_redemption_percent as number) ?? 50,
+    min_points_for_redemption: (saleSettings?.min_points_for_redemption as number) ?? 1,
+    min_purchase_for_redemption: (saleSettings?.min_purchase_for_redemption as number) ?? 0,
+  } as PointsSettings;
+}
+
 export function useCustomerPoints() {
   const { currentOrganization } = useOrganization();
   const { user } = useAuth();
 
   // Derive points settings from centralized cached settings (no extra round-trip)
   const { data: settingsRow, isLoading: isSettingsLoading } = useSettings();
-  const pointsSettings = useMemo<PointsSettings | undefined>(() => {
-    if (!settingsRow) return undefined;
-    const saleSettings = (settingsRow as any)?.sale_settings as Record<string, unknown> | null;
-    return {
-      enable_points_system: (saleSettings?.enable_points_system as boolean) ?? false,
-      points_ratio_amount: (saleSettings?.points_ratio_amount as number) ?? 100,
-      points_per_ratio: (saleSettings?.points_per_ratio as number) ?? 1,
-      points_rounding: (saleSettings?.points_rounding as PointsSettings['points_rounding']) ?? 'floor',
-      min_purchase_for_points: (saleSettings?.min_purchase_for_points as number) ?? 0,
-      max_points_per_bill: Number(saleSettings?.max_points_per_bill) || 0,
-      no_points_on_discount: saleSettings?.no_points_on_discount === true,
-      no_points_below_mrp: saleSettings?.no_points_below_mrp === true,
-      shop_earns_no_points: saleSettings?.shop_earns_no_points === true,
-      points_expiry_days: (saleSettings?.points_expiry_days as number) ?? 0,
-      points_expiry_months: Number(saleSettings?.points_expiry_months) || 0,
-      enable_points_redemption: (saleSettings?.enable_points_redemption as boolean) ?? false,
-      points_redemption_value: (saleSettings?.points_redemption_value as number) ?? 1,
-      max_redemption_percent: (saleSettings?.max_redemption_percent as number) ?? 50,
-      min_points_for_redemption: (saleSettings?.min_points_for_redemption as number) ?? 1,
-      min_purchase_for_redemption: (saleSettings?.min_purchase_for_redemption as number) ?? 0,
-    } as PointsSettings;
-  }, [settingsRow]);
+  const pointsSettings = useMemo<PointsSettings | undefined>(
+    () => (settingsRow ? pointsSettingsFromRow(settingsRow) : undefined),
+    [settingsRow],
+  );
+  // A bill saved before the settings row arrived (POS opened and billed at once on a slow line)
+  // was saved as if points were off: a walk-in mobile stayed walk-in and nothing was earned.
+  // `ensurePointsSettings` reads the row then; the save uses it until this screen re-renders.
+  const queryClient = useQueryClient();
+  const loadedAtSaveRef = useRef<PointsSettings | undefined>(undefined);
+  const currentSettings = (): PointsSettings | undefined => pointsSettings ?? loadedAtSaveRef.current;
+  const ensurePointsSettings = async (): Promise<PointsSettings> => {
+    const known = currentSettings();
+    if (known) return known;
+    if (!currentOrganization?.id) return defaultPointsSettings;
+    try {
+      // The same read the screen is waiting for; a save never waits more than 8 s for it.
+      const row = await Promise.race([
+        getOrgSettingsRow(queryClient, currentOrganization.id),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 8_000)),
+      ]);
+      if (!row) return defaultPointsSettings;
+      const loaded = pointsSettingsFromRow(row);
+      loadedAtSaveRef.current = loaded;
+      return loaded;
+    } catch {
+      return defaultPointsSettings;
+    }
+  };
 
   // Calculate points for a given amount (one rule for billing, the Settings examples and WhatsApp).
   // `discount` is the bill's discounts, for the "no points on a discounted bill" option.
   const calculatePoints = (netAmount: number, discount?: PointsBillDiscount | null): number =>
-    pointsForBillAmount(netAmount, (pointsSettings || defaultPointsSettings) as unknown as Record<string, unknown>, discount);
+    pointsForBillAmount(netAmount, (currentSettings() || defaultPointsSettings) as unknown as Record<string, unknown>, discount);
 
   // Award points to a customer after a sale
   const awardPoints = async (
@@ -109,7 +138,7 @@ export function useCustomerPoints() {
     saleNumber: string,
     discount?: PointsBillDiscount | null,
   ): Promise<{ success: boolean; pointsAwarded: number; error?: string }> => {
-    const settings = pointsSettings || defaultPointsSettings;
+    const settings = currentSettings() || defaultPointsSettings;
     
     if (!settings.enable_points_system || !customerId || !currentOrganization?.id) {
       return { success: true, pointsAwarded: 0 };
@@ -184,14 +213,14 @@ export function useCustomerPoints() {
 
   // Calculate redemption value (points to rupees)
   const calculateRedemptionValue = (points: number): number => {
-    const settings = pointsSettings || defaultPointsSettings;
+    const settings = currentSettings() || defaultPointsSettings;
     return points * settings.points_redemption_value;
   };
 
   // Calculate max redeemable points for a given invoice amount and OLD balance.
   // Current-bill earn is never included in pointsBalance (awarded only after save).
   const calculateMaxRedeemablePoints = (invoiceAmount: number, pointsBalance: number): number => {
-    const settings = pointsSettings || defaultPointsSettings;
+    const settings = currentSettings() || defaultPointsSettings;
     
     if (!settings.enable_points_redemption) return 0;
     if (pointsBalance <= 0) return 0;
@@ -216,7 +245,7 @@ export function useCustomerPoints() {
     pointsToRedeem: number,
     saleNumber: string
   ): Promise<{ success: boolean; amountRedeemed: number; error?: string }> => {
-    const settings = pointsSettings || defaultPointsSettings;
+    const settings = currentSettings() || defaultPointsSettings;
     
     if (!settings.enable_points_redemption || !customerId || !currentOrganization?.id || pointsToRedeem <= 0) {
       return { success: true, amountRedeemed: 0 };
@@ -336,6 +365,10 @@ export function useCustomerPoints() {
     getCustomerPoints,
     getPointsHistory,
     isPointsEnabled: pointsSettings?.enable_points_system ?? false,
+    /** For save code: waits for the settings row when it has not arrived yet. */
+    ensurePointsSettings,
+    /** For save code after `ensurePointsSettings`: points on, including settings read by the save. */
+    isPointsEnabledNow: () => currentSettings()?.enable_points_system ?? false,
     // Redemption exports
     isRedemptionEnabled: pointsSettings?.enable_points_redemption ?? false,
     calculateRedemptionValue,

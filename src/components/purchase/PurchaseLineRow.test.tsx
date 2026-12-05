@@ -13,6 +13,7 @@ import {
   type PurchaseLineRowItem,
   type PurchaseLineRowProps,
 } from "./PurchaseLineRow";
+import { hsnHeading } from "@/utils/purchaseLinesTable";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -91,6 +92,20 @@ describe("PurchaseLineRow", () => {
     expect(text).toContain("₹750.00"); // 3 × 250
     expect(text).toContain("₹675.00");
     expect(cells().length).toBe(15);
+  });
+
+  it("HSN column: shows the line's HSN before GST %, double-click opens the Edit panel on HSN", () => {
+    const p = props({ index: 1, showHsn: true, item: { ...item, hsn_code: "6205" } });
+    render(p);
+    expect(cells().length).toBe(16);
+    const hsn = q<HTMLTableCellElement>("td.pur-col-hsn");
+    expect(hsn.textContent).toBe("6205");
+    // Right after MRP, before the GST % box.
+    expect(cells().indexOf(hsn)).toBe(9);
+    act(() => hsn.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+    expect(p.onOpenEdit).toHaveBeenCalledWith(1, "hsn_code");
+    render(props({ showHsn: true, item: { ...item, hsn_code: "" } }));
+    expect(q<HTMLTableCellElement>("td.pur-col-hsn").textContent).toBe("—");
   });
 
   it("hidden columns drop their cells", () => {
@@ -213,6 +228,27 @@ describe("PurchaseLinesTableHeader", () => {
     );
     expect(q<HTMLInputElement>('input[type="checkbox"]').checked).toBe(true);
     expect(host.textContent).toContain("IMEI / BARCODE");
+  });
+
+  it("HSN heading (with the shop's own label) sits before GST %", () => {
+    const cols = { showSize: true, showMrp: true, showHsn: true, showGst: true, showDiscPercent: false };
+    act(() =>
+      root.render(
+        <Table>
+          <PurchaseLinesTableHeader allSelected={false} onToggleAll={vi.fn()} isMobileERPMode={false} hsnLabel="Hsn/Sac" {...cols} />
+        </Table>,
+      ),
+    );
+    expect([...host.querySelectorAll("th")].map((t) => t.textContent)).toEqual([
+      "", "SR.NO", "ITEM NAME", "SIZE", "BARCODE", "QTY", "PUR.RATE", "SALE.RATE", "MRP", "HSN/SAC", "GST %", "SUB TOTAL", "TOTAL", "", "Action",
+    ]);
+  });
+
+  it("the default label \"HSN Code\" is headed HSN (narrow column)", () => {
+    expect(hsnHeading("HSN Code")).toBe("HSN");
+    expect(hsnHeading(" hsn code ")).toBe("HSN");
+    expect(hsnHeading("")).toBe("HSN");
+    expect(hsnHeading("Hsn/Sac")).toBe("HSN/SAC");
   });
 });
 

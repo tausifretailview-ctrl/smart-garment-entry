@@ -75,6 +75,38 @@ test("Same barcode series ON: picked by name, new sale price — same barcode, o
   expect(backend.tables.product_variants.find((r) => r.id === "v-1005")).toMatchObject({ sale_price: 1599, barcode: "1050001005" });
 });
 
+test("Save pressed while the new price is still syncing: one new row, not two", async ({ page, backend }) => {
+  // The changed price syncs to its item ~0.6 s later and makes the ₹1,699 row. On a slow
+  // connection Save was pressed meanwhile and the save made the same row again.
+  backend.keepInserts("product_variants", "products");
+  backend.delayWrites("products", 2500);
+  backend.onRpc("save_purchase_bill_with_items_atomic", (args) => ({
+    ...(args.p_bill as Record<string, unknown>),
+    id: "bill-1",
+    software_bill_no: "PUR/26-27/4",
+    organization_id: E2E_ORG_ID,
+  }));
+  const line = await pickByName(page, backend, true);
+  await page.locator("#supplier_name").click();
+  await page.getByRole("option", { name: "R K CREATION" }).click();
+  await page.locator("#supplier_invoice_no").fill("1191");
+
+  const sale = line.locator("input.bg-blue-50");
+  await sale.fill("1699");
+  await sale.press("Tab");
+  // The sync has started making the new row (its product insert is still on its way).
+  await expect.poll(() => backend.calls.filter((c) => c.kind === "insert" && c.name === "products").length).toBe(1);
+  await page.locator("footer.entry-page-footer").getByRole("button", { name: /Save Bill/ }).click();
+  await expect(page.getByRole("dialog", { name: /Bill Saved Successfully/ })).toBeVisible({ timeout: 30_000 });
+
+  const inserted = backend.calls.filter((c) => c.kind === "insert" && c.name === "product_variants");
+  expect(inserted).toHaveLength(1);
+  expect(backend.calls.filter((c) => c.kind === "insert" && c.name === "products")).toHaveLength(1);
+  const { p_items } = backend.rpcCalls("save_purchase_bill_with_items_atomic")[0] as { p_items: Record<string, unknown>[] };
+  const newRow = backend.tables.product_variants.find((r) => r.id !== "v-1005" && r.barcode === "1050001005");
+  expect(p_items[0]).toMatchObject({ sku_id: newRow?.id, barcode: "1050001005", sale_price: 1699 });
+});
+
 test("Same barcode series ON: same price again — the same row, nothing new", async ({ page, backend }) => {
   backend.keepInserts("product_variants", "products");
   backend.onRpc("save_purchase_bill_with_items_atomic", (args) => ({

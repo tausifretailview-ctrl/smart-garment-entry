@@ -100,6 +100,24 @@ export class MockBackend {
     return this;
   }
 
+  /** Writes to these tables answer only after the given milliseconds (a slow connection). */
+  private readonly writeDelays = new Map<string, number>();
+
+  /** Make inserts / updates / deletes on `table` answer `ms` later (they are recorded at once). */
+  delayWrites(table: string, ms: number): this {
+    this.writeDelays.set(table, ms);
+    return this;
+  }
+
+  /** Reads of these tables answer only after the given milliseconds (a slow connection). */
+  private readonly readDelays = new Map<string, number>();
+
+  /** Make reads of `table` answer `ms` later (they are recorded at once). */
+  delayReads(table: string, ms: number): this {
+    this.readDelays.set(table, ms);
+    return this;
+  }
+
   /** Tables whose reads honour `col=in.(a,b)` (off by default: older tests rely on it being ignored). */
   private readonly inFilterTables = new Set<string>();
 
@@ -213,11 +231,15 @@ export class MockBackend {
         if (table === "organization_members" && !(request.headers()["authorization"] || "").endsWith(".e2e")) {
           return route.fulfill({ json: [] });
         }
+        const readDelay = this.readDelays.get(table);
+        if (readDelay) await new Promise((r) => setTimeout(r, readDelay));
         return this.select(route, table, url);
       }
       const kind = method === "DELETE" ? "delete" : method === "PATCH" ? "update" : (request.headers()["prefer"] || "").includes("merge-duplicates") ? "upsert" : "insert";
       const body = parseBody(request.postData());
       this.calls.push({ kind, name: table, body });
+      const delay = this.writeDelays.get(table);
+      if (delay) await new Promise((r) => setTimeout(r, delay));
       // Like the database: an inserted row comes back with an id.
       const rows = (Array.isArray(body) ? body : body ? [body] : []).map((row, i) =>
         kind === "insert" && row && typeof row === "object" && !("id" in row)

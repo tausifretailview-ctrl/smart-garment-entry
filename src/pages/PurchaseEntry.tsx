@@ -52,13 +52,14 @@ import {
   type PurchaseProductMatch,
   type PurchaseVariantRow,
 } from "@/lib/data/purchaseVariantLookups";
+import { blankProductDetailsFromRow, importProductNameKey } from "@/utils/purchaseImportProductReuse";
 import { syncPurchaseLineBrands, updatePurchaseLines, updatePurchaseLinesEach } from "@/lib/data/purchaseLineWrites";
 import { generateNextBarcodes } from "@/lib/data/barcodeSeries";
 import { createPieceVariantsInBulk, type PieceVariant } from "@/utils/purchasePieceVariants";
 import { insertProductsPreferringPurchaseFlag } from "@/utils/productCreatedInPurchaseColumn";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useAuth } from "@/contexts/AuthContext";
-import { useSettings } from "@/hooks/useSettings";
+import { useSettings, useProductFieldSettings } from "@/hooks/useSettings";
 import { useDcVisibility } from "@/hooks/useDcVisibility";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -794,6 +795,7 @@ const PurchaseEntry = () => {
     gst: isColumnVisible('purchase_bill', 'gst'),
     disc_percent: isColumnVisible('purchase_bill', 'disc_percent'),
     mrp: isColumnVisible('purchase_bill', 'mrp'),
+    hsn: isColumnVisible('purchase_bill', 'hsn'),
   };
   const [loading, setLoading] = useState(false);
   const savingRef = useRef(false);
@@ -1058,6 +1060,8 @@ const PurchaseEntry = () => {
   const lineItemsRef = useRef(lineItems);
   const draftSkuGuardRef = useRef(createPurchaseDraftSkuGuard());
   const syncDebounceRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  /** Live price syncs still talking to the server; Save waits for them (they can fork a row). */
+  const liveSyncInFlightRef = useRef(new Map<string, Promise<void>>());
   // KS Footwear: MRP changed on a bill line (old item re-bought at a new MRP) kept the
   // old sale price, so the new barcode sold at e.g. ₹279.65 on MRP ₹499.5. Until the
   // sale price is typed on that line, an MRP edit keeps the line's MRP-to-sale margin,
@@ -1095,7 +1099,7 @@ const PurchaseEntry = () => {
 
         // Keep master + last_purchase_* in lockstep so POS does not show
         // Master ₹1000 vs Last Purchase ₹1 after a purchase-bill edit.
-        void syncVariantPriceFromPurchase({
+        const inFlight = syncVariantPriceFromPurchase({
           barcode: item.barcode,
           purPrice,
           salePrice,
@@ -1109,8 +1113,8 @@ const PurchaseEntry = () => {
         }).then((result) => {
           if (!result?.forked || result.variantId === item.sku_id) return;
           const nextBarcode = (result.barcode || "").trim();
-          setLineItems((prev) =>
-            prev.map((row) =>
+          const repoint = (rows: typeof lineItemsRef.current) =>
+            rows.map((row) =>
               row.temp_id === tempId
                 ? {
                     ...row,
@@ -1119,9 +1123,16 @@ const PurchaseEntry = () => {
                     ...(nextBarcode ? { barcode: nextBarcode } : {}),
                   }
                 : row,
-            ),
-          );
+            );
+          // At once, not after the next render: a Save waiting for this sync reads the ref.
+          lineItemsRef.current = repoint(lineItemsRef.current);
+          setLineItems(repoint);
+        }).catch(() => {
+          /* the save resolves the price tier itself */
+        }).finally(() => {
+          if (liveSyncInFlightRef.current.get(tempId) === inFlight) liveSyncInFlightRef.current.delete(tempId);
         });
+        liveSyncInFlightRef.current.set(tempId, inFlight);
       }, 600);
     },
     [currentOrganization?.id, billDate],
@@ -2351,6 +2362,7 @@ const PurchaseEntry = () => {
   }, [lineItems.length, currentOrganization?.id, currentOrganization?.organization_number]);
 
   const { data: settings } = useSettings();
+  const productFieldSettings = useProductFieldSettings();
   const photoImportOn = isPhotoImportEnabled(settings?.purchase_settings);
 
   // Buying in cases (supermarket go-live, Nov 2026): the pack unit of each item on the bill
@@ -2396,6 +2408,9 @@ const PurchaseEntry = () => {
   const purchaseShowMrp = (settings?.purchase_settings as any)?.show_mrp === true;
   const trackBatchExpiry = readExpirySettings(settings).trackOnPurchase;
   const showMrp = purchaseShowMrp && showPurCol.mrp;
+  // HSN column (as Sale Bill): user column right, and off when Settings → product fields hides HSN.
+  const showHsnCol = showPurCol.hsn && productFieldSettings.hsn_code?.enabled !== false;
+  const hsnColLabel = productFieldSettings.hsn_code?.label?.trim() || "HSN";
   const accountingEngineOn = isAccountingEngineEnabled(settings as { accounting_engine_enabled?: boolean } | null);
   
   // Barcode mode: 'auto' (default) or 'scan' (manual/manufacturer barcode)
@@ -6058,8 +6073,24 @@ const PurchaseEntry = () => {
     }
   };
 
+  /** Drop live price syncs not yet started and wait (at most 15 s) for those running. */
+  const settleLivePriceSyncs = async (): Promise<typeof lineItems> => {
+    Object.values(syncDebounceRef.current).forEach(clearTimeout);
+    syncDebounceRef.current = {};
+    const running = [...liveSyncInFlightRef.current.values()];
+    if (running.length === 0) return lineItems;
+    await Promise.race([Promise.allSettled(running), new Promise((r) => setTimeout(r, 15_000))]);
+    return lineItemsRef.current;
+  };
+
   const doSave = async () => {
     posSaveBegin("purchase-save");
+
+    // A changed price syncs to its item ~0.6 s later and can make the new-price row (a fork).
+    // Saved meanwhile, the save made the same row again (two rows, same barcode). Syncs not yet
+    // started are dropped (the save resolves the price tier itself); running ones are awaited and
+    // their lines read again.
+    const startLines = await settleLivePriceSyncs();
     
     // Use Zod schema validation
     const validation = validatePurchaseBill({
@@ -6118,7 +6149,7 @@ const PurchaseEntry = () => {
           isEditMode,
           allocateInvoiceNo: !supplierInvManuallyEditedRef.current,
           typedInvoiceNo: billData.supplier_invoice_no.trim(),
-          lines: lineItems,
+          lines: startLines,
           askDcMix:
             !!prefetchOrgId &&
             shouldAskAboutDcMix({ isEditMode, billIsDc: isDcPurchase, loadedBillWasDc: loadedBillWasDcRef.current }),
@@ -6131,7 +6162,7 @@ const PurchaseEntry = () => {
     // only; runs before anything is written. A lookup error never blocks the save.
     // If the dashboard already has a live product of the same name, the line is moved
     // onto that product — the Recycle Bin row is the old copy, not the one being billed.
-    let saveLines = lineItems;
+    let saveLines = startLines;
     /** The SKU set the first restore already handled; the restore after the tier step skips it. */
     let restoredSkuSetKey: string | null = null;
     if (!isEditMode && currentOrganization?.id) {
@@ -6199,7 +6230,7 @@ const PurchaseEntry = () => {
       shouldAskAboutDcMix({ isEditMode, billIsDc: isDcPurchase, loadedBillWasDc: loadedBillWasDcRef.current })
     ) {
       const dcMixed =
-        prefetch?.dcMixed && saveLines === lineItems
+        prefetch?.dcMixed && saveLines === startLines
           ? await prefetch.dcMixed
           : await findDcMixedBarcodes(supabase, currentOrganization.id, saveLines, isDcPurchase);
       if (dcMixed.length > 0) {
@@ -8456,12 +8487,30 @@ const PurchaseEntry = () => {
     const generatedBarcodeRowIndexes = new Set(rowsNeedingGeneratedBarcode);
 
     // ── Phase 3: Batch-create missing products (200 per insert) ───────────
+    // One product name is one product master (the shop-wide rule): a row whose name is already
+    // in the catalog, or earlier in this file, uses that product even when its brand / category /
+    // style / price differ, and fills the details the master is missing (see below). A bill
+    // imported, deleted and imported again from a corrected file made a second master before.
     const newProductsToInsert: { key: string; insertData: Record<string, unknown> }[] = [];
     const seenNewProductKeys = new Set<string>();
+    const firstNewKeyByName = new Map<string, string>();
+    const sameNameNewKeys: Array<[key: string, firstKey: string]> = [];
     for (const row of validRows) {
       const key = makeProductKey(row);
       if (!productMap.has(key) && !seenNewProductKeys.has(key)) {
         seenNewProductKeys.add(key);
+        const nameKey = importProductNameKey(row.product_name);
+        const catalogId = nameKey ? catalogIdByNameKey.get(nameKey) : undefined;
+        if (catalogId) {
+          productMap.set(key, catalogId);
+          continue;
+        }
+        const firstKey = nameKey ? firstNewKeyByName.get(nameKey) : undefined;
+        if (firstKey) {
+          sameNameNewKeys.push([key, firstKey]);
+          continue;
+        }
+        if (nameKey) firstNewKeyByName.set(nameKey, key);
         newProductsToInsert.push({
           key,
           insertData: {
@@ -8559,6 +8608,49 @@ const PurchaseEntry = () => {
             }
           }
         }
+      }
+    }
+
+    // Rows of a product created above under another key (same name) use that product.
+    for (const [key, firstKey] of sameNameNewKeys) {
+      const id = productMap.get(firstKey);
+      if (id) productMap.set(key, id);
+      else {
+        const why = productInsertErrorByKey.get(firstKey);
+        if (why) productInsertErrorByKey.set(key, why);
+      }
+    }
+
+    // Fill the details a product master is missing (brand, category, style, HSN) from the file;
+    // a detail the master already has is never changed. Best effort: a failed update leaves the
+    // master as it was and the bill imports all the same.
+    {
+      const knownDetails = new Map<string, Record<string, unknown>>();
+      catalog.forEach((p) => knownDetails.set(p.id, p as unknown as Record<string, unknown>));
+      newProductsToInsert.forEach((p) => {
+        const id = productMap.get(p.key);
+        if (id && !knownDetails.has(id)) knownDetails.set(id, p.insertData);
+      });
+      const patchById = new Map<string, Record<string, string>>();
+      for (const row of validRows) {
+        const id = productMap.get(makeProductKey(row));
+        const master = id ? knownDetails.get(id) : undefined;
+        if (!id || !master) continue;
+        const patch = blankProductDetailsFromRow({ ...master, ...patchById.get(id) }, row);
+        if (Object.keys(patch).length > 0) patchById.set(id, { ...patchById.get(id), ...patch });
+      }
+      const patches = [...patchById.entries()];
+      for (let i = 0; i < patches.length; i += 10) {
+        await Promise.all(
+          patches.slice(i, i + 10).map(async ([id, patch]) => {
+            const { error } = await supabase
+              .from('products')
+              .update(patch)
+              .eq('id', id)
+              .eq('organization_id', currentOrganization.id);
+            if (error) console.warn('[ExcelImport] product details not filled:', id, error);
+          }),
+        );
       }
     }
 
@@ -9495,6 +9587,8 @@ const PurchaseEntry = () => {
                   showSize={showPurCol.size && !noBarcodeMode}
                   showBarcode={!noBarcodeMode}
                   showMrp={showMrp}
+                  showHsn={showHsnCol}
+                  hsnLabel={hsnColLabel}
                   showGst={showPurCol.gst}
                   showDiscPercent={showPurCol.disc_percent}
                 />
@@ -9514,6 +9608,7 @@ const PurchaseEntry = () => {
                       showSize={showPurCol.size && !noBarcodeMode}
                   showBarcode={!noBarcodeMode}
                       showMrp={showMrp}
+                      showHsn={showHsnCol}
                       showGst={showPurCol.gst}
                       showDiscPercent={showPurCol.disc_percent}
                       packUnit={packUnitsByProduct[item.product_id] ?? null}
@@ -9542,6 +9637,7 @@ const PurchaseEntry = () => {
                     showSize={showPurCol.size && !noBarcodeMode}
                   showBarcode={!noBarcodeMode}
                     showMrp={showMrp}
+                    showHsn={showHsnCol}
                     showGst={showPurCol.gst}
                     showDiscPercent={showPurCol.disc_percent}
                     menu={
@@ -9566,6 +9662,7 @@ const PurchaseEntry = () => {
                       showSize={showPurCol.size && !noBarcodeMode}
                   showBarcode={!noBarcodeMode}
                       showMrp={showMrp}
+                      showHsn={showHsnCol}
                       showGst={showPurCol.gst}
                       showDiscPercent={showPurCol.disc_percent}
                     />
