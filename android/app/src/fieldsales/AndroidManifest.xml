@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Field Sales app only. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Task reminders (Local Notifications): ring at the exact time the salesman set. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+</manifest>

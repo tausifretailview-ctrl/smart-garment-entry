@@ -32,6 +32,8 @@
     "build:apk:release": "npm run build:android && cd android && gradlew.bat assembleOwnerRelease",
     "build:apk:field-sales": "npm run build:android && cd android && gradlew.bat assembleFieldsalesDebug",
     "build:apk:field-sales:release": "npm run build:android && cd android && gradlew.bat assembleFieldsalesRelease",
+    "build:aab:owner": "npm run build:android && cd android && gradlew.bat bundleOwnerRelease",
+    "build:aab:field-sales": "npm run build:android && cd android && gradlew.bat bundleFieldsalesRelease",
     "publish:apk": "npm run build:apk:debug && node scripts/copy-apk-to-public.mjs",
     "android:open": "npx cap open android",
     "android:run": "npm run build:android && npx cap run android --flavor owner",

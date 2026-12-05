@@ -24,7 +24,7 @@ import { IdleMount } from "@/components/IdleMount";
 import { initUIScale } from "@/components/UIScaleSelector";
 import { useLocation } from "react-router-dom";
 import { DashboardToolbarProvider } from "@/contexts/DashboardToolbarContext";
-import { mobileFullscreenMainClass, mobileMainContentClass } from "@/lib/mobileShell";
+import { mobileFullscreenMainClass, mobileMainContentScrollClass, mobileMainOverflowClass } from "@/lib/mobileShell";
 import { useForceDesktopView, useShowDesktopChrome } from "@/hooks/useDesktopViewPreference";
 import { DesktopViewToggle, DesktopViewEscapeHatch } from "@/components/mobile/DesktopViewToggle";
 import { useTabCacheLayout } from "@/contexts/TabCacheLayoutContext";
@@ -120,7 +120,9 @@ export const Layout = ({ children }: LayoutProps) => {
                       ? mobileFullscreenMainClass
                       : isFullHeightWorkspace
                         ? cn(
-                            "flex-1 min-h-0 overflow-hidden relative z-[1] min-w-0 p-0 animate-fade-in",
+                            "flex-1 min-h-0 relative z-[1] min-w-0 p-0 animate-fade-in",
+                            // Phone: a page with no scroll box of its own scrolls here.
+                            showDesktopChrome ? "overflow-hidden" : mobileMainOverflowClass,
                             inTabCachePane && "data-tab-scroll",
                           )
                         : showDesktopChrome
@@ -128,7 +130,7 @@ export const Layout = ({ children }: LayoutProps) => {
                               "flex-1 min-h-0 overflow-y-auto tab-scroll-stable relative z-[1] min-w-0 p-3 sm:p-4 animate-fade-in",
                               inTabCachePane && "data-tab-scroll",
                             )
-                          : `${mobileMainContentClass} mobile-page-enter`
+                          : `${mobileMainContentScrollClass} mobile-page-enter`
                   }
                 >
                   {children}

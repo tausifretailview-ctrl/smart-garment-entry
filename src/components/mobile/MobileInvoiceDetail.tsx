@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isNativeApp, shareTextNative } from "@/lib/nativeFiles";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import {
@@ -95,7 +96,14 @@ export function MobileInvoiceDetail({ saleId, open, onOpenChange }: Props) {
   const handleShare = () => {
     if (!sale) return;
     const url = `https://app.inventoryshop.in/invoice/view/${sale.id}`;
-    if (navigator.share) {
+    if (isNativeApp()) {
+      // The Android app has no navigator.share: its own share sheet sends the bill's link.
+      void shareTextNative({
+        title: sale.sale_number,
+        text: `Invoice ${sale.sale_number} — ${fmt(sale.net_amount)}`,
+        url,
+      }).catch(() => undefined);
+    } else if (navigator.share) {
       void navigator.share({
         title: sale.sale_number,
         text: `Invoice ${sale.sale_number} — ${fmt(sale.net_amount)}`,

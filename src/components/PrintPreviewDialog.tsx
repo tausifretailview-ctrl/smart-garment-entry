@@ -359,7 +359,8 @@ export const PrintPreviewDialog: React.FC<PrintPreviewDialogProps> = ({
   };
 
   // Share sheet (WhatsApp etc.) where the browser / WebView exposes it; Download stays the default.
-  const canSharePdf = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  // The Android app has no navigator.share; it sends the PDF through its own share sheet.
+  const canSharePdf = isNative || (typeof navigator !== 'undefined' && typeof navigator.share === 'function');
 
   const handleSaveOrSharePdf = async (mode: 'download' | 'share' = 'download') => {
     if (!printRef.current || isLoading || isSavingPdf) return;

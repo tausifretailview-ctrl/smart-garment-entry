@@ -96,7 +96,6 @@ import {
 import { useIsMobile } from "@/hooks/use-mobile";
 import { MobilePageHeader } from "@/components/mobile/MobilePageHeader";
 import { MobileStatStrip } from "@/components/mobile/MobileStatStrip";
-import { MobileBottomNav } from "@/components/mobile/MobileBottomNav";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SkeletonKpiCards } from "@/components/skeletons/SkeletonKpiCards";
 import { SkeletonMobileListRows } from "@/components/skeletons/SkeletonTableRows";
@@ -2630,7 +2629,6 @@ const PurchaseBillDashboard = () => {
           />
         )}
 
-        <MobileBottomNav />
       </div>
     );
   }

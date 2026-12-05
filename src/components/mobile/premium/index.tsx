@@ -18,7 +18,8 @@ export function ShellHeader({
   children,
 }: {
   title: string;
-  kicker?: string;
+  /** Small line under the title; text, or text with a button (the owner's shop switch). */
+  kicker?: ReactNode;
   action?: ReactNode;
   /** Shows a back arrow before the title (entry screens that hide the bottom bar). */
   onBack?: () => void;

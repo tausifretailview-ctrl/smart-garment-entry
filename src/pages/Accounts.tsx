@@ -5,7 +5,6 @@ import { ResetPersistedFiltersButton } from "@/components/ResetPersistedFiltersB
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { MobilePageHeader } from "@/components/mobile/MobilePageHeader";
-import { MobileBottomNav } from "@/components/mobile/MobileBottomNav";
 import {
   ArrowDownLeft,
   ArrowLeft,
@@ -1230,7 +1229,6 @@ export default function Accounts() {
           {accountsManagementFooter}
         </div>
 
-        <MobileBottomNav />
 
         <AccountsPaymentDialogs dialogs={paymentDialogs} compactEdit />
         {currentOrganization?.id && <AddAdvanceBookingDialog open={showAdvanceDialog} onOpenChange={setShowAdvanceDialog} organizationId={currentOrganization.id} />}

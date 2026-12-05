@@ -42,8 +42,8 @@ export function MobileThemeToggle({ className }: { className?: string }) {
         </p>
         <p className="text-[11px] text-muted-foreground leading-snug">
           {isPremium
-            ? "Older light Home, POS and Purchase screens"
-            : "Dark-shell redesign for Home, POS and Purchase"}
+            ? "The earlier light Home, POS and Purchase screens"
+            : "New look for Home, POS and Purchase"}
         </p>
       </div>
     </button>

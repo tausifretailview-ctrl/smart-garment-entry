@@ -24,7 +24,6 @@ import { cn } from "@/lib/utils";
 import { QuietRefreshBar } from "@/components/QuietRefreshBar";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { MobilePageHeader } from "@/components/mobile/MobilePageHeader";
-import { MobileBottomNav } from "@/components/mobile/MobileBottomNav";
 import { MetricCardSkeleton, TableSkeleton } from "@/components/ui/skeletons";
 import { sortSizes } from "@/utils/sizeSort";
 import type * as XLSXType from "xlsx";
@@ -672,7 +671,6 @@ export default function DailySaleAnalysis() {
             </div>
           )}
         </div>
-        <MobileBottomNav />
       </div>
     );
   }

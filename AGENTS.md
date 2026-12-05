@@ -28,6 +28,12 @@ EzzyERP — one Vite + React + TypeScript web app (multi-tenant retail POS / bil
 ### Customer points
 - One earn rule: `pointsForBillAmount` (`src/utils/whatsappInvoiceCaption.ts`; `calculatePoints` in `useCustomerPoints` wraps it). A new place that works out a bill's points passes the bill's discounts (`billDiscountForPoints`), or the shop's "No points on a bill with a discount" option is not applied there. `sale_settings.shop_earns_no_points` (Centralised settings → Shops that give no points) belongs to one shop and is never copied between shops (`SALE_KEYS_KEPT_PER_SHOP`).
 
+### Android apps (Play Store)
+- Two apps from one project: EzzyERP (`owner`) and Field Sales (`fieldsales`); both load the live site, so only native changes need a new build. Build, permissions per app and the Play (AAB) steps: `docs/ANDROID_BUILD.md`.
+- A WebView ignores web downloads. `src/lib/nativeDownloads.ts` sends them to the file plugin and must stay the first import in `src/erpBootstrap.tsx` (the PDF library reads `window.saveAs` once, at load). `window.print()` and pop-up windows do nothing in the app: make a PDF and call `deliverPdfBlob` instead.
+- On a phone the page area scrolls when a page is taller than it (`mobileMainOverflowClass`, `src/lib/mobileShell.ts`). A phone page with its own header goes in `OWN_HEADER_PHONE_PATHS` (`src/hooks/useMobileChrome.ts`); the shell already draws the bottom bar, so a page must not add one.
+- Privacy policy / terms / delete-account pages (`src/lib/legalDocs.ts`) are what Google Play links to: a change in what the apps collect (a permission, an outside service) changes that text in the same PR.
+
 ### Boot resilience
 - Boot dynamic imports in `src/main.tsx` must keep their `.catch(onBootImportFailed)`: a failed `import()` fires no script/link error event, so the inline boot guard in `index.html` cannot see it and the tab blanks (2026-10-27: `erpBootstrap-*.js`). Recovery lives in `index.html` (`__ezzyBootImportFailed`); keep `test/bootAssetGuard.test.ts` green.
 

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { isNativeApp } from "@/lib/nativeFiles";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Camera, X, SwitchCamera, Loader2 } from "lucide-react";
@@ -112,7 +113,11 @@ export function CameraBarcodeScannerDialog({
       setLoading(false);
 
       if (err?.message?.includes("Permission") || err?.name === "NotAllowedError") {
-        setError("Camera permission denied. Please allow camera access in your browser settings.");
+        setError(
+          isNativeApp()
+            ? "Camera permission denied. Allow Camera for this app in the phone's Settings → Apps."
+            : "Camera permission denied. Please allow camera access in your browser settings.",
+        );
       } else if (err?.name === "NotFoundError") {
         setError("No camera found on this device.");
       } else {

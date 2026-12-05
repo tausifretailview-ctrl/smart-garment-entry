@@ -82,6 +82,7 @@ import {
   PublicInvoiceView,
   PublicProductReview,
   PublicSpinWin,
+  LegalPage,
   OwnerAlertBill,
   OwnerAlertReport,
   PublicPaymentPage,
@@ -281,6 +282,10 @@ export function AppRoutes() {
       <Route path="/i/:saleId" element={<PublicInvoiceView />} />
       <Route path="/review/:saleId" element={<PublicProductReview />} />
       <Route path="/spin/:saleId" element={<PublicSpinWin />} />
+      {/* Privacy policy, terms, delete account: public, linked from the Play Store listing. */}
+      <Route path="/privacy-policy" element={<LegalPage />} />
+      <Route path="/terms" element={<LegalPage />} />
+      <Route path="/delete-account" element={<LegalPage />} />
       <Route path="/pay" element={<PublicPaymentPage />} />
       <Route path="/payment-status" element={<PaymentStatusPage />} />
       {ListSkeletonSpotCheck ? (

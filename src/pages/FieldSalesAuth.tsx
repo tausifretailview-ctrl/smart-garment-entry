@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { LegalLinks } from "@/components/LegalLinks";
 import { FIELD_SALES_SAFE_TOP, useFieldSalesShell } from "@/hooks/useFieldSalesShell";
 import { useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -398,6 +399,8 @@ export default function FieldSalesAuth() {
           </form>
 
           <FieldSalesInstallCard />
+
+          <LegalLinks />
 
           <div className="space-y-1 pb-2 text-center text-xs text-slate-500">
             <p>No salesman login? Ask the shop owner to turn on Field Sales for you in Employee Master.</p>
