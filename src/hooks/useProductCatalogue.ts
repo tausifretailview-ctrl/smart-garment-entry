@@ -12,6 +12,7 @@ import {
   buildCatalogueItems,
   buildProductCataloguePdf,
   catalogueStockCounts,
+  splitCatalogueParts,
   type CatalogueProduct,
   type CatalogueStockFilter,
   type CatalogueVariant,
@@ -29,6 +30,10 @@ export const CATALOGUE_MAX_PRODUCTS = 1000;
 /** Gallery rows scanned to find products whose only photo is in the gallery. */
 const MAX_GALLERY_ROWS = 5000;
 const PRODUCT_COLUMNS = "id, product_name, brand, category, style, color, image_url, default_sale_price";
+/**
+ * Articles in one PDF: every photo is loaded into the file, so a phone makes at most this many at
+ * a time (about 27 pages). A bigger selection is made as several PDFs (Part 1 of 4 …).
+ */
 export const CATALOGUE_MAX_IN_PDF = 240;
 export const CATALOGUE_ALL = "__all__";
 
@@ -222,27 +227,53 @@ export function useProductCatalogue() {
     address: (settings as { address?: string } | undefined)?.address || "",
     logoUrl: (settings as { bill_barcode_settings?: { logo_url?: string } } | undefined)?.bill_barcode_settings?.logo_url || null,
   };
-  const fileName = `${(shop.name || "Catalogue").replace(/[^\w]+/g, "_")}_Catalogue.pdf`;
+  const fileBase = `${(shop.name || "Catalogue").replace(/[^\w]+/g, "_")}_Catalogue`;
+  /** PDFs the selection makes (more than CATALOGUE_MAX_IN_PDF articles → several). */
+  const partCount = Math.ceil(selected.length / CATALOGUE_MAX_IN_PDF);
 
-  const makePdf = async () => {
+  /**
+   * The catalogue as one PDF, or as parts of up to CATALOGUE_MAX_IN_PDF articles made one after
+   * another (only one part's photos in memory at a time).
+   */
+  const makePdfs = async (): Promise<File[] | null> => {
     if (selected.length === 0) {
       toast.error("Select at least one product");
       return null;
     }
-    if (selected.length > CATALOGUE_MAX_IN_PDF) {
-      toast.error(`Up to ${CATALOGUE_MAX_IN_PDF} products per catalogue — narrow it by brand or category.`);
-      return null;
+    const parts = splitCatalogueParts(selected, CATALOGUE_MAX_IN_PDF);
+    const files: File[] = [];
+    const progressId = "catalogue-parts";
+    try {
+      for (let i = 0; i < parts.length; i++) {
+        const many = parts.length > 1;
+        if (many) toast.loading(`Making catalogue part ${i + 1} of ${parts.length}…`, { id: progressId });
+        const blob = await buildProductCataloguePdf(parts[i], {
+          shop,
+          title: many ? `${title} (${i + 1}/${parts.length})` : title,
+          priceMode,
+          showSizes,
+          showStock,
+        });
+        const name = many ? `${fileBase}_Part${i + 1}of${parts.length}.pdf` : `${fileBase}.pdf`;
+        files.push(new File([blob], name, { type: "application/pdf" }));
+      }
+    } finally {
+      toast.dismiss(progressId);
     }
-    return buildProductCataloguePdf(selected, { shop, title, priceMode, showSizes, showStock });
+    return files;
   };
 
   const download = async () => {
     setBusy("download");
     try {
-      const blob = await makePdf();
-      if (!blob) return;
-      saveBlob(blob, fileName);
-      toast.success(`Catalogue ready — ${selected.length} products`);
+      const files = await makePdfs();
+      if (!files) return;
+      files.forEach((f) => saveBlob(f, f.name));
+      toast.success(
+        files.length > 1
+          ? `Catalogue ready — ${selected.length} products in ${files.length} PDFs`
+          : `Catalogue ready — ${selected.length} products`,
+      );
     } catch {
       toast.error("Could not make the catalogue PDF");
     } finally {
@@ -257,22 +288,25 @@ export function useProductCatalogue() {
   const share = async () => {
     setBusy("share");
     try {
-      const blob = await makePdf();
-      if (!blob) return;
-      const file = new File([blob], fileName, { type: "application/pdf" });
+      const files = await makePdfs();
+      if (!files) return;
       const text = `${title} — ${shop.name}`;
       const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-      if (nav.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: text, text });
+      if (nav.canShare?.({ files })) {
+        await navigator.share({ files, title: text, text });
         return;
       }
-      saveBlob(blob, fileName);
+      files.forEach((f) => saveBlob(f, f.name));
+      const many = files.length > 1;
       window.open(
-        whatsappShareUrl(`Hello, please find our ${title.toLowerCase()} from ${shop.name}. (PDF attached)`, phone),
+        whatsappShareUrl(
+          `Hello, please find our ${title.toLowerCase()} from ${shop.name}. (${many ? `${files.length} PDFs` : "PDF"} attached)`,
+          phone,
+        ),
         "_blank",
         "noopener,noreferrer",
       );
-      toast.info("PDF saved — attach it in the WhatsApp chat that opened.");
+      toast.info(many ? `${files.length} PDFs saved — attach them in the WhatsApp chat that opened.` : "PDF saved — attach it in the WhatsApp chat that opened.");
     } catch (err) {
       if ((err as { name?: string })?.name !== "AbortError") toast.error("Could not share the catalogue");
     } finally {
@@ -308,6 +342,7 @@ export function useProductCatalogue() {
     isFetching,
     items,
     selected,
+    partCount,
     stockCounts,
     download,
     share,

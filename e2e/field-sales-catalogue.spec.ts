@@ -81,3 +81,35 @@ test("Field Sales: no Catalogue when the shop turned it off", async ({ page, bac
   await page.goto(`/${E2E_ORG_SLUG}/salesman/catalogue`);
   await expect(page.getByText("Catalogue is turned off")).toBeVisible({ timeout: 60_000 });
 });
+
+test("Field Sales: more than 240 products are made as several PDFs, not an error", async ({ page, backend }) => {
+  const products = Array.from({ length: 245 }, (_, i) => product(`p${i}`, `KURTA ${String(i).padStart(3, "0")}`));
+  backend
+    .addRows("employees", [salesman])
+    .addRows("products", products)
+    .addRows("product_variants", products.map((p, i) => variant(`v${i}`, p, "M", 2)))
+    .addRows("product_images", []);
+
+  await page.goto(`/${E2E_ORG_SLUG}/salesman`);
+  await expect(page.getByTestId("fs-home")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("fs-quick-catalogue").click();
+  const screen = page.getByTestId("fs-catalogue");
+  await expect(screen.getByTestId("fs-catalogue-count")).toHaveText("245 of 245 selected", { timeout: 30_000 });
+  await expect(screen.getByTestId("fs-catalogue-parts")).toHaveText("Sent as 2 PDFs (up to 240 products each).");
+
+  const names: string[] = [];
+  page.on("download", (d) => names.push(d.suggestedFilename()));
+  await screen.getByTestId("fs-catalogue-download").click();
+  await expect.poll(() => names.length, { timeout: 60_000 }).toBe(2);
+  expect(names.sort()).toEqual([expect.stringMatching(/_Part1of2\.pdf$/), expect.stringMatching(/_Part2of2\.pdf$/)]);
+  await expect(page.getByText(/240 products per catalogue/)).toHaveCount(0);
+
+  // Fewer than 241 selected: one PDF, no note.
+  await screen.getByTestId("fs-catalogue-card").first().click();
+  await screen.getByTestId("fs-catalogue-card").nth(1).click();
+  await screen.getByTestId("fs-catalogue-card").nth(2).click();
+  await screen.getByTestId("fs-catalogue-card").nth(3).click();
+  await screen.getByTestId("fs-catalogue-card").nth(4).click();
+  await expect(screen.getByTestId("fs-catalogue-count")).toHaveText("240 of 245 selected");
+  await expect(screen.getByTestId("fs-catalogue-parts")).toHaveCount(0);
+});

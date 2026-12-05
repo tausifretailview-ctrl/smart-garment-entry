@@ -15,7 +15,7 @@ import {
   type CatalogueStockFilter,
   type CataloguePriceMode,
 } from "@/lib/productCatalogue";
-import { CATALOGUE_ALL as ALL, CATALOGUE_MAX_PRODUCTS as MAX_PRODUCTS, useProductCatalogue } from "@/hooks/useProductCatalogue";
+import { CATALOGUE_ALL as ALL, CATALOGUE_MAX_IN_PDF, CATALOGUE_MAX_PRODUCTS as MAX_PRODUCTS, useProductCatalogue } from "@/hooks/useProductCatalogue";
 
 const STOCK_FILTERS: Array<{ key: CatalogueStockFilter; label: string; hint: string }> = [
   { key: "in", label: "In stock", hint: "Quantity more than 0" },
@@ -40,7 +40,7 @@ export default function ProductCatalogue() {
     search, setSearch, brand, setBrand, category, setCategory, stockFilter, setStockFilter,
     onlyWithPhoto, setOnlyWithPhoto, showSizes, setShowSizes, showStock, setShowStock,
     priceMode, setPriceMode, title, setTitle, phone, setPhone, deselected, toggle, selectAll, clearAll,
-    busy, options, data, isFetching, items, selected, stockCounts, download, share,
+    busy, options, data, isFetching, items, selected, partCount, stockCounts, download, share,
   } = useProductCatalogue();
 
   return (
@@ -150,6 +150,11 @@ export default function ProductCatalogue() {
         <span className="text-sm font-semibold" data-testid="catalogue-count">
           {isFetching && !data ? "Loading…" : `${selected.length} of ${items.length} products selected`}
         </span>
+        {partCount > 1 ? (
+          <span className="text-xs text-sky-700" data-testid="catalogue-parts">
+            Made as {partCount} PDFs (up to {CATALOGUE_MAX_IN_PDF} products each).
+          </span>
+        ) : null}
         {data?.capped ? (
           <span className="text-xs text-amber-700" data-testid="catalogue-capped">
             Showing the first {MAX_PRODUCTS} products — narrow by brand, category or search to see the rest.

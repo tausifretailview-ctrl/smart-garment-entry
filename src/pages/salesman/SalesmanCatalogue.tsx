@@ -15,7 +15,7 @@ import {
   type CataloguePriceMode,
 } from "@/lib/productCatalogue";
 import { isFieldSalesCatalogueOn } from "@/lib/fieldSalesCatalogue";
-import { CATALOGUE_ALL, CATALOGUE_MAX_PRODUCTS, useProductCatalogue } from "@/hooks/useProductCatalogue";
+import { CATALOGUE_ALL, CATALOGUE_MAX_IN_PDF, CATALOGUE_MAX_PRODUCTS, useProductCatalogue } from "@/hooks/useProductCatalogue";
 
 const STOCK_CHIPS: Array<{ key: CatalogueStockFilter; label: string }> = [
   { key: "in", label: "In stock" },
@@ -182,6 +182,11 @@ export default function SalesmanCatalogue() {
           </span>
         )}
       </div>
+      {c.partCount > 1 ? (
+        <p className="px-3 pt-1 text-xs text-sky-700" data-testid="fs-catalogue-parts">
+          Sent as {c.partCount} PDFs (up to {CATALOGUE_MAX_IN_PDF} products each).
+        </p>
+      ) : null}
       {c.data?.capped ? (
         <p className="px-3 pt-1 text-xs text-amber-700">
           Showing the first {CATALOGUE_MAX_PRODUCTS} products — pick a brand or category to see the rest.
