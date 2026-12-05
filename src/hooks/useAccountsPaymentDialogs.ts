@@ -4,7 +4,7 @@ import { format } from "date-fns";
 import { useReactToPrint } from "@/hooks/useGuardedReactToPrint";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { whatsappPaymentReceiptDiscountLines } from "@/utils/paymentReceiptWhatsApp";
+import { whatsappPaymentReceiptDiscountLines, whatsappPaymentReceiptPaymentDetailLines } from "@/utils/paymentReceiptWhatsApp";
 import {
   getPaymentReceiptPrintPageStyle,
   resolvePaymentReceiptCompanyDetails,
@@ -218,7 +218,7 @@ export function useAccountsPaymentDialogs(settings: any) {
       receiptData.discountReason,
       fmt
     );
-    const message = `*PAYMENT RECEIPT*\n\nReceipt No: ${receiptData.voucherNumber}\nDate: ${receiptData.voucherDate ? format(new Date(receiptData.voucherDate), "dd/MM/yyyy") : "-"}\n\nCustomer: ${receiptData.customerName?.toUpperCase()}\nInvoice: ${receiptData.invoiceNumber}\n\nInvoice Amount: ₹${fmt(receiptData.invoiceAmount)}\nPaid Amount: ₹${fmt(receiptData.paidAmount)}${disc}\nBalance: ₹${fmt(receiptData.currentBalance)}\n\nPayment Mode: ${receiptData.paymentMethod.toUpperCase()}\n\nThank you for your payment!`;
+    const message = `*PAYMENT RECEIPT*\n\nReceipt No: ${receiptData.voucherNumber}\nDate: ${receiptData.voucherDate ? format(new Date(receiptData.voucherDate), "dd/MM/yyyy") : "-"}\n\nCustomer: ${receiptData.customerName?.toUpperCase()}\nInvoice: ${receiptData.invoiceNumber}\n\nInvoice Amount: ₹${fmt(receiptData.invoiceAmount)}\nPaid Amount: ₹${fmt(receiptData.paidAmount)}${disc}\nBalance: ₹${fmt(receiptData.currentBalance)}\n\nPayment Mode: ${receiptData.paymentMethod.toUpperCase()}${whatsappPaymentReceiptPaymentDetailLines(receiptData)}\n\nThank you for your payment!`;
     const phoneNumber = receiptData.customerPhone.replace(/\D/g, "");
     const waUrl = `https://wa.me/${phoneNumber.startsWith("91") ? phoneNumber : "91" + phoneNumber}?text=${encodeURIComponent(message)}`;
     const isMac = navigator.platform?.toUpperCase().indexOf("MAC") >= 0;

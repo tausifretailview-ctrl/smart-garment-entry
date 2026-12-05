@@ -131,3 +131,33 @@ test("Customer receipt: more than the outstanding is refused, nothing written", 
   expect(backend.calls.filter((c) => c.kind === "insert" && c.name === "voucher_entries")).toEqual([]);
   expect(backend.rpcCalls("generate_voucher_number")).toEqual([]);
 });
+
+test("Customer receipt by cheque: cheque no. and date saved and on the WhatsApp message", async ({ page, backend }) => {
+  owes999(backend);
+  await page.addInitScript(() => {
+    (window as unknown as { __opened: string[] }).__opened = [];
+    window.open = ((url?: string | URL) => {
+      (window as unknown as { __opened: string[] }).__opened.push(String(url));
+      return null;
+    }) as typeof window.open;
+  });
+  const { payments } = await openReceiptFor999(page);
+
+  await payments.getByRole("combobox").filter({ hasText: /^Cash$/ }).first().click();
+  await page.getByRole("option", { name: "Cheque" }).click();
+  await payments.getByPlaceholder("Cheque no.").fill("004512");
+  // Date boxes show and take dd/mm/yyyy (src/components/ui/date-input.tsx).
+  await payments.getByLabel("Cheque date").fill("05/12/2026");
+  await payments.getByRole("button", { name: /Record Payment/ }).first().click();
+
+  const receipt = page.getByRole("dialog", { name: "Payment Receipt" });
+  await expect(receipt).toBeVisible();
+  const voucher = backend.calls.find((c) => c.kind === "insert" && c.name === "voucher_entries")!.body as Record<string, unknown>;
+  expect(voucher).toMatchObject({ payment_method: "cheque" });
+  expect(String(voucher.description)).toContain("Cheque No: 004512, Date: 05/12/2026");
+
+  await receipt.getByRole("button", { name: "WhatsApp" }).click();
+  const opened = await page.evaluate(() => (window as unknown as { __opened: string[] }).__opened);
+  const text = decodeURIComponent(opened[0].split("text=")[1]);
+  expect(text).toContain("Mode: CHEQUE\nCheque No: 004512\nCheque Date: 05/12/2026");
+});

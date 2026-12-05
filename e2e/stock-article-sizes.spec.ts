@@ -46,6 +46,12 @@ test("Article sizes: article → MRP → colour, sizes as 5/7, 6/9 with totals; 
   await expect(tab.getByTestId("article-size-summary")).toContainText("64 pcs in stock");
   await page.screenshot({ path: test.info().outputPath("article-sizes.png") });
 
+  // PDF (KS Footwear, Dec 2026): a colourful A4 file of the same view downloads.
+  const download = page.waitForEvent("download");
+  await tab.getByTestId("article-size-pdf").click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^Article_Sizes_Stock_.*\.pdf$/);
+
   // Picking a brand applies at once (no Show needed): the read asks for that brand.
   await tab.getByTestId("article-size-brand").click();
   await page.getByRole("option", { name: "DHL" }).click();
