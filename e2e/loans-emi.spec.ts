@@ -109,7 +109,7 @@ test("Loans & EMI: add a loan, pay an EMI with principal + interest, undo it", a
 });
 
 test("Loans & EMI: a loan taken before EzzyERP makes no 'loan received' entry", async ({ page, backend }) => {
-  const nextEmi = format(addMonths(new Date(), 1), "yyyy-MM-05");
+  const nextEmi = format(addMonths(new Date(), 1), "05/MM/yyyy"); // date boxes take dd/mm/yyyy
   backend.addRows("chart_of_accounts", [
     ...systemAccounts,
     { id: "old-loan", organization_id: E2E_ORG_ID, account_code: "9001", account_name: "SBI Term Loan", account_type: "Liability", account_group: "Loans (Liability)", parent_account_id: null, is_system_account: false },
@@ -141,4 +141,5 @@ test("Loans & EMI: a loan taken before EzzyERP makes no 'loan received' entry", 
   expect(inserts(backend, "journal_lines")).toHaveLength(0);
   expect(inserts(backend, "chart_of_accounts")).toHaveLength(0);
   await expect(screen.getByTestId("loan-detail").getByTestId("loan-schedule-row")).toHaveCount(12);
+  expect(inserts(backend, "loans")[0]).toMatchObject({ first_emi_date: format(addMonths(new Date(), 1), "yyyy-MM-05") });
 });
