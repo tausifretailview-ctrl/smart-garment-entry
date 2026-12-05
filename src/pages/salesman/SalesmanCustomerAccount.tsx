@@ -704,15 +704,16 @@ const SalesmanCustomerAccount = () => {
                       )}
 
                       <div className="flex border-t">
-                        <a
-                          href={`https://app.inventoryshop.in/${currentOrganization?.slug || ''}/invoice/view/${invoice.id}`}
-                          target="_blank"
-                          rel="noreferrer"
+                        {/* Opens in the app: the web link opened the bill in the owner app on the phone. */}
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/salesman/invoice/${invoice.id}`, { state: { from: "customer" } })}
                           className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-medium text-blue-600 hover:bg-blue-50 border-r"
+                          data-testid="fs-view-invoice"
                         >
                           <FileText className="h-3.5 w-3.5" />
                           View Invoice
-                        </a>
+                        </button>
                         <button
                           onClick={() => sendInvoiceReminder(invoice)}
                           disabled={!customer.phone}

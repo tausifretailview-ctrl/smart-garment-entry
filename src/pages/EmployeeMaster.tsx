@@ -42,9 +42,11 @@ import { useContextMenu, useIsDesktop } from "@/hooks/useContextMenu";
 import { DesktopContextMenu, ContextMenuItem } from "@/components/DesktopContextMenu";
 import { formatDateDMY } from "@/lib/dateDisplay";
 import { staffMasterQueryKey } from "@/lib/data/employees";
-import { refreshShopUsersCache, useShopUsers } from "@/lib/data/shopUsers";
+import { refreshShopUsersCache, useShopUsers, useVisibleLogins } from "@/lib/data/shopUsers";
+import { otherShopSalesmanForMobile, otherShopSalesmanLogins, type OtherShopSalesman } from "@/lib/fieldSalesShops";
 import {
   FIELD_SALES_PASSWORD_MIN,
+  addSalesmanLoginToShop,
   createFieldSalesMobileLogin,
   fieldSalesLoginEmail,
   loginDisplayName,
@@ -90,7 +92,7 @@ const EmployeeMaster = () => {
   });
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const { currentOrganization } = useOrganization();
+  const { currentOrganization, organizations } = useOrganization();
   // Field Sales login made here from the employee's mobile number (no separate user setup).
   const [loginPassword, setLoginPassword] = useState("");
   const [creatingLogin, setCreatingLogin] = useState(false);
@@ -230,6 +232,83 @@ const EmployeeMaster = () => {
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["employees"] }); toast({ title: "Employee moved to recycle bin" }); },
     onError: (error: any) => { toast({ title: "Error deleting employee", description: error.message, variant: "destructive" }); },
   });
+
+  // Same salesman for two of the owner's shops: give the login from the other shop Field Sales
+  // here too, so the salesman switches shop in the app (a second login would mean a second app).
+  const offerOtherShopLogins =
+    isDialogOpen && formData.field_sales_access && !formData.user_id && organizations.length > 1 && !!currentOrganization?.id;
+  const { data: otherShopEmployees = [] } = useQuery({
+    queryKey: ["other-shop-salesmen", currentOrganization?.id],
+    queryFn: async () => {
+      // Row rules: only employees of the owner's own shops come back.
+      const { data, error } = await supabase
+        .from("employees")
+        .select("id, employee_name, phone, user_id, organization_id")
+        .eq("field_sales_access", true)
+        .not("user_id", "is", null)
+        .is("deleted_at", null)
+        .neq("organization_id", currentOrganization!.id)
+        .limit(1000);
+      if (error) throw error;
+      return (data ?? []) as Array<{ id: string; employee_name: string | null; phone: string | null; user_id: string | null; organization_id: string | null }>;
+    },
+    enabled: offerOtherShopLogins,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+  const { data: visibleLogins = [] } = useVisibleLogins(offerOtherShopLogins && otherShopEmployees.length > 0);
+  const otherShopLogins = useMemo(
+    () =>
+      offerOtherShopLogins
+        ? otherShopSalesmanLogins({
+            employees: otherShopEmployees,
+            currentShopId: currentOrganization?.id,
+            shops: organizations,
+            logins: visibleLogins,
+            currentShopUserIds: orgUsers.map((u) => u.id),
+          })
+        : [],
+    [offerOtherShopLogins, otherShopEmployees, currentOrganization?.id, organizations, visibleLogins, orgUsers],
+  );
+  const sameSalesmanElsewhere = otherShopSalesmanForMobile(otherShopLogins, formData.phone);
+  const [otherShopPick, setOtherShopPick] = useState("");
+  const [addingOtherShopLogin, setAddingOtherShopLogin] = useState(false);
+
+  const linkOtherShopLogin = async (salesman: OtherShopSalesman | undefined) => {
+    if (!salesman || !currentOrganization?.id) return;
+    setAddingOtherShopLogin(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error("Please sign in again.");
+      await addSalesmanLoginToShop({
+        supabaseUrl: import.meta.env.VITE_SUPABASE_URL,
+        accessToken: session.access_token,
+        organizationId: currentOrganization.id,
+        email: salesman.email,
+      });
+      setNewLogin({ id: salesman.userId, email: salesman.email, role: "user" });
+      setFormData((f) => ({
+        ...f,
+        user_id: salesman.userId,
+        employee_name: f.employee_name || salesman.employeeName,
+        phone: f.phone || salesman.phone || "",
+      }));
+      setOtherShopPick("");
+      void refreshShopUsersCache(queryClient, currentOrganization.id);
+      toast({
+        title: "Same login linked",
+        description: `${editingEmployee ? "Update" : "Create"} Employee to save. ${salesman.employeeName || "The salesman"} logs in with the ${salesman.shopName} login and password, and switches shop in the Field Sales app.`,
+      });
+    } catch (err) {
+      toast({
+        title: "Login not added",
+        description: err instanceof Error ? err.message : String(err),
+        variant: "destructive",
+      });
+    } finally {
+      setAddingOtherShopLogin(false);
+    }
+  };
 
   const mobileLoginEmail = fieldSalesLoginEmail(formData.phone, currentOrganization?.slug);
   const existingMobileLogin = mobileLoginEmail
@@ -659,6 +738,59 @@ const EmployeeMaster = () => {
                         <p className="text-sm text-muted-foreground mt-1">
                           Pick an existing login, or create one with the mobile number below
                         </p>
+                      </div>
+                    )}
+                    {formData.field_sales_access && !formData.user_id && otherShopLogins.length > 0 && (
+                      <div className="sm:col-span-2 rounded-lg border border-orange-200 bg-orange-50/60 p-3" data-testid="employee-other-shop-login">
+                        <p className="text-sm font-semibold text-orange-900">Works for your other shop too?</p>
+                        {sameSalesmanElsewhere ? (
+                          <div className="mt-1 flex flex-wrap items-center gap-2">
+                            <p className="text-sm text-orange-900/80">
+                              Mobile {normalizeLoginMobile(formData.phone)} is {sameSalesmanElsewhere.employeeName || "a salesman"} of{" "}
+                              <b>{sameSalesmanElsewhere.shopName}</b>. Use the same login, then the salesman switches shop in the Field Sales app.
+                            </p>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="h-9 border-orange-300 text-orange-800"
+                              disabled={addingOtherShopLogin}
+                              onClick={() => void linkOtherShopLogin(sameSalesmanElsewhere)}
+                              data-testid="employee-use-other-shop-login"
+                            >
+                              {addingOtherShopLogin ? "Adding…" : "Use same login"}
+                            </Button>
+                          </div>
+                        ) : (
+                          <>
+                            <p className="text-sm text-orange-900/80 mt-0.5">
+                              Pick the salesman's login from your other shop: one login, and the shop is switched in the Field Sales app.
+                            </p>
+                            <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                              <Select value={otherShopPick} onValueChange={setOtherShopPick}>
+                                <SelectTrigger className="h-10 text-base sm:max-w-sm bg-white" data-testid="employee-other-shop-pick">
+                                  <SelectValue placeholder="Salesman of another shop..." />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {otherShopLogins.map((s) => (
+                                    <SelectItem key={s.userId} value={s.userId}>
+                                      {s.employeeName || loginDisplayName(s.email)} · {s.shopName} · {loginDisplayName(s.email)}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="h-10 border-orange-300 text-orange-800"
+                                disabled={!otherShopPick || addingOtherShopLogin}
+                                onClick={() => void linkOtherShopLogin(otherShopLogins.find((s) => s.userId === otherShopPick))}
+                                data-testid="employee-use-other-shop-login"
+                              >
+                                {addingOtherShopLogin ? "Adding…" : "Use this login"}
+                              </Button>
+                            </div>
+                          </>
+                        )}
                       </div>
                     )}
                     {formData.field_sales_access && !formData.user_id && (

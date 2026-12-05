@@ -11,13 +11,15 @@ import {
   SALESMAN_CUSTOMER_LIST_QUERY_KEY,
 } from "@/utils/salesmanCustomerList";
 import { STALE_FREQUENT } from "@/lib/queryStaleTimes";
-import { Home, Users, ListOrdered, LogOut, Download, AlertCircle, Package, BookOpen, Plus, X, MapPin } from "lucide-react";
+import { Home, Users, ListOrdered, LogOut, Download, AlertCircle, Package, BookOpen, Plus, X, MapPin, ChevronDown, Store } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { useInstallPrompt, triggerPwaInstall, isIOSDevice } from "@/hooks/useInstallPrompt";
 import { useFieldSalesAccess } from "@/hooks/useFieldSalesAccess";
 import { useFieldSalesManifest } from "@/hooks/useFieldSalesManifest";
+import { useFieldSalesShops } from "@/hooks/useFieldSalesShops";
+import { FieldSalesShopSwitcher } from "@/components/salesman/FieldSalesShopSwitcher";
 import { useOfflineSync } from "@/hooks/useOfflineSync";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -72,6 +74,9 @@ const SalesmanLayout = () => {
   const { isOnline, pendingActions, isSyncing } = useOfflineSync();
   const [sizeStockOpen, setSizeStockOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  // A salesman of two or more shops (one owner) switches shop here and books there.
+  const fieldSalesShops = useFieldSalesShops();
+  const [shopSwitcherOpen, setShopSwitcherOpen] = useState(false);
   useFieldSalesShell();
   // Live location during the shop's work hours (Settings > Sale > Salesman live location).
   const { data: settingsData } = useSettings();
@@ -204,10 +209,12 @@ const SalesmanLayout = () => {
   // An order's own page is the same: back arrow on top, Print / Share at the bottom.
   // The catalogue is the same: back arrow on top, PDF / WhatsApp at the bottom.
   // Product photos too: back arrow on top, the whole screen for the photo cards.
+  // A customer's bill too: back arrow on top, the bill with Print / Download PDF.
   const immersive =
     location.pathname.startsWith(getOrgPath("/salesman/order/")) ||
     location.pathname.startsWith(getOrgPath("/salesman/catalogue")) ||
-    location.pathname.startsWith(getOrgPath("/salesman/photos"));
+    location.pathname.startsWith(getOrgPath("/salesman/photos")) ||
+    location.pathname.startsWith(getOrgPath("/salesman/invoice/"));
   const isHome = location.pathname === getOrgPath("/salesman");
   const initials = (employeeName || "FS")
     .split(/\s+/)
@@ -367,9 +374,24 @@ const SalesmanLayout = () => {
           </CardHeader>
           <CardContent className="text-center space-y-4">
             <p className="text-muted-foreground">
-              You don't have access to the Field Sales app. Please contact your administrator to enable Field Sales access for your employee account.
+              You don't have access to the Field Sales app{currentOrganization?.name ? ` of ${shopDisplayName(currentOrganization)}` : ""}. Please contact your administrator to enable Field Sales access for your employee account.
             </p>
             <div className="flex flex-col gap-2">
+              {fieldSalesShops.shops.length > 0 && (
+                <div className="flex flex-col gap-2" data-testid="fs-no-access-shops">
+                  <p className="text-sm font-medium text-slate-700">Your Field Sales shops:</p>
+                  {fieldSalesShops.shops.map((shop) => (
+                    <Button
+                      key={shop.id}
+                      onClick={() => fieldSalesShops.openShop(shop.id)}
+                      className="bg-orange-500 hover:bg-orange-600 text-white"
+                    >
+                      <Store className="h-4 w-4 mr-2" />
+                      Open {shopDisplayName(shop, shop.slug)}
+                    </Button>
+                  ))}
+                </div>
+              )}
               <Button variant="outline" onClick={() => signOut()} className="border-orange-500 text-orange-500 hover:bg-orange-500 hover:text-white">
                 <LogOut className="h-4 w-4 mr-2" />
                 Logout
@@ -429,9 +451,24 @@ const SalesmanLayout = () => {
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-[15px] font-semibold leading-tight">{employeeName || "Field Sales"}</p>
-              <p className="truncate text-[11px] leading-tight text-white/80">
-                Field Sales{currentOrganization?.name ? ` · ${shopDisplayName(currentOrganization)}` : ""}
-              </p>
+              {fieldSalesShops.canSwitch ? (
+                <button
+                  type="button"
+                  onClick={() => setShopSwitcherOpen(true)}
+                  className="-mx-1 flex max-w-full items-center gap-0.5 rounded px-1 text-[11px] font-semibold leading-tight text-white active:bg-white/20"
+                  aria-label="Switch shop"
+                  data-testid="fs-switch-shop"
+                >
+                  <span className="truncate">
+                    {currentOrganization?.name ? shopDisplayName(currentOrganization) : "Field Sales"}
+                  </span>
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+                </button>
+              ) : (
+                <p className="truncate text-[11px] leading-tight text-white/80">
+                  Field Sales{currentOrganization?.name ? ` · ${shopDisplayName(currentOrganization)}` : ""}
+                </p>
+              )}
               {locationStatusText ? (
                 <p
                   className={cn(
@@ -502,6 +539,15 @@ const SalesmanLayout = () => {
       )}
 
       <SizeStockDialog open={sizeStockOpen} onOpenChange={setSizeStockOpen} />
+      {fieldSalesShops.canSwitch && (
+        <FieldSalesShopSwitcher
+          open={shopSwitcherOpen}
+          onOpenChange={setShopSwitcherOpen}
+          shops={fieldSalesShops.shops}
+          currentShopId={currentOrganization?.id}
+          onPick={fieldSalesShops.openShop}
+        />
+      )}
       {/* Calendar - Planner: the salesman's work for today, once a day. */}
       <PlannerMorningAlert variant="field" employeeId={employeeId} />
 

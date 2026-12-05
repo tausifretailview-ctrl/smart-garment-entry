@@ -25,6 +25,7 @@ describe("Field Sales app shell", () => {
       "src/layouts/SalesmanLayout.tsx",
       "src/pages/salesman/SalesmanOrderEntry.tsx",
       "src/pages/salesman/SalesmanOrderView.tsx",
+      "src/pages/salesman/SalesmanInvoiceView.tsx",
       "src/components/SalesmanSizeGridDialog.tsx",
     ]) {
       expect(readFileSync(file, "utf8"), file).toContain("paddingTop: FIELD_SALES_SAFE_TOP");

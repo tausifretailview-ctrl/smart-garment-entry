@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  addSalesmanLoginToShop,
   createFieldSalesMobileLogin,
   fieldSalesLoginEmail,
   fieldSalesLoginIdToEmail,
@@ -85,5 +86,29 @@ describe("Field Sales login by mobile number", () => {
     await expect(
       createFieldSalesMobileLogin({ ...base, fetchImpl: reply(400, { error: "A user with this email address has already been registered" }) }),
     ).rejects.toThrow(/already exists/);
+  });
+});
+
+describe("addSalesmanLoginToShop", () => {
+  const args = { supabaseUrl: "https://x.supabase.co", accessToken: "t", organizationId: "o2", email: "7385990258.jindal-trading@fieldsales.ezzy.shop" };
+  const reply = (status: number, body: unknown) =>
+    vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
+
+  it("adds the other shop's login to this shop as a user", async () => {
+    const fetchImpl = reply(200, { success: true });
+    await addSalesmanLoginToShop({ ...args, fetchImpl });
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://x.supabase.co/functions/v1/add-existing-user");
+    expect(JSON.parse(String(init.body))).toEqual({ email: args.email, role: "user", organizationId: "o2" });
+  });
+
+  it("a login already in the shop is fine", async () => {
+    await expect(addSalesmanLoginToShop({ ...args, fetchImpl: reply(400, { error: "User is already a member of this organization" }) })).resolves.toBeUndefined();
+  });
+
+  it("explains when a manager (not an admin) tries", async () => {
+    await expect(
+      addSalesmanLoginToShop({ ...args, fetchImpl: reply(403, { error: "Only platform admins or organization admins can add users" }) }),
+    ).rejects.toThrow("Only a shop admin can add the login to this shop.");
   });
 });
