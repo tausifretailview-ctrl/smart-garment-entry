@@ -189,6 +189,23 @@ export type CatalogueShop = {
 };
 
 /** 3 × 3 cards per A4 page. */
+/**
+ * Split a big selection into catalogue parts of at most `max` articles, evenly
+ * (814 at 240 → 204, 204, 203, 203), so a phone makes one modest PDF at a time.
+ */
+export function splitCatalogueParts<T>(items: T[], max: number): T[][] {
+  if (items.length === 0) return [];
+  const parts = Math.ceil(items.length / Math.max(1, max));
+  const out: T[][] = [];
+  let from = 0;
+  for (let i = 0; i < parts; i++) {
+    const size = Math.ceil((items.length - from) / (parts - i));
+    out.push(items.slice(from, from + size));
+    from += size;
+  }
+  return out;
+}
+
 export const CATALOGUE_COLS = 3;
 export const CATALOGUE_ROWS = 3;
 

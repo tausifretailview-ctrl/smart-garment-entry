@@ -4,6 +4,7 @@ import {
   cataloguePriceLine,
   catalogueStockCounts,
   catalogueStockStatus,
+  splitCatalogueParts,
   passesCatalogueStockFilter,
   type CatalogueProduct,
   type CatalogueVariant,
@@ -154,5 +155,19 @@ describe("one card per article (Jindal Trading, Dec 2026)", () => {
 
   it("the stock buttons count articles, not rows", () => {
     expect(catalogueStockCounts(article, lots, { onlyWithPhoto: false })).toEqual({ in: 2, low: 0, out: 0, all: 2 });
+  });
+});
+
+describe("splitCatalogueParts", () => {
+  const n = (k: number) => Array.from({ length: k }, (_, i) => i);
+  it("one part up to the limit", () => {
+    expect(splitCatalogueParts(n(240), 240).map((p) => p.length)).toEqual([240]);
+    expect(splitCatalogueParts([], 240)).toEqual([]);
+  });
+  it("splits a big selection evenly, keeping the order", () => {
+    const parts = splitCatalogueParts(n(814), 240);
+    expect(parts.map((p) => p.length)).toEqual([204, 204, 203, 203]);
+    expect(parts.flat()).toEqual(n(814));
+    expect(splitCatalogueParts(n(241), 240).map((p) => p.length)).toEqual([121, 120]);
   });
 });

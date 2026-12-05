@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  variantSaleForNewMrp,
   applyPurchaseMarkupPricing,
   calcMarkedUpPrice,
   calcSaleFromMrp,
@@ -99,5 +100,24 @@ describe("saleDiscPercentFromMrp", () => {
     expect(saleDiscPercentFromMrp(undefined, 1300)).toBe("");
     expect(saleDiscPercentFromMrp(1500, undefined)).toBe("");
     expect(saleDiscPercentFromMrp(1500, 0)).toBe("");
+  });
+});
+
+describe("variantSaleForNewMrp (Variant Details MRP → Sale Disc % → Sale Price)", () => {
+  it("keeps the row's discount when MRP changes", () => {
+    expect(variantSaleForNewMrp({ newMrp: 2300, oldMrp: 2250, salePrice: 1304 })).toBe(1333);
+    expect(variantSaleForNewMrp({ newMrp: 1500, oldMrp: 1449, salePrice: 1449 })).toBe(1500);
+  });
+  it("uses the typed Sale Disc % first", () => {
+    expect(variantSaleForNewMrp({ newMrp: 2000, oldMrp: 1000, salePrice: 900, typedDisc: "20" })).toBe(1600);
+  });
+  it("a row with no sale price takes the form's Sale Disc %", () => {
+    expect(variantSaleForNewMrp({ newMrp: 1000, oldMrp: null, salePrice: 0, formDisc: "10" })).toBe(900);
+    expect(variantSaleForNewMrp({ newMrp: 1000, oldMrp: null, salePrice: undefined })).toBe(1000);
+  });
+  it("leaves a sale price typed without an MRP, or above the old MRP, alone", () => {
+    expect(variantSaleForNewMrp({ newMrp: 1000, oldMrp: null, salePrice: 800 })).toBeNull();
+    expect(variantSaleForNewMrp({ newMrp: 1000, oldMrp: 700, salePrice: 800 })).toBeNull();
+    expect(variantSaleForNewMrp({ newMrp: 0, oldMrp: 700, salePrice: 600 })).toBeNull();
   });
 });
