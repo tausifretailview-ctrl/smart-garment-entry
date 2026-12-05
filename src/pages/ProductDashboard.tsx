@@ -37,7 +37,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Loader2, Package, Search, Download, Upload, Filter, Plus, MoreHorizontal, Home, ChevronDown, ChevronRight, X, Trash2, Settings2, Barcode, RefreshCw, Eye, Edit, ShoppingCart, History, Ban, Merge, Boxes, Tags, TrendingDown, TrendingUp, AlertTriangle, Columns3, Globe, Receipt } from "lucide-react";
+import { Loader2, Package, Search, Download, Upload, Filter, Plus, MoreHorizontal, Home, ChevronDown, ChevronRight, X, Trash2, Settings2, Barcode, RefreshCw, Eye, Edit, ShoppingCart, History, Ban, Merge, Boxes, Tags, TrendingDown, TrendingUp, AlertTriangle, Columns3, Globe, Receipt, Ruler } from "lucide-react";
 import { useIndustrialMode } from "@/hooks/useIndustrialMode";
 import { ReorderLevelDialog } from "@/components/products/ReorderLevelDialog";
 import { cn } from "@/lib/utils";
@@ -68,6 +68,7 @@ import { ProductImageUploader } from "@/components/ProductImageUploader";
 import { MergeProductsDialog } from "@/components/MergeProductsDialog";
 import { MergeIntoProductPicker, type MergeProductInfo } from "@/components/MergeIntoProductPicker";
 import { BulkHsnGstDialog } from "@/components/products/BulkHsnGstDialog";
+import { BulkSizeGroupDialog } from "@/components/products/BulkSizeGroupDialog";
 import { useSettings, useProductFieldSettings } from "@/hooks/useSettings";
 import { useDcVisibility } from "@/hooks/useDcVisibility";
 import { dcViewKey, filterVariantsForDcView } from "@/utils/dcView";
@@ -324,6 +325,7 @@ const ProductDashboard = () => {
   const [mergeIntoSource, setMergeIntoSource] = useState<MergeProductInfo | null>(null);
   const [mergePair, setMergePair] = useState<MergeProductInfo[] | null>(null);
   const [showHsnGstDialog, setShowHsnGstDialog] = useState(false);
+  const [showSizeGroupDialog, setShowSizeGroupDialog] = useState(false);
 
   type ProductCatalogPage = { rows: ProductRow[]; totalCount: number };
 
@@ -2285,6 +2287,17 @@ const ProductDashboard = () => {
                     <Receipt className="h-4 w-4" />
                     Edit HSN / GST / Colour
                   </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowSizeGroupDialog(true)}
+                    className="gap-2"
+                    title="Put the selected products in a size group (Kids / Boys / Gents …)"
+                    data-testid="bulk-size-group-button"
+                  >
+                    <Ruler className="h-4 w-4" />
+                    Change size group
+                  </Button>
                   {selectedProducts.size === 2 && (
                     <Button
                       variant="outline"
@@ -2550,6 +2563,25 @@ const ProductDashboard = () => {
           void refreshProductDashboard();
         }}
         onError={(message) => toast({ title: "Could not update", description: message, variant: "destructive" })}
+      />
+
+      <BulkSizeGroupDialog
+        open={showSizeGroupDialog}
+        onOpenChange={setShowSizeGroupDialog}
+        organizationId={currentOrganization?.id}
+        products={Array.from(selectedProducts).map((id) => ({
+          id,
+          name: productRows.find((p) => p.product_id === id)?.product_name || "",
+        }))}
+        onUpdated={({ updated, groupName }) => {
+          toast({
+            title: "Size group changed",
+            description: `${updated} product${updated === 1 ? "" : "s"} ${groupName ? `now in ${groupName}` : "have no size group now"}.`,
+          });
+          setSelectedProducts(new Set());
+          void refreshProductDashboard();
+        }}
+        onError={(message) => toast({ title: "Could not change the size group", description: message, variant: "destructive" })}
       />
 
       {/* Merge Products Dialog */}
