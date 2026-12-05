@@ -1058,6 +1058,8 @@ const PurchaseEntry = () => {
   const lineItemsRef = useRef(lineItems);
   const draftSkuGuardRef = useRef(createPurchaseDraftSkuGuard());
   const syncDebounceRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  /** Live price syncs still talking to the server; Save waits for them (they can fork a row). */
+  const liveSyncInFlightRef = useRef(new Map<string, Promise<void>>());
   // KS Footwear: MRP changed on a bill line (old item re-bought at a new MRP) kept the
   // old sale price, so the new barcode sold at e.g. ₹279.65 on MRP ₹499.5. Until the
   // sale price is typed on that line, an MRP edit keeps the line's MRP-to-sale margin,
@@ -1095,7 +1097,7 @@ const PurchaseEntry = () => {
 
         // Keep master + last_purchase_* in lockstep so POS does not show
         // Master ₹1000 vs Last Purchase ₹1 after a purchase-bill edit.
-        void syncVariantPriceFromPurchase({
+        const inFlight = syncVariantPriceFromPurchase({
           barcode: item.barcode,
           purPrice,
           salePrice,
@@ -1109,8 +1111,8 @@ const PurchaseEntry = () => {
         }).then((result) => {
           if (!result?.forked || result.variantId === item.sku_id) return;
           const nextBarcode = (result.barcode || "").trim();
-          setLineItems((prev) =>
-            prev.map((row) =>
+          const repoint = (rows: typeof lineItemsRef.current) =>
+            rows.map((row) =>
               row.temp_id === tempId
                 ? {
                     ...row,
@@ -1119,9 +1121,16 @@ const PurchaseEntry = () => {
                     ...(nextBarcode ? { barcode: nextBarcode } : {}),
                   }
                 : row,
-            ),
-          );
+            );
+          // At once, not after the next render: a Save waiting for this sync reads the ref.
+          lineItemsRef.current = repoint(lineItemsRef.current);
+          setLineItems(repoint);
+        }).catch(() => {
+          /* the save resolves the price tier itself */
+        }).finally(() => {
+          if (liveSyncInFlightRef.current.get(tempId) === inFlight) liveSyncInFlightRef.current.delete(tempId);
         });
+        liveSyncInFlightRef.current.set(tempId, inFlight);
       }, 600);
     },
     [currentOrganization?.id, billDate],
@@ -6058,8 +6067,24 @@ const PurchaseEntry = () => {
     }
   };
 
+  /** Drop live price syncs not yet started and wait (at most 15 s) for those running. */
+  const settleLivePriceSyncs = async (): Promise<typeof lineItems> => {
+    Object.values(syncDebounceRef.current).forEach(clearTimeout);
+    syncDebounceRef.current = {};
+    const running = [...liveSyncInFlightRef.current.values()];
+    if (running.length === 0) return lineItems;
+    await Promise.race([Promise.allSettled(running), new Promise((r) => setTimeout(r, 15_000))]);
+    return lineItemsRef.current;
+  };
+
   const doSave = async () => {
     posSaveBegin("purchase-save");
+
+    // A changed price syncs to its item ~0.6 s later and can make the new-price row (a fork).
+    // Saved meanwhile, the save made the same row again (two rows, same barcode). Syncs not yet
+    // started are dropped (the save resolves the price tier itself); running ones are awaited and
+    // their lines read again.
+    const startLines = await settleLivePriceSyncs();
     
     // Use Zod schema validation
     const validation = validatePurchaseBill({
@@ -6118,7 +6143,7 @@ const PurchaseEntry = () => {
           isEditMode,
           allocateInvoiceNo: !supplierInvManuallyEditedRef.current,
           typedInvoiceNo: billData.supplier_invoice_no.trim(),
-          lines: lineItems,
+          lines: startLines,
           askDcMix:
             !!prefetchOrgId &&
             shouldAskAboutDcMix({ isEditMode, billIsDc: isDcPurchase, loadedBillWasDc: loadedBillWasDcRef.current }),
@@ -6131,7 +6156,7 @@ const PurchaseEntry = () => {
     // only; runs before anything is written. A lookup error never blocks the save.
     // If the dashboard already has a live product of the same name, the line is moved
     // onto that product — the Recycle Bin row is the old copy, not the one being billed.
-    let saveLines = lineItems;
+    let saveLines = startLines;
     /** The SKU set the first restore already handled; the restore after the tier step skips it. */
     let restoredSkuSetKey: string | null = null;
     if (!isEditMode && currentOrganization?.id) {
@@ -6199,7 +6224,7 @@ const PurchaseEntry = () => {
       shouldAskAboutDcMix({ isEditMode, billIsDc: isDcPurchase, loadedBillWasDc: loadedBillWasDcRef.current })
     ) {
       const dcMixed =
-        prefetch?.dcMixed && saveLines === lineItems
+        prefetch?.dcMixed && saveLines === startLines
           ? await prefetch.dcMixed
           : await findDcMixedBarcodes(supabase, currentOrganization.id, saveLines, isDcPurchase);
       if (dcMixed.length > 0) {
