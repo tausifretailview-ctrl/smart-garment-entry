@@ -42,8 +42,8 @@ test("HSN column before GST % shows each line's HSN; double-click opens the Edit
   await expect(rows).toHaveCount(2, { timeout: 60_000 });
 
   const headings = (await page.locator("table.erp-entry-lines-table thead th").allTextContents()).map((t) => t.trim());
-  // The shop's label from Settings → product fields ("HSN Code" by default).
-  const hsnAt = headings.indexOf("HSN CODE");
+  // The default label "HSN Code" is headed "HSN" (a narrow column).
+  const hsnAt = headings.indexOf("HSN");
   expect(hsnAt).toBeGreaterThan(0);
   expect(headings[hsnAt + 1]).toBe("GST %");
 

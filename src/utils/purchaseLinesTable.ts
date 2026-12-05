@@ -39,3 +39,9 @@ export function nextInlineSearchIndex(key: "ArrowDown" | "ArrowUp", current: num
   if (key === "ArrowDown") return current < count - 1 ? current + 1 : 0;
   return current > 0 ? current - 1 : count - 1;
 }
+
+/** Heading of the Purchase HSN column: the default label "HSN Code" is "HSN" (a narrow column). */
+export function hsnHeading(label: string): string {
+  const l = label.trim();
+  return !l || /^hsn\s*code$/i.test(l) ? "HSN" : l.toUpperCase();
+}

@@ -13,6 +13,7 @@ import {
   type PurchaseLineRowItem,
   type PurchaseLineRowProps,
 } from "./PurchaseLineRow";
+import { hsnHeading } from "@/utils/purchaseLinesTable";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -241,6 +242,13 @@ describe("PurchaseLinesTableHeader", () => {
     expect([...host.querySelectorAll("th")].map((t) => t.textContent)).toEqual([
       "", "SR.NO", "ITEM NAME", "SIZE", "BARCODE", "QTY", "PUR.RATE", "SALE.RATE", "MRP", "HSN/SAC", "GST %", "SUB TOTAL", "TOTAL", "", "Action",
     ]);
+  });
+
+  it("the default label \"HSN Code\" is headed HSN (narrow column)", () => {
+    expect(hsnHeading("HSN Code")).toBe("HSN");
+    expect(hsnHeading(" hsn code ")).toBe("HSN");
+    expect(hsnHeading("")).toBe("HSN");
+    expect(hsnHeading("Hsn/Sac")).toBe("HSN/SAC");
   });
 });
 

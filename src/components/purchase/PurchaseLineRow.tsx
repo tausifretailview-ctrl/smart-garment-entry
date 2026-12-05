@@ -21,6 +21,7 @@ import { computePurchaseLineSubTotal } from "@/utils/excelImportUtils";
 import { formatProductDescription } from "@/utils/purchaseProductDescription";
 import { minQtyForUom } from "@/utils/qtyInput";
 import {
+  hsnHeading,
   nextInlineSearchIndex,
   purchaseInlineSearchRowSpans,
   purchaseTotalRowSpans,
@@ -233,6 +234,13 @@ function PackFigureInput({
   );
 }
 
+/**
+ * HSN column: narrow (a wholesale shop's item name must keep its width on a 1366px screen), so
+ * the cell padding is small and the default label "HSN Code" is headed "HSN". A shop's own
+ * label (e.g. "HSN/SAC") is shown as it is.
+ */
+const HSN_CELL_PADDING = { paddingLeft: 4, paddingRight: 4 } as const;
+
 function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
   item,
   index,
@@ -384,7 +392,8 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
       )}
       {showHsn && (
         <TableCell
-          className="pur-col-hsn w-[6rem] cursor-pointer text-center font-mono text-[14px] font-semibold tabular-nums"
+          className="pur-col-hsn w-[4.75rem] cursor-pointer text-center font-mono text-[13px] font-semibold tabular-nums"
+          style={HSN_CELL_PADDING}
           title={item.hsn_code ? `HSN ${item.hsn_code} (double-click to change)` : "No HSN (double-click to add)"}
           onDoubleClick={() => onOpenEdit(index, "hsn_code")}
         >
@@ -502,7 +511,11 @@ export const PurchaseLinesTableHeader = memo(function PurchaseLinesTableHeader({
         <TableHead className="pur-col-num w-[6.5rem] text-right pur-rate-col">PUR.RATE</TableHead>
         <TableHead className="pur-col-num w-[6.5rem] text-right sale-rate-col">SALE.RATE</TableHead>
         {showMrp && <TableHead className="pur-col-num w-[6.5rem] text-right">MRP</TableHead>}
-        {showHsn && <TableHead className="pur-col-hsn w-[6rem] text-center">{hsnLabel.toUpperCase()}</TableHead>}
+        {showHsn && (
+          <TableHead className="pur-col-hsn w-[4.75rem] text-center" style={HSN_CELL_PADDING} title={hsnLabel}>
+            {hsnHeading(hsnLabel)}
+          </TableHead>
+        )}
         {showGst && <TableHead className="pur-col-num w-[5.5rem] text-right">GST %</TableHead>}
         <TableHead className="pur-col-num w-[6rem] text-right">SUB TOTAL</TableHead>
         {showDiscPercent && <TableHead className="pur-col-num w-[5.5rem] text-right">DISC %</TableHead>}
