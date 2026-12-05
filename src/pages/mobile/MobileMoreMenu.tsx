@@ -23,6 +23,7 @@ import {
   BellRing,
   CalendarDays,
   Camera,
+  Repeat,
 } from "lucide-react";
 import { useCallback, useState } from "react";
 import { ContactSupportSheet } from "@/components/support/ContactSupportSheet";
@@ -31,6 +32,9 @@ import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { PullToRefreshIndicator } from "@/components/mobile/PullToRefreshIndicator";
 import { invalidateActiveHubQueries } from "@/lib/mobileHubRefresh";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
+import { useNavigate } from "react-router-dom";
+import { OwnerShopSwitcherSheet, useOwnerShopSwitch } from "@/components/mobile/OwnerShopSwitcher";
+import { LEGAL_PATHS } from "@/lib/legalDocs";
 import { useAuth } from "@/contexts/AuthContext";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
 import { useUserRoles } from "@/hooks/useUserRoles";
@@ -56,6 +60,8 @@ interface MenuItem {
   action?: () => void;
   color?: string;
   badge?: number;
+  /** The page is for admin / manager only: a staff login does not see the row. */
+  managerOnly?: boolean;
 }
 
 interface MenuSection {
@@ -84,17 +90,21 @@ export default function MobileMoreMenu() {
   );
 
   const [supportOpen, setSupportOpen] = useState(false);
+  const shopSwitch = useOwnerShopSwitch();
+  const navigate = useNavigate();
 
   const handleSignOut = async () => {
     await signOut();
   };
 
-  const menuSections: MenuSection[] = [
+  // Rows whose page is for admin / manager (the route sends anyone else back to Home).
+  const canManage = isAdmin || isManager;
+  const allSections: MenuSection[] = [
     {
       title: "Billing",
       items: [
         { icon: ShoppingCart, label: "POS Bill", path: MOBILE_POS_PATH, color: "text-primary" },
-        { icon: ShoppingBag, label: "Purchase Bill", path: MOBILE_PURCHASE_ENTRY_PATH, color: "text-orange-500" },
+        { icon: ShoppingBag, label: "Purchase Bill", path: MOBILE_PURCHASE_ENTRY_PATH, color: "text-orange-500", managerOnly: true },
         { icon: IndianRupee, label: "Sales list", path: MOBILE_SALES_PATH, color: "text-emerald-500" },
         ...(canSeePlanner
           ? [{ icon: CalendarDays, label: "Planner", path: "/planner", color: "text-rose-500", badge: plannerDue } satisfies MenuItem]
@@ -124,7 +134,7 @@ export default function MobileMoreMenu() {
           ? [{ icon: Camera, label: "Product photos", path: "/owner-photos", color: "text-orange-500" } satisfies MenuItem]
           : []),
         { icon: Wallet, label: "Accounts", path: MOBILE_ACCOUNTS_PATH, color: "text-indigo-500" },
-        { icon: Receipt, label: "Payments", path: "/payments-dashboard", color: "text-teal-500" },
+        { icon: Receipt, label: "Payments", path: "/payments-dashboard", color: "text-teal-500", managerOnly: true },
       ],
     },
     {
@@ -136,10 +146,10 @@ export default function MobileMoreMenu() {
         { icon: Building2, label: "Supplier Balance", path: `${MOBILE_REPORTS_PATH}?report=supplier-balance`, color: "text-orange-600" },
         { icon: TrendingUp, label: "Business Report", path: "/daily-cashier-report", color: "text-blue-700" },
         { icon: Package, label: "Stock Report", path: "/stock-report", color: "text-sky-700" },
-        { icon: Receipt, label: "GST Reports", path: "/gst-reports", color: "text-amber-600" },
+        { icon: Receipt, label: "GST Reports", path: "/gst-reports", color: "text-amber-600", managerOnly: true },
         { icon: BookOpen, label: "Customer Ledger", path: "/customer-ledger-report", color: "text-blue-600" },
         { icon: ShieldCheck, label: "Customer Audit", path: "/customer-audit-report", color: "text-indigo-600" },
-        { icon: FileText, label: "Purchase Bills", path: "/purchase-bills", color: "text-orange-600" },
+        { icon: FileText, label: "Purchase Bills", path: "/purchase-bills", color: "text-orange-600", managerOnly: true },
         ...(canSeeActivityLog
           ? [{ icon: History, label: "Activity Log", path: "/audit-log", color: "text-red-600" } satisfies MenuItem]
           : []),
@@ -148,17 +158,26 @@ export default function MobileMoreMenu() {
     {
       title: "Settings",
       items: [
-        { icon: Settings, label: "App Settings", path: "/settings", color: "text-slate-500" },
-        ...(canAccessWebsite
-          ? [{ icon: Store, label: "Website", path: "/website", color: "text-sky-500" } satisfies MenuItem]
+        ...(shopSwitch.canSwitch
+          ? [{ icon: Repeat, label: "Switch shop", action: () => shopSwitch.setOpen(true), color: "text-sky-600" } satisfies MenuItem]
           : []),
-        { icon: Database, label: "Backup", path: "/backup", color: "text-emerald-500" },
+        { icon: Settings, label: "App Settings", path: "/settings", color: "text-slate-500", managerOnly: true },
+        ...(canAccessWebsite
+          ? [{ icon: Store, label: "Website", path: "/website", color: "text-sky-500", managerOnly: true } satisfies MenuItem]
+          : []),
+        { icon: Database, label: "Backup", path: "/backup", color: "text-emerald-500", managerOnly: true },
         { icon: User, label: "Profile", path: "/profile", color: "text-blue-500" },
         { icon: HelpCircle, label: "Help & Support", action: () => setSupportOpen(true), color: "text-teal-500" },
+        { icon: ShieldCheck, label: "Privacy Policy", action: () => navigate(LEGAL_PATHS.privacy), color: "text-slate-500" },
+        { icon: FileText, label: "Terms of Use", action: () => navigate(LEGAL_PATHS.terms), color: "text-slate-500" },
         { icon: LogOut, label: "Sign Out", action: handleSignOut, color: "text-red-500" },
       ],
     },
   ];
+
+  const menuSections = allSections
+    .map((section) => ({ ...section, items: section.items.filter((item) => !item.managerOnly || canManage) }))
+    .filter((section) => section.items.length > 0);
 
   const handleItemClick = (item: MenuItem) => {
     if (item.action) {
@@ -223,11 +242,12 @@ export default function MobileMoreMenu() {
       </div>
 
       <div className="px-4 py-6 text-center">
-        <p className="text-xs text-muted-foreground">Ezzy ERP Mobile — Reporting</p>
+        <p className="text-xs text-muted-foreground">EzzyERP</p>
         <p className="text-xs text-muted-foreground mt-1">Made with ❤️ in India</p>
       </div>
 
       <ContactSupportSheet open={supportOpen} onOpenChange={setSupportOpen} />
+      <OwnerShopSwitcherSheet shopSwitch={shopSwitch} />
     </div>
   );
 }

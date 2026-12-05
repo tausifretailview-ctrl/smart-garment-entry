@@ -57,6 +57,19 @@ export const mobilePageScrollWithNavClass = `${mobilePageScrollClass} pb-24`;
 export const mobileMainContentClass =
   "flex flex-1 flex-col min-h-0 overflow-hidden relative z-[1] min-w-0 p-0";
 
+/**
+ * Phone only: how the page area overflows (Dec 2026, Play Store review).
+ *
+ * The phone shell used to clip the page area, so a page had to bring its own scroll box. Many
+ * did not (Stock Report, Profile, Customer Ledger, POS Dashboard, Payments, Customers…): with
+ * more rows than fit, the rest could not be reached. Now the page area itself scrolls when a
+ * page is taller than it; a page that fills the height and scrolls inside is not changed.
+ */
+export const mobileMainOverflowClass = "overflow-y-auto overflow-x-hidden overscroll-contain";
+
+/** `mobileMainContentClass` with the phone scroll fallback. */
+export const mobileMainContentScrollClass = mobileMainContentClass.replace("overflow-hidden", mobileMainOverflowClass);
+
 export const mobileFullscreenMainClass =
   "flex-1 overflow-hidden relative z-[1] min-h-0";
 

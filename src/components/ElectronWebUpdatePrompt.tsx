@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isNativeApp } from "@/lib/nativeFiles";
 import { Button } from "@/components/ui/button";
 import { RefreshCw, X } from "lucide-react";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -127,7 +128,7 @@ export function ElectronWebUpdatePrompt() {
           New version on server
         </p>
         <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
-          Reload to load the latest Accounts and other features (F5 also works).
+          {isNativeApp() ? "Reload to get the latest features." : "Reload to load the latest Accounts and other features (F5 also works)."}
         </p>
         <div className="mt-2 flex flex-wrap gap-1.5">
           <Button

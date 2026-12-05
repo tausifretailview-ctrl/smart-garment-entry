@@ -52,6 +52,7 @@ import { OwnerNotificationsButton } from "@/components/OwnerNotificationsButton"
 import { ShopChatButton } from "@/components/shop-chat/ShopChatButton";
 import { ShellHeader, StatCell, SectionHead, ListRow, Panel, EmptyNote } from "@/components/mobile/premium";
 import { shopDisplayName } from "@/lib/shopShortName";
+import { OwnerShopName } from "@/components/mobile/OwnerShopSwitcher";
 
 /* ─── helpers ─── */
 const fmt = (v: number) =>
@@ -541,7 +542,12 @@ export const OwnerDashboard = () => {
         {/* ── HEADER: greeting + the period's two headline numbers ── */}
         <ShellHeader
           title={greeting}
-          kicker={`${shopDisplayName(currentOrganization)} · ${format(new Date(), "EEE, d MMM")}`}
+          kicker={
+            <>
+              <OwnerShopName label={shopDisplayName(currentOrganization)} className="align-bottom" /> ·{" "}
+              {format(new Date(), "EEE, d MMM")}
+            </>
+          }
           action={
             <div className="flex shrink-0 items-center gap-1.5">
               <ShopChatButton className={shellIconButton} iconClassName="h-5 w-5" badgeClassName="-top-0.5 -right-0.5" />
@@ -812,7 +818,9 @@ export const OwnerDashboard = () => {
         <div className="relative flex items-start justify-between mb-1">
           <div>
             <h1 className="text-lg font-semibold text-white">{greeting}!</h1>
-            <p className="text-xs text-white/60 mt-0.5">{shopDisplayName(currentOrganization)}</p>
+            <p className="text-xs text-white/60 mt-0.5">
+              <OwnerShopName label={shopDisplayName(currentOrganization)} />
+            </p>
           </div>
           <div className="flex flex-col items-end gap-0.5">
             <div className="flex items-center gap-2">

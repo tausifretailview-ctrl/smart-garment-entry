@@ -70,6 +70,7 @@ export const PlatformDataIntegrity = lazyWithRetry(() => import("@/pages/Platfor
 export const PublicInvoiceView = lazyWithRetry(() => import("@/pages/PublicInvoiceView"));
 export const PublicProductReview = lazyWithRetry(() => import("@/pages/PublicProductReview"));
 export const PublicSpinWin = lazyWithRetry(() => import("@/pages/PublicSpinWin"));
+export const LegalPage = lazyWithRetry(() => import("@/pages/LegalPage"));
 export const OwnerAlertBill = lazyWithRetry(() =>
   import("@/pages/OwnerAlertView").then((m) => ({ default: m.OwnerAlertBill })),
 );

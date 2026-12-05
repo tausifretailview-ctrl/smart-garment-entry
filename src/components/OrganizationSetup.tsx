@@ -176,7 +176,9 @@ export const OrganizationSetup = () => {
                   className="no-uppercase flex-1 border-0 bg-transparent px-0 h-auto text-base md:text-lg shadow-none focus-visible:ring-0"
                 />
               </div>
-              <p className="text-xs text-muted-foreground">Example: demo, ks-footwear, gurukrupasarees</p>
+              <p className="text-xs text-muted-foreground">
+                The shop code your shop owner gave you, for example: my-shop
+              </p>
             </div>
             <Button
               type="submit"
@@ -188,19 +190,24 @@ export const OrganizationSetup = () => {
             </Button>
           </form>
 
-          <div className="relative my-2">
-            <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t border-border" />
-            </div>
-            <div className="relative flex justify-center text-sm">
-              <span className="bg-card px-3 text-muted-foreground">or</span>
-            </div>
-          </div>
+          {/* The Android app is for shops: the platform team signs in on the website. */}
+          {!isNativeApp && (
+            <>
+              <div className="relative my-2">
+                <div className="absolute inset-0 flex items-center">
+                  <span className="w-full border-t border-border" />
+                </div>
+                <div className="relative flex justify-center text-sm">
+                  <span className="bg-card px-3 text-muted-foreground">or</span>
+                </div>
+              </div>
 
-          <Button variant="outline" className="h-12 w-full rounded-xl md:h-14 md:text-lg" onClick={() => navigate("/auth?platform=1")}>
-            <Shield className="mr-2 h-4 w-4" />
-            Platform Admin Login
-          </Button>
+              <Button variant="outline" className="h-12 w-full rounded-xl md:h-14 md:text-lg" onClick={() => navigate("/auth?platform=1")}>
+                <Shield className="mr-2 h-4 w-4" />
+                Platform Admin Login
+              </Button>
+            </>
+          )}
 
           <p className="text-center text-sm text-muted-foreground md:text-base">
             Don&apos;t have access? Contact your organization administrator.
@@ -311,7 +318,7 @@ export const OrganizationSetup = () => {
             <Building2 className="h-8 w-8 text-primary" />
           </div>
           <CardTitle>Create Your Organization</CardTitle>
-          <CardDescription>Set up your organization to get started with the Smart Inventory System</CardDescription>
+          <CardDescription>Set up your organization to get started with EzzyERP</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleCreateOrganization} className="space-y-4">

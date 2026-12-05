@@ -27,7 +27,6 @@ import { useOrganization } from "@/contexts/OrganizationContext";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { MobilePageHeader } from "@/components/mobile/MobilePageHeader";
-import { MobileBottomNav } from "@/components/mobile/MobileBottomNav";
 import { MobileCustomerLedgerList } from "@/components/mobile/MobileCustomerLedgerList";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
@@ -577,7 +576,6 @@ export default function CustomerPartyBalancesPage() {
         <div className="px-2 pt-3 flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
           <MobileCustomerLedgerList orgId={orgId} onSelectParty={openCustomerLedger} />
         </div>
-        <MobileBottomNav />
       </div>
     );
   }

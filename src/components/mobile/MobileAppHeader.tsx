@@ -7,6 +7,7 @@ import { useMobileUiTheme } from "@/hooks/useMobileUiTheme";
 import { OwnerNotificationsButton } from "@/components/OwnerNotificationsButton";
 import { ShopChatButton } from "@/components/shop-chat/ShopChatButton";
 import { shopDisplayName } from "@/lib/shopShortName";
+import { OwnerShopName } from "@/components/mobile/OwnerShopSwitcher";
 
 interface MobileAppHeaderProps {
   title?: string;
@@ -50,7 +51,10 @@ export function MobileAppHeader({ title, className }: MobileAppHeaderProps) {
           <LayoutGrid className="h-5 w-5" />
         </button>
         <div className="flex-1 min-w-0 text-center">
-          <p className="text-sm font-semibold truncate leading-tight">{label}</p>
+          <p className="text-sm font-semibold truncate leading-tight">
+            {/* The shop name is the shop switch for a login with two or more shops. */}
+            {title?.trim() ? label : <OwnerShopName label={label} className="align-bottom" />}
+          </p>
           {title && currentOrganization?.name && (
             <p className="text-[10px] opacity-80 truncate">{shopDisplayName(currentOrganization)}</p>
           )}

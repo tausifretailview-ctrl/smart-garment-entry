@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { isNativeApp } from "@/lib/nativeFiles";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,6 +51,7 @@ export default function OrgAuth() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const inNativeApp = isNativeApp();
   const [orgLoading, setOrgLoading] = useState(true);
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [orgSettings, setOrgSettings] = useState<OrgSettings | null>(null);
@@ -805,6 +807,10 @@ export default function OrgAuth() {
                 </Button>
               </form>
 
+              {/* Google blocks its sign-in inside an app's WebView, so the Android app offers
+                  email + password only. */}
+              {!inNativeApp && (
+              <>
               {/* Divider */}
               <div className="relative my-1">
                 <div className="absolute inset-0 flex items-center">
@@ -855,6 +861,8 @@ export default function OrgAuth() {
                 </svg>
                 Sign in with Google
               </Button>
+              </>
+              )}
 
               <p className="text-center" style={{ fontSize: 14, color: "#64748b" }}>
                 Don&apos;t have access?{" "}

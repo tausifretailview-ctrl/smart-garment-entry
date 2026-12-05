@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { LegalLinks } from "@/components/LegalLinks";
 import { Receipt, Package, BarChart3, ShieldCheck, MapPin, Store } from "lucide-react";
 import { useCompactLoginLayout } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
@@ -151,6 +152,7 @@ function OrgLoginMarketingPanel({ hidden }: { hidden: boolean }) {
 
 export function OrgLoginTrustBadges() {
   return (
+    <>
     <div className="mt-5 flex flex-wrap items-center justify-center gap-5 pt-5" style={{ borderTop: "1px solid #e2e8f0" }}>
       <div className="flex items-center gap-1.5 text-xs" style={{ color: "#64748b" }}>
         <ShieldCheck className="h-3.5 w-3.5 text-green-600" />
@@ -165,6 +167,8 @@ export function OrgLoginTrustBadges() {
         Data in India
       </div>
     </div>
+    <LegalLinks className="mt-3" />
+    </>
   );
 }
 
