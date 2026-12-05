@@ -4990,3 +4990,16 @@ html.desktop-shell .login-page .login-input,
   .ez-press { transition: none; }
   .ez-press:active:not(:disabled) { transform: none; }
 }
+
+/* Arrow keys in list / report tables (src/lib/tableKeyNav.ts): the highlighted cell and its row. */
+table[data-keynav="cells"] td[data-keynav-active] {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: -2px;
+  background-color: hsl(var(--primary) / 0.12);
+}
+table[data-keynav="cells"] tr:has(> td[data-keynav-active]) {
+  background-color: hsl(var(--primary) / 0.07);
+}
+table[data-keynav="cells"] td[data-keynav-active]:focus {
+  outline: 2px solid hsl(var(--primary));
+}

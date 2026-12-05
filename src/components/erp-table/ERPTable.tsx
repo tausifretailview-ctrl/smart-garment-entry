@@ -182,6 +182,7 @@ export function ERPTable<T>({
             
           >
             <table
+              data-keynav="cells"
               className="w-full erp-desktop-table"
               style={{
                 tableLayout: "fixed",
