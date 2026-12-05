@@ -244,6 +244,8 @@ describe("walk-in bill with a mobile, customer points on (Patel R Choice, Dec 20
 
   it("the save links walk-in bills only when points are on", () => {
     const saveSale = readFileSync(resolve(__dirname, "../hooks/useSaveSale.tsx"), "utf8");
-    expect(saveSale).toMatch(/isPointsEnabled && isWalkInCustomerName\(saleData\.customerName\)/);
+    expect(saveSale).toMatch(/isPointsEnabledNow\(\) && isWalkInCustomerName\(saleData\.customerName\)/);
+    // It waits for the shop's settings first (a bill saved before they loaded skipped points).
+    expect(saveSale).toMatch(/await ensurePointsSettings\(\);\s*if \(saleData\.customerId\) return saleData;/);
   });
 });
