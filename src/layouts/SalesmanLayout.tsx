@@ -40,6 +40,7 @@ import { useFieldSalesDeviceGate } from "@/hooks/useFieldSalesDeviceGate";
 import { useSalesmanLocationTracker } from "@/hooks/useSalesmanLocationTracker";
 import { formatHhmm, resolveTrackingWindow, DEFAULT_TRACKING_END, DEFAULT_TRACKING_START } from "@/lib/salesmanTracking";
 import { PlannerMorningAlert } from "@/components/planner/PlannerMorningAlert";
+import { FieldTaskReminders } from "@/components/salesman/FieldTaskReminders";
 import { shopDisplayName } from "@/lib/shopShortName";
 import { FieldSalesLoading } from "@/components/OutletLoadFallback";
 import { warmFieldSalesPages } from "@/lib/fieldSalesWarm";
@@ -231,6 +232,32 @@ const SalesmanLayout = () => {
     if (path === "/salesman/customers") return location.pathname.startsWith(getOrgPath("/salesman/customer"));
     if (path === "/salesman/orders") return location.pathname.startsWith(getOrgPath("/salesman/order"));
     return location.pathname === fullPath || location.pathname.startsWith(fullPath + "/");
+  };
+
+  // Bottom-bar tabs do not pile up Back steps (as in the owner app): Home → a tab adds one
+  // step; tab → tab replaces it, so Back from any tab returns Home; the Home tab steps back
+  // to that Home instead of adding another one.
+  const goTab = (path: string) => {
+    const homePath = getOrgPath("/salesman");
+    const fromHome = location.pathname === homePath;
+    const cameFromHome = (location.state as { ezzyFromHome?: boolean } | null)?.ezzyFromHome === true;
+    if (path === "/salesman") {
+      if (fromHome) return;
+      if (cameFromHome) {
+        navigate(-1);
+        return;
+      }
+      navigate(homePath);
+      return;
+    }
+    if (fromHome) {
+      navigate(getOrgPath(path), { state: { ezzyFromHome: true } });
+      return;
+    }
+    const onTabRoot =
+      navItems.some((t) => !t.primary && t.path !== "/salesman" && location.pathname === getOrgPath(t.path)) && !location.search;
+    if (onTabRoot && location.pathname === getOrgPath(path)) return;
+    navigate(getOrgPath(path), onTabRoot ? { replace: true, state: { ezzyFromHome: cameFromHome } } : undefined);
   };
 
   const handleInstall = async () => {
@@ -550,6 +577,7 @@ const SalesmanLayout = () => {
       )}
       {/* Calendar - Planner: the salesman's work for today, once a day. */}
       <PlannerMorningAlert variant="field" employeeId={employeeId} />
+      <FieldTaskReminders employeeId={employeeId} />
 
       <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {/* A screen whose file is still downloading loads here: the header and the bottom bar
@@ -592,8 +620,9 @@ const SalesmanLayout = () => {
                 <button
                   key={item.path}
                   type="button"
-                  onClick={() => navigate(getOrgPath(item.path))}
+                  onClick={() => goTab(item.path)}
                   aria-current={active ? "page" : undefined}
+                  data-testid={`fs-tab-${item.label.toLowerCase()}`}
                   className={cn(
                     "flex min-w-0 flex-col items-center justify-center gap-0.5",
                     active ? "text-orange-600" : "text-slate-500",

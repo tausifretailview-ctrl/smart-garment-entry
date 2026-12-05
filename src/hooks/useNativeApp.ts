@@ -11,7 +11,7 @@ import {
   decideNativeBack,
   EXIT_CONFIRM_MS,
   isBackBlocked,
-  shopRootPath,
+  backHomePath,
 } from "@/lib/nativeBack";
 import { closeTopOverlayForBack } from "@/lib/overlayBack";
 
@@ -105,7 +105,7 @@ export function useNativeBackButton(): void {
       } else if (action === "back") {
         navigate(-1);
       } else if (action === "home") {
-        navigate(shopRootPath(pathname), { replace: true });
+        navigate(backHomePath(pathname), { replace: true });
       }
     };
 

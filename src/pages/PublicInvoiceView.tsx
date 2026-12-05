@@ -3,7 +3,8 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Loader2, Printer, Download, FileX, Star } from "lucide-react";
+import { Loader2, Printer, Download, FileX, Star, Share2 } from "lucide-react";
+import { isNativeApp } from "@/lib/nativeFiles";
 import { loadReviewForm } from "@/lib/productReviews";
 import { format } from "date-fns";
 import { useRef, useEffect, useState, useLayoutEffect } from "react";
@@ -63,6 +64,8 @@ export default function PublicInvoiceView() {
   const scaleWrapRef = useRef<HTMLDivElement>(null);
   const scaleInnerRef = useRef<HTMLDivElement>(null);
   const [fitScale, setFitScale] = useState(1);
+  // Android app: window.print() does nothing in the WebView, so the bill is made into a PDF here.
+  const [pdfBusy, setPdfBusy] = useState<null | "save" | "send">(null);
   const [scaledHeight, setScaledHeight] = useState<number | undefined>(undefined);
 
   const { data, isLoading, error } = useQuery({
@@ -479,18 +482,80 @@ export default function PublicInvoiceView() {
     }
   };
 
+  const nativeApp = isNativeApp();
+  const pdfPageFormat =
+    formatParam === 'thermal'
+      ? 'thermal'
+      : formatParam === 'a5' || formatParam === 'a5-vertical' || isA5PortraitInvoiceTemplate(template)
+        ? 'a5'
+        : 'a4';
+
+  /** The phone app: make the bill a PDF and save it (Documents/EzzyERP) or send it (share sheet). */
+  const billPdf = async (mode: "save" | "send") => {
+    const el = printRef.current;
+    if (!el || pdfBusy) return;
+    setPdfBusy(mode);
+    // The bill is shrunk to fit the phone screen; the PDF is made at full size.
+    const inner = formatParam === 'thermal' ? null : scaleInnerRef.current;
+    const prevTransform = inner?.style.transform ?? "";
+    const prevWidth = inner?.style.width ?? "";
+    try {
+      if (inner) {
+        inner.style.transform = "none";
+        inner.style.width = "100%";
+      }
+      const [{ captureElementToPdfBlob }, { deliverPdfBlob }] = await Promise.all([
+        import("@/utils/invoiceElementToPdf"),
+        import("@/utils/mobileDocumentDelivery"),
+      ]);
+      const blob = await captureElementToPdfBlob(el, { pageFormat: pdfPageFormat, mobileOptimized: true });
+      if (inner) {
+        inner.style.transform = prevTransform;
+        inner.style.width = prevWidth;
+      }
+      const name = `Invoice-${String(sale.sale_number ?? "").replace(/[^\w-]+/g, "_")}.pdf`;
+      await deliverPdfBlob(blob, name, { preferDownload: mode === "save" });
+    } catch (error) {
+      if ((error as Error)?.name !== "AbortError") {
+        const { toast } = await import("sonner");
+        toast.error("Could not make the invoice PDF");
+      }
+    } finally {
+      if (inner) {
+        inner.style.transform = prevTransform;
+        inner.style.width = prevWidth;
+      }
+      setPdfBusy(null);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-2 sm:p-4 md:p-8">
       <div className={formatParam === 'thermal' ? 'max-w-[80mm] mx-auto' : 'max-w-4xl mx-auto'}>
         <div className="flex flex-wrap justify-center gap-3 mb-6 print:hidden">
-          <Button onClick={() => handlePrint()} className="gap-2">
-            <Printer className="h-4 w-4" />
-            Print Invoice
-          </Button>
-          <Button variant="outline" onClick={() => window.print()} className="gap-2">
-            <Download className="h-4 w-4" />
-            Download PDF
-          </Button>
+          {nativeApp ? (
+            <>
+              <Button onClick={() => void billPdf("send")} disabled={!!pdfBusy} className="gap-2" data-testid="invoice-send-pdf">
+                {pdfBusy === "send" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />}
+                Send PDF
+              </Button>
+              <Button variant="outline" onClick={() => void billPdf("save")} disabled={!!pdfBusy} className="gap-2" data-testid="invoice-save-pdf">
+                {pdfBusy === "save" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                Download PDF
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button onClick={() => handlePrint()} className="gap-2">
+                <Printer className="h-4 w-4" />
+                Print Invoice
+              </Button>
+              <Button variant="outline" onClick={() => window.print()} className="gap-2">
+                <Download className="h-4 w-4" />
+                Download PDF
+              </Button>
+            </>
+          )}
           {canReview ? (
             <Button asChild variant="outline" className="gap-2 border-amber-300 text-amber-700 hover:bg-amber-50">
               <a href={`/review/${saleId}`}>

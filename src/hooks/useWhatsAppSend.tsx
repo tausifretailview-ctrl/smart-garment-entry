@@ -20,6 +20,10 @@ export const useWhatsAppSend = () => {
     if (cleaned.length === 10) {
       return `91${cleaned}`;
     }
+    // 0 + 10-digit mobile (as often typed in India)
+    if (cleaned.length === 11 && cleaned.startsWith("0")) {
+      return `91${cleaned.slice(1)}`;
+    }
     
     // If already has country code, return as is
     return cleaned;
@@ -52,19 +56,21 @@ export const useWhatsAppSend = () => {
    * @param phone - Phone number to send message to
    * @param message - Message content
    * @param openInNewTab - Whether to open in new tab (default: true for better UX)
+   * @param options.anyContact - With no phone number, open WhatsApp to pick the chat instead of refusing
    */
   const sendWhatsApp = useCallback(async (
     phone: string, 
     message: string, 
-    openInNewTab: boolean = true
+    openInNewTab: boolean = true,
+    options?: { anyContact?: boolean },
   ): Promise<void> => {
-    if (!phone) {
+    const formattedPhone = formatPhoneNumber(phone);
+    if (!formattedPhone && !options?.anyContact) {
       toast.error("Phone number is required");
       return;
     }
 
     const shortcut = getKeyboardShortcut();
-    const formattedPhone = formatPhoneNumber(phone);
     
     // Copy message to clipboard first
     const copied = await copyToClipboard(message);
@@ -81,7 +87,10 @@ export const useWhatsAppSend = () => {
 
     // Build WhatsApp URL
     const encodedMessage = encodeURIComponent(message);
-    const whatsappUrl = `https://wa.me/${formattedPhone}?text=${encodedMessage}`;
+    // No number: wa.me without one opens WhatsApp and lets the user pick the chat.
+    const whatsappUrl = formattedPhone
+      ? `https://wa.me/${formattedPhone}?text=${encodedMessage}`
+      : `https://wa.me/?text=${encodedMessage}`;
 
     // Small delay to ensure toast is visible before redirect
     setTimeout(() => {

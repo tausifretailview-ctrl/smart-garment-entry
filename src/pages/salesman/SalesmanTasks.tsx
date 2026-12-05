@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { addDays, format, parseISO } from "date-fns";
 import {
+  Bell,
   Check,
   ChevronRight,
   ClipboardList,
@@ -37,6 +38,8 @@ import {
   type PartyHit,
   type PlannerEntry,
 } from "@/lib/data/planner";
+import { OverlayBackStep } from "@/components/ui/overlay-back-step";
+import { askReminderPermission, reminderWhenLabel } from "@/lib/fieldTaskReminders";
 
 /** Two weeks ahead under "Coming up". */
 const UPCOMING_DAYS = 14;
@@ -83,6 +86,7 @@ const SalesmanTasks = () => {
   const reload = () => {
     void queryClient.invalidateQueries({ queryKey: ["fs-my-tasks-due", orgId] });
     void queryClient.invalidateQueries({ queryKey: ["fs-my-tasks-upcoming", orgId] });
+    void queryClient.invalidateQueries({ queryKey: ["fs-task-reminders", orgId] });
     void queryClient.invalidateQueries({ queryKey: ["planner-entries", orgId] });
     void queryClient.invalidateQueries({ queryKey: ["planner-due-count", orgId] });
   };
@@ -378,6 +382,8 @@ function AddReminderSheet({
   const [type, setType] = useState<"task" | "collection">("task");
   const [title, setTitle] = useState("");
   const [date, setDate] = useState(today);
+  // Optional: rings at this time (src/lib/fieldTaskReminders.ts).
+  const [time, setTime] = useState("");
   const [amount, setAmount] = useState("");
   const [party, setParty] = useState<{ id: string | null; name: string }>({ id: null, name: "" });
   const [hits, setHits] = useState<PartyHit[]>([]);
@@ -398,12 +404,16 @@ function AddReminderSheet({
   const autoTitle = type === "collection" && party.name.trim() ? `Collect payment – ${party.name.trim()}` : "";
   const finalTitle = title.trim() || autoTitle;
 
+  const timePassed = !!time && date === today && time <= format(new Date(), "HH:mm");
+
   const save = async () => {
     setSaving(true);
+    // Asked from the tap, before the save: phones only show the permission box after a tap.
+    const permission = time ? askReminderPermission() : Promise.resolve(true);
     try {
       await savePlannerEntry(orgId, {
         entry_date: date,
-        entry_time: null,
+        entry_time: time || null,
         entry_type: type,
         title: finalTitle,
         notes: null,
@@ -421,7 +431,11 @@ function AddReminderSheet({
         repeat_every: 1,
         repeat_until: null,
       });
-      toast.success("Reminder added");
+      const allowed = await permission.catch(() => false);
+      toast.success(time ? `Reminder set for ${reminderWhenLabel(date, time, today)}` : "Reminder added", {
+        description:
+          time && !allowed ? "Notifications are off for this app: the reminder shows only while the app is open." : undefined,
+      });
       onSaved();
     } catch (e) {
       toast.error("Not saved", { description: e instanceof Error ? e.message : undefined });
@@ -431,7 +445,18 @@ function AddReminderSheet({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-black/40" role="dialog" aria-label="Add reminder" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 flex items-end bg-black/40"
+      role="dialog"
+      aria-label="Add reminder"
+      data-state="open"
+      onClick={onClose}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+      }}
+    >
+      {/* Phone Back closes the sheet first (src/lib/overlayBack.ts). */}
+      <OverlayBackStep />
       <div
         className="max-h-[90dvh] w-full space-y-3 overflow-y-auto rounded-t-3xl bg-white p-4 pb-[calc(env(safe-area-inset-bottom)+16px)]"
         onClick={(e) => e.stopPropagation()}
@@ -517,6 +542,32 @@ function AddReminderSheet({
               aria-label="Date"
             />
           </label>
+          <label className="block space-y-1">
+            <span className="text-xs font-semibold text-slate-600">Remind me at</span>
+            <div className="relative">
+              <input
+                type="time"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+                className={cn(
+                  "h-11 w-full rounded-xl border border-slate-200 px-3 text-[15px] outline-none focus:border-orange-500",
+                  time && "pr-9",
+                )}
+                aria-label="Time"
+                data-testid="fs-task-time"
+              />
+              {time ? (
+                <button
+                  type="button"
+                  onClick={() => setTime("")}
+                  className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 active:bg-slate-100"
+                  aria-label="No time"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              ) : null}
+            </div>
+          </label>
           {type === "collection" ? (
             <label className="block space-y-1">
               <span className="text-xs font-semibold text-slate-600">Amount (₹)</span>
@@ -532,6 +583,14 @@ function AddReminderSheet({
             </label>
           ) : null}
         </div>
+        {time ? (
+          <p className={cn("-mt-1 flex items-center gap-1.5 text-xs", timePassed ? "text-red-600" : "text-slate-500")} data-testid="fs-task-time-hint">
+            <Bell className="h-3.5 w-3.5 shrink-0" />
+            {timePassed
+              ? "This time has already passed today"
+              : `You will get a notification ${reminderWhenLabel(date, time, today)}`}
+          </p>
+        ) : null}
         <button
           type="button"
           onClick={() => void save()}
