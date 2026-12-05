@@ -204,3 +204,71 @@ export function groupStopsIntoAreas(stops: readonly TrailStop[], names: readonly
   });
   return areas;
 }
+
+/**
+ * Route lines (Dec 2026, "like Zomato"): the map shows each salesman's route for the work hours.
+ * Points further apart in time than this are not joined by a solid line: the app was closed or
+ * had no signal (a browser sends only while it is open), so that stretch is drawn dashed.
+ */
+export const ROUTE_GAP_MS = 15 * 60_000;
+
+export type RouteSegments<T extends TrailPoint = TrailPoint> = {
+  /** Stretches with a point at least every ROUTE_GAP_MS: drawn as a solid line. */
+  solid: T[][];
+  /** Gaps between two stretches (app closed / no signal): drawn dashed. */
+  gaps: Array<[T, T]>;
+};
+
+export function splitRouteSegments<T extends TrailPoint>(points: readonly T[], gapMs = ROUTE_GAP_MS): RouteSegments<T> {
+  const solid: T[][] = [];
+  const gaps: Array<[T, T]> = [];
+  let run: T[] = [];
+  for (const p of points) {
+    const prev = run[run.length - 1];
+    if (prev && Date.parse(p.recorded_at) - Date.parse(prev.recorded_at) > gapMs) {
+      solid.push(run);
+      gaps.push([prev, p]);
+      run = [];
+    }
+    run.push(p);
+  }
+  if (run.length) solid.push(run);
+  return { solid, gaps };
+}
+
+export type RouteSummary = {
+  /** Kilometres along the line (straight between points, so roads are a little longer). */
+  km: number;
+  from: string | null;
+  to: string | null;
+  points: number;
+  /** Stretches with no location (app closed / no signal) and their minutes. */
+  gaps: number;
+  gapMinutes: number;
+};
+
+export function routeSummary(points: readonly TrailPoint[], gapMs = ROUTE_GAP_MS): RouteSummary {
+  let metres = 0;
+  for (let i = 1; i < points.length; i++) {
+    const d = distanceMetres(points[i - 1], points[i]);
+    // A jump inside the GPS error is standing still, not travel.
+    if (d >= 30) metres += d;
+  }
+  const { gaps } = splitRouteSegments(points, gapMs);
+  const gapMinutes = gaps.reduce((sum, [a, b]) => sum + Math.round((Date.parse(b.recorded_at) - Date.parse(a.recorded_at)) / 60_000), 0);
+  return {
+    km: Math.round(metres / 100) / 10,
+    from: points[0]?.recorded_at ?? null,
+    to: points[points.length - 1]?.recorded_at ?? null,
+    points: points.length,
+    gaps: gaps.length,
+    gapMinutes,
+  };
+}
+
+/** One colour per salesman on the map (and his card), in list order. */
+export const ROUTE_COLORS = ["#2563eb", "#db2777", "#16a34a", "#9333ea", "#ea580c", "#0891b2", "#ca8a04", "#dc2626"] as const;
+export const routeColor = (index: number) => ROUTE_COLORS[((index % ROUTE_COLORS.length) + ROUTE_COLORS.length) % ROUTE_COLORS.length];
+
+/** The phone sends from a browser (location only while the page is open), not the Android app. */
+export const isBrowserDevice = (label: string | null | undefined) => /\bbrowser\b/i.test(String(label ?? ""));
