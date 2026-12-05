@@ -104,3 +104,35 @@ export async function createFieldSalesMobileLogin(args: {
   if (!userId) throw new Error("Could not create the login.");
   return { userId, email, existed: false };
 }
+
+/**
+ * Give a salesman's login from another of the owner's shops access to this shop too
+ * (add-existing-user; only an admin of this shop may call it). A login already in the shop is
+ * fine: it is then just linked.
+ */
+export async function addSalesmanLoginToShop(args: {
+  supabaseUrl: string;
+  accessToken: string;
+  organizationId: string;
+  email: string;
+  fetchImpl?: typeof fetch;
+}): Promise<void> {
+  const response = await (args.fetchImpl ?? fetch)(`${args.supabaseUrl}/functions/v1/add-existing-user`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${args.accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ email: args.email, role: "user", organizationId: args.organizationId }),
+  });
+  if (response.ok) return;
+  let body: { error?: string } = {};
+  try {
+    body = await response.json();
+  } catch {
+    body = {};
+  }
+  const msg = String(body.error || "");
+  if (/already a member/i.test(msg)) return;
+  if (/only platform admins or organization admins/i.test(msg)) {
+    throw new Error("Only a shop admin can add the login to this shop.");
+  }
+  throw new Error(msg || "Could not add the login to this shop.");
+}

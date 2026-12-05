@@ -111,3 +111,34 @@ export function refreshShopUsersCache(queryClient: QueryClient, orgId?: string) 
     queryClient.invalidateQueries({ queryKey: orgId ? shopUsersQueryKey(orgId) : ["shop-users"] }),
   ]);
 }
+
+export const visibleLoginsQueryKey = (orgId: string | undefined) => ["visible-logins", orgId] as const;
+
+/**
+ * Every login the signed-in owner may see (get-users: logins of all the owner's shops), with
+ * emails. Employee Master uses it to give a salesman of another shop Field Sales here too.
+ * Read only when that is offered; a caller who may not list users gets an empty list.
+ */
+export function useVisibleLogins(enabled: boolean) {
+  const { currentOrganization } = useOrganization();
+  const { session } = useAuth();
+  const token = session?.access_token;
+  return useQuery({
+    queryKey: visibleLoginsQueryKey(currentOrganization?.id),
+    queryFn: async (): Promise<ShopUser[]> => {
+      const { data, error } = await supabase.functions.invoke("get-users", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (error) {
+        if (isNotAllowedToListUsers(error)) return [];
+        throw error;
+      }
+      const users = ((data as { users?: Array<{ id: string; email?: string | null }> } | null)?.users || []);
+      return users.map((u) => ({ id: u.id, email: u.email || "", role: null }));
+    },
+    enabled: enabled && !!token,
+    retry: false,
+    staleTime: STALE_SETTINGS,
+    refetchOnWindowFocus: false,
+  });
+}
