@@ -24,6 +24,8 @@ export type MergedSizeGridVariant = {
   pur_price?: number;
   /** Every raw variant id merged into this size+colour cell (rep id included). */
   variant_ids: string[];
+  /** Size group of the cell's product (from `products`), when it has one. */
+  size_group_id?: string | null;
 };
 
 /** Product master fields needed to colour variants that come from several products. */
@@ -31,6 +33,7 @@ export type SizeGridProductInfo = {
   id: string;
   product_name?: string | null;
   color?: string | null;
+  size_group_id?: string | null;
 };
 
 /**
@@ -82,6 +85,23 @@ export function sizeColorKey(
   return `${(size || "").toLowerCase()}_${(color || "").toLowerCase()}`;
 }
 
+/**
+ * Price lot of a size box: the same article bought again at another price (footwear lots such as
+ * KD-7 sizes 5–11 at ₹190 and sizes 11–13, 1 at ₹220). Rounded to paise.
+ */
+export function priceLotKey(salePrice: number | null | undefined): string {
+  return (Math.round((Number(salePrice) || 0) * 100) / 100).toFixed(2);
+}
+
+/** One size box when prices are kept apart: size + colour + price lot ("5_red@123.50"). */
+export function sizeLotQtyKey(
+  size: string | null | undefined,
+  color: string | null | undefined,
+  salePrice: number | null | undefined,
+): string {
+  return `${sizeColorKey(size, color)}@${priceLotKey(salePrice)}`;
+}
+
 function pickRepresentativeVariant<T extends SizeGridVariantSource>(
   variants: T[],
   selectedSalePrice?: number,
@@ -128,11 +148,19 @@ export function mergeSizeColorVariantsForGrid<T extends SizeGridVariantSource>(
     defaultColor?: string;
     /** When variants come from several products: colour + name per product id. */
     products?: SizeGridProductInfo[];
+    /**
+     * Keep each sale price apart: the same size + colour at two prices is two boxes (one per
+     * price lot), so each books at its own price. Rows at the same price still merge.
+     */
+    splitByPrice?: boolean;
   },
 ): MergedSizeGridVariant[] {
   const colorByProduct = buildSizeGridColorByProduct(options?.products ?? []);
   const nameByProduct = new Map(
     (options?.products ?? []).map((p) => [p.id, p.product_name ?? undefined]),
+  );
+  const groupByProduct = new Map(
+    (options?.products ?? []).map((p) => [p.id, p.size_group_id ?? null]),
   );
   const effectiveColor = (v: T): string =>
     String(v.color ?? "").trim() ||
@@ -142,7 +170,9 @@ export function mergeSizeColorVariantsForGrid<T extends SizeGridVariantSource>(
 
   const groups = new Map<string, T[]>();
   for (const v of variants) {
-    const key = sizeColorKey(v.size, effectiveColor(v));
+    const key = options?.splitByPrice
+      ? sizeLotQtyKey(v.size, effectiveColor(v), v.sale_price)
+      : sizeColorKey(v.size, effectiveColor(v));
     const list = groups.get(key) || [];
     list.push(v);
     groups.set(key, list);
@@ -171,6 +201,10 @@ export function mergeSizeColorVariantsForGrid<T extends SizeGridVariantSource>(
       pur_price: rep.pur_price ?? undefined,
       stock_qty: Math.max(0, totalStock - cartReserved),
       variant_ids: group.map((v) => v.id),
+      size_group_id:
+        (rep.product_id ? groupByProduct.get(rep.product_id) : undefined) ??
+        group.map((v) => (v.product_id ? groupByProduct.get(v.product_id) : null)).find(Boolean) ??
+        null,
     };
   });
 }

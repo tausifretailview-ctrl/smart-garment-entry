@@ -37,7 +37,7 @@ import { isUsableImageUrl } from "@/lib/productImages";
 import { colorKey, fetchColorImageMap } from "@/lib/data/productColorImages";
 import { SalesmanSizeGridDialog } from "@/components/SalesmanSizeGridDialog";
 import { variantsForSalesmanSizeGrid, salesmanSizeBoxCount } from "@/utils/salesmanOrderSizeGrid";
-import { sizeColorKey, type MergedSizeGridVariant } from "@/utils/mergeSizeColorVariantsForGrid";
+import { sizeLotQtyKey, type MergedSizeGridVariant } from "@/utils/mergeSizeColorVariantsForGrid";
 import { compareSizes } from "@/utils/sizeSort";
 import { articleKeyOf, articleNameOf, articleNamePrefixPattern, sameProductName } from "@/utils/salesmanArticle";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
@@ -103,6 +103,8 @@ interface Variant {
   sale_price: number;
   stock_qty: number;
   isCustomSize?: boolean;
+  /** Size group of its own product (a price lot can be its own product). */
+  size_group_id?: string | null;
 }
 
 interface OrderItem {
@@ -128,6 +130,7 @@ function asOrderVariants(cells: MergedSizeGridVariant[]): Variant[] {
     mrp: cell.mrp || 0,
     sale_price: cell.sale_price || 0,
     stock_qty: cell.stock_qty || 0,
+    size_group_id: cell.size_group_id ?? null,
   }));
 }
 
@@ -168,7 +171,8 @@ function groupOrderItems(items: OrderItem[]): OrderGroup[] {
     row.items.push(item);
   }
   for (const group of groups.values()) {
-    for (const row of group.colors) row.items.sort((a, b) => compareSizes(a.variant.size, b.variant.size));
+    // Price lots (the same size at two prices): cheapest lot first, sizes in order within it.
+    for (const row of group.colors) row.items.sort((a, b) => a.unit_price - b.unit_price || compareSizes(a.variant.size, b.variant.size));
   }
   return [...groups.values()];
 }
@@ -836,7 +840,8 @@ const SalesmanOrderEntry = () => {
     const first = (gridItems[0] ?? group.items[0]).product;
     const qty: Record<string, number> = {};
     for (const item of gridItems) {
-      const key = sizeColorKey(item.variant.size, item.variant.color || "");
+      // Size + colour + price: the same size can be on the order from two price lots.
+      const key = sizeLotQtyKey(item.variant.size, item.variant.color || "", item.variant.sale_price || item.unit_price);
       qty[key] = (qty[key] || 0) + item.quantity;
     }
     const loadId = ++sizeGridLoadRef.current;
@@ -1428,7 +1433,10 @@ const SalesmanOrderEntry = () => {
               </div>
 
               <div className="mt-2.5 space-y-1.5">
-                {group.colors.map(({ color, items }) => (
+                {group.colors.map(({ color, items }) => {
+                  // More than one price in this colour (price lots): each size shows its price.
+                  const mixedPrices = new Set(items.filter((i) => !i.isCustomSize).map((i) => i.unit_price)).size > 1;
+                  return (
                   <div key={color || "-"} className="flex items-start gap-2">
                     {items[0]?.product.colorImages?.[color.trim().toLowerCase()] ? (
                       <ProductThumb
@@ -1455,6 +1463,11 @@ const SalesmanOrderEntry = () => {
                           <span className="font-semibold">{item.variant.size}</span>
                           <span className="text-slate-400">×</span>
                           <span className="font-bold">{item.quantity}</span>
+                          {mixedPrices && !item.isCustomSize && (
+                            <span className="text-[10px] text-slate-500" data-testid="order-line-price">
+                              · ₹{item.unit_price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                            </span>
+                          )}
                           {item.isCustomSize && (
                             <button
                               type="button"
@@ -1469,7 +1482,8 @@ const SalesmanOrderEntry = () => {
                       ))}
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           ))

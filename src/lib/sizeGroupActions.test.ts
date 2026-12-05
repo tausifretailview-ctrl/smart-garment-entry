@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
+vi.mock("@/lib/data/sizeGroups", () => ({ insertSizeGroup: vi.fn() }));
 
 import {
   findDuplicateSizeGroup,
   friendlySizeGroupError,
+  sizesForNewGroup,
   sizesMissingFromTarget,
+  sizesOutsideGroup,
 } from "@/lib/sizeGroupActions";
 
 const groups = [
@@ -56,5 +59,21 @@ describe("friendlySizeGroupError", () => {
   it("falls back to the raw message, then the fallback", () => {
     expect(friendlySizeGroupError({ message: "boom" }, "x")).toBe("boom");
     expect(friendlySizeGroupError(null, "x")).toBe("x");
+  });
+});
+
+describe("Product Master → Change size group", () => {
+  const sizes = new Map([
+    ["kd7-kids", ["5", "6", "7", "11", "10"]],
+    ["kd7-kids-2", ["8", "9", "5"]],
+  ]);
+
+  it("a new group from the selected products takes each size once, in size order", () => {
+    expect(sizesForNewGroup(sizes)).toEqual(["5", "6", "7", "8", "9", "10", "11"]);
+  });
+
+  it("lists the products with sizes the group does not have", () => {
+    const out = sizesOutsideGroup(sizes, ["5", "6", "7", "8", "9", "10"]);
+    expect([...out.entries()]).toEqual([["kd7-kids", ["11"]]]);
   });
 });

@@ -1,4 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
+import { fetchInIdBatches, ID_BATCH_SIZE } from "@/lib/data/fetchInIdBatches";
+import { compareSizes } from "@/utils/sizeSort";
+import { insertSizeGroup } from "@/lib/data/sizeGroups";
 
 export interface SizeGroupLite {
   id: string;
@@ -72,4 +75,89 @@ export async function moveProductsToSizeGroup(
 export async function deleteSizeGroup(sizeGroupId: string): Promise<void> {
   const { error } = await supabase.from("size_groups").delete().eq("id", sizeGroupId);
   if (error) throw error;
+}
+
+/**
+ * Product Master → selected products → "Change size group" (Dec 2026). A footwear shop saves an
+ * article once per price lot (KD-7 sizes 5–11 at ₹190, sizes 11–13, 1 at ₹220); naming each lot's
+ * size group (Kids / Boys / Gents) labels its section in the Field Sales size sheet and orders its
+ * sizes. `sizeGroupId` null takes the group off. Returns how many products changed.
+ */
+export async function setProductsSizeGroup(
+  organizationId: string,
+  productIds: string[],
+  sizeGroupId: string | null,
+): Promise<number> {
+  const ids = [...new Set(productIds.filter(Boolean))];
+  let updated = 0;
+  for (let i = 0; i < ids.length; i += ID_BATCH_SIZE) {
+    const batch = ids.slice(i, i + ID_BATCH_SIZE);
+    const { data, error } = await supabase
+      .from("products")
+      .update({ size_group_id: sizeGroupId })
+      .eq("organization_id", organizationId)
+      .in("id", batch)
+      .is("deleted_at", null)
+      .select("id");
+    if (error) throw error;
+    updated += data?.length ?? 0;
+  }
+  return updated;
+}
+
+/** Each product's sizes (active sizes / barcodes), by product id. */
+export async function fetchProductSizes(
+  organizationId: string,
+  productIds: string[],
+): Promise<Map<string, string[]>> {
+  const rows = await fetchInIdBatches<{ product_id: string; size: string | null }>(productIds, (batch) =>
+    supabase
+      .from("product_variants")
+      .select("product_id, size")
+      .eq("organization_id", organizationId)
+      .in("product_id", batch)
+      .eq("active", true)
+      .is("deleted_at", null)
+      .order("id") as never,
+  );
+  const out = new Map<string, string[]>();
+  for (const r of rows) {
+    const size = String(r.size ?? "").trim();
+    if (!size) continue;
+    const list = out.get(r.product_id) || [];
+    if (!list.some((s) => s.toLowerCase() === size.toLowerCase())) list.push(size);
+    out.set(r.product_id, list);
+  }
+  return out;
+}
+
+/** Every size of the products once, in size order: the sizes of a new group made from them. */
+export function sizesForNewGroup(sizesByProduct: ReadonlyMap<string, readonly string[]>): string[] {
+  const seen = new Map<string, string>();
+  for (const list of sizesByProduct.values()) {
+    for (const s of list) if (!seen.has(s.toLowerCase())) seen.set(s.toLowerCase(), s);
+  }
+  return [...seen.values()].sort(compareSizes);
+}
+
+/** Products with sizes the group does not have: product id → those sizes. */
+export function sizesOutsideGroup(
+  sizesByProduct: ReadonlyMap<string, readonly string[]>,
+  groupSizes: readonly string[],
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const [id, list] of sizesByProduct) {
+    const missing = sizesMissingFromTarget([...list], [...groupSizes]);
+    if (missing.length) out.set(id, missing);
+  }
+  return out;
+}
+
+/** A new size group (name + sizes in order). Returns its id. */
+export async function createSizeGroup(
+  organizationId: string,
+  name: string,
+  sizes: string[],
+): Promise<string> {
+  return (await insertSizeGroup(organizationId, normalizeSizeGroupName(name), sizes)).id;
 }

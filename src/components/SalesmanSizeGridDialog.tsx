@@ -9,7 +9,13 @@ import { ArrowLeft, Minus, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { FIELD_SALES_SAFE_BOTTOM, FIELD_SALES_SAFE_TOP } from "@/hooks/useFieldSalesShell";
 import { compareSizes } from "@/utils/sizeSort";
-import { sizeColorKey } from "@/utils/mergeSizeColorVariantsForGrid";
+import {
+  sizeRangeLabel,
+  sizeSheetPrefill,
+  sizeSheetSections,
+  type SizeSheetSection,
+  type SizeSheetSlot,
+} from "@/utils/salesmanOrderSizeGrid";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useQueryClient } from "@tanstack/react-query";
 import { getSizeGroupsByIds } from "@/lib/data/sizeGroups";
@@ -19,9 +25,12 @@ interface Variant {
   size: string;
   stock_qty?: number;
   sale_price?: number;
+  mrp?: number;
   color?: string;
   barcode?: string;
   isCustomSize?: boolean;
+  /** Size group of the box's own product (each price lot can be its own product). */
+  size_group_id?: string | null;
 }
 
 interface Product {
@@ -53,8 +62,8 @@ interface SalesmanSizeGridDialogProps {
   validateStock?: boolean;
   title?: string;
   /**
-   * Quantities already on the order for this product (sizeColorKey(size, colour) → qty). The sheet opens with
-   * them filled in and "Update order" replaces them, instead of adding on top.
+   * Quantities already on the order for this product (sizeLotQtyKey(size, colour, price) → qty). The sheet
+   * opens with them filled in and "Update order" replaces them, instead of adding on top.
    */
   initialQty?: Record<string, number>;
   /** Colour photos (Product Master → Photos), keyed by lower-case colour: shown on each colour card. */
@@ -85,39 +94,60 @@ export function SalesmanSizeGridDialog({
   const [newSize, setNewSize] = useState("");
   const [newQty, setNewQty] = useState("");
   const [newRate, setNewRate] = useState("");
-  const [sizeOrder, setSizeOrder] = useState<string[]>([]);
+  /** Size groups of the product and of its price lots: name and size order. */
+  const [groupsById, setGroupsById] = useState<Map<string, { name: string; sizes: string[] }>>(new Map());
   const [photoOpen, setPhotoOpen] = useState(false);
   /** A colour photo opened full screen (null: the product photo, when photoOpen). */
   const [colorPhoto, setColorPhoto] = useState<{ url: string; label: string } | null>(null);
   const { currentOrganization } = useOrganization();
   const queryClient = useQueryClient();
-  const prefilledRef = useRef<Set<string>>(new Set());
+  const prefilledRef = useRef<Map<string, SizeSheetSlot>>(new Map());
   const bodyRef = useRef<HTMLDivElement>(null);
   const customSizeInputRef = useRef<HTMLInputElement>(null);
 
-  // Fetch size group order when product changes
+  // Size groups (name + size order) of the product and of each price lot's product.
+  const groupIdsKey = useMemo(() => {
+    const ids = new Set<string>();
+    if (product?.size_group_id) ids.add(product.size_group_id);
+    for (const v of variants) if (v.size_group_id) ids.add(v.size_group_id);
+    return [...ids].sort().join(",");
+  }, [product?.size_group_id, variants]);
+
   useEffect(() => {
-    const fetchSizeOrder = async () => {
-      if (product?.size_group_id) {
-        const data = currentOrganization?.id
-          ? (await getSizeGroupsByIds(queryClient, currentOrganization.id, [product.size_group_id])).get(product.size_group_id)
-          : undefined;
-        
-        if (data?.sizes) {
-          const sizes = Array.isArray(data.sizes) 
-            ? data.sizes.map((s: any) => typeof s === 'string' ? s : s.size || s.name || String(s))
-            : [];
-          setSizeOrder(sizes);
-        }
-      } else {
-        setSizeOrder([]);
-      }
-    };
-    
-    if (open && product) {
-      fetchSizeOrder();
+    if (!open) return;
+    const ids = groupIdsKey ? groupIdsKey.split(",") : [];
+    const orgId = currentOrganization?.id;
+    if (ids.length === 0 || !orgId) {
+      setGroupsById(new Map());
+      return;
     }
-  }, [open, product?.id, product?.size_group_id]);
+    let cancelled = false;
+    void getSizeGroupsByIds(queryClient, orgId, ids)
+      .then((found) => {
+        if (cancelled) return;
+        const next = new Map<string, { name: string; sizes: string[] }>();
+        for (const [id, g] of found) {
+          const sizes = Array.isArray(g.sizes)
+            ? (g.sizes as unknown[]).map((x) =>
+                typeof x === "string" ? x : String((x as { size?: string; name?: string })?.size ?? (x as { name?: string })?.name ?? x),
+              )
+            : [];
+          next.set(id, { name: String(g.group_name || "").trim(), sizes });
+        }
+        setGroupsById(next);
+      })
+      .catch(() => {
+        /* no size order: sizes sort as usual */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, groupIdsKey, currentOrganization?.id, queryClient]);
+
+  const sizeOrder = useMemo(
+    () => (product?.size_group_id ? groupsById.get(product.size_group_id)?.sizes ?? [] : []),
+    [groupsById, product?.size_group_id],
+  );
 
   // Get unique colors from variants
   const uniqueColors = useMemo(() => {
@@ -165,6 +195,38 @@ export function SalesmanSizeGridDialog({
     return grouped;
   }, [variants, uniqueColors, sizeOrder]);
 
+  /**
+   * Each colour's boxes by price lot (cheapest first). A footwear article saved at a price per
+   * age group (kids / boys / gents) shows one section per lot, named after its size group when the
+   * lot's product has one, and each box books at its own lot's price.
+   */
+  const sectionsByColor = useMemo(() => {
+    const out: Record<string, Array<SizeSheetSection<Variant> & { label: string }>> = {};
+    for (const [color, list] of Object.entries(variantsByColor)) {
+      const sections = sizeSheetSections(list);
+      out[color] = sections.map((section) => {
+        const group = section.sizeGroupId ? groupsById.get(section.sizeGroupId) : undefined;
+        // A lot without its own size group sorts its sizes as usual (not by another lot's group).
+        const cells =
+          sections.length > 1 && !(group && group.sizes.length > 0)
+            ? [...section.cells].sort((a, b) => compareSizes(a.size, b.size))
+            : group && group.sizes.length > 0
+            ? [...section.cells].sort((a, b) => {
+                const ai = group.sizes.indexOf(a.size);
+                const bi = group.sizes.indexOf(b.size);
+                if (ai === -1 && bi === -1) return compareSizes(a.size, b.size);
+                if (ai === -1) return 1;
+                if (bi === -1) return -1;
+                return ai - bi;
+              })
+            : section.cells;
+        const range = sizeRangeLabel(cells.map((c) => c.size));
+        return { ...section, cells, label: group?.name || range };
+      });
+    }
+    return out;
+  }, [variantsByColor, groupsById]);
+
   // Reset state when dialog opens
   useEffect(() => {
     if (open) {
@@ -174,28 +236,37 @@ export function SalesmanSizeGridDialog({
       setNewSize("");
       setNewQty("");
       setNewRate("");
-      prefilledRef.current = new Set();
+      prefilledRef.current = new Map();
     }
   }, [open, product?.id]);
 
   // Editing a product already on the order: fill in its quantities. The size boxes arrive in two
-  // steps (search result first, then the full grid), so each box is filled once, when it appears.
+  // steps (the order lines first, then the full grid), so each quantity is placed once and moves
+  // to the new box if the full grid shows that size under another stock row's id.
   useEffect(() => {
     if (!open || !initialQty) return;
-    const fill: Array<{ color: string; id: string; qty: number }> = [];
-    for (const v of variants) {
-      // By size + colour, not id: the same box can come back under another stock row's id.
-      const key = sizeColorKey(v.size, v.color || "");
-      const qty = Number(initialQty[key]) || 0;
-      if (qty > 0 && !prefilledRef.current.has(key)) {
-        prefilledRef.current.add(key);
-        fill.push({ color: v.color || "", id: v.id, qty });
-      }
-    }
-    if (fill.length === 0) return;
+    const steps = sizeSheetPrefill(variants, initialQty, prefilledRef.current);
+    if (steps.length === 0) return;
+    for (const st of steps) prefilledRef.current.set(st.key, { color: st.color, id: st.id });
     setMultiColorQty((prev) => {
       const next = { ...prev };
-      for (const f of fill) next[f.color] = { ...(next[f.color] || {}), [f.id]: String(f.qty) };
+      for (const st of steps) {
+        if (st.kind === "fill") {
+          const row = { ...(next[st.color] || {}) };
+          row[st.id] = String((Number(row[st.id]) || 0) + st.qty);
+          next[st.color] = row;
+        } else {
+          const from = { ...(next[st.fromColor] || {}) };
+          const value = from[st.fromId];
+          delete from[st.fromId];
+          next[st.fromColor] = from;
+          if (value) {
+            const row = { ...(next[st.color] || {}) };
+            row[st.id] = String((Number(row[st.id]) || 0) + (Number(value) || 0));
+            next[st.color] = row;
+          }
+        }
+      }
       return next;
     });
   }, [open, initialQty, variants]);
@@ -226,11 +297,11 @@ export function SalesmanSizeGridDialog({
     });
   };
 
-  /** "+1 each": one more piece of every size of this colour (a set). */
-  const addSet = (color: string) => {
+  /** "+1 each": one more piece of every size of this colour, or of one price lot (a set). */
+  const addSet = (color: string, cells: Variant[] = variantsByColor[color] || []) => {
     setMultiColorQty((prev) => {
       const row = { ...(prev[color] || {}) };
-      for (const v of variantsByColor[color] || []) row[v.id] = String((Number(row[v.id]) || 0) + 1);
+      for (const v of cells) row[v.id] = String((Number(row[v.id]) || 0) + 1);
       return { ...prev, [color]: row };
     });
   };
@@ -408,7 +479,8 @@ export function SalesmanSizeGridDialog({
   if (!product) return null;
 
   const colorsToShow = Object.keys(variantsByColor);
-  const price = Number(variants[0]?.sale_price) || Number(product.default_sale_price) || 0;
+  const prices = [...new Set(variants.map((v) => Number(v.sale_price) || 0).filter((n) => n > 0))].sort((a, b) => a - b);
+  const price = prices[0] || Number(product.default_sale_price) || 0;
   const money = (n: number) => `₹${Math.round(n * 100) / 100 === Math.round(n) ? Math.round(n).toLocaleString("en-IN") : n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
   return (
@@ -450,7 +522,11 @@ export function SalesmanSizeGridDialog({
                   {product.product_name}
                 </DialogPrimitive.Title>
                 <p className="truncate text-xs leading-tight text-slate-500">
-                  {price > 0 ? `${money(price)} per piece` : title}
+                  {prices.length > 1
+                    ? `${money(prices[0])} – ${money(prices[prices.length - 1])} per piece`
+                    : price > 0
+                      ? `${money(price)} per piece`
+                      : title}
                   {product.gst_per ? ` · GST ${product.gst_per}%` : ""}
                 </p>
               </div>
@@ -465,60 +541,10 @@ export function SalesmanSizeGridDialog({
               const colorCustomSizes = multiColorCustomSizes[color] || [];
               const colorTotal = getColorTotalQty(color);
               const isAddingCustomSize = activeCustomSizeColor === color;
-
-              return (
-                <section
-                  key={color || "no-color"}
-                  className="rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm"
-                  data-testid="size-colour-card"
-                >
-                  <div className="mb-2 flex items-center gap-2">
-                    {colorImages?.[color.trim().toLowerCase()] ? (
-                      <button
-                        type="button"
-                        onClick={() => setColorPhoto({ url: colorImages[color.trim().toLowerCase()], label: `${product.product_name} ${color}`.trim() })}
-                        className="shrink-0 rounded-lg active:opacity-70"
-                        aria-label={`View photo of ${color || product.product_name}`}
-                        data-testid="size-colour-photo"
-                      >
-                        <ProductThumb url={colorImages[color.trim().toLowerCase()]} alt={`${product.product_name} ${color}`} size={56} />
-                      </button>
-                    ) : null}
-                    <span className="min-w-0 flex-1 truncate text-sm font-bold uppercase tracking-wide text-slate-800">
-                      {color || (hasMultipleColors ? "No colour" : "Sizes")}
-                    </span>
-                    {colorVariants.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => addSet(color)}
-                        className="h-8 shrink-0 rounded-full border border-orange-200 bg-orange-50 px-3 text-xs font-semibold text-orange-700 active:bg-orange-100"
-                      >
-                        +1 each size
-                      </button>
-                    )}
-                    {colorTotal > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => clearColor(color)}
-                        className="h-8 shrink-0 rounded-full px-2.5 text-xs font-semibold text-slate-500 active:bg-slate-100"
-                      >
-                        Clear
-                      </button>
-                    )}
-                    <span
-                      className={cn(
-                        "shrink-0 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums",
-                        colorTotal > 0 ? "bg-orange-500 text-white" : "bg-slate-100 text-slate-500",
-                      )}
-                      data-testid="size-colour-total"
-                    >
-                      {colorTotal} pcs
-                    </span>
-                  </div>
-
-                  {colorVariants.length > 0 && (
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {colorVariants.map((v) => {
+              const sections = sectionsByColor[color] || [];
+              const renderBoxes = (cells: Variant[]) => (
+                <div className="grid grid-cols-3 gap-1.5">
+                      {cells.map((v) => {
                         const qty = Number(colorQty[v.id]) || 0;
                         const stock = v.stock_qty || 0;
                         return (
@@ -580,8 +606,90 @@ export function SalesmanSizeGridDialog({
                           </div>
                         );
                       })}
-                    </div>
-                  )}
+                </div>
+              );
+
+              return (
+                <section
+                  key={color || "no-color"}
+                  className="rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm"
+                  data-testid="size-colour-card"
+                >
+                  <div className="mb-2 flex items-center gap-2">
+                    {colorImages?.[color.trim().toLowerCase()] ? (
+                      <button
+                        type="button"
+                        onClick={() => setColorPhoto({ url: colorImages[color.trim().toLowerCase()], label: `${product.product_name} ${color}`.trim() })}
+                        className="shrink-0 rounded-lg active:opacity-70"
+                        aria-label={`View photo of ${color || product.product_name}`}
+                        data-testid="size-colour-photo"
+                      >
+                        <ProductThumb url={colorImages[color.trim().toLowerCase()]} alt={`${product.product_name} ${color}`} size={56} />
+                      </button>
+                    ) : null}
+                    <span className="min-w-0 flex-1 truncate text-sm font-bold uppercase tracking-wide text-slate-800">
+                      {color || (hasMultipleColors ? "No colour" : "Sizes")}
+                    </span>
+                    {colorVariants.length > 1 && sections.length <= 1 && (
+                      <button
+                        type="button"
+                        onClick={() => addSet(color)}
+                        className="h-8 shrink-0 rounded-full border border-orange-200 bg-orange-50 px-3 text-xs font-semibold text-orange-700 active:bg-orange-100"
+                      >
+                        +1 each size
+                      </button>
+                    )}
+                    {colorTotal > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => clearColor(color)}
+                        className="h-8 shrink-0 rounded-full px-2.5 text-xs font-semibold text-slate-500 active:bg-slate-100"
+                      >
+                        Clear
+                      </button>
+                    )}
+                    <span
+                      className={cn(
+                        "shrink-0 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums",
+                        colorTotal > 0 ? "bg-orange-500 text-white" : "bg-slate-100 text-slate-500",
+                      )}
+                      data-testid="size-colour-total"
+                    >
+                      {colorTotal} pcs
+                    </span>
+                  </div>
+
+                  {sections.length > 1
+                    ? sections.map((section) => {
+                        const sectionQty = section.cells.reduce((sum, v) => sum + (Number(colorQty[v.id]) || 0), 0);
+                        return (
+                          <div key={section.key} className="mt-2 first:mt-0" data-testid="size-lot-section">
+                            <div className="mb-1.5 flex items-center gap-2 border-t border-dashed border-slate-200 pt-2">
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-[13px] font-bold leading-tight text-slate-800" data-testid="size-lot-label">
+                                  {section.label}
+                                </p>
+                                <p className="truncate text-[11px] leading-tight text-slate-500" data-testid="size-lot-price">
+                                  {money(section.price)} per piece
+                                  {section.mrp && section.mrp > section.price ? ` · MRP ${money(section.mrp)}` : ""}
+                                  {sectionQty > 0 ? ` · ${sectionQty} pcs` : ""}
+                                </p>
+                              </div>
+                              {section.cells.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => addSet(color, section.cells)}
+                                  className="h-8 shrink-0 rounded-full border border-orange-200 bg-orange-50 px-3 text-xs font-semibold text-orange-700 active:bg-orange-100"
+                                >
+                                  +1 each size
+                                </button>
+                              )}
+                            </div>
+                            {renderBoxes(section.cells)}
+                          </div>
+                        );
+                      })
+                    : colorVariants.length > 0 && renderBoxes(colorVariants)}
 
                   {/* Sizes not in the list, added for this order */}
                   {colorCustomSizes.length > 0 && (

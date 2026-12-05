@@ -22,7 +22,7 @@ import {
   friendlySizeGroupError,
   normalizeSizeGroupName,
 } from "@/lib/sizeGroupActions";
-import { readSizeGroups, refreshSizeGroupsCache } from "@/lib/data/sizeGroups";
+import { insertSizeGroup, readSizeGroups, refreshSizeGroupsCache } from "@/lib/data/sizeGroups";
 import { useQueryClient } from "@tanstack/react-query";
 
 interface SizeGroup {
@@ -63,17 +63,9 @@ export function SizeGroupManagement() {
       // Check if "Free Size" group exists, if not create it
       const freeSizeExists = typedData.some(g => g.group_name.toLowerCase() === 'free size');
       if (!freeSizeExists) {
-        const { data: newGroup, error: insertError } = await supabase
-          .from("size_groups")
-          .insert({
-            group_name: "Free Size",
-            sizes: ["Free"],
-            organization_id: currentOrganization.id,
-          })
-          .select()
-          .single();
-          
-        if (!insertError && newGroup) {
+        const newGroup = await insertSizeGroup(currentOrganization.id, "Free Size", ["Free"]).catch(() => null);
+
+        if (newGroup) {
           void refreshSizeGroupsCache(queryClient, currentOrganization.id);
           typedData.push({
             id: newGroup.id,

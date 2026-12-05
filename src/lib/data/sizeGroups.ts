@@ -46,6 +46,17 @@ export function getSizeGroups(queryClient: QueryClient, orgId: string): Promise<
   });
 }
 
+/** Add a size group (name + sizes in order) and return the saved row. Refresh the cache after. */
+export async function insertSizeGroup(orgId: string, groupName: string, sizes: string[]): Promise<SizeGroupRow> {
+  const { data, error } = await supabase
+    .from("size_groups")
+    .insert({ organization_id: orgId, group_name: groupName, sizes })
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
 /** Call after creating, renaming or deleting a size group. */
 export function refreshSizeGroupsCache(queryClient: QueryClient, orgId: string | undefined) {
   if (!orgId) return Promise.resolve();
