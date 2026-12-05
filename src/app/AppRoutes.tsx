@@ -156,6 +156,7 @@ import {
   SalesmanCustomers,
   SalesmanOrderEntry,
   SalesmanOrderView,
+  SalesmanInvoiceView,
   SalesmanCustomerAccount,
   SalesmanOrders,
   SalesmanOutstanding,
@@ -2163,6 +2164,7 @@ export function AppRoutes() {
           <Route path="order/new" element={<SalesmanOrderEntry />} />
           <Route path="order/:orderId/edit" element={<SalesmanOrderEntry />} />
           <Route path="order/:orderId" element={<SalesmanOrderView />} />
+          <Route path="invoice/:saleId" element={<SalesmanInvoiceView />} />
           <Route path="orders" element={<SalesmanOrders />} />
           <Route path="outstanding" element={<SalesmanOutstanding />} />
           <Route path="catalogue" element={<SalesmanCatalogue />} />

@@ -156,6 +156,7 @@ export const SalesmanDashboard = lazyWithRetry(() => import("@/pages/salesman/Sa
 export const SalesmanCustomers = lazyWithRetry(() => import("@/pages/salesman/SalesmanCustomers"));
 export const SalesmanOrderEntry = lazyWithRetry(() => import("@/pages/salesman/SalesmanOrderEntry"));
 export const SalesmanOrderView = lazyWithRetry(() => import("@/pages/salesman/SalesmanOrderView"));
+export const SalesmanInvoiceView = lazyWithRetry(() => import("@/pages/salesman/SalesmanInvoiceView"));
 export const SalesmanCustomerAccount = lazyWithRetry(() => import("@/pages/salesman/SalesmanCustomerAccount"));
 export const SalesmanOrders = lazyWithRetry(() => import("@/pages/salesman/SalesmanOrders"));
 export const SalesmanOutstanding = lazyWithRetry(() => import("@/pages/salesman/SalesmanOutstanding"));
