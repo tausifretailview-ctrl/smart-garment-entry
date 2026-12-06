@@ -34,6 +34,10 @@ test("Excel-style purchase: type new items, pick an existing one, save makes the
   const sheet = page.getByTestId("purchase-excel-sheet");
   await expect(sheet).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("purchase-sheet-switch")).toBeVisible();
+  // The sheet's title and Columns button sit in the toolbar row with Sheet / Normal and Total Qty,
+  // not in a bar of their own above the sheet.
+  await expect(page.getByTestId("purchase-sheet-toolbar-slot").getByTestId("purchase-sheet-columns")).toBeVisible();
+  await expect(sheet.getByTestId("purchase-sheet-bar")).toHaveCount(0);
   // The normal screen's search box is not shown in the sheet.
   await expect(page.getByPlaceholder("SEARCH BY NAME, BRAND, CATEGORY OR STYLE...")).toHaveCount(0);
 

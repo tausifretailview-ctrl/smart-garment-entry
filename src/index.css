@@ -3233,6 +3233,12 @@ main:has(.supplier-party-balances-workspace) {
   .purchase-bill-readable .text-\[14px\] { font-size: 15px !important; }
   .purchase-bill-readable .text-\[15px\] { font-size: 16px !important; }
   .purchase-bill-readable .text-sm { font-size: 15px !important; }
+  /* Excel-style item sheet: Excel-sized text (13px cells, 12px header), not the bigger "readable" sizes. */
+  .purchase-bill-readable .purchase-excel-sheet table .text-\[12px\] { font-size: 13px !important; }
+  .purchase-bill-readable .purchase-excel-sheet thead .text-\[11px\],
+  .purchase-bill-readable .purchase-excel-sheet thead.text-\[11px\],
+  .purchase-bill-readable .purchase-excel-sheet thead tr { font-size: 12px !important; }
+  .purchase-bill-readable .purchase-excel-sheet tbody .text-\[11px\] { font-size: 12px !important; }
   .purchase-bill-readable label,
   .purchase-bill-readable .purchase-bill-details-section label {
     font-size: 14px !important;

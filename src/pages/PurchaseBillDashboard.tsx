@@ -2844,8 +2844,9 @@ const PurchaseBillDashboard = () => {
 
         <Card className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 shadow-sm p-0">
           <div className="flex flex-col flex-1 min-h-0">
-            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-100 bg-white px-3 py-2.5 overflow-x-auto">
-              <div className="relative flex-1 min-w-[180px] max-w-full sm:max-w-md md:max-w-lg">
+            {/* One row: search, period, filters, then Columns (scrolls sideways on a narrow window). */}
+            <div className="flex shrink-0 flex-nowrap items-center gap-2 border-b border-slate-100 bg-white px-3 py-2 overflow-x-auto" data-testid="purchase-dashboard-filter-row">
+              <div className="relative flex-1 min-w-[160px] max-w-md">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Search list..."
@@ -2855,7 +2856,7 @@ const PurchaseBillDashboard = () => {
                 />
               </div>
               <Select value={periodFilter} onValueChange={(v) => setPeriodFilter(v as PurchaseDashboardPeriodFilter)}>
-                <SelectTrigger className="w-[130px] h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white">
+                <SelectTrigger className="w-[130px] shrink-0 h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white">
                   <SelectValue placeholder="Period" />
                 </SelectTrigger>
                 <SelectContent>
@@ -2868,6 +2869,7 @@ const PurchaseBillDashboard = () => {
               <ResetPersistedFiltersButton
                 visible={purchaseFiltersDirty}
                 onReset={resetPurchaseFilters}
+                className="shrink-0"
               />
               {periodFilter === "custom" && (
                 <>
@@ -2876,19 +2878,19 @@ const PurchaseBillDashboard = () => {
                     aria-label="Start date"
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
-                    className="w-[130px] h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white"
+                    className="w-[130px] shrink-0 h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white"
                   />
                   <Input
                     type="date"
                     aria-label="End date"
                     value={endDate}
                     onChange={(e) => setEndDate(e.target.value)}
-                    className="w-[130px] h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white"
+                    className="w-[130px] shrink-0 h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white"
                   />
                 </>
               )}
               <Select value={sortOrder} onValueChange={(value: "asc" | "desc") => setSortOrder(value)}>
-                <SelectTrigger className="w-[150px] h-9 text-sm gap-1.5 border-slate-200 bg-slate-50 hover:bg-white">
+                <SelectTrigger className="w-[150px] shrink-0 h-9 text-sm gap-1.5 border-slate-200 bg-slate-50 hover:bg-white">
                   <ArrowUpDown className="h-4 w-4" />
                   <SelectValue />
                 </SelectTrigger>
@@ -2899,7 +2901,7 @@ const PurchaseBillDashboard = () => {
               </Select>
               <ShopScopePicker state={shopScope} />
               <Select value={paymentStatusFilter} onValueChange={setPaymentStatusFilter}>
-                <SelectTrigger className="w-[130px] h-9 text-sm gap-1.5 border-slate-200 bg-slate-50 hover:bg-white">
+                <SelectTrigger className="w-[130px] shrink-0 h-9 text-sm gap-1.5 border-slate-200 bg-slate-50 hover:bg-white">
                   <Wallet className="h-4 w-4" />
                   <SelectValue placeholder="Payment" />
                 </SelectTrigger>
@@ -2913,7 +2915,7 @@ const PurchaseBillDashboard = () => {
                 </SelectContent>
               </Select>
               {!hideDc && !onlyDc && <Select value={dcFilter} onValueChange={setDcFilter}>
-                <SelectTrigger className="w-[115px] h-9 text-sm gap-1.5 border-slate-200 bg-slate-50 hover:bg-white">
+                <SelectTrigger className="w-[115px] shrink-0 h-9 text-sm gap-1.5 border-slate-200 bg-slate-50 hover:bg-white">
                   <FileText className="h-4 w-4" />
                   <SelectValue placeholder="Bill Type" />
                 </SelectTrigger>
@@ -2959,6 +2961,8 @@ const PurchaseBillDashboard = () => {
                 data={paginatedBills}
                 defaultColumnVisibility={PURCHASE_BILLS_DEFAULT_COLUMN_VISIBILITY}
                 defaultDensity="comfortable"
+                showDensityToggle={false}
+                resetInColumnsMenu
                 stickyFirstColumn={false}
                 isLoading={loading}
                 skeletonColumns={PURCHASE_BILL_TABLE_SKELETON_COLUMNS}

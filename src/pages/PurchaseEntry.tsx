@@ -2446,6 +2446,8 @@ const PurchaseEntry = () => {
     }
   });
   const sheetActive = sheetSettingOn && sheetView && !isEditMode;
+  // The toolbar row cell where the item sheet shows its title and Columns button.
+  const [sheetToolbarEl, setSheetToolbarEl] = useState<HTMLDivElement | null>(null);
   const [sheetRowErrors, setSheetRowErrors] = useState<Record<string, string>>({});
   const setSheetView = (on: boolean) => {
     if (!on && lineItemsRef.current.some(isSheetNewLine)) {
@@ -9583,9 +9585,8 @@ const PurchaseEntry = () => {
               </div>
             )}
             {sheetActive ? (
-              <p className="text-xs text-slate-500">
-                Type each item on its own row. Pick a suggestion for an item you already have; a new name is made in Product Master when you save.
-              </p>
+              // The item sheet puts its title and Columns button here (PurchaseExcelSheet toolbarTarget).
+              <div ref={setSheetToolbarEl} className="flex min-w-0 flex-1 items-center" data-testid="purchase-sheet-toolbar-slot" />
             ) : (
             <>
             <div className="flex items-center gap-2 shrink-0">
@@ -9725,6 +9726,7 @@ const PurchaseEntry = () => {
               showMrp={purchaseShowMrp}
               disabled={isBillLocked || loading}
               rowErrors={sheetRowErrors}
+              toolbarTarget={sheetToolbarEl}
             />
           ) : (
           <div className="h-full flex flex-col overflow-hidden rounded-lg border border-slate-200 shadow-sm bg-white">
