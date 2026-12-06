@@ -90,7 +90,7 @@ import {
 import { ResetPersistedFiltersButton } from "@/components/ResetPersistedFiltersButton";
 import { cn } from "@/lib/utils";
 import { addGstHsnReportLine, type GstHsnReportRow } from "@/utils/gstHsnReport";
-import { lineTaxableAndGst, outwardTotalsFromBills, resolveReportTaxType } from "@/utils/gstOutwardTotals";
+import { billLineValue, lineTaxableAndGst, outwardTotalsFromBills, resolveReportTaxType } from "@/utils/gstOutwardTotals";
 
 /**
  * Sale returns with DC (No GST) lines taken out; returns of only DC lines are dropped.
@@ -496,9 +496,10 @@ const GSTReports = () => {
         }
         // FIX G1: Inter-state detection
         const interState = zeroSupply != null || isInterState(businessGSTIN, customerGSTIN);
+        const saleType = (sale as { sale_type?: string | null }).sale_type;
         const taxType = resolveReportTaxType(
           (sale as { tax_type?: string | null }).tax_type,
-          (sale as { sale_type?: string | null }).sale_type,
+          saleType,
           saleSettings,
         );
 
@@ -507,7 +508,7 @@ const GSTReports = () => {
         items.forEach(item => {
           const rate = item.gst_percent || 0;
           // Bill (flat) discount comes off the line before the GST split — same rule as GST Analysis.
-          const lineTotal = (item.line_total || 0) - (item.discount_share || 0);
+          const lineTotal = billLineValue(item, taxType, saleType);
           const { taxable: taxableValue, gst: gstAmount } = lineTaxableAndGst(lineTotal, rate, taxType);
 
           saleGstAmount += gstAmount;
@@ -545,7 +546,7 @@ const GSTReports = () => {
             hsn: item.hsn_code,
             rate: item.gst_percent,
             qty: item.quantity,
-            value: (item.line_total || 0) - (item.discount_share || 0),
+            value: billLineValue(item, taxType, saleType),
             uom: productUnits.get(String(item.product_id)),
             productName: item.product_name,
           })),
@@ -583,7 +584,7 @@ const GSTReports = () => {
           // FIX G2: Aggregate B2CS by rate
           items.forEach(item => {
             const rate = item.gst_percent || 0;
-            const lineTotal = (item.line_total || 0) - (item.discount_share || 0);
+            const lineTotal = billLineValue(item, taxType, saleType);
             const { taxable, gst } = lineTaxableAndGst(lineTotal, rate, taxType);
             const key = `${rate}`;
             const existing = b2csMap.get(key) || { rate, taxableValue: 0, cgst: 0, sgst: 0, igst: 0 };
@@ -1099,6 +1100,9 @@ const GSTReports = () => {
       // Debit notes have no sale lines; their stored GST lines are added below.
       const hsnDebitNoteIds = (salesData || []).filter((s) => isDebitNoteSale(s)).map((s) => String(s.id));
       const saleIds = salesData?.map(s => s.id) || [];
+      const saleTypeBySale = new Map(
+        (salesData || []).map((s) => [String(s.id), (s as { sale_type?: string | null }).sale_type ?? null]),
+      );
       const taxTypeBySale = new Map(
         (salesData || []).map((s) => [
           String(s.id),
@@ -1116,8 +1120,8 @@ const GSTReports = () => {
 
       saleItems?.forEach(item => {
         const rate = item.gst_percent || 0;
-        const lineTotal = (item.line_total || 0) - (item.discount_share || 0);
         const taxType = taxTypeBySale.get(String(item.sale_id)) || "inclusive";
+        const lineTotal = billLineValue(item, taxType, saleTypeBySale.get(String(item.sale_id)));
         const { taxable: taxableValue, gst: gstAmount } = lineTaxableAndGst(lineTotal, rate, taxType);
 
         addGstHsnReportLine(hsnMap, {
