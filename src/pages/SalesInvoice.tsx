@@ -268,6 +268,9 @@ import { useActiveStaff } from "@/lib/data/employees";
 import { getInvoiceWhatsAppSettings } from "@/lib/data/invoiceWhatsAppSettings";
 import { fetchCustomerInvoiceDetails } from "@/lib/data/customerInvoiceDetails";
 import { applyRecomputedSalePaymentState } from "@/utils/recomputeSalePaymentState";
+import { billDiscountRatio as billDiscountRatioFor, splitOverLines } from "@/utils/billDiscountShares";
+import { allocateMixPaymentToBill } from "@/utils/mixPaymentAllocation";
+import { salesFinanceFields } from "@/utils/salesFinanceColumn";
 
 const EMPTY_BRAND_MARKDOWNS: BrandMarkdown[] = [];
 const EMPTY_PRODUCT_MARKDOWNS: ReadonlyMap<string, number> = new Map();
@@ -4294,14 +4297,15 @@ Thank you for choosing us!`;
         // Lines and header are saved together, all or nothing (save_document_with_lines 'sale').
         // The separate requests used before could stop half way; the "restore" then re-added
         // the old lines on top of the new ones that had saved, taking their stock twice.
-        const saleItems = filledItems.map(item => {
+        const savedLineValues = filledItems.map(lineValueAfterLineDiscount);
+        const savedFlatParts = splitOverLines(flatDiscountAmount || 0, savedLineValues);
+        const savedRoundOffParts = splitOverLines(roundOff || 0, savedLineValues);
+        const saleItems = filledItems.map((item, index) => {
           const itemGross = item.lineTotal;
-          const discountShare = persistedGrossAmount > 0
-            ? (itemGross / persistedGrossAmount) * (flatDiscountAmount || 0)
-            : 0;
-          const roundOffShare = persistedGrossAmount > 0
-            ? (itemGross / persistedGrossAmount) * (roundOff || 0)
-            : 0;
+          // The bill discount and round off split over the lines' value after line discount:
+          // the parts add up to the bill's figures (billDiscountShares.ts).
+          const discountShare = savedFlatParts[index];
+          const roundOffShare = savedRoundOffParts[index];
           const netAfterDiscount = itemGross - discountShare + roundOffShare;
           return {
             sale_id: editingInvoiceId,
@@ -4479,6 +4483,20 @@ Thank you for choosing us!`;
         setShowPrintDialog(true);
       } else {
         const saleSettingsForSave = settingsData?.sale_settings as Record<string, unknown> | undefined;
+        // Mix payment: bank transfer and finance are kept in the card column, as POS saves them.
+        // The database works out paid / balance from cash + card + UPI, so a bank or finance part
+        // saved nowhere was dropped at the next recalculation (a receipt, a return, an edit) and
+        // the bill showed that much as due.
+        const appliedTender = paymentOverride
+          ? allocateMixPaymentToBill({
+              billAmount: netAmount,
+              cashAmount: paymentOverride.cashAmount,
+              cardAmount: paymentOverride.cardAmount,
+              upiAmount: paymentOverride.upiAmount,
+              bankAmount: paymentOverride.bankAmount,
+              financeAmount: paymentOverride.financeAmount,
+            })
+          : null;
         const saleHeaderRow: Record<string, unknown> = {
           sale_date: format(invoiceDate, "yyyy-MM-dd"),
           sale_type: 'invoice',
@@ -4496,13 +4514,20 @@ Thank you for choosing us!`;
           net_amount: netAmount,
           points_redeemed_amount: pointsRedemptionValue,
           payment_method: paymentOverride?.method ?? 'pay_later',
-          payment_status: paymentOverride
-            ? (paymentOverride.totalPaid >= netAmount ? 'completed' : 'partial')
+          payment_status: appliedTender
+            ? (appliedTender.totalApplied >= netAmount ? 'completed' : 'partial')
             : 'pending',
-          paid_amount: paymentOverride?.totalPaid ?? 0,
-          cash_amount: paymentOverride?.cashAmount ?? 0,
-          upi_amount: paymentOverride?.upiAmount ?? 0,
-          card_amount: paymentOverride?.cardAmount ?? 0,
+          paid_amount: appliedTender?.totalApplied ?? 0,
+          cash_amount: appliedTender?.cash ?? 0,
+          upi_amount: appliedTender?.upi ?? 0,
+          card_amount: appliedTender?.card ?? 0,
+          // Finance sits inside card_amount; kept apart for the printed bill only (as POS).
+          ...(appliedTender && (paymentOverride?.financeAmount || 0) > 0
+            ? await salesFinanceFields(
+                supabase,
+                Math.min(appliedTender.card, Math.max(0, Number(paymentOverride?.financeAmount) || 0)),
+              )
+            : {}),
           organization_id: currentOrganization?.id,
           shop_name: shopName || null,
           due_date: format(dueDate, "yyyy-MM-dd"),
@@ -4516,14 +4541,15 @@ Thank you for choosing us!`;
           ...b2bPatch,
         };
 
-        const buildInvoiceSaleItems = (saleId: string) => filledItems.map(item => {
+        const savedLineValues = filledItems.map(lineValueAfterLineDiscount);
+        const savedFlatParts = splitOverLines(flatDiscountAmount || 0, savedLineValues);
+        const savedRoundOffParts = splitOverLines(roundOff || 0, savedLineValues);
+        const buildInvoiceSaleItems = (saleId: string) => filledItems.map((item, index) => {
           const itemGross = item.lineTotal;
-          const discountShare = persistedGrossAmount > 0
-            ? (itemGross / persistedGrossAmount) * (flatDiscountAmount || 0)
-            : 0;
-          const roundOffShare = persistedGrossAmount > 0
-            ? (itemGross / persistedGrossAmount) * (roundOff || 0)
-            : 0;
+          // The bill discount and round off split over the lines' value after line discount:
+          // the parts add up to the bill's figures (billDiscountShares.ts).
+          const discountShare = savedFlatParts[index];
+          const roundOffShare = savedRoundOffParts[index];
           const netAfterDiscount = itemGross - discountShare + roundOffShare;
           return {
             sale_id: saleId,
@@ -4551,10 +4577,18 @@ Thank you for choosing us!`;
         // users never get the same number. Falls back to the old steps while the SQL is missing.
         let savedSale: Tables<"sales"> | null = null;
         let saleNumber = "";
-        // The one-step save settles paid / status from the cash, UPI and card columns. A mix
-        // payment with bank transfer or finance is paid beyond those columns, so it keeps the old
-        // steps and its paid amount stays exactly as entered.
-        const tenderCoversPaid = invoiceTenderCoversPaid(paymentOverride);
+        // The one-step save settles paid / status from the cash, UPI and card columns, which now
+        // hold the whole mix payment (bank and finance inside card).
+        const tenderCoversPaid = invoiceTenderCoversPaid(
+          appliedTender
+            ? {
+                cashAmount: appliedTender.cash,
+                upiAmount: appliedTender.upi,
+                cardAmount: appliedTender.card,
+                totalPaid: appliedTender.totalApplied,
+              }
+            : null,
+        );
         // A free number picked for this new bill (Reuse free invoice numbers): saved under it.
         const reusedNumber =
           !editingInvoiceId && pickedInvoiceNumber && isInvoiceNumberReuseOn(saleSettingsForSave) ? pickedInvoiceNumber : null;
@@ -4642,7 +4676,7 @@ Thank you for choosing us!`;
             saleData.id,
             currentOrganization!.id,
             Number(netAmount || 0),
-            Number(paymentOverride?.totalPaid || 0),
+            Number(appliedTender?.totalApplied || 0),
             String(paymentOverride?.method || "pay_later"),
             format(invoiceDate, "yyyy-MM-dd"),
             supabase,
@@ -4766,8 +4800,8 @@ Thank you for choosing us!`;
                 net_amount: netAmount,
                 gross_amount: persistedGrossAmount,
                 discount_amount: flatDiscountAmount,
-                payment_status: paymentOverride
-                  ? paymentOverride.totalPaid >= netAmount
+                payment_status: appliedTender
+                  ? appliedTender.totalApplied >= netAmount
                     ? "completed"
                     : "partial"
                   : "pending",
@@ -5095,8 +5129,12 @@ Thank you for choosing us!`;
       lineItems.reduce((sum, item) => sum + Math.max(0, (item.mrp || 0) - item.salePrice) * getMtrMultiplier(item), 0),
   };
   const amountAfterDiscount = grossAmount - totalDiscount + otherCharges;
-  // Same proportional split as totalGST below: each line loses flat/gross of its net.
-  const billDiscountRatio = grossAmount > 0 ? Math.min(1, Math.max(0, flatDiscountAmount / grossAmount)) : 0;
+  // Each line's value after its own line discount: GST, the garment slab and the saved
+  // bill-discount parts all split the bill discount over these (billDiscountShares.ts).
+  const lineValueAfterLineDiscount = (item: LineItem) =>
+    item.salePrice * getMtrMultiplier(item) - item.discountAmount - (item.markdownAmount || 0);
+  const lineValuesForBillDiscount = lineItems.map(lineValueAfterLineDiscount);
+  const billDiscountRatio = billDiscountRatioFor(flatDiscountAmount, lineValuesForBillDiscount);
   billDiscountRatioRef.current = billDiscountRatio;
   const billDiscountRatioKey = Math.round(billDiscountRatio * 1e6);
 
@@ -5119,11 +5157,11 @@ Thank you for choosing us!`;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [billDiscountRatioKey, garmentGstSettings.garment_gst_rule_enabled]);
   
-  const totalGST = lineItems.reduce((sum, item) => {
-    const baseAmount = item.salePrice * getMtrMultiplier(item) - item.discountAmount - (item.markdownAmount || 0);
-    // Apply flat discount proportionally
-    const proportionalFlatDiscount = grossAmount > 0 ? (baseAmount / grossAmount) * flatDiscountAmount : 0;
-    const adjustedBase = Math.round((baseAmount - proportionalFlatDiscount) * 100) / 100;
+  const flatDiscountParts = splitOverLines(flatDiscountAmount, lineValuesForBillDiscount);
+  const totalGST = lineItems.reduce((sum, item, index) => {
+    const baseAmount = lineValuesForBillDiscount[index];
+    // The bill discount, split over the lines' value after line discount (as POS does).
+    const adjustedBase = Math.round((baseAmount - flatDiscountParts[index]) * 100) / 100;
     if (taxType === "inclusive") {
       // Extract GST from inclusive price
       return sum + Math.round((adjustedBase - (adjustedBase / (1 + item.gstPercent / 100))) * 100) / 100;
