@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
 import { coalesceRefresh } from "@/utils/coalesceRefresh";
 import type { QueryClient } from "@tanstack/react-query";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -375,12 +376,15 @@ export async function fetchOrganizationCustomerAccountTotals(
   };
   if (!organizationId) return empty;
 
-  const { data: customers, error } = await client
-    .from("customers")
-    .select("id")
-    .eq("organization_id", organizationId)
-    .is("deleted_at", null);
-  if (error) throw error;
+  // Every customer: the server gives 1,000 rows per request, and a shop has more customers.
+  const customers = await fetchAllRows<{ id: string }>(() =>
+    client
+      .from("customers")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .is("deleted_at", null)
+      .order("id"),
+  );
 
   const ids = (customers || []).map((c: { id: string }) => c.id).filter(Boolean);
   if (ids.length === 0) return empty;

@@ -26,6 +26,7 @@ import { isAdvanceRefundPaymentVoucher } from "@/utils/advanceRefundVoucher";
 import { fetchAdvanceRefundsForAdvances } from "@/utils/advanceRefundService";
 import { ledgerTimingNow, recordLedgerLoad } from "@/lib/ledgerLoadTiming";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
+import { localDayEndUtcIso, localDayStartUtcIso } from "@/lib/localDayBounds";
 
 export interface CustomerLedgerTransaction {
   id: string;
@@ -129,13 +130,15 @@ export async function fetchCustomerLedgerTransactionsWithClient(
     .eq("is_cancelled", false);
 
   // Apply date filters - normalize dates to yyyy-MM-dd format for accurate comparison
-  if (startDate) {
-    const startDateStr = format(startDate, 'yyyy-MM-dd');
-    salesQuery = salesQuery.gte("sale_date", startDateStr);
+  // sale_date carries the time of the bill. A bare "yyyy-MM-dd" means 5:30 am of that day in
+  // India, so "to date" used to drop the bills made on the last day after 5:30 am.
+  const saleDayStartIso = startDate ? localDayStartUtcIso(format(startDate, 'yyyy-MM-dd')) : null;
+  const saleDayEndIso = endDate ? localDayEndUtcIso(format(endDate, 'yyyy-MM-dd')) : null;
+  if (saleDayStartIso) {
+    salesQuery = salesQuery.gte("sale_date", saleDayStartIso);
   }
-  if (endDate) {
-    const endDateStr = format(endDate, 'yyyy-MM-dd');
-    salesQuery = salesQuery.lte("sale_date", endDateStr);
+  if (saleDayEndIso) {
+    salesQuery = salesQuery.lte("sale_date", saleDayEndIso);
   }
 
   let openingBalanceQuery = supabase
@@ -241,7 +244,7 @@ export async function fetchCustomerLedgerTransactionsWithClient(
           .is('deleted_at', null)
           .neq('payment_status', 'hold')
           .eq('is_cancelled', false)
-          .lt('sale_date', priorStartDateStr)
+          .lt('sale_date', saleDayStartIso ?? priorStartDateStr)
       : noRows,
     priorStartDateStr
       ? supabase
@@ -274,21 +277,27 @@ export async function fetchCustomerLedgerTransactionsWithClient(
 
   const allSaleIds = allCustomerSales?.map(s => s.id) || [];
 
-  let vouchersQuery = supabase
-    .from("voucher_entries")
-    .select("*")
-    .in("voucher_type", ["receipt", "payment"])
-    .is("deleted_at", null)
-    .in("reference_id", allSaleIds.length > 0 ? allSaleIds : ['00000000-0000-0000-0000-000000000000']);
-
-  if (startDate) {
-    const startDateStr = format(startDate, 'yyyy-MM-dd');
-    vouchersQuery = vouchersQuery.gte("voucher_date", startDateStr);
-  }
-  if (endDate) {
-    const endDateStr = format(endDate, 'yyyy-MM-dd');
-    vouchersQuery = vouchersQuery.lte("voucher_date", endDateStr);
-  }
+  // In batches: a customer with a few hundred bills made one request too long for the server,
+  // and more than 1,000 vouchers were cut off without an error.
+  const fetchVouchersOfSales = async () => {
+    try {
+      const rows = await fetchInIdBatches(allSaleIds, (batch) => {
+        let q = supabase
+          .from("voucher_entries")
+          .select("*")
+          .in("voucher_type", ["receipt", "payment"])
+          .is("deleted_at", null)
+          .in("reference_id", batch);
+        if (startDate) q = q.gte("voucher_date", format(startDate, 'yyyy-MM-dd'));
+        if (endDate) q = q.lte("voucher_date", format(endDate, 'yyyy-MM-dd'));
+        return q.order("voucher_date", { ascending: true }).order("id");
+      });
+      rows.sort((a, b) => String(a.voucher_date || "").localeCompare(String(b.voucher_date || "")));
+      return { data: rows, error: null as unknown };
+    } catch (error) {
+      return { data: null, error };
+    }
+  };
 
   // Include sale-return refund payment vouchers even when they still point to an old/orphan customer_id.
   // We map by return_number mentioned in voucher description.
@@ -315,7 +324,7 @@ export async function fetchCustomerLedgerTransactionsWithClient(
     filteredAdvanceRefunds,
     { data: priorVouchers },
   ] = await Promise.all([
-    vouchersQuery.order("voucher_date", { ascending: true }),
+    fetchVouchersOfSales(),
     orFilter
       ? supabase
           .from("voucher_entries")
