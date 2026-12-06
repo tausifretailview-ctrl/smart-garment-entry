@@ -8,6 +8,7 @@
  * DC (No GST) bills and lines never come in here; the loader drops them.
  */
 import { isInterState, type GstTaxType } from "@/utils/gstRegisterUtils";
+import { billLineValue } from "@/utils/gstOutwardTotals";
 
 export type GstHeads = { igst: number; cgst: number; sgst: number };
 
@@ -108,14 +109,16 @@ export function saleDocTaxes(
   lines: ReadonlyArray<{ line_total?: number | null; discount_share?: number | null; gst_percent?: number | null }>,
   taxType: GstTaxType,
   shopGstin: string,
-  opts?: { zeroRated?: boolean },
+  /** `saleType`: the bill's sale_type, so a Sales Invoice exclusive line (saved with GST) is read right. */
+  opts?: { zeroRated?: boolean; saleType?: string | null },
 ): GstDocRow {
   const zeroRated = opts?.zeroRated === true;
   // Export / SEZ supplies are inter-state (IGST Act s.7(5), s.16) wherever the buyer is.
   const base = zeroRated ? { ...docBase(header, shopGstin), interState: true, zeroRated: true } : docBase(header, shopGstin);
   const map = new Map<number, GstRateRow>();
   for (const l of lines) {
-    const value = (Number(l.line_total) || 0) - (Number(l.discount_share) || 0);
+    // "pos" when no sale type is given: the line is taken as saved (debit notes, old callers).
+    const value = billLineValue(l, taxType, opts?.saleType === undefined ? "pos" : opts.saleType);
     const rate = taxType === "no_gst" ? 0 : Number(l.gst_percent) || 0;
     const { taxable, gst } = splitLineValue(value, rate, taxType);
     addToRate(map, rate, taxable, gst, base.interState);

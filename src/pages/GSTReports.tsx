@@ -90,7 +90,7 @@ import {
 import { ResetPersistedFiltersButton } from "@/components/ResetPersistedFiltersButton";
 import { cn } from "@/lib/utils";
 import { addGstHsnReportLine, type GstHsnReportRow } from "@/utils/gstHsnReport";
-import { lineTaxableAndGst, outwardTotalsFromBills, resolveReportTaxType } from "@/utils/gstOutwardTotals";
+import { billLineValue, inwardTotalsForGstr3b, lineTaxableAndGst, outwardTotalsFromBills, resolveReportTaxType } from "@/utils/gstOutwardTotals";
 
 /**
  * Sale returns with DC (No GST) lines taken out; returns of only DC lines are dropped.
@@ -402,9 +402,10 @@ const GSTReports = () => {
       const businessGSTIN = settings?.gst_number || "";
       const saleSettings = ((settings as { sale_settings?: SaleSettingsTaxDefaults | null } | null)?.sale_settings) || null;
       
-      const fromDateObj = new Date(fromDate);
-      const toDateObj = new Date(toDate);
-      toDateObj.setHours(23, 59, 59, 999);
+      // India day bounds, as the HSN tab and GST Analysis use. `new Date("yyyy-mm-dd")` is
+      // 5:30 am in India: a bill made before that on the 1st was in no month's return.
+      const fromDateObj = new Date(`${fromDate}T00:00:00+05:30`);
+      const toDateObj = new Date(`${toDate}T23:59:59.999+05:30`);
 
       // Fetch all sales for the period (paged: a busy month has more than 1000 bills)
       const salesFetched = await fetchAllPages<any>((from, to) =>
@@ -496,9 +497,10 @@ const GSTReports = () => {
         }
         // FIX G1: Inter-state detection
         const interState = zeroSupply != null || isInterState(businessGSTIN, customerGSTIN);
+        const saleType = (sale as { sale_type?: string | null }).sale_type;
         const taxType = resolveReportTaxType(
           (sale as { tax_type?: string | null }).tax_type,
-          (sale as { sale_type?: string | null }).sale_type,
+          saleType,
           saleSettings,
         );
 
@@ -507,7 +509,7 @@ const GSTReports = () => {
         items.forEach(item => {
           const rate = item.gst_percent || 0;
           // Bill (flat) discount comes off the line before the GST split — same rule as GST Analysis.
-          const lineTotal = (item.line_total || 0) - (item.discount_share || 0);
+          const lineTotal = billLineValue(item, taxType, saleType);
           const { taxable: taxableValue, gst: gstAmount } = lineTaxableAndGst(lineTotal, rate, taxType);
 
           saleGstAmount += gstAmount;
@@ -545,7 +547,7 @@ const GSTReports = () => {
             hsn: item.hsn_code,
             rate: item.gst_percent,
             qty: item.quantity,
-            value: (item.line_total || 0) - (item.discount_share || 0),
+            value: billLineValue(item, taxType, saleType),
             uom: productUnits.get(String(item.product_id)),
             productName: item.product_name,
           })),
@@ -583,7 +585,7 @@ const GSTReports = () => {
           // FIX G2: Aggregate B2CS by rate
           items.forEach(item => {
             const rate = item.gst_percent || 0;
-            const lineTotal = (item.line_total || 0) - (item.discount_share || 0);
+            const lineTotal = billLineValue(item, taxType, saleType);
             const { taxable, gst } = lineTaxableAndGst(lineTotal, rate, taxType);
             const key = `${rate}`;
             const existing = b2csMap.get(key) || { rate, taxableValue: 0, cgst: 0, sgst: 0, igst: 0 };
@@ -826,9 +828,8 @@ const GSTReports = () => {
       // 3.1 outward supplies with the SAME rules as the GSTR-1 file (Plan Phase 3, B4, 12 Nov 2026):
       // bill discount off each line, shop default tax type, held / cancelled / debit-note bills
       // out, DC lines out, inter-state and export / SEZ bills as IGST.
-      const fromIso = new Date(fromDate);
-      const toIso = new Date(toDate);
-      toIso.setHours(23, 59, 59, 999);
+      const fromIso = new Date(`${fromDate}T00:00:00+05:30`);
+      const toIso = new Date(`${toDate}T23:59:59.999+05:30`);
       type OutwardSaleRow = {
         id: string;
         sale_number: string | null;
@@ -905,7 +906,8 @@ const GSTReports = () => {
           .is("deleted_at", null)
           .gte("return_date", fromDate)
           .lte("return_date", toDate)
-          .in("refund_type", ["credit_note", "exchange"])
+          // Every return, as in GSTR-1: a return refunded in cash reduces the tax as well. Only
+          // credit-note and exchange returns were taken here, so 3B showed more tax than GSTR-1.
           .order("id", { ascending: true })
           .range(from, to),
       );
@@ -919,9 +921,8 @@ const GSTReports = () => {
       const returnGST = gstSaleReturns.reduce((sum, r) => sum + (r.gst_amount || 0), 0);
 
       // Debit notes (Industrial mode) add to outward supplies; none exist for other shops.
-      const dnFrom = new Date(fromDate);
-      const dnTo = new Date(toDate);
-      dnTo.setHours(23, 59, 59, 999);
+      const dnFrom = new Date(`${fromDate}T00:00:00+05:30`);
+      const dnTo = new Date(`${toDate}T23:59:59.999+05:30`);
       const debitNoteHeads = await fetchPeriodDebitNoteTaxHeads(currentOrganization.id, dnFrom.toISOString(), dnTo.toISOString());
 
       const netOutwardTaxable = outwardTaxable - returnTaxable + debitNoteHeads.taxable;
@@ -963,21 +964,42 @@ const GSTReports = () => {
       const returnIntraGst = returnGST - returnIgst;
 
       // Fetch purchases
-      const purchaseData = await fetchAllPages<{ net_amount: number | null; gst_amount: number | null }>((from, to) =>
+      type InwardRow = {
+        net_amount: number | null;
+        gst_amount: number | null;
+        suppliers: { gst_number: string | null } | null;
+      };
+      // Cancelled bills give no input credit (GST Analysis already leaves them out).
+      const purchaseData = await fetchAllPages<InwardRow>((from, to) =>
         supabase
           .from("purchase_bills")
-          .select("net_amount, gst_amount")
+          .select("net_amount, gst_amount, suppliers(gst_number)")
           .eq("organization_id", currentOrganization.id)
           .is("deleted_at", null)
+          // Not cancelled; a bill saved before the column existed has no value there.
+          .not("is_cancelled", "is", true)
           .or("is_dc_purchase.is.null,is_dc_purchase.eq.false")
           .gte("bill_date", fromDate)
           .lte("bill_date", toDate)
           .order("id", { ascending: true })
           .range(from, to),
       );
-
-      const inwardTaxable = purchaseData?.reduce((acc, p) => acc + ((p.net_amount || 0) - (p.gst_amount || 0)), 0) || 0;
-      const inwardGST = purchaseData?.reduce((acc, p) => acc + (p.gst_amount || 0), 0) || 0;
+      // Goods sent back to the supplier take their input credit back with them.
+      const purchaseReturnData = await fetchAllPages<InwardRow>((from, to) =>
+        supabase
+          .from("purchase_returns")
+          .select("net_amount, gst_amount, suppliers(gst_number)")
+          .eq("organization_id", currentOrganization.id)
+          .is("deleted_at", null)
+          .eq("is_dc", false)
+          .gte("return_date", fromDate)
+          .lte("return_date", toDate)
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
+      const inward = inwardTotalsForGstr3b(purchaseData, purchaseReturnData, businessGSTIN);
+      const inwardTaxable = inward.taxable;
+      const inwardGST = inward.gst;
 
       // Earlier method's 3.1 (all CGST / SGST except export IGST), shown beside the new one.
       const earlierOutward = {
@@ -992,9 +1014,10 @@ const GSTReports = () => {
       const liabilitySGST = billOutward.sgst - returnIntraGst / 2 + debitNoteHeads.gst / 2;
       const newOutwardTaxable = billOutward.taxable - returnTaxable + debitNoteHeads.taxable;
 
-      const itcIGST = 0; // purchases don't have inter-state split from this query
-      const itcCGST = inwardGST / 2;
-      const itcSGST = inwardGST / 2;
+      // A purchase from another state carries IGST; it was always shown as CGST + SGST.
+      const itcIGST = inward.igst;
+      const itcCGST = (inwardGST - inward.igst) / 2;
+      const itcSGST = (inwardGST - inward.igst) / 2;
 
       // Step 1: Apply IGST ITC against IGST liability
       let remainingIGST_ITC = Math.max(0, itcIGST - liabilityIGST);
@@ -1099,6 +1122,9 @@ const GSTReports = () => {
       // Debit notes have no sale lines; their stored GST lines are added below.
       const hsnDebitNoteIds = (salesData || []).filter((s) => isDebitNoteSale(s)).map((s) => String(s.id));
       const saleIds = salesData?.map(s => s.id) || [];
+      const saleTypeBySale = new Map(
+        (salesData || []).map((s) => [String(s.id), (s as { sale_type?: string | null }).sale_type ?? null]),
+      );
       const taxTypeBySale = new Map(
         (salesData || []).map((s) => [
           String(s.id),
@@ -1116,8 +1142,8 @@ const GSTReports = () => {
 
       saleItems?.forEach(item => {
         const rate = item.gst_percent || 0;
-        const lineTotal = (item.line_total || 0) - (item.discount_share || 0);
         const taxType = taxTypeBySale.get(String(item.sale_id)) || "inclusive";
+        const lineTotal = billLineValue(item, taxType, saleTypeBySale.get(String(item.sale_id)));
         const { taxable: taxableValue, gst: gstAmount } = lineTaxableAndGst(lineTotal, rate, taxType);
 
         addGstHsnReportLine(hsnMap, {

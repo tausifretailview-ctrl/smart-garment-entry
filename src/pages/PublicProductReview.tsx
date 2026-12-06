@@ -76,7 +76,14 @@ function ProductReviewCard({ saleId, item }: { saleId: string; item: ReviewFormI
     setError(null);
     setSaving(true);
     try {
-      await submitProductReview({ saleId, productId: item.product_id, rating, comment, photoUrl });
+      await submitProductReview({
+        saleId,
+        productId: item.product_id,
+        rating,
+        comment,
+        // Only a photo added now is sent; the saved one stays as it is on the server.
+        photoUrl: photoUrl !== item.photo_url ? photoUrl : null,
+      });
       setStatus("pending");
       setJustSaved(true);
     } catch (e) {

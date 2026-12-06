@@ -34,6 +34,7 @@ import {
 import { isAllDcDocument, withoutDcLines } from "@/utils/gstDcExclusion";
 import { isHeldOrCancelledSale } from "@/utils/posHoldBill";
 import { localDayBounds } from "@/lib/localDayBounds";
+import { exclusiveLineTotalHasTax } from "@/utils/gstOutwardTotals";
 import { InsightsKpiCard } from "@/components/business-insights/insightsLayout";
 import { ResetPersistedFiltersButton } from "@/components/ResetPersistedFiltersButton";
 import { getOrgSettingsRow } from "@/hooks/useSettings";
@@ -287,7 +288,18 @@ const GSTSalePurchaseRegister = () => {
         const customerGSTIN = (sale.customers as any)?.gst_number || "";
         const isInterStateTx = isInterState(businessGSTIN, customerGSTIN);
         const taxType = normalizeGstTaxType((sale as any).tax_type);
-        const breakup = calculateGSTBreakup(items, taxType, isInterStateTx);
+        // A Sales Invoice "Exclusive" line is saved with GST added; take the tax out first, or
+        // the register charges GST on GST.
+        const breakup = calculateGSTBreakup(
+          exclusiveLineTotalHasTax(taxType, "invoice")
+            ? items.map((i: { line_total?: number | null; gst_percent?: number | null }) => ({
+                ...i,
+                line_total: (Number(i.line_total) || 0) / (1 + (Number(i.gst_percent) || 0) / 100),
+              }))
+            : items,
+          taxType,
+          isInterStateTx,
+        );
         calculateInvoiceValue(breakup);
 
         return {
