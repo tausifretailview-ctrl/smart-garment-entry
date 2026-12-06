@@ -740,7 +740,7 @@ const SalesmanOrderEntry = () => {
         sizesByProduct.set(v.product_id, [...(sizesByProduct.get(v.product_id) ?? []), v.size]);
       }
       const splits = new Map<string, Map<string, string | null>>();
-      const sizeGroupOf = (v: any): string | null => {
+      const sizeGroupOf = (v: { product_id: string; size: string; products?: { size_group_id?: string | null } | null }): string | null => {
         const own = v.products?.size_group_id ?? null;
         if (!searchBySizeGroup) return own;
         let split = splits.get(v.product_id);

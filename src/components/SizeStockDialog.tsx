@@ -214,7 +214,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
             .limit(100);
 
           (siblingData || []).forEach((p: any) => {
-            sizesByProductId.set(p.id, (p.product_variants || []).map((v: any) => v.size));
+            sizesByProductId.set(p.id, ((p.product_variants || []) as Array<{ size: string | null }>).map((v) => v.size));
             if (!barcodeProducts.has(p.id)) {
               const firstVariant = p.product_variants?.[0];
               barcodeProducts.set(p.id, {
@@ -279,7 +279,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
       // footwear HSN (6404 19 90) contained 1990 above article 1990.
       const textProducts = new Map<string, Product>();
       filteredProductData.forEach((p: any) => {
-        sizesByProductId.set(p.id, (p.product_variants || []).map((v: any) => v.size));
+        sizesByProductId.set(p.id, ((p.product_variants || []) as Array<{ size: string | null }>).map((v) => v.size));
         if (!textProducts.has(p.id)) {
           const variant = p.product_variants?.find((v: any) => v.mrp != null) || p.product_variants?.[0];
           textProducts.set(p.id, {
