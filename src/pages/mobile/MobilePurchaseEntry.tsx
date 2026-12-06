@@ -44,12 +44,17 @@ import {
   mobilePurchaseLineTotal,
   prefillPurchasePrice,
   validateMobilePurchaseBeforeSave,
+  entryTimeForAttempt,
+  findPurchaseSavedByEarlierAttempt,
+  type MobilePurchaseAttempt,
   type MobilePurchaseLine,
 } from "@/utils/mobilePurchaseSave";
+import { buildPurchaseSaveFingerprint } from "@/utils/purchaseSaveIdempotency";
 import { formatPurchaseBillSaveFailedCopy } from "@/utils/purchaseSaveFailedCopy";
 import {
   clearMobilePurchaseDraft,
   draftHasWork,
+  MOBILE_PURCHASE_DRAFT_AUTOSAVE_MS,
   readMobilePurchaseDraft,
   writeMobilePurchaseDraft,
 } from "@/utils/mobilePurchaseDraft";
@@ -156,6 +161,8 @@ export default function MobilePurchaseEntry() {
   );
 
   const saveLockRef = useRef(false);
+  /** The last Save that did not finish (see entryTimeForAttempt). */
+  const saveAttemptRef = useRef<MobilePurchaseAttempt | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -179,8 +186,14 @@ export default function MobilePurchaseEntry() {
     }
   }, [currentOrganization?.id, user?.id]);
 
+  const successRef = useRef(success);
+  successRef.current = success;
+
   const persistDraft = useCallback(() => {
     if (!currentOrganization?.id || !user?.id) return;
+    // A saved bill is not a draft: while the save runs or its "saved" screen shows, the
+    // fields left on screen (supplier) must not bring the draft pop-up back next time.
+    if (saveLockRef.current || successRef.current) return;
     const snapshot = {
       supplierId,
       supplierName,
@@ -213,6 +226,17 @@ export default function MobilePurchaseEntry() {
     document.addEventListener("visibilitychange", onHide);
     return () => document.removeEventListener("visibilitychange", onHide);
   }, [persistDraft]);
+
+  // Keep the draft on the phone as the bill is typed, not only when the app goes to the
+  // background: Back (header arrow or the phone's Back) leaves this screen without hiding it.
+  useEffect(() => {
+    const timer = window.setTimeout(persistDraft, MOBILE_PURCHASE_DRAFT_AUTOSAVE_MS);
+    return () => window.clearTimeout(timer);
+  }, [persistDraft, items]);
+
+  const persistDraftRef = useRef(persistDraft);
+  persistDraftRef.current = persistDraft;
+  useEffect(() => () => persistDraftRef.current(), []);
 
   const { data: supplierOptions = [] } = useQuery({
     queryKey: ["mobile-purchase-suppliers", currentOrganization?.id, debouncedSupplierSearch],
@@ -491,18 +515,42 @@ export default function MobilePurchaseEntry() {
     setSaveError(null);
     setSaveFailedDialog(null);
     try {
-      const { p_bill, p_items } = buildMobilePurchaseRpcPayload(fields, items);
-      const { data, error } = await supabase.rpc("save_purchase_bill_with_items_atomic", {
-        p_organization_id: currentOrganization.id,
-        p_bill: p_bill as Json,
-        p_items: p_items as Json,
+      const saveLines = items.filter((item) => Number(item.qty) > 0);
+      const fingerprint = buildPurchaseSaveFingerprint({
+        supplierId: fields.supplierId,
+        supplierName: fields.supplierName,
+        billDate: fields.billDate,
+        supplierInvoiceNo: fields.supplierInvoiceNo,
+        netAmount: totals.netAmount,
+        totalQty: saveLines.reduce((s, i) => s + (Number(i.qty) || 0), 0),
+        lineCount: saveLines.length,
       });
-      if (error) throw error;
-      const row = (data || {}) as {
-        id?: string;
-        software_bill_no?: string;
-        net_amount?: number;
-      };
+      // The same bill saved again after an error keeps the first attempt's entry time, so a
+      // bill the database saved before the network dropped is found, not saved twice.
+      const attempt = entryTimeForAttempt(saveAttemptRef.current, fingerprint);
+      saveAttemptRef.current = { fingerprint, billEntryAt: attempt.billEntryAt };
+      const { p_bill, p_items } = buildMobilePurchaseRpcPayload(fields, items, attempt.billEntryAt);
+      const savedBefore = attempt.isRetry
+        ? await findPurchaseSavedByEarlierAttempt(supabase, currentOrganization.id, attempt.billEntryAt)
+        : null;
+      let row: { id?: string; software_bill_no?: string; net_amount?: number };
+      if (savedBefore) {
+        row = savedBefore;
+        toast.success(`${savedBefore.software_bill_no || "The bill"} was already saved`);
+      } else {
+        const { data, error } = await supabase.rpc("save_purchase_bill_with_items_atomic", {
+          p_organization_id: currentOrganization.id,
+          p_bill: p_bill as Json,
+          p_items: p_items as Json,
+        });
+        if (error) throw error;
+        row = (data || {}) as {
+          id?: string;
+          software_bill_no?: string;
+          net_amount?: number;
+        };
+      }
+      saveAttemptRef.current = null;
       if (user?.id) {
         clearMobilePurchaseDraft(localStorage, currentOrganization.id, user.id);
       }
