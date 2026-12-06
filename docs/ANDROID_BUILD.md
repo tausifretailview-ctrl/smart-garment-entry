@@ -228,6 +228,16 @@ The two apps ask for different permissions (checked in the merged manifests):
 
 A WebView ignores a web page's "download" (a link with `download`, `window.saveAs`). `src/lib/nativeDownloads.ts` hands every such file (PDF, Excel, CSV, backup) to the Filesystem plugin instead (Documents/EzzyERP, with an "Open / Send" toast). It is the first import in `src/erpBootstrap.tsx` and must stay first: the PDF library reads `window.saveAs` once, when it loads. New code that needs a file saved or shared should call `src/utils/mobileDocumentDelivery.ts` directly.
 
+## Printing from the app
+
+A WebView has no print window: `print()` does nothing there. `src/lib/nativePrint.ts` (second import in `src/erpBootstrap.tsx`) turns every print into a PDF and opens Android's share sheet (printer app, WhatsApp, Files):
+
+- react-to-print (bills, receipts, vouchers) — through `makeThermalAwarePrint` in `src/hooks/useGuardedReactToPrint.ts`;
+- `window.print()` on a report page — a copy of the page, without the app's bars, is printed;
+- a pop-up window that is written into and printed (`window.open("")` … `print()`).
+
+The print view is laid out as on paper: `@media print` rules apply, `@media screen` rules do not, and the paper comes from the `@page` rule (80 mm / 58 mm roll, A5, A4, A4 landscape; no size = A4, or an 80 mm roll for a thermal receipt). The PDF is a picture of that view, so very long reports are heavy on a phone; a report that matters on the phone should make a real PDF and call `deliverPdfBlob`.
+
 ## Troubleshooting
 
 | Issue | Fix |

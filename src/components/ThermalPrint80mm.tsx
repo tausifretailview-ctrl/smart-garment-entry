@@ -207,6 +207,9 @@ export const ThermalPrint80mm = React.forwardRef<HTMLDivElement, ThermalPrint80m
       return raw.replace(/[^A-Za-z0-9]/g, "").slice(0, 32);
     }, [billNo]);
 
+    // The <svg> is only on the page once settings are in (a loading box is shown before), so
+    // draw again then: a receipt opened with its final number printed an empty barcode space.
+    const settingsReady = settings !== null;
     useEffect(() => {
       const el = invoiceBarcodeRef.current;
       if (!el || !invoiceBarcodeValue) return;
@@ -223,7 +226,7 @@ export const ThermalPrint80mm = React.forwardRef<HTMLDivElement, ThermalPrint80m
       } catch {
         el.replaceChildren();
       }
-    }, [invoiceBarcodeValue]);
+    }, [invoiceBarcodeValue, settingsReady]);
 
     const saleSettings = (settings?.sale_settings ?? {}) as {
       invoice_document_title?: string;

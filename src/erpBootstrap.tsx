@@ -1,5 +1,7 @@
 // First on purpose: the Android app's file saving must be in place before the PDF library loads.
 import "@/lib/nativeDownloads";
+// Android app: Print buttons make a PDF (no print window in a WebView).
+import "@/lib/nativePrint";
 import { installAuthRefreshGuard } from "@/lib/authRefreshGuard";
 import { installStockWriteWatch } from "@/lib/liveStockRefresh";
 import { reportUnhandledRejection } from "@/lib/unhandledRejectionReport";

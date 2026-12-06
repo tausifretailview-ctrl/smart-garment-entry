@@ -5,6 +5,8 @@ export const EZZY_SUPPORT = {
   whatsappDisplay: "91-7021432520",
   whatsappDigits: "917021432520",
   email: "support@ezzyerp.in",
+  website: "https://ezzyerp.in/",
+  websiteDisplay: "ezzyerp.in",
   hours: "9:00 AM – 9:00 PM (IST)",
 } as const;
 

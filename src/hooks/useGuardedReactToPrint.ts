@@ -6,6 +6,7 @@ import {
   PrintPreflightError,
 } from "@/utils/printOutputPreflight";
 import { applyThermalPageSize } from "@/utils/thermalPrintPageSize";
+import { isNativePrintActive, printIframeNative } from "@/lib/nativePrint";
 
 const MOBILE_UA = [/Android/i, /webOS/i, /iPhone/i, /iPad/i, /iPod/i, /BlackBerry/i, /Windows Phone/i];
 
@@ -18,6 +19,8 @@ export function makeThermalAwarePrint(pageStyle: string | undefined, documentTit
     const win = iframe.contentWindow;
     const doc = iframe.contentDocument;
     if (!win) throw new Error("Print window did not load");
+    // Android app: there is no print window; the same print view becomes a PDF to open or send.
+    if (isNativePrintActive()) return printIframeNative(iframe, pageStyle, documentTitle);
     if (doc) {
       try {
         applyThermalPageSize(doc, pageStyle);

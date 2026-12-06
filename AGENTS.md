@@ -30,7 +30,7 @@ EzzyERP — one Vite + React + TypeScript web app (multi-tenant retail POS / bil
 
 ### Android apps (Play Store)
 - Two apps from one project: EzzyERP (`owner`) and Field Sales (`fieldsales`); both load the live site, so only native changes need a new build. Build, permissions per app and the Play (AAB) steps: `docs/ANDROID_BUILD.md`.
-- A WebView ignores web downloads. `src/lib/nativeDownloads.ts` sends them to the file plugin and must stay the first import in `src/erpBootstrap.tsx` (the PDF library reads `window.saveAs` once, at load). `window.print()` and pop-up windows do nothing in the app: make a PDF and call `deliverPdfBlob` instead.
+- A WebView ignores web downloads. `src/lib/nativeDownloads.ts` sends them to the file plugin and must stay the first import in `src/erpBootstrap.tsx` (the PDF library reads `window.saveAs` once, at load). A WebView has no print window either: `src/lib/nativePrint.ts` (second import there) turns react-to-print, `window.print()` and written pop-up windows into a PDF on the share sheet, laid out with the `@media print` rules and the `@page` size. A custom `print` passed to `useReactToPrint` skips it, so check `isNativePrintActive()` there.
 - On a phone the page area scrolls when a page is taller than it (`mobileMainOverflowClass`, `src/lib/mobileShell.ts`). A phone page with its own header goes in `OWN_HEADER_PHONE_PATHS` (`src/hooks/useMobileChrome.ts`); the shell already draws the bottom bar, so a page must not add one.
 - Privacy policy / terms / delete-account pages (`src/lib/legalDocs.ts`) are what Google Play links to: a change in what the apps collect (a permission, an outside service) changes that text in the same PR.
 
