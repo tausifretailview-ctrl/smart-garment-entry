@@ -137,6 +137,14 @@ export async function countTransfersToAccept(db: Db, orgId: string): Promise<num
   return count ?? 0;
 }
 
+/** "2 to accept · 1 in transit" ("" when nothing waits). */
+export function transfersWaitingText(t: TransferPipeline | undefined): string {
+  if (!t) return "";
+  return [t.toAccept.count > 0 ? `${t.toAccept.count} to accept` : "", t.inTransit.count > 0 ? `${t.inTransit.count} in transit` : ""]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** Waiting transfers of several shops (All Shops), each shop's own summary. */
 export async function fetchPipelineByShop(db: Db, shopIds: readonly string[]): Promise<Record<string, TransferPipeline>> {
   const [incoming, outgoing] = await Promise.all(

@@ -19,7 +19,6 @@ import {
 } from "@/components/business-insights/insightsLayout";
 import {
   GROUP_PERIODS,
-  fetchPipelineByShop,
   groupPeriodRange,
   sumShopStats,
   toShopStats,
@@ -27,7 +26,8 @@ import {
   type ShopStats,
 } from "@/lib/data/groupShops";
 import { fetchErpDashboardStatsAfterSr } from "@/utils/saleReturnAdjustTotal";
-import { fetchShopDayClose, type ShopDayClose } from "@/lib/data/allShopsDayClose";
+import type { ShopDayClose } from "@/lib/data/allShopsDayClose";
+import { useAllShopsCloseAndTransfers } from "@/hooks/useAllShopsToday";
 import { AllShopsTransactions } from "@/components/all-shops/AllShopsTransactions";
 import { SendDayCloseToOwner } from "@/components/all-shops/SendDayCloseToOwner";
 import type { GroupTxnType } from "@/lib/data/groupTransactions";
@@ -88,24 +88,7 @@ export default function AllShops() {
       return Object.fromEntries(rows) as Record<string, ShopStats | null>;
     },
   });
-  // Day close (Account Tally) of each shop: the latest day saved in the period.
-  const dayClose = useQuery({
-    queryKey: ["all-shops-day-close", shopKey, range.from, range.to],
-    enabled: shops.length > 0,
-    staleTime: 60_000,
-    queryFn: async () => {
-      const rows = await Promise.all(
-        shops.map(async (s) => [s.id, await fetchShopDayClose(supabase as never, s.id, range.from, range.to).catch(() => null)] as const),
-      );
-      return Object.fromEntries(rows) as Record<string, ShopDayClose | null>;
-    },
-  });
-  const pipeline = useQuery({
-    queryKey: ["all-shops-transfers", shopKey],
-    enabled: shops.length > 0,
-    staleTime: 60_000,
-    queryFn: () => fetchPipelineByShop(supabase as never, shops.map((s) => s.id)),
-  });
+  const { dayClose, pipeline } = useAllShopsCloseAndTransfers(shops, range);
 
   const byShop = stats.data ?? {};
   const total = sumShopStats(shops.map((s) => byShop[s.id]));

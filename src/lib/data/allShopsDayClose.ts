@@ -58,6 +58,34 @@ export function toShopDayClose(row: unknown): ShopDayClose | null {
   };
 }
 
+export type DayCloseTone = "closed" | "counted" | "open";
+/** Text colour of a day-close state: closed green, counted only amber, not closed red. */
+export const DAY_CLOSE_TONE_CLASS: Record<DayCloseTone, string> = {
+  closed: "text-emerald-700",
+  counted: "text-amber-700",
+  open: "text-red-600",
+};
+
+/** Time of day in India, "9:10 pm" ("" when there is none). */
+export function dayCloseTime(closedAt: string | null): string {
+  if (!closedAt) return "";
+  const t = new Date(closedAt);
+  if (Number.isNaN(t.getTime())) return "";
+  return t.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+}
+
+/**
+ * A shop's day close in a few words (phone All Shops card): "Closed · 9:10 pm", "Counted, not
+ * closed", "Not closed". A period of several days names the day instead of the time.
+ */
+export function dayCloseShortLabel(close: ShopDayClose | null | undefined, oneDay: boolean): { text: string; tone: DayCloseTone } {
+  if (!close) return { text: oneDay ? "Not closed" : "No day closed", tone: "open" };
+  const day = `${close.date.slice(8, 10)}/${close.date.slice(5, 7)}`;
+  if (!close.closed) return { text: oneDay ? "Counted, not closed" : `Counted, not closed · ${day}`, tone: "counted" };
+  const time = dayCloseTime(close.closedAt);
+  return { text: oneDay ? (time ? `Closed · ${time}` : "Closed") : `Closed · ${day}`, tone: "closed" };
+}
+
 type DbError = { message?: string } | null;
 export type DayCloseDb = {
   from: (t: string) => {
