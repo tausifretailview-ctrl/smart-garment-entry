@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { format, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from "date-fns";
@@ -52,16 +53,19 @@ export const OwnerPurchaseBillList = ({ period, customRange, onBack, onViewBill 
     queryKey: ["owner-purchase-bills-list", currentOrganization?.id, start, end],
     queryFn: async () => {
       if (!currentOrganization) return [];
-      const { data } = await supabase
-        .from("purchase_bills")
-        .select("id, software_bill_no, supplier_invoice_no, supplier_name, net_amount, bill_date, bill_entry_at, created_at, suppliers(supplier_name)")
-        .eq("organization_id", currentOrganization.id)
-        .is("deleted_at", null)
-        .gte("bill_date", start)
-        .lte("bill_date", end + "T23:59:59")
-        .order("created_at", { ascending: false })
-        .limit(500);
-      return data || [];
+      // Every bill of the period (the list shows 20 at a time): it stopped at the latest 500.
+      const orgId = currentOrganization.id;
+      return fetchAllRows(() =>
+        supabase
+          .from("purchase_bills")
+          .select("id, software_bill_no, supplier_invoice_no, supplier_name, net_amount, bill_date, bill_entry_at, created_at, suppliers(supplier_name)")
+          .eq("organization_id", orgId)
+          .is("deleted_at", null)
+          .gte("bill_date", start)
+          .lte("bill_date", end + "T23:59:59")
+          .order("created_at", { ascending: false })
+          .order("id"),
+      );
     },
     enabled: !!currentOrganization,
     staleTime: 30000,
