@@ -1,6 +1,8 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Store } from "lucide-react";
+import { toast } from "sonner";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useGroupShops } from "@/hooks/useGroupShops";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
@@ -12,9 +14,18 @@ import {
   type GroupListPeriodPick,
 } from "@/components/all-shops/AllShopsTransactions";
 import { SendDayCloseToOwner } from "@/components/all-shops/SendDayCloseToOwner";
-import { groupPeriodRange, sumShopStats } from "@/lib/data/groupShops";
+import { groupPeriodRange, sumShopStats, transfersWaitingText, type GroupShop } from "@/lib/data/groupShops";
+import { DAY_CLOSE_TONE_CLASS, dayCloseShortLabel } from "@/lib/data/allShopsDayClose";
 import { allShopsPeriodLabel } from "@/lib/allShopsPeriodLabel";
-import { OWNER_ALL_SHOPS_STATS_HEAD, useAllShopsToday } from "@/hooks/useAllShopsToday";
+import {
+  ALL_SHOPS_DAY_CLOSE_HEAD,
+  ALL_SHOPS_TRANSFERS_HEAD,
+  OWNER_ALL_SHOPS_STATS_HEAD,
+  useAllShopsCloseAndTransfers,
+  useAllShopsToday,
+} from "@/hooks/useAllShopsToday";
+import { useOrganizationSwitcher } from "@/hooks/useOrganizationSwitcher";
+import { OwnerAllShopsDetail } from "@/components/mobile/OwnerAllShopsDetail";
 import type { GroupTxnType } from "@/lib/data/groupTransactions";
 import { cn } from "@/lib/utils";
 
@@ -24,27 +35,53 @@ const inr = (v: number) => `₹${Math.round(v).toLocaleString("en-IN")}`;
  * picked (Today, Yesterday, This month, Last month, Dates), then every shop's bills, returns,
  * purchases and payments in one list, without switching shop. The cards used to show today
  * whatever period was picked, and tapping a card put the list back on Today.
+ * Under the cards: purchases, customer dues, stock, day close and transfers waiting (as on the
+ * desktop All Shops) for the shop picked or the total, and "Open shop" to switch to that shop.
  */
 export function OwnerAllShopsScreen() {
   const queryClient = useQueryClient();
   const [pick, setPick] = useState<GroupListPeriodPick>(() => ({ period: "today", ...groupPeriodRange("today", new Date()) }));
   const { shops, stats, hideDc } = useAllShopsToday(true, pick);
+  const { dayClose, pipeline } = useAllShopsCloseAndTransfers(shops, pick);
+  const { currentOrganization, organizations, handleSwitchOrganization } = useOrganizationSwitcher();
+  const navigate = useNavigate();
+  const listRef = useRef<HTMLDivElement>(null);
   const [drill, setDrill] = useState<{ shops?: string[]; types?: GroupTxnType[]; n: number }>({ n: 0 });
   const onPeriodChange = useCallback((next: GroupListPeriodPick) => {
     setPick((p) => (p.period === next.period && p.from === next.from && p.to === next.to ? p : next));
   }, []);
-  const refreshCards = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: [OWNER_ALL_SHOPS_STATS_HEAD] });
-  }, [queryClient]);
+  const refreshCards = useCallback(
+    () =>
+      Promise.all(
+        [OWNER_ALL_SHOPS_STATS_HEAD, ALL_SHOPS_DAY_CLOSE_HEAD, ALL_SHOPS_TRANSFERS_HEAD].map((head) =>
+          queryClient.invalidateQueries({ queryKey: [head] }),
+        ),
+      ),
+    [queryClient],
+  );
+  const onRefreshList = useCallback(() => void refreshCards(), [refreshCards]);
+  const oneDay = pick.from === pick.to;
+  const pickedShop = drill.shops?.length === 1 ? shops.find((s) => s.id === drill.shops?.[0]) : undefined;
+  // Sales / Purchases in the panel: the list below shows those, for the shop picked or all shops.
+  const openTransactions = useCallback((types: GroupTxnType[]) => {
+    setDrill((d) => ({ shops: d.shops, types, n: d.n + 1 }));
+    requestAnimationFrame(() => listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }, []);
+  const openShop = useCallback(
+    (shop: GroupShop) => {
+      const org = organizations.find((o) => o.id === shop.id);
+      if (org) handleSwitchOrganization(org);
+      else navigate(`/${shop.slug}`);
+      toast.success(`Now in ${shop.name}`, { position: "top-center", duration: 2500 });
+    },
+    [organizations, handleSwitchOrganization, navigate],
+  );
   const periodLabel = allShopsPeriodLabel(pick);
   const total = useMemo(() => sumShopStats(shops.map((s) => stats.data?.[s.id])), [shops, stats.data]);
   const { scrollRef, isRefreshing, pullHandlers } = usePullToRefresh(
     useCallback(async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: [OWNER_ALL_SHOPS_STATS_HEAD] }),
-        queryClient.invalidateQueries({ queryKey: [GROUP_TXN_QUERY_HEAD] }),
-      ]);
-    }, [queryClient]),
+      await Promise.all([refreshCards(), queryClient.invalidateQueries({ queryKey: [GROUP_TXN_QUERY_HEAD] })]);
+    }, [queryClient, refreshCards]),
   );
 
   return (
@@ -72,13 +109,15 @@ export function OwnerAllShopsScreen() {
             {shops.map((s) => {
               const r = stats.data?.[s.id];
               const picked = drill.shops?.length === 1 && drill.shops[0] === s.id;
+              const close = dayCloseShortLabel(dayClose.data?.[s.id], oneDay);
+              const waiting = transfersWaitingText(pipeline.data?.[s.id]);
               return (
                 <button
                   key={s.id}
                   type="button"
                   onClick={() => setDrill((d) => (picked ? { n: d.n + 1 } : { shops: [s.id], n: d.n + 1 }))}
                   className={cn(
-                    "rounded-xl border bg-white p-3 text-left shadow-sm active:scale-[0.98]",
+                    "flex flex-col rounded-xl border bg-white p-3 text-left shadow-sm active:scale-[0.98]",
                     picked ? "border-sky-500 ring-2 ring-sky-200" : "border-slate-200",
                   )}
                   data-testid="owner-all-shops-card"
@@ -93,11 +132,37 @@ export function OwnerAllShopsScreen() {
                   <div className="text-[11px] text-slate-500">
                     {r ? `${r.invoice_count} bills · cash ${inr(r.cash_collection)}` : stats.isLoading ? "" : "Could not read"}
                   </div>
+                  {dayClose.isLoading ? null : (
+                    <div className={cn("mt-1 truncate text-[11px] font-semibold", DAY_CLOSE_TONE_CLASS[close.tone])} data-testid="owner-all-shops-card-close">
+                      {close.text}
+                    </div>
+                  )}
+                  {waiting ? (
+                    <div className="truncate text-[11px] font-semibold text-orange-700" data-testid="owner-all-shops-card-transfers">
+                      Transfers: {waiting}
+                    </div>
+                  ) : null}
                 </button>
               );
             })}
           </div>
 
+          <OwnerAllShopsDetail
+            shops={shops}
+            picked={pickedShop}
+            stats={stats.data}
+            loading={stats.isLoading}
+            dayClose={dayClose.data}
+            dayCloseLoading={dayClose.isLoading}
+            pipeline={pipeline.data}
+            periodLabel={periodLabel}
+            oneDay={oneDay}
+            currentShopId={currentOrganization?.id}
+            onOpenTransactions={openTransactions}
+            onOpenShop={openShop}
+          />
+
+          <div ref={listRef} className="scroll-mt-2">
           <AllShopsTransactions
             key={drill.n}
             shops={shops}
@@ -107,9 +172,10 @@ export function OwnerAllShopsScreen() {
             initialPeriod={pick.period}
             initialCustom={pick.period === "custom" ? { from: pick.from, to: pick.to } : undefined}
             onPeriodChange={onPeriodChange}
-            onRefresh={refreshCards}
+            onRefresh={onRefreshList}
             hideDc={hideDc}
           />
+          </div>
         </div>
       )}
     </div>

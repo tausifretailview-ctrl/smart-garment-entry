@@ -2,10 +2,40 @@ import { useQuery } from "@tanstack/react-query";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useGroupShops } from "@/hooks/useGroupShops";
 import { useDcVisibility } from "@/hooks/useDcVisibility";
-import { groupPeriodRange, toShopStats, type ShopStats } from "@/lib/data/groupShops";
+import { supabase } from "@/integrations/supabase/client";
+import { fetchPipelineByShop, groupPeriodRange, toShopStats, type GroupShop, type ShopStats } from "@/lib/data/groupShops";
+import { fetchShopDayClose, type ShopDayClose } from "@/lib/data/allShopsDayClose";
 import { fetchErpDashboardStatsAfterSr } from "@/utils/saleReturnAdjustTotal";
 
 export const OWNER_ALL_SHOPS_STATS_HEAD = "owner-all-shops-today";
+export const ALL_SHOPS_DAY_CLOSE_HEAD = "all-shops-day-close";
+export const ALL_SHOPS_TRANSFERS_HEAD = "all-shops-transfers";
+
+/**
+ * All Shops, desktop and phone: each shop's day close (Account Tally: the latest day saved in the
+ * period) and its stock transfers waiting (to accept / in transit).
+ */
+export function useAllShopsCloseAndTransfers(shops: readonly GroupShop[], range: { from: string; to: string }) {
+  const shopKey = shops.map((s) => s.id).join(",");
+  const dayClose = useQuery({
+    queryKey: [ALL_SHOPS_DAY_CLOSE_HEAD, shopKey, range.from, range.to],
+    enabled: shops.length > 0,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const rows = await Promise.all(
+        shops.map(async (s) => [s.id, await fetchShopDayClose(supabase as never, s.id, range.from, range.to).catch(() => null)] as const),
+      );
+      return Object.fromEntries(rows) as Record<string, ShopDayClose | null>;
+    },
+  });
+  const pipeline = useQuery({
+    queryKey: [ALL_SHOPS_TRANSFERS_HEAD, shopKey],
+    enabled: shops.length > 0,
+    staleTime: 60_000,
+    queryFn: () => fetchPipelineByShop(supabase as never, shops.map((s) => s.id)),
+  });
+  return { dayClose, pipeline };
+}
 
 /**
  * Each of the owner's shops' figures for a period (the same as each shop's own dashboard); today
