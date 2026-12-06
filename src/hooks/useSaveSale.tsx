@@ -633,7 +633,9 @@ export const useSaveSale = () => {
       .eq("voucher_type", "payment")
       .eq("reference_type", "customer")
       .eq("reference_id", customerId)
-      .ilike("description", `%POS exchange ${saleNumber}%`);
+      // The text ends with the bill number ("Refund paid for POS exchange INV/12"). A "%" after
+      // it also removed the refund vouchers of INV/120 ... INV/129 of the same customer.
+      .ilike("description", `%POS exchange ${saleNumber}`);
       if (error) throw error;
     }
     {
