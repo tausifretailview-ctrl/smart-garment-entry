@@ -29,6 +29,8 @@ import { toast } from "sonner";
 import { MOBILE_POS_PATH } from "@/lib/mobileShell";
 import { Button } from "@/components/ui/button";
 
+const SALES_LIST_PAGE = 50;
+
 export default function MobileSalesHub() {
   const { currentOrganization } = useOrganization();
   const { orgNavigate } = useOrgNavigation();
@@ -46,6 +48,13 @@ export default function MobileSalesHub() {
     const timer = setTimeout(() => setDebouncedSearch(search.trim()), 350);
     return () => clearTimeout(timer);
   }, [search]);
+
+  // The list loads 50 bills at a time. It used to stop at the latest 50 with no way to see the
+  // rest, so a busy day or a month's older bills could not be opened from the phone.
+  // A new period or search starts again at 50.
+  const listFilterKey = `${period}|${debouncedSearch}`;
+  const [moreBills, setMoreBills] = useState({ key: "", limit: SALES_LIST_PAGE });
+  const listLimit = moreBills.key === listFilterKey ? moreBills.limit : SALES_LIST_PAGE;
 
   const openCustomerAccount = useOpenCustomerAccount();
   const [detailSaleId, setDetailSaleId] = useState<string | null>(null);
@@ -115,8 +124,14 @@ export default function MobileSalesHub() {
     retry: 1,
   });
 
-  const { data: salesData, isLoading: listLoading } = useQuery({
-    queryKey: ["mobile-sales-list", currentOrganization?.id, start, end, debouncedSearch],
+  const {
+    data: salesPage,
+    isLoading: listLoading,
+    isError: listFailed,
+    isFetching: listFetching,
+    refetch: refetchList,
+  } = useQuery({
+    queryKey: ["mobile-sales-list", currentOrganization?.id, start, end, debouncedSearch, listLimit],
     queryFn: async () => {
       return withMobileQueryTimeout(async () => {
         let q = supabase
@@ -129,7 +144,8 @@ export default function MobileSalesHub() {
           .gte("sale_date", startIso)
           .lte("sale_date", endIso)
           .order("created_at", { ascending: false })
-          .limit(50);
+          // One more than shown: tells whether "Show more bills" is needed.
+          .limit(listLimit + 1);
         if (debouncedSearch) {
           q = q.or(`sale_number.ilike.%${debouncedSearch}%,customer_name.ilike.%${debouncedSearch}%`);
         }
@@ -141,7 +157,15 @@ export default function MobileSalesHub() {
     enabled: !!currentOrganization?.id,
     staleTime: STALE_LIVE,
     retry: 1,
+    // "Show more bills" keeps the bills on screen while the next 50 load (same period and
+    // search only: another period's bills must not show under this one).
+    placeholderData: (prev, prevQuery) => {
+      const k = prevQuery?.queryKey;
+      return k && k[1] === currentOrganization?.id && k[2] === start && k[3] === end && k[4] === debouncedSearch ? prev : undefined;
+    },
   });
+  const salesData = salesPage?.slice(0, listLimit);
+  const hasMoreBills = (salesPage?.length ?? 0) > listLimit;
 
   const isLoading = summaryLoading || listLoading;
   const totalSales = salesSummary?.total ?? 0;
@@ -290,6 +314,15 @@ export default function MobileSalesHub() {
               <Skeleton className="h-3 w-48" />
             </div>
           ))
+        ) : listFailed && !salesData ? (
+          <div className="text-center py-12" data-testid="mobile-sales-error">
+            <FileText className="h-10 w-10 text-muted-foreground/30 mx-auto mb-2" />
+            <p className="text-sm text-foreground">Could not load the bills.</p>
+            <p className="text-xs text-muted-foreground">Check the internet and try again.</p>
+            <Button variant="outline" size="sm" className="mt-3" onClick={() => void refetchList()}>
+              Try again
+            </Button>
+          </div>
         ) : salesData?.length === 0 ? (
           <div className="text-center py-12">
             <FileText className="h-10 w-10 text-muted-foreground/30 mx-auto mb-2" />
@@ -299,6 +332,7 @@ export default function MobileSalesHub() {
           salesData?.map((sale) => (
             <div
               key={sale.id}
+              data-testid="mobile-sale-row"
               className="w-full bg-white dark:bg-card rounded-2xl border border-border/40 shadow-sm text-left overflow-hidden"
             >
               <button
@@ -376,6 +410,22 @@ export default function MobileSalesHub() {
             </div>
           ))
         )}
+        {!listLoading && hasMoreBills ? (
+          <Button
+            variant="outline"
+            className="h-11 w-full rounded-2xl"
+            disabled={listFetching}
+            onClick={() => setMoreBills({ key: listFilterKey, limit: listLimit + SALES_LIST_PAGE })}
+            data-testid="mobile-sales-more"
+          >
+            {listFetching ? "Loading…" : "Show more bills"}
+          </Button>
+        ) : null}
+        {!listLoading && !hasMoreBills && (salesData?.length ?? 0) > SALES_LIST_PAGE ? (
+          <p className="py-1 text-center text-xs text-muted-foreground" data-testid="mobile-sales-all">
+            All {salesData?.length} bills shown
+          </p>
+        ) : null}
       </div>
 
       <MobileInvoiceDetail

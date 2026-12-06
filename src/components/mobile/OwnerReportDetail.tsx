@@ -21,6 +21,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { localDayBounds } from "@/lib/localDayBounds";
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
 import { MobilePageHeader } from "@/components/mobile/MobilePageHeader";
 import { MetricCard } from "@/components/mobile/MobileReportMetricCard";
 import type { ReportType } from "./OwnerReportsHub";
@@ -236,6 +237,19 @@ function saleDateBounds(start: string, end: string) {
   return localDayBounds(start, end);
 }
 
+/** Rows a phone report table draws at once; totals and the CSV always have every row. */
+const REPORT_ROWS_ON_SCREEN = 500;
+type DailySaleRow = { id: string; sale_number: string; customer_name: string | null; net_amount: number | null; sale_date: string; payment_status: string | null };
+type DailyPurchaseRow = { id: string; software_bill_no: string | null; supplier_name: string | null; net_amount: number | null; bill_date: string; supplier_invoice_no: string | null };
+
+/** Said under a long report: the table draws the latest rows, the total counts all of them. */
+const MoreRowsNote = ({ shown, total, what }: { shown: number; total: number; what: string }) =>
+  total > shown ? (
+    <p className="text-xs text-muted-foreground" data-testid="report-more-rows">
+      Showing the latest {shown} of {total.toLocaleString("en-IN")} {what}. The total above and the CSV have all of them.
+    </p>
+  ) : null;
+
 /* 1. Daily Sales */
 const DailySalesReport = ({ orgId, start, end }: RProps) => {
   const tableRef = useRef<HTMLDivElement>(null);
@@ -245,14 +259,18 @@ const DailySalesReport = ({ orgId, start, end }: RProps) => {
     enabled: !!orgId,
     queryFn: async () => {
       const { startIso, endIso } = saleDateBounds(start!, end!);
-      let query = supabase.from("sales")
-        .select(salesSelectForDcView("id, sale_number, customer_name, net_amount, sale_date, payment_status", { onlyDc }))
-        .eq("organization_id", orgId!).is("deleted_at", null).eq("is_cancelled", false)
-        .gte("sale_date", startIso).lte("sale_date", endIso);
-      // DC hidden: all-DC bills out, DC share of mixed bills out (DC User: only DC).
-      query = filterSalesForDcView(query, { hideDc, onlyDc });
-      const { data: sales } = await query.order("sale_date", { ascending: false }).limit(500);
-      return saleRowsForDcView(supabase, sales || [], { hideDc, onlyDc });
+      // Every bill of the period: the report stopped at 500 bills, so a busy month's total
+      // was short without saying so.
+      const sales = await fetchAllRows<DailySaleRow>(() => {
+        let query = supabase.from("sales")
+          .select(salesSelectForDcView("id, sale_number, customer_name, net_amount, sale_date, payment_status", { onlyDc }))
+          .eq("organization_id", orgId!).is("deleted_at", null).eq("is_cancelled", false)
+          .gte("sale_date", startIso).lte("sale_date", endIso);
+        // DC hidden: all-DC bills out, DC share of mixed bills out (DC User: only DC).
+        query = filterSalesForDcView(query, { hideDc, onlyDc });
+        return query.order("sale_date", { ascending: false }).order("id") as never;
+      });
+      return saleRowsForDcView(supabase, sales, { hideDc, onlyDc });
     },
   });
 
@@ -327,7 +345,8 @@ const DailySalesReport = ({ orgId, start, end }: RProps) => {
         <MetricCard label="Total" value={fmt(total)} color="text-emerald-600" />
       </div>
       <p className="text-sm font-semibold text-sky-700">Daily Sales</p>
-      <MobileReportTable ref={tableRef} variant="statement" columns={salesColumns} rows={data} rowKey={(s) => s.id} />
+      <MobileReportTable ref={tableRef} variant="statement" columns={salesColumns} rows={data.slice(0, REPORT_ROWS_ON_SCREEN)} rowKey={(s) => s.id} />
+      <MoreRowsNote shown={REPORT_ROWS_ON_SCREEN} total={data.length} what="bills" />
     </div>
   );
 };
@@ -340,13 +359,14 @@ const DailyPurchaseReport = ({ orgId, start, end }: RProps) => {
     queryKey: ["rpt-daily-purchase", orgId, start, end, hideDc, onlyDc],
     enabled: !!orgId,
     queryFn: async () => {
-      let query = supabase.from("purchase_bills")
-        .select("id, software_bill_no, supplier_name, net_amount, bill_date, supplier_invoice_no")
-        .eq("organization_id", orgId!).is("deleted_at", null)
-        .gte("bill_date", start!).lte("bill_date", end!);
-      query = filterPurchasesForDcView(query, { hideDc, onlyDc });
-      const { data: bills } = await query.order("bill_date", { ascending: false }).limit(500);
-      return bills || [];
+      return fetchAllRows<DailyPurchaseRow>(() => {
+        let query = supabase.from("purchase_bills")
+          .select("id, software_bill_no, supplier_name, net_amount, bill_date, supplier_invoice_no")
+          .eq("organization_id", orgId!).is("deleted_at", null)
+          .gte("bill_date", start!).lte("bill_date", end!);
+        query = filterPurchasesForDcView(query, { hideDc, onlyDc });
+        return query.order("bill_date", { ascending: false }).order("id") as never;
+      });
     },
   });
 
@@ -410,7 +430,8 @@ const DailyPurchaseReport = ({ orgId, start, end }: RProps) => {
         <MetricCard label="Total" value={fmt(total)} color="text-orange-600" />
       </div>
       <p className="text-sm font-semibold text-sky-700">Daily Purchase</p>
-      <MobileReportTable ref={tableRef} variant="statement" columns={purchaseColumns} rows={data} rowKey={(b) => b.id} />
+      <MobileReportTable ref={tableRef} variant="statement" columns={purchaseColumns} rows={data.slice(0, REPORT_ROWS_ON_SCREEN)} rowKey={(b) => b.id} />
+      <MoreRowsNote shown={REPORT_ROWS_ON_SCREEN} total={data.length} what="bills" />
     </div>
   );
 };

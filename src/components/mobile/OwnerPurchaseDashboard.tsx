@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { format, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from "date-fns";
@@ -59,16 +60,19 @@ export const OwnerPurchaseDashboard = ({ period, setPeriod, customRange, setCust
     queryKey: ["owner-purchase-dash", currentOrganization?.id, start, end],
     queryFn: async () => {
       if (!currentOrganization) return [];
-      const { data } = await supabase
-        .from("purchase_bills")
-        .select("id, software_bill_no, supplier_invoice_no, supplier_name, supplier_id, net_amount, total_qty, bill_date, created_at, suppliers(supplier_name)")
-        .eq("organization_id", currentOrganization.id)
-        .is("deleted_at", null)
-        .gte("bill_date", start)
-        .lte("bill_date", end + "T23:59:59")
-        .order("bill_date", { ascending: false })
-        .limit(500);
-      return data || [];
+      // Every bill of the period: the totals stopped at 500 bills without saying so.
+      const orgId = currentOrganization.id;
+      return fetchAllRows(() =>
+        supabase
+          .from("purchase_bills")
+          .select("id, software_bill_no, supplier_invoice_no, supplier_name, supplier_id, net_amount, total_qty, bill_date, created_at, suppliers(supplier_name)")
+          .eq("organization_id", orgId)
+          .is("deleted_at", null)
+          .gte("bill_date", start)
+          .lte("bill_date", end + "T23:59:59")
+          .order("bill_date", { ascending: false })
+          .order("id"),
+      );
     },
     enabled: !!currentOrganization,
     staleTime: 30000,
