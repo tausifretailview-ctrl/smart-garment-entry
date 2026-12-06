@@ -190,8 +190,12 @@ export const validateGSTIN = (gstin: string | null): boolean => {
 // Determine if transaction is inter-state (IGST) or intra-state (CGST/SGST)
 export const isInterState = (businessGSTIN: string | null, partyGSTIN: string | null): boolean => {
   const businessState = extractStateCode(businessGSTIN);
-  const partyState = extractStateCode(partyGSTIN);
-  
+  // Only a full GSTIN names the party's state. "NA", "URP" or a half-typed number used to be
+  // read by its first two characters, so the screen and the print said IGST while the GSTR-1
+  // file (which checks the GSTIN) said CGST + SGST for the same bill.
+  const party = String(partyGSTIN || "").trim().toUpperCase();
+  const partyState = /^\d{2}[A-Z0-9]{13}$/.test(party) ? party.substring(0, 2) : "";
+
   // If party doesn't have GSTIN (B2C), assume intra-state
   if (!partyState) return false;
   // Org GSTIN missing — cannot classify as inter-state
