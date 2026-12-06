@@ -11,7 +11,7 @@
  */
 import { EZZY_SUPPORT } from "@/components/support/supportContacts";
 
-export const LEGAL_UPDATED_ON = "5 December 2026";
+export const LEGAL_UPDATED_ON = "6 December 2026";
 export const LEGAL_APP_NAME = "EzzyERP";
 
 export type LegalDocId = "privacy" | "terms" | "delete";
@@ -25,7 +25,7 @@ export const LEGAL_PATHS: Record<LegalDocId, string> = {
 export type LegalSection = { heading: string; paragraphs?: string[]; bullets?: string[] };
 export type LegalDoc = { id: LegalDocId; title: string; intro: string; sections: LegalSection[] };
 
-const contactLine = `Email ${EZZY_SUPPORT.email}, call ${EZZY_SUPPORT.callDisplay} or WhatsApp ${EZZY_SUPPORT.whatsappDisplay} (${EZZY_SUPPORT.hours}).`;
+const contactLine = `Email ${EZZY_SUPPORT.email}, call ${EZZY_SUPPORT.callDisplay} or WhatsApp ${EZZY_SUPPORT.whatsappDisplay} (${EZZY_SUPPORT.hours}). Website: ${EZZY_SUPPORT.website}`;
 
 const privacy: LegalDoc = {
   id: "privacy",

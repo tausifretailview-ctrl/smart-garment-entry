@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { ArrowLeft, FileText, ShieldCheck, Trash2 } from "lucide-react";
 import { hideAppBootSplash } from "@/lib/appBootSplash";
 import { LEGAL_APP_NAME, LEGAL_DOCS, LEGAL_PATHS, LEGAL_UPDATED_ON, type LegalDocId } from "@/lib/legalDocs";
+import { EZZY_SUPPORT } from "@/components/support/supportContacts";
 
 const ICONS = { privacy: ShieldCheck, terms: FileText, delete: Trash2 } as const;
 
@@ -83,6 +84,14 @@ export default function LegalPage() {
                 {LEGAL_DOCS[id].title}
               </Link>
             ))}
+          <a
+            href={EZZY_SUPPORT.website}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-[#1857A6] underline-offset-2 hover:underline"
+          >
+            {EZZY_SUPPORT.websiteDisplay}
+          </a>
         </nav>
       </main>
     </div>
