@@ -48,7 +48,34 @@
         Check your internet connection (Wi‑Fi or mobile data), then tap Retry.
         The app needs a network to open.
       </p>
-      <button type="button" onclick="location.href='https://app.inventoryshop.in/'">Retry</button>
+      <button type="button" id="retry">Retry</button>
     </div>
+    <script>
+      // Both Android apps (EzzyERP and Field Sales) show this page when the site cannot be
+      // reached. Retry must reopen the app that failed: Field Sales starts at ?app=fieldsales,
+      // so sending it to the owner address put salesmen on the owner login.
+      (function () {
+        var OWNER_URL = "https://app.inventoryshop.in/";
+        var FIELD_SALES_URL = "https://app.inventoryshop.in/?app=fieldsales";
+        function go(url) { location.href = url; }
+        function startUrlForAppId(id) {
+          return /\.fieldsales$/.test(String(id || "")) ? FIELD_SALES_URL : OWNER_URL;
+        }
+        document.getElementById("retry").addEventListener("click", function () {
+          try {
+            var cap = window.Capacitor;
+            var app = cap && cap.Plugins && cap.Plugins.App;
+            if (app && typeof app.getInfo === "function") {
+              app.getInfo().then(
+                function (info) { go(startUrlForAppId(info && info.id)); },
+                function () { go(OWNER_URL); }
+              );
+              return;
+            }
+          } catch (e) { /* no native bridge */ }
+          go(OWNER_URL);
+        });
+      })();
+    </script>
   </body>
 </html>

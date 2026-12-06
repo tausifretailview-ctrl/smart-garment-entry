@@ -17,6 +17,20 @@ import { useOrganization } from "@/contexts/OrganizationContext";
 import { useSettings } from "@/hooks/useSettings";
 import { useCustomerPoints } from "@/hooks/useCustomerPoints";
 import { useSaveSale } from "@/hooks/useSaveSale";
+import { useUserPermissions } from "@/hooks/useUserPermissions";
+import { usePosShift } from "@/hooks/usePosShift";
+import { usePosBusinessDay } from "@/hooks/usePosBusinessDay";
+import { useStockValidation } from "@/hooks/useStockValidation";
+import {
+  getSettlementLockedCartItems,
+  SETTLEMENT_LOCK_TOAST_DURATION_MS,
+  useOpenSettlementVariantIds,
+} from "@/hooks/useOpenSettlementVariantIds";
+import { discountLimitProblem, readPosDiscountLimit } from "@/lib/data/posShifts";
+import { dateFromYmd } from "@/lib/data/posDayClose";
+import { saleDateIsoIstForDay } from "@/lib/localDayBounds";
+import { posCartItemsForStockCheck } from "@/lib/posBilling/stockCheckItems";
+import { phonePosSaveBlock } from "@/lib/posBilling/phonePosSaveChecks";
 import { usePosBilling } from "@/hooks/usePosBilling";
 import { useCategoryTierPricingRules } from "@/hooks/useCategoryTierPricingRules";
 import {
@@ -159,8 +173,15 @@ type SaveSuccess = {
 export default function MobilePosBilling() {
   const theme = useMobileUiTheme();
   const { orgNavigate } = useOrgNavigation();
-  const { currentOrganization } = useOrganization();
+  const { currentOrganization, organizationRole } = useOrganization();
   const { data: settingsData } = useSettings();
+  // Same checks as the computer POS just before a bill is saved (phonePosSaveChecks).
+  const { permissions: userPermissionsRow } = useUserPermissions();
+  const posDiscountLimit = organizationRole === "admin" ? null : readPosDiscountLimit(userPermissionsRow);
+  const posShift = usePosShift();
+  const posDayClose = usePosBusinessDay();
+  const { validateCartStock } = useStockValidation();
+  const { lockedVariantIds } = useOpenSettlementVariantIds();
   const { calculateRedemptionValue } = useCustomerPoints();
   const { saveSale, isSaving } = useSaveSale();
   const { sendWhatsApp } = useWhatsAppSend();
@@ -507,15 +528,28 @@ export default function MobilePosBilling() {
     setMixOpen(false);
 
     try {
+      const block = phonePosSaveBlock({
+        shortItems: await validateCartStock(posCartItemsForStockCheck(items)),
+        lockedItems: getSettlementLockedCartItems(items, lockedVariantIds),
+        shiftRequiredButClosed: posShift.blocksBilling,
+        discountProblem: discountLimitProblem(items, totals.flatDiscountAmount, posDiscountLimit),
+      });
+      if (block) {
+        toast.error(block.title, { description: block.description, duration: SETTLEMENT_LOCK_TOAST_DURATION_MS });
+        return;
+      }
       const customerName = selectedCustomer?.customer_name?.trim() || WALK_IN_CUSTOMER_NAME;
       const salesmanName = selectedSalesman.trim();
-      const saleData = buildSaleData({
+      const baseSaleData = buildSaleData({
         customerName,
         customerId: selectedCustomer?.id ?? null,
         customerPhone: billPhone,
         salesman: salesmanName || null,
         notes: saleNotes.trim() || null,
+        // Settings → POS "Close day": once today is closed, new bills go to the next open day.
+        saleDate: posDayClose.billDay ? saleDateIsoIstForDay(dateFromYmd(posDayClose.billDay)) : undefined,
       });
+      const saleData = posShift.shift ? { ...baseSaleData, posShiftId: posShift.shift.id } : baseSaleData;
       const result = await saveSale(saleData, method, breakdown, "pos");
       if (!result) {
         setSaveError("Save did not complete. No automatic retry — tap Pay again when ready.");
@@ -539,7 +573,9 @@ export default function MobilePosBilling() {
         netAmount: Number(result.net_amount) || totals.finalAmount,
         customerPhone: billPhone,
         paymentLabel: formatMobilePosPaymentLabel(paymentMethod, breakdown ?? null),
-        invoiceDateLabel: formatMobilePosInvoiceDate(),
+        invoiceDateLabel: formatMobilePosInvoiceDate(
+          posDayClose.billDay ? dateFromYmd(posDayClose.billDay) : undefined,
+        ),
       });
       setWaPhoneDraft(billPhone || "");
       setSelectedCustomer(null);

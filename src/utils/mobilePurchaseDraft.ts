@@ -52,6 +52,9 @@ export function clearMobilePurchaseDraft(
   storage.removeItem(mobilePurchaseDraftStorageKey(organizationId, userId));
 }
 
+/** Quiet time after the last change before the phone purchase draft is written. */
+export const MOBILE_PURCHASE_DRAFT_AUTOSAVE_MS = 800;
+
 export function draftHasWork(draft: Pick<MobilePurchaseDraft, "items" | "supplierName" | "supplierId">): boolean {
   return draft.items.length > 0 || Boolean(draft.supplierId) || Boolean(draft.supplierName.trim());
 }

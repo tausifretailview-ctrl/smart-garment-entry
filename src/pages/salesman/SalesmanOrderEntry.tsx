@@ -51,6 +51,13 @@ import {
   salesmanOrderEditBlock,
   type SalesmanOrderEditLine,
 } from "@/lib/data/salesmanOrderEdit";
+import {
+  finishPendingSalesmanOrder,
+  pendingOrderToFinish,
+  salesmanOrderCartFingerprint,
+  type PendingSalesmanOrder,
+  type SalesmanOrderItemRow,
+} from "@/lib/data/salesmanOrderCreate";
 import { DraftResumeDialog } from "@/components/DraftResumeDialog";
 import {
   readDismissedSalesmanDraft,
@@ -206,6 +213,7 @@ const SalesmanOrderEntry = () => {
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const savingLockRef = useRef(false);
+  const pendingOrderRef = useRef<PendingSalesmanOrder | null>(null);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Field Sales speed (Dec 2026): searches run when typing pauses, and an answer to an older
   // search (it can arrive after a newer one on mobile data) is dropped.
@@ -1111,56 +1119,7 @@ const SalesmanOrderEntry = () => {
       return;
     }
     try {
-      let freshOrderNumber = await generateOrderNumber();
-      let order: { id: string } | null = null;
-      let insertError: { code?: string; message?: string } | null = null;
-
-      // Match desktop SaleOrderEntry: retry on unique order_number collisions.
-      // After a couple of RPC attempts, jump to max(existing)+1 in case the
-      // bill_number sequence lagged behind salesman orders created the old way.
-      for (let attempt = 0; attempt < 5; attempt++) {
-        if (attempt > 0) {
-          freshOrderNumber = attempt >= 2
-            ? await nextOrderNumberFromExisting()
-            : await generateOrderNumber();
-        }
-
-        const { data, error: orderError } = await supabase
-          .from("sale_orders")
-          .insert({
-            organization_id: currentOrganization!.id,
-            order_number: freshOrderNumber,
-            order_date: new Date().toISOString(),
-            customer_id: selectedCustomer.id,
-            customer_name: selectedCustomer.customer_name,
-            customer_phone: selectedCustomer.phone,
-            customer_address: selectedCustomer.address,
-            gross_amount: grossAmount,
-            discount_amount: 0,
-            gst_amount: gstAmount,
-            net_amount: netAmount,
-            status: "pending",
-            notes,
-            created_by: user!.id,
-            salesman: user!.email,
-          })
-          .select("id")
-          .single();
-
-        if (!orderError && data) {
-          order = data;
-          break;
-        }
-
-        insertError = orderError;
-        if (!isSaleOrderNumberConflict(orderError)) throw orderError;
-      }
-
-      if (!order) throw insertError;
-
-      // Create order items
-      const items = orderItems.map(item => ({
-        order_id: order.id,
+      const cartLines = orderItems.map((item) => ({
         product_id: item.product.id,
         variant_id: item.isCustomSize ? null : item.variant.id,
         product_name: item.product.product_name,
@@ -1168,21 +1127,98 @@ const SalesmanOrderEntry = () => {
         color: item.variant.color,
         barcode: item.isCustomSize ? null : item.variant.barcode,
         order_qty: item.quantity,
-        pending_qty: item.quantity,
-        fulfilled_qty: 0,
         unit_price: item.unit_price,
         mrp: item.variant.mrp || item.unit_price,
         discount_percent: item.discount_percent,
         gst_percent: item.gst_percent,
         line_total: item.line_total,
-        hsn_code: null,
       }));
+      const cartFingerprint = salesmanOrderCartFingerprint(cartLines, netAmount);
+      const buildItems = (orderId: string): SalesmanOrderItemRow[] =>
+        cartLines.map((line) => ({
+          ...line,
+          order_id: orderId,
+          pending_qty: line.order_qty,
+          fulfilled_qty: 0,
+          hsn_code: null,
+        }));
 
-      const { error: itemsError } = await supabase
-        .from("sale_order_items")
-        .insert(items);
+      let freshOrderNumber: string;
+      const pending = pendingOrderToFinish(pendingOrderRef.current, selectedCustomer.id);
+      if (pending) {
+        // The last Save made the order row but its lines did not arrive: finish that order.
+        freshOrderNumber = pending.orderNumber;
+        await finishPendingSalesmanOrder(
+          supabase as never,
+          pending,
+          cartFingerprint,
+          { gross_amount: grossAmount, discount_amount: 0, gst_amount: gstAmount, net_amount: netAmount, notes },
+          buildItems(pending.id),
+        );
+      } else {
+        pendingOrderRef.current = null;
+        freshOrderNumber = await generateOrderNumber();
+        let order: { id: string } | null = null;
+        let insertError: { code?: string; message?: string } | null = null;
 
-      if (itemsError) throw itemsError;
+        // Match desktop SaleOrderEntry: retry on unique order_number collisions.
+        // After a couple of RPC attempts, jump to max(existing)+1 in case the
+        // bill_number sequence lagged behind salesman orders created the old way.
+        for (let attempt = 0; attempt < 5; attempt++) {
+          if (attempt > 0) {
+            freshOrderNumber = attempt >= 2
+              ? await nextOrderNumberFromExisting()
+              : await generateOrderNumber();
+          }
+
+          const { data, error: orderError } = await supabase
+            .from("sale_orders")
+            .insert({
+              organization_id: currentOrganization!.id,
+              order_number: freshOrderNumber,
+              order_date: new Date().toISOString(),
+              customer_id: selectedCustomer.id,
+              customer_name: selectedCustomer.customer_name,
+              customer_phone: selectedCustomer.phone,
+              customer_address: selectedCustomer.address,
+              gross_amount: grossAmount,
+              discount_amount: 0,
+              gst_amount: gstAmount,
+              net_amount: netAmount,
+              status: "pending",
+              notes,
+              created_by: user!.id,
+              salesman: user!.email,
+            })
+            .select("id")
+            .single();
+
+          if (!orderError && data) {
+            order = data;
+            break;
+          }
+
+          insertError = orderError;
+          if (!isSaleOrderNumberConflict(orderError)) throw orderError;
+        }
+
+        if (!order) throw insertError;
+
+        // Remember the order row until its lines are in: a Save after a failure finishes it.
+        pendingOrderRef.current = {
+          id: order.id,
+          orderNumber: freshOrderNumber,
+          customerId: selectedCustomer.id,
+          cartFingerprint,
+        };
+
+        const { error: itemsError } = await supabase
+          .from("sale_order_items")
+          .insert(buildItems(order.id));
+
+        if (itemsError) throw itemsError;
+      }
+      pendingOrderRef.current = null;
 
       // Clear draft after successful save
       await deleteDraft();
