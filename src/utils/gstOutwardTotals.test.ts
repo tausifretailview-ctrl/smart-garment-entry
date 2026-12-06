@@ -36,9 +36,11 @@ describe("outwardTotalsFromBills (GSTR-3B 3.1 = GSTR-1 rules)", () => {
   it("puts a sale to another state, and an export bill, under IGST", () => {
     const t = outwardTotalsFromBills(
       [
-        { id: "local", tax_type: "exclusive", customerGstin: SAME_STATE_BUYER },
-        { id: "inter", tax_type: "exclusive", customerGstin: OTHER_STATE_BUYER },
-        { id: "export", tax_type: "exclusive", customerGstin: "", zeroRated: true },
+        // POS bills: an exclusive line is saved before tax (a Sales Invoice saves it with tax;
+        // see gstExclusiveInvoiceLines.test.ts).
+        { id: "local", sale_type: "pos", tax_type: "exclusive", customerGstin: SAME_STATE_BUYER },
+        { id: "inter", sale_type: "pos", tax_type: "exclusive", customerGstin: OTHER_STATE_BUYER },
+        { id: "export", sale_type: "pos", tax_type: "exclusive", customerGstin: "", zeroRated: true },
       ],
       [
         { sale_id: "local", line_total: 1000, gst_percent: 18 },

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { coerceToMap } from "@/lib/coerceToMap";
+import { fetchAllRows, type RangeQuery } from "@/lib/data/fetchInIdBatches";
 import { voucherSettlementCredit } from "@/utils/paymentSettlementBreakdown";
 import { buildPurchaseReturnAdjustByBillId } from "@/utils/purchaseBillReturnAdjust";
 import { supplierCreditNoteLedgerDebit } from "@/utils/purchaseSupplierLedgerCn";
@@ -152,6 +153,19 @@ type BillRow = {
 };
 
 /** PostgREST / Postgres “missing column” — retry with a simpler SELECT. */
+/**
+ * Every row of one read. The server answers at most 1,000 rows per request and drops the rest
+ * without an error, so a shop with more purchase bills or payments than that got supplier
+ * balances worked out from a part of its history. `build()` returns a fresh query ordered by `id`.
+ */
+async function readEveryRow<T>(build: () => unknown): Promise<{ data: T[] | null; error: unknown }> {
+  try {
+    return { data: await fetchAllRows<T>(build as () => RangeQuery<T>), error: null };
+  } catch (error) {
+    return { data: null, error };
+  }
+}
+
 function isRecoverableSchemaError(err: unknown): boolean {
   const m = String((err as { message?: string })?.message || "").toLowerCase();
   return (
@@ -181,11 +195,14 @@ async function fetchPurchaseReturnsForBalance(client: SupabaseClient, organizati
   ];
   let lastErr: unknown;
   for (const sel of tiers) {
-    const { data, error } = await (client as any)
-      .from("purchase_returns")
-      .select(sel)
-      .eq("organization_id", organizationId)
-      .is("deleted_at", null);
+    const { data, error } = await readEveryRow<any>(() =>
+      (client as any)
+        .from("purchase_returns")
+        .select(sel)
+        .eq("organization_id", organizationId)
+        .is("deleted_at", null)
+        .order("id"),
+    );
     if (!error) {
       return ((data as any[]) || [])
         .filter((row): row is Record<string, unknown> => row != null && typeof row === "object")
@@ -329,13 +346,14 @@ async function fetchPurchaseBillsForBalance(client: SupabaseClient, organization
       .from("purchase_bills")
       .select("id, supplier_id, net_amount, paid_amount, software_bill_no, supplier_invoice_no")
       .eq("organization_id", organizationId)
-      .is("deleted_at", null);
+      .is("deleted_at", null)
+      .order("id");
 
-  let res = await base().or("is_cancelled.is.null,is_cancelled.eq.false");
+  const res = await readEveryRow<BillRow>(() => base().or("is_cancelled.is.null,is_cancelled.eq.false"));
   if (!res.error) return (res.data || []) as BillRow[];
 
   if (isRecoverableSchemaError(res.error)) {
-    const fallback = await base();
+    const fallback = await readEveryRow<BillRow>(() => base());
     if (fallback.error) {
       console.error("[supplierBalance] purchase_bills fetch failed", fallback.error);
       return [];
@@ -495,11 +513,17 @@ export async function fetchSupplierBalanceSnapshotsForOrg(
 ): Promise<Map<string, SupplierBalanceSnapshot>> {
   const map = EMPTY_SUPPLIER_BALANCE_MAP();
   try {
-    const { data: suppliersData, error: suppliersError } = await client
-      .from("suppliers")
-      .select("id, opening_balance")
-      .eq("organization_id", organizationId)
-      .is("deleted_at", null);
+    const { data: suppliersData, error: suppliersError } = await readEveryRow<{
+      id: string;
+      opening_balance: number | null;
+    }>(() =>
+      client
+        .from("suppliers")
+        .select("id, opening_balance")
+        .eq("organization_id", organizationId)
+        .is("deleted_at", null)
+        .order("id"),
+    );
 
     if (suppliersError) {
       console.error("[supplierBalance] suppliers fetch failed", suppliersError);
@@ -513,25 +537,31 @@ export async function fetchSupplierBalanceSnapshotsForOrg(
       console.error("[supplierBalance] bills aggregation failed", billsErr);
     }
 
-    const { data: voucherPayments, error: voucherError } = await client
-      .from("voucher_entries")
-      .select("reference_id, total_amount, discount_amount, description")
-      .eq("organization_id", organizationId)
-      .in("reference_type", ["supplier", "SupplierPayment", "supplier_payment", "purchase"])
-      .eq("voucher_type", "payment")
-      .is("deleted_at", null);
+    const { data: voucherPayments, error: voucherError } = await readEveryRow<VoucherPaymentRow>(() =>
+      client
+        .from("voucher_entries")
+        .select("reference_id, total_amount, discount_amount, description")
+        .eq("organization_id", organizationId)
+        .in("reference_type", ["supplier", "SupplierPayment", "supplier_payment", "purchase"])
+        .eq("voucher_type", "payment")
+        .is("deleted_at", null)
+        .order("id"),
+    );
 
     if (voucherError) {
       console.error("[supplierBalance] supplier payment vouchers fetch failed", voucherError);
     }
 
-    const { data: creditNotes, error: creditNoteError } = await client
-      .from("voucher_entries")
-      .select("id, reference_id, total_amount")
-      .eq("organization_id", organizationId)
-      .in("reference_type", ["supplier", "SupplierPayment", "supplier_payment", "purchase"])
-      .eq("voucher_type", "credit_note")
-      .is("deleted_at", null);
+    const { data: creditNotes, error: creditNoteError } = await readEveryRow<CreditNoteRow>(() =>
+      client
+        .from("voucher_entries")
+        .select("id, reference_id, total_amount")
+        .eq("organization_id", organizationId)
+        .in("reference_type", ["supplier", "SupplierPayment", "supplier_payment", "purchase"])
+        .eq("voucher_type", "credit_note")
+        .is("deleted_at", null)
+        .order("id"),
+    );
 
     if (creditNoteError) {
       console.error("[supplierBalance] supplier credit notes fetch failed", creditNoteError);
@@ -544,13 +574,19 @@ export async function fetchSupplierBalanceSnapshotsForOrg(
       console.error("[supplierBalance] purchase_returns aggregation failed", prsErr);
     }
 
-    const { data: supplierReceipts, error: rcError } = await client
-      .from("voucher_entries")
-      .select("reference_id, total_amount")
-      .eq("organization_id", organizationId)
-      .in("reference_type", ["supplier", "SupplierPayment", "supplier_payment", "purchase"])
-      .eq("voucher_type", "receipt")
-      .is("deleted_at", null);
+    const { data: supplierReceipts, error: rcError } = await readEveryRow<{
+      reference_id: string | null;
+      total_amount: number | null;
+    }>(() =>
+      client
+        .from("voucher_entries")
+        .select("reference_id, total_amount")
+        .eq("organization_id", organizationId)
+        .in("reference_type", ["supplier", "SupplierPayment", "supplier_payment", "purchase"])
+        .eq("voucher_type", "receipt")
+        .is("deleted_at", null)
+        .order("id"),
+    );
 
     if (rcError) {
       console.error("[supplierBalance] supplier receipts fetch failed", rcError);

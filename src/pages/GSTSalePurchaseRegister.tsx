@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
+import { fetchAllRows, fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { Badge } from "@/components/ui/badge";
@@ -33,6 +33,8 @@ import {
 } from "@/utils/fetchAllRows";
 import { isAllDcDocument, withoutDcLines } from "@/utils/gstDcExclusion";
 import { isHeldOrCancelledSale } from "@/utils/posHoldBill";
+import { localDayBounds } from "@/lib/localDayBounds";
+import { exclusiveLineTotalHasTax } from "@/utils/gstOutwardTotals";
 import { InsightsKpiCard } from "@/components/business-insights/insightsLayout";
 import { ResetPersistedFiltersButton } from "@/components/ResetPersistedFiltersButton";
 import { getOrgSettingsRow } from "@/hooks/useSettings";
@@ -170,6 +172,10 @@ const GSTSalePurchaseRegister = () => {
         });
       }
 
+      // The period runs from 12:00 am of the first day. `new Date("yyyy-mm-dd")` is 5:30 am in
+      // India, so bills made before 5:30 am on the first day were in no month's register.
+      const { startIso: periodStartIso, endIso: periodEndIso } = localDayBounds(fromDate, toDate);
+      // For the file name and the sheet heading only.
       const fromDateObj = new Date(fromDate);
       const toDateObj = new Date(toDate);
       toDateObj.setHours(23, 59, 59, 999);
@@ -206,7 +212,7 @@ const GSTSalePurchaseRegister = () => {
       };
 
       // ===== Fetch Invoice Sales Data (sale_type = 'invoice') =====
-      const { data: invoiceSalesRows } = await supabase
+      const invoiceSalesRows = await fetchAllRows(() => supabase
         .from("sales")
         .select(`
           id, sale_number, sale_date, customer_name, net_amount, tax_type,
@@ -217,12 +223,13 @@ const GSTSalePurchaseRegister = () => {
         .eq("sale_type", "invoice")
         .is("deleted_at", null)
         .eq("is_cancelled", false)
-        .gte("sale_date", fromDateObj.toISOString())
-        .lte("sale_date", toDateObj.toISOString())
-        .order("sale_date", { ascending: true });
+        .gte("sale_date", periodStartIso)
+        .lte("sale_date", periodEndIso)
+        .order("sale_date", { ascending: true })
+        .order("id"));
 
       // ===== Fetch POS Sales Data (sale_type = 'pos') =====
-      const { data: posSalesRows } = await supabase
+      const posSalesRows = await fetchAllRows(() => supabase
         .from("sales")
         .select(`
           id, sale_number, sale_date, customer_name, net_amount, tax_type,
@@ -233,9 +240,10 @@ const GSTSalePurchaseRegister = () => {
         .eq("sale_type", "pos")
         .is("deleted_at", null)
         .eq("is_cancelled", false)
-        .gte("sale_date", fromDateObj.toISOString())
-        .lte("sale_date", toDateObj.toISOString())
-        .order("sale_date", { ascending: true });
+        .gte("sale_date", periodStartIso)
+        .lte("sale_date", periodEndIso)
+        .order("sale_date", { ascending: true })
+        .order("id"));
 
       // Held carts (Hold/ bills) and cancelled bills are not supplies.
       const salesData = (invoiceSalesRows || []).filter((s) => !isHeldOrCancelledSale(s));
@@ -280,7 +288,18 @@ const GSTSalePurchaseRegister = () => {
         const customerGSTIN = (sale.customers as any)?.gst_number || "";
         const isInterStateTx = isInterState(businessGSTIN, customerGSTIN);
         const taxType = normalizeGstTaxType((sale as any).tax_type);
-        const breakup = calculateGSTBreakup(items, taxType, isInterStateTx);
+        // A Sales Invoice "Exclusive" line is saved with GST added; take the tax out first, or
+        // the register charges GST on GST.
+        const breakup = calculateGSTBreakup(
+          exclusiveLineTotalHasTax(taxType, "invoice")
+            ? items.map((i: { line_total?: number | null; gst_percent?: number | null }) => ({
+                ...i,
+                line_total: (Number(i.line_total) || 0) / (1 + (Number(i.gst_percent) || 0) / 100),
+              }))
+            : items,
+          taxType,
+          isInterStateTx,
+        );
         calculateInvoiceValue(breakup);
 
         return {
@@ -363,7 +382,7 @@ const GSTSalePurchaseRegister = () => {
       });
 
       // ===== Fetch Sale Returns =====
-      const { data: saleReturnsData } = await supabase
+      const saleReturnsData = await fetchAllRows(() => supabase
         .from("sale_returns")
         .select(`
           id, return_number, return_date, customer_name, net_amount, gst_amount, linked_sale_id,
@@ -373,7 +392,8 @@ const GSTSalePurchaseRegister = () => {
         .is("deleted_at", null)
         .gte("return_date", fromDate)
         .lte("return_date", toDate)
-        .order("return_date", { ascending: true });
+        .order("return_date", { ascending: true })
+        .order("id"));
 
       const linkedSaleIds = [
         ...new Set(
@@ -445,7 +465,7 @@ const GSTSalePurchaseRegister = () => {
       });
 
       // ===== Fetch Purchase Bills (exclude DC purchases) =====
-      const { data: purchaseData } = await supabase
+      const purchaseData = await fetchAllRows(() => supabase
         .from("purchase_bills")
         .select(`
           id, supplier_invoice_no, bill_date, supplier_name, net_amount, gross_amount, discount_amount, is_dc_purchase,
@@ -456,7 +476,8 @@ const GSTSalePurchaseRegister = () => {
         .or("is_dc_purchase.is.null,is_dc_purchase.eq.false")
         .gte("bill_date", fromDate)
         .lte("bill_date", toDate)
-        .order("bill_date", { ascending: true });
+        .order("bill_date", { ascending: true })
+        .order("id"));
 
       const purchaseIds = purchaseData?.map(p => p.id) || [];
       // FIX G8: Use static import
@@ -524,7 +545,7 @@ const GSTSalePurchaseRegister = () => {
       });
 
       // ===== Fetch Purchase Returns =====
-      const { data: purchaseReturnsData } = await supabase
+      const purchaseReturnsData = await fetchAllRows(() => supabase
         .from("purchase_returns")
         .select(`
           id, return_date, supplier_name, net_amount, gst_amount, original_bill_number,
@@ -535,7 +556,8 @@ const GSTSalePurchaseRegister = () => {
         .eq("is_dc", false)
         .gte("return_date", fromDate)
         .lte("return_date", toDate)
-        .order("return_date", { ascending: true });
+        .order("return_date", { ascending: true })
+        .order("id"));
 
       const purchaseReturnIds = purchaseReturnsData?.map(pr => pr.id) || [];
       // FIX G8: Use static import

@@ -25,6 +25,7 @@ import { Check, ChevronsUpDown } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { QuietRefreshBar } from "@/components/QuietRefreshBar";
 import { fetchAllRows, fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
+import { localDayEndUtcIso, localDayStartUtcIso } from "@/lib/localDayBounds";
 
 interface LedgerRow {
   id: string;
@@ -197,8 +198,11 @@ export default function CustomerLedgerPage() {
         .eq("organization_id", currentOrganization!.id)
         .is("deleted_at", null)
         .not("payment_status", "in", '("cancelled","hold")');
-      if (fromDate) salesQuery = salesQuery.gte("sale_date", format(fromDate, "yyyy-MM-dd"));
-      if (toDate) salesQuery = salesQuery.lte("sale_date", format(toDate, "yyyy-MM-dd"));
+      // sale_date carries the bill's time: use the whole day, or the last day's bills are dropped.
+      const fromIso = fromDate ? localDayStartUtcIso(format(fromDate, "yyyy-MM-dd")) : null;
+      const toIso = toDate ? localDayEndUtcIso(format(toDate, "yyyy-MM-dd")) : null;
+      if (fromIso) salesQuery = salesQuery.gte("sale_date", fromIso);
+      if (toIso) salesQuery = salesQuery.lte("sale_date", toIso);
 
       const { data: inRangeSales, error: salesError } = await salesQuery;
       if (salesError) throw salesError;
