@@ -135,3 +135,31 @@ export function outwardTotalsFromBills(
   }
   return totals;
 }
+
+export type InwardDoc = {
+  net_amount?: number | null;
+  gst_amount?: number | null;
+  suppliers?: { gst_number?: string | null } | null;
+};
+
+/**
+ * GSTR-3B input side: purchase bills less purchase returns. `igst` is the part bought from
+ * suppliers in another state; the rest of `gst` is half CGST, half SGST.
+ * Pass only live, non-cancelled, non-DC documents.
+ */
+export function inwardTotalsForGstr3b(
+  purchases: ReadonlyArray<InwardDoc>,
+  purchaseReturns: ReadonlyArray<InwardDoc>,
+  businessGstin: string | null,
+): { taxable: number; gst: number; igst: number } {
+  const totals = { taxable: 0, gst: 0, igst: 0 };
+  const add = (doc: InwardDoc, sign: 1 | -1) => {
+    const gst = Number(doc.gst_amount) || 0;
+    totals.taxable += sign * ((Number(doc.net_amount) || 0) - gst);
+    totals.gst += sign * gst;
+    if (isInterState(businessGstin, doc.suppliers?.gst_number ?? null)) totals.igst += sign * gst;
+  };
+  for (const p of purchases) add(p, 1);
+  for (const r of purchaseReturns) add(r, -1);
+  return totals;
+}

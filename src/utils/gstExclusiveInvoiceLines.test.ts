@@ -96,3 +96,48 @@ describe("GSTR-3B outward totals and GST Analysis agree with the books", () => {
     expect(round2(asSaved.taxable)).toBe(10000);
   });
 });
+
+describe("other state (IGST) needs a full GSTIN", () => {
+  it("reads the state only from a 15-character GSTIN", async () => {
+    const { isInterState } = await import("@/utils/gstRegisterUtils");
+    const shop = "27AAAAA0000A1Z5";
+    expect(isInterState(shop, "24AAAAA0000A1Z5")).toBe(true);
+    expect(isInterState(shop, " 24aaaaa0000a1z5 ")).toBe(true);
+    expect(isInterState(shop, "27BBBBB1111B1Z5")).toBe(false);
+    // Was IGST by the first two characters; the GSTR-1 file already said CGST + SGST.
+    expect(isInterState(shop, "NA")).toBe(false);
+    expect(isInterState(shop, "URP")).toBe(false);
+    expect(isInterState(shop, "24ABCDE")).toBe(false);
+    expect(isInterState(shop, "")).toBe(false);
+    expect(isInterState(shop, null)).toBe(false);
+    expect(isInterState(null, "24AAAAA0000A1Z5")).toBe(false);
+  });
+});
+
+describe("GSTR-3B input credit", () => {
+  it("takes purchase returns off and shows other-state purchases as IGST", async () => {
+    const { inwardTotalsForGstr3b } = await import("@/utils/gstOutwardTotals");
+    const shop = "27AAAAA0000A1Z5";
+    const totals = inwardTotalsForGstr3b(
+      [
+        { net_amount: 105000, gst_amount: 5000, suppliers: { gst_number: "27BBBBB1111B1Z5" } },
+        { net_amount: 105000, gst_amount: 5000, suppliers: { gst_number: "24CCCCC2222C1Z5" } },
+        { net_amount: 1000, gst_amount: 0, suppliers: null },
+      ],
+      [{ net_amount: 21000, gst_amount: 1000, suppliers: { gst_number: "27BBBBB1111B1Z5" } }],
+      shop,
+    );
+    expect(totals.taxable).toBe(100000 + 100000 + 1000 - 20000);
+    expect(totals.gst).toBe(9000);
+    expect(totals.igst).toBe(5000);
+  });
+
+  it("the GSTR-3B tab leaves out cancelled purchases and counts every sale return", () => {
+    const fs = require("node:fs") as typeof import("node:fs");
+    const source = fs.readFileSync("src/pages/GSTReports.tsx", "utf8");
+    expect(source).toContain('.not("is_cancelled", "is", true)');
+    expect(source).not.toContain('.in("refund_type", ["credit_note", "exchange"])');
+    expect(source).toContain("inwardTotalsForGstr3b(purchaseData, purchaseReturnData, businessGSTIN)");
+    expect(source).not.toMatch(/new Date\(fromDate\);\s*\n\s*const toDateObj = new Date\(toDate\);/);
+  });
+});
