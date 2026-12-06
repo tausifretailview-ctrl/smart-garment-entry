@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  alertShopLabel,
   cashierMessage,
   dueCashierSlot,
   dueDayEndSlot,
@@ -14,6 +15,8 @@ import {
   reviewMessage,
   salesmanLine,
   salesmanTotals,
+  titleForShop,
+  tokensOfOtherShops,
 } from "../supabase/functions/_shared/ownerAlertSchedule";
 
 const base: OwnerAlertSettings = {
@@ -154,5 +157,29 @@ describe("salesman summary", () => {
     const t = { totalBills: 1, totalAmount: 100, totalCash: 100, totalUpi: 0, totalCard: 0, totalBalance: 0, refundAmount: 0, totalSaleReturnAdjust: 0 };
     expect(cashierMessage(720, t).body).not.toContain("Salesmen");
     expect(cashierMessage(720, t, salesmanTotals(rows)).body).toContain("\nSalesmen: amit");
+  });
+});
+
+describe("an alert names its shop on a phone that gets several shops' alerts", () => {
+  it("uses the shop's short name when set, else its name", () => {
+    expect(alertShopLabel({ name: "PATEL RCHOICE PRCAMEN", settings: { short_name: " PRCM " } })).toBe("PRCM");
+    expect(alertShopLabel({ name: "  KS  Footwear ", settings: {} })).toBe("KS Footwear");
+    expect(alertShopLabel({ name: "Shop", settings: ["short_name"] })).toBe("Shop");
+    expect(alertShopLabel(null)).toBe("");
+  });
+
+  it("puts the shop before the title; no shop name leaves the title as it was", () => {
+    expect(titleForShop("New bill POS/26-27/7", "PRCM")).toBe("PRCM · New bill POS/26-27/7");
+    expect(titleForShop("New bill POS/26-27/7", "")).toBe("New bill POS/26-27/7");
+  });
+
+  it("finds the phones that are also turned on in another shop", () => {
+    const rows = [
+      { fcm_token: "phone-1", organization_id: "shop-b" },
+      { fcm_token: "phone-2", organization_id: "shop-a" },
+      { fcm_token: "", organization_id: "shop-b" },
+    ];
+    expect([...tokensOfOtherShops(rows, "shop-a")]).toEqual(["phone-1"]);
+    expect(tokensOfOtherShops(null, "shop-a").size).toBe(0);
   });
 });

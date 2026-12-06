@@ -8,7 +8,7 @@ import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import { chatTapUserId, ownerAlertTapPath } from "@/lib/ownerAlertTap";
+import { alertTapOrgId, chatTapUserId, ownerAlertTapPath } from "@/lib/ownerAlertTap";
 
 /**
  * owner_* tables come from migration 20261231170000, applied by hand. Lovable regenerates
@@ -213,20 +213,25 @@ export async function refreshOwnerAlertsToken(organizationId: string, userId: st
   }
 }
 
-/** Tapping an alert opens its screen (see ownerAlertTapPath); a chat message opens that chat. */
+/**
+ * Tapping an alert opens its screen (see ownerAlertTapPath); a chat message opens that chat.
+ * `orgId` is the alert's shop (null from an older server bundle): see alertTapPlace.
+ */
 export async function listenForOwnerAlertTaps(
-  onTap: (path: string) => void,
-  onChatTap?: (userId: string) => void,
+  onTap: (path: string, orgId: string | null) => void,
+  onChatTap?: (userId: string, orgId: string | null) => void,
 ): Promise<() => void> {
   if (!isOwnerPushSupported()) return () => undefined;
   const handle = await Push.addListener("pushNotificationActionPerformed", (action) => {
-    const chatUserId = chatTapUserId(action.notification?.data);
+    const data = action.notification?.data;
+    const orgId = alertTapOrgId(data);
+    const chatUserId = chatTapUserId(data);
     if (chatUserId && onChatTap) {
-      onChatTap(chatUserId);
+      onChatTap(chatUserId, orgId);
       return;
     }
-    const path = ownerAlertTapPath(action.notification?.data);
-    if (path) onTap(path);
+    const path = ownerAlertTapPath(data);
+    if (path) onTap(path, orgId);
   });
   return () => void handle.remove();
 }

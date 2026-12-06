@@ -10,6 +10,7 @@ import {
   type CashierTotals,
   type OwnerAlertSettings,
   type SalesmanTotal,
+  alertShopLabel,
   cashierMessage,
   dayEndMessage,
   dueCashierSlot,
@@ -24,6 +25,8 @@ import {
   salesmanTotals,
   shouldSendInvoiceAlert,
   slotMinutes,
+  titleForShop,
+  tokensOfOtherShops,
 } from "../_shared/ownerAlertSchedule.ts";
 
 // owner-alerts: phone notifications for shop owners (Android app, FCM).
@@ -81,6 +84,36 @@ async function claim(db: Db, organizationId: string, kind: string, ref: string):
   return error || !data ? null : data.id;
 }
 
+/**
+ * The shop of an alert, for the phone: its id and link name go with every alert so a tap opens
+ * the alert in that shop, and its name goes in the title on a phone that is turned on in more
+ * than one shop. A failed read only leaves the name out; the alert is still sent.
+ */
+async function shopForAlert(db: Db, organizationId: string, tokens: string[]) {
+  const tap: Record<string, string> = { org_id: organizationId };
+  let label = "";
+  const shared = new Set<string>();
+  try {
+    const { data: org } = await db.from("organizations").select("name, slug, settings").eq("id", organizationId).maybeSingle();
+    label = alertShopLabel(org);
+    if (typeof org?.slug === "string" && org.slug) tap.org_slug = org.slug;
+    // A token is about 160 letters: read a few at a time to keep the request short.
+    for (let i = 0; i < tokens.length; i += 20) {
+      const batch = tokens.slice(i, i + 20);
+      const { data: rows } = await db
+        .from("owner_push_devices")
+        .select("fcm_token, organization_id")
+        .in("fcm_token", batch)
+        .eq("status", "active")
+        .neq("organization_id", organizationId);
+      for (const t of tokensOfOtherShops(rows, organizationId)) shared.add(t);
+    }
+  } catch (e) {
+    console.error("owner-alerts shop name failed", e instanceof Error ? e.message : e);
+  }
+  return { tap, titleFor: (token: string, title: string) => (shared.has(token) ? titleForShop(title, label) : title) };
+}
+
 async function sendToOwners(
   db: Db,
   sa: ServiceAccount,
@@ -94,10 +127,11 @@ async function sendToOwners(
     .select("id, fcm_token")
     .eq("organization_id", organizationId)
     .eq("status", "active");
+  const shop = await shopForAlert(db, organizationId, (devices ?? []).map((d) => String(d.fcm_token)));
   let sent = 0;
   let failed = 0;
   for (const d of devices ?? []) {
-    const r = await sendFcmAndroidNotification(sa, d.fcm_token, msg, data);
+    const r = await sendFcmAndroidNotification(sa, d.fcm_token, { ...msg, title: shop.titleFor(d.fcm_token, msg.title) }, { ...data, ...shop.tap });
     if (r.ok) {
       sent++;
     } else {
@@ -291,11 +325,12 @@ async function sendChatPush(db: Db, sa: ServiceAccount, organizationId: string, 
     title: `💬 ${m.sender_name || "Shop chat"}`,
     body: text.length > 180 ? `${text.slice(0, 180)}…` : text,
   };
-  const data = { route: "/", chat_user_id: String(m.sender_user_id), kind: "team_chat" };
+  const shop = await shopForAlert(db, organizationId, (devices ?? []).map((d) => String(d.fcm_token)));
+  const data = { route: "/", chat_user_id: String(m.sender_user_id), kind: "team_chat", ...shop.tap };
   let sent = 0;
   let failed = 0;
   for (const d of devices ?? []) {
-    const r = await sendFcmAndroidNotification(sa, d.fcm_token, msg, data);
+    const r = await sendFcmAndroidNotification(sa, d.fcm_token, { ...msg, title: shop.titleFor(d.fcm_token, msg.title) }, data);
     if (r.ok) {
       sent++;
     } else {

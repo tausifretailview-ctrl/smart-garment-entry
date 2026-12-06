@@ -28,6 +28,16 @@ describe("owner alerts wiring", () => {
     expect(src).toMatch(/message: \{\s*token,\s*notification,/);
   });
 
+  it("every alert carries its shop, and the app opens a tapped alert in that shop", () => {
+    const fn = read("supabase/functions/owner-alerts/index.ts");
+    expect(fn).toContain("org_id: organizationId");
+    expect(fn).toContain("{ ...data, ...shop.tap }");
+    expect(fn).toContain("shop.titleFor(d.fcm_token, msg.title)");
+    const bridge = read("src/components/OwnerPushBridge.tsx");
+    expect(bridge).toContain("alertTapPlace(tapped.orgId, orgId, organizations, hasResolvedOrganizations)");
+    expect(bridge).toContain("switchOrganization(place.shop.id)");
+  });
+
   it("migration keeps alerts off until a shop enables them", () => {
     const sql = read("supabase/migrations/20261231170000_owner_alerts.sql");
     expect(sql).toContain("enabled boolean NOT NULL DEFAULT false");
