@@ -32,9 +32,12 @@ export function sizeStockResultKey(
     size_group_id?: string | null;
   },
   bySizeGroup: boolean,
+  /** "Show each size group as its own result": brands stay apart, size groups too. */
+  splitBySizeGroup = false,
 ): string {
   if (bySizeGroup) return `${normName(p.product_name)}||sg:${p.size_group_id ?? ""}`;
-  return `${norm(p.product_name)}||${norm(p.brand)}||${norm(p.category)}||${norm(p.style)}`;
+  const key = `${norm(p.product_name)}||${norm(p.brand)}||${norm(p.category)}||${norm(p.style)}`;
+  return splitBySizeGroup ? `${key}||sg:${p.size_group_id ?? ""}` : key;
 }
 
 /** Field Sales search: the group of a product whose name holds no size. */
@@ -51,4 +54,94 @@ export function joinBrands(brands: ReadonlyArray<string | null | undefined>): st
     if (t && !seen.has(t.toUpperCase())) seen.set(t.toUpperCase(), t);
   }
   return [...seen.values()].join(" / ");
+}
+
+/**
+ * Settings → Field Sales → "Show each size group of a product as its own search result".
+ *
+ * A product keeps one size group ("1-6") but can hold sizes of another one too (SHOES-KS-2026:
+ * sizes 1-11, saved with group "1-6", the shop also has a "7-11" group). With this on, Size Stock
+ * and the Field Sales search list it twice, "1-6" and "7-11", and each shows only its own sizes.
+ * The "all brands together" option above splits the same way.
+ */
+export const STOCK_SEARCH_SPLIT_SIZE_GROUPS_SETTING = "stock_search_split_size_groups" as const;
+
+export function readStockSearchSplitSizeGroups(saleSettings: unknown): boolean {
+  const s = saleSettings as Record<string, unknown> | null | undefined;
+  return s?.[STOCK_SEARCH_SPLIT_SIZE_GROUPS_SETTING] === true || s?.[STOCK_SEARCH_BY_SIZE_GROUP_SETTING] === true;
+}
+
+/** A size group as the shop saved it (size_groups row: sizes is a JSON list). */
+export type SizeGroupDef = { id: string; group_name?: string | null; sizes?: unknown };
+
+/** A size as the size grid compares it ("08" = "8", " 6 " = "6", "xl" = "XL"). */
+export function groupSizeKey(size: unknown): string {
+  const raw =
+    typeof size === "string" || typeof size === "number"
+      ? String(size)
+      : String((size as { size?: unknown; name?: unknown } | null)?.size ?? (size as { name?: unknown } | null)?.name ?? "");
+  const upper = raw.trim().toUpperCase();
+  return /^\d+$/.test(upper) ? String(parseInt(upper, 10)) : upper;
+}
+
+function groupSizeSet(group: SizeGroupDef | undefined): Set<string> {
+  const list = Array.isArray(group?.sizes) ? (group!.sizes as unknown[]) : [];
+  return new Set(list.map(groupSizeKey).filter(Boolean));
+}
+
+/**
+ * Which size group each of a product's sizes belongs to (size key → size group id).
+ *
+ * Sizes in the product's own group stay with it. The rest go to the shop's group that holds most
+ * of them (then the smaller group, then by name), again until none is left; a size in no group
+ * stays with the product's own group. A product with no size group is not split.
+ */
+export function splitSizesBySizeGroup(
+  ownGroupId: string | null | undefined,
+  sizes: ReadonlyArray<string | null | undefined>,
+  groups: ReadonlyArray<SizeGroupDef>,
+): Map<string, string | null> {
+  const own = ownGroupId ?? null;
+  const keys = [...new Set(sizes.map(groupSizeKey).filter(Boolean))];
+  const out = new Map<string, string | null>(keys.map((k) => [k, own]));
+  if (!own) return out;
+  const ownSizes = groupSizeSet(groups.find((g) => g.id === own));
+  let left = keys.filter((k) => !ownSizes.has(k));
+  if (ownSizes.size === 0 || left.length === 0) return out;
+
+  const candidates = groups
+    .filter((g) => g.id !== own)
+    .map((g) => ({ id: g.id, name: String(g.group_name ?? ""), sizes: groupSizeSet(g) }))
+    .filter((g) => g.sizes.size > 0);
+  while (left.length > 0) {
+    let best: (typeof candidates)[number] | null = null;
+    let bestHits = 0;
+    for (const g of candidates) {
+      const hits = left.filter((k) => g.sizes.has(k)).length;
+      if (hits === 0) continue;
+      if (
+        !best ||
+        hits > bestHits ||
+        (hits === bestHits && g.sizes.size < best.sizes.size) ||
+        (hits === bestHits && g.sizes.size === best.sizes.size && (g.name.localeCompare(best.name) || g.id.localeCompare(best.id)) < 0)
+      ) {
+        best = g;
+        bestHits = hits;
+      }
+    }
+    if (!best) break;
+    const chosen = best;
+    for (const k of left) if (chosen.sizes.has(k)) out.set(k, chosen.id);
+    left = left.filter((k) => !chosen.sizes.has(k));
+    candidates.splice(candidates.indexOf(chosen), 1);
+  }
+  return out;
+}
+
+/** The size groups a split gives, in the order their sizes first come (own group first). */
+export function sizeGroupsOfSplit(split: ReadonlyMap<string, string | null>, ownGroupId: string | null | undefined): Array<string | null> {
+  const seen = new Set<string | null>();
+  if (split.size > 0 && [...split.values()].includes(ownGroupId ?? null)) seen.add(ownGroupId ?? null);
+  for (const g of split.values()) seen.add(g);
+  return [...seen];
 }

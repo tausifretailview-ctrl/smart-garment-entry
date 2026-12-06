@@ -40,7 +40,14 @@ import { variantsForSalesmanSizeGrid, salesmanSizeBoxCount } from "@/utils/sales
 import { sizeLotQtyKey, type MergedSizeGridVariant } from "@/utils/mergeSizeColorVariantsForGrid";
 import { compareSizes } from "@/utils/sizeSort";
 import { articleKeyOf, articleNameOf, articleNamePrefixPattern, sameProductName } from "@/utils/salesmanArticle";
-import { fieldSalesNameGroupKey, joinBrands, readStockSearchBySizeGroup } from "@/utils/stockSearchGrouping";
+import {
+  fieldSalesNameGroupKey,
+  groupSizeKey,
+  joinBrands,
+  readStockSearchSplitSizeGroups,
+  splitSizesBySizeGroup,
+  type SizeGroupDef,
+} from "@/utils/stockSearchGrouping";
 import { useSizeGroups } from "@/lib/data/sizeGroups";
 import { useSettings } from "@/hooks/useSettings";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
@@ -155,17 +162,28 @@ type OrderGroup = {
   colors: Array<{ color: string; items: OrderItem[] }>;
 };
 
-/** The order card a line belongs to: its article, else its product name. */
-const orderGroupKey = (item: OrderItem) => item.product.articleKey || item.product.product_name;
+/**
+ * The order card a line belongs to: its article, else its product name — and its size group when
+ * it was picked from a size-group result ("SHOES-KS-2026 · 1-6" and "· 7-11" are two cards, so
+ * editing one never drops the other's lines).
+ */
+const orderGroupKey = (item: OrderItem) =>
+  item.product.articleKey ||
+  (item.product.groupBySizeGroup
+    ? `${item.product.product_name}|sg:${item.product.size_group_id ?? ""}`
+    : item.product.product_name);
 
 /** Order lines as one group per article / product name, sizes in garment order within each colour. */
-function groupOrderItems(items: OrderItem[]): OrderGroup[] {
+function groupOrderItems(items: OrderItem[], sizeGroupName?: (id: string) => string | undefined): OrderGroup[] {
   const groups = new Map<string, OrderGroup>();
   for (const item of items) {
     const key = orderGroupKey(item);
     let group = groups.get(key);
     if (!group) {
-      group = { key, name: item.product.articleName || item.product.product_name, imageUrl: null, quantity: 0, amount: 0, items: [], colors: [] };
+      const groupLabel =
+        item.product.groupBySizeGroup && item.product.size_group_id ? sizeGroupName?.(item.product.size_group_id) : undefined;
+      const baseName = item.product.articleName || item.product.product_name;
+      group = { key, name: groupLabel ? `${baseName} · ${groupLabel}` : baseName, imageUrl: null, quantity: 0, amount: 0, items: [], colors: [] };
       groups.set(key, group);
     }
     group.items.push(item);
@@ -191,12 +209,14 @@ const SalesmanOrderEntry = () => {
   const [searchParams] = useSearchParams();
   const { navigate } = useOrgNavigation();
   const { currentOrganization, organizationRole } = useOrganization();
-  // Settings → Field Sales: one search result per article + size group, all brands together.
+  // Settings → Field Sales: one search result per article + size group (all brands together), also
+  // when one product holds sizes of two size groups (src/utils/stockSearchGrouping.ts).
   const { data: fsSettings } = useSettings();
-  const searchBySizeGroup = readStockSearchBySizeGroup(
+  const searchBySizeGroup = readStockSearchSplitSizeGroups(
     (fsSettings as { sale_settings?: unknown } | null | undefined)?.sale_settings,
   );
   const { data: fsSizeGroups } = useSizeGroups();
+  const shopSizeGroups = useMemo(() => (fsSizeGroups || []) as SizeGroupDef[], [fsSizeGroups]);
   const sizeGroupNameById = useMemo(() => {
     const map = new Map<string, string>();
     for (const g of (fsSizeGroups || []) as Array<{ id: string; group_name: string | null }>) {
@@ -713,11 +733,28 @@ const SalesmanOrderEntry = () => {
       // saved as its own product (its size is a word of its name) goes under its article instead,
       // so "1990 (2945) 8 BROWN" and "1990 (2845) 6 TAN" are one result, like the Windows search.
       const productMap = new Map<string, { product: Product; variants: Variant[]; names: Set<string> }>();
+      // The size group of a size: its product's own, or with the option on, the group its size
+      // belongs to when the product holds sizes of two groups ("1-6" and "7-11").
+      const sizesByProduct = new Map<string, string[]>();
+      for (const v of uniqueVariants as Array<{ product_id: string; size: string }>) {
+        sizesByProduct.set(v.product_id, [...(sizesByProduct.get(v.product_id) ?? []), v.size]);
+      }
+      const splits = new Map<string, Map<string, string | null>>();
+      const sizeGroupOf = (v: any): string | null => {
+        const own = v.products?.size_group_id ?? null;
+        if (!searchBySizeGroup) return own;
+        let split = splits.get(v.product_id);
+        if (!split) {
+          split = splitSizesBySizeGroup(own, sizesByProduct.get(v.product_id) ?? [], shopSizeGroups);
+          splits.set(v.product_id, split);
+        }
+        return split.get(groupSizeKey(v.size)) ?? own;
+      };
       const groupKeyOf = (v: any): { key: string; article: string | null } => {
         const name = String(v.products.product_name ?? "");
         const sizeless = articleNameOf(name, [v.size], []);
         if (sizeless === name) {
-          return { key: fieldSalesNameGroupKey(name, v.products.size_group_id, searchBySizeGroup), article: null };
+          return { key: fieldSalesNameGroupKey(name, sizeGroupOf(v), searchBySizeGroup), article: null };
         }
         const article = articleNameOf(name, [v.size], [v.color, v.products.color]);
         return { key: `article:${articleKeyOf(article, v.products.brand, v.products.category)}`, article };
@@ -731,7 +768,7 @@ const SalesmanOrderEntry = () => {
               ...(article
                 ? { articleKey: groupKey, articleName: article, articleProductIds: [] }
                 : searchBySizeGroup
-                  ? { groupBySizeGroup: true, size_group_id: v.products.size_group_id ?? null, groupBrands: [] }
+                  ? { groupBySizeGroup: true, size_group_id: sizeGroupOf(v), groupBrands: [] }
                   : {}),
             },
             variants: [],
@@ -814,7 +851,7 @@ const SalesmanOrderEntry = () => {
       console.error("Product search error:", error);
       if (!stale()) setProducts([]);
     }
-  }, [currentOrganization?.id, searchBySizeGroup]);
+  }, [currentOrganization?.id, searchBySizeGroup, shopSizeGroups]);
 
   const addItem = (product: Product, variant: Variant, qty: number = 1) => {
     setOrderItems((prevItems) => {
@@ -923,12 +960,9 @@ const SalesmanOrderEntry = () => {
           .limit(1000);
         if (siblingError) throw siblingError;
         const want = sameProductName(product.product_name);
-        siblingRows = ((siblings || []) as ProductRow[]).filter(
-          (row) =>
-            sameProductName(row.product_name) === want &&
-            // Grouped by size group: only this size group's products (every brand).
-            (!product.groupBySizeGroup || (row.size_group_id ?? null) === (product.size_group_id ?? null)),
-        );
+        // Grouped by size group: every brand's product of the name; only this group's sizes are
+        // kept once the sizes are loaded (below).
+        siblingRows = ((siblings || []) as ProductRow[]).filter((row) => sameProductName(row.product_name) === want);
       }
 
       let productRows: ProductRow[] = siblingRows.length
@@ -979,6 +1013,26 @@ const SalesmanOrderEntry = () => {
         }
         raw = raw.filter((v) => keep.has(v.product_id));
         productRows = productRows.filter((row) => keep.has(row.id));
+      } else if (product.groupBySizeGroup) {
+        // A size-group result: the sizes of this size group only, from every product of the name
+        // (a product's own group, or the group its sizes belong to — stockSearchGrouping.ts).
+        const wantGroup = product.size_group_id ?? null;
+        const ownGroup = new Map(productRows.map((row) => [row.id, row.size_group_id ?? null]));
+        const sizesOf = new Map<string, string[]>();
+        for (const v of raw) sizesOf.set(v.product_id, [...(sizesOf.get(v.product_id) ?? []), v.size ?? ""]);
+        const splitOf = new Map<string, Map<string, string | null>>();
+        raw = raw.filter((v) => {
+          const own = ownGroup.get(v.product_id) ?? null;
+          let split = splitOf.get(v.product_id);
+          if (!split) {
+            split = splitSizesBySizeGroup(own, sizesOf.get(v.product_id) ?? [], shopSizeGroups);
+            splitOf.set(v.product_id, split);
+          }
+          return (split.get(groupSizeKey(v.size)) ?? own) === wantGroup;
+        });
+        const kept = new Set(raw.map((v) => v.product_id));
+        // Each box is labelled and ordered by this result's size group.
+        productRows = productRows.filter((row) => kept.has(row.id)).map((row) => ({ ...row, size_group_id: wantGroup }));
       }
       if (sizeGridLoadRef.current !== loadId || raw.length === 0) return;
 
@@ -1255,7 +1309,10 @@ const SalesmanOrderEntry = () => {
   };
 
   // One card per product: its sizes grouped by colour, like the order is spoken ("PUL206, black, 6 of size 4…").
-  const orderGroups = useMemo(() => groupOrderItems(orderItems), [orderItems]);
+  const orderGroups = useMemo(
+    () => groupOrderItems(orderItems, (id) => sizeGroupNameById.get(id)),
+    [orderItems, sizeGroupNameById],
+  );
   const totalPieces = orderItems.reduce((sum, item) => sum + item.quantity, 0);
   // A draft saved by an older app may lack a figure (the customer's due): show ₹0, never crash.
   const rupees = (n: number | null | undefined) => `₹${(Number(n) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -1387,7 +1444,8 @@ const SalesmanOrderEntry = () => {
                 const first = variants[0];
                 return (
                   <button
-                    key={product.id}
+                    key={`${product.articleKey ?? product.id}|${product.groupBySizeGroup ? product.size_group_id ?? "" : ""}`}
+                    data-testid="fs-product-result"
                     type="button"
                     className="flex w-full items-center gap-3 px-3 py-2.5 text-left active:bg-orange-50"
                     onClick={() => openSizeGrid(product, variants)}
