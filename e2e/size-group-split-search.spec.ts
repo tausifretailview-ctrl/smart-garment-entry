@@ -1,5 +1,5 @@
 import { test, expect } from "./support/test";
-import { E2E_ORG_ID, E2E_ORG_SLUG, E2E_USER_ID } from "./support/mockBackend";
+import { E2E_ORG_ID, E2E_ORG_SLUG, E2E_USER_ID, type MockBackend } from "./support/mockBackend";
 
 /**
  * Dec 2026: SHOES-KS-2026 is one product saved with size group "1-6" and sizes 1-11; the shop also
@@ -21,7 +21,7 @@ const variants = sizes.map((size) => ({
   mrp: 1500, pur_price: 900, sale_price: 1350, stock_qty: 2, active: true, deleted_at: null,
 }));
 
-function seed(backend: Parameters<Parameters<typeof test>[1]>[0]["backend"]) {
+function seed(backend: MockBackend) {
   Object.assign(backend.tables.settings[0], { sale_settings: { stock_search_split_size_groups: true } });
   backend
     .addRows("size_groups", sizeGroups)
