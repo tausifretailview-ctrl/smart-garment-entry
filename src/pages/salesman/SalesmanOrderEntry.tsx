@@ -40,6 +40,9 @@ import { variantsForSalesmanSizeGrid, salesmanSizeBoxCount } from "@/utils/sales
 import { sizeLotQtyKey, type MergedSizeGridVariant } from "@/utils/mergeSizeColorVariantsForGrid";
 import { compareSizes } from "@/utils/sizeSort";
 import { articleKeyOf, articleNameOf, articleNamePrefixPattern, sameProductName } from "@/utils/salesmanArticle";
+import { fieldSalesNameGroupKey, joinBrands, readStockSearchBySizeGroup } from "@/utils/stockSearchGrouping";
+import { useSizeGroups } from "@/lib/data/sizeGroups";
+import { useSettings } from "@/hooks/useSettings";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { FieldSheet } from "@/components/fieldSales/FieldSheet";
 import { FIELD_SALES_SAFE_BOTTOM, FIELD_SALES_SAFE_TOP } from "@/hooks/useFieldSalesShell";
@@ -89,6 +92,13 @@ interface Product {
   articleName?: string;
   /** The article's products found by the search (the size sheet also looks for the rest). */
   articleProductIds?: string[];
+  /**
+   * Settings → Field Sales "Search by article and size group": this result is the name's
+   * products of one size group (size_group_id), all brands. The size sheet keeps to them.
+   */
+  groupBySizeGroup?: boolean;
+  /** Brands in a size-group result (shown under its name). */
+  groupBrands?: string[];
 }
 
 interface Variant {
@@ -181,6 +191,19 @@ const SalesmanOrderEntry = () => {
   const [searchParams] = useSearchParams();
   const { navigate } = useOrgNavigation();
   const { currentOrganization, organizationRole } = useOrganization();
+  // Settings → Field Sales: one search result per article + size group, all brands together.
+  const { data: fsSettings } = useSettings();
+  const searchBySizeGroup = readStockSearchBySizeGroup(
+    (fsSettings as { sale_settings?: unknown } | null | undefined)?.sale_settings,
+  );
+  const { data: fsSizeGroups } = useSizeGroups();
+  const sizeGroupNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const g of (fsSizeGroups || []) as Array<{ id: string; group_name: string | null }>) {
+      if (g.group_name) map.set(g.id, g.group_name);
+    }
+    return map;
+  }, [fsSizeGroups]);
   const { user } = useAuth();
   const { hasSpecialPermission } = useUserPermissions();
   // Edit a saved order (/salesman/order/:orderId/edit) until the shop accepts or bills it (SQL 110).
@@ -693,7 +716,9 @@ const SalesmanOrderEntry = () => {
       const groupKeyOf = (v: any): { key: string; article: string | null } => {
         const name = String(v.products.product_name ?? "");
         const sizeless = articleNameOf(name, [v.size], []);
-        if (sizeless === name) return { key: `name:${sameProductName(name)}`, article: null };
+        if (sizeless === name) {
+          return { key: fieldSalesNameGroupKey(name, v.products.size_group_id, searchBySizeGroup), article: null };
+        }
         const article = articleNameOf(name, [v.size], [v.color, v.products.color]);
         return { key: `article:${articleKeyOf(article, v.products.brand, v.products.category)}`, article };
       };
@@ -705,7 +730,9 @@ const SalesmanOrderEntry = () => {
               ...(v.products as Product),
               ...(article
                 ? { articleKey: groupKey, articleName: article, articleProductIds: [] }
-                : {}),
+                : searchBySizeGroup
+                  ? { groupBySizeGroup: true, size_group_id: v.products.size_group_id ?? null, groupBrands: [] }
+                  : {}),
             },
             variants: [],
             names: new Set(),
@@ -713,6 +740,9 @@ const SalesmanOrderEntry = () => {
         }
         const existing = productMap.get(groupKey)!;
         existing.names.add(String(v.products.product_name ?? ""));
+        if (existing.product.groupBrands && v.products.brand && !existing.product.groupBrands.includes(v.products.brand)) {
+          existing.product.groupBrands.push(v.products.brand);
+        }
         if (existing.product.articleProductIds && !existing.product.articleProductIds.includes(v.product_id)) {
           existing.product.articleProductIds.push(v.product_id);
         }
@@ -784,7 +814,7 @@ const SalesmanOrderEntry = () => {
       console.error("Product search error:", error);
       if (!stale()) setProducts([]);
     }
-  }, [currentOrganization?.id]);
+  }, [currentOrganization?.id, searchBySizeGroup]);
 
   const addItem = (product: Product, variant: Variant, qty: number = 1) => {
     setOrderItems((prevItems) => {
@@ -893,7 +923,12 @@ const SalesmanOrderEntry = () => {
           .limit(1000);
         if (siblingError) throw siblingError;
         const want = sameProductName(product.product_name);
-        siblingRows = ((siblings || []) as ProductRow[]).filter((row) => sameProductName(row.product_name) === want);
+        siblingRows = ((siblings || []) as ProductRow[]).filter(
+          (row) =>
+            sameProductName(row.product_name) === want &&
+            // Grouped by size group: only this size group's products (every brand).
+            (!product.groupBySizeGroup || (row.size_group_id ?? null) === (product.size_group_id ?? null)),
+        );
       }
 
       let productRows: ProductRow[] = siblingRows.length
@@ -1368,7 +1403,14 @@ const SalesmanOrderEntry = () => {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[15px] font-semibold leading-tight">{product.product_name}</span>
                       <span className="mt-0.5 block truncate text-xs leading-tight text-slate-500">
-                        {[product.brand, product.category, `${salesmanSizeBoxCount(variants)} sizes`].filter(Boolean).join(" · ")}
+                        {(product.groupBySizeGroup
+                          ? [
+                              joinBrands(product.groupBrands?.length ? product.groupBrands : [product.brand]),
+                              product.size_group_id ? sizeGroupNameById.get(product.size_group_id) : "No size group",
+                              `${salesmanSizeBoxCount(variants)} sizes`,
+                            ]
+                          : [product.brand, product.category, `${salesmanSizeBoxCount(variants)} sizes`]
+                        ).filter(Boolean).join(" · ")}
                       </span>
                       <span className={cn("mt-0.5 block text-xs font-semibold leading-tight", stock > 0 ? "text-emerald-600" : "text-red-500")}>
                         {stock > 0 ? `${stock} in stock` : "No stock"}
