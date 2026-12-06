@@ -145,7 +145,6 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { MobilePageHeader } from "@/components/mobile/MobilePageHeader";
 import { MobileStatStrip } from "@/components/mobile/MobileStatStrip";
 import { MobilePeriodChips } from "@/components/mobile/MobilePeriodChips";
-import { MobileBottomNav } from "@/components/mobile/MobileBottomNav";
 import { cn } from "@/lib/utils";
 import { useTabCacheLayout } from "@/contexts/TabCacheLayoutContext";
 import { useSharedAppShell } from "@/contexts/SharedAppShellContext";
@@ -3972,7 +3971,6 @@ export default function SalesInvoiceDashboard() {
           </div>
         )}
 
-        <MobileBottomNav />
       </div>
     );
   }

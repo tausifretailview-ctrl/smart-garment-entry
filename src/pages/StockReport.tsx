@@ -25,7 +25,6 @@ import { QuietRefreshBar } from "@/components/QuietRefreshBar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MobilePageHeader } from "@/components/mobile/MobilePageHeader";
 import { MobileStatStrip } from "@/components/mobile/MobileStatStrip";
-import { MobileBottomNav } from "@/components/mobile/MobileBottomNav";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useProductFieldSettings, useSettings, type ProductFieldKey } from "@/hooks/useSettings";
 import { fetchTransferInByVariantId, fetchTransferOutByVariantId } from "@/lib/stockTransferStockReport";
@@ -1889,7 +1888,6 @@ export default function StockReport() {
           )}
         </div>
 
-        <MobileBottomNav />
         {currentOrganization?.id && (
           <>
             <MergeDuplicateBrandsDialog

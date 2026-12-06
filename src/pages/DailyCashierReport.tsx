@@ -29,7 +29,6 @@ const loadJsPdf = (): Promise<typeof jsPDFType> =>
 
 import { useIsMobile } from "@/hooks/use-mobile";
 import { MobilePageHeader } from "@/components/mobile/MobilePageHeader";
-import { MobileBottomNav } from "@/components/mobile/MobileBottomNav";
 import { mobilePageScrollWithNavClass } from "@/lib/mobileShell";
 import { addDays, subDays } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -1672,7 +1671,6 @@ const DailyCashierReport = () => {
         </div>
 
         <LazyFloatingCashTally open={cashTallyOpen} onOpenChange={setCashTallyOpen} />
-        <MobileBottomNav />
       </div>
     );
   }

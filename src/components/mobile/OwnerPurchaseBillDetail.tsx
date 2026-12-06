@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { isNativeApp, shareTextNative } from "@/lib/nativeFiles";
 import { supabase } from "@/integrations/supabase/client";
 import { format } from "date-fns";
 import { formatPurchaseBillEntryAt } from "@/lib/purchaseBillEntryAt";
@@ -55,7 +56,9 @@ export const OwnerPurchaseBillDetail = ({ billId, onBack }: Props) => {
       `🏭 Supplier: ${supplierLabel}`,
       `💰 Total: ${fmt(bill.net_amount || 0)}`,
     ].join("\n");
-    if (navigator.share) {
+    if (isNativeApp()) {
+      void shareTextNative({ title: bill.software_bill_no, text }).catch(() => undefined);
+    } else if (navigator.share) {
       navigator.share({ text }).catch(() => {});
     } else {
       window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");

@@ -103,6 +103,18 @@ export async function shareFileNative(blob: Blob, fileName: string, text?: strin
   return "shared";
 }
 
+/** Android share sheet with a text or link, no file (a bill's link to any app). */
+export async function shareTextNative(opts: { title?: string; text?: string; url?: string }): Promise<"shared"> {
+  if (!nativeFilesSupported()) throw nativeAppUpdateNeeded();
+  try {
+    await Share.share({ title: opts.title, text: opts.text, url: opts.url, dialogTitle: "Send" });
+  } catch (err) {
+    if (isShareCancel(err)) throw abortError("share-cancelled");
+    throw err;
+  }
+  return "shared";
+}
+
 /** Android share sheet with several files at once (a catalogue made in parts). */
 export async function shareFilesNative(files: Array<{ blob: Blob; name: string }>, text?: string): Promise<"shared"> {
   if (!nativeFilesSupported()) throw nativeAppUpdateNeeded();

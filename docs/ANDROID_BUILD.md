@@ -7,7 +7,7 @@ Android only. The app wraps the same Vite/React build used on the web and PWA.
 1. **Node.js 18+** — `node -v`
 2. **Java JDK 21** — `java -version` (required for Capacitor 7 / Gradle; JDK 17 alone is not enough)
 3. **Android Studio** — https://developer.android.com/studio  
-   - SDK Platform 34+  
+   - SDK Platform 36 (Android 16) — the app is built against and targets API 36, which Google Play requires  
    - Android SDK Build-Tools  
    - Android SDK Platform-Tools  
 4. **Environment** (PowerShell, adjust if SDK path differs):
@@ -156,23 +156,47 @@ keytool -genkey -v -keystore ezzyerp-release.keystore -alias ezzyerp -keyalg RSA
 
 2. Copy `android/keystore.properties.example` → `android/keystore.properties` and set absolute `storeFile` path + passwords (file is gitignored).
 
-### Build signed APK
+### Build signed APK (direct install)
 
 ```powershell
-npm run build:android
-cd android
-.\gradlew.bat assembleRelease
+npm run build:apk:release
+npm run build:apk:field-sales:release
 ```
 
-**Output:** `android/app/build/outputs/apk/release/app-release.apk`
+**Output:** `android/app/build/outputs/apk/owner/release/app-owner-release.apk` and `android/app/build/outputs/apk/fieldsales/release/app-fieldsales-release.apk` (signed when `android/keystore.properties` exists, otherwise `…-release-unsigned.apk`).
 
 Rename to `EzzyERP-<versionName>.apk` and upload it to the private Supabase storage bucket `app-downloads`. Then set `CURRENT_APK_VERSION` in `supabase/functions/download-apk/index.ts` and `ANDROID_APK_VERSION` in `src/config/downloads.ts` to the same version, and redeploy `download-apk`. Install pages (e.g. `https://app.inventoryshop.in/ella-noor/install`) download through that function.
 
 Do **not** keep APK/EXE files in `public/downloads/`: the web build copies `public/` into `dist/`, and `cap sync` copies `dist/` into the next APK. `build.gradle` now skips installer files when packaging, but delete any old ones there anyway.
 
-Play Store AAB: `.\gradlew.bat bundleRelease` → `android/app/build/outputs/bundle/release/app-release.aab`
+### Build for Google Play (AAB)
 
-Or use Android Studio → **Build → Generate Signed Bundle / APK**.
+Google Play takes an **AAB** (app bundle), not an APK, and each app is its own Play listing:
+
+```powershell
+npm run build:aab:owner
+npm run build:aab:field-sales
+```
+
+**Output:**
+
+- EzzyERP (`com.ezzyerp.app`): `android/app/build/outputs/bundle/ownerRelease/app-owner-release.aab`
+- Field Sales (`com.ezzyerp.app.fieldsales`): `android/app/build/outputs/bundle/fieldsalesRelease/app-fieldsales-release.aab`
+
+Before building for Play:
+
+1. `android/keystore.properties` must exist (see Signing). The key you sign with becomes the **upload key**; keep the keystore file and passwords safe — without them you cannot upload an update.
+2. `android/app/google-services.json` (Firebase, gitignored) must hold **both** package names, or push alerts do not work in the build.
+3. Raise `versionCode` in `android/app/build.gradle` for every upload (Play refuses a code it has seen). `versionName` is what users see.
+4. Do not set `CAPACITOR_ORG_SLUG`: the Play build is for every shop (the user types the shop code on first open).
+
+Play Console needs these public pages (served by the web app, no login):
+
+- Privacy policy: `https://app.inventoryshop.in/privacy-policy`
+- Account / data deletion: `https://app.inventoryshop.in/delete-account`
+- Terms: `https://app.inventoryshop.in/terms`
+
+Their text is in `src/lib/legalDocs.ts`. When the app starts collecting something new, change the text in the same PR.
 
 ## App ID
 
@@ -184,14 +208,32 @@ npx cap sync android
 
 ## Permissions
 
-Camera is enabled for barcode scanning (`html5-qrcode`). Internet is required for Supabase.
+The two apps ask for different permissions (checked in the merged manifests):
+
+| Permission | EzzyERP (owner) | Field Sales | Why |
+|---|---|---|---|
+| `INTERNET`, `ACCESS_NETWORK_STATE` | yes | yes | The app loads the live site |
+| `CAMERA` | yes | yes | Barcode scan, product photos |
+| `POST_NOTIFICATIONS`, `WAKE_LOCK` | yes | yes | Alerts and reminders |
+| `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` | **no** | yes | Salesman route during work hours |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION` | **no** | yes | Location while the app is closed (Play asks for a declaration and a short video) |
+| `RECEIVE_BOOT_COMPLETED`, `SCHEDULE_EXACT_ALARM` | **no** | yes | Task reminders at their time, kept after a restart |
+
+- Shared permissions are in `android/app/src/main/AndroidManifest.xml`. `android/app/src/owner/AndroidManifest.xml` takes the location / foreground-service / boot permissions out of the owner app (the plugins add them to every flavor); `android/app/src/fieldsales/AndroidManifest.xml` adds the exact-alarm permission.
+- The owner app has no location permission, so a salesman must share location from the **Field Sales** app.
+- `android:allowBackup="false"`: the login lives in the WebView's storage and must not be copied to another phone by a cloud backup.
+- Check a build: `aapt dump permissions <apk>`.
+
+## Files saved from the app
+
+A WebView ignores a web page's "download" (a link with `download`, `window.saveAs`). `src/lib/nativeDownloads.ts` hands every such file (PDF, Excel, CSV, backup) to the Filesystem plugin instead (Documents/EzzyERP, with an "Open / Send" toast). It is the first import in `src/erpBootstrap.tsx` and must stay first: the PDF library reads `window.saveAs` once, when it loads. New code that needs a file saved or shared should call `src/utils/mobileDocumentDelivery.ts` directly.
 
 ## Troubleshooting
 
 | Issue | Fix |
 |--------|-----|
 | White screen on launch | APK uses remote shell (`server.url` → `https://app.inventoryshop.in`). Native splash must stay until the remote page loads (`launchAutoHide: false` in `capacitor.config.ts`). Rebuild APK with `npm run build:android` after changing Capacitor config — a Vercel web deploy alone does **not** update splash settings. Also check phone internet + Logcat. |
-| Gradle sync failed | Open SDK Manager; install API 34 + Build-Tools; confirm JDK 17 |
+| Gradle sync failed | Open SDK Manager; install API 36 + Build-Tools; confirm JDK 21 |
 | `gradlew` not found | Run `npx cap add android` once to generate `android/` |
 | Supabase auth errors | Rebuild with correct `.env`; no localhost URLs in production |
 | `ANDROID_HOME` not set | Set env var to your SDK path (see above) |

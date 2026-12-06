@@ -21,6 +21,8 @@ import { DashboardToolbarProvider } from "@/contexts/DashboardToolbarContext";
 import {
   mobileFullscreenMainClass,
   mobileMainContentClass,
+  mobileMainContentScrollClass,
+  mobileMainOverflowClass,
   mobileShellInsetClass,
   mobileShellOuterClass,
 } from "@/lib/mobileShell";
@@ -131,10 +133,15 @@ export const FullScreenLayout = ({ children }: FullScreenLayoutProps) => {
                       ? `${entryPageLayoutMainClass} animate-fade-in`
                       : isFillHeightWorkspace
                         ? cn(
-                            "flex flex-1 flex-col min-h-0 min-w-0 overflow-hidden",
+                            "flex flex-1 flex-col min-h-0 min-w-0",
+                            // Phone: a page with no scroll box of its own scrolls here.
+                            showDesktopChrome ? "overflow-hidden" : mobileMainOverflowClass,
                             !inTabCachePane && "animate-fade-in",
                           )
-                        : cn(`${mobileMainContentClass}`, !inTabCachePane && "animate-fade-in")
+                        : cn(
+                            showDesktopChrome ? mobileMainContentClass : mobileMainContentScrollClass,
+                            !inTabCachePane && "animate-fade-in",
+                          )
                   }
                 >
                   {children}

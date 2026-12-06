@@ -19,6 +19,7 @@ import {
 import { format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { whatsappSupportUrl } from "@/components/support/supportContacts";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { isStatementTimeout } from "@/utils/statementTimeout";
 import OrganizationResetDialog from "./OrganizationResetDialog";
@@ -165,7 +166,7 @@ const BackupSettings = ({
         <CardHeader>
           <CardTitle>Backup Settings</CardTitle>
           <CardDescription>
-            Nightly cloud backup, retention, and on-demand downloads. Same saved keys as before — only the page moved.
+            Nightly cloud backup, how long backups are kept, and downloads.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -207,20 +208,6 @@ const BackupSettings = ({
                 >
                   <Badge className="bg-green-100 text-green-800">Always on</Badge>
                 </SettingsRow>
-                <SettingsFieldBlock
-                  label="Notification email (coming soon)"
-                  htmlFor="backupEmail"
-                  description="Email delivery is not active yet."
-                >
-                  <Input
-                    id="backupEmail"
-                    type="email"
-                    placeholder="admin@company.com"
-                    value={backupEmail}
-                    onChange={(e) => setBackupEmail(e.target.value)}
-                  />
-                </SettingsFieldBlock>
-
                 <SettingsFieldBlock
                   label="Delete backups older than"
                   htmlFor="backupRetention"
@@ -465,11 +452,11 @@ const BackupSettings = ({
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2 text-amber-600">
               <AlertTriangle className="h-5 w-5" />
-              Restore from Backup?
+              Restore from this backup
             </AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-3">
-                <p>You are about to restore data from:</p>
+                <p>This backup:</p>
                 <div className="bg-muted rounded-lg p-3 text-sm space-y-1">
                   <div>
                     <span className="font-medium">Backup date: </span>
@@ -484,48 +471,33 @@ const BackupSettings = ({
                     {restoreTarget?.file_name}
                   </div>
                 </div>
-                <div className="bg-destructive/10 border border-destructive/30 rounded-lg p-3 text-sm text-destructive space-y-1">
-                  <p className="font-semibold flex items-center gap-1">
-                    <AlertTriangle className="h-4 w-4" /> Warning — This action cannot be undone
-                  </p>
+                <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 space-y-1">
+                  <p className="font-semibold">EzzyERP support restores a backup for you</p>
                   <ul className="list-disc list-inside space-y-0.5 text-xs">
-                    <li>All current sales, purchases and customers will be overwritten</li>
-                    <li>Any data created after this backup date will be lost</li>
-                    <li>Take a fresh manual backup before restoring</li>
+                    <li>A restore replaces current sales, purchases and customers, so our team does it with you on call</li>
+                    <li>Anything entered after this backup date will be lost</li>
+                    <li>Send this backup's date to support on WhatsApp to start</li>
                   </ul>
                 </div>
-                <p className="text-sm font-medium">
-                  Type <span className="font-mono bg-muted px-1 rounded">RESTORE</span> to confirm:
-                </p>
-                <Input
-                  id="restore-confirm-input"
-                  placeholder="Type RESTORE to confirm"
-                  className="font-mono"
-                  onChange={(e) => {
-                    const btn = document.getElementById('restore-confirm-btn') as HTMLButtonElement | null;
-                    if (btn) btn.disabled = e.target.value !== 'RESTORE';
-                  }}
-                />
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setRestoreTarget(null)}>
-              Cancel — Keep Current Data
-            </AlertDialogCancel>
+            <AlertDialogCancel onClick={() => setRestoreTarget(null)}>Close</AlertDialogCancel>
             <AlertDialogAction
-              id="restore-confirm-btn"
-              disabled={true}
-              className="bg-amber-600 hover:bg-amber-700 text-white"
+              className="bg-emerald-600 hover:bg-emerald-700 text-white"
               onClick={() => {
-                toast.info("Restore feature coming soon. Please download the backup file and contact support to restore.", {
-                  duration: 6000,
-                });
+                const when = restoreTarget ? format(new Date(restoreTarget.created_at), "dd MMM yyyy, hh:mm a") : "";
+                const shop = currentOrganization?.name ?? "";
+                window.open(
+                  whatsappSupportUrl(`Hi EzzyERP Support, please restore the backup of ${when} for ${shop}.`),
+                  "_blank",
+                  "noopener",
+                );
                 setRestoreTarget(null);
               }}
             >
-              <RotateCcw className="h-4 w-4 mr-1" />
-              Confirm Restore
+              WhatsApp support
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

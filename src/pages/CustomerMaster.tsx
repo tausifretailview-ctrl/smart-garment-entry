@@ -26,7 +26,6 @@ import { useDashboardInvalidation } from "@/hooks/useDashboardInvalidation";
 import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { MobilePageHeader } from "@/components/mobile/MobilePageHeader";
-import { MobileBottomNav } from "@/components/mobile/MobileBottomNav";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -1937,7 +1936,6 @@ const CustomerMaster = () => {
           </div>
         )}
 
-        <MobileBottomNav />
 
         {/* All existing dialogs */}
         <Dialog open={isDialogOpen} onOpenChange={(open) => { setIsDialogOpen(open); if (!open) resetForm(); }}>
