@@ -135,6 +135,7 @@ Remove `server.url` before **local live-reload** dev only. Keep `server.url` for
 | Offline detection | `@capacitor/network` |
 | Save / send PDFs (Documents/EzzyERP, share sheet) — app 1.4.0+ | `@capacitor/filesystem`, `@capacitor/share` (`src/lib/nativeFiles.ts`) |
 | Field Sales task reminders at their time — app 1.4.0+ | `@capacitor/local-notifications` (`src/lib/fieldTaskReminders.ts`) |
+| Field Sales one-phone login keeps the same phone after a reinstall — app 1.6.0+ | `@capacitor/device` (Android id, `src/lib/fieldSalesDevice.ts`, SQL 158) |
 
 **Native plugins need a new APK.** Web changes reach installed apps without a reinstall, but a new plugin only works in an APK built after it was added (`npx cap sync android` then build). Apps older than 1.4.0 show "Update the EzzyERP app to save or send PDFs" instead of doing nothing, and ring task reminders only while the app is open.
 

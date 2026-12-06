@@ -15386,6 +15386,7 @@ export type Database = {
           p_device_id: string
           p_device_label?: string
           p_organization_id: string
+          p_previous_device_id?: string
         }
         Returns: Json
       }

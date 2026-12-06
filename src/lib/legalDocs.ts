@@ -47,6 +47,7 @@ const privacy: LegalDoc = {
         "Photos: only pictures you choose to take or upload, such as a product photo or the shop's logo.",
         "Device details needed to run the app: device type, Android version, app version and a notification token if you turn on alerts.",
         "Location (Field Sales app only): the salesman's location during work hours, as described below.",
+        "Phone id (Field Sales app only): the id Android gives the app on the salesman's phone, so a salesman's login works only on the salesman's own phone and the location comes from that phone. It is shown to nobody and is removed when the owner presses Reset phone.",
         "Usage records: who created or changed a bill and when, kept so the shop can check its own work.",
       ],
     },

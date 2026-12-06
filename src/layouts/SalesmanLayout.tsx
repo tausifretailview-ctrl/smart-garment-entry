@@ -369,6 +369,10 @@ const SalesmanLayout = () => {
               Owner: use your own login to see orders and purchases. If the salesman has a new phone, open Salesman
               Locations and press Reset phone, then open the app on the new phone.
             </p>
+            <p className="text-sm text-muted-foreground" data-testid="fs-other-phone-reinstall">
+              Reinstalled the app on this same phone? Ask the owner to press Reset phone once. From app version 1.6
+              the phone is recognised after a reinstall.
+            </p>
             <div className="flex flex-col gap-2">
               <Button
                 onClick={() => void deviceGate.recheck()}

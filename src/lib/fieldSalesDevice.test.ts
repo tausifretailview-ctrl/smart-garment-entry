@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   claimFieldSalesDevice,
+  claimFieldSalesDeviceWithMove,
   fieldSalesDeviceLabel,
   getFieldSalesDeviceId,
   isMissingDeviceCheck,
+  nativeFieldSalesDeviceId,
+  resolveFieldSalesDeviceId,
   readLastDeviceClaim,
   saveLastDeviceClaim,
 } from "./fieldSalesDevice";
@@ -86,5 +89,80 @@ describe("isMissingDeviceCheck / last claim", () => {
     saveLastDeviceClaim("o", "u", "other_device");
     expect(readLastDeviceClaim("o", "u")).toBe("other_device");
     expect(readLastDeviceClaim("o", "u2")).toBeNull();
+  });
+});
+
+describe("Android id: the same phone after a reinstall (SQL 158)", () => {
+  beforeEach(() => localStorage.clear());
+  const device = (identifier: string | null) => ({ getId: vi.fn(async () => ({ identifier })) });
+  type Answer = { data: unknown; error: { message?: string; code?: string } | null };
+
+  it("reads Android's id; no plugin, an empty or placeholder id, or an error: none", async () => {
+    await expect(nativeFieldSalesDeviceId(device("a1b2c3d4e5f60718"))).resolves.toBe("and-a1b2c3d4e5f60718");
+    await expect(nativeFieldSalesDeviceId(null)).resolves.toBeNull();
+    await expect(nativeFieldSalesDeviceId(device(""))).resolves.toBeNull();
+    await expect(nativeFieldSalesDeviceId(device("unknown"))).resolves.toBeNull();
+    await expect(nativeFieldSalesDeviceId(device("0000000000000000"))).resolves.toBeNull();
+    await expect(nativeFieldSalesDeviceId({ getId: async () => Promise.reject(new Error("no")) })).resolves.toBeNull();
+  });
+
+  it("without the plugin (older app, browser): the stored id, as before", async () => {
+    const stored = getFieldSalesDeviceId();
+    await expect(resolveFieldSalesDeviceId(null)).resolves.toEqual({ id: stored, previous: null });
+  });
+
+  it("a fresh install with the new app: the Android id, kept", async () => {
+    await expect(resolveFieldSalesDeviceId(device("a1b2c3d4e5f60718"))).resolves.toEqual({ id: "and-a1b2c3d4e5f60718", previous: null });
+    expect(getFieldSalesDeviceId()).toBe("and-a1b2c3d4e5f60718");
+  });
+
+  it("a phone set up with its old id: the Android id, with the old id to move from", async () => {
+    const old = getFieldSalesDeviceId();
+    await expect(resolveFieldSalesDeviceId(device("a1b2c3d4e5f60718"))).resolves.toEqual({ id: "and-a1b2c3d4e5f60718", previous: old });
+  });
+
+  it("moves the login to the Android id; afterwards the old id is not sent again", async () => {
+    const old = getFieldSalesDeviceId();
+    const rpc = vi.fn(async (): Promise<Answer> => ({ data: { status: "ok" }, error: null }));
+    const out = await claimFieldSalesDeviceWithMove(rpc, "org", { id: "and-a1b2c3d4e5f60718", previous: old }, "Android 17 · app");
+    expect(out).toEqual({ claim: { status: "ok" }, deviceId: "and-a1b2c3d4e5f60718" });
+    expect(rpc).toHaveBeenCalledWith("claim_salesman_device", {
+      p_organization_id: "org",
+      p_device_id: "and-a1b2c3d4e5f60718",
+      p_device_label: "Android 17 · app",
+      p_previous_device_id: old,
+    });
+    await expect(resolveFieldSalesDeviceId(device("a1b2c3d4e5f60718"))).resolves.toEqual({ id: "and-a1b2c3d4e5f60718", previous: null });
+  });
+
+  it("another phone: still refused, and the old id is kept", async () => {
+    const old = getFieldSalesDeviceId();
+    const rpc = vi.fn(async (): Promise<Answer> => ({
+      data: { status: "other_device", device_label: "Android 13 · app", bound_at: null, last_seen_at: null },
+      error: null,
+    }));
+    const out = await claimFieldSalesDeviceWithMove(rpc, "org", { id: "and-a1b2c3d4e5f60718", previous: old }, "x");
+    expect(out.claim.status).toBe("other_device");
+    expect(getFieldSalesDeviceId()).toBe(old);
+  });
+
+  it("SQL 158 not run: asks the old way with the old id, never 'nothing to check'", async () => {
+    const old = getFieldSalesDeviceId();
+    const rpc = vi.fn(async (_fn: string, args: Record<string, unknown>): Promise<Answer> =>
+      "p_previous_device_id" in args
+        ? { data: null, error: { code: "PGRST202", message: "Could not find the function public.claim_salesman_device" } }
+        : { data: { status: "ok" }, error: null },
+    );
+    const out = await claimFieldSalesDeviceWithMove(rpc, "org", { id: "and-a1b2c3d4e5f60718", previous: old }, "x");
+    expect(out).toEqual({ claim: { status: "ok" }, deviceId: old });
+    expect(rpc).toHaveBeenLastCalledWith("claim_salesman_device", { p_organization_id: "org", p_device_id: old, p_device_label: "x" });
+    expect(getFieldSalesDeviceId()).toBe(old);
+  });
+
+  it("a network error is thrown (the last answer is kept by the caller)", async () => {
+    const rpc = vi.fn(async (): Promise<Answer> => ({ data: null, error: { message: "Failed to fetch" } }));
+    await expect(claimFieldSalesDeviceWithMove(rpc, "org", { id: "and-a1b2c3d4e5f60718", previous: "old-id-123" }, "x")).rejects.toThrow(
+      "Failed to fetch",
+    );
   });
 });
