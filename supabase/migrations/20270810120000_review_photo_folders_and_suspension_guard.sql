@@ -19,6 +19,11 @@
 --    them. A trigger now refuses a change of is_suspended / suspension_reason unless it comes
 --    from Ezzy ERP (platform admin, or SQL run on the server).
 --
+-- A database where the product reviews SQL (20270501120000) was never run has no review
+-- photos and none of the review functions: the photo steps then only prepare the folder table,
+-- and this file must be run again after that SQL if product reviews are switched on later
+-- (that SQL writes the old upload rule and the old list policy).
+--
 -- Order: merge the app change first, then run this. An app copy from before the change uploads
 -- into the bill-id folder, which this file refuses ("The photo could not be uploaded").
 --
@@ -205,14 +210,22 @@ SELECT 'folders cannot be listed',
        ) THEN 'STILL LISTABLE' ELSE 'ok' END
 UNION ALL
 SELECT 'review checks the photo folder',
-       CASE WHEN EXISTS (
+       CASE WHEN NOT EXISTS (
+         SELECT 1 FROM pg_proc p
+         WHERE p.pronamespace = 'public'::regnamespace AND p.proname = 'submit_public_product_review'
+       ) THEN 'ok (product reviews are not on this database)'
+       WHEN EXISTS (
          SELECT 1 FROM pg_proc p
          WHERE p.pronamespace = 'public'::regnamespace AND p.proname = 'submit_public_product_review'
            AND pg_get_functiondef(p.oid) ~* 'review_photo_folders'
        ) THEN 'ok' ELSE 'NOT CHANGED' END
 UNION ALL
 SELECT 'old photo addresses kept off the website',
-       CASE WHEN EXISTS (
+       CASE WHEN NOT EXISTS (
+         SELECT 1 FROM pg_proc p
+         WHERE p.pronamespace = 'public'::regnamespace AND p.proname = 'get_public_product_reviews'
+       ) THEN 'ok (product reviews are not on this database)'
+       WHEN EXISTS (
          SELECT 1 FROM pg_proc p
          WHERE p.pronamespace = 'public'::regnamespace AND p.proname = 'get_public_product_reviews'
            AND pg_get_functiondef(p.oid) ~* 'sh\.sale_id::text'
