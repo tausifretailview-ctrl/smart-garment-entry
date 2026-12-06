@@ -91,11 +91,28 @@ export async function loadReviewForm(saleId: string): Promise<ReviewForm> {
   return { shopName: text(res.shop_name, 120) || "the shop", saleNumber: text(res.sale_number, 60), items };
 }
 
-/** Upload one review photo into the bill's folder; returns its public URL. */
+/**
+ * The bill's photo folder: a random id kept on the server, so a photo's public address does not
+ * carry the bill id (the bill id opens the invoice). Null on a database without that function.
+ */
+export async function reviewPhotoFolder(saleId: string): Promise<string | null> {
+  const { data, error } = await rpcClient.rpc("get_review_photo_folder", { p_sale_id: saleId });
+  if (error) return null;
+  const folder = typeof data === "string" ? data.trim().toLowerCase() : "";
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(folder) ? folder : null;
+}
+
+/** Path of a new review photo inside the bucket. */
+export function reviewPhotoPath(folder: string, productId: string, stamp: number, random: string): string {
+  return `${folder}/${productId.slice(0, 8)}-${stamp}-${random}.jpg`;
+}
+
+/** Upload one review photo into the bill's photo folder; returns its public URL. */
 export async function uploadReviewPhoto(saleId: string, productId: string, file: File): Promise<string> {
   if (!file.type.startsWith("image/")) throw new Error("Please choose a photo.");
   const blob = await compressImageFile(file, 1400, 0.82);
-  const path = `${saleId}/${productId.slice(0, 8)}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  const folder = (await reviewPhotoFolder(saleId)) ?? saleId;
+  const path = reviewPhotoPath(folder, productId, Date.now(), Math.random().toString(36).slice(2, 8));
   const { error } = await supabase.storage.from(REVIEW_PHOTOS_BUCKET).upload(path, blob, {
     contentType: "image/jpeg",
     upsert: false,

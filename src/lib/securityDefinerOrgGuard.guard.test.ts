@@ -29,6 +29,9 @@ const PUBLIC_BY_DESIGN = new Set([
   // waits for the shop's approval. Rate limited per bill.
   "get_public_review_form",
   "submit_public_product_review",
+  // Same page, same key: returns the bill's random photo folder (so a photo's public address
+  // does not carry the bill id) and writes at most one row per bill.
+  "get_review_photo_folder",
   // Reserve & try / tell me when it's back: scoped by store slug, writes one Website enquiry row.
   "submit_public_storefront_request",
   // Spin & Win page (/spin/<bill id>): the unguessable bill id is the key, as for the online
