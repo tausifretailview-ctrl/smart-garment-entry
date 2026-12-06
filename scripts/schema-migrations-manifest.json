@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/check-schema-migrations-drift.mjs",
   "generatedAt": "2026-12-06",
-  "count": 1017,
-  "fileCount": 1035,
+  "count": 1018,
+  "fileCount": 1036,
   "versions": [
     "20251106190718",
     "20251106190735",
@@ -1020,7 +1020,8 @@
     "20270806130000",
     "20270807120000",
     "20270808120000",
-    "20270809120000"
+    "20270809120000",
+    "20270810120000"
   ],
   "files": [
     "20251106190718_ff858ff9-7711-4517-9041-0985e2b8127a.sql",
@@ -2057,7 +2058,8 @@
     "20270806130000_merge_products_keep_barcodes_live.sql",
     "20270807120000_loans_emi.sql",
     "20270808120000_bill_delete_keeps_other_bills_receipts.sql",
-    "20270809120000_stock_decimal_purchases_settlement_transfers.sql"
+    "20270809120000_stock_decimal_purchases_settlement_transfers.sql",
+    "20270810120000_review_photo_folders_and_suspension_guard.sql"
   ],
   "duplicateVersions": [
     {
