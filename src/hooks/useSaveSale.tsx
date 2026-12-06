@@ -56,6 +56,7 @@ import { posTenderDueAfterAdvance } from "@/utils/posApplyAdvance";
 import { ensureCreditNoteForSaleReturn } from "@/utils/ensureCreditNoteForSaleReturn";
 import { formatCnApplyError, isSaleReturnConsumedAtBilling } from "@/utils/saleReturnCnBalance";
 import { allocateMixPaymentToBill, mixPaymentUnpaidOnBill } from "@/utils/mixPaymentAllocation";
+import { splitOverLines } from "@/utils/billDiscountShares";
 import {
   assertMixPaymentHasBreakdown,
   MIX_PAYMENT_BREAKDOWN_REQUIRED_MESSAGE,
@@ -199,13 +200,16 @@ function buildSaleItemInsertRows(
   saleData: SaleData,
   perLineSalesman: boolean,
 ): Record<string, unknown>[] {
-  const subTotal = saleData.grossAmount;
-  const flatDiscount = saleData.flatDiscountAmount || 0;
-  const roundOffAmount = saleData.roundOff || 0;
-  return saleData.items.map((item) => {
+  // The bill discount and round off split over the lines' value after line discount, the
+  // amounts the bill's GST uses (computePosBillGst). Dividing by the saved gross (MRP before
+  // line discounts, plus GST on an Exclusive bill) left the parts short of the bill discount.
+  const lineValues = saleData.items.map((item) => item.netAmount);
+  const flatParts = splitOverLines(saleData.flatDiscountAmount || 0, lineValues);
+  const roundOffParts = splitOverLines(saleData.roundOff || 0, lineValues);
+  return saleData.items.map((item, index) => {
     const itemGross = item.netAmount;
-    const discountShare = subTotal > 0 ? (itemGross / subTotal) * flatDiscount : 0;
-    const roundOffShare = subTotal > 0 ? (itemGross / subTotal) * roundOffAmount : 0;
+    const discountShare = flatParts[index];
+    const roundOffShare = roundOffParts[index];
     const netAfterDiscount = itemGross - discountShare + roundOffShare;
     const perQtyNetAmount = item.quantity > 0 ? netAfterDiscount / item.quantity : 0;
     return {
