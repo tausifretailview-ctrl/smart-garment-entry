@@ -1,5 +1,7 @@
 import { format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
+import { localDayEndUtcIso, localDayStartUtcIso } from "@/lib/localDayBounds";
 
 export type PaymentsDashboardInvoice = {
   id: string;
@@ -64,11 +66,14 @@ function applyPaymentsDashboardFilters<T extends { eq: Function; is: Function; g
     q = q.eq("payment_status", "completed");
   }
 
+  // sale_date carries the bill's time: a bare date ends at 5:30 am, dropping the last day's bills.
   if (params.dateFrom) {
-    q = q.gte("sale_date", format(params.dateFrom, "yyyy-MM-dd"));
+    const ymd = format(params.dateFrom, "yyyy-MM-dd");
+    q = q.gte("sale_date", localDayStartUtcIso(ymd) ?? ymd);
   }
   if (params.dateTo) {
-    q = q.lte("sale_date", format(params.dateTo, "yyyy-MM-dd"));
+    const ymd = format(params.dateTo, "yyyy-MM-dd");
+    q = q.lte("sale_date", localDayEndUtcIso(ymd) ?? ymd);
   }
 
   if (params.customerId) {
@@ -115,18 +120,16 @@ export async function fetchPaymentsDashboardPage(
   };
 }
 
-/** Aggregate stats for the current filter window (lightweight column select, no pagination). */
+/** Aggregate stats for the current filter window: every bill, read page by page (the server gives 1,000 rows per request). */
 export async function fetchPaymentsDashboardStats(
   params: Omit<FetchPaymentsDashboardPageParams, "page" | "pageSize">,
 ): Promise<PaymentsDashboardStats> {
-  let query = supabase.from("sales").select("net_amount, paid_amount, payment_status");
-
-  query = applyPaymentsDashboardFilters(query, params);
-
-  const { data, error } = await query;
-  if (error) throw error;
-
-  const rows = data ?? [];
+  const rows = await fetchAllRows(() =>
+    applyPaymentsDashboardFilters(
+      supabase.from("sales").select("net_amount, paid_amount, payment_status"),
+      params,
+    ).order("id"),
+  );
   const totalRevenue = rows.reduce((sum, inv) => sum + Number(inv.net_amount || 0), 0);
   const pendingAmount = rows
     .filter((inv) => inv.payment_status !== "completed")

@@ -35,6 +35,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { QuietRefreshBar } from "@/components/QuietRefreshBar";
 import { localDayBounds } from "@/lib/localDayBounds";
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
 import {
   getSaleReportLineDiscountAmount,
   getSaleReportGrossAmount,
@@ -179,6 +180,7 @@ const DailyCashierReport = () => {
       if (!currentOrganization?.id) return [];
 
       const { startIso, endIso } = localDayBounds(rangeStartYmd, rangeEndYmd);
+      const buildQuery = () => {
       let query = supabase
         .from("sales")
         .select(
@@ -194,9 +196,11 @@ const DailyCashierReport = () => {
       // DC hidden: all-DC bills out, DC share of mixed bills out of every figure.
       // DC User: bills with a DC line, at their DC share.
       query = filterSalesForDcView(query, { hideDc, onlyDc });
+      return query.order("id");
+      };
 
-      const { data, error } = await query;
-      if (error) throw error;
+      // Every row: a month has more bills than the 1,000 the server gives per request.
+      const data = await fetchAllRows(buildQuery);
       return saleRowsForDcView(supabase, data || [], { hideDc, onlyDc });
     },
     enabled: !!currentOrganization?.id,
@@ -230,13 +234,14 @@ const DailyCashierReport = () => {
     queryKey: ["cashier-report-advances-range", currentOrganization?.id, rangeStartYmd, rangeEndYmd, period],
     queryFn: async () => {
       if (!currentOrganization?.id) return [];
-      const { data, error } = await supabase
+      // Every row: the server gives at most 1,000 per request and drops the rest silently.
+      const data = await fetchAllRows(() => supabase
         .from("customer_advances")
         .select("id, amount, payment_method, advance_date")
         .eq("organization_id", currentOrganization.id)
         .gte("advance_date", rangeStartYmd)
-        .lte("advance_date", rangeEndYmd);
-      if (error) throw error;
+        .lte("advance_date", rangeEndYmd)
+        .order("id"));
       return data || [];
     },
     enabled: !!currentOrganization?.id,
@@ -247,7 +252,8 @@ const DailyCashierReport = () => {
     queryKey: ["cashier-report-drawer-vouchers", currentOrganization?.id, rangeStartYmd, rangeEndYmd, period],
     queryFn: async () => {
       if (!currentOrganization?.id) return [];
-      const { data, error } = await supabase
+      // Every row: the server gives at most 1,000 per request and drops the rest silently.
+      const data = await fetchAllRows(() => supabase
         .from("voucher_entries")
         .select(
           "id, voucher_number, voucher_date, voucher_type, total_amount, description, reference_type, reference_id, category, payment_method",
@@ -255,8 +261,8 @@ const DailyCashierReport = () => {
         .eq("organization_id", currentOrganization.id)
         .is("deleted_at", null)
         .gte("voucher_date", rangeStartYmd)
-        .lte("voucher_date", rangeEndYmd);
-      if (error) throw error;
+        .lte("voucher_date", rangeEndYmd)
+        .order("id"));
       return data || [];
     },
     enabled: !!currentOrganization?.id,
@@ -267,14 +273,15 @@ const DailyCashierReport = () => {
     queryFn: async () => {
       if (!currentOrganization?.id) return [];
       try {
-        const { data, error } = await supabase
+        // Every row: the server gives at most 1,000 per request and drops the rest silently.
+        const data = await fetchAllRows(() => supabase
           .from("sale_returns")
           .select("id, net_amount, return_date, refund_type, payment_method")
           .eq("organization_id", currentOrganization.id)
           .gte("return_date", rangeStartYmd)
           .lte("return_date", rangeEndYmd)
-          .is("deleted_at", null);
-        if (error) return [];
+          .is("deleted_at", null)
+          .order("id"));
         // DC returns follow the DC view like the bills (DC User: only DC; Hide DC: no DC).
         return saleReturnsForDcView(supabase, currentOrganization.id, data || [], { hideDc, onlyDc }, rangeStartYmd, rangeEndYmd);
       } catch {
@@ -289,13 +296,14 @@ const DailyCashierReport = () => {
     queryFn: async () => {
       if (!currentOrganization?.id) return [];
       try {
-        const { data, error } = await supabase
+        // Every row: the server gives at most 1,000 per request and drops the rest silently.
+        const data = await fetchAllRows(() => supabase
           .from("advance_refunds")
           .select("id, refund_amount, payment_method, refund_date")
           .eq("organization_id", currentOrganization.id)
           .gte("refund_date", rangeStartYmd)
-          .lte("refund_date", rangeEndYmd);
-        if (error) return [];
+          .lte("refund_date", rangeEndYmd)
+          .order("id"));
         return data || [];
       } catch {
         return [];
@@ -351,14 +359,15 @@ const DailyCashierReport = () => {
       const startDateStr = format(startDate, 'yyyy-MM-dd');
       const endDateStr = format(endDate, 'yyyy-MM-dd');
       try {
-        const { data, error } = await supabase
+        // Every row: the server gives at most 1,000 per request and drops the rest silently.
+        const data = await fetchAllRows(() => supabase
           .from("student_fees")
           .select("id, paid_amount, paid_date, payment_method, payment_receipt_id, students!inner(student_name)")
           .eq("organization_id", currentOrganization.id)
           .gte("paid_date", startDateStr + "T00:00:00")
           .lte("paid_date", endDateStr + "T23:59:59")
-          .in("status", ["paid", "partial"]);
-        if (error) { console.error("Fee collection query error:", error); return []; }
+          .in("status", ["paid", "partial"])
+          .order("id"));
         return data || [];
       } catch (e) { console.error("Fee collection query failed:", e); return []; }
     },
@@ -375,19 +384,16 @@ const DailyCashierReport = () => {
       const endDateStr = format(endDate, 'yyyy-MM-dd');
 
       try {
-        const { data, error } = await supabase
+        // Every row: the server gives at most 1,000 per request and drops the rest silently.
+        const data = await fetchAllRows(() => supabase
           .from("sale_returns")
           .select("id, net_amount, return_date, refund_type, payment_method")
           .eq("organization_id", currentOrganization.id)
           .in("refund_type", ["cash_refund", "upi_refund", "card_refund", "bank_refund"])
           .gte("return_date", startDateStr)
           .lte("return_date", endDateStr)
-          .is("deleted_at", null);
-
-        if (error) {
-          console.error("Cash refund query error:", error);
-          return [];
-        }
+          .is("deleted_at", null)
+          .order("id"));
         return saleReturnsForDcView(supabase, currentOrganization.id, data || [], { hideDc, onlyDc }, startDateStr, endDateStr);
       } catch (e) {
         console.error("Cash refund query failed:", e);
@@ -408,7 +414,8 @@ const DailyCashierReport = () => {
       const startDateStr = format(startDate, "yyyy-MM-dd");
       const endDateStr = format(endDate, "yyyy-MM-dd");
       try {
-        const { data, error } = await supabase
+        // Every row: the server gives at most 1,000 per request and drops the rest silently.
+        const data = await fetchAllRows(() => supabase
           .from("voucher_entries")
           .select(
             "id, voucher_number, voucher_date, total_amount, payment_method, description, reference_type",
@@ -418,11 +425,8 @@ const DailyCashierReport = () => {
           .eq("reference_type", "customer")
           .gte("voucher_date", startDateStr)
           .lte("voucher_date", endDateStr)
-          .is("deleted_at", null);
-        if (error) {
-          console.error("Customer refund voucher query error:", error);
-          return [];
-        }
+          .is("deleted_at", null)
+          .order("id"));
         const { isPosExchangeRefundPaymentVoucher } = await import("@/utils/saleSettlement");
         const { isAdvanceRefundPaymentVoucher } = await import("@/utils/advanceRefundVoucher");
         const { isSaleReturnRefundPaymentVoucher } = await import("@/utils/cashierSaleReturnRefunds");
@@ -448,15 +452,16 @@ const DailyCashierReport = () => {
       const startDateStr = format(startDate, 'yyyy-MM-dd');
       const endDateStr = format(endDate, 'yyyy-MM-dd');
       try {
-        const { data, error } = await supabase
+        // Every row: the server gives at most 1,000 per request and drops the rest silently.
+        const data = await fetchAllRows(() => supabase
           .from("voucher_entries")
           .select("id, total_amount, payment_method, category, description")
           .eq("organization_id", currentOrganization.id)
           .eq("voucher_type", "expense")
           .gte("voucher_date", startDateStr)
           .lte("voucher_date", endDateStr)
-          .is("deleted_at", null);
-        if (error) { console.error("Expense query error:", error); return []; }
+          .is("deleted_at", null)
+          .order("id"));
         return data || [];
       } catch (e) { console.error("Expense query failed:", e); return []; }
     },
@@ -471,7 +476,8 @@ const DailyCashierReport = () => {
       const startDateStr = format(startDate, "yyyy-MM-dd");
       const endDateStr = format(endDate, "yyyy-MM-dd");
       try {
-        const { data, error } = await supabase
+        // Every row: the server gives at most 1,000 per request and drops the rest silently.
+        const data = await fetchAllRows(() => supabase
           .from("voucher_entries")
           .select("id, total_amount, payment_method, description")
           .eq("organization_id", currentOrganization.id)
@@ -479,11 +485,8 @@ const DailyCashierReport = () => {
           .eq("reference_type", "third_party")
           .gte("voucher_date", startDateStr)
           .lte("voucher_date", endDateStr)
-          .is("deleted_at", null);
-        if (error) {
-          console.error("Third-party outflow query error:", error);
-          return [];
-        }
+          .is("deleted_at", null)
+          .order("id"));
         return data || [];
       } catch (e) {
         console.error("Third-party outflow query failed:", e);

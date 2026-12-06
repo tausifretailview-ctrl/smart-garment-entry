@@ -889,15 +889,26 @@ const GSTReports = () => {
       });
 
       // FIX G4: Deduct sale returns from outward supplies
-      const { data: saleReturnsData } = await supabase
-        .from("sale_returns")
-        // Industrial mode also reads the bill number, to find returns of export / SEZ bills.
-        .select((industrial ? "id, net_amount, gst_amount, customer_id, original_sale_number" : "id, net_amount, gst_amount, customer_id") as "id, net_amount, gst_amount, customer_id")
-        .eq("organization_id", currentOrganization.id)
-        .is("deleted_at", null)
-        .gte("return_date", fromDate)
-        .lte("return_date", toDate)
-        .in("refund_type", ["credit_note", "exchange"]);
+      // Paged: the server gives at most 1,000 rows per request and drops the rest silently.
+      const saleReturnsData = await fetchAllPages<{
+        id: string;
+        net_amount: number | null;
+        gst_amount: number | null;
+        customer_id: string | null;
+        original_sale_number?: string | null;
+      }>((from, to) =>
+        supabase
+          .from("sale_returns")
+          // Industrial mode also reads the bill number, to find returns of export / SEZ bills.
+          .select((industrial ? "id, net_amount, gst_amount, customer_id, original_sale_number" : "id, net_amount, gst_amount, customer_id") as "id, net_amount, gst_amount, customer_id")
+          .eq("organization_id", currentOrganization.id)
+          .is("deleted_at", null)
+          .gte("return_date", fromDate)
+          .lte("return_date", toDate)
+          .in("refund_type", ["credit_note", "exchange"])
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
 
       const gstSaleReturns = await saleReturnsWithoutDc(saleReturnsData || []);
 
@@ -952,14 +963,18 @@ const GSTReports = () => {
       const returnIntraGst = returnGST - returnIgst;
 
       // Fetch purchases
-      const { data: purchaseData } = await supabase
-        .from("purchase_bills")
-        .select("net_amount, gst_amount")
-        .eq("organization_id", currentOrganization.id)
-        .is("deleted_at", null)
-        .or("is_dc_purchase.is.null,is_dc_purchase.eq.false")
-        .gte("bill_date", fromDate)
-        .lte("bill_date", toDate);
+      const purchaseData = await fetchAllPages<{ net_amount: number | null; gst_amount: number | null }>((from, to) =>
+        supabase
+          .from("purchase_bills")
+          .select("net_amount, gst_amount")
+          .eq("organization_id", currentOrganization.id)
+          .is("deleted_at", null)
+          .or("is_dc_purchase.is.null,is_dc_purchase.eq.false")
+          .gte("bill_date", fromDate)
+          .lte("bill_date", toDate)
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
 
       const inwardTaxable = purchaseData?.reduce((acc, p) => acc + ((p.net_amount || 0) - (p.gst_amount || 0)), 0) || 0;
       const inwardGST = purchaseData?.reduce((acc, p) => acc + (p.gst_amount || 0), 0) || 0;
