@@ -49,6 +49,7 @@ export const STOCK_WRITE_RPCS: ReadonlySet<string> = new Set([
   "save_sale_with_items_numbered",
   "save_sale_with_items_atomic",
   "save_purchase_bill_with_items_atomic",
+  "append_purchase_bill_items_atomic",
   "save_return_with_items_atomic",
   "save_document_with_lines",
   "bulk_update_purchase_items",
