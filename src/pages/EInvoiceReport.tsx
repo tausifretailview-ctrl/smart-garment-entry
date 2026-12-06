@@ -3,6 +3,7 @@ import { useDashboardFilterPersistence } from "@/hooks/useDashboardFilterPersist
 import { restoreDashboardFilters, WINDOW_FILTER_IDS } from "@/lib/dashboardFilterPersistence";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows, fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useSettings } from "@/hooks/useSettings";
 import { useIndustrialMode } from "@/hooks/useIndustrialMode";
@@ -169,21 +170,54 @@ export default function EInvoiceReport() {
       if (!currentOrganization?.id) return [];
 
       const baseSelect = 'id, sale_number, sale_date, created_at, cancelled_at, customer_name, customer_phone, net_amount, irn, ack_no, ack_date, einvoice_status, einvoice_error, einvoice_qr_code, is_cancelled, customers:customer_id (gst_number)';
-      const { data, error } = await supabase
-        .from('sales')
-        .select(
-          industrialIrn
-            ? `${baseSelect}, b2b_details, einvoice_test_mode`
-            : ewbOn
-              ? `${baseSelect}, einvoice_test_mode`
-              : baseSelect,
-        )
-        .eq('organization_id', currentOrganization.id)
-        .in('sale_type', ['invoice', 'pos'])
-        .is('deleted_at', null)
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
+      const organizationId = currentOrganization.id;
+      const billSelect = industrialIrn
+        ? `${baseSelect}, b2b_details, einvoice_test_mode`
+        : ewbOn
+          ? `${baseSelect}, einvoice_test_mode`
+          : baseSelect;
+      // The old read took the newest 1,000 bills of every kind and then kept the GST ones, so a
+      // shop with many counter bills saw only its latest few GST bills here.
+      let data: unknown[];
+      if (industrialIrn) {
+        // Export bills have no customer GSTIN: read every bill, page by page.
+        data = await fetchAllRows<unknown>(() =>
+          supabase
+            .from('sales')
+            .select(billSelect)
+            .eq('organization_id', organizationId)
+            .in('sale_type', ['invoice', 'pos'])
+            .is('deleted_at', null)
+            .order('created_at', { ascending: false })
+            .order('id'),
+        );
+      } else {
+        // Only bills of customers that have a GSTIN can carry an e-invoice.
+        const gstCustomers = await fetchAllRows<{ id: string }>(() =>
+          supabase
+            .from('customers')
+            .select('id')
+            .eq('organization_id', organizationId)
+            .not('gst_number', 'is', null)
+            .neq('gst_number', '')
+            .order('id'),
+        );
+        data = await fetchInIdBatches<unknown>(
+          gstCustomers.map((c) => c.id),
+          (batch) =>
+            supabase
+              .from('sales')
+              .select(billSelect)
+              .eq('organization_id', organizationId)
+              .in('sale_type', ['invoice', 'pos'])
+              .is('deleted_at', null)
+              .in('customer_id', batch)
+              .order('id'),
+        );
+        (data as { created_at?: string | null }[]).sort((a, b) =>
+          String(b.created_at || '').localeCompare(String(a.created_at || '')),
+        );
+      }
 
       return ((data || []) as unknown as EInvoiceRecord[]).filter((inv: EInvoiceRecord) => 
         !!(inv.customers?.gst_number) || (industrialIrn && isExportSupply(saleSupplyTypeOf(inv.b2b_details)))

@@ -215,7 +215,11 @@ export async function loadGstAnalysis(
         saleItemsBySale.get(String(s.id)) || [],
         isDebitNoteSale(s) ? "exclusive" : saleTaxType(s.tax_type, s.sale_type),
         shopGstin,
-        industrial && saleSupplyTypeOf(s.b2b_details) !== "B2B" ? { zeroRated: true } : undefined,
+        {
+          ...(industrial && saleSupplyTypeOf(s.b2b_details) !== "B2B" ? { zeroRated: true } : {}),
+          // A debit note's lines are before tax, like a POS exclusive line.
+          saleType: isDebitNoteSale(s) ? "pos" : s.sale_type,
+        },
       ),
     );
 
