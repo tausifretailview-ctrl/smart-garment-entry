@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { openTeamChat } from "@/hooks/useShopChat";
+import { alertTapPlace } from "@/lib/ownerAlertTap";
+import { shopDisplayName } from "@/lib/shopShortName";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -32,7 +35,8 @@ const PROMPT_DELAY_MS = 4_000;
  * Renders nothing on web / Electron.
  */
 export function OwnerPushBridge() {
-  const { currentOrganization, organizationRole } = useOrganization();
+  const { currentOrganization, organizationRole, organizations, hasResolvedOrganizations, switchOrganization } = useOrganization();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { orgNavigate } = useOrgNavigation();
   const navigateRef = useRef(orgNavigate);
@@ -41,9 +45,9 @@ export function OwnerPushBridge() {
   const userId = user?.id;
   const [promptOpen, setPromptOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  // Screen of a tapped alert, opened once the shop has loaded (a cold start would
-  // otherwise be sent back to the home screen by the startup redirect).
-  const [tappedPath, setTappedPath] = useState<string | null>(null);
+  // A tapped alert (its screen, or the chat to open), opened once the shop has loaded (a cold
+  // start would otherwise be sent back to the home screen by the startup redirect).
+  const [tapped, setTapped] = useState<{ path?: string; chatUserId?: string; orgId: string | null } | null>(null);
 
   useEffect(() => {
     if (!isOwnerPushSupported() || !orgId || !userId) return;
@@ -60,8 +64,10 @@ export function OwnerPushBridge() {
     if (!isOwnerPushSupported()) return;
     let cleanup: (() => void) | null = null;
     let cancelled = false;
-    // A chat message opens that chat in the panel (state is kept until the shop has loaded).
-    void listenForOwnerAlertTaps(setTappedPath, openTeamChat).then((fn) => {
+    void listenForOwnerAlertTaps(
+      (path, alertOrgId) => setTapped({ path, orgId: alertOrgId }),
+      (chatUserId, alertOrgId) => setTapped({ chatUserId, orgId: alertOrgId }),
+    ).then((fn) => {
       if (cancelled) fn();
       else cleanup = fn;
     });
@@ -72,13 +78,29 @@ export function OwnerPushBridge() {
   }, []);
 
   useEffect(() => {
-    if (!tappedPath || !orgId) return;
+    if (!tapped || !orgId) return;
+    // An owner of several shops gets every shop's alerts on this phone: open the alert in its
+    // own shop (a bill of another shop is not found in the shop that is open).
+    const place = alertTapPlace(tapped.orgId, orgId, organizations, hasResolvedOrganizations);
+    if (place.kind === "wait") return;
     const timer = window.setTimeout(() => {
-      navigateRef.current(tappedPath);
-      setTappedPath(null);
+      setTapped(null);
+      if (place.kind === "no-access") {
+        toast.error("This alert is from another shop", { description: "This login cannot open that shop." });
+        return;
+      }
+      if (place.kind === "switch") {
+        switchOrganization(place.shop.id);
+        navigate(`/${place.shop.slug}${tapped.path ?? ""}`);
+        toast.success(`Now in ${shopDisplayName(place.shop, place.shop.slug)}`, { position: "top-center", duration: 2500 });
+      } else if (tapped.path) {
+        navigateRef.current(tapped.path);
+      }
+      // A chat message opens that chat in the panel (state is kept until the shop has loaded).
+      if (tapped.chatUserId) openTeamChat(tapped.chatUserId);
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [tappedPath, orgId]);
+  }, [tapped, orgId, organizations, hasResolvedOrganizations, switchOrganization, navigate]);
 
   const notNow = () => {
     dismissOwnerAlertsPrompt();

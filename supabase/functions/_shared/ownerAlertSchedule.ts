@@ -204,6 +204,38 @@ export function invoiceMessage(sale: {
   return { title: `New bill ${sale.sale_number}`, body: `${formatInr(sale.net_amount)} · ${who}${mode}` };
 }
 
+/**
+ * The name an alert shows for a shop: its short name (organizations.settings.short_name, as in
+ * the app) when set, else its name.
+ */
+export function alertShopLabel(org: { name?: unknown; settings?: unknown } | null | undefined): string {
+  const settings = org?.settings;
+  const short =
+    settings && typeof settings === "object" && !Array.isArray(settings) ? (settings as Record<string, unknown>).short_name : "";
+  const clean = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
+  return (clean(short) || clean(org?.name)).slice(0, 40).trim();
+}
+
+/** Title on a phone that gets alerts from several shops: "PRCM · New bill POS/26-27/7". */
+export function titleForShop(title: string, shop: string): string {
+  return shop ? `${shop} · ${title}` : title;
+}
+
+/**
+ * The phones (FCM tokens) that are also turned on in another shop: an owner of several shops
+ * could not tell which shop an alert came from. `rows` are active devices of any shop.
+ */
+export function tokensOfOtherShops(
+  rows: ReadonlyArray<{ fcm_token?: unknown; organization_id?: unknown }> | null | undefined,
+  organizationId: string,
+): Set<string> {
+  const out = new Set<string>();
+  for (const r of rows ?? []) {
+    if (typeof r.fcm_token === "string" && r.fcm_token && r.organization_id !== organizationId) out.add(r.fcm_token);
+  }
+  return out;
+}
+
 /** Minutes of a slot key "YYYY-MM-DD@HH:MM". */
 export function slotMinutes(key: string): number {
   return parseHm(key.split("@")[1] ?? "") ?? 0;
