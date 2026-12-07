@@ -91,18 +91,20 @@ export async function pauseOwnerAlertsOnLogout(userId: string | null | undefined
   }
 }
 
-/** The same login is back: switch on the rows its logout paused (every shop, not only this one). */
-export async function resumeOwnerAlertsAfterLogin(userId: string, db: Db = defaultDb()): Promise<void> {
+/** The same login is back: switch on the rows its logout paused (every shop, not only this one). False: not done (retried at the next app start). */
+export async function resumeOwnerAlertsAfterLogin(userId: string, db: Db = defaultDb()): Promise<boolean> {
   const { token } = readOwnerPushPhone();
-  if (!token) return;
+  if (!token) return false;
   try {
-    await db
+    const { error } = await db
       .from("owner_push_devices")
       .update({ status: "active", inactive_reason: null, last_seen_at: new Date().toISOString() })
       .eq("fcm_token", token)
       .eq("user_id", userId)
       .eq("inactive_reason", OWNER_PUSH_SIGNED_OUT_REASON);
+    return !error;
   } catch {
     /* next app start retries */
   }
+  return false;
 }
