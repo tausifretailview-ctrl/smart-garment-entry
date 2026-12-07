@@ -70,7 +70,34 @@ export async function fetchOrderLinkedToSale(client: SupabaseClient, saleId: str
   return (data?.[0] as { id?: string } | undefined)?.id ?? null;
 }
 
-/** Mark the order Invoiced for this bill. Returns false when it could not be saved. */
+/**
+ * Review B9 (Dec 2026): the picked order, checked again just before the bill is saved. The
+ * picker lists open orders when it loads; meanwhile the order may have been billed on another
+ * screen (converted on the Sale Order dashboard, or linked to another bill). Billing it again
+ * took its stock twice. True when the order is still open, or is already this bill's.
+ * A failed read does not stop the save (the link step after it reports a problem).
+ */
+export async function isSaleOrderStillOpen(
+  client: SupabaseClient,
+  orderId: string,
+  saleId?: string | null,
+): Promise<boolean> {
+  type Row = { status?: string | null; deleted_at?: string | null; invoiced_sale_id?: string | null };
+  let res = await client.from("sale_orders").select("status, deleted_at, invoiced_sale_id").eq("id", orderId).maybeSingle();
+  if (res.error && isMissingColumnError(res.error as DbError)) {
+    res = await client.from("sale_orders").select("status, deleted_at").eq("id", orderId).maybeSingle();
+  }
+  if (res.error) return true;
+  const row = res.data as Row | null;
+  if (!row || row.deleted_at) return false;
+  if (saleId && row.invoiced_sale_id === saleId) return true;
+  return LINKABLE_SALE_ORDER_STATUSES.includes(String(row.status ?? ""));
+}
+
+/**
+ * Mark the order Invoiced for this bill. Returns false when it could not be saved, or when the
+ * order is no longer open (billed by another bill or converted meanwhile): its link is kept.
+ */
 export async function markSaleOrderInvoiced(
   client: SupabaseClient,
   orderId: string,
@@ -82,11 +109,21 @@ export async function markSaleOrderInvoiced(
     invoiced_sale_number: sale.saleNumber,
     invoiced_at: new Date().toISOString(),
   };
-  const { error } = await client.from("sale_orders").update(full as never).eq("id", orderId);
-  if (!error) return true;
+  const { data, error } = await client
+    .from("sale_orders")
+    .update(full as never)
+    .eq("id", orderId)
+    .or(`status.in.(${LINKABLE_SALE_ORDER_STATUSES.join(",")}),invoiced_sale_id.eq.${sale.id}`)
+    .select("id");
+  if (!error) return (data ?? []).length > 0;
   if (!isMissingColumnError(error as DbError)) return false;
-  const { error: e2 } = await client.from("sale_orders").update({ status: SALE_ORDER_INVOICED_STATUS } as never).eq("id", orderId);
-  return !e2;
+  const { data: rows, error: e2 } = await client
+    .from("sale_orders")
+    .update({ status: SALE_ORDER_INVOICED_STATUS } as never)
+    .eq("id", orderId)
+    .in("status", [...LINKABLE_SALE_ORDER_STATUSES, SALE_ORDER_INVOICED_STATUS])
+    .select("id");
+  return !e2 && (rows ?? []).length > 0;
 }
 
 /** The bill no longer covers this order (link changed on edit): back to Pending. */

@@ -52,6 +52,8 @@ export const DcSaleTransferDialog = ({
   const handleTransfer = async () => {
     if (!currentOrganization?.id || !user?.id) return;
     setIsTransferring(true);
+    // The challan made in this attempt, removed again when a later step fails (review B10).
+    let createdChallanId: string | null = null;
 
     try {
       // Generate challan number
@@ -86,6 +88,7 @@ export const DcSaleTransferDialog = ({
         .single();
 
       if (challanErr) throw challanErr;
+      createdChallanId = challan.id;
 
       // Insert challan items
       const challanItems = dcItems.map((item) => ({
@@ -127,9 +130,19 @@ export const DcSaleTransferDialog = ({
       });
       onOpenChange(false);
     } catch (err: any) {
+      // A challan with missing items or no link to the sale was left behind: to the recycle bin.
+      // Challan lines move no stock (20261002100000), so nothing else needs undoing.
+      let leftBehind = "";
+      if (createdChallanId) {
+        const { error: undoErr } = await supabase.rpc("soft_delete_delivery_challan", {
+          p_challan_id: createdChallanId,
+          p_user_id: user.id,
+        });
+        if (undoErr) leftBehind = " The half-made challan could not be removed: delete it on the Delivery Challan dashboard.";
+      }
       toast({
         title: "Transfer Failed",
-        description: err.message || "Could not create delivery challan",
+        description: (err.message || "Could not create delivery challan") + leftBehind,
         variant: "destructive",
       });
     } finally {

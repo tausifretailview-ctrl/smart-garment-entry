@@ -49,6 +49,30 @@ export class SaleLinesNotRestoredError extends Error {
   }
 }
 
+/**
+ * Review B11 (Dec 2026): a held bill opened on two counters was completed on both. The second
+ * save replaced the first one's lines, payments and invoice number (the printed receipt then
+ * matched no bill) and could use the customer's credit / exchange vouchers twice.
+ * Completing a held bill now passes `_expect_hold` (and checks first): the database function
+ * (SQL 160) refuses, under the bill's row lock, a bill that is no longer on hold or was deleted.
+ */
+export const HELD_BILL_GONE_MESSAGE =
+  "This held bill was already completed or deleted on another counter. Nothing was saved: open the bill list to see it.";
+
+/** A held bill's row as the hold list reads it (the same test as holdSale). */
+export function isRowStillHeld(
+  row: { payment_status?: string | null; payment_method?: string | null; sale_number?: string | null; deleted_at?: string | null } | null,
+): boolean {
+  if (!row || row.deleted_at) return false;
+  if (row.payment_status === "hold") return true;
+  return String(row.sale_number ?? "").startsWith("Hold/") && row.payment_method === "pay_later";
+}
+
+/** The database refused to complete a held bill that is no longer on hold (SQL 160). */
+export function isHeldBillGoneError(err: DbError): boolean {
+  return /held bill was already completed or deleted/i.test(String(err?.message || ""));
+}
+
 /** The one-step save cannot serve this call, so the old steps run instead. */
 export function shouldSaveSaleEditInSteps(err: DbError): boolean {
   if (!err) return false;
@@ -138,23 +162,41 @@ export async function saveSaleEditWithLines(opts: {
   /** Header columns to write (never id / organization_id). */
   header: Row;
   rows: Row[];
+  /** Completing a held bill: refuse when it is no longer on hold (review B11). */
+  expectHeld?: boolean;
 }): Promise<SaleEditResult> {
-  const { kind, organizationId, documentId, header, rows } = opts;
+  const { kind, organizationId, documentId, header, rows, expectHeld = false } = opts;
   const db = supabase as unknown as LooseDb;
 
   const { data, error } = await db.rpc("save_document_with_lines", {
     p_kind: kind,
     p_organization_id: organizationId,
     p_document_id: documentId,
-    p_header: header,
+    // Not a column: the function reads it before writing (and drops it, as any unknown key).
+    p_header: expectHeld ? { ...header, _expect_hold: true } : header,
     p_lines: rows,
   });
+  if (error && isHeldBillGoneError(error)) throw new Error(HELD_BILL_GONE_MESSAGE);
   if (!error) {
     const result = (data ?? null) as { success?: boolean; header?: Row | null } | null;
     if (!result || result.success !== true) throw new Error("The bill was not saved. Please try again.");
     return { mode: "one-step", header: result.header ?? null, salesmanColumnMissing: false };
   }
   if (!shouldSaveSaleEditInSteps(error)) throw error;
+
+  if (expectHeld) {
+    const { data: now, error: readErr } = await (supabase as unknown as {
+      from: (t: string) => {
+        select: (c: string) => { eq: (k: string, v: string) => { maybeSingle: () => PromiseLike<{ data: Row | null; error: DbError }> } };
+      };
+    })
+      .from("sales")
+      .select("payment_status, payment_method, sale_number, deleted_at")
+      .eq("id", documentId)
+      .maybeSingle();
+    if (readErr) throw readErr;
+    if (!isRowStillHeld(now as Parameters<typeof isRowStillHeld>[0])) throw new Error(HELD_BILL_GONE_MESSAGE);
+  }
 
   const { salesmanColumnMissing } = await replaceSaleLinesInSteps({ kind, documentId, rows });
   const { data: saved, error: headerErr } = await db

@@ -13,6 +13,8 @@ import { computePosFlatDiscount } from "@/utils/posGstTotals";
 import { saleDateIsoIst, saleDateIsoIstForDay } from "@/lib/localDayBounds";
 import { isAccountingEngineEnabled } from "@/utils/accounting/isAccountingEngineEnabled";
 import { postSaleJournalInBackground } from "@/utils/accounting/journalService";
+import { saveSaleHeaderAndLines } from "@/lib/data/saveSaleHeaderAndLines";
+import { isAtomicBillSaveEnabled } from "@/lib/saveSaleAtomic";
 
 export type PosDcLastBillHint = {
   invoiceNumber: string;
@@ -640,9 +642,13 @@ export function usePosDeliveryChallan(options?: { enabled?: boolean }) {
       const paidAmt = method === "pay_later" ? 0 : net;
       const payStatus = method === "pay_later" ? "pending" : "completed";
 
-      const { data: savedSale, error: saleError } = await (supabase as any)
-        .from("sales")
-        .insert({
+      // The bill and its lines are saved together: a failed line save used to leave a bill marked
+      // paid with no items (review B10).
+      const savedSale = (await saveSaleHeaderAndLines(supabase, {
+        organizationId: currentOrganization.id,
+        userId: user.id,
+        oneStep: isAtomicBillSaveEnabled((orgSettings as { sale_settings?: { atomic_bill_save?: unknown } } | null)?.sale_settings),
+        header: {
           sale_number: dcNumber,
           sale_type: "delivery_challan",
           sale_date: saleDate,
@@ -667,35 +673,28 @@ export function usePosDeliveryChallan(options?: { enabled?: boolean }) {
           refund_amount: 0,
           points_redeemed_amount: 0,
           created_by: user.id,
-        })
-        .select()
-        .single();
-
-      if (saleError) throw saleError;
-
-      const saleItemsData = items.map((item) => ({
-        sale_id: savedSale.id,
-        product_id: item.productId,
-        variant_id: item.variantId,
-        product_name: item.productName,
-        size: item.size,
-        barcode: item.barcode || null,
-        color: item.color || null,
-        quantity: item.quantity,
-        unit_price: item.unitCost,
-        mrp: item.mrp,
-        gst_percent: item.gstPer,
-        discount_percent: item.discountPercent,
-        line_total: item.netAmount,
-        hsn_code: item.hsnCode || null,
-        discount_share: 0,
-        round_off_share: 0,
-        net_after_discount: item.netAmount,
-        per_qty_net_amount: item.unitCost,
-      }));
-
-      const { error: itemsError } = await (supabase as any).from("sale_items").insert(saleItemsData);
-      if (itemsError) throw itemsError;
+        },
+        lines: (saleId) => items.map((item) => ({
+          sale_id: saleId,
+          product_id: item.productId,
+          variant_id: item.variantId,
+          product_name: item.productName,
+          size: item.size,
+          barcode: item.barcode || null,
+          color: item.color || null,
+          quantity: item.quantity,
+          unit_price: item.unitCost,
+          mrp: item.mrp,
+          gst_percent: item.gstPer,
+          discount_percent: item.discountPercent,
+          line_total: item.netAmount,
+          hsn_code: item.hsnCode || null,
+          discount_share: 0,
+          round_off_share: 0,
+          net_after_discount: item.netAmount,
+          per_qty_net_amount: item.unitCost,
+        })),
+      })) as { id: string; sale_date?: string | null };
 
       // DC bills are sales in the books too (ledgers / P&L stay full in DC hide mode). Post after
       // sale_items exist, as the POS does: the journal reads them for revenue, GST and COGS.
@@ -770,6 +769,8 @@ export function usePosDeliveryChallan(options?: { enabled?: boolean }) {
     } catch (err: any) {
       console.error("DC save error:", err);
       toast.error(err?.message || "Failed to save DC");
+      // A number a failed save may have used: the next try takes a fresh one.
+      void fetchNextDcNumber().catch(() => {});
     } finally {
       setIsSavingDC(false);
     }

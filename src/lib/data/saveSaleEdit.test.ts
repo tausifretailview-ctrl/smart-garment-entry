@@ -13,6 +13,7 @@ const db = vi.hoisted(() => ({
   failDeleteAt: 0,
   deletes: 0,
   headerError: null as unknown,
+  heldRow: null as Record<string, unknown> | null,
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -24,6 +25,7 @@ vi.mock("@/integrations/supabase/client", () => ({
           order: () => ({
             range: async () => (db.calls.push({ op: "select", table }), { data: db.previous, error: null }),
           }),
+          maybeSingle: async () => (db.calls.push({ op: "read", table }), { data: db.heldRow, error: null }),
         }),
       }),
       delete: () => ({
@@ -54,7 +56,13 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
-import { SaleLinesNotRestoredError, saveSaleEditWithLines, shouldSaveSaleEditInSteps } from "@/lib/data/saveSaleEdit";
+import {
+  HELD_BILL_GONE_MESSAGE,
+  isRowStillHeld,
+  SaleLinesNotRestoredError,
+  saveSaleEditWithLines,
+  shouldSaveSaleEditInSteps,
+} from "@/lib/data/saveSaleEdit";
 
 const line = (n: number) => ({ sale_id: "s1", product_name: `P${n}`, quantity: 1 });
 const sale = { kind: "sale" as const, organizationId: "org1", documentId: "s1", header: { net_amount: 150 } };
@@ -73,6 +81,54 @@ beforeEach(() => {
   db.failDeleteAt = 0;
   db.deletes = 0;
   db.headerError = null;
+  db.heldRow = null;
+});
+
+/** Review B11: a held bill opened on two counters is completed only once. */
+describe("completing a held bill", () => {
+  it("tells the database to check the bill is still on hold", async () => {
+    await saveSaleEditWithLines({ ...sale, rows: [line(1)], expectHeld: true });
+    expect((db.calls[0].arg as { p_header: unknown }).p_header).toEqual({ net_amount: 150, _expect_hold: true });
+  });
+
+  it("the second counter gets a clear message (SQL 160 refused it under the row lock)", async () => {
+    db.rpc = { data: null, error: { code: "P0001", message: "This held bill was already completed or deleted on another counter" } };
+    await expect(saveSaleEditWithLines({ ...sale, rows: [line(1)], expectHeld: true })).rejects.toThrow(HELD_BILL_GONE_MESSAGE);
+  });
+
+  it("old steps (SQL not run): reads the bill first and writes nothing when it is no longer held", async () => {
+    db.rpc = { data: null, error: { code: "PGRST202", message: "missing" } };
+    db.heldRow = { payment_status: "completed", payment_method: "cash", sale_number: "POS/26-27/9", deleted_at: null };
+    await expect(saveSaleEditWithLines({ ...sale, rows: [line(1)], expectHeld: true })).rejects.toThrow(HELD_BILL_GONE_MESSAGE);
+    expect(ops()).toEqual(["rpc:save_document_with_lines", "read:sales"]);
+    // Still held: the steps run, and the header written has no "_expect_hold" key.
+    db.calls = [];
+    db.heldRow = { payment_status: "hold", payment_method: "pay_later", sale_number: "Hold/26-27/3", deleted_at: null };
+    await saveSaleEditWithLines({ ...sale, rows: [line(1)], expectHeld: true });
+    expect(ops()).toContain("update:sales");
+    expect(db.calls.find((c) => c.op === "update")?.arg).toEqual({ net_amount: 150 });
+  });
+
+  it("held = on hold (or an old Hold/ pay-later bill) and not deleted", () => {
+    expect(isRowStillHeld({ payment_status: "hold" })).toBe(true);
+    expect(isRowStillHeld({ payment_status: "pending", payment_method: "pay_later", sale_number: "Hold/26-27/1" })).toBe(true);
+    expect(isRowStillHeld({ payment_status: "completed", payment_method: "cash", sale_number: "POS/26-27/1" })).toBe(false);
+    expect(isRowStillHeld({ payment_status: "hold", deleted_at: "2026-12-07" })).toBe(false);
+    expect(isRowStillHeld(null)).toBe(false);
+  });
+
+  it("SQL 160 checks the hold under the row lock, before any write", async () => {
+    const { readFileSync } = await import("node:fs");
+    const sql = readFileSync("supabase/migrations/20270814120000_held_bill_complete_once.sql", "utf8");
+    const lock = sql.indexOf("FOR UPDATE");
+    const check = sql.indexOf("(p_header ? '_expect_hold')");
+    const firstDelete = sql.indexOf("DELETE FROM %s");
+    expect(lock).toBeGreaterThan(0);
+    expect(check).toBeGreaterThan(lock);
+    expect(firstDelete).toBeGreaterThan(check);
+    expect(sql).toContain("s.deleted_at IS NULL");
+    expect(sql).toContain("v_header := p_header - 'id' - 'organization_id' - '_expect_hold';");
+  });
 });
 
 /** Review items B1, B2, B4: an edited bill is saved all at once, or left exactly as it was. */
