@@ -35,7 +35,7 @@ test("typed logins go to the locked store, not to settings; the boxes say they a
   await page.locator("#api_client_id").filter({ visible: true }).fill("CLIENT-1");
   await page.locator("#api_client_secret").filter({ visible: true }).fill("CS-999");
   await page.getByRole("button", { name: "Save Settings" }).filter({ visible: true }).click();
-  await expect(page.getByText("Settings saved successfully")).toBeVisible();
+  await expect(page.getByText("Settings saved successfully", { exact: true }).first()).toBeVisible();
 
   expect(backend.rpcCalls("save_portal_credentials")).toEqual([
     {
@@ -67,7 +67,7 @@ test("logins still in settings (before SQL 162) are moved out on the next Save",
 
   await openEInvoice(page);
   await page.getByRole("button", { name: "Save Settings" }).filter({ visible: true }).click();
-  await expect(page.getByText("Settings saved successfully")).toBeVisible();
+  await expect(page.getByText("Settings saved successfully", { exact: true }).first()).toBeVisible();
 
   expect(backend.rpcCalls("save_portal_credentials")[0]).toEqual({
     p_organization_id: E2E_ORG_ID,
@@ -87,6 +87,6 @@ test("before SQL 161 the logins are saved in settings as before", async ({ page,
   const password = await openEInvoice(page);
   await password.fill("Secret@123");
   await page.getByRole("button", { name: "Save Settings" }).filter({ visible: true }).click();
-  await expect(page.getByText("Settings saved successfully")).toBeVisible();
+  await expect(page.getByText("Settings saved successfully", { exact: true }).first()).toBeVisible();
   expect((backend.tables.settings[0].sale_settings as { einvoice_settings: Record<string, unknown> }).einvoice_settings.api_password).toBe("Secret@123");
 });
