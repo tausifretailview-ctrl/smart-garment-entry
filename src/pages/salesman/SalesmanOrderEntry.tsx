@@ -49,6 +49,7 @@ import {
   type SizeGroupDef,
 } from "@/utils/stockSearchGrouping";
 import { useSizeGroups } from "@/lib/data/sizeGroups";
+import { useFreshSizeGroupData } from "@/hooks/useFreshSizeGroupData";
 import { useSettings } from "@/hooks/useSettings";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { FieldSheet } from "@/components/fieldSales/FieldSheet";
@@ -224,6 +225,8 @@ const SalesmanOrderEntry = () => {
   );
   const { data: fsSizeGroups } = useSizeGroups();
   const shopSizeGroups = useMemo(() => (fsSizeGroups || []) as SizeGroupDef[], [fsSizeGroups]);
+  // A size group or the split option changed on another device: read both again on open.
+  useFreshSizeGroupData(true);
   const sizeGroupNameById = useMemo(() => {
     const map = new Map<string, string>();
     for (const g of (fsSizeGroups || []) as Array<{ id: string; group_name: string | null }>) {

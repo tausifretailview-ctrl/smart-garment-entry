@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { useSizeGroups } from "@/lib/data/sizeGroups";
 import { useSettings } from "@/hooks/useSettings";
+import { useFreshSizeGroupData } from "@/hooks/useFreshSizeGroupData";
 import {
   groupSizeKey,
   joinBrands,
@@ -104,6 +105,8 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
 
   // Size groups: the shop's shared cached list (src/lib/data/sizeGroups.ts).
   const { data: sizeGroupsData } = useSizeGroups();
+  // A size group or the split option changed on another device: read both again on open.
+  useFreshSizeGroupData(open);
   // Settings → Field Sales: one result per article + size group, all brands together.
   const { data: settingsData } = useSettings();
   const bySizeGroup = readStockSearchBySizeGroup(
