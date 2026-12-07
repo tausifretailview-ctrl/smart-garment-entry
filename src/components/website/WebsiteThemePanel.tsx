@@ -70,6 +70,35 @@ function ThemeSketch({ id }: { id: StorefrontThemeId }) {
       </div>
     );
   }
+  if (id === "zari") {
+    return (
+      <div className="h-28 w-full overflow-hidden rounded border border-slate-200 bg-[#fffcf8]" aria-hidden="true">
+        <div className="h-1.5 bg-[#b3124f]" />
+        <div className="flex h-4 items-center justify-between px-2">
+          <span className="h-1.5 w-6 rounded-full bg-slate-200" />
+          <span className="h-1.5 w-10 rounded-full bg-[#b3124f]" />
+          <span className="h-1 w-4 bg-slate-300" />
+        </div>
+        <div className="flex h-9 items-center gap-2 bg-[#431426] px-2">
+          <div className="flex-1">
+            <span className="block h-1.5 w-10 bg-white" />
+            <span className="mt-1 block h-px w-8 bg-[#ead7ae]" />
+          </div>
+          {[0, 1].map((i) => (
+            <span key={i} className="h-7 w-4 rounded-t-full bg-[#ead7ae]" />
+          ))}
+        </div>
+        <div className="grid grid-cols-4 gap-1.5 px-2 pt-1.5">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i}>
+              <div className="h-6 rounded-t-full bg-[#fbf2ef]" />
+              <div className="mx-auto mt-0.5 h-1 w-3/5 bg-[#b98a3a]" />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
   if (id === "ella-noor") {
     return (
       <div className="h-28 w-full overflow-hidden rounded border border-slate-200 bg-white" aria-hidden="true">
@@ -282,7 +311,7 @@ export function WebsiteThemePanel({
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">Product slideshow (Street theme)</h3>
+              <h3 className="text-sm font-semibold text-slate-900">Product slideshow (Street and Zari themes)</h3>
               <p className="text-sm text-muted-foreground">
                 Shows your products one by one in a 3D slideshow on the home page, under the videos. It uses
                 in-stock products that have a photo, newest first.
@@ -394,7 +423,7 @@ function StoreBanners({
     <div className="space-y-3 border-t border-slate-200 pt-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-slate-900">Home page banners (Street theme)</h3>
+          <h3 className="text-sm font-semibold text-slate-900">Home page banners (Street and Zari themes)</h3>
           <p className="text-sm text-muted-foreground">
             Until you add your own, the store shows sample banners made from your products. Use wide images, about
             1920 × 800. Phones show the whole image, smaller.
@@ -584,7 +613,7 @@ function StoreVideos({
     <div className="space-y-3 border-t border-slate-200 pt-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-slate-900">Home page videos — Watch &amp; shop (Street theme)</h3>
+          <h3 className="text-sm font-semibold text-slate-900">Home page videos — Watch &amp; shop (Street and Zari themes)</h3>
           <p className="text-sm text-muted-foreground">
             Short portrait clips (reels) of your shop, shown in a sideways row under the banners. They play without
             sound. Use MP4, 9:16, 15–40 seconds, up to {STOREFRONT_VIDEO_MAX_MB} MB each.

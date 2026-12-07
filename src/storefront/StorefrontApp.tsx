@@ -9,7 +9,7 @@ import { StorefrontProduct } from "./StorefrontProduct";
 import { EllaStorefront } from "./EllaStorefront";
 import { EllaStorefrontSkeleton } from "./EllaStorefrontHome";
 import { StreetStorefront, StreetStorefrontSkeleton } from "./StreetStorefront";
-import { ensureEllaFonts, ensureStoreFonts, ensureStreetFonts } from "./ellaFonts";
+import { ensureEllaFonts, ensureStoreFonts, ensureStreetFonts, ensureZariFonts } from "./ellaFonts";
 import {
   isStorefrontThemeId,
   resolveStorefrontTheme,
@@ -54,7 +54,9 @@ export function StorefrontApp() {
       ? "ella-noor"
       : readThemeHint(parsed?.orgSlug) ?? "classic";
   const ella = theme === "ella-noor";
-  const street = theme === "street";
+  const zari = theme === "zari";
+  // Zari is the Street store drawn in another style, so it takes every Street code path.
+  const street = theme === "street" || zari;
   // Read through a ref: the theme is only known after the first load, and it must not restart it.
   const liveStockRef = useRef(false);
   liveStockRef.current = ella || street;
@@ -68,7 +70,8 @@ export function StorefrontApp() {
       ensureStoreFonts();
       return;
     }
-    if (street) ensureStreetFonts();
+    if (zari) ensureZariFonts();
+    else if (street) ensureStreetFonts();
     else ensureEllaFonts();
     document.documentElement.classList.add("ella-root");
     document.body.classList.add("ella-root");
@@ -76,7 +79,7 @@ export function StorefrontApp() {
       document.documentElement.classList.remove("ella-root");
       document.body.classList.remove("ella-root");
     };
-  }, [ella, street]);
+  }, [ella, street, zari]);
 
   useEffect(() => {
     if (!parsed?.orgSlug) {
@@ -151,7 +154,7 @@ export function StorefrontApp() {
   }
 
   if (loading) {
-    if (street) return <StreetStorefrontSkeleton />;
+    if (street) return <StreetStorefrontSkeleton look={zari ? "zari" : "street"} />;
     return ella ? <EllaStorefrontSkeleton /> : <div className="storefront-loading">Loading catalogue…</div>;
   }
 
@@ -174,6 +177,7 @@ export function StorefrontApp() {
   if (street) {
     return (
       <StreetStorefront
+        look={zari ? "zari" : "street"}
         banners={payload.banners || []}
         videos={payload.videos || []}
         showcase={payload.showcase !== false}

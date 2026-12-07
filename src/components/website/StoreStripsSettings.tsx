@@ -87,7 +87,7 @@ export function StoreStripsSettings({ orgId }: { orgId?: string }) {
   return (
     <div className="space-y-4 border-t border-slate-200 pt-4">
       <div>
-        <h3 className="text-sm font-semibold text-slate-900">Notices & currency (Street theme)</h3>
+        <h3 className="text-sm font-semibold text-slate-900">Notices & currency (Street and Zari themes)</h3>
         <p className="text-sm text-muted-foreground">
           One notice per line, up to {STRIP_LINES_MAX} per strip. Leave a strip empty to hide it.
           {neverSaved ? " Until you save, the store shows general lines such as “Order online · pay by UPI”." : ""}

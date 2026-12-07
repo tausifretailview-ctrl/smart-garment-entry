@@ -80,7 +80,7 @@ export function StoreSizeHelperSettings({ orgId }: { orgId?: string }) {
     <div className="space-y-3 border-t border-slate-200 pt-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-slate-900">Size helper (Street theme)</h3>
+          <h3 className="text-sm font-semibold text-slate-900">Size helper (Street and Zari themes)</h3>
           <p className="text-sm text-muted-foreground">
             “Find my size” on product pages: the customer enters height and weight and the store suggests a size from
             your size chart. It shows on products with letter sizes (S, M, L…) or chest / waist number sizes, not on

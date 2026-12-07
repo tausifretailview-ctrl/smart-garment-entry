@@ -7,12 +7,13 @@ import {
 } from "./storefrontThemes";
 
 describe("store theme choice", () => {
-  it("offers Classic, Ella Noor and Street", () => {
-    expect(STOREFRONT_THEMES.map((t) => t.label)).toEqual(["Classic", "Ella Noor", "Street"]);
+  it("offers Classic, Ella Noor, Street and Zari", () => {
+    expect(STOREFRONT_THEMES.map((t) => t.label)).toEqual(["Classic", "Ella Noor", "Street", "Zari"]);
   });
 
   it("reads only a known theme from the organization settings", () => {
     expect(parseStorefrontTheme({ storefront_theme: "street" })).toBe("street");
+    expect(parseStorefrontTheme({ storefront_theme: "zari" })).toBe("zari");
     expect(parseStorefrontTheme({ storefront_theme: "unknown" })).toBeNull();
     expect(parseStorefrontTheme({})).toBeNull();
     expect(parseStorefrontTheme(null)).toBeNull();
@@ -28,6 +29,7 @@ describe("store theme choice", () => {
 
   it("a saved choice wins, including moving Ella Noor off its own theme", () => {
     expect(resolveStorefrontTheme("street", "ks-footwear")).toBe("street");
+    expect(resolveStorefrontTheme("zari", "ella-noor")).toBe("zari");
     expect(resolveStorefrontTheme("ella-noor", "ks-footwear")).toBe("ella-noor");
     expect(resolveStorefrontTheme("classic", "ella-noor")).toBe("classic");
   });
