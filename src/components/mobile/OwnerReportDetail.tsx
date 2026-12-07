@@ -444,16 +444,23 @@ const ProfitLossReport = ({ orgId, start, end }: RProps) => {
     enabled: !!orgId,
     queryFn: async () => {
       const { startIso, endIso } = saleDateBounds(start!, end!);
-      let salesQuery = supabase.from("sales").select("id, net_amount").eq("organization_id", orgId!).is("deleted_at", null).eq("is_cancelled", false)
-        .gte("sale_date", startIso).lte("sale_date", endIso);
-      let purchaseQuery = supabase.from("purchase_bills").select("net_amount").eq("organization_id", orgId!).is("deleted_at", null)
-        .gte("bill_date", start!).lte("bill_date", end!);
-      if (hideDc) salesQuery = salesQuery.eq("is_dc_bill", false);
-      purchaseQuery = filterPurchasesForDcView(purchaseQuery, { hideDc, onlyDc });
-      const [salesRes, purchaseRes] = await Promise.all([salesQuery, purchaseQuery]);
-      const saleRows = await saleRowsForDcView(supabase, salesRes.data || [], { hideDc, onlyDc });
+      // Review B23: every bill of the period, past the server's 1,000-row limit.
+      const [salesRows, purchaseRows] = await Promise.all([
+        fetchAllRows(() => {
+          let q = supabase.from("sales").select("id, net_amount").eq("organization_id", orgId!).is("deleted_at", null).eq("is_cancelled", false)
+            .gte("sale_date", startIso).lte("sale_date", endIso);
+          if (hideDc) q = q.eq("is_dc_bill", false);
+          return q.order("id");
+        }),
+        fetchAllRows(() => {
+          const q = supabase.from("purchase_bills").select("id, net_amount").eq("organization_id", orgId!).is("deleted_at", null)
+            .gte("bill_date", start!).lte("bill_date", end!);
+          return filterPurchasesForDcView(q, { hideDc, onlyDc }).order("id");
+        }),
+      ]);
+      const saleRows = await saleRowsForDcView(supabase, salesRows, { hideDc, onlyDc });
       const totalSale = saleRows.reduce((s, r) => s + (r.net_amount || 0), 0);
-      const totalPurchase = (purchaseRes.data || []).reduce((s, r) => s + (r.net_amount || 0), 0);
+      const totalPurchase = purchaseRows.reduce((s, r) => s + (r.net_amount || 0), 0);
       return { totalSale, totalPurchase, profit: totalSale - totalPurchase };
     },
   });

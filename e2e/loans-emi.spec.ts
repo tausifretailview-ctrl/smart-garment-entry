@@ -140,6 +140,12 @@ test("Loans & EMI: a loan taken before EzzyERP makes no 'loan received' entry", 
   expect(inserts(backend, "voucher_entries")).toHaveLength(0);
   expect(inserts(backend, "journal_lines")).toHaveLength(0);
   expect(inserts(backend, "chart_of_accounts")).toHaveLength(0);
+  // Review B22: the balance owed goes in the loan ledger as its opening balance, so the
+  // Balance Sheet shows the loan and the first EMI does not push the ledger negative.
+  await expect.poll(() => inserts(backend, "ledger_opening_balances").length).toBe(1);
+  const opening = inserts(backend, "ledger_opening_balances")[0] as Record<string, unknown>;
+  expect(opening).toMatchObject({ organization_id: E2E_ORG_ID, account_id: "old-loan", debit_amount: 0, credit_amount: 120000 });
+  expect(String(opening.notes)).toMatch(/^Loan taken before EzzyERP: SBI Term Loan \[loan:.+\]$/i);
   await expect(screen.getByTestId("loan-detail").getByTestId("loan-schedule-row")).toHaveCount(12);
   expect(inserts(backend, "loans")[0]).toMatchObject({ first_emi_date: format(addMonths(new Date(), 1), "yyyy-MM-05") });
 });

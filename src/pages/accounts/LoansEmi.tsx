@@ -807,7 +807,7 @@ function NewLoanDialog({
           <span>
             <span className="font-semibold">Loan taken before using EzzyERP</span>
             <span className="block text-xs text-muted-foreground">
-              No "loan received" entry is made. Enter the balance still owed today, the EMIs left and the next EMI date.
+              No "loan received" entry is made: the balance still owed is put in the loan ledger as its opening balance. Enter that balance, the EMIs left and the next EMI date.
             </span>
           </span>
         </label>
