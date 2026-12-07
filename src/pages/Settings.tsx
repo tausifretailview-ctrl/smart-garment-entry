@@ -480,6 +480,8 @@ interface SaleSettings {
   invoice_series_start?: string;
   /** Field Sales app: salesmen may take / pick product photos (Product photos screen). */
   field_sales_photo_upload?: boolean;
+  /** Field Sales: a salesman sees only his own customers' balance and ledger (SQL 168). */
+  field_sales_own_customers_only?: boolean;
   /** Size Stock + Field Sales search: one result per article, all brands and size groups together. */
   stock_search_by_article?: boolean;
   /** Size Stock + Field Sales search: one result per article + size group, all brands together. */
@@ -5196,6 +5198,20 @@ export default function Settings() {
                           setSettings({
                             ...settings,
                             sale_settings: { ...settings.sale_settings, field_sales_photo_upload: checked === true },
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <SettingsToggle
+                        id="field_sales_own_customers_only"
+                        label="Salesmen see only their own customers"
+                        description="Field Sales app → Customers, Outstanding and a customer's ledger: a salesman sees the balance and ledger only of customers assigned to him (Customer Master → Salesman) and customers he booked an order for. Tick “Can see all customers” in Employee Master for a salesman who may see everyone. Admins and managers see all. Any customer can still be picked for a new order. Run SQL 168 first. Off by default."
+                        checked={settings.sale_settings?.field_sales_own_customers_only === true}
+                        onCheckedChange={(checked) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: { ...settings.sale_settings, field_sales_own_customers_only: checked === true },
                           })
                         }
                       />

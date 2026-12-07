@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useCallback, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -49,6 +50,11 @@ import {
   type SizeGroupDef,
 } from "@/utils/stockSearchGrouping";
 import { useSizeGroups } from "@/lib/data/sizeGroups";
+import {
+  FIELD_SALES_CUSTOMER_SCOPE_QUERY_KEY,
+  customerInScope,
+  useFieldSalesCustomerScope,
+} from "@/lib/fieldSalesCustomerScope";
 import { useFreshSizeGroupData } from "@/hooks/useFreshSizeGroupData";
 import { useSettings } from "@/hooks/useSettings";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
@@ -227,6 +233,16 @@ const SalesmanOrderEntry = () => {
   const shopSizeGroups = useMemo(() => (fsSizeGroups || []) as SizeGroupDef[], [fsSizeGroups]);
   // A size group or the split option changed on another device: read both again on open.
   useFreshSizeGroupData(true);
+  // Settings → Sale → "Salesmen see only their own customers" (SQL 168): any customer can be picked,
+  // but another salesman's customer shows no dues. Unknown yet (loading): no dues shown.
+  const { scope: customerScope } = useFieldSalesCustomerScope();
+  const queryClient = useQueryClient();
+  const customerScopeRef = useRef(customerScope);
+  customerScopeRef.current = customerScope;
+  const canSeeDue = useCallback(
+    (customerId: string | null | undefined) => !!customerScope && customerInScope(customerScope, customerId),
+    [customerScope],
+  );
   const sizeGroupNameById = useMemo(() => {
     const map = new Map<string, string>();
     for (const g of (fsSizeGroups || []) as Array<{ id: string; group_name: string | null }>) {
@@ -611,6 +627,11 @@ const SalesmanOrderEntry = () => {
       .single();
 
     if (data && currentOrganization?.id) {
+      const scopeNow = customerScopeRef.current;
+      if (scopeNow?.restricted && !customerInScope(scopeNow, customerId)) {
+        setSelectedCustomer({ ...data, balance: undefined });
+        return;
+      }
       const snap = await fetchCustomerFinancialSnapshot(
         supabase,
         currentOrganization.id,
@@ -641,7 +662,10 @@ const SalesmanOrderEntry = () => {
 
     // Names first; the dues (a heavier calculation) fill in when they arrive.
     setCustomers(data.map((c) => ({ ...c, balance: undefined })));
-    const snapMap = await fetchCustomerFinancialSnapshotMap(orgId, data.map((c) => c.id)).catch(() => null);
+    const scopeNow = customerScopeRef.current;
+    const dueIds = data.map((c) => c.id).filter((id) => !scopeNow?.restricted || customerInScope(scopeNow, id));
+    if (dueIds.length === 0) return;
+    const snapMap = await fetchCustomerFinancialSnapshotMap(orgId, dueIds).catch(() => null);
     if (seq !== customerSearchSeqRef.current || !snapMap) return;
     setCustomers(data.map((c) => ({ ...c, balance: snapMap.get(c.id)?.grossOutstandingDr ?? 0 })));
   }, [currentOrganization?.id]);
@@ -652,6 +676,8 @@ const SalesmanOrderEntry = () => {
       setSelectedCustomer(customer);
       const orgId = currentOrganization?.id;
       if (customer.balance !== undefined || !orgId) return;
+      const scopeNow = customerScopeRef.current;
+      if (scopeNow?.restricted && !customerInScope(scopeNow, customer.id)) return;
       void fetchCustomerFinancialSnapshot(supabase, orgId, customer.id)
         .then((snap) =>
           setSelectedCustomer((cur) => (cur?.id === customer.id ? { ...cur, balance: snap.grossOutstandingDr } : cur)),
@@ -1316,6 +1342,8 @@ const SalesmanOrderEntry = () => {
       await deleteDraft();
 
       toast.success("Order saved successfully!");
+      // The customer is now one of this salesman's (own-customers rule, SQL 168).
+      void queryClient.invalidateQueries({ queryKey: [FIELD_SALES_CUSTOMER_SCOPE_QUERY_KEY, currentOrganization?.id] });
 
       if (shareAfter && selectedCustomer.phone) {
         const itemsList = orderItems.map(i => {
@@ -1410,8 +1438,8 @@ const SalesmanOrderEntry = () => {
                   <span className="block truncate text-[15px] font-semibold leading-tight">{selectedCustomer.customer_name}</span>
                   <span className="block truncate text-xs leading-tight text-slate-500">
                     {selectedCustomer.phone || "No phone"}
-                    {" · "}
-                    <span
+                    {canSeeDue(selectedCustomer.id) && " · "}
+                    {canSeeDue(selectedCustomer.id) && <span
                       className={
                         selectedCustomer.balance === undefined
                           ? "font-semibold text-slate-400"
@@ -1421,7 +1449,7 @@ const SalesmanOrderEntry = () => {
                       }
                     >
                       Due {selectedCustomer.balance === undefined ? "…" : rupees(selectedCustomer.balance)}
-                    </span>
+                    </span>}
                   </span>
                 </span>
                 <span className="shrink-0 text-xs font-semibold text-orange-600">Change</span>
@@ -1738,7 +1766,7 @@ const SalesmanOrderEntry = () => {
                   <span className="block truncate text-[15px] font-semibold leading-tight">{customer.customer_name}</span>
                   <span className="block truncate text-xs leading-tight text-slate-500">{customer.phone || "No phone"}</span>
                 </span>
-                <span
+                {canSeeDue(customer.id) && <span
                   className={cn(
                     "shrink-0 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums",
                     customer.balance === undefined
@@ -1750,7 +1778,7 @@ const SalesmanOrderEntry = () => {
                   data-testid="fs-customer-due"
                 >
                   {customer.balance === undefined ? "₹ …" : rupees(customer.balance)}
-                </span>
+                </span>}
               </button>
             ))
           )}

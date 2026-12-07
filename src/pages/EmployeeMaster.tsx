@@ -38,6 +38,8 @@ import { ColumnDef } from "@tanstack/react-table";
 import { ERPTable } from "@/components/erp-table";
 import { ResetPersistedFiltersButton } from "@/components/ResetPersistedFiltersButton";
 import { cn } from "@/lib/utils";
+import { useSettings } from "@/hooks/useSettings";
+import { readFieldSalesOwnCustomersOnly } from "@/lib/fieldSalesCustomerScope";
 import { useContextMenu, useIsDesktop } from "@/hooks/useContextMenu";
 import { DesktopContextMenu, ContextMenuItem } from "@/components/DesktopContextMenu";
 import { formatDateDMY } from "@/lib/dateDisplay";
@@ -66,6 +68,8 @@ interface Employee {
   field_sales_access: boolean;
   user_id: string | null;
   commission_percent: number;
+  /** SQL 168: may see every customer's balance and ledger in the Field Sales app. */
+  field_sales_all_customers?: boolean;
 }
 
 interface OrgUser {
@@ -93,6 +97,13 @@ const EmployeeMaster = () => {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { currentOrganization, organizations } = useOrganization();
+  // Settings → Sale → "Salesmen see only their own customers" (SQL 168). The tick is shown and
+  // saved only while that is on (the column comes with SQL 168).
+  const { data: shopSettings } = useSettings();
+  const ownCustomersRule = readFieldSalesOwnCustomersOnly(
+    (shopSettings as { sale_settings?: unknown } | null | undefined)?.sale_settings,
+  );
+  const [allCustomers, setAllCustomers] = useState(false);
   // Field Sales login made here from the employee's mobile number (no separate user setup).
   const [loginPassword, setLoginPassword] = useState("");
   const [creatingLogin, setCreatingLogin] = useState(false);
@@ -204,6 +215,7 @@ const EmployeeMaster = () => {
     ...data,
     joining_date: data.joining_date || null,
     user_id: data.user_id || null,
+    ...(ownCustomersRule ? { field_sales_all_customers: data.field_sales_access && allCustomers } : {}),
   });
 
   const createEmployee = useMutation({
@@ -352,6 +364,7 @@ const EmployeeMaster = () => {
   const resetForm = () => {
     setLoginPassword("");
     setFormData({ employee_name: "", phone: "", email: "", address: "", designation: "", joining_date: "", status: "active", field_sales_access: false, user_id: "", commission_percent: 1 });
+    setAllCustomers(false);
     setEditingEmployee(null);
   };
 
@@ -377,6 +390,7 @@ const EmployeeMaster = () => {
       status: employee.status, field_sales_access: employee.field_sales_access || false, user_id: employee.user_id || "",
       commission_percent: employee.commission_percent ?? 1,
     });
+    setAllCustomers(employee.field_sales_all_customers === true);
     setIsDialogOpen(true);
   };
 
@@ -738,6 +752,23 @@ const EmployeeMaster = () => {
                         <p className="text-sm text-muted-foreground mt-1">
                           Pick an existing login, or create one with the mobile number below
                         </p>
+                      </div>
+                    )}
+                    {formData.field_sales_access && ownCustomersRule && (
+                      <div className="flex items-center justify-between p-3 border rounded-lg bg-muted/50 sm:col-span-2">
+                        <div className="space-y-0.5">
+                          <Label htmlFor="field_sales_all_customers" className="text-base font-medium">
+                            Can see all customers
+                          </Label>
+                          <p className="text-sm text-muted-foreground">
+                            Field Sales app: balance and ledger of every customer, not only this salesman&apos;s own
+                          </p>
+                        </div>
+                        <Switch
+                          id="field_sales_all_customers"
+                          checked={allCustomers}
+                          onCheckedChange={(checked) => setAllCustomers(checked === true)}
+                        />
                       </div>
                     )}
                     {formData.field_sales_access && !formData.user_id && otherShopLogins.length > 0 && (

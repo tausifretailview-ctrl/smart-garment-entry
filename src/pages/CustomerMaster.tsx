@@ -22,6 +22,8 @@ import { useOrganization } from "@/contexts/OrganizationContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { invalidateCustomerPointsRelatedQueries } from "@/utils/customerPointsQueryInvalidation";
 import { useSettings } from "@/hooks/useSettings";
+import { readFieldSalesOwnCustomersOnly } from "@/lib/fieldSalesCustomerScope";
+import { CustomerSalesmanSelect, customerSalesmanPatch } from "@/components/customers/CustomerSalesmanSelect";
 import { useDashboardInvalidation } from "@/hooks/useDashboardInvalidation";
 import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -263,6 +265,7 @@ const CustomerMaster = () => {
     };
   }, [currentOrganization?.id, queryClient]);
   const { data: orgSettings, isLoading: settingsLoading } = useSettings();
+  const ownCustomersRule = readFieldSalesOwnCustomersOnly((orgSettings as { sale_settings?: unknown } | null)?.sale_settings);
   const enablePointsSystem = !!(orgSettings as { sale_settings?: { enable_points_system?: boolean } } | null)
     ?.sale_settings?.enable_points_system;
   const defaultColumnVisibility = useMemo(
@@ -280,6 +283,10 @@ const CustomerMaster = () => {
   const editingFssaiRef = useRef("");
   /** Transporter saved on the customer being edited (sent again only when changed). */
   const editingTransporterRef = useRef("");
+  // Customer Master → Salesman (SQL 168), shown and saved only while Settings → Sale →
+  // "Salesmen see only their own customers" is on.
+  const [salesmanId, setSalesmanId] = useState("");
+  const editingSalesmanRef = useRef("");
   /** "Print on bill" name and address (separate state: its columns may not exist before the SQL). */
   const [printDetails, setPrintDetails] = useState<CustomerPrintDetails>(EMPTY_PRINT_DETAILS);
   const editingPrintDetailsRef = useRef<CustomerPrintDetails>(EMPTY_PRINT_DETAILS);
@@ -763,6 +770,7 @@ const CustomerMaster = () => {
         organization_id: currentOrganization.id,
         ...customerFssaiPatch(data.fssai_number),
         ...customerTransporterPatch(data.transporter_id),
+        ...(ownCustomersRule ? customerSalesmanPatch(salesmanId) : {}),
         ...customerPrintDetailsPatch(printDetails),
       };
       if (enablePointsSystem) {
@@ -845,6 +853,7 @@ const CustomerMaster = () => {
         portal_enabled: data.portal_enabled || false,
         ...customerFssaiPatch(data.fssai_number, editingFssaiRef.current),
         ...customerTransporterPatch(data.transporter_id, editingTransporterRef.current),
+        ...(ownCustomersRule ? customerSalesmanPatch(salesmanId, editingSalesmanRef.current) : {}),
         ...customerPrintDetailsPatch(printDetails, editingPrintDetailsRef.current),
       };
       if (enablePointsSystem) {
@@ -954,6 +963,8 @@ const CustomerMaster = () => {
     setPrintDetails(EMPTY_PRINT_DETAILS);
     editingPrintDetailsRef.current = EMPTY_PRINT_DETAILS;
     setCreditTermsForm(EMPTY_CREDIT_TERMS_FORM);
+    setSalesmanId("");
+    editingSalesmanRef.current = "";
     setEditingCustomer(null);
   };
 
@@ -1003,6 +1014,8 @@ const CustomerMaster = () => {
     editingSpecialDaysRef.current = { birthday: "", anniversary: "" };
     editingFssaiRef.current = "";
     editingTransporterRef.current = "";
+    editingSalesmanRef.current = "";
+    setSalesmanId("");
     editingPrintDetailsRef.current = EMPTY_PRINT_DETAILS;
     setPrintDetails(EMPTY_PRINT_DETAILS);
     setShippingAddresses([]);
@@ -1051,6 +1064,20 @@ const CustomerMaster = () => {
           editingPrintDetailsRef.current = loaded;
           setPrintDetails(loaded);
         });
+      if (ownCustomersRule) {
+        void supabase
+          .from("customers")
+          .select("salesman_employee_id" as "id")
+          .eq("id", customer.id)
+          .eq("organization_id", currentOrganization.id)
+          .maybeSingle()
+          .then(({ data, error }) => {
+            if (error || !data) return;
+            const sid = String((data as unknown as { salesman_employee_id?: string | null }).salesman_employee_id || "");
+            editingSalesmanRef.current = sid;
+            setSalesmanId(sid);
+          });
+      }
       // Transporter loaded on its own too, so editing works before the transport SQL is run.
       void supabase
         .from("customers")
@@ -1967,6 +1994,12 @@ const CustomerMaster = () => {
                   onChange={pickTransporter}
                 />
               </div>
+              {ownCustomersRule && (
+                <div>
+                  <Label htmlFor="m-salesman">Salesman (Field Sales)</Label>
+                  <CustomerSalesmanSelect id="m-salesman" className="h-10" orgId={currentOrganization?.id} value={salesmanId} onChange={setSalesmanId} />
+                </div>
+              )}
               <div><Label htmlFor="m-fssai">FSSAI Number</Label><Input id="m-fssai" inputMode="numeric" value={formData.fssai_number} onChange={(e) => setFormData({ ...formData, fssai_number: e.target.value })} placeholder="Food shops only (optional)" /></div>
               {industrialMode.enabled && (
                 <CustomerCreditTermsFields value={creditTermsForm} onChange={setCreditTermsForm} idPrefix="m-ct" />
@@ -2289,6 +2322,12 @@ const CustomerMaster = () => {
                           onChange={pickTransporter}
                         />
                       </div>
+                      {ownCustomersRule && (
+                        <div>
+                          <Label htmlFor="salesman_employee_id" className="text-xs">Salesman (Field Sales)</Label>
+                          <CustomerSalesmanSelect id="salesman_employee_id" orgId={currentOrganization?.id} value={salesmanId} onChange={setSalesmanId} />
+                        </div>
+                      )}
                       <div>
                         <Label htmlFor="transport_details" className="text-xs">Transport (printed on bill)</Label>
                         <Input id="transport_details" value={formData.transport_details} onChange={(e) => setFormData({ ...formData, transport_details: e.target.value })} placeholder="e.g., VRL" className="h-9" />

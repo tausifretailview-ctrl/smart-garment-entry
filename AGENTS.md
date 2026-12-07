@@ -28,6 +28,9 @@ EzzyERP — one Vite + React + TypeScript web app (multi-tenant retail POS / bil
 ### Customer points
 - One earn rule: `pointsForBillAmount` (`src/utils/whatsappInvoiceCaption.ts`; `calculatePoints` in `useCustomerPoints` wraps it). A new place that works out a bill's points passes the bill's discounts (`billDiscountForPoints`), or the shop's "No points on a bill with a discount" option is not applied there. `sale_settings.shop_earns_no_points` (Centralised settings → Shops that give no points) belongs to one shop and is never copied between shops (`SALE_KEYS_KEPT_PER_SHOP`).
 
+### Field Sales: own customers
+- Settings → Sale → "Salesmen see only their own customers" (`field_sales_own_customers_only`): the server decides (`get_field_sales_customer_scope`, SQL 168: assigned in Customer Master + customers he booked an order for; admins, managers and Employee Master "Can see all customers" see all). A new Field Sales screen that shows a customer's balance or ledger filters with `useFieldSalesCustomerScope` (`src/lib/fieldSalesCustomerScope.ts`). Picking a customer for a new order stays open to all.
+
 ### Android apps (Play Store)
 - Two apps from one project: EzzyERP (`owner`) and Field Sales (`fieldsales`); both load the live site, so only native changes need a new build. Build, permissions per app and the Play (AAB) steps: `docs/ANDROID_BUILD.md`.
 - A WebView ignores web downloads. `src/lib/nativeDownloads.ts` sends them to the file plugin and must stay the first import in `src/erpBootstrap.tsx` (the PDF library reads `window.saveAs` once, at load). A WebView has no print window either: `src/lib/nativePrint.ts` (second import there) turns react-to-print, `window.print()` and written pop-up windows into a PDF on the share sheet, laid out with the `@media print` rules and the `@page` size. A custom `print` passed to `useReactToPrint` skips it, so check `isNativePrintActive()` there.
