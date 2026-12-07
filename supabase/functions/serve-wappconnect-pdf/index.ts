@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
     ...corsHeaders,
     "Content-Type": "application/pdf",
     "Content-Disposition": `inline; filename="${fileName}"`,
-    "Cache-Control": "public, max-age=31536000, immutable",
+    "Cache-Control": "private, max-age=86400",
     "Content-Length": String(data.size),
   };
 

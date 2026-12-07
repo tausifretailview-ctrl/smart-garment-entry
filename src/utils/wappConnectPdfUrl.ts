@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { newWappConnectPdfPath } from "../../supabase/functions/_shared/wappConnectResponse";
 
 const WAPPCONNECT_PDF_SERVE_FUNCTION = "serve-wappconnect-pdf";
 
@@ -58,9 +59,7 @@ export async function uploadWappConnectInvoicePdfFromBase64(
   filename: string,
 ): Promise<string> {
   const binary = Uint8Array.from(atob(pdfBase64), (char) => char.charCodeAt(0));
-  const timestamp = Date.now();
-  const safeName = String(filename || "document.pdf").replace(/[^a-zA-Z0-9-_.]/g, "_");
-  const filePath = `${organizationId}/wappconnect/${timestamp}_${safeName}`;
+  const filePath = newWappConnectPdfPath(organizationId, filename);
 
   const { error: uploadError } = await supabase.storage
     .from("invoice-pdfs")
