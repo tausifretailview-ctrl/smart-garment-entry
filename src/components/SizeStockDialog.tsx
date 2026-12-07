@@ -16,6 +16,7 @@ import { useFreshSizeGroupData } from "@/hooks/useFreshSizeGroupData";
 import {
   groupSizeKey,
   joinBrands,
+  readStockSearchByArticle,
   readStockSearchBySizeGroup,
   readStockSearchSplitSizeGroups,
   sizeGroupsOfSplit,
@@ -84,9 +85,9 @@ const formatProductDescription = (product: {
 
 const EMPTY_GRID: SizeStockGrid = { sizes: [], rows: [] };
 
-/** Subtitle of a result: its brand · category · style, or its brands when grouped by size group. */
-function resultDetails(product: Product, bySizeGroup: boolean): string {
-  if (bySizeGroup) return joinBrands(product.allBrands.length ? product.allBrands : [product.brand]);
+/** Subtitle of a result: its brand · category · style, or its brands when brands are grouped. */
+function resultDetails(product: Product, brandsTogether: boolean): string {
+  if (brandsTogether) return joinBrands(product.allBrands.length ? product.allBrands : [product.brand]);
   return [product.brand, product.category, product.style].filter(Boolean).join(" · ");
 }
 
@@ -110,6 +111,10 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
   // Settings → Field Sales: one result per article + size group, all brands together.
   const { data: settingsData } = useSettings();
   const bySizeGroup = readStockSearchBySizeGroup(
+    (settingsData as { sale_settings?: unknown } | null | undefined)?.sale_settings,
+  );
+  // "Search by article only": one result per name, all brands and size groups (wins over both).
+  const byArticle = readStockSearchByArticle(
     (settingsData as { sale_settings?: unknown } | null | undefined)?.sale_settings,
   );
   // "Show each size group as its own result" (also on with the option above).
@@ -339,7 +344,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
 
       const grouped = new Map<string, Product>();
       entries.forEach((p) => {
-        const key = sizeStockResultKey(p, bySizeGroup, splitBySizeGroup);
+        const key = sizeStockResultKey(p, bySizeGroup, splitBySizeGroup, byArticle);
         if (!grouped.has(key)) {
           grouped.set(key, {
             ...p,
@@ -376,7 +381,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
     } finally {
       setProductsLoading(false);
     }
-  }, [currentOrganization?.id, sizeGroupNameById, bySizeGroup, splitBySizeGroup, shopSizeGroups]);
+  }, [currentOrganization?.id, sizeGroupNameById, bySizeGroup, splitBySizeGroup, byArticle, shopSizeGroups]);
 
   const handleProductSearchChange = (value: string) => {
     setProductSearch(value);
@@ -753,7 +758,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
           {/* Selected product */}
           {selectedProducts.length > 0 && !showResults && (() => {
             const product = selectedProducts[0];
-            const details = resultDetails(product, bySizeGroup);
+            const details = resultDetails(product, bySizeGroup || byArticle);
             return (
               <div className="flex items-center justify-between gap-3 rounded-md border bg-primary/5 px-3 py-2">
                 <div className="min-w-0">
@@ -786,12 +791,12 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
               ) : (
                 <>
                   {visibleProducts.map((product, idx) => {
-                    const details = resultDetails(product, bySizeGroup);
+                    const details = resultDetails(product, bySizeGroup || byArticle);
                     const isHighlighted = idx === highlightIndex;
                     return (
                       <button
                         type="button"
-                        key={sizeStockResultKey(product, bySizeGroup, splitBySizeGroup)}
+                        key={sizeStockResultKey(product, bySizeGroup, splitBySizeGroup, byArticle)}
                         data-index={idx}
                         role="option"
                         aria-selected={isHighlighted}
