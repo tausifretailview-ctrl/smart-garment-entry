@@ -507,7 +507,8 @@ export function ProductColorPhotos({ orgId }: { orgId: string }) {
           <Input
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
-            placeholder="Search article, brand, colour or barcode"
+            placeholder="Name, brand, category, colour, size or barcode"
+            title="Type several words in any order, e.g. PURE 814 BLACK"
             className="h-9 pl-8"
             aria-label="Search photos"
           />
