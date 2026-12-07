@@ -5310,6 +5310,228 @@ export type Database = {
           },
         ]
       }
+      loan_payments: {
+        Row: {
+          amount: number
+          cash_bank_account_id: string | null
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          due_date: string | null
+          id: string
+          installment_no: number | null
+          interest_amount: number
+          kind: string
+          loan_id: string
+          notes: string | null
+          organization_id: string
+          paid_on: string
+          principal_amount: number
+          voucher_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          cash_bank_account_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          due_date?: string | null
+          id?: string
+          installment_no?: number | null
+          interest_amount?: number
+          kind: string
+          loan_id: string
+          notes?: string | null
+          organization_id: string
+          paid_on: string
+          principal_amount?: number
+          voucher_id?: string | null
+        }
+        Update: {
+          amount?: number
+          cash_bank_account_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          due_date?: string | null
+          id?: string
+          installment_no?: number | null
+          interest_amount?: number
+          kind?: string
+          loan_id?: string
+          notes?: string | null
+          organization_id?: string
+          paid_on?: string
+          principal_amount?: number
+          voucher_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loan_payments_cash_bank_account_id_fkey"
+            columns: ["cash_bank_account_id"]
+            isOneToOne: false
+            referencedRelation: "chart_of_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loan_payments_loan_id_fkey"
+            columns: ["loan_id"]
+            isOneToOne: false
+            referencedRelation: "loans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loan_payments_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loan_payments_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+          {
+            foreignKeyName: "loan_payments_voucher_id_fkey"
+            columns: ["voucher_id"]
+            isOneToOne: false
+            referencedRelation: "voucher_entries"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      loans: {
+        Row: {
+          account_number: string | null
+          cash_bank_account_id: string | null
+          closed_on: string | null
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          disbursal_voucher_id: string | null
+          disbursed_on: string
+          emi_amount: number
+          first_emi_date: string
+          id: string
+          interest_account_id: string | null
+          interest_method: string
+          interest_rate: number
+          lender_name: string
+          loan_account_id: string
+          loan_name: string
+          notes: string | null
+          opening_loan: boolean
+          organization_id: string
+          principal: number
+          processing_fee: number
+          status: string
+          tenure_months: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_number?: string | null
+          cash_bank_account_id?: string | null
+          closed_on?: string | null
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          disbursal_voucher_id?: string | null
+          disbursed_on: string
+          emi_amount: number
+          first_emi_date: string
+          id?: string
+          interest_account_id?: string | null
+          interest_method?: string
+          interest_rate?: number
+          lender_name: string
+          loan_account_id: string
+          loan_name: string
+          notes?: string | null
+          opening_loan?: boolean
+          organization_id: string
+          principal: number
+          processing_fee?: number
+          status?: string
+          tenure_months: number
+          updated_at?: string
+        }
+        Update: {
+          account_number?: string | null
+          cash_bank_account_id?: string | null
+          closed_on?: string | null
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          disbursal_voucher_id?: string | null
+          disbursed_on?: string
+          emi_amount?: number
+          first_emi_date?: string
+          id?: string
+          interest_account_id?: string | null
+          interest_method?: string
+          interest_rate?: number
+          lender_name?: string
+          loan_account_id?: string
+          loan_name?: string
+          notes?: string | null
+          opening_loan?: boolean
+          organization_id?: string
+          principal?: number
+          processing_fee?: number
+          status?: string
+          tenure_months?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loans_cash_bank_account_id_fkey"
+            columns: ["cash_bank_account_id"]
+            isOneToOne: false
+            referencedRelation: "chart_of_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loans_disbursal_voucher_id_fkey"
+            columns: ["disbursal_voucher_id"]
+            isOneToOne: false
+            referencedRelation: "voucher_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loans_interest_account_id_fkey"
+            columns: ["interest_account_id"]
+            isOneToOne: false
+            referencedRelation: "chart_of_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loans_loan_account_id_fkey"
+            columns: ["loan_account_id"]
+            isOneToOne: false
+            referencedRelation: "chart_of_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loans_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loans_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+        ]
+      }
       login_attempts: {
         Row: {
           attempt_type: string
@@ -9254,6 +9476,40 @@ export type Database = {
         }
         Relationships: []
       }
+      review_photo_folders: {
+        Row: {
+          created_at: string
+          folder: string
+          sale_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          folder?: string
+          sale_id: string
+        }
+        Update: {
+          created_at?: string
+          folder?: string
+          sale_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "review_photo_folders_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: true
+            referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "review_photo_folders_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: true
+            referencedRelation: "sales_with_customer"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sale_financer_details: {
         Row: {
           bank_transfer_amount: number | null
@@ -11567,6 +11823,7 @@ export type Database = {
           scanned_by: string | null
           settled: boolean
           settlement_session_id: string
+          stock_at_scan: number | null
           system_qty: number
           variant_id: string
         }
@@ -11581,6 +11838,7 @@ export type Database = {
           scanned_by?: string | null
           settled?: boolean
           settlement_session_id: string
+          stock_at_scan?: number | null
           system_qty?: number
           variant_id: string
         }
@@ -11594,6 +11852,7 @@ export type Database = {
           scanned_by?: string | null
           settled?: boolean
           settlement_session_id?: string
+          stock_at_scan?: number | null
           system_qty?: number
           variant_id?: string
         }
@@ -16526,6 +16785,7 @@ export type Database = {
           variant_id: string
         }[]
       }
+      get_review_photo_folder: { Args: { p_sale_id: string }; Returns: string }
       get_sale_items_gross_batch: {
         Args: { p_sale_ids: string[] }
         Returns: {
@@ -17525,6 +17785,10 @@ export type Database = {
         Args: { p_organization_id: string; p_run_id: string }
         Returns: Json
       }
+      review_photo_upload_allowed: {
+        Args: { p_name: string }
+        Returns: boolean
+      }
       run_nightly_balance_reconciliation: {
         Args: { p_organization_id?: string }
         Returns: Json
@@ -17873,6 +18137,10 @@ export type Database = {
           total_qty: number
         }[]
       }
+      text_names_bill_number: {
+        Args: { p_number: string; p_text: string }
+        Returns: boolean
+      }
       update_purchase_line_numbers: {
         Args: { p_bill_id: string; p_ids: string[]; p_line_numbers: number[] }
         Returns: undefined
@@ -17887,6 +18155,16 @@ export type Database = {
       }
       user_belongs_to_org: {
         Args: { org_id: string; user_id: string }
+        Returns: boolean
+      }
+      variant_is_service: { Args: { p_variant_id: string }; Returns: boolean }
+      voucher_text_belongs_to_sale: {
+        Args: {
+          p_description: string
+          p_reference_id: string
+          p_sale_id: string
+          p_sale_number: string
+        }
         Returns: boolean
       }
       whatsapp_health_viewer: {
