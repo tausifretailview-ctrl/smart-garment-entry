@@ -4,6 +4,7 @@ import {
   fieldSalesNameGroupKey,
   groupSizeKey,
   joinBrands,
+  readStockSearchByArticle,
   readStockSearchBySizeGroup,
   readStockSearchSplitSizeGroups,
   sizeGroupsOfSplit,
@@ -40,6 +41,17 @@ describe("stock search by article and size group", () => {
     expect(sizeStockResultKey(tenis[3], true)).toBe("TENIS||sg:");
   });
 
+  it("article only: TENIS is one result, all brands and size groups; it wins over both size-group options", () => {
+    expect(readStockSearchByArticle(undefined)).toBe(false);
+    expect(readStockSearchByArticle({ stock_search_by_article: "true" })).toBe(false);
+    const all = { stock_search_by_article: true, stock_search_by_size_group: true, stock_search_split_size_groups: true };
+    expect(readStockSearchByArticle(all)).toBe(true);
+    expect(readStockSearchBySizeGroup(all)).toBe(false);
+    expect(readStockSearchSplitSizeGroups(all)).toBe(false);
+    expect(new Set(tenis.map((p) => sizeStockResultKey(p, false, false, true))).size).toBe(1);
+    expect(sizeStockResultKey(tenis[3], true, true, true)).toBe("TENIS");
+  });
+
   it("Field Sales: unchanged key when off, size group added when on", () => {
     expect(fieldSalesNameGroupKey("TENIS ", "sg-610", false)).toBe("name:TENIS");
     expect(fieldSalesNameGroupKey("TENIS ", "sg-610", true)).toBe("name:TENIS|sg:sg-610");
@@ -54,7 +66,8 @@ describe("stock search by article and size group", () => {
 describe("screens use the setting (source)", () => {
   it("Size Stock groups with sizeStockResultKey, splits by size group and shows the brands", () => {
     const src = readFileSync("src/components/SizeStockDialog.tsx", "utf8");
-    expect(src).toContain("const key = sizeStockResultKey(p, bySizeGroup, splitBySizeGroup);");
+    expect(src).toContain("const key = sizeStockResultKey(p, bySizeGroup, splitBySizeGroup, byArticle);");
+    expect(src).toContain("resultDetails(product, bySizeGroup || byArticle)");
     expect(src).toContain("products!inner(id, product_name, brand, color, category, style, size_group_id)");
     expect(src).toContain("joinBrands(product.allBrands");
     expect(src).toContain("splitSizesBySizeGroup(p.size_group_id, sizes, shopSizeGroups)");
@@ -70,8 +83,10 @@ describe("screens use the setting (source)", () => {
     expect(src).toContain("`${item.product.product_name}|sg:${item.product.size_group_id ?? \"\"}`");
   });
 
-  it("Settings has both switches", () => {
+  it("Settings has the three switches", () => {
     const src = readFileSync("src/pages/Settings.tsx", "utf8");
+    expect(src).toContain('id="stock_search_by_article"');
+    expect(src).toContain("stock_search_by_article: checked === true");
     expect(src).toContain('id="stock_search_by_size_group"');
     expect(src).toContain("stock_search_by_size_group: checked === true");
     expect(src).toContain('id="stock_search_split_size_groups"');

@@ -15,7 +15,24 @@
 export const STOCK_SEARCH_BY_SIZE_GROUP_SETTING = "stock_search_by_size_group" as const;
 
 export function readStockSearchBySizeGroup(saleSettings: unknown): boolean {
+  if (readStockSearchByArticle(saleSettings)) return false;
   return (saleSettings as Record<string, unknown> | null | undefined)?.[STOCK_SEARCH_BY_SIZE_GROUP_SETTING] === true;
+}
+
+/**
+ * Settings → Field Sales → "Search by article only (all brands and size groups together)".
+ *
+ * KS Footwear (Dec 2026): each brand of TENIS has its own size group (Paragon 3-8, Record 3-9,
+ * Record 1S-7S, Binny none), so "by article and size group" still listed TENIS once per brand.
+ * With this on, Size Stock lists TENIS once: the stock sheet has a row per brand and colour, every
+ * size of every brand as a column, and the Total adds up each size across the brands. The Field
+ * Sales search lists one result per name (its usual way), not split by size group.
+ * It wins over both size-group options.
+ */
+export const STOCK_SEARCH_BY_ARTICLE_SETTING = "stock_search_by_article" as const;
+
+export function readStockSearchByArticle(saleSettings: unknown): boolean {
+  return (saleSettings as Record<string, unknown> | null | undefined)?.[STOCK_SEARCH_BY_ARTICLE_SETTING] === true;
 }
 
 /** A product name compared without capitals or extra spaces ("TENIS " = "tenis"). */
@@ -34,7 +51,10 @@ export function sizeStockResultKey(
   bySizeGroup: boolean,
   /** "Show each size group as its own result": brands stay apart, size groups too. */
   splitBySizeGroup = false,
+  /** "Search by article only": one result per name, all brands and size groups. */
+  byArticle = false,
 ): string {
+  if (byArticle) return normName(p.product_name);
   if (bySizeGroup) return `${normName(p.product_name)}||sg:${p.size_group_id ?? ""}`;
   const key = `${norm(p.product_name)}||${norm(p.brand)}||${norm(p.category)}||${norm(p.style)}`;
   return splitBySizeGroup ? `${key}||sg:${p.size_group_id ?? ""}` : key;
@@ -67,6 +87,7 @@ export function joinBrands(brands: ReadonlyArray<string | null | undefined>): st
 export const STOCK_SEARCH_SPLIT_SIZE_GROUPS_SETTING = "stock_search_split_size_groups" as const;
 
 export function readStockSearchSplitSizeGroups(saleSettings: unknown): boolean {
+  if (readStockSearchByArticle(saleSettings)) return false;
   const s = saleSettings as Record<string, unknown> | null | undefined;
   return s?.[STOCK_SEARCH_SPLIT_SIZE_GROUPS_SETTING] === true || s?.[STOCK_SEARCH_BY_SIZE_GROUP_SETTING] === true;
 }

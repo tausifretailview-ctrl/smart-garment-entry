@@ -469,6 +469,8 @@ interface SaleSettings {
   invoice_series_start?: string;
   /** Field Sales app: salesmen may take / pick product photos (Product photos screen). */
   field_sales_photo_upload?: boolean;
+  /** Size Stock + Field Sales search: one result per article, all brands and size groups together. */
+  stock_search_by_article?: boolean;
   /** Size Stock + Field Sales search: one result per article + size group, all brands together. */
   stock_search_by_size_group?: boolean;
   /** Size Stock + Field Sales search: a product holding sizes of two size groups shows once per group. */
@@ -5142,6 +5144,20 @@ export default function Settings() {
                           setSettings({
                             ...settings,
                             sale_settings: { ...settings.sale_settings, field_sales_photo_upload: checked === true },
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <SettingsToggle
+                        id="stock_search_by_article"
+                        label="Search by article only (all brands and size groups together)"
+                        description="Size Stock (computer) and the Field Sales product search: an article shows once (e.g. TENIS), with every brand and size group in it. The stock sheet shows each brand's row with all their sizes, and the Total adds up each size across the brands. When this is on, the two size group options below are not used. Off by default."
+                        checked={settings.sale_settings?.stock_search_by_article === true}
+                        onCheckedChange={(checked) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: { ...settings.sale_settings, stock_search_by_article: checked === true },
                           })
                         }
                       />
