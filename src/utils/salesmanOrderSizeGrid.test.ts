@@ -81,6 +81,26 @@ describe("salesman order size grid", () => {
     ]);
   });
 
+  it("same price, two size groups: a section per size group, smaller sizes first", () => {
+    const cells = [
+      { id: "8", size: "8", sale_price: 1350, mrp: 1500, size_group_id: "g711" },
+      { id: "2", size: "2", sale_price: 1350, mrp: 1500, size_group_id: "g16" },
+      { id: "7", size: "7", sale_price: 1350, mrp: 1500, size_group_id: "g711" },
+    ];
+    expect(sizeSheetSections(cells).map((s) => [s.sizeGroupId, s.cells.map((c) => c.id)])).toEqual([
+      ["g16", ["2"]],
+      ["g711", ["8", "7"]],
+    ]);
+  });
+
+  it("same group and price, two MRPs: a section per MRP", () => {
+    const cells = [
+      { id: "a", size: "6", sale_price: 500, mrp: 700, size_group_id: "g" },
+      { id: "b", size: "6", sale_price: 500, mrp: 799, size_group_id: "g" },
+    ];
+    expect(sizeSheetSections(cells).map((s) => s.mrp)).toEqual([700, 799]);
+  });
+
   it("one price: one section, as before", () => {
     const rows = [
       { id: "a", product_id: "p", size: "6", color: "BK", stock_qty: 1, sale_price: 500 },

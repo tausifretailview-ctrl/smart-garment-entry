@@ -82,7 +82,7 @@ test("Size Stock: a size group and the option set after the app loaded are used 
 test.describe("Field Sales", () => {
   test.use({ viewport: { width: 360, height: 760 } });
 
-  test("search shows SHOES-KS-2026 · 1-6 and · 7-11; each size sheet and order card keeps to its group", async ({ page, backend }) => {
+  test("search shows SHOES-KS-2026 once; the size sheet has a 1-6 and a 7-11 section", async ({ page, backend }) => {
     seed(backend);
     backend
       .addRows("employees", [{ id: "e1", organization_id: E2E_ORG_ID, user_id: E2E_USER_ID, employee_name: "JAVED BHAI", field_sales_access: true, status: "active", deleted_at: null }])
@@ -100,40 +100,37 @@ test.describe("Field Sales", () => {
     await customers.getByPlaceholder("Name or phone number").fill("RAJ");
     await customers.getByText("RAJ FOOTWEAR").click();
 
+    // Dec 2026: one result per article in Field Sales, whatever the size groups and MRPs.
     const search = page.getByTestId("fs-product-search");
     await search.fill("SHOES");
     const results = page.getByTestId("fs-product-result");
-    await expect(results).toHaveCount(2);
-    await expect(results.filter({ hasText: "1-6" })).toContainText("6 sizes");
-    await expect(results.filter({ hasText: "7-11" })).toContainText("5 sizes");
+    await expect(results).toHaveCount(1);
+    await expect(results).toContainText("11 sizes");
 
-    // 7-11: five boxes, one set.
-    await results.filter({ hasText: "7-11" }).click();
+    await results.click();
     const sheet = page.getByTestId("size-qty-sheet");
-    await expect(sheet.getByTestId("size-box")).toHaveCount(5);
-    await expect(sheet.getByTestId("size-box").first()).toContainText("7");
-    await sheet.getByRole("button", { name: "+1 each size" }).click();
+    const sections = sheet.getByTestId("size-lot-section");
+    await expect(sections).toHaveCount(2);
+    await expect(sections.nth(0).getByTestId("size-lot-label")).toHaveText("1-6");
+    await expect(sections.nth(0).getByTestId("size-box")).toHaveCount(6);
+    await expect(sections.nth(1).getByTestId("size-lot-label")).toHaveText("7-11");
+    await expect(sections.nth(1).getByTestId("size-box")).toHaveCount(5);
+    await expect(sections.nth(1).getByTestId("size-box").first()).toContainText("7");
+    await expect(sections.nth(1).getByTestId("size-lot-price")).toHaveText("₹1,350 per piece · MRP ₹1,500");
+
+    // 7-11: one set.
+    await sections.nth(1).getByRole("button", { name: "+1 each size" }).click();
     await expect(sheet.getByTestId("size-total-qty")).toHaveText("5 pcs");
     await sheet.getByTestId("size-confirm").click();
 
-    // 1-6: six boxes, one set.
-    await search.fill("SHOES");
-    await page.getByTestId("fs-product-result").filter({ hasText: "1-6" }).click();
-    await expect(sheet.getByTestId("size-box")).toHaveCount(6);
-    await sheet.getByRole("button", { name: "+1 each size" }).click();
-    await sheet.getByTestId("size-confirm").click();
-
     const cards = page.getByTestId("fs-order-group");
-    await expect(cards).toHaveCount(2);
-    await expect(cards.filter({ hasText: "SHOES-KS-2026 · 7-11" })).toContainText("5 pcs");
-    await expect(cards.filter({ hasText: "SHOES-KS-2026 · 1-6" })).toContainText("6 pcs");
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toContainText("5 pcs");
+    await expect(page.getByTestId("fs-order-total")).toHaveText("₹6,750"); // 5 × 1,350
 
-    // Editing the 7-11 card leaves the 1-6 lines alone.
-    await cards.filter({ hasText: "7-11" }).getByRole("button", { name: "Edit sizes" }).click();
-    await expect(sheet.getByTestId("size-box")).toHaveCount(5);
-    await sheet.getByTestId("size-confirm").click();
-    await expect(cards).toHaveCount(2);
-    await expect(cards.filter({ hasText: "1-6" })).toContainText("6 pcs");
-    await expect(page.getByTestId("fs-order-total")).toHaveText("₹14,850"); // 11 × 1,350
+    // Editing keeps both sections and the 7-11 quantities.
+    await cards.getByRole("button", { name: "Edit sizes" }).click();
+    await expect(sections).toHaveCount(2);
+    await expect(sheet.getByTestId("size-total-qty")).toHaveText("5 pcs");
   });
 });
