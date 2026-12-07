@@ -6,7 +6,17 @@
  * live size stock, reward points and offer codes reuse the same modules as the
  * Ella'Noor theme; only the page around them is new.
  */
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type TouchEvent } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type TouchEvent,
+} from "react";
 import { parseStorefrontPath, storefrontHomePath, storefrontProductPath, storefrontProductUrl } from "@/lib/storefrontPath";
 import { whatsappShareUrl } from "@/lib/storefrontShare";
 import { validateEnquiryInput } from "@/lib/storefrontEnquiry";
@@ -77,8 +87,24 @@ import { StreetVideoRail } from "./StreetVideoRail";
 import { StreetShowcase } from "./StreetShowcase";
 import { STOREFRONT_SHOWCASE_MAX } from "@/lib/storefrontShowcase";
 import { streetSampleCatalogue, streetSampleImage, streetSampleKind } from "./streetSamples";
+import {
+  ZariBand,
+  ZariFloat,
+  ZariFooter,
+  ZariHeader,
+  ZariOrnament,
+  ZariSocialBand,
+  ZariTrustStrip,
+  ZariVisit,
+} from "./ZariParts";
+import { useZariMotion } from "./useZariMotion";
+import { zariBandWords, zariMapsUrl, zariPalette, zariTagline, zariTrustItems } from "./zariTheme";
 import "./ella-storefront.css";
 import "./street-storefront.css";
+import "./zari-storefront.css";
+
+/** "street" is the black-and-white look; "zari" draws the same store in the boutique style. */
+export type StreetLook = "street" | "zari";
 
 type View =
   | { kind: "home" }
@@ -827,7 +853,10 @@ export function StreetStorefront({
   requests,
   strips,
   currency,
+  look = "street",
 }: {
+  /** Which look to draw the store in (Website → Theme). */
+  look?: StreetLook;
   /** AI Trial Room (Website → Theme); off unless the shop switched it on. */
   trialRoom?: boolean;
   shop: PublicStorefrontShop;
@@ -857,6 +886,21 @@ export function StreetStorefront({
 }) {
   // A store with nothing published shows a sample catalogue so the theme can be seen working.
   const sampleMode = products.length === 0;
+  const zari = look === "zari";
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useZariMotion(rootRef, zari);
+  // Zari takes its colour from the shop's accent colour; the stylesheet reads these.
+  const zariStyle = useMemo(() => {
+    if (!zari) return undefined;
+    const palette = zariPalette(shop.theme_accent_color);
+    return {
+      "--zr-accent": palette.accent,
+      "--zr-accent-deep": palette.deep,
+      "--zr-on-accent": palette.onAccent,
+      "--zr-blush": palette.tint,
+      "--zr-night": palette.night,
+    } as CSSProperties;
+  }, [zari, shop.theme_accent_color]);
   // Shopper's currency (bottom-left picker). Rupees unless they chose another; remembered here.
   const currencyConfig = useMemo(() => currency ?? parseStorefrontCurrency(null), [currency]);
   const [shopperCurrency, setShopperCurrency] = useState<CurrencyCode>(() => {
@@ -1169,7 +1213,10 @@ export function StreetStorefront({
 
   // The header keeps the logo centred, so only as many links as fit on the left are shown;
   // the rest sit under "More".
-  const navRoom = pageWidth >= 1700 ? 5 : pageWidth >= 1200 ? 4 : 3;
+  // Zari has a menu row of its own under the logo, so more links fit.
+  const navRoom = zari
+    ? pageWidth >= 1500 ? 8 : pageWidth >= 1200 ? 6 : 5
+    : pageWidth >= 1700 ? 5 : pageWidth >= 1200 ? 4 : 3;
   const navShown = nav.length > navRoom ? nav.slice(0, navRoom - 1) : nav;
   const navMore = nav.slice(navShown.length);
 
@@ -1186,6 +1233,10 @@ export function StreetStorefront({
     .map((item) => ({ item, list: streetProductsFor(items, item) }))
     .filter((r) => r.list.length > 0)
     .slice(0, 3);
+
+  // Zari only: a script line above each section heading.
+  const eyebrow = (text: string) => (zari ? <span className="zr-eyebrow">{text}</span> : null);
+  const waHello = shopWa ? whatsappShareUrl(`Hi ${shopName}`, shopWa) : null;
 
   const filterPanel = (
     <div className="st-filter-panel">
@@ -1254,9 +1305,28 @@ export function StreetStorefront({
   return (
     <StreetReviewsContext.Provider value={reviewMap}>
     <StreetSignalsContext.Provider value={signalIndex}>
-    <div className="ella-store street-store">
+    <div ref={rootRef} className={`ella-store street-store${zari ? " zari-store" : ""}`} style={zariStyle}>
       <StreetNoticeSlider lines={stripLines.top} />
 
+      {zari ? (
+        <ZariHeader
+          shopName={shopName}
+          logoUrl={shop.logo_url}
+          tagline={zariTagline(location)}
+          nav={nav}
+          navRoom={navRoom}
+          homeOn={view.kind === "home"}
+          cartCount={cartCount}
+          wishCount={wished.length}
+          onHome={goHome}
+          onCollection={goCollection}
+          onMenu={() => setMenuOpen(true)}
+          onSearch={() => setSearchOpen(true)}
+          onWishlist={() => goList({ kind: "wishlist" })}
+          onBag={() => setCartOpen(true)}
+          onContact={() => setEnquiry({ product: null })}
+        />
+      ) : (
       <header className="st-header">
         <div className="st-header-row">
           <div className="st-header-left">
@@ -1328,6 +1398,7 @@ export function StreetStorefront({
           </div>
         </div>
       </header>
+      )}
 
       {sampleMode ? (
         <div className="st-sample-note" role="note">
@@ -1362,6 +1433,7 @@ export function StreetStorefront({
                           <div className="st-slide-copy">
                             {s.kicker ? <span className="st-slide-kicker">{s.kicker}</span> : null}
                             {s.title ? <span className="st-slide-title">{s.title}</span> : null}
+                            {zari && s.title ? <ZariOrnament /> : null}
                             {s.sub ? <span className="st-slide-sub">{s.sub}</span> : null}
                             <button type="button" className="st-btn st-btn-light" tabIndex={on ? 0 : -1} onClick={() => openBanner(s)}>
                               {s.cta} <ArrowIcon />
@@ -1405,7 +1477,16 @@ export function StreetStorefront({
               </div>
             ) : null}
 
-            <StreetRunningStrip lines={stripLines.after_banner} label="Shop updates" />
+            {zari ? (
+              <ZariTrustStrip
+                items={zariTrustItems({ upi: Boolean(shop.upi_id), whatsapp: Boolean(shopWa), location: zariTagline(location) })}
+              />
+            ) : null}
+
+            {/* Zari says the standing facts in the strip above; its running line is for the shop's own notices. */}
+            {zari && strips?.after_banner == null ? null : (
+              <StreetRunningStrip lines={stripLines.after_banner} label="Shop updates" />
+            )}
 
             <StreetVideoRail
               title="Watch & shop"
@@ -1423,6 +1504,7 @@ export function StreetStorefront({
             {tiles.length > 1 ? (
               <section className="st-section st-cats" aria-label="Shop by category">
                 <div className="st-section-head st-cats-head">
+                  {eyebrow("Find your style")}
                   <h2 className="st-h2">Shop by category</h2>
                 </div>
                 <div className="st-cats-rail">
@@ -1454,6 +1536,7 @@ export function StreetStorefront({
             {justArrived.length > 0 ? (
               <section className="st-section st-arrived">
                 <div className="st-section-head">
+                  {eyebrow("Fresh in the shop")}
                   <div>
                     <h2 className="st-h2">Just arrived</h2>
                     <p className="st-section-sub">New stock that reached the shop this week</p>
@@ -1476,6 +1559,7 @@ export function StreetStorefront({
             {bestSellers.length > 0 ? (
               <section className="st-section st-best">
                 <div className="st-section-head">
+                  {eyebrow("Loved by our customers")}
                   <div>
                     <h2 className="st-h2">Best sellers this week</h2>
                     <p className="st-section-sub">Ranked from the shop's own bills</p>
@@ -1492,6 +1576,7 @@ export function StreetStorefront({
             {newArrivals.length > 0 && !allAreNew && justArrived.length === 0 ? (
               <section className="st-section">
                 <div className="st-section-head">
+                  {eyebrow("Just unpacked")}
                   <h2 className="st-h2">New arrivals</h2>
                   <button type="button" className="st-link" onClick={() => goCollection(null, "All products")}>
                     View all
@@ -1523,6 +1608,7 @@ export function StreetStorefront({
             {railsFor.map(({ item, list }) => (
               <section className="st-section" key={item.id}>
                 <div className="st-section-head">
+                  {eyebrow("From the collection")}
                   <h2 className="st-h2">{item.label}</h2>
                   <button type="button" className="st-link" onClick={() => goCollection(item)}>
                     View all
@@ -1532,8 +1618,11 @@ export function StreetStorefront({
               </section>
             ))}
 
+            {zari ? <ZariBand words={zariBandWords(nav.map((item) => item.label), shopName)} /> : null}
+
             <section className="st-section">
               <div className="st-section-head">
+                {eyebrow(allAreNew ? "Just unpacked" : "Everything in one place")}
                 <h2 className="st-h2">{allAreNew ? "New arrivals" : "All products"}</h2>
                 <button type="button" className="st-link" onClick={() => goCollection(null, "All products")}>
                   View all {items.length}
@@ -1544,7 +1633,29 @@ export function StreetStorefront({
               ) : (
                 <p className="st-empty">Products will appear here once the shop publishes them.</p>
               )}
+              {zari && items.length > 8 ? (
+                <div className="zr-more">
+                  <button type="button" className="st-btn st-btn-solid" onClick={() => goCollection(null, "All products")}>
+                    View all {items.length} styles
+                  </button>
+                </div>
+              ) : null}
             </section>
+
+            {zari ? (
+              <ZariSocialBand
+                shopName={shopName}
+                instagramUrl={shop.instagram_url}
+                facebookUrl={shop.facebook_url}
+                whatsappHref={waHello}
+              />
+            ) : null}
+
+            {zari && shop.address ? (
+              <ZariVisit shopName={shopName} address={shop.address} mapsUrl={zariMapsUrl(shop.address)}>
+                <StreetEnquiryForm slug={orgSlug} product={null} shopName={shopName} shopWhatsApp={shopWa} />
+              </ZariVisit>
+            ) : null}
           </>
         ) : null}
 
@@ -1631,6 +1742,20 @@ export function StreetStorefront({
 
       <StreetRunningStrip lines={stripLines.footer} label="Payment and delivery" tone="soft" />
 
+      {zari ? (
+        <ZariFooter
+          shopName={shopName}
+          address={shop.address}
+          nav={nav}
+          whatsappHref={waHello}
+          instagramUrl={shop.instagram_url}
+          facebookUrl={shop.facebook_url}
+          onHome={goHome}
+          onCollection={goCollection}
+          onWishlist={() => goList({ kind: "wishlist" })}
+          onContact={() => setEnquiry({ product: null })}
+        />
+      ) : (
       <footer className="st-footer">
         <div className="st-footer-grid">
           <div>
@@ -1674,6 +1799,9 @@ export function StreetStorefront({
           © {new Date().getFullYear()} {shopName} · Stock synced live from Ezzy ERP
         </div>
       </footer>
+      )}
+
+      {zari ? <ZariFloat whatsappHref={waHello} instagramUrl={shop.instagram_url} /> : null}
 
       {currencyConfig.enabled ? <StreetCurrencyPicker value={activeCurrency} onChange={chooseCurrency} /> : null}
 
@@ -1877,9 +2005,9 @@ export function StreetStorefront({
   );
 }
 
-export function StreetStorefrontSkeleton() {
+export function StreetStorefrontSkeleton({ look = "street" }: { look?: StreetLook }) {
   return (
-    <div className="ella-store street-store" aria-busy="true" aria-label="Loading store">
+    <div className={`ella-store street-store${look === "zari" ? " zari-store" : ""}`} aria-busy="true" aria-label="Loading store">
       <div className="st-announce" />
       <div className="st-header">
         <div className="st-header-row" />

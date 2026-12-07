@@ -45,6 +45,19 @@ export function ensureStreetFonts(): void {
   addLink("street-fonts", { rel: "stylesheet", href: STREET_FONTS_HREF });
 }
 
+/**
+ * Zari theme: Cormorant Garamond (large headings only — its thin strokes need size),
+ * Jost (text, prices, labels) and Dancing Script (shop name and the line above headings).
+ */
+const ZARI_FONTS_HREF =
+  "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Jost:wght@400;500;600&family=Dancing+Script:wght@600;700&display=swap";
+
+export function ensureZariFonts(): void {
+  if (typeof document === "undefined") return;
+  ensureStoreFonts();
+  addLink("zari-fonts", { rel: "stylesheet", href: ZARI_FONTS_HREF });
+}
+
 /** Ella'Noor uses the same pairing; kept as its own entry point for StorefrontApp. */
 export function ensureEllaFonts(): void {
   ensureStoreFonts();

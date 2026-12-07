@@ -39,7 +39,7 @@ export function StoreSignalsSettings({ orgId }: { orgId?: string }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
       <div className="max-w-2xl">
-        <h3 className="text-sm font-semibold text-slate-900">Live shop signals (Street theme)</h3>
+        <h3 className="text-sm font-semibold text-slate-900">Live shop signals (Street and Zari themes)</h3>
         <p className="text-sm text-muted-foreground">
           Uses your own bills and purchase bills to show “Best sellers this week”, “Selling fast”, “Just arrived” and
           “Complete the look” (products often billed together). The store shows only which products, never how many

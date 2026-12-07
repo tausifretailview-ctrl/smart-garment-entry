@@ -1,0 +1,1081 @@
+/* ==========================================================================
+   "Zari" store theme — premium boutique look for the Street storefront.
+
+   The page, bag, checkout and product page are the Street ones; this file
+   redraws them (script shop name, serif headings, gold details, rounded
+   photos) and adds the motion: banner that drifts, sections that fade in as
+   the page is scrolled, a line that fills along the header, running words.
+   Everything is scoped to .zari-store, and is loaded after
+   street-storefront.css so equal-weight rules here win.
+
+   Colours come from the shop's accent colour: StreetStorefront sets
+   --zr-accent, --zr-accent-deep, --zr-on-accent, --zr-blush and --zr-night on
+   the root. The values below are the theme's own rose, used until then.
+   ========================================================================== */
+
+.ella-store.street-store.zari-store {
+  --zr-accent: #b3124f;
+  --zr-accent-deep: #930f41;
+  --zr-on-accent: #ffffff;
+  --zr-blush: #fbf2ef;
+  --zr-night: #431426;
+  --zr-ink: #2b1a20;
+  --zr-gold: #b98a3a;
+  --zr-gold-soft: #ead7ae;
+  --zr-ivory: #fffcf8;
+  --zr-line: #ecdfd6;
+  --zr-script: "Dancing Script", "Brush Script MT", cursive;
+  --zr-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --zr-row-h: 64px;
+
+  --st-ink: var(--zr-ink);
+  --st-muted: #7d6b70;
+  --st-line: var(--zr-line);
+  --st-soft: var(--zr-blush);
+  --st-accent: var(--zr-accent);
+  --st-font: Jost, "Century Gothic", "Helvetica Neue", Arial, sans-serif;
+  --st-head: "Cormorant Garamond", "Playfair Display", Georgia, serif;
+  --st-header-h: 64px;
+
+  /* the shared sheets (bag, checkout, enquiry) take the accent where Street used black */
+  --ella-ink: var(--zr-ink);
+  --ella-paper: var(--zr-ink);
+  --ella-panel: var(--zr-blush);
+  --ella-gold: var(--zr-accent);
+  --ella-gold-deep: var(--zr-accent-deep);
+  --ella-gold-line: var(--zr-gold-soft);
+  --ella-gold-tint: var(--zr-blush);
+  --ella-hairline: var(--zr-line);
+
+  background: var(--zr-ivory);
+  color: var(--zr-ink);
+}
+
+.zari-store ::selection { background: var(--zr-accent); color: var(--zr-on-accent); }
+
+/* --- shared bits ---------------------------------------------------------- */
+
+.street-store.zari-store .st-h1,
+.street-store.zari-store .st-h2,
+.ella-store.street-store.zari-store .ella-display,
+.ella-store.street-store.zari-store .ella-sheet-name {
+  font-family: var(--st-head);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.08;
+  text-transform: none;
+}
+.street-store.zari-store .st-h1 { font-size: clamp(32px, 4.4vw, 54px); }
+.street-store.zari-store .st-h2 { font-size: clamp(27px, 3vw, 42px); }
+.ella-store.street-store.zari-store .ella-sheet-name { font-size: clamp(24px, 2.6vw, 32px); }
+
+/* script line above a heading */
+.zari-store .zr-eyebrow {
+  color: var(--zr-accent-deep);
+  display: block;
+  font-family: var(--zr-script);
+  font-size: clamp(20px, 2vw, 27px);
+  font-weight: 600;
+  line-height: 1.15;
+}
+.zari-store .zr-eyebrow-light { color: var(--zr-gold-soft); }
+
+.zari-store .zr-ornament { color: var(--zr-gold); display: block; height: 18px; width: 180px; }
+.zari-store .zr-ornament-line { stroke-dasharray: 1; }
+
+.street-store.zari-store .st-count { background: var(--zr-accent); color: var(--zr-on-accent); }
+
+.street-store.zari-store .st-link {
+  background: linear-gradient(currentColor, currentColor) 0 100% / 100% 1px no-repeat;
+  border-bottom: 0;
+  color: var(--zr-accent-deep);
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  padding-bottom: 3px;
+}
+
+.street-store.zari-store .st-btn {
+  background: #ffffff;
+  border-color: var(--zr-accent);
+  border-radius: 999px;
+  color: var(--zr-accent-deep);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  overflow: hidden;
+  position: relative;
+  transition: background 300ms ease, color 300ms ease, border-color 300ms ease, transform 400ms var(--zr-ease),
+    box-shadow 300ms ease;
+}
+.street-store.zari-store .st-btn-solid { background: var(--zr-accent); color: var(--zr-on-accent); }
+.street-store.zari-store .st-btn-light { background: #ffffff; border-color: #ffffff; color: var(--zr-ink); }
+.street-store.zari-store .st-btn-icon.st-on { color: var(--zr-accent); }
+/* a band of light that crosses the button on hover */
+.street-store.zari-store .st-btn::after {
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%);
+  border-radius: inherit;
+  content: "";
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  transform: translateX(-130%);
+}
+
+.ella-store.street-store.zari-store .ella-btn,
+.ella-store.street-store.zari-store button.ella-btn:hover:not(:disabled),
+.ella-store.street-store.zari-store a.ella-btn:hover {
+  background: var(--zr-accent);
+  border-color: var(--zr-accent);
+  border-radius: 999px;
+  color: var(--zr-on-accent);
+  font-family: var(--st-font);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+}
+.ella-store.street-store.zari-store .ella-btn.ella-btn-outline,
+.ella-store.street-store.zari-store button.ella-btn.ella-btn-outline:hover:not(:disabled),
+.ella-store.street-store.zari-store a.ella-btn.ella-btn-outline:hover {
+  background: #ffffff;
+  border-color: var(--zr-accent);
+  color: var(--zr-accent-deep);
+}
+.ella-store.street-store.zari-store .ella-eyebrow { color: var(--zr-accent-deep); }
+.ella-store.street-store.zari-store .ella-form input,
+.ella-store.street-store.zari-store .ella-form textarea { border-radius: 12px; }
+.ella-store.street-store.zari-store .ella-form label span { font-weight: 500; letter-spacing: 0.12em; }
+.ella-store.street-store.zari-store .ella-success { border-radius: 14px; }
+/* bag / checkout / enquiry sheet: rounded top on a phone, a rounded card on wide screens */
+.ella-store.street-store.zari-store .ella-sheet { border-radius: 22px 22px 0 0; overflow: hidden; }
+
+/* --- notice bar + running strips ----------------------------------------- */
+
+.street-store.zari-store .st-announce,
+.street-store.zari-store .st-notice { background: var(--zr-accent); color: var(--zr-on-accent); }
+.street-store.zari-store .st-notice { min-height: 38px; }
+.street-store.zari-store .st-notice-text { font-weight: 500; letter-spacing: 0.14em; }
+.ella-store.street-store.zari-store button.st-notice-arrow { color: inherit; }
+
+.street-store.zari-store .st-running {
+  background: var(--zr-night);
+  color: var(--zr-gold-soft);
+  font-family: var(--st-head);
+  font-size: 18px;
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+.street-store.zari-store .st-running-soft { border-top: 0; }
+.street-store.zari-store .st-marquee-group > span::after { color: var(--zr-gold); content: "✦"; font-style: normal; opacity: 1; }
+
+/* --- header --------------------------------------------------------------- */
+
+.street-store.zari-store .st-header {
+  -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  backdrop-filter: saturate(1.4) blur(12px);
+  background: rgba(255, 252, 248, 0.93);
+  border-bottom: 1px solid var(--zr-line);
+  transition: box-shadow 300ms ease;
+}
+.street-store.zari-store[data-zr-scrolled] .st-header { box-shadow: 0 14px 30px -22px rgba(43, 26, 32, 0.5); }
+.street-store.zari-store .zr-header-row { height: var(--zr-row-h); transition: height 350ms var(--zr-ease); }
+
+.zari-store .zr-search-pill {
+  align-items: center;
+  border-radius: 999px;
+  color: var(--zr-ink);
+  display: inline-flex;
+  gap: 10px;
+  height: 44px;
+  justify-content: center;
+  width: 44px;
+}
+.zari-store .zr-search-pill span { display: none; }
+
+.street-store.zari-store .zr-brand {
+  flex-direction: column;
+  gap: 1px;
+  letter-spacing: 0;
+  line-height: 1;
+  max-width: 56vw;
+  overflow: visible;
+  text-transform: none;
+}
+.zari-store .zr-wordmark {
+  color: var(--zr-accent-deep);
+  display: block;
+  font-family: var(--zr-script);
+  font-size: clamp(24px, 6.6vw, 31px);
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.15;
+  max-width: 100%;
+  overflow: hidden;
+  /* script letters lean past their box; without room the first and last are cut */
+  padding: 0 6px;
+  text-overflow: ellipsis;
+  text-transform: none;
+  transition: font-size 350ms var(--zr-ease);
+  white-space: nowrap;
+}
+.zari-store .zr-tagline { display: none; }
+
+.zari-store .zr-nav-caret {
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  display: inline-block;
+  margin-left: 9px;
+  padding: 2.5px;
+  transform: translateY(-3px) rotate(45deg);
+  transition: transform 300ms var(--zr-ease);
+}
+
+/* line along the bottom of the header: fills as the page is scrolled */
+.zari-store .zr-progress {
+  background: linear-gradient(90deg, var(--zr-accent), var(--zr-gold));
+  bottom: -1px;
+  height: 2px;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  transform: scaleX(var(--zr-progress, 0));
+  transform-origin: left;
+}
+
+/* --- hero ----------------------------------------------------------------- */
+
+.street-store.zari-store .st-hero { background: var(--zr-blush); }
+.street-store.zari-store .st-slide { background: var(--zr-night); transition: opacity 900ms ease; }
+.street-store.zari-store .st-tone-ink { background: linear-gradient(135deg, var(--zr-night) 0%, #1c0f14 100%); color: #ffffff; }
+.street-store.zari-store .st-tone-sand { background: linear-gradient(120deg, #fbf3ea 0%, var(--zr-blush) 100%); color: var(--zr-ink); }
+.street-store.zari-store .st-tone-navy { background: linear-gradient(120deg, var(--zr-accent-deep) 0%, var(--zr-night) 100%); color: #ffffff; }
+
+.street-store.zari-store .st-slide-kicker {
+  color: var(--zr-gold-soft);
+  font-family: var(--zr-script);
+  font-size: clamp(21px, 2.3vw, 31px);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.1;
+  text-transform: none;
+}
+.street-store.zari-store .st-slide-title {
+  font-family: var(--st-head);
+  font-size: clamp(34px, 8vw, 66px);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.02;
+  text-transform: none;
+}
+.street-store.zari-store .st-slide-sub { max-width: 46ch; }
+.street-store.zari-store .st-slide-copy .zr-ornament { color: var(--zr-gold-soft); }
+.street-store.zari-store .st-slide-noimg.st-tone-sand .st-slide-kicker { color: var(--zr-accent-deep); }
+.street-store.zari-store .st-slide-noimg.st-tone-sand .zr-ornament { color: var(--zr-gold); }
+.street-store.zari-store .st-hero-images .st-slide-title { font-size: 24px; }
+.street-store.zari-store .st-hero-images .zr-ornament,
+.street-store.zari-store .st-hero-images .st-slide-kicker { display: none; }
+
+.street-store.zari-store .st-collage-frame {
+  border-radius: 999px 999px 14px 14px;
+  outline: 1px solid rgba(234, 215, 174, 0.75);
+  outline-offset: 8px;
+}
+
+.street-store.zari-store .st-dots { gap: 8px; mix-blend-mode: normal; }
+.street-store.zari-store .st-dot {
+  background: rgba(255, 255, 255, 0.72);
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px rgba(43, 26, 32, 0.2);
+  height: 8px;
+  overflow: hidden;
+  position: relative;
+  transition: width 400ms var(--zr-ease);
+  width: 8px;
+}
+.street-store.zari-store .st-dot.st-on { width: 36px; }
+.street-store.zari-store .st-dot.st-on::after {
+  background: var(--zr-accent);
+  border-radius: inherit;
+  content: "";
+  inset: 0;
+  position: absolute;
+  transform-origin: left;
+}
+
+/* --- promise strip under the banner -------------------------------------- */
+
+.zari-store .zr-trust {
+  margin: 0 auto;
+  max-width: var(--st-page);
+  padding: 16px var(--st-gutter) 0;
+  position: relative;
+  z-index: 2;
+}
+.zari-store .zr-trust-list {
+  background: #ffffff;
+  border: 1px solid var(--zr-line);
+  border-radius: 18px;
+  box-shadow: 0 26px 50px -36px rgba(43, 26, 32, 0.5);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+}
+.zari-store .zr-trust-item {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 8px;
+  text-align: center;
+}
+.zari-store .zr-trust-icon {
+  align-items: center;
+  border: 1px solid var(--zr-gold-soft);
+  border-radius: 50%;
+  color: var(--zr-accent-deep);
+  display: inline-flex;
+  flex: 0 0 46px;
+  height: 46px;
+  justify-content: center;
+  transition: background 350ms ease, color 350ms ease, border-color 350ms ease, transform 500ms var(--zr-ease);
+  width: 46px;
+}
+.zari-store .zr-trust-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.zari-store .zr-trust-copy strong { font-size: 14px; font-weight: 600; }
+.zari-store .zr-trust-copy small { color: var(--st-muted); font-size: 12px; line-height: 1.35; }
+
+/* --- sections ------------------------------------------------------------- */
+
+.street-store.zari-store .st-section { padding-top: 46px; }
+.street-store.zari-store .st-section-head {
+  align-items: end;
+  display: grid;
+  gap: 2px 16px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-bottom: 22px;
+  padding-bottom: 14px;
+  position: relative;
+}
+.street-store.zari-store .st-section-head > .zr-eyebrow { grid-column: 1 / -1; }
+/* short gold rule under every heading */
+.street-store.zari-store .st-section-head::after {
+  background: linear-gradient(90deg, var(--zr-gold), rgba(185, 138, 58, 0));
+  bottom: 0;
+  content: "";
+  height: 2px;
+  left: 0;
+  position: absolute;
+  transform-origin: left;
+  width: 72px;
+}
+.street-store.zari-store .st-section-sub { font-size: 14px; }
+
+/* --- shop by category: arch tiles ---------------------------------------- */
+
+.street-store.zari-store .st-cats-head { display: block; text-align: center; }
+.street-store.zari-store .st-cats-head .st-h2 { letter-spacing: 0; }
+.street-store.zari-store .st-cats-head::after,
+.street-store.zari-store .st-reels[data-few="true"] .st-section-head::after {
+  background: linear-gradient(90deg, rgba(185, 138, 58, 0), var(--zr-gold), rgba(185, 138, 58, 0));
+  left: 50%;
+  margin-left: -48px;
+  transform-origin: center;
+  width: 96px;
+}
+/* room for the gold ring round each arch, which sits outside the photo */
+.street-store.zari-store .st-cats-rail { gap: 26px; grid-auto-columns: 58%; padding-bottom: 12px; padding-top: 14px; }
+.ella-store.street-store.zari-store button.st-cat { gap: 14px; }
+.street-store.zari-store .st-cat-photo {
+  aspect-ratio: 3 / 4;
+  background: var(--zr-blush);
+  border-radius: 999px 999px 16px 16px;
+  outline: 1px solid var(--zr-gold-soft);
+  outline-offset: 6px;
+  transition: outline-offset 500ms var(--zr-ease), outline-color 400ms ease;
+}
+.street-store.zari-store .st-cat-photo img { transition: transform 900ms var(--zr-ease); }
+.street-store.zari-store .st-cat-name {
+  font-family: var(--st-head);
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.1;
+  text-transform: none;
+}
+.street-store.zari-store .st-cat-go {
+  border-bottom: 0;
+  color: var(--zr-accent-deep);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  padding-bottom: 0;
+  transition: letter-spacing 400ms var(--zr-ease);
+}
+
+/* --- product cards -------------------------------------------------------- */
+
+/* space above and below so a card's lift and shadow are not cut by the sideways row */
+.street-store.zari-store .st-rail { margin-bottom: -14px; margin-top: -8px; padding-bottom: 20px; padding-top: 8px; }
+.street-store.zari-store .st-card-media {
+  background: var(--zr-blush);
+  border-radius: 14px;
+  transition: box-shadow 500ms ease, transform 500ms var(--zr-ease);
+}
+.street-store.zari-store .st-card-img { transition: transform 1000ms var(--zr-ease), opacity 500ms ease; }
+/* a band of light that crosses the photo on hover */
+.street-store.zari-store .st-card-media::after {
+  background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.5) 50%, transparent 62%);
+  content: "";
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  transform: translateX(-130%);
+}
+.street-store.zari-store .st-flag {
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 999px;
+  font-weight: 600;
+  left: 10px;
+  letter-spacing: 0.12em;
+  padding: 5px 10px;
+  top: 10px;
+}
+.street-store.zari-store .st-flag-new,
+.street-store.zari-store .st-flag-arrived { background: var(--zr-accent); color: var(--zr-on-accent); }
+.street-store.zari-store .st-flag-best { background: var(--zr-gold-soft); color: var(--zr-ink); }
+.street-store.zari-store .st-flag-out { background: var(--zr-ink); color: #ffffff; }
+.street-store.zari-store .st-card-wish {
+  border: 0;
+  box-shadow: 0 8px 18px -10px rgba(43, 26, 32, 0.6);
+  right: 10px;
+  top: 10px;
+  transition: transform 300ms var(--zr-ease), color 200ms ease;
+}
+.street-store.zari-store .st-card-wish.st-on { color: var(--zr-accent); }
+.street-store.zari-store .st-card-add {
+  background: var(--zr-accent);
+  border-radius: 50%;
+  bottom: 10px;
+  box-shadow: 0 10px 20px -10px rgba(43, 26, 32, 0.7);
+  color: var(--zr-on-accent);
+  right: 10px;
+}
+.street-store.zari-store .st-card-body { padding: 12px 4px 0; }
+.street-store.zari-store .st-card-name { font-weight: 500; letter-spacing: 0.01em; }
+.street-store.zari-store .st-card-price { color: var(--zr-accent-deep); font-weight: 600; }
+
+.street-store.zari-store .st-promo { border-radius: 22px; }
+.street-store.zari-store .st-promo-copy .st-link { color: inherit; }
+.street-store.zari-store .st-promo.st-tone-sand .st-slide-kicker { color: var(--zr-accent-deep); }
+.street-store.zari-store .st-promo-title { font-family: var(--st-head); font-weight: 600; letter-spacing: 0; text-transform: none; }
+
+.zari-store .zr-more { display: flex; justify-content: center; margin-top: 34px; }
+
+/* --- large running words -------------------------------------------------- */
+
+.zari-store .zr-band {
+  background: var(--zr-blush);
+  border-bottom: 1px solid var(--zr-line);
+  border-top: 1px solid var(--zr-line);
+  margin-top: 56px;
+  overflow: hidden;
+  padding: 10px 0 14px;
+}
+.zari-store .zr-band-track { display: inline-flex; white-space: nowrap; }
+.zari-store .zr-band-group { align-items: center; display: inline-flex; }
+.zari-store .zr-band-word {
+  -webkit-text-stroke: 1px var(--zr-gold);
+  align-items: center;
+  color: transparent;
+  display: inline-flex;
+  font-family: var(--st-head);
+  font-size: clamp(42px, 7vw, 96px);
+  font-style: italic;
+  font-weight: 600;
+  gap: 0.5em;
+  line-height: 1.1;
+  padding-left: 0.5em;
+}
+.zari-store .zr-band-word:nth-child(even) { -webkit-text-stroke: 0; color: var(--zr-accent-deep); }
+.zari-store .zr-band-word::after {
+  -webkit-text-stroke: 0;
+  color: var(--zr-gold);
+  content: "✦";
+  font-size: 0.32em;
+  font-style: normal;
+}
+
+/* --- follow-us band ------------------------------------------------------- */
+
+.zari-store .zr-social {
+  background:
+    radial-gradient(90% 120% at 8% 0%, var(--zr-accent-deep) 0%, rgba(0, 0, 0, 0) 62%),
+    radial-gradient(70% 110% at 100% 100%, var(--zr-accent-deep) 0%, rgba(0, 0, 0, 0) 58%),
+    var(--zr-night);
+  color: #ffffff;
+  margin-top: 64px;
+  overflow: hidden;
+  padding: clamp(40px, 7vw, 92px) var(--st-gutter);
+  position: relative;
+}
+/* gold dots that drift up a little as the page is scrolled */
+.zari-store .zr-social::before {
+  background-image: radial-gradient(circle, rgba(234, 215, 174, 0.3) 1.2px, rgba(0, 0, 0, 0) 1.8px);
+  background-size: 30px 30px;
+  content: "";
+  inset: -80px 0;
+  pointer-events: none;
+  position: absolute;
+  transform: translateY(calc(var(--zr-progress, 0) * -70px));
+}
+.zari-store .zr-social-frame {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 auto;
+  max-width: 940px;
+  padding: clamp(34px, 5vw, 64px) clamp(18px, 5vw, 64px);
+  position: relative;
+  text-align: center;
+}
+/* four corner brackets */
+.zari-store .zr-social-frame::before {
+  --zr-c: var(--zr-gold-soft);
+  background:
+    linear-gradient(var(--zr-c), var(--zr-c)) top left / 48px 1.5px no-repeat,
+    linear-gradient(var(--zr-c), var(--zr-c)) top left / 1.5px 48px no-repeat,
+    linear-gradient(var(--zr-c), var(--zr-c)) top right / 48px 1.5px no-repeat,
+    linear-gradient(var(--zr-c), var(--zr-c)) top right / 1.5px 48px no-repeat,
+    linear-gradient(var(--zr-c), var(--zr-c)) bottom left / 48px 1.5px no-repeat,
+    linear-gradient(var(--zr-c), var(--zr-c)) bottom left / 1.5px 48px no-repeat,
+    linear-gradient(var(--zr-c), var(--zr-c)) bottom right / 48px 1.5px no-repeat,
+    linear-gradient(var(--zr-c), var(--zr-c)) bottom right / 1.5px 48px no-repeat;
+  content: "";
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+}
+.zari-store .zr-social-title {
+  font-family: var(--st-head);
+  font-size: clamp(30px, 4.4vw, 58px);
+  font-weight: 600;
+  line-height: 1.05;
+  margin: 0;
+}
+.zari-store .zr-social-sub { color: rgba(255, 255, 255, 0.84); margin: 0; max-width: 52ch; }
+.zari-store .zr-social-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 14px; }
+.zari-store .zr-social-icon { display: block; height: 18px; width: 18px; }
+
+/* --- visit the store ------------------------------------------------------ */
+
+.zari-store .zr-visit-grid { display: grid; gap: 22px; }
+.zari-store .zr-visit-card {
+  align-items: center;
+  background: linear-gradient(160deg, var(--zr-accent-deep) 0%, var(--zr-night) 100%);
+  border-radius: 22px;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  justify-content: center;
+  min-height: 340px;
+  overflow: hidden;
+  padding: 46px 30px 40px;
+  position: relative;
+  text-align: center;
+}
+/* arch outline inside the card */
+.zari-store .zr-visit-arch {
+  border: 1px solid rgba(234, 215, 174, 0.55);
+  border-radius: 999px 999px 14px 14px;
+  inset: 14px;
+  pointer-events: none;
+  position: absolute;
+}
+.zari-store .zr-visit-name { font-family: var(--st-head); font-size: clamp(28px, 3vw, 42px); font-weight: 600; line-height: 1.1; }
+.zari-store .zr-visit-card .zr-ornament { color: var(--zr-gold-soft); width: 160px; }
+.zari-store .zr-visit-address { color: rgba(255, 255, 255, 0.9); margin: 0; max-width: 30ch; white-space: pre-line; }
+.zari-store .zr-visit-card .st-btn { margin-top: 10px; }
+.zari-store .zr-visit-form {
+  background: #ffffff;
+  border: 1px solid var(--zr-line);
+  border-radius: 22px;
+  padding: 28px 20px;
+}
+.zari-store .zr-visit-q { font-family: var(--st-head); font-size: clamp(24px, 2.4vw, 34px); font-weight: 600; line-height: 1.15; margin: 0 0 6px; }
+.zari-store .zr-visit-note { color: var(--st-muted); margin: 0; }
+
+/* --- collection + product page ------------------------------------------- */
+
+.street-store.zari-store .st-crumbs,
+.street-store.zari-store .st-toolbar-count,
+.street-store.zari-store .st-sort { letter-spacing: 0.1em; }
+.street-store.zari-store .st-sort select { border-radius: 999px; padding: 0 14px; }
+.street-store.zari-store .st-check input,
+.street-store.zari-store .st-range { accent-color: var(--zr-accent); }
+.street-store.zari-store .st-pdp-label { font-weight: 600; letter-spacing: 0.14em; }
+.street-store.zari-store .st-size { border-radius: 12px; transition: background 200ms ease, border-color 200ms ease, color 200ms ease; }
+.street-store.zari-store .st-size.st-on { background: var(--zr-accent); border-color: var(--zr-accent); color: var(--zr-on-accent); }
+.street-store.zari-store .st-gallery-item { background: var(--zr-blush); border-radius: 14px; }
+.street-store.zari-store .st-pdp-name {
+  font-family: var(--st-head);
+  font-size: clamp(28px, 3vw, 44px);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.1;
+  text-transform: none;
+}
+.street-store.zari-store .st-pdp-price { color: var(--zr-accent-deep); font-weight: 600; }
+.street-store.zari-store .st-qty { border-radius: 999px; overflow: hidden; }
+.street-store.zari-store .st-acc-head { font-weight: 600; letter-spacing: 0.12em; }
+.street-store.zari-store .st-show-name { font-weight: 600; letter-spacing: 0; text-transform: none; }
+
+/* --- footer --------------------------------------------------------------- */
+
+.street-store.zari-store .st-footer.zr-footer {
+  background: var(--zr-blush);
+  color: var(--zr-ink);
+  margin-top: 78px;
+  padding: 56px var(--st-gutter) 24px;
+  position: relative;
+}
+/* scalloped top edge */
+.street-store.zari-store .zr-footer::before {
+  background: radial-gradient(circle at 14px 14px, var(--zr-blush) 13.5px, rgba(0, 0, 0, 0) 14px) 0 0 / 28px 14px repeat-x;
+  content: "";
+  height: 14px;
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: -14px;
+}
+/* the payment strip sits right on the footer; the scallops rise into it */
+.street-store.zari-store .st-running + .st-footer.zr-footer { margin-top: 0; }
+.street-store.zari-store .st-running:has(+ .zr-footer) { height: 62px; margin-top: 64px; padding-bottom: 14px; }
+.zari-store .zr-footer-grid { grid-template-columns: minmax(0, 1fr); }
+.zari-store .zr-footer .zr-wordmark { font-size: 34px; padding-left: 0; }
+.street-store.zari-store .zr-footer p { color: var(--st-muted); max-width: 40ch; }
+.street-store.zari-store .zr-footer .zr-footer-address { margin: 0 0 8px; white-space: pre-line; }
+.street-store.zari-store .zr-footer .st-footer-head {
+  font-family: var(--st-head);
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: 0;
+  margin-bottom: 10px;
+  text-transform: none;
+}
+.street-store.zari-store .zr-footer .st-footer-link {
+  color: var(--zr-ink);
+  transition: color 250ms ease, transform 350ms var(--zr-ease);
+  width: fit-content;
+}
+.zari-store .zr-footer-social { display: flex; gap: 10px; margin-top: 18px; }
+.zari-store .zr-footer-social a {
+  align-items: center;
+  border: 1px solid var(--zr-gold-soft);
+  border-radius: 50%;
+  color: var(--zr-accent-deep);
+  display: inline-flex;
+  height: 42px;
+  justify-content: center;
+  transition: background 300ms ease, color 300ms ease, border-color 300ms ease, transform 400ms var(--zr-ease);
+  width: 42px;
+}
+.street-store.zari-store .zr-footer .st-footer-base { border-top-color: var(--zr-line); color: var(--st-muted); }
+
+/* --- floating buttons ----------------------------------------------------- */
+
+.zari-store .zr-float {
+  bottom: calc(var(--st-tabbar-h) + env(safe-area-inset-bottom, 0px) + 14px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: fixed;
+  right: 14px;
+  z-index: 34;
+}
+.ella-store.zari-store .zr-float-btn {
+  align-items: center;
+  border-radius: 50%;
+  box-shadow: 0 14px 26px -12px rgba(43, 26, 32, 0.65);
+  color: #ffffff;
+  display: inline-flex;
+  height: 46px;
+  justify-content: center;
+  position: relative;
+  transition: transform 350ms var(--zr-ease), opacity 300ms ease;
+  width: 46px;
+}
+/* phones: Instagram is in the footer and the follow-us band; one chat button is enough over the cards */
+.ella-store.zari-store .zr-float-ig { display: none; }
+.zari-store .zr-float-icon { display: block; height: 24px; width: 24px; }
+.ella-store.zari-store .zr-float-wa { background: #25d366; }
+.ella-store.zari-store .zr-float-ig {
+  background-image: radial-gradient(circle at 30% 107%, #fdf497 0%, #fd5949 45%, #d6249f 60%, #285aeb 90%);
+}
+.ella-store.zari-store .zr-float-top {
+  background: #ffffff;
+  border: 1px solid var(--zr-line);
+  color: var(--zr-ink);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(12px);
+}
+.ella-store.zari-store[data-zr-deep] .zr-float-top { opacity: 1; pointer-events: auto; transform: none; }
+
+/* --- phone bottom bar, drawers, search, toast ---------------------------- */
+
+.street-store.zari-store .st-tabbar { -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); background: rgba(255, 252, 248, 0.95); }
+.street-store.zari-store .st-tabbar button { font-weight: 500; letter-spacing: 0.08em; }
+.street-store.zari-store .st-tabbar button.st-on { color: var(--zr-accent-deep); }
+.street-store.zari-store .st-tabbar button.st-on::before {
+  background: var(--zr-accent);
+  border-radius: 0 0 4px 4px;
+  content: "";
+  height: 3px;
+  left: 50%;
+  margin-left: -14px;
+  position: absolute;
+  top: 0;
+  width: 28px;
+}
+
+.street-store.zari-store .st-overlay-scrim { background: rgba(43, 26, 32, 0.55); }
+.street-store.zari-store .st-drawer { background: var(--zr-ivory); }
+.street-store.zari-store .st-drawer-link {
+  font-family: var(--st-head);
+  font-size: 23px;
+  font-weight: 600;
+  text-transform: none;
+}
+.street-store.zari-store .st-search { background: var(--zr-ivory); }
+.street-store.zari-store .st-search-head { border-bottom-color: var(--zr-line); }
+.street-store.zari-store .st-chip { border-radius: 999px; letter-spacing: 0.06em; padding: 9px 16px; text-transform: none; }
+.street-store.zari-store .st-toast { background: var(--zr-night); border-radius: 999px; font-weight: 500; letter-spacing: 0.04em; }
+.street-store.zari-store .st-skel { background: var(--zr-blush); }
+
+/* --- tablet --------------------------------------------------------------- */
+
+@media (min-width: 700px) {
+  .street-store.zari-store .st-cats-rail { grid-auto-columns: 30%; }
+  .zari-store .zr-trust-list { grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; grid-template-columns: none; }
+  .zari-store .zr-footer-grid { gap: 36px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .zari-store .zr-visit-form { padding: 36px; }
+  .ella-store.street-store.zari-store .zr-visit-form .ella-form-actions { flex-direction: row; }
+}
+
+/* --- desktop -------------------------------------------------------------- */
+
+@media (min-width: 1024px) {
+  /* --st-header-h is the whole header (logo row + menu row): sticky panels sit under it */
+  .ella-store.street-store.zari-store { --st-header-h: 148px; --zr-row-h: 98px; }
+  .ella-store.street-store.zari-store[data-zr-scrolled] { --zr-row-h: 68px; }
+
+  .zari-store .zr-search-pill {
+    background: #ffffff;
+    border: 1px solid var(--zr-line);
+    color: var(--st-muted);
+    font-size: 14px;
+    height: 46px;
+    justify-content: flex-start;
+    min-width: 230px;
+    padding: 0 20px 0 16px;
+    transition: border-color 250ms ease, box-shadow 250ms ease, color 250ms ease;
+    width: auto;
+  }
+  .zari-store .zr-search-pill .st-icon { height: 19px; width: 19px; }
+  .zari-store .zr-search-pill span { display: inline; }
+  .zari-store .zr-search-pill:hover { border-color: var(--zr-accent); box-shadow: 0 0 0 4px var(--zr-blush); color: var(--zr-ink); }
+
+  .zari-store .zr-wordmark { font-size: clamp(36px, 3.1vw, 48px); }
+  .zari-store .zr-tagline {
+    color: var(--st-muted);
+    display: block;
+    font-family: var(--st-font);
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: 0.3em;
+    max-height: 18px;
+    overflow: hidden;
+    text-transform: uppercase;
+    transition: max-height 350ms var(--zr-ease), opacity 250ms ease;
+  }
+  .street-store.zari-store .st-brand-logo { transition: height 350ms var(--zr-ease); }
+  .zari-store[data-zr-scrolled] .zr-wordmark { font-size: 32px; }
+  .zari-store[data-zr-scrolled] .zr-tagline { max-height: 0; opacity: 0; }
+  .street-store.zari-store[data-zr-scrolled] .st-brand-logo { height: 54px; }
+
+  .street-store.zari-store .zr-nav {
+    background: rgba(255, 255, 255, 0.6);
+    border-top: 1px solid var(--zr-line);
+    gap: 38px;
+    height: 50px;
+    justify-content: center;
+  }
+  .street-store.zari-store .st-nav-link {
+    color: var(--zr-ink);
+    font-size: 13.5px;
+    font-weight: 500;
+    height: 50px;
+    letter-spacing: 0.16em;
+    position: relative;
+    transition: color 250ms ease;
+  }
+  .street-store.zari-store .st-nav-item:hover .st-nav-link,
+  .street-store.zari-store .st-nav-link.st-on,
+  .street-store.zari-store .st-nav-link:focus-visible { box-shadow: none; color: var(--zr-accent-deep); }
+  /* underline that grows from the left on hover and leaves to the right */
+  .street-store.zari-store .st-nav-link::after {
+    background: var(--zr-accent);
+    bottom: 11px;
+    content: "";
+    height: 1.5px;
+    left: 0;
+    position: absolute;
+    right: 0;
+    transform: scaleX(0);
+    transform-origin: right;
+    transition: transform 400ms var(--zr-ease);
+  }
+  .street-store.zari-store .st-nav-item:hover .st-nav-link::after,
+  .street-store.zari-store .st-nav-link.st-on::after { transform: scaleX(1); transform-origin: left; }
+  .zari-store .st-nav-item:hover .zr-nav-caret { transform: translateY(1px) rotate(225deg); }
+  .street-store.zari-store .st-nav-drop {
+    border: 1px solid var(--zr-line);
+    border-radius: 0 0 14px 14px;
+    border-top: 2px solid var(--zr-accent);
+    box-shadow: 0 26px 44px -26px rgba(43, 26, 32, 0.5);
+    display: flex;
+    opacity: 0;
+    transform: translateY(10px);
+    transition: opacity 250ms ease, transform 350ms var(--zr-ease), visibility 250ms;
+    visibility: hidden;
+  }
+  .street-store.zari-store .st-nav-item:hover .st-nav-drop,
+  .street-store.zari-store .st-nav-item:focus-within .st-nav-drop { opacity: 1; transform: none; visibility: visible; }
+  .street-store.zari-store .st-nav-sub { letter-spacing: 0.04em; transition: background 200ms ease, color 200ms ease, padding-left 300ms var(--zr-ease); }
+  .street-store.zari-store .st-nav-sub:hover { background: var(--zr-blush); color: var(--zr-accent-deep); padding-left: 24px; }
+
+  /* the promise strip overlaps the foot of the banner, so banner wording and dots move up */
+  .zari-store .zr-trust { margin-top: -46px; padding-top: 0; }
+  .zari-store .zr-trust-list { padding: 10px; }
+  .zari-store .zr-trust-item { flex-direction: row; gap: 16px; padding: 20px 26px; text-align: left; }
+  .zari-store .zr-trust-item + .zr-trust-item { border-left: 1px solid var(--zr-line); }
+  .zari-store .zr-trust-icon { flex-basis: 56px; height: 56px; width: 56px; }
+  .zari-store .zr-trust-icon .st-icon { height: 26px; width: 26px; }
+  .zari-store .zr-trust-copy strong { font-size: 16px; }
+  .zari-store .zr-trust-copy small { font-size: 13px; }
+  .zari-store .zr-trust-item:hover .zr-trust-icon {
+    background: var(--zr-accent);
+    border-color: var(--zr-accent);
+    color: var(--zr-on-accent);
+    transform: rotate(-8deg) scale(1.06);
+  }
+  .street-store.zari-store .st-dots,
+  .street-store.zari-store .st-hero-images .st-dots { bottom: 68px; }
+  .street-store.zari-store .st-slide-image .st-slide-inner { padding-bottom: 104px; }
+  .street-store.zari-store .st-slide-copy { gap: 14px; }
+  .street-store.zari-store .st-slide-title,
+  .street-store.zari-store .st-hero-images .st-slide-title { font-size: clamp(46px, 5vw, 82px); }
+  .street-store.zari-store .st-hero-images .zr-ornament,
+  .street-store.zari-store .st-hero-images .st-slide-kicker { display: block; }
+  .street-store.zari-store .zr-ornament { height: 22px; width: 220px; }
+  .street-store.zari-store .st-slide-sample.st-tone-sand .st-slide-kicker { color: var(--zr-accent-deep); }
+  .street-store.zari-store .st-slide-sample.st-tone-sand .zr-ornament { color: var(--zr-gold); }
+  .street-store.zari-store .st-slide-sample.st-tone-sand .st-btn-light {
+    background: var(--zr-accent);
+    border-color: var(--zr-accent);
+    color: var(--zr-on-accent);
+  }
+  /* faint gold dots behind the sample banners, fading out towards the wording */
+  .street-store.zari-store .st-slide-sample::before {
+    -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 20%, #000000 80%);
+    background-image: radial-gradient(circle, rgba(185, 138, 58, 0.45) 1.1px, rgba(0, 0, 0, 0) 1.7px);
+    background-size: 26px 26px;
+    content: "";
+    inset: 0;
+    mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0) 20%, #000000 80%);
+    position: absolute;
+  }
+  .street-store.zari-store .st-collage { gap: 30px; padding: 0 12px; }
+
+  .street-store.zari-store .st-section { padding-top: 76px; }
+  .street-store.zari-store .st-section-head { margin-bottom: 30px; padding-bottom: 18px; }
+  .street-store.zari-store .st-cats-rail { gap: 30px; grid-auto-columns: calc((100% - 120px) / 5); padding: 14px 8px 12px; }
+  .ella-store.street-store.zari-store button.st-cat:hover .st-cat-photo { outline-color: var(--zr-gold); outline-offset: 11px; }
+  .ella-store.street-store.zari-store button.st-cat:hover .st-cat-photo img { transform: scale(1.09); }
+  .ella-store.street-store.zari-store button.st-cat:hover .st-cat-go { letter-spacing: 0.26em; }
+  .street-store.zari-store .st-cat-name { font-size: 25px; }
+
+  .street-store.zari-store .st-card:hover .st-card-media { box-shadow: 0 30px 44px -32px rgba(43, 26, 32, 0.7); transform: translateY(-5px); }
+  .street-store.zari-store .st-card:hover .st-card-img { transform: scale(1.07); }
+  .street-store.zari-store .st-card:hover .st-card-media::after { transform: translateX(130%); transition: transform 900ms ease; }
+  .street-store.zari-store .st-card-wish:hover { transform: scale(1.12); }
+  .street-store.zari-store .st-card-add { transform: translateY(10px) scale(0.9); transition: opacity 250ms ease, transform 400ms var(--zr-ease); }
+  .street-store.zari-store .st-card:hover .st-card-add,
+  .street-store.zari-store .st-card-add:focus-visible { transform: none; }
+
+  .street-store.zari-store .st-btn:hover {
+    background: var(--zr-accent);
+    border-color: var(--zr-accent);
+    box-shadow: 0 16px 28px -16px var(--zr-accent-deep);
+    color: var(--zr-on-accent);
+    transform: translateY(-2px);
+  }
+  .street-store.zari-store .st-btn-solid:hover { background: var(--zr-accent-deep); border-color: var(--zr-accent-deep); color: #ffffff; }
+  .street-store.zari-store .st-btn-light:hover { background: var(--zr-accent); border-color: var(--zr-accent); color: var(--zr-on-accent); }
+  .street-store.zari-store .st-btn:hover::after { transform: translateX(130%); transition: transform 800ms ease; }
+  .street-store.zari-store .st-chip:hover,
+  .street-store.zari-store .st-size:not(.st-out):not(.st-on):hover { border-color: var(--zr-accent); color: var(--zr-accent-deep); }
+
+  .zari-store .zr-band { margin-top: 84px; }
+  .zari-store .zr-social { margin-top: 0; }
+  .zari-store .zr-band + .st-section + .zr-social,
+  .zari-store .st-section + .zr-social { margin-top: 84px; }
+  .zari-store .zr-visit-grid { align-items: stretch; gap: 40px; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); }
+  .zari-store .zr-visit-form { padding: 44px; }
+
+  .street-store.zari-store .st-footer.zr-footer { margin-top: 104px; padding-top: 72px; }
+  .street-store.zari-store .st-running + .st-footer.zr-footer { margin-top: 0; }
+  .street-store.zari-store .st-running:has(+ .zr-footer) { margin-top: 96px; }
+  .zari-store .zr-footer-grid { gap: 56px; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); }
+  .zari-store .zr-footer .zr-wordmark { font-size: 40px; }
+  .street-store.zari-store .zr-footer .st-footer-link:hover { color: var(--zr-accent-deep); transform: translateX(5px); }
+  .zari-store .zr-footer-social a:hover {
+    background: var(--zr-accent);
+    border-color: var(--zr-accent);
+    color: var(--zr-on-accent);
+    transform: translateY(-3px);
+  }
+
+  .ella-store.street-store.zari-store .ella-sheet { border-radius: 22px; }
+
+  .zari-store .zr-float { bottom: 22px; right: 18px; }
+  .ella-store.zari-store .zr-float-btn { height: 50px; width: 50px; }
+  .ella-store.zari-store .zr-float-ig { display: inline-flex; }
+  .ella-store.zari-store .zr-float-btn:hover { transform: translateY(-4px) scale(1.06); }
+  .zari-store .zr-float-icon { height: 26px; width: 26px; }
+}
+
+/* --- motion (off when the device asks for less motion) -------------------- */
+
+@keyframes zr-rise {
+  from { opacity: 0; transform: translateY(26px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes zr-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes zr-drift {
+  from { transform: scale(1.09); }
+  to { transform: scale(1); }
+}
+@keyframes zr-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes zr-dot {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+/* `translate` / `scale` (not `transform`), so the staggered banner photos keep their own offsets */
+@keyframes zr-frame-in {
+  from { opacity: 0; scale: 0.94; translate: 0 44px; }
+  to { opacity: 1; scale: 1; translate: 0 0; }
+}
+@keyframes zr-bob {
+  from { translate: 0 0; }
+  to { translate: 0 -12px; }
+}
+@keyframes zr-band {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@keyframes zr-pulse {
+  0% { opacity: 0.55; transform: scale(1); }
+  70%, 100% { opacity: 0; transform: scale(1.7); }
+}
+@keyframes zr-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.3); }
+  100% { transform: scale(1); }
+}
+@keyframes zr-drawer {
+  from { transform: translateX(-100%); }
+  to { transform: none; }
+}
+@keyframes zr-drawer-right {
+  from { transform: translateX(100%); }
+  to { transform: none; }
+}
+@keyframes zr-drop {
+  from { opacity: 0; translate: 0 -14px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* banner: the photo drifts in, the wording rises line by line, the divider draws itself */
+  .street-store.zari-store .st-slide.st-on .st-slide-photo { animation: zr-drift 7s ease-out both; }
+  .street-store.zari-store .st-slide.st-on .st-slide-copy > * { animation: zr-rise 900ms var(--zr-ease) both; }
+  .street-store.zari-store .st-slide.st-on .st-slide-copy > :nth-child(1) { animation-delay: 150ms; }
+  .street-store.zari-store .st-slide.st-on .st-slide-copy > :nth-child(2) { animation-delay: 280ms; }
+  .street-store.zari-store .st-slide.st-on .st-slide-copy > :nth-child(3) { animation-delay: 410ms; }
+  .street-store.zari-store .st-slide.st-on .st-slide-copy > :nth-child(4) { animation-delay: 540ms; }
+  .street-store.zari-store .st-slide.st-on .st-slide-copy > :nth-child(5) { animation-delay: 670ms; }
+  .street-store.zari-store .st-slide.st-on .zr-ornament-line { animation: zr-draw 1200ms ease 700ms both; }
+  .street-store.zari-store .st-slide.st-on .st-collage-frame {
+    animation: zr-frame-in 1100ms var(--zr-ease) both, zr-bob 5s ease-in-out 1300ms infinite alternate;
+  }
+  .street-store.zari-store .st-slide.st-on .st-collage-frame:nth-child(2) { animation-delay: 160ms, 2100ms; }
+  .street-store.zari-store .st-slide.st-on .st-collage-frame:nth-child(3) { animation-delay: 320ms, 2900ms; }
+  .street-store.zari-store .st-dot.st-on::after { animation: zr-dot 5s linear both; }
+
+  .zari-store .zr-band-track { animation: zr-band 70s linear infinite; }
+
+  .ella-store.zari-store .zr-float-wa::before {
+    animation: zr-pulse 2.6s ease-out infinite;
+    background: #25d366;
+    border-radius: 50%;
+    content: "";
+    inset: 0;
+    position: absolute;
+    z-index: -1;
+  }
+  .street-store.zari-store .st-card-wish.st-on .st-icon { animation: zr-pop 450ms var(--zr-ease); }
+
+  .street-store.zari-store .st-drawer { animation: zr-drawer 420ms var(--zr-ease) both; }
+  .street-store.zari-store .st-drawer-right { animation-name: zr-drawer-right; }
+  .street-store.zari-store .st-overlay-scrim { animation: zr-fade 300ms ease both; }
+  .street-store.zari-store .st-search { animation: zr-drop 350ms var(--zr-ease) both; }
+  .street-store.zari-store .st-toast { animation: zr-drop 350ms var(--zr-ease) both; }
+  .street-store.zari-store .st-collection > .st-h1,
+  .street-store.zari-store .st-pdp-info > * { animation: zr-rise 800ms var(--zr-ease) both; }
+
+  /* blocks marked by useZariMotion: hidden until they first come on screen */
+  .zari-store[data-zr-motion] [data-zr-reveal] {
+    opacity: 0;
+    transition: opacity 800ms ease var(--zr-delay, 0ms), transform 900ms var(--zr-ease) var(--zr-delay, 0ms);
+  }
+  .zari-store[data-zr-motion] [data-zr-reveal="rise"] { transform: translateY(28px); }
+  .zari-store[data-zr-motion] [data-zr-reveal="grow"] { transform: scale(0.94); }
+  .zari-store[data-zr-motion] [data-zr-reveal][data-zr-in] { opacity: 1; transform: none; }
+
+  /* the gold rule draws once its heading is on screen; the corner brackets close in */
+  .zari-store[data-zr-motion] .st-section-head[data-zr-reveal]::after { transform: scaleX(0); transition: transform 1000ms var(--zr-ease) 350ms; }
+  .zari-store[data-zr-motion] .st-section-head[data-zr-in]::after { transform: scaleX(1); }
+  .zari-store[data-zr-motion] .zr-social-frame[data-zr-reveal]::before { inset: -22px; opacity: 0; transition: inset 1100ms var(--zr-ease) 300ms, opacity 700ms ease 300ms; }
+  .zari-store[data-zr-motion] .zr-social-frame[data-zr-in]::before { inset: 0; opacity: 1; }
+  .zari-store[data-zr-motion] [data-zr-in] .zr-ornament-line { animation: zr-draw 1200ms ease 500ms both; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .street-store.zari-store .st-dot.st-on::after { transform: none; }
+  .street-store.zari-store .st-card-img,
+  .street-store.zari-store .st-cat-photo img,
+  .street-store.zari-store .st-btn::after,
+  .street-store.zari-store .st-card-media::after { transition: none; }
+}

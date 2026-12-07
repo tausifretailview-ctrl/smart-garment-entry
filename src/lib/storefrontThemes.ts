@@ -7,7 +7,7 @@ import { publicOrgSlugKey } from "@/lib/storefrontPath";
  */
 export const STOREFRONT_THEME_KEY = "storefront_theme";
 
-export type StorefrontThemeId = "classic" | "ella-noor" | "street";
+export type StorefrontThemeId = "classic" | "ella-noor" | "street" | "zari";
 
 export type StorefrontThemeOption = {
   id: StorefrontThemeId;
@@ -46,6 +46,18 @@ export const STOREFRONT_THEMES: StorefrontThemeOption[] = [
       "Quick add with size, product page, bag and UPI checkout",
       "Phone bottom bar: Home, Shop, Search, Wishlist, Bag",
     ],
+  },
+  {
+    id: "zari",
+    label: "Zari",
+    tagline: "Premium boutique look with a script logo, gold details and gentle motion, built from your own catalogue.",
+    features: [
+      "Notice bar, script shop name, centred menu and a slow-moving banner",
+      "Promise strip, arch-shaped category tiles, follow-us band and a visit-us form",
+      "Sections fade in as the page is scrolled; colour follows your accent colour",
+      "Everything in Street: wishlist, search, filters, bag, UPI checkout, videos, reviews",
+    ],
+    note: "Uses the banners, videos and notices set below, the same as Street. Its colour is the Accent color in the Store profile tab.",
   },
 ];
 

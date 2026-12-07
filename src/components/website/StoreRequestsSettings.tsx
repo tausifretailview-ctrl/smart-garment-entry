@@ -9,7 +9,7 @@ const ROWS: Array<{ kind: StorefrontRequestKind; title: string; text: string; na
   {
     kind: "reserve",
     name: "Reserve & try",
-    title: "Reserve & try in store (Street theme)",
+    title: "Reserve & try in store (Street and Zari themes)",
     text:
       "On an in-stock size the customer can ask you to keep a piece aside for 24 hours and come to try it. " +
       "It appears in Website → Enquiries with the size, barcode and the time it is held till. Nothing is billed.",
@@ -17,7 +17,7 @@ const ROWS: Array<{ kind: StorefrontRequestKind; title: string; text: string; na
   {
     kind: "restock",
     name: "Back-in-stock requests",
-    title: "Tell me when it's back (Street theme)",
+    title: "Tell me when it's back (Street and Zari themes)",
     text:
       "On a sold-out size the customer can leave their number. Website → Enquiries shows who is waiting, and when " +
       "the size is in stock again it shows a button to message them on WhatsApp.",
