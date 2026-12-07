@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { einvoiceUnit } from '../_shared/uqc.ts';
 import { cleanGstin, firstPin, GSTIN_PATTERN } from '../_shared/einvoiceNote.ts';
+import { einvoiceBillTaxType, einvoiceSaleValues, splitCgstSgst } from '../_shared/einvoiceSaleValues.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -514,15 +515,17 @@ Deno.serve(async (req) => {
     // Industrial mode: real unit per line; null (PCS for every line, as before) for other shops.
     const productUnits = await industrialProductUnits(supabase, organizationId, saleSettings, sale.sale_items);
 
+    // Values as the bill and GSTR-1 have them: bill discount taken off before tax, freight as
+    // other charges, points as the invoice discount (review B5, _shared/einvoiceSaleValues.ts).
+    const billValues = einvoiceSaleValues(
+      sale,
+      (sale.sale_items || []) as Array<Record<string, any>>,
+      einvoiceBillTaxType(sale.tax_type, sale.sale_type, saleSettings),
+    );
+
     // Build item list
-    const itemList = sale.sale_items.map((item: any, index: number) => {
-      const gstRate = item.gst_percent || 0;
-      const taxableValue = Number((item.line_total / (1 + gstRate / 100)).toFixed(2));
-      const gstAmount = Number((item.line_total - taxableValue).toFixed(2));
-      const grossAmt = Number((item.quantity * item.unit_price).toFixed(2));
-      // Discount in rupees = gross - taxable (back-calculated so AssAmt = TotAmt - Discount exactly)
-      const discountAmt = Number((grossAmt - taxableValue).toFixed(2));
-      
+    const itemList = billValues.lines.map(({ line: item, values }, index: number) => {
+      const halves = splitCgstSgst(values.gst);
       const prdDesc = (item.product_name || 'Product').substring(0, 100);
       const safeDesc = prdDesc.length < 3 ? prdDesc.padEnd(3, ' ') : prdDesc;
       return {
@@ -531,18 +534,18 @@ Deno.serve(async (req) => {
         HsnCd: item.hsn_code || '62099000',
         IsServc: (item.hsn_code || '').startsWith('99') ? 'Y' : 'N',
         ...(item.barcode && item.barcode.length >= 3 ? { Barcde: item.barcode.substring(0, 30) } : {}),
-        Qty: item.quantity,
+        Qty: values.qty,
         FreeQty: 0,
         Unit: productUnits ? einvoiceUnit(productUnits.get(String(item.product_id ?? '')), item.hsn_code) : 'PCS',
-        UnitPrice: Number(item.unit_price.toFixed(2)),
-        TotAmt: grossAmt,
-        Discount: discountAmt,
-        PreTaxVal: taxableValue,
-        AssAmt: taxableValue,
-        GstRt: gstRate,
-        IgstAmt: isInterState ? Number(gstAmount.toFixed(2)) : 0,
-        CgstAmt: !isInterState ? Number((gstAmount / 2).toFixed(2)) : 0,
-        SgstAmt: !isInterState ? Number((gstAmount / 2).toFixed(2)) : 0,
+        UnitPrice: values.unitPrice,
+        TotAmt: values.totAmt,
+        Discount: values.discount,
+        PreTaxVal: values.assAmt,
+        AssAmt: values.assAmt,
+        GstRt: values.gstRate,
+        IgstAmt: isInterState ? values.gst : 0,
+        CgstAmt: !isInterState ? halves.cgst : 0,
+        SgstAmt: !isInterState ? halves.sgst : 0,
         CesRt: 0,
         CesAmt: 0,
         CesNonAdvlAmt: 0,
@@ -550,12 +553,12 @@ Deno.serve(async (req) => {
         StateCesAmt: 0,
         StateCesNonAdvlAmt: 0,
         OthChrg: 0,
-        TotItemVal: Number(item.line_total.toFixed(2)),
+        TotItemVal: values.totItemVal,
       };
     });
 
     // Calculate totals
-    const totalTaxableValue = itemList.reduce((sum: number, item: any) => sum + item.AssAmt, 0);
+    const totalTaxableValue = billValues.assVal;
     const totalCgst = itemList.reduce((sum: number, item: any) => sum + item.CgstAmt, 0);
     const totalSgst = itemList.reduce((sum: number, item: any) => sum + item.SgstAmt, 0);
     const totalIgst = itemList.reduce((sum: number, item: any) => sum + item.IgstAmt, 0);
@@ -622,10 +625,10 @@ Deno.serve(async (req) => {
         IgstVal: Number(totalIgst.toFixed(2)),
         CesVal: 0,
         StCesVal: 0,
-        Discount: Number((sale.flat_discount_amount || 0).toFixed(2)),
-        OthChrg: 0,
-        RndOffAmt: Number((sale.round_off || 0).toFixed(2)),
-        TotInvVal: Number(sale.net_amount.toFixed(2)),
+        Discount: billValues.discount,
+        OthChrg: billValues.othChrg,
+        RndOffAmt: billValues.rndOffAmt,
+        TotInvVal: billValues.totInvVal,
         TotInvValFc: 0,
       },
       PayDtls: {

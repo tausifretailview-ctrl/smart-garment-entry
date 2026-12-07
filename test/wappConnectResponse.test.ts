@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   buildWappConnectPdfServeUrl,
@@ -5,6 +6,7 @@ import {
   extractInvoicePdfStoragePath,
   extractWappConnectErrorMessage,
   isAllowedWappConnectPdfPath,
+  newWappConnectPdfPath,
   normalizeWappConnectFileUrl,
 } from "../supabase/functions/_shared/wappConnectResponse.ts";
 
@@ -98,5 +100,27 @@ describe("normalizeWappConnectFileUrl", () => {
     expect(normalizeWappConnectFileUrl(supabaseUrl, signed)).toBe(
       buildWappConnectPdfServeUrl(supabaseUrl, storagePath),
     );
+  });
+});
+
+/** Review B27: the shared PDF links open without a login, so their names must not be guessable. */
+describe("newWappConnectPdfPath", () => {
+  const orgId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+  it("a random name the serve function accepts, never the upload time", () => {
+    const a = newWappConnectPdfPath(orgId, "Invoice INV/26-27/101.pdf");
+    const b = newWappConnectPdfPath(orgId, "Invoice INV/26-27/101.pdf");
+    expect(a).not.toBe(b);
+    expect(a).toMatch(new RegExp(`^${orgId}/wappconnect/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}_Invoice_INV_26-27_101\\.pdf$`));
+    expect(isAllowedWappConnectPdfPath(a)).toBe(true);
+    expect(isAllowedWappConnectPdfPath(newWappConnectPdfPath(orgId, "ledger"))).toBe(true);
+    expect(isAllowedWappConnectPdfPath(newWappConnectPdfPath(orgId, null))).toBe(true);
+  });
+
+  it("every WappConnect upload uses it", () => {
+    for (const f of ["src/utils/wappConnectPdfUrl.ts", "supabase/functions/_shared/wappConnectSend.ts"]) {
+      const src = readFileSync(f, "utf8");
+      expect(src).toContain("newWappConnectPdfPath(organizationId, filename)");
+      expect(src).not.toMatch(/wappconnect\/\$\{timestamp\}/);
+    }
   });
 });

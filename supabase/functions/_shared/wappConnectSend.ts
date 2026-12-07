@@ -6,6 +6,7 @@ import {
   extractWappConnectErrorMessage,
   isAllowedWappConnectPdfPath,
   isWappConnectSignedStorageUrl,
+  newWappConnectPdfPath,
   normalizeWappConnectFileUrl,
 } from "./wappConnectResponse.ts";
 
@@ -627,9 +628,7 @@ export async function resolveWappConnectFileUrl(
   supabaseUrl: string,
 ): Promise<string> {
   const binary = Uint8Array.from(atob(pdfBlob), (char) => char.charCodeAt(0));
-  const timestamp = Date.now();
-  const safeName = String(filename || "document.pdf").replace(/[^a-zA-Z0-9-_.]/g, "_");
-  const filePath = `${organizationId}/wappconnect/${timestamp}_${safeName}`;
+  const filePath = newWappConnectPdfPath(organizationId, filename);
 
   const { error: uploadError } = await supabase.storage
     .from("invoice-pdfs")
@@ -672,9 +671,7 @@ export async function rehostStoragePdfForWappConnect(
   }
 
   const bytes = new Uint8Array(await data.arrayBuffer());
-  const timestamp = Date.now();
-  const safeName = String(filename || "document.pdf").replace(/[^a-zA-Z0-9-_.]/g, "_");
-  const filePath = `${organizationId}/wappconnect/${timestamp}_${safeName}`;
+  const filePath = newWappConnectPdfPath(organizationId, filename);
 
   const { error: uploadError } = await supabase.storage
     .from("invoice-pdfs")

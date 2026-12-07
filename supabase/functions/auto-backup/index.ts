@@ -150,19 +150,17 @@ Deno.serve(async (req) => {
 
       supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-      const { data: membership } = await supabase
+      // Review B25: admin of THIS organization. The old has_role('admin') check was global, so an
+      // admin of any shop who was only a user here could start (and trim) this shop's backups.
+      const { data: membership, error: membershipError } = await supabase
         .from('organization_members')
-        .select('id')
+        .select('role')
         .eq('organization_id', organizationId)
         .eq('user_id', user.id)
-        .single();
+        .maybeSingle();
+      if (membershipError) throw new Error('Could not verify organization access');
       if (!membership) throw new Error('User does not belong to this organization');
-
-      const { data: isAdmin, error: roleError } = await supabase.rpc('has_role', {
-        _user_id: user.id,
-        _role: 'admin',
-      });
-      if (roleError || !isAdmin) {
+      if ((membership as { role?: string }).role !== 'admin') {
         return new Response(
           JSON.stringify({ error: 'Only organization admins can trigger a backup' }),
           { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },

@@ -86,6 +86,17 @@ export function isAllowedWappConnectPdfPath(storagePath: string): boolean {
   return true;
 }
 
+/**
+ * Storage path for a PDF sent by WappConnect. Review B27: these files are served without a login
+ * (serve-wappconnect-pdf), so the name must not be guessable — it used to be the upload time in
+ * milliseconds, which anyone with one link could count through to open other bills of the shop.
+ */
+export function newWappConnectPdfPath(organizationId: string, filename?: string | null): string {
+  let safeName = String(filename || "document.pdf").replace(/[^a-zA-Z0-9-_.]/g, "_");
+  if (!safeName.toLowerCase().endsWith(".pdf")) safeName += ".pdf";
+  return `${organizationId}/wappconnect/${crypto.randomUUID()}_${safeName}`;
+}
+
 /** Stable edge-function URL for a stored WappConnect PDF (no signed-URL expiry). */
 export function buildWappConnectPdfServeUrl(
   supabaseUrl: string,
