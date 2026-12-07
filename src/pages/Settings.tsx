@@ -469,6 +469,10 @@ interface SaleSettings {
   invoice_series_start?: string;
   /** Field Sales app: salesmen may take / pick product photos (Product photos screen). */
   field_sales_photo_upload?: boolean;
+  /** Size Stock + Field Sales search: one result per article + size group, all brands together. */
+  stock_search_by_size_group?: boolean;
+  /** Size Stock + Field Sales search: a product holding sizes of two size groups shows once per group. */
+  stock_search_split_size_groups?: boolean;
   /** Sale Bill: offer invoice numbers left free by deleted bills (gaps in the series). */
   reuse_invoice_numbers?: boolean;
 }
@@ -5138,6 +5142,34 @@ export default function Settings() {
                           setSettings({
                             ...settings,
                             sale_settings: { ...settings.sale_settings, field_sales_photo_upload: checked === true },
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <SettingsToggle
+                        id="stock_search_by_size_group"
+                        label="Search by article and size group (all brands together)"
+                        description="Size Stock (computer) and the Field Sales product search: an article sold under several brands shows once per size group (e.g. TENIS · 6-10, TENIS · 1S-7S) instead of once per brand. The stock sheet still shows each brand's row and a Total. Off by default."
+                        checked={settings.sale_settings?.stock_search_by_size_group === true}
+                        onCheckedChange={(checked) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: { ...settings.sale_settings, stock_search_by_size_group: checked === true },
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <SettingsToggle
+                        id="stock_search_split_size_groups"
+                        label="Show each size group of a product as its own search result"
+                        description="Size Stock (computer) and the Field Sales product search: a product with sizes from two size groups (e.g. sizes 1-6 and 7-11) shows twice, SHOES · 1-6 and SHOES · 7-11, and each shows only its own sizes. Sizes are matched to your Size Groups list. The option above already does this. Off by default."
+                        checked={settings.sale_settings?.stock_search_split_size_groups === true}
+                        onCheckedChange={(checked) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: { ...settings.sale_settings, stock_search_split_size_groups: checked === true },
                           })
                         }
                       />
