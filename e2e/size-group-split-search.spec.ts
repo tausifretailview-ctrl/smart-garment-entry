@@ -54,6 +54,31 @@ test("Size Stock: a product with sizes of two size groups is two results, each w
   await expect(table.locator("thead th")).toHaveText(["PRODUCT", "1", "2", "3", "4", "5", "6", "STOCK"], { ignoreCase: true });
 });
 
+test("Size Stock: a size group and the option set after the app loaded are used when Size Stock opens", async ({ page, backend }) => {
+  // The app loads with only group 1-6 and the option off (both cached for 5 minutes) ...
+  backend.addRows("size_groups", [sizeGroups[0]]).addRows("products", [{ ...shoe, product_variants: variants }])
+    .addRows("product_variants", variants.map((v) => ({ ...v, products: shoe })));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/${E2E_ORG_SLUG}`);
+  const open = page.getByRole("button", { name: /Size Stock/ }).filter({ visible: true }).first();
+  await expect(open).toBeVisible({ timeout: 60_000 });
+  await open.click();
+  const dialog = page.getByRole("dialog").filter({ hasText: "Size Stock" });
+  await dialog.getByRole("textbox").first().fill("SHOES");
+  await expect(dialog.getByRole("option").filter({ hasText: "SHOES-KS-2026" })).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // ... then group 7-11 is made and the option switched on, on another device.
+  backend.addRows("size_groups", [sizeGroups[1]]);
+  Object.assign(backend.tables.settings[0], { sale_settings: { stock_search_split_size_groups: true } });
+  await open.click();
+  await dialog.getByRole("textbox").first().fill("SHOES");
+  const results = dialog.getByRole("option").filter({ hasText: "SHOES-KS-2026" });
+  await expect(results).toHaveCount(2);
+  await expect(results.nth(1)).toContainText("7-11");
+});
+
 test.describe("Field Sales", () => {
   test.use({ viewport: { width: 360, height: 760 } });
 
