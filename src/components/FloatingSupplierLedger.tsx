@@ -27,6 +27,7 @@ import {
 import { buildAppliedReturnAdjustByBillIdMap } from "@/utils/purchaseBillReturnAdjust";
 import { linkedBillDisplayNo } from "@/utils/purchaseReturnCnDisplay";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
+import { textNamesBillNumber } from "@/utils/billNumberText";
 
 interface FloatingSupplierLedgerProps {
   isOpen: boolean;
@@ -211,7 +212,7 @@ export const FloatingSupplierLedger = ({
       .map((b: any) => b.software_bill_no || b.supplier_invoice_no)
       .filter(Boolean);
     const trueOpeningPayments = (openingPayments || []).filter(
-      (v: any) => !billRefs.some((r: string) => (v.description || "").includes(r))
+      (v: any) => !billRefs.some((r: string) => textNamesBillNumber(v.description, r))
     );
     const allVouchers = [...vouchersData, ...trueOpeningPayments];
 
@@ -268,7 +269,7 @@ export const FloatingSupplierLedger = ({
         const billRef = bill.software_bill_no || bill.supplier_invoice_no || "";
         const legacyVoucherPayments = billRef
           ? (openingPayments || [])
-              .filter((v: any) => (v.description || "").includes(billRef))
+              .filter((v: any) => textNamesBillNumber(v.description, billRef))
               .reduce((s: number, v: any) => s + (Number(v.total_amount) || 0), 0)
           : 0;
         const paidAtPurchase = Math.max(0, totalPaidOnBill - voucherPmts - legacyVoucherPayments);
