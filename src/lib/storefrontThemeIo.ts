@@ -50,6 +50,16 @@ import {
   type StorefrontThemeId,
 } from "@/lib/storefrontThemes";
 
+import {
+  STOREFRONT_PROFILE_KEY,
+  parseStorefrontProfile,
+  serializeStorefrontProfile,
+  storeLogoExtension,
+  storeLogoFileProblem,
+  storeProfileIsLive,
+  type StorefrontProfile,
+} from "@/lib/storefrontProfile";
+
 function asSettings(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
@@ -302,4 +312,48 @@ export async function loadVideoTagChoices(orgId: string): Promise<VideoTagChoice
     });
   }
   return choices;
+}
+
+/** Store name, logo and address for the public store (Website → Store profile). */
+export async function loadStorefrontProfile(orgId: string): Promise<StorefrontProfile> {
+  return parseStorefrontProfile(await readOrgSettings(orgId));
+}
+
+export async function saveStorefrontProfile(orgId: string, profile: StorefrontProfile): Promise<void> {
+  await patchOrgSettings(
+    orgId,
+    { [STOREFRONT_PROFILE_KEY]: serializeStorefrontProfile(profile) },
+    "the store name, logo and address",
+  );
+}
+
+/**
+ * Upload the store logo as it is (no re-encoding, so a see-through PNG stays see-through)
+ * to the store's public bucket; returns its URL.
+ */
+export async function uploadStorefrontLogo(orgId: string, file: File): Promise<string> {
+  const problem = storeLogoFileProblem(file);
+  if (problem) throw new Error(problem);
+  const path = `${orgId}/logo/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${storeLogoExtension(file.type)}`;
+  const { error } = await supabase.storage.from("website-photos").upload(path, file, {
+    contentType: file.type,
+    cacheControl: "604800",
+    upsert: false,
+  });
+  if (error) throw error;
+  return supabase.storage.from("website-photos").getPublicUrl(path).data.publicUrl;
+}
+
+/**
+ * True when the public store will show the store profile: the database function that feeds
+ * the store sends it (supabase/migrations/20270818120000). False on any failure.
+ */
+export async function loadStoreProfileIsLive(orgSlug: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.rpc("get_org_public_info" as never, { p_slug: orgSlug } as never);
+    if (error) return false;
+    return storeProfileIsLive(data as { store_features?: unknown } | null);
+  } catch {
+    return false;
+  }
 }

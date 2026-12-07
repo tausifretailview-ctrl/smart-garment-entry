@@ -314,7 +314,8 @@ export function WebsiteThemePanel({
               <h3 className="text-sm font-semibold text-slate-900">Product slideshow (Street and Zari themes)</h3>
               <p className="text-sm text-muted-foreground">
                 Shows your products one by one in a 3D slideshow on the home page, under the videos. It uses
-                in-stock products that have a photo, newest first.
+                in-stock products that have a photo, newest first. Shown on phones only; a computer screen
+                leaves it out.
               </p>
             </div>
             <Button
@@ -616,7 +617,8 @@ function StoreVideos({
           <h3 className="text-sm font-semibold text-slate-900">Home page videos — Watch &amp; shop (Street and Zari themes)</h3>
           <p className="text-sm text-muted-foreground">
             Short portrait clips (reels) of your shop, shown in a sideways row under the banners. They play without
-            sound. Use MP4, 9:16, 15–40 seconds, up to {STOREFRONT_VIDEO_MAX_MB} MB each.
+            sound. Use MP4, 9:16, 15–40 seconds, up to {STOREFRONT_VIDEO_MAX_MB} MB each. Shown on phones only; a
+            computer screen leaves them out.
           </p>
         </div>
         <div className="flex gap-2">

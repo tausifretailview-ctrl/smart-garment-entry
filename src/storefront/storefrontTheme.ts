@@ -3,6 +3,7 @@ import { publicOrgSlugKey } from "@/lib/storefrontPath";
 import { normalizeInstagramUrl } from "@/lib/storefrontShare";
 import { resolveCompanyUpiId } from "@/utils/companyUpi";
 import { ELLA_NOOR_SLUG } from "@/lib/storefrontThemes";
+import { parseStorefrontProfile } from "@/lib/storefrontProfile";
 
 export type OrgPublicInfoSlice = {
   id?: string;
@@ -10,6 +11,8 @@ export type OrgPublicInfoSlice = {
   store_features?: unknown;
   name?: string;
   business_name?: string | null;
+  /** The address printed on the shop's bills; sent only for a published store. */
+  company_address?: string | null;
   settings?: Record<string, unknown> | null;
   bill_barcode_settings?: {
     logo_url?: string | null;
@@ -30,11 +33,17 @@ export function enrichPublicStorefrontShop(
   if (!org) return shop;
   const bill = org.bill_barcode_settings || {};
   const orgSettings = org.settings || {};
+  // Website → Store profile: the shop's own name / logo / address for the store win over the
+  // company's; an empty one falls back to what the store showed before.
+  const profile = parseStorefrontProfile(orgSettings);
+  const companyAddress = typeof org.company_address === "string" ? org.company_address.trim() : "";
   const address =
-    typeof orgSettings.address === "string" && orgSettings.address.trim()
+    profile.address ||
+    (typeof orgSettings.address === "string" && orgSettings.address.trim()
       ? orgSettings.address.trim()
-      : shop.address ?? null;
+      : shop.address || companyAddress || null);
   const displayName =
+    profile.name ||
     (org.business_name || "").trim() ||
     (bill.login_display_name || "").trim() ||
     shop.display_name ||
@@ -52,11 +61,12 @@ export function enrichPublicStorefrontShop(
     ...shop,
     name: shop.name || org.name || displayName,
     display_name: displayName,
-    logo_url: bill.logo_url || shop.logo_url || null,
-    address: address || shop.address || null,
+    logo_url: profile.logo_url || bill.logo_url || shop.logo_url || null,
+    address: address || null,
     whatsapp_number: whatsapp || shop.whatsapp_number || null,
     instagram_url: instagram || shop.instagram_url || null,
     upi_id: resolveCompanyUpiId(bill) || null,
+    // Shown to the customer's UPI app as the payee: the company's name, not the website name.
     upi_business_name:
       (bill.upi_business_name || org.business_name || displayName || "").trim() || displayName,
   };

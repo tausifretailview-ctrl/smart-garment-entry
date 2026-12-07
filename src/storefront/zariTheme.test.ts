@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   ZARI_DEFAULT_ACCENT,
+  chosenAccent,
+  storeAccentToSave,
+  storeBrandColor,
+  streetBrandPalette,
   zariAccent,
   zariBandWords,
   zariMapsUrl,
@@ -112,5 +116,70 @@ describe("Zari theme wording", () => {
     expect(zariBandWords(["Sarees", "Kurtis", "sarees", " Lehengas "], "Meera")).toEqual(["Sarees", "Kurtis", "Lehengas"]);
     expect(zariBandWords(["Sarees"], "Meera")).toEqual(["Meera", "New arrivals", "Sarees", "Shop the collection"]);
     expect(zariBandWords([], "")).toEqual([]);
+  });
+});
+
+describe("store colour from the accent or the logo", () => {
+  it("uses the accent the shop picked before the logo colour", () => {
+    expect(storeBrandColor("#0F766E", "#d6246e")).toBe("#0f766e");
+  });
+
+  it("uses the logo colour when no accent was picked", () => {
+    expect(storeBrandColor(null, "#D6246E")).toBe("#d6246e");
+    expect(storeBrandColor("#2563EB", "#d6246e")).toBe("#d6246e");
+    expect(storeBrandColor("#e2a33b", "#d6246e")).toBe("#d6246e");
+  });
+
+  it("is nothing without an accent or a usable logo colour", () => {
+    expect(storeBrandColor(null, null)).toBeNull();
+    expect(storeBrandColor("", "pink")).toBeNull();
+    expect(chosenAccent("#2563eb")).toBeNull();
+    expect(chosenAccent("#111111")).toBe("#111111");
+  });
+
+  it("gives Zari the logo colour instead of its rose", () => {
+    expect(zariPalette(null, "#1e50c8").accent).toBe("#1e50c8");
+    expect(zariPalette(null, null).accent).toBe(ZARI_DEFAULT_ACCENT);
+  });
+
+  it("leaves Street black and white for a shop with no colour", () => {
+    expect(streetBrandPalette(null, null)).toBeNull();
+    expect(streetBrandPalette("#2563eb", undefined)).toBeNull();
+  });
+
+  it("gives Street readable colours from a logo", () => {
+    const pink = streetBrandPalette(null, "#d6246e");
+    expect(pink?.accent).toBe("#d6246e");
+    expect(pink?.onAccent).toBe("#ffffff");
+    // A pale gold logo: the bar colour is darkened until white text can be read on it.
+    const gold = streetBrandPalette(null, "#e8c860");
+    expect(gold?.deep).not.toBe("#e8c860");
+    expect(gold?.onAccent).toBe("#2b1a20");
+  });
+});
+
+describe("accent colour saved from Website → Store profile", () => {
+  it("saves the colour picked by hand", () => {
+    expect(storeAccentToSave(false, "#0F766E", null)).toBe("#0F766E");
+  });
+
+  it("clears a picked colour when the shop switches to the logo colour", () => {
+    expect(storeAccentToSave(true, "#0f766e", "#0f766e")).toBeNull();
+    expect(storeAccentToSave(true, "#0f766e", null)).toBeNull();
+  });
+
+  it("leaves an untouched starting colour alone, so a Classic store keeps its look", () => {
+    expect(storeAccentToSave(true, "#2563EB", "#2563EB")).toBe("#2563EB");
+  });
+
+  it("makes a hand-picked starting blue count as picked", () => {
+    const saved = storeAccentToSave(false, "#2563EB", null);
+    expect(saved).toBe("#2563ec");
+    expect(chosenAccent(saved)).toBe("#2563ec");
+  });
+
+  it("keeps what was stored when the typed colour is not a colour", () => {
+    expect(storeAccentToSave(false, "blue", "#0f766e")).toBe("#0f766e");
+    expect(storeAccentToSave(false, "", null)).toBeNull();
   });
 });

@@ -84,6 +84,8 @@ test("Zari store on a desktop: script logo, menu row, promise strip, visit-us fo
   // The scroll line along the header has moved on from the start.
   const progress = await page.locator(".zari-store").evaluate((el) => Number(el.style.getPropertyValue("--zr-progress")));
   expect(progress).toBeGreaterThan(0.3);
+  // The header (and its scroll line) stays at the top of the window while the page scrolls.
+  expect((await page.locator(".st-header").boundingBox())!.y).toBe(0);
 
   // Menu → collection → product → bag, as in Street.
   await menu.filter({ hasText: "Sarees" }).click();

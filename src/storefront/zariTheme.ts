@@ -2,8 +2,9 @@
  * "Zari" store theme: colours and small wording helpers. No DOM here, so it is
  * tested on its own (zariTheme.test.ts).
  *
- * The theme takes its colour from the shop's accent colour (Website → Shop
- * profile). A shop that never picked one gets the theme's own deep rose.
+ * The theme takes its colour from the shop's accent colour (Website → Store
+ * profile), else from the shop's logo. A shop with neither gets the theme's
+ * own deep rose. The Street theme uses the same colours (streetBrandPalette).
  */
 
 /** Deep rose used until the shop picks its own accent colour. */
@@ -27,11 +28,46 @@ function toHex(rgb: [number, number, number]): string {
   return `#${rgb.map((c) => Math.max(0, Math.min(255, Math.round(c))).toString(16).padStart(2, "0")).join("")}`;
 }
 
-/** The shop's accent colour when it chose one, else the theme's rose. */
-export function zariAccent(shopAccent: string | null | undefined): string {
+/** The accent colour the shop picked in Website → Store profile, or null when it never picked one. */
+export function chosenAccent(shopAccent: string | null | undefined): string | null {
   const raw = (shopAccent || "").trim().toLowerCase();
-  if (!parseHex(raw) || UNCHOSEN_ACCENTS.has(raw)) return ZARI_DEFAULT_ACCENT;
-  return raw;
+  return parseHex(raw) && !UNCHOSEN_ACCENTS.has(raw) ? raw : null;
+}
+
+/**
+ * The store's own colour: the accent the shop picked, else the colour read from its logo
+ * (src/lib/logoColor.ts), else null (the theme keeps its own colours).
+ */
+export function storeBrandColor(
+  shopAccent: string | null | undefined,
+  logoColor?: string | null,
+): string | null {
+  const logo = (logoColor || "").trim().toLowerCase();
+  return chosenAccent(shopAccent) ?? (parseHex(logo) ? logo : null);
+}
+
+/**
+ * The accent colour Website → Store profile stores. "From the logo" stores no colour, but
+ * leaves an untouched starting colour as it is (the Classic theme still shows it). A colour
+ * picked by hand that happens to be one of the "not chosen" values is nudged by one step, so
+ * it counts as picked.
+ */
+export function storeAccentToSave(
+  fromLogo: boolean,
+  accent: string | null | undefined,
+  stored: string | null | undefined,
+): string | null {
+  if (fromLogo) return chosenAccent(stored) ? null : stored ?? null;
+  const picked = (accent || "").trim();
+  if (!parseHex(picked)) return stored ?? null;
+  if (!UNCHOSEN_ACCENTS.has(picked.toLowerCase())) return picked;
+  const rgb = parseHex(picked)!;
+  return toHex([rgb[0], rgb[1], rgb[2] + 1]);
+}
+
+/** The shop's accent colour when it chose one, else its logo's colour, else the theme's rose. */
+export function zariAccent(shopAccent: string | null | undefined, logoColor?: string | null): string {
+  return storeBrandColor(shopAccent, logoColor) ?? ZARI_DEFAULT_ACCENT;
 }
 
 /** Mix a colour towards black (amount 0–1). */
@@ -83,8 +119,8 @@ export type ZariPalette = {
   night: string;
 };
 
-export function zariPalette(shopAccent: string | null | undefined): ZariPalette {
-  const accent = zariAccent(shopAccent);
+export function zariPalette(shopAccent: string | null | undefined, logoColor?: string | null): ZariPalette {
+  const accent = zariAccent(shopAccent, logoColor);
   // Text on white needs 4.5:1; darken a light accent until it gets there.
   let deep = zariShade(accent, 0.18);
   for (let step = 0; step < 8 && contrast(deep, "#ffffff") < 4.5; step += 1) deep = zariShade(deep, 0.15);
@@ -95,6 +131,17 @@ export function zariPalette(shopAccent: string | null | undefined): ZariPalette 
     tint: zariMix(accent, "#fff8f3", 0.06),
     night: zariMix(deep, "#1a0d12", 0.34),
   };
+}
+
+/**
+ * Street theme colours taken from the shop (accent colour, else logo colour). Null when the shop
+ * has neither: Street then stays black and white, as it always was.
+ */
+export function streetBrandPalette(
+  shopAccent: string | null | undefined,
+  logoColor?: string | null,
+): ZariPalette | null {
+  return storeBrandColor(shopAccent, logoColor) ? zariPalette(shopAccent, logoColor) : null;
 }
 
 /**
