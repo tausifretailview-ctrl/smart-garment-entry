@@ -7,6 +7,8 @@ import { useDcVisibility } from "@/hooks/useDcVisibility";
 import { filterSalesForDcView, saleLineInDcView, salesSelectForDcView } from "@/utils/dcView";
 import { saleRowsForDcView } from "@/utils/dcSaleShare";
 import { fetchAllSaleItems } from "@/utils/fetchAllRows";
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
+import { saleDayEndIso, saleDayStartIso } from "@/lib/localDayBounds";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -153,19 +155,23 @@ export default function SalesAnalyticsDashboard() {
     queryKey: ["sales-analytics", currentOrganization?.id, rangeStartYmd, rangeEndYmd, hideDc, onlyDc],
     queryFn: async () => {
       if (!currentOrganization?.id) return [];
-      let query = supabase
-        .from("sales")
-        .select("id, sale_date, sale_number, customer_name, customer_id, gross_amount, discount_amount, flat_discount_amount, net_amount, paid_amount, payment_method, payment_status, sale_type")
-        .eq("organization_id", currentOrganization.id)
-        .is("deleted_at", null)
-        .eq("is_cancelled", false)
-        .gte("sale_date", rangeStartYmd)
-        .lte("sale_date", `${rangeEndYmd}T23:59:59`);
-      // DC hidden: all-DC bills out, DC share of mixed bills out.
-      if (hideDc) query = query.eq("is_dc_bill", false);
-      const { data, error } = await query.order("sale_date", { ascending: true });
-      if (error) throw error;
-      return saleRowsForDcView(supabase, data || [], { hideDc, onlyDc });
+      const orgId = currentOrganization.id;
+      // Review B23: every bill of the period (the server sends 1,000 rows per request, so a
+      // busy month lost its last days), on India days.
+      const data = await fetchAllRows(() => {
+        let query = supabase
+          .from("sales")
+          .select("id, sale_date, sale_number, customer_name, customer_id, gross_amount, discount_amount, flat_discount_amount, net_amount, paid_amount, payment_method, payment_status, sale_type")
+          .eq("organization_id", orgId)
+          .is("deleted_at", null)
+          .eq("is_cancelled", false)
+          .gte("sale_date", saleDayStartIso(rangeStartYmd))
+          .lte("sale_date", saleDayEndIso(rangeEndYmd));
+        // DC hidden: all-DC bills out, DC share of mixed bills out.
+        if (hideDc) query = query.eq("is_dc_bill", false);
+        return query.order("sale_date", { ascending: true }).order("id", { ascending: true });
+      });
+      return saleRowsForDcView(supabase, data, { hideDc, onlyDc });
     },
     enabled: !!currentOrganization?.id,
     staleTime: 60000,
@@ -202,18 +208,20 @@ export default function SalesAnalyticsDashboard() {
     queryKey: ["previous-sales-analytics", currentOrganization?.id, prevRangeStartYmd, prevRangeEndYmd, hideDc, onlyDc],
     queryFn: async () => {
       if (!currentOrganization?.id) return [];
-      let query = supabase
-        .from("sales")
-        .select("id, net_amount, gross_amount")
-        .eq("organization_id", currentOrganization.id)
-        .is("deleted_at", null)
-        .eq("is_cancelled", false)
-        .gte("sale_date", prevRangeStartYmd)
-        .lte("sale_date", `${prevRangeEndYmd}T23:59:59`);
-      if (hideDc) query = query.eq("is_dc_bill", false);
-      const { data, error } = await query;
-      if (error) throw error;
-      return saleRowsForDcView(supabase, data || [], { hideDc, onlyDc });
+      const orgId = currentOrganization.id;
+      const data = await fetchAllRows(() => {
+        let query = supabase
+          .from("sales")
+          .select("id, net_amount, gross_amount")
+          .eq("organization_id", orgId)
+          .is("deleted_at", null)
+          .eq("is_cancelled", false)
+          .gte("sale_date", saleDayStartIso(prevRangeStartYmd))
+          .lte("sale_date", saleDayEndIso(prevRangeEndYmd));
+        if (hideDc) query = query.eq("is_dc_bill", false);
+        return query.order("id");
+      });
+      return saleRowsForDcView(supabase, data, { hideDc, onlyDc });
     },
     enabled: !!currentOrganization?.id,
     staleTime: 60000,
@@ -225,20 +233,21 @@ export default function SalesAnalyticsDashboard() {
     queryKey: ["customers-analytics", currentOrganization?.id, rangeStartYmd, rangeEndYmd, hideDc, onlyDc],
     queryFn: async () => {
       if (!currentOrganization?.id) return [];
-      let query = supabase
-        .from("sales")
-        .select(salesSelectForDcView("customer_id, customer_name", { onlyDc }))
-        .eq("organization_id", currentOrganization.id)
-        .is("deleted_at", null)
-        .eq("is_cancelled", false)
-        .gte("sale_date", rangeStartYmd)
-        .lte("sale_date", `${rangeEndYmd}T23:59:59`)
-        .not("customer_id", "is", null);
-      // DC User: customers of bills with a DC line.
-      query = filterSalesForDcView(query, { hideDc, onlyDc });
-      const { data, error } = await query;
-      if (error) throw error;
-      return data || [];
+      const orgId = currentOrganization.id;
+      return fetchAllRows(() => {
+        let query = supabase
+          .from("sales")
+          .select(salesSelectForDcView("id, customer_id, customer_name", { onlyDc }))
+          .eq("organization_id", orgId)
+          .is("deleted_at", null)
+          .eq("is_cancelled", false)
+          .gte("sale_date", saleDayStartIso(rangeStartYmd))
+          .lte("sale_date", saleDayEndIso(rangeEndYmd))
+          .not("customer_id", "is", null);
+        // DC User: customers of bills with a DC line.
+        query = filterSalesForDcView(query, { hideDc, onlyDc });
+        return query.order("id");
+      });
     },
     enabled: !!currentOrganization?.id,
     staleTime: 60000,

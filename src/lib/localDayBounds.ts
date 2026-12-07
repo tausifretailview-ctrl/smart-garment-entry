@@ -103,6 +103,18 @@ export function istDayBounds(ymd: string): { startIso: string; endIso: string } 
   };
 }
 
+/**
+ * Start / end of an India calendar day for a timestamptz `sale_date` filter. A plain
+ * "yyyy-MM-dd" compared with sale_date means 00:00 UTC = 5:30 am IST, so a report ending on that
+ * day left out nearly all of its sales (review B23).
+ */
+export function saleDayStartIso(ymd: string): string {
+  return istDayBounds(ymd)?.startIso ?? ymd;
+}
+export function saleDayEndIso(ymd: string): string {
+  return istDayBounds(ymd)?.endIso ?? ymd;
+}
+
 /*
  * DATA CHECK (review before any correction — shifts which day revenue counts on):
  * SELECT id, sale_number, sale_date, created_at,

@@ -262,6 +262,65 @@ async function removeLoanVoucher(orgId: string, voucherId: string, client: Loose
   if (error) throw error;
 }
 
+/**
+ * Review B22 (Dec 2026): a loan taken before using EzzyERP had no disbursal voucher and nothing
+ * else in the books, so its ledger started at zero and the first EMI pushed it negative on the
+ * Balance Sheet. It now gets an opening balance (credit, the balance owed when added) in
+ * ledger_opening_balances, tagged with the loan so deleting the loan removes it again.
+ */
+export function loanOpeningBalanceNote(loanId: string, loanName: string): string {
+  return `Loan taken before EzzyERP: ${loanName} [loan:${loanId}]`;
+}
+
+/**
+ * Adds the loan's opening balance, unless the ledger already has one (entered by hand in Ledger
+ * opening balances, e.g. as a workaround before this fix): adding a second would count the loan
+ * twice. Returns the new row's id, or null when one was already there.
+ */
+async function addLoanOpeningBalance(
+  client: LooseClient,
+  p: { orgId: string; loanId: string; loanName: string; accountId: string; asOf: string; amount: number },
+): Promise<string | null> {
+  const { data: existing, error: existingError } = await client
+    .from("ledger_opening_balances")
+    .select("id")
+    .eq("organization_id", p.orgId)
+    .eq("account_id", p.accountId)
+    .limit(1);
+  if (existingError) throw existingError;
+  if (Array.isArray(existing) && existing.length > 0) return null;
+  const { data, error } = await client
+    .from("ledger_opening_balances")
+    .insert({
+      organization_id: p.orgId,
+      account_id: p.accountId,
+      as_of_date: p.asOf,
+      debit_amount: 0,
+      credit_amount: Math.round(p.amount * 100) / 100,
+      notes: loanOpeningBalanceNote(p.loanId, p.loanName),
+    })
+    .select("id")
+    .single();
+  if (error || !data) {
+    const e = error as { code?: string } | null;
+    if (e?.code === "23505") {
+      throw new Error("This loan ledger already has an opening balance on that date. Pick another ledger, or change its opening balance in Ledger opening balances.");
+    }
+    throw error || new Error("Could not save the loan's opening balance");
+  }
+  return String((data as { id: string }).id);
+}
+
+async function removeLoanOpeningBalance(loan: LoanRow, client: LooseClient): Promise<void> {
+  const { error } = await client
+    .from("ledger_opening_balances")
+    .delete()
+    .eq("organization_id", loan.organization_id)
+    .eq("account_id", loan.loan_account_id)
+    .like("notes", `%[loan:${loan.id}]%`);
+  if (error) throw error;
+}
+
 export type NewLoanInput = {
   orgId: string;
   lenderName: string;
@@ -353,7 +412,27 @@ export async function createLoan(input: NewLoanInput, clientArg?: unknown): Prom
     }
     throw error || new Error("Could not save the loan");
   }
-  return { loan: toLoan(data as Record<string, unknown>), voucherNumber: voucher?.voucherNumber ?? "" };
+  const loan = toLoan(data as Record<string, unknown>);
+  if (input.openingLoan) {
+    try {
+      await addLoanOpeningBalance(client, {
+        orgId,
+        loanId: loan.id,
+        loanName: loan.loan_name,
+        accountId: loanAccountId,
+        asOf: input.disbursedOn,
+        amount: input.principal,
+      });
+    } catch (openingErr) {
+      await rollbackStep(
+        "loan:opening",
+        () => client.from("loans").update({ deleted_at: new Date().toISOString() }).eq("id", loan.id).eq("organization_id", orgId),
+        { organizationId: orgId, recordId: loan.id },
+      );
+      throw openingErr;
+    }
+  }
+  return { loan, voucherNumber: voucher?.voucherNumber ?? "" };
 }
 
 export type LoanPaymentInput = {
@@ -477,6 +556,7 @@ export async function deleteLoan(loan: LoanRow, paymentCount: number, clientArg?
   if (paymentCount > 0) throw new Error("Undo this loan's payments first");
   const client = db(clientArg);
   if (loan.disbursal_voucher_id) await removeLoanVoucher(loan.organization_id, loan.disbursal_voucher_id, client);
+  if (loan.opening_loan) await removeLoanOpeningBalance(loan, client);
   const { error } = await client
     .from("loans")
     .update({ deleted_at: new Date().toISOString() })

@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { isCustomerReceiptVoucher } from "@/utils/paymentVoucherFilters";
 import { fetchItemsGrossBySaleId as fetchItemsGrossBySaleIdRpc } from "@/utils/fetchItemsGrossBySaleId";
 import { isMissingDcColumnError } from "@/utils/gstDcExclusion";
@@ -1057,25 +1058,15 @@ export async function fetchSaleReturnItemsByIds(
   selectFields: string = "return_id, gst_percent, line_total"
 ) {
   if (returnIds.length === 0) return [];
-  
-  const allRows: any[] = [];
-  const batchSize = 200; // URL length (UUID .in() list)
-
-  for (let i = 0; i < returnIds.length; i += batchSize) {
-    const batchIds = returnIds.slice(i, i + batchSize);
-    const { data, error } = await supabase
+  // Batches of 200 returns (URL length), each read page by page: 200 returns can have more than
+  // the 1,000 lines the server sends per request (review B23).
+  return fetchInIdBatches<any>(returnIds, (batchIds) =>
+    supabase
       .from("sale_return_items")
       .select(selectFields)
-      .in("return_id", batchIds);
-    
-    if (error) {
-      console.error("Error fetching sale return items:", error);
-      throw error;
-    }
-    if (data) allRows.push(...data);
-  }
-
-  return allRows;
+      .in("return_id", batchIds)
+      .order("id"),
+  );
 }
 
 /**

@@ -4,6 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchOrganizationReceivablesSummary } from "@/utils/organizationReceivables";
 import { fetchAllSaleItems, fetchSaleReturnItemsByIds, fetchVariantsByIds } from "@/utils/fetchAllRows";
 import { format, parseISO, subDays } from "date-fns";
+import { fetchAllRows, fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
+import { saleDayEndIso, saleDayStartIso } from "@/lib/localDayBounds";
 import {
   fetchTransferValueLines,
   sumTransferValue,
@@ -593,26 +595,26 @@ export async function fetchEmployeeSalaryTotal(
   organizationId: string,
   dateFilter: VoucherDateFilter,
 ): Promise<number> {
-  let query = supabase
-    .from("voucher_entries")
-    .select("total_amount")
-    .eq("organization_id", organizationId)
-    .eq("voucher_type", "payment")
-    .eq("reference_type", "employee")
-    .is("deleted_at", null);
-
-  if ("asOfDate" in dateFilter) {
-    query = query.lte("voucher_date", dateFilter.asOfDate);
-  } else {
-    query = query
-      .gte("voucher_date", dateFilter.fromDate)
-      .lte("voucher_date", dateFilter.toDate);
-  }
-
-  const { data, error } = await query;
-  if (error) throw error;
+  // Review B23: every row, past the server's 1,000-row limit.
+  const data = await fetchAllRows<{ id: string; total_amount: number | null }>(() => {
+    let query = supabase
+      .from("voucher_entries")
+      .select("id, total_amount")
+      .eq("organization_id", organizationId)
+      .eq("voucher_type", "payment")
+      .eq("reference_type", "employee")
+      .is("deleted_at", null);
+    if ("asOfDate" in dateFilter) {
+      query = query.lte("voucher_date", dateFilter.asOfDate);
+    } else {
+      query = query
+        .gte("voucher_date", dateFilter.fromDate)
+        .lte("voucher_date", dateFilter.toDate);
+    }
+    return query.order("id");
+  });
   return roundMoney(
-    (data || []).reduce(
+    data.reduce(
       (sum, row) => sum + Number((row as { total_amount?: number }).total_amount || 0),
       0,
     ),
@@ -814,76 +816,84 @@ export async function calculateStockValueAtDate(
   
   // Get all stock movements after the date to calculate what stock was at that point
   
+  // Review B23: every query below reads all its rows (the server returns at most 1,000 per
+  // request, silently), and a read that fails stops the report instead of counting as zero.
+
   // Get purchases after the date (value at purchase price)
-  const { data: purchasesAfter } = await supabase
-    .from("purchase_items")
-    .select(`
-      qty, pur_price,
-      purchase_bills!inner(bill_date, organization_id, deleted_at)
-    `)
-    .eq("purchase_bills.organization_id", organizationId)
-    .gt("purchase_bills.bill_date", asOfDate)
-    .is("purchase_bills.deleted_at", null)
-    .is("deleted_at", null);
-  
-  const purchasesValueAfter = purchasesAfter?.reduce(
+  const purchasesAfter = await fetchAllRows<{ qty: number | null; pur_price: number | null }>(() =>
+    supabase
+      .from("purchase_items")
+      .select(`
+        id, qty, pur_price,
+        purchase_bills!inner(bill_date, organization_id, deleted_at)
+      `)
+      .eq("purchase_bills.organization_id", organizationId)
+      .gt("purchase_bills.bill_date", asOfDate)
+      .is("purchase_bills.deleted_at", null)
+      .is("deleted_at", null)
+      .order("id") as never,
+  );
+
+  const purchasesValueAfter = purchasesAfter.reduce(
     (sum, p) => sum + ((p.qty || 0) * (p.pur_price || 0)), 0
-  ) || 0;
-  
+  );
+
   // F1 (Batch C1): Split the LATERAL sales/sale_returns joins into (a) parent-id lookup
   // scoped by organization_id + date, then (b) chunked `.in(sale_id, ids)` on the child
   // table. Postgres no longer re-evaluates the parent join per child row.
   const IN_CHUNK = 200; // UUIDs in the URL: 500 (~20 KB) is over the gateway limit
 
-  const { data: saleIdRows } = await supabase
-    .from("sales")
-    .select("id")
-    .eq("organization_id", organizationId)
-    .gt("sale_date", asOfDate)
-    .is("deleted_at", null);
-  const saleIdList = (saleIdRows ?? []).map((r: any) => r.id as string);
+  // sale_date has a time: "after the date" starts when that India day ends (a plain date meant
+  // 5:30 am that day, so the day's own sales were counted as after it).
+  const saleIdRows = await fetchAllRows<{ id: string }>(() =>
+    supabase
+      .from("sales")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .gt("sale_date", saleDayEndIso(asOfDate))
+      .is("deleted_at", null)
+      .order("id"),
+  );
+  const saleIdList = saleIdRows.map((r) => r.id);
 
   // Aggregate (variant_id -> quantity) across all sale_items, then price once from product_variants.
   const salesVariantQty = new Map<string, number>();
-  for (let i = 0; i < saleIdList.length; i += IN_CHUNK) {
-    const batch = saleIdList.slice(i, i + IN_CHUNK);
-    const { data: saleItemsAfter } = await supabase
+  const saleItemsAfter = await fetchInIdBatches<{ quantity: number | null; variant_id: string | null }>(saleIdList, (batch) =>
+    supabase
       .from("sale_items")
-      .select("quantity, variant_id")
+      .select("id, quantity, variant_id")
       .in("sale_id", batch)
-      .is("deleted_at", null);
-    for (const row of (saleItemsAfter ?? []) as any[]) {
-      if (!row.variant_id) continue;
-      salesVariantQty.set(
-        row.variant_id,
-        (salesVariantQty.get(row.variant_id) || 0) + (row.quantity || 0),
-      );
-    }
+      .is("deleted_at", null)
+      .order("id"),
+  );
+  for (const row of saleItemsAfter) {
+    if (!row.variant_id) continue;
+    salesVariantQty.set(row.variant_id, (salesVariantQty.get(row.variant_id) || 0) + (row.quantity || 0));
   }
 
-  const { data: returnIdRows } = await supabase
-    .from("sale_returns")
-    .select("id")
-    .eq("organization_id", organizationId)
-    .gt("return_date", asOfDate)
-    .is("deleted_at", null);
-  const returnIdList = (returnIdRows ?? []).map((r: any) => r.id as string);
+  const returnIdRows = await fetchAllRows<{ id: string }>(() =>
+    supabase
+      .from("sale_returns")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .gt("return_date", asOfDate)
+      .is("deleted_at", null)
+      .order("id"),
+  );
+  const returnIdList = returnIdRows.map((r) => r.id);
 
   const returnsVariantQty = new Map<string, number>();
-  for (let i = 0; i < returnIdList.length; i += IN_CHUNK) {
-    const batch = returnIdList.slice(i, i + IN_CHUNK);
-    const { data: returnItemsAfter } = await supabase
+  const returnItemsAfter = await fetchInIdBatches<{ quantity: number | null; variant_id: string | null }>(returnIdList, (batch) =>
+    supabase
       .from("sale_return_items")
-      .select("quantity, variant_id")
+      .select("id, quantity, variant_id")
       .in("return_id", batch)
-      .is("deleted_at", null);
-    for (const row of (returnItemsAfter ?? []) as any[]) {
-      if (!row.variant_id) continue;
-      returnsVariantQty.set(
-        row.variant_id,
-        (returnsVariantQty.get(row.variant_id) || 0) + (row.quantity || 0),
-      );
-    }
+      .is("deleted_at", null)
+      .order("id"),
+  );
+  for (const row of returnItemsAfter) {
+    if (!row.variant_id) continue;
+    returnsVariantQty.set(row.variant_id, (returnsVariantQty.get(row.variant_id) || 0) + (row.quantity || 0));
   }
 
   // Price every unique variant once (chunked) instead of joining per-row.
@@ -913,20 +923,23 @@ export async function calculateStockValueAtDate(
   }
   
   // Get purchase returns after the date (items returned to supplier at cost)
-  const { data: purchaseReturnsAfter } = await supabase
-    .from("purchase_return_items")
-    .select(`
-      qty, pur_price,
-      purchase_returns!inner(id, organization_id, return_date, deleted_at)
-    `)
-    .eq("purchase_returns.organization_id", organizationId)
-    .gt("purchase_returns.return_date", asOfDate)
-    .is("purchase_returns.deleted_at", null)
-    .is("deleted_at", null);
-  
-  const purchaseReturnsValueAfter = purchaseReturnsAfter?.reduce(
+  const purchaseReturnsAfter = await fetchAllRows<{ qty: number | null; pur_price: number | null }>(() =>
+    supabase
+      .from("purchase_return_items")
+      .select(`
+        id, qty, pur_price,
+        purchase_returns!inner(id, organization_id, return_date, deleted_at)
+      `)
+      .eq("purchase_returns.organization_id", organizationId)
+      .gt("purchase_returns.return_date", asOfDate)
+      .is("purchase_returns.deleted_at", null)
+      .is("deleted_at", null)
+      .order("id") as never,
+  );
+
+  const purchaseReturnsValueAfter = purchaseReturnsAfter.reduce(
     (sum, p) => sum + ((p.qty || 0) * (p.pur_price || 0)), 0
-  ) || 0;
+  );
   
   // Stock moved to / from the owner's other shop after the date (at cost).
   const transfers = transferLines ?? (await fetchTransferValueLines(organizationId));
@@ -1148,15 +1161,22 @@ export async function calculateNetProfitSummary(
   
   // COGS still needs per-item calculation (pur_price × quantity from sale_items)
   // We still need sale IDs to fetch sale_items for COGS
-  const { data: saleIdRows } = await supabase
-    .from("sales")
-    .select("id")
-    .eq("organization_id", organizationId)
-    .gte("sale_date", fromDate)
-    .lte("sale_date", toDate)
-    .is("deleted_at", null);
-  
-  const saleIds = saleIdRows?.map(s => s.id) || [];
+  // Review B23: every bill of the period (not the first 1,000), on India days (a plain end date
+  // meant 5:30 am that day), and the same bills as total_sales (not cancelled, not negative).
+  const saleIdRows = await fetchAllRows<{ id: string }>(() =>
+    supabase
+      .from("sales")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .gte("sale_date", saleDayStartIso(fromDate))
+      .lte("sale_date", saleDayEndIso(toDate))
+      .is("deleted_at", null)
+      .eq("is_cancelled", false)
+      .gte("net_amount", 0)
+      .order("id"),
+  );
+
+  const saleIds = saleIdRows.map((s) => s.id);
   
   let cogsFromSaleItems = 0;
   let outputGST = 0;
@@ -1185,16 +1205,19 @@ export async function calculateNetProfitSummary(
   
   // Returned goods go back to stock, so their cost comes off COGS.
   // Same return set as get_net_profit_aggregates.sales_returns (credit_note / exchange).
-  const { data: returnIdRows } = await supabase
-    .from("sale_returns")
-    .select("id")
-    .eq("organization_id", organizationId)
-    .gte("return_date", fromDate)
-    .lte("return_date", toDate)
-    .in("refund_type", ["credit_note", "exchange"])
-    .is("deleted_at", null);
+  const returnIdRows = await fetchAllRows<{ id: string }>(() =>
+    supabase
+      .from("sale_returns")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .gte("return_date", fromDate)
+      .lte("return_date", toDate)
+      .in("refund_type", ["credit_note", "exchange"])
+      .is("deleted_at", null)
+      .order("id"),
+  );
 
-  const returnIds = returnIdRows?.map((r) => r.id) || [];
+  const returnIds = returnIdRows.map((r) => r.id);
   if (returnIds.length > 0) {
     const returnItems = await fetchSaleReturnItemsByIds(returnIds, "return_id, variant_id, quantity");
     const returnVariantIds = [...new Set(returnItems.map((ri: any) => ri.variant_id).filter(Boolean))];
