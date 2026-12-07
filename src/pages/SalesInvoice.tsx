@@ -62,6 +62,7 @@ import {
   fetchLinkableSaleOrders,
   fetchOrderLinkedToSale,
   linkableSaleOrderLabel,
+  isSaleOrderStillOpen,
   markSaleOrderInvoiced,
   unmarkSaleOrderInvoiced,
   buildSaleOrderQtyLookup,
@@ -1393,7 +1394,7 @@ export default function SalesInvoice() {
       if (!ok) {
         toast({
           title: "Sale order not updated",
-          description: "The bill is saved, but the sale order could not be marked Invoiced. Check it on the Sale Order dashboard.",
+          description: "The bill is saved, but the sale order could not be marked Invoiced (it may have been billed on another screen). Check it on the Sale Order dashboard.",
           variant: "destructive",
         });
       }
@@ -4271,6 +4272,23 @@ Thank you for choosing us!`;
 
     // Industrial mode with godowns: the place the goods go out of must have them.
     if (saleGodown.visible && !(await saleGodown.checkBeforeSave(godownDocCheckLines(filledItems)))) {
+      return;
+    }
+
+    // The picked sale order may have been billed on another screen since it was picked: billing
+    // it again took its stock twice (review B9).
+    if (
+      linkedSaleOrderId &&
+      linkedSaleOrderId !== linkedOrderAtLoadRef.current &&
+      !(await isSaleOrderStillOpen(supabase, linkedSaleOrderId, editingInvoiceId))
+    ) {
+      toast({
+        title: "Sale order already billed",
+        description: "The picked sale order was billed or closed on another screen. Pick it again from the list, or save without it.",
+        variant: "destructive",
+      });
+      setLinkedSaleOrderId("");
+      void queryClient.invalidateQueries({ queryKey: ["sale-bill-linkable-orders"] });
       return;
     }
 

@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import {
+  claimSaleOrderLines,
+  planSaleOrderConversion,
+  releaseSaleOrderLines,
+  type OrderLineClaim,
+} from "./saleOrderConversion";
+
+/** A sale_order_items table in memory; update applies only while pending_qty matches. */
+function table(rows: Array<{ id: string; pending_qty: number; fulfilled_qty: number }>, failOn?: string) {
+  const data = new Map(rows.map((r) => [r.id, { ...r }]));
+  const client = {
+    from: () => ({
+      update: (values: { pending_qty: number; fulfilled_qty: number }) => {
+        const where: Record<string, unknown> = {};
+        const chain = {
+          eq: (k: string, v: unknown) => ((where[k] = v), chain),
+          select: async () => {
+            const row = data.get(String(where.id));
+            if (failOn && where.id === failOn) return { data: null, error: { message: "network" } };
+            if (!row || row.pending_qty !== where.pending_qty) return { data: [], error: null };
+            Object.assign(row, values);
+            return { data: [{ id: row.id }], error: null };
+          },
+        };
+        return chain;
+      },
+    }),
+  };
+  return { client: client as never, data };
+}
+
+const lines = [
+  { id: "l1", order_qty: 10, pending_qty: 6, fulfilled_qty: 4 },
+  { id: "l2", order_qty: 5, pending_qty: 5, fulfilled_qty: 0 },
+];
+
+describe("Sale Order → Convert to Sale Bill (review B9)", () => {
+  it("plans from the order as it is now", () => {
+    const plan = planSaleOrderConversion({ status: "partial" }, lines, [{ id: "l1", convert_qty: 6 }]);
+    expect(plan).toEqual({
+      ok: true,
+      newStatus: "partial",
+      claims: [{ id: "l1", fromPending: 6, fromFulfilled: 4, pending_qty: 0, fulfilled_qty: 10 }],
+    });
+    const all = planSaleOrderConversion({ status: "pending" }, lines, [
+      { id: "l1", convert_qty: 6 },
+      { id: "l2", convert_qty: 5 },
+    ]);
+    expect(all.ok && all.newStatus).toBe("confirmed");
+  });
+
+  it("stops when the order was converted, closed or deleted on another screen", () => {
+    for (const order of [{ status: "confirmed" }, { status: "invoiced" }, { status: "pending", deleted_at: "x" }, null]) {
+      const plan = planSaleOrderConversion(order, lines, [{ id: "l1", convert_qty: 1 }]);
+      expect(plan.ok).toBe(false);
+    }
+  });
+
+  it("stops when a line has less pending now than the dialog showed", () => {
+    const plan = planSaleOrderConversion({ status: "partial" }, lines, [{ id: "l1", convert_qty: 7 }]);
+    expect(plan).toMatchObject({ ok: false, message: expect.stringMatching(/changed on another screen/) });
+    expect(planSaleOrderConversion({ status: "partial" }, lines, [{ id: "gone", convert_qty: 1 }]).ok).toBe(false);
+  });
+
+  it("takes the quantities only while nobody else did, and gives them back on failure", async () => {
+    const plan = planSaleOrderConversion({ status: "pending" }, lines, [
+      { id: "l1", convert_qty: 2 },
+      { id: "l2", convert_qty: 5 },
+    ]);
+    if (plan.ok === false) throw new Error(plan.message);
+    const t = table([
+      { id: "l1", pending_qty: 6, fulfilled_qty: 4 },
+      { id: "l2", pending_qty: 5, fulfilled_qty: 0 },
+    ]);
+    await claimSaleOrderLines(t.client, plan.claims);
+    expect(t.data.get("l1")).toMatchObject({ pending_qty: 4, fulfilled_qty: 6 });
+    expect(t.data.get("l2")).toMatchObject({ pending_qty: 0, fulfilled_qty: 5 });
+
+    // The bill failed: everything goes back exactly as it was.
+    await expect(releaseSaleOrderLines(t.client, plan.claims)).resolves.toBe(true);
+    expect(t.data.get("l1")).toMatchObject({ pending_qty: 6, fulfilled_qty: 4 });
+    expect(t.data.get("l2")).toMatchObject({ pending_qty: 5, fulfilled_qty: 0 });
+  });
+
+  it("a second screen converting the same lines is stopped, and its first line is given back", async () => {
+    const claims: OrderLineClaim[] = [
+      { id: "l1", fromPending: 6, fromFulfilled: 4, pending_qty: 0, fulfilled_qty: 10 },
+      { id: "l2", fromPending: 5, fromFulfilled: 0, pending_qty: 0, fulfilled_qty: 5 },
+    ];
+    // The other screen already took l2.
+    const t = table([
+      { id: "l1", pending_qty: 6, fulfilled_qty: 4 },
+      { id: "l2", pending_qty: 0, fulfilled_qty: 5 },
+    ]);
+    await expect(claimSaleOrderLines(t.client, claims)).rejects.toThrow(/changed on another screen/);
+    expect(t.data.get("l1")).toMatchObject({ pending_qty: 6, fulfilled_qty: 4 });
+  });
+
+  it("a network error while taking a line gives back what was taken", async () => {
+    const claims: OrderLineClaim[] = [
+      { id: "l1", fromPending: 6, fromFulfilled: 4, pending_qty: 0, fulfilled_qty: 10 },
+      { id: "l2", fromPending: 5, fromFulfilled: 0, pending_qty: 0, fulfilled_qty: 5 },
+    ];
+    const t = table(
+      [
+        { id: "l1", pending_qty: 6, fulfilled_qty: 4 },
+        { id: "l2", pending_qty: 5, fulfilled_qty: 0 },
+      ],
+      "l2",
+    );
+    await expect(claimSaleOrderLines(t.client, claims)).rejects.toMatchObject({ message: "network" });
+    expect(t.data.get("l1")).toMatchObject({ pending_qty: 6, fulfilled_qty: 4 });
+  });
+});

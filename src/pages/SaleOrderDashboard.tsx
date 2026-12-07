@@ -1,7 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useIsRestoring, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { bestEffortWrite } from "@/lib/rollbackStep";
 import { useSettings } from "@/hooks/useSettings";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { Card, CardHeader, CardContent, CardDescription } from "@/components/ui/card";
@@ -96,6 +95,16 @@ import { useSharedAppShell } from "@/contexts/SharedAppShellContext";
 import { onWheelScrollContainer } from "@/lib/scrollWheel";
 import { isAccountingEngineEnabled } from "@/utils/accounting/isAccountingEngineEnabled";
 import { postSaleJournalInBackground } from "@/utils/accounting/journalService";
+import { saveSaleHeaderAndLines } from "@/lib/data/saveSaleHeaderAndLines";
+import { isAtomicBillSaveEnabled } from "@/lib/saveSaleAtomic";
+import {
+  CONVERTIBLE_SALE_ORDER_STATUSES,
+  claimSaleOrderLines,
+  fetchOrderForConversion,
+  planSaleOrderConversion,
+  releaseSaleOrderLines,
+  type OrderLineClaim,
+} from "@/lib/data/saleOrderConversion";
 import { PrintSaleOrderDialog, type ConversionItem } from "@/components/sale-order/PrintSaleOrderDialog";
 
 
@@ -657,11 +666,29 @@ export default function SaleOrderDashboard() {
     }
 
     setIsConverting(true);
+    const orgId = currentOrganization?.id;
+    // Quantities taken on the order for this bill; given back when the bill is not saved (B9).
+    let claims: OrderLineClaim[] = [];
+    let billSaved = false;
     try {
+      if (!orgId) throw new Error("No shop selected");
+      // The order as it is now: another screen may have converted it since this dialog opened.
+      const fresh = await fetchOrderForConversion(supabase, orgId, selectedOrder.id);
+      const plan = planSaleOrderConversion(
+        fresh.order,
+        fresh.lines,
+        itemsToConvert.map((item) => ({ id: item.id, convert_qty: item.convert_qty })),
+      );
+      if (plan.ok === false) throw new Error(plan.message);
+      await claimSaleOrderLines(supabase, plan.claims);
+      claims = plan.claims;
+
       // Generate sale number
-      const { data: saleNumber } = await supabase.rpc('generate_sale_number_atomic', {
-        p_organization_id: currentOrganization?.id
+      const { data: saleNumber, error: numberError } = await supabase.rpc('generate_sale_number_atomic', {
+        p_organization_id: orgId
       });
+      if (numberError) throw numberError;
+      if (!saleNumber) throw new Error("Could not get a bill number. Nothing was billed.");
 
       // Calculate totals
       const grossAmount = itemsToConvert.reduce((sum, item) => sum + (item.unit_price * item.convert_qty), 0);
@@ -678,11 +705,13 @@ export default function SaleOrderDashboard() {
         : 0;
       const netAmount = grossAmount - discountAmount + gstAmount;
 
-      // Create sale record
-      const { data: sale, error: saleError } = await supabase
-        .from('sales')
-        .insert([{
-          organization_id: currentOrganization?.id,
+      // The bill and its lines in one step: a failed line save used to leave a bill with no items.
+      const sale = (await saveSaleHeaderAndLines(supabase, {
+        organizationId: orgId,
+        userId: user?.id,
+        oneStep: isAtomicBillSaveEnabled((settings as { sale_settings?: { atomic_bill_save?: unknown } } | null)?.sale_settings),
+        header: {
+          organization_id: orgId,
           sale_number: saleNumber,
           sale_date: new Date().toISOString(),
           sale_type: 'invoice',
@@ -710,81 +739,63 @@ export default function SaleOrderDashboard() {
                 },
               }
             : {}),
-        }])
-        .select()
-        .single();
-
-      if (saleError) throw saleError;
-
-      // Create sale items
-      const saleItems = itemsToConvert.map(item => ({
-        organization_id: currentOrganization!.id,
-        sale_id: sale.id,
-        product_id: item.product_id,
-        variant_id: item.variant_id,
-        product_name: item.product_name,
-        size: item.size,
-        color: item.color || null,
-        barcode: item.barcode || null,
-        quantity: item.convert_qty,
-        unit_price: item.unit_price,
-        mrp: item.mrp || 0,
-        discount_percent: item.discount_percent || 0,
-        gst_percent: item.gst_percent || 0,
-        line_total: calculateLineTotal(item, selectedOrder.tax_type),
-        hsn_code: item.hsn_code || null,
-      }));
-
-      const validItems = saleItems.filter(item => (item.quantity || 0) > 0);
-      if (validItems.length === 0) {
-        toast({ title: "Error", description: "No items with quantity > 0 to convert.", variant: "destructive" });
-        return;
-      }
-
-      const { error: itemsError } = await supabase.from('sale_items').insert(validItems);
-      if (itemsError) throw itemsError;
+        },
+        lines: (saleId) => itemsToConvert.map(item => ({
+          organization_id: orgId,
+          sale_id: saleId,
+          product_id: item.product_id,
+          variant_id: item.variant_id,
+          product_name: item.product_name,
+          size: item.size,
+          color: item.color || null,
+          barcode: item.barcode || null,
+          quantity: item.convert_qty,
+          unit_price: item.unit_price,
+          mrp: item.mrp || 0,
+          discount_percent: item.discount_percent || 0,
+          gst_percent: item.gst_percent || 0,
+          line_total: calculateLineTotal(item, selectedOrder.tax_type),
+          hsn_code: item.hsn_code || null,
+        })),
+      })) as { id: string; net_amount?: number | null; sale_date?: string | null };
+      billSaved = true;
 
       if (isAccountingEngineEnabled(settings as { accounting_engine_enabled?: boolean } | null)) {
         postSaleJournalInBackground(
           sale.id,
-          currentOrganization!.id,
+          orgId,
           Number(sale.net_amount ?? netAmount),
           0,
           'pay_later',
-          sale.sale_date,
+          sale.sale_date ?? new Date().toISOString(),
           supabase,
         );
       }
 
-      // Update sale order items fulfilled/pending qty
-      for (const item of itemsToConvert) {
-        const { error: updateError } = await supabase
-          .from('sale_order_items')
-          .update({
-            fulfilled_qty: item.order_qty - item.pending_qty + item.convert_qty,
-            pending_qty: item.pending_qty - item.convert_qty,
-          })
-          .eq('id', item.id);
-        if (updateError) throw updateError;
+      // Order status, only while nobody else changed it.
+      const { data: statusRows, error: statusError } = await supabase
+        .from('sale_orders')
+        .update({ status: plan.newStatus })
+        .eq('id', selectedOrder.id)
+        .in('status', [...CONVERTIBLE_SALE_ORDER_STATUSES])
+        .select('id');
+      if (statusError || (statusRows ?? []).length === 0) {
+        toast({
+          title: `Sale Bill ${saleNumber} created`,
+          description: "The order's quantities are updated, but its status could not be changed. Check it on this list; do not convert it again.",
+        });
+      } else {
+        toast({ title: "Success", description: `Sale Bill ${saleNumber} created from order` });
       }
-
-      // Update sale order status
-      const allFulfilled = conversionItems.every(item => 
-        item.selected ? item.pending_qty - item.convert_qty === 0 : item.pending_qty === 0
-      );
-      const newStatus = allFulfilled ? 'confirmed' : 'partial';
-      
-      await bestEffortWrite(
-        'sale-order-convert:status',
-        () => supabase.from('sale_orders').update({ status: newStatus }).eq('id', selectedOrder.id),
-        { organizationId: currentOrganization?.id, recordId: selectedOrder.id },
-      );
-
-      toast({ title: "Success", description: `Sale Bill ${saleNumber} created from order` });
       setShowConversionDialog(false);
       invalidateSaleOrderQueries();
     } catch (error: any) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+      let message = error?.message || "Could not convert the order";
+      if (!billSaved && claims.length > 0 && !(await releaseSaleOrderLines(supabase, claims))) {
+        message += " The order's pending quantities could not be put back: check the order before converting it again.";
+      }
+      toast({ title: "Error", description: message, variant: "destructive" });
+      invalidateSaleOrderQueries();
     } finally {
       setIsConverting(false);
     }

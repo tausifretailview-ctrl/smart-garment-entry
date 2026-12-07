@@ -95,7 +95,7 @@ import {
 } from "@/utils/salePartyCustomerMaster";
 import { salePrintFirmPatch, type PrintFirm } from "@/utils/secondFirm";
 import { getInvoiceWhatsAppSettings } from "@/lib/data/invoiceWhatsAppSettings";
-import { saveSaleEditWithLines } from "@/lib/data/saveSaleEdit";
+import { HELD_BILL_GONE_MESSAGE, isRowStillHeld, saveSaleEditWithLines } from "@/lib/data/saveSaleEdit";
 import { SALE_REQUEST_ID_KEY, confirmSameSavedBill, createSaleRequestTracker, saleRequestFingerprint } from "@/lib/saleRequestId";
 import { isDuplicateReceiptSubmission } from "@/utils/receiptIdempotency";
 import { insertVoucherRetryingNumber } from "@/utils/voucherNumberRetry";
@@ -2988,11 +2988,15 @@ export const useSaveSale = () => {
 
     try {
       await ensureFreshSupabaseSession();
-      const { data: heldRow } = await supabase
+      const { data: heldRow, error: heldReadError } = await supabase
         .from("sales")
-        .select("sale_number")
+        .select("sale_number, payment_status, payment_method, deleted_at")
         .eq("id", heldSaleId)
         .maybeSingle();
+      if (heldReadError) throw heldReadError;
+      // Completed or deleted on another counter since it was opened here: stop before a new bill
+      // number is taken (review B11; the database checks again under the row lock, SQL 160).
+      if (!isRowStillHeld(heldRow)) throw new Error(HELD_BILL_GONE_MESSAGE);
       const previousHoldNumber = String(heldRow?.sale_number || "");
       const heldDcNumber = await allocateDcBillNumber(saleData.items);
       const newSaleNumber = heldDcNumber ?? await allocatePosSaleNumber();
@@ -3020,6 +3024,7 @@ export const useSaveSale = () => {
         kind: "sale",
         organizationId: currentOrganization.id,
         documentId: heldSaleId,
+        expectHeld: true,
         header: {
           sale_number: newSaleNumber,
           ...(heldDcNumber ? { is_dc_bill: true } : {}),
