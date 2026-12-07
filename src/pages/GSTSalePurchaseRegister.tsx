@@ -386,7 +386,7 @@ const GSTSalePurchaseRegister = () => {
         .from("sale_returns")
         .select(`
           id, return_number, return_date, customer_name, net_amount, gst_amount, linked_sale_id,
-          customer_id, customers(gst_number)
+          customer_id
         `)
         .eq("organization_id", currentOrganization.id)
         .is("deleted_at", null)
@@ -394,6 +394,28 @@ const GSTSalePurchaseRegister = () => {
         .lte("return_date", toDate)
         .order("return_date", { ascending: true })
         .order("id"));
+
+      // sale_returns has no foreign key to customers, so `customers(gst_number)` cannot be embedded
+      // here (the database refuses the whole read, and the export failed). Read the GSTINs apart.
+      const returnCustomerIds = [
+        ...new Set(
+          (saleReturnsData || [])
+            .map((r) => (r as { customer_id?: string | null }).customer_id)
+            .filter((id): id is string => !!id),
+        ),
+      ];
+      const returnCustomerGstin = new Map<string, string>();
+      if (returnCustomerIds.length > 0) {
+        const returnCustomers = await fetchInIdBatches<{ id: string; gst_number: string | null }>(returnCustomerIds, (ids) =>
+          supabase
+            .from("customers")
+            .select("id, gst_number")
+            .eq("organization_id", currentOrganization.id)
+            .in("id", ids)
+            .order("id"),
+        );
+        (returnCustomers || []).forEach((c) => returnCustomerGstin.set(String(c.id), c.gst_number || ""));
+      }
 
       const linkedSaleIds = [
         ...new Set(
@@ -435,7 +457,8 @@ const GSTSalePurchaseRegister = () => {
         .filter((ret) => !isAllDcDocument(saleReturnItemsMap.get(ret.id)))
         .map((ret, index) => {
         const items = withoutDcLines(saleReturnItemsMap.get(ret.id) || []);
-        const customerGSTIN = (ret.customers as any)?.gst_number || "";
+        const retCustomerId = (ret as { customer_id?: string | null }).customer_id;
+        const customerGSTIN = (retCustomerId && returnCustomerGstin.get(String(retCustomerId))) || "";
         const isInterStateTx = isInterState(businessGSTIN, customerGSTIN);
         const linkedId = (ret as { linked_sale_id?: string | null }).linked_sale_id;
         const retTaxType = (linkedId && linkedSaleTaxType.get(String(linkedId))) || "inclusive";
