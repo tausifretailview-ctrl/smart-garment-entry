@@ -21,6 +21,7 @@ import {
   type NoteParty,
 } from '../_shared/einvoiceNote.ts';
 import { einvoiceUnit } from '../_shared/uqc.ts';
+import { withPortalCredentials } from '../_shared/portalCredentials.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -233,7 +234,13 @@ Deno.serve(async (req) => {
       .eq('organization_id', organizationId)
       .maybeSingle();
     // deno-lint-ignore no-explicit-any
-    const einvoiceSettings = ((settingsData?.sale_settings as Record<string, any>) || {}).einvoice_settings || {};
+    // deno-lint-ignore no-explicit-any
+    const einvoiceSettings: Record<string, any> = await withPortalCredentials(
+      supabase,
+      organizationId,
+      // deno-lint-ignore no-explicit-any
+      ((settingsData?.sale_settings as Record<string, any>) || {}).einvoice_settings,
+    );
     const creds: Creds = {
       clientId: einvoiceSettings.api_client_id || Deno.env.get('PERIONE_CLIENT_ID') || '',
       clientSecret: einvoiceSettings.api_client_secret || Deno.env.get('PERIONE_CLIENT_SECRET') || '',

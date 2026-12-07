@@ -750,18 +750,24 @@ export function ewbMatchesSearch(row: EwayBillRegisterRow, q: string): boolean {
 /* ------------------------------------------------------------------ */
 
 export type EwbApiKeys = {
+  /** Set by Settings → Save / SQL 161: the four keys are saved (they no longer sit in settings). */
+  ewb_api_keys_saved?: boolean;
   ewb_api_client_id?: string;
   ewb_api_client_secret?: string;
   ewb_api_username?: string;
   ewb_api_password?: string;
 };
 
-/** All four e-way bill API keys are filled (the API email is shared with e-invoice). */
+/**
+ * All four e-way bill API keys are saved (the API email is shared with e-invoice). Since review
+ * B24 the keys are kept where no user can read them and settings carries `ewb_api_keys_saved`;
+ * shops whose keys are still in settings (before SQL 161 / 162) are read as before.
+ */
 export function ewbApiKeysSet(einvoiceSettings: unknown): boolean {
   const s = (einvoiceSettings ?? {}) as EwbApiKeys & { api_email?: string };
-  return [s.ewb_api_client_id, s.ewb_api_client_secret, s.ewb_api_username, s.ewb_api_password, s.api_email].every(
-    (v) => String(v ?? "").trim().length > 0,
-  );
+  const filled = (v: unknown) => String(v ?? "").trim().length > 0;
+  const keys = s.ewb_api_keys_saved === true || [s.ewb_api_client_id, s.ewb_api_client_secret, s.ewb_api_username, s.ewb_api_password].every(filled);
+  return keys && filled(s.api_email);
 }
 
 /** Town, PIN and state code of the shop, as the vehicle / extend forms' starting values. */

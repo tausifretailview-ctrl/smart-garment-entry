@@ -80,6 +80,14 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  einvoiceSettingsForSave,
+  fetchPortalCredentialFlags,
+  portalCredentialPlaceholder,
+  savePortalCredentials,
+  splitPortalCredentials,
+  type PortalCredentialFlags,
+} from "@/lib/data/portalCredentials";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { DEFAULT_BACKUP_RETENTION_DAYS } from "@/utils/backupRetention";
 import { useEffect as useEffectForSizeGroups } from "react";
@@ -323,6 +331,9 @@ interface EInvoiceSettings {
   ewb_api_client_secret?: string;
   ewb_api_username?: string;
   ewb_api_password?: string;
+  /** Review B24: the logins are saved in their own table (they are not sent to the screen). */
+  api_keys_saved?: boolean;
+  ewb_api_keys_saved?: boolean;
 }
 
 interface SaleSettings {
@@ -665,6 +676,23 @@ export default function Settings() {
   const [sizeGroups, setSizeGroups] = useState<any[]>([]);
   const [showApiPassword, setShowApiPassword] = useState(false);
   const [showClientSecret, setShowClientSecret] = useState(false);
+  // Review B24: which GST portal logins are saved (the boxes never show them); null before SQL 161.
+  const [portalFlags, setPortalFlags] = useState<PortalCredentialFlags | null>(null);
+  useEffect(() => {
+    const orgId = currentOrganization?.id;
+    if (!orgId) return;
+    let cancelled = false;
+    fetchPortalCredentialFlags(supabase, orgId)
+      .then((flags) => {
+        if (!cancelled) setPortalFlags(flags);
+      })
+      .catch(() => {
+        if (!cancelled) setPortalFlags(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentOrganization?.id]);
   const [isTestingConnection, setIsTestingConnection] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<{ success: boolean; message: string } | null>(null);
 
@@ -1070,11 +1098,31 @@ export default function Settings() {
           : {}),
       };
 
+      // Review B24: the GST portal logins go to their own table (no user can read it back) and
+      // leave settings, which every user of the shop can read. Before SQL 161 they stay as before.
+      let saleSettingsToSave = settings.sale_settings;
+      const einvoiceForm = settings.sale_settings?.einvoice_settings;
+      if (einvoiceForm) {
+        const { rest, values } = splitPortalCredentials(einvoiceForm);
+        let flags: PortalCredentialFlags | null = portalFlags;
+        if (Object.keys(values).length > 0) {
+          const saved = await savePortalCredentials(supabase, currentOrganization.id, values);
+          flags = saved === "missing" ? null : saved;
+        }
+        if (flags) {
+          saleSettingsToSave = {
+            ...settings.sale_settings,
+            einvoice_settings: einvoiceSettingsForSave(rest, flags) as unknown as typeof einvoiceForm,
+          };
+          setPortalFlags(flags);
+        }
+      }
+
       // Read the row again and write only what was changed on this screen: a Settings window
       // left open used to undo settings saved meanwhile (the owner's copied settings, the card
       // machine switch, GST filing marks). See settingsSaveMerge.ts.
       const fresh = (await fetchOrgSettingsRow(currentOrganization.id)) as Record<string, unknown> | null;
-      const formRow = settingsSaveRow({ ...settings, purchase_settings: purchaseSettingsToSave });
+      const formRow = settingsSaveRow({ ...settings, sale_settings: saleSettingsToSave, purchase_settings: purchaseSettingsToSave });
       const patch = buildSettingsSavePatch(savedBaselineRef.current, formRow, fresh, SETTINGS_SAVE_COLUMNS);
       if (fresh || Object.keys(patch).length > 0) {
         // Throws when the database changed nothing: only this shop's admin (or manager) may save,
@@ -4820,7 +4868,8 @@ export default function Settings() {
                                     },
                                   })
                                 }
-                                placeholder="Enter username"
+                                placeholder={portalCredentialPlaceholder(portalFlags?.api_username, "Enter username")}
+                                autoComplete="off"
                               />
                             </SettingsField>
 
@@ -4843,7 +4892,8 @@ export default function Settings() {
                                       },
                                     })
                                   }
-                                  placeholder="••••••••"
+                                  placeholder={portalCredentialPlaceholder(portalFlags?.api_password, "••••••••")}
+                                  autoComplete="new-password"
                                 />
                                 <Button
                                   type="button"
@@ -4878,7 +4928,8 @@ export default function Settings() {
                                     },
                                   })
                                 }
-                                placeholder="Enter Client ID"
+                                placeholder={portalCredentialPlaceholder(portalFlags?.api_client_id, "Enter Client ID")}
+                                autoComplete="off"
                               />
                             </SettingsField>
 
@@ -4901,7 +4952,8 @@ export default function Settings() {
                                       },
                                     })
                                   }
-                                  placeholder="••••••••••••••••"
+                                  placeholder={portalCredentialPlaceholder(portalFlags?.api_client_secret, "••••••••••••••••")}
+                                  autoComplete="new-password"
                                   className="font-mono no-uppercase pr-10"
                                 />
                                 <Button
@@ -5257,6 +5309,7 @@ export default function Settings() {
                     <EwayBillSettingsSection
                       organizationId={currentOrganization?.id}
                       value={settings.sale_settings?.einvoice_settings}
+                      savedKeys={portalFlags}
                       einvoiceOn={settings.sale_settings?.einvoice_settings?.enabled === true}
                       industrialOn={industrialModeAvailable && settings.sale_settings?.industrial_mode?.enabled === true}
                       onChange={(patch) =>

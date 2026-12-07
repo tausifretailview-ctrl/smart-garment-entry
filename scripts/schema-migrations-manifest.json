@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/check-schema-migrations-drift.mjs",
   "generatedAt": "2026-12-07",
-  "count": 1022,
-  "fileCount": 1040,
+  "count": 1024,
+  "fileCount": 1042,
   "versions": [
     "20251106190718",
     "20251106190735",
@@ -1025,7 +1025,9 @@
     "20270811120000",
     "20270812120000",
     "20270813120000",
-    "20270814120000"
+    "20270814120000",
+    "20270815120000",
+    "20270815120100"
   ],
   "files": [
     "20251106190718_ff858ff9-7711-4517-9041-0985e2b8127a.sql",
@@ -2067,7 +2069,9 @@
     "20270811120000_return_delete_keeps_other_returns_vouchers.sql",
     "20270812120000_field_sales_phone_id_after_reinstall.sql",
     "20270813120000_salesman_locations_daily_purge.sql",
-    "20270814120000_held_bill_complete_once.sql"
+    "20270814120000_held_bill_complete_once.sql",
+    "20270815120000_org_portal_credentials.sql",
+    "20270815120100_portal_credentials_out_of_settings.sql"
   ],
   "duplicateVersions": [
     {

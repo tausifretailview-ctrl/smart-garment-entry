@@ -52,6 +52,7 @@ import {
   type EwbTransportInput,
   type EwbVehicleUpdateInput,
 } from '../_shared/ewayBill.ts';
+import { withPortalCredentials } from '../_shared/portalCredentials.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -897,7 +898,7 @@ Deno.serve(async (req) => {
 
     if (!isIrnAction) {
       // deno-lint-ignore no-explicit-any
-      const ewbSettings = (saleSettings.einvoice_settings || {}) as Record<string, any>;
+      const ewbSettings = (await withPortalCredentials(supabase, organizationId, saleSettings.einvoice_settings)) as Record<string, any>;
       const creds: EwbApiCreds = {
         clientId: ewbSettings.ewb_api_client_id || Deno.env.get('PERIONE_EWB_CLIENT_ID') || '',
         clientSecret: ewbSettings.ewb_api_client_secret || Deno.env.get('PERIONE_EWB_CLIENT_SECRET') || '',
@@ -1119,7 +1120,7 @@ Deno.serve(async (req) => {
     }
 
     // deno-lint-ignore no-explicit-any
-    const einvoiceSettings = (saleSettings.einvoice_settings || {}) as Record<string, any>;
+    const einvoiceSettings = (await withPortalCredentials(supabase, organizationId, saleSettings.einvoice_settings)) as Record<string, any>;
     const creds: Creds = {
       clientId: einvoiceSettings.api_client_id || Deno.env.get('PERIONE_CLIENT_ID') || '',
       clientSecret: einvoiceSettings.api_client_secret || Deno.env.get('PERIONE_CLIENT_SECRET') || '',

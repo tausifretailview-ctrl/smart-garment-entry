@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { withPortalCredentials } from '../_shared/portalCredentials.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -75,7 +76,7 @@ Deno.serve(async (req) => {
       .maybeSingle();
 
     const saleSettings = (settingsData?.sale_settings as Record<string, any>) || {};
-    const einvoiceSettings = saleSettings?.einvoice_settings || {};
+    const einvoiceSettings: Record<string, any> = await withPortalCredentials(supabase, organizationId, saleSettings?.einvoice_settings);
 
     const clientId = einvoiceSettings?.api_client_id || '';
     const clientSecret = einvoiceSettings?.api_client_secret || '';
