@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CURRENCIES, type CurrencyCode } from "@/lib/storefrontStrips";
+import { CurrencyFlag } from "./currencyFlags";
 
 const NOTICE_MS = 4500;
 
@@ -75,7 +76,10 @@ export function StreetRunningStrip({ lines, label, tone = "ink" }: { lines: stri
   );
 }
 
-/** Bottom-left currency picker. Prices in another currency are approximate; checkout is in rupees. */
+/**
+ * Currency picker in the header (flag and code, beside the bag). Prices in another currency are
+ * approximate; checkout is in rupees.
+ */
 export function StreetCurrencyPicker({
   value,
   onChange,
@@ -117,9 +121,7 @@ export function StreetCurrencyPicker({
                 setOpen(false);
               }}
             >
-              <span className="st-currency-flag" aria-hidden="true">
-                {c.flag}
-              </span>
+              <CurrencyFlag code={c.code} />
               {c.name} ({c.code})
             </button>
           ))}
@@ -134,10 +136,8 @@ export function StreetCurrencyPicker({
         aria-label={`Prices in ${current.name}. Change currency`}
         onClick={() => setOpen((v) => !v)}
       >
-        <span className="st-currency-flag" aria-hidden="true">
-          {current.flag}
-        </span>
-        {current.code}
+        <CurrencyFlag code={current.code} />
+        <span className="st-currency-code">{current.code}</span>
         <span className="st-currency-caret" aria-hidden="true">
           {open ? "▴" : "▾"}
         </span>

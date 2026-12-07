@@ -8,7 +8,7 @@
  */
 import type { ReactNode } from "react";
 import type { StreetNavItem } from "./streetStore";
-import { InstagramBrandIcon, WhatsAppBrandIcon, WhatsAppStrokeIcon } from "./storefrontSocialIcons";
+import { InstagramBrandIcon, WhatsAppCrispIcon } from "./storefrontSocialIcons";
 import { zariWordmark, type ZariTrustIcon, type ZariTrustItem } from "./zariTheme";
 
 /* --- icons ---------------------------------------------------------------- */
@@ -113,6 +113,7 @@ export function ZariHeader({
   onWishlist,
   onBag,
   onContact,
+  currency = null,
 }: {
   shopName: string;
   logoUrl: string | null | undefined;
@@ -131,6 +132,8 @@ export function ZariHeader({
   onWishlist: () => void;
   onBag: () => void;
   onContact: () => void;
+  /** Currency picker (flag and code), shown before the wishlist and bag. */
+  currency?: ReactNode;
 }) {
   const shown = nav.length > navRoom ? nav.slice(0, navRoom - 1) : nav;
   const more = nav.slice(shown.length);
@@ -162,6 +165,7 @@ export function ZariHeader({
           )}
         </button>
         <div className="st-header-right">
+          {currency}
           <button type="button" className="st-iconbtn st-hide-phone" aria-label="Wishlist" onClick={onWishlist}>
             <ZIcon>
               <path d="M12 20.500s-7.5-4.6-7.5-10.200A4.3 4.3 0 0 1 12 7.600a4.3 4.3 0 0 1 7.5 2.700c0 5.6-7.5 10.2-7.5 10.200Z" />
@@ -309,7 +313,7 @@ export function ZariSocialBand({
           ) : null}
           {whatsappHref ? (
             <a className="st-btn st-btn-light" href={whatsappHref} target="_blank" rel="noreferrer">
-              <WhatsAppStrokeIcon className="zr-social-icon" /> WhatsApp
+              <WhatsAppCrispIcon className="zr-social-icon" /> WhatsApp
             </a>
           ) : null}
         </div>
@@ -340,7 +344,7 @@ export function ZariVisit({
         <div className="zr-visit-card">
           <span className="zr-visit-arch" aria-hidden="true" />
           <span className="zr-eyebrow zr-eyebrow-light">Find us at</span>
-          <span className="zr-visit-name">{shopName}</span>
+          <span className="zr-visit-name">{zariWordmark(shopName)}</span>
           <ZariOrnament />
           <p className="zr-visit-address">{address}</p>
           {mapsUrl ? (
@@ -363,6 +367,7 @@ export function ZariVisit({
 
 export function ZariFooter({
   shopName,
+  logoUrl,
   address,
   nav,
   whatsappHref,
@@ -374,6 +379,8 @@ export function ZariFooter({
   onContact,
 }: {
   shopName: string;
+  /** The store logo (Website → Store profile, else the bill logo), shown above the name. */
+  logoUrl?: string | null;
   address: string | null | undefined;
   nav: StreetNavItem[];
   whatsappHref: string | null;
@@ -389,7 +396,8 @@ export function ZariFooter({
     <footer className="st-footer zr-footer">
       <div className="st-footer-grid zr-footer-grid">
         <div className="zr-footer-col zr-footer-about">
-          <div className="zr-wordmark">{zariWordmark(shopName)}</div>
+          {logoUrl ? <img className="zr-footer-logo" src={logoUrl} alt="" loading="lazy" decoding="async" /> : null}
+          <div className="zr-wordmark zr-footer-name">{zariWordmark(shopName)}</div>
           <p>Styles picked with care. Sizes and stock are shown live from our shop, so what you see is what we have.</p>
           <div className="zr-footer-social">
             {instagramUrl ? (
@@ -404,7 +412,7 @@ export function ZariFooter({
             ) : null}
             {whatsappHref ? (
               <a href={whatsappHref} target="_blank" rel="noreferrer" aria-label="WhatsApp">
-                <WhatsAppStrokeIcon className="zr-social-icon" />
+                <WhatsAppCrispIcon className="zr-social-icon" />
               </a>
             ) : null}
           </div>
@@ -485,7 +493,7 @@ export function ZariFloat({
       </button>
       {whatsappHref ? (
         <a className="zr-float-btn zr-float-wa" href={whatsappHref} target="_blank" rel="noreferrer" aria-label="Chat on WhatsApp">
-          <WhatsAppBrandIcon className="zr-float-icon" />
+          <WhatsAppCrispIcon className="zr-float-icon" />
         </a>
       ) : null}
       {instagramUrl ? (

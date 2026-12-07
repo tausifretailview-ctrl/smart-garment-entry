@@ -1795,41 +1795,46 @@ body.ella-root.street-root { overflow-x: clip; }
   .street-store .st-running { font-size: 15px; height: 50px; }
 }
 
-/* --- currency picker (bottom left) ----------------------------------------- */
-.street-store .st-currency {
-  bottom: calc(var(--st-tabbar-h) + env(safe-area-inset-bottom, 0px) + 12px);
-  left: 12px;
-  position: fixed;
-  z-index: 45;
-}
+/* --- currency picker (in the header, beside the bag) ------------------------ */
+.street-store .st-currency { position: relative; }
 .ella-store.street-store button.st-currency-btn {
   align-items: center;
-  background: #ffffff;
-  border: 1px solid var(--st-line);
-  border-radius: 10px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+  background: none;
+  border: 0;
+  border-radius: 999px;
   color: var(--st-ink);
   cursor: pointer;
   display: inline-flex;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
-  gap: 8px;
-  height: 42px;
-  padding: 0 12px;
+  gap: 5px;
+  height: 44px;
+  letter-spacing: 0.04em;
+  padding: 0 6px;
 }
-.street-store .st-currency-flag { font-size: 18px; line-height: 1; }
-.street-store .st-currency-caret { color: var(--st-muted); font-size: 11px; }
+.street-store .st-currency-flag {
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
+  display: block;
+  flex: 0 0 auto;
+  height: 16px;
+  width: 24px;
+}
+/* a phone shows the flag only; the code is still read out (aria-label) */
+.street-store .st-currency-code { display: none; }
+.street-store .st-currency-caret { color: var(--st-muted); font-size: 10px; }
 .street-store .st-currency-menu {
   background: #ffffff;
   border: 1px solid var(--st-line);
   border-radius: 12px;
-  bottom: 50px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
-  left: 0;
-  max-height: 60vh;
+  max-height: 70vh;
   overflow-y: auto;
   position: absolute;
+  right: -40px;
+  top: calc(100% + 6px);
   width: min(280px, calc(100vw - 24px));
+  z-index: 60;
 }
 .ella-store.street-store button.st-currency-option {
   align-items: center;
@@ -1847,8 +1852,10 @@ body.ella-root.street-root { overflow-x: clip; }
 }
 .ella-store.street-store button.st-currency-option.st-on { background: #f4f4f4; font-weight: 700; }
 .street-store .st-currency-note { color: var(--st-muted); font-size: 12px; line-height: 1.4; margin: 0; padding: 10px 14px; }
-@media (min-width: 1024px) {
-  .street-store .st-currency { bottom: 20px; left: 20px; }
+@media (min-width: 700px) {
+  .street-store .st-currency-code { display: inline; }
+  .ella-store.street-store button.st-currency-btn { padding: 0 10px; }
+  .street-store .st-currency-menu { right: 0; }
 }
 
 /* --- shop by category: oval photo cards ------------------------------------ */
@@ -2072,4 +2079,96 @@ body.ella-root.street-root { overflow-x: clip; }
     border-color: var(--st-brand);
     color: #ffffff;
   }
+}
+
+/* --- banner shape, product photos, middle banner, footer logo -----------------
+   The banner keeps the shape of the shop's own photo (--st-hero-ratio, set from the
+   first banner photo once it loads), so a phone shows the whole banner. */
+.street-store .st-hero-images[style*="--st-hero-ratio"] { aspect-ratio: var(--st-hero-ratio); height: auto; }
+
+/* product photos: a phone shows the photo and the price on one screen */
+.street-store .st-gallery-item { max-height: 54vh; }
+.street-store .st-gallery-multi { grid-auto-columns: 80%; }
+.street-store .st-gallery-multi .st-gallery-item { max-height: 50vh; }
+
+/* middle banner (the shop's largest collection with three of its photos) */
+.ella-store.street-store button.st-feature-card {
+  background: var(--st-brand-night, #0b0b0b);
+  color: #ffffff;
+  cursor: pointer;
+  display: grid;
+  gap: 24px;
+  overflow: hidden;
+  padding: 28px 20px;
+  position: relative;
+  text-align: left;
+  width: 100%;
+}
+.street-store .st-feature-copy { align-items: flex-start; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.street-store .st-feature-copy .st-slide-kicker { color: rgba(255, 255, 255, 0.75); }
+.street-store .st-feature-title {
+  font-family: var(--st-head);
+  font-size: clamp(32px, 8vw, 68px);
+  font-weight: 900;
+  line-height: 1;
+  overflow-wrap: anywhere;
+  text-transform: uppercase;
+}
+.street-store .st-feature-sub { font-size: 14px; line-height: 1.5; max-width: 40ch; opacity: 0.86; }
+.street-store .st-feature-cta { margin-top: 8px; pointer-events: none; }
+.street-store .st-feature-photos { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.street-store .st-feature-photos[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.street-store .st-feature-photos[data-count="1"] { grid-template-columns: minmax(0, 0.6fr); }
+.street-store .st-feature-frame { aspect-ratio: 3 / 4; background: rgba(255, 255, 255, 0.08); display: block; overflow: hidden; }
+.street-store .st-feature-frame img { display: block; height: 100%; object-fit: cover; object-position: center 20%; transition: transform 900ms ease; width: 100%; }
+
+/* footer: the store logo above its name, and larger text */
+.street-store .st-footer-logo {
+  background: #ffffff;
+  border-radius: 12px;
+  display: block;
+  height: 76px;
+  margin-bottom: 14px;
+  max-width: 220px;
+  object-fit: contain;
+  padding: 6px;
+  width: auto;
+}
+.street-store .st-footer p,
+.street-store .st-footer-address { font-size: 14px; }
+.street-store .st-footer-head { font-size: 13px; }
+.street-store .st-footer-link { font-size: 15px; padding: 6px 0; }
+.street-store .st-footer-base { font-size: 13px; }
+
+@media (min-width: 1024px) {
+  /* a computer keeps the banner's shape too, but never taller than most of the window */
+  .street-store .st-hero-images[style*="--st-hero-ratio"] { max-height: min(80vh, 760px); }
+
+  /* one photo: as large as fits under the header, not the full column width */
+  .street-store .st-pdp:has(> .st-gallery:not(.st-gallery-multi)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .street-store .st-gallery:not(.st-gallery-multi) .st-gallery-item {
+    justify-self: center;
+    max-height: none;
+    width: min(100%, calc((100vh - var(--st-header-h) - 110px) * 0.75));
+  }
+  .street-store .st-gallery-multi .st-gallery-item { max-height: calc(100vh - var(--st-header-h) - 110px); }
+
+  .ella-store.street-store button.st-feature-card {
+    align-items: center;
+    gap: 56px;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    padding: 56px;
+  }
+  .street-store .st-feature-sub { font-size: 17px; }
+  .street-store .st-feature-photos { gap: 16px; }
+  .street-store .st-feature-frame:nth-child(2) { transform: translateY(-18px); }
+  .ella-store.street-store button.st-feature-card:hover .st-feature-frame img { transform: scale(1.06); }
+  .ella-store.street-store button.st-feature-card:hover .st-feature-cta { background: #ffffff; color: var(--st-ink); }
+
+  .street-store .st-footer-logo { height: 92px; }
+  .street-store .st-footer p,
+  .street-store .st-footer-address { font-size: 16px; }
+  .street-store .st-footer-head { font-size: 14px; }
+  .street-store .st-footer-link { font-size: 16px; }
+  .street-store .st-footer-base { font-size: 14px; }
 }

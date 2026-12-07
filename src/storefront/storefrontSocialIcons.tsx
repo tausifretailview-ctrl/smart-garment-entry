@@ -34,3 +34,25 @@ export function InstagramStrokeIcon({ className }: { className?: string }) {
     </svg>
   );
 }
+
+/**
+ * WhatsApp mark drawn for small sizes: an even outline bubble and the handset. Stays sharp at
+ * 20–28px, where the filled glyph above turns into a blur on a normal (not high-density) screen.
+ */
+export function WhatsAppCrispIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden>
+      <path
+        d="M12 2.9a9.1 9.1 0 0 0-7.8 13.75L3 21l4.45-1.17A9.1 9.1 0 1 0 12 2.9Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinejoin="round"
+      />
+      <path
+        fill="currentColor"
+        d="M16.62 13.86c-.25-.12-1.47-.72-1.7-.8-.22-.09-.39-.13-.55.12-.17.25-.64.8-.78.97-.15.17-.29.19-.54.06-.25-.12-1.05-.39-2-1.23-.73-.66-1.23-1.47-1.38-1.72-.14-.25-.01-.38.11-.5.11-.11.25-.29.37-.43.13-.15.17-.25.25-.42.08-.16.04-.31-.02-.43-.06-.12-.56-1.35-.77-1.84-.2-.49-.41-.42-.56-.43h-.47c-.17 0-.44.06-.66.31-.23.25-.87.85-.87 2.07 0 1.22.89 2.4 1.01 2.57.13.16 1.75 2.67 4.24 3.75.59.25 1.05.41 1.41.52.6.19 1.14.16 1.56.1.48-.07 1.47-.6 1.68-1.18.2-.58.2-1.08.14-1.18-.06-.1-.23-.17-.47-.29Z"
+      />
+    </svg>
+  );
+}

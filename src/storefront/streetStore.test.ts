@@ -8,6 +8,8 @@ import {
   parseStreetWishlist,
   restoreStreetCart,
   streetCardFlag,
+  streetFeatureBanner,
+  streetHeroRatio,
   streetNewArrivals,
   streetProductsFor,
   streetRelatedProducts,
@@ -163,5 +165,42 @@ describe("Street theme wishlist and saved bag", () => {
     expect(cart).toHaveLength(1);
     expect(cart[0]).toMatchObject({ key: "a::M", qty: 4, maxQty: 4, variantId: "a-m" });
     expect(restoreStreetCart("oops", catalogue)).toEqual([]);
+  });
+});
+
+describe("Street / Zari home page banners", () => {
+  it("keeps the banner photo's own shape, within limits", () => {
+    expect(streetHeroRatio(1920, 700)).toBe(2.743);
+    expect(streetHeroRatio(1080, 1350)).toBe(0.8);
+    expect(streetHeroRatio(3000, 300)).toBe(4);
+    expect(streetHeroRatio(0, 0)).toBeNull();
+  });
+
+  it("middle banner: the largest collection with photos, heading in title case", () => {
+    const list = [
+      product({ id: "s1", category: "SAREE" }),
+      product({ id: "s2", category: "SAREE" }),
+      product({ id: "s3", category: "SAREE" }),
+      product({ id: "k1", category: "KURTA" }),
+      product({ id: "n1", category: "KURTA", section_slug: "new-arrival", section_label: "New Arrival" }),
+    ].map(toEllaStorefrontProduct);
+    const nav = [
+      { id: "new", label: "NEW ARRIVALS", chips: ["new-arrival"], sort: "featured" as const, children: [] },
+      { id: "k", label: "KURTA SETS", chips: ["KURTA"], sort: "featured" as const, children: [] },
+      { id: "s", label: "SAREES", chips: ["SAREE"], sort: "featured" as const, children: [] },
+    ];
+    const banner = streetFeatureBanner(nav, list);
+    expect(banner?.item?.id).toBe("s");
+    expect(banner?.title).toBe("Sarees");
+    expect(banner?.photos).toEqual(["/s1.jpg", "/s2.jpg", "/s3.jpg"]);
+    // The row just above the banner is Sarees, so the banner shows the next collection.
+    expect(streetFeatureBanner(nav, list, "s")?.item?.id).toBe("k");
+  });
+
+  it("middle banner: none when no product has a photo; all products when no menu", () => {
+    const bare = [product({ id: "x", photo_urls: [] })].map(toEllaStorefrontProduct);
+    expect(streetFeatureBanner([], bare)).toBeNull();
+    const one = [product({ id: "y" })].map(toEllaStorefrontProduct);
+    expect(streetFeatureBanner([], one)).toEqual({ item: null, title: "The collection", photos: ["/y.jpg"] });
   });
 });

@@ -481,7 +481,7 @@
   border-top: 1px solid var(--zr-line);
   margin-top: 56px;
   overflow: hidden;
-  padding: 10px 0 14px;
+  padding: 8px 0 12px;
 }
 .zari-store .zr-band-track { display: inline-flex; white-space: nowrap; }
 .zari-store .zr-band-group { align-items: center; display: inline-flex; }
@@ -491,7 +491,7 @@
   color: transparent;
   display: inline-flex;
   font-family: var(--st-head);
-  font-size: clamp(42px, 7vw, 96px);
+  font-size: clamp(28px, 4.2vw, 56px);
   font-style: italic;
   font-weight: 600;
   gap: 0.5em;
@@ -595,7 +595,7 @@
   pointer-events: none;
   position: absolute;
 }
-.zari-store .zr-visit-name { font-family: var(--st-head); font-size: clamp(28px, 3vw, 42px); font-weight: 600; line-height: 1.1; }
+.zari-store .zr-visit-name { font-family: var(--st-head); font-size: clamp(26px, 2.6vw, 38px); font-weight: 600; line-height: 1.15; overflow-wrap: break-word; }
 .zari-store .zr-visit-card .zr-ornament { color: var(--zr-gold-soft); width: 160px; }
 .zari-store .zr-visit-address { color: rgba(255, 255, 255, 0.9); margin: 0; max-width: 30ch; white-space: pre-line; }
 .zari-store .zr-visit-card .st-btn { margin-top: 10px; }
@@ -699,19 +699,20 @@
 }
 .ella-store.zari-store .zr-float-btn {
   align-items: center;
+  border: 2px solid #ffffff;
   border-radius: 50%;
-  box-shadow: 0 14px 26px -12px rgba(43, 26, 32, 0.65);
+  box-shadow: 0 6px 16px rgba(43, 26, 32, 0.28);
   color: #ffffff;
   display: inline-flex;
-  height: 46px;
+  height: 50px;
   justify-content: center;
   position: relative;
   transition: transform 350ms var(--zr-ease), opacity 300ms ease;
-  width: 46px;
+  width: 50px;
 }
 /* phones: Instagram is in the footer and the follow-us band; one chat button is enough over the cards */
 .ella-store.zari-store .zr-float-ig { display: none; }
-.zari-store .zr-float-icon { display: block; height: 24px; width: 24px; }
+.zari-store .zr-float-icon { display: block; height: 27px; width: 27px; }
 .ella-store.zari-store .zr-float-wa { background: #25d366; }
 .ella-store.zari-store .zr-float-ig {
   background-image: radial-gradient(circle at 30% 107%, #fdf497 0%, #fd5949 45%, #d6249f 60%, #285aeb 90%);
@@ -954,10 +955,10 @@
   .ella-store.street-store.zari-store .ella-sheet { border-radius: 22px; }
 
   .zari-store .zr-float { bottom: 22px; right: 18px; }
-  .ella-store.zari-store .zr-float-btn { height: 50px; width: 50px; }
+  .ella-store.zari-store .zr-float-btn { height: 54px; width: 54px; }
   .ella-store.zari-store .zr-float-ig { display: inline-flex; }
   .ella-store.zari-store .zr-float-btn:hover { transform: translateY(-4px) scale(1.06); }
-  .zari-store .zr-float-icon { height: 26px; width: 26px; }
+  .zari-store .zr-float-icon { height: 29px; width: 29px; }
 }
 
 /* --- motion (off when the device asks for less motion) -------------------- */
@@ -994,10 +995,6 @@
 @keyframes zr-band {
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }
-}
-@keyframes zr-pulse {
-  0% { opacity: 0.55; transform: scale(1); }
-  70%, 100% { opacity: 0; transform: scale(1.7); }
 }
 @keyframes zr-pop {
   0% { transform: scale(1); }
@@ -1036,15 +1033,6 @@
 
   .zari-store .zr-band-track { animation: zr-band 70s linear infinite; }
 
-  .ella-store.zari-store .zr-float-wa::before {
-    animation: zr-pulse 2.6s ease-out infinite;
-    background: #25d366;
-    border-radius: 50%;
-    content: "";
-    inset: 0;
-    position: absolute;
-    z-index: -1;
-  }
   .street-store.zari-store .st-card-wish.st-on .st-icon { animation: zr-pop 450ms var(--zr-ease); }
 
   .street-store.zari-store .st-drawer { animation: zr-drawer 420ms var(--zr-ease) both; }
@@ -1078,4 +1066,125 @@
   .street-store.zari-store .st-cat-photo img,
   .street-store.zari-store .st-btn::after,
   .street-store.zari-store .st-card-media::after { transition: none; }
+}
+
+/* --- launch polish: text sizes, middle banner, footer logo, product page ----- */
+
+/* Jost reads smaller than Street's font at the same size, so Zari text steps up. */
+.ella-store.street-store.zari-store { font-size: 16px; }
+.street-store.zari-store .st-notice-text { font-size: 12.5px; }
+.street-store.zari-store .st-card-name { font-size: 14.5px; }
+.street-store.zari-store .st-card-price { font-size: 16px; }
+.street-store.zari-store .st-card-sizes { font-size: 12.5px; }
+.street-store.zari-store .st-section-sub { font-size: 15px; }
+.zari-store .zr-trust-copy strong { font-size: 15px; }
+.zari-store .zr-trust-copy small { font-size: 13px; }
+.street-store.zari-store .st-pdp-label,
+.street-store.zari-store .st-acc-head { font-size: 13.5px; }
+.street-store.zari-store .st-acc-body { font-size: 15.5px; }
+.street-store.zari-store .st-back { font-size: 13px; }
+.street-store.zari-store .st-running { font-size: 19px; }
+
+/* header logo: a little larger, with soft corners */
+.street-store.zari-store .zr-brand .st-brand-logo { border-radius: 10px; height: 52px; }
+
+/* middle banner */
+.ella-store.street-store.zari-store button.st-feature-card {
+  background:
+    radial-gradient(80% 120% at 0% 0%, var(--zr-accent-deep) 0%, rgba(0, 0, 0, 0) 60%),
+    radial-gradient(60% 100% at 100% 100%, var(--zr-accent-deep) 0%, rgba(0, 0, 0, 0) 55%),
+    var(--zr-night);
+  border-radius: 24px;
+  padding: 30px 22px 34px;
+}
+.zari-store .st-feature-copy .zr-eyebrow { color: var(--zr-gold-soft); }
+.zari-store .st-feature-copy .zr-ornament { color: var(--zr-gold-soft); width: 160px; }
+.street-store.zari-store .st-feature-title {
+  font-family: var(--st-head);
+  font-size: clamp(36px, 9vw, 72px);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.02;
+  text-transform: none;
+}
+.street-store.zari-store .st-feature-sub { color: rgba(255, 255, 255, 0.86); font-size: 15px; }
+.street-store.zari-store .st-feature-photos { gap: 14px; padding: 10px 6px 4px; }
+.street-store.zari-store .st-feature-frame {
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 999px 999px 16px 16px;
+  outline: 1px solid rgba(234, 215, 174, 0.7);
+  outline-offset: 5px;
+}
+
+/* footer: logo, full shop name (wraps, never cut), larger text */
+.zari-store .zr-footer-logo {
+  border-radius: 14px;
+  display: block;
+  height: 84px;
+  margin-bottom: 14px;
+  max-width: 220px;
+  object-fit: contain;
+  width: auto;
+}
+.zari-store .zr-footer .zr-wordmark.zr-footer-name {
+  font-size: 30px;
+  line-height: 1.2;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+.street-store.zari-store .zr-footer p,
+.street-store.zari-store .zr-footer .zr-footer-address { font-size: 15px; line-height: 1.6; }
+.street-store.zari-store .zr-footer .st-footer-head { font-size: 25px; }
+.street-store.zari-store .zr-footer .st-footer-link { font-size: 16px; padding: 6px 0; }
+.street-store.zari-store .zr-footer .st-footer-base { font-size: 13px; }
+.zari-store .zr-footer-social a { height: 46px; width: 46px; }
+.zari-store .zr-footer-social .zr-social-icon { height: 22px; width: 22px; }
+
+/* Shop banners are the shop's own photos (often with words on them): the promise strip sits
+   under the photo instead of over its foot. */
+.zari-store .st-hero-images + .zr-trust { margin-top: 0; }
+
+@media (min-width: 1024px) {
+  .ella-store.street-store.zari-store { font-size: 17px; }
+  .street-store.zari-store .st-notice-text { font-size: 13.5px; }
+  .street-store.zari-store .st-nav-link { font-size: 15px; }
+  .street-store.zari-store .st-nav-sub { font-size: 15.5px; }
+  .zari-store .zr-search-pill { font-size: 15px; }
+  .street-store.zari-store .st-card-name { font-size: 16.5px; }
+  .street-store.zari-store .st-card-price { font-size: 18px; }
+  .street-store.zari-store .st-card-sizes { font-size: 14px; }
+  .street-store.zari-store .st-section-sub { font-size: 16px; }
+  .zari-store .zr-trust-copy strong { font-size: 17px; }
+  .zari-store .zr-trust-copy small { font-size: 14px; }
+  .street-store.zari-store .st-pdp-label,
+  .street-store.zari-store .st-acc-head { font-size: 14.5px; }
+  .street-store.zari-store .st-acc-body { font-size: 16.5px; }
+  .street-store.zari-store .st-back { font-size: 14px; }
+  .street-store.zari-store .st-running { font-size: 20px; }
+
+  .street-store.zari-store .zr-brand .st-brand-logo { height: 84px; }
+  .street-store.zari-store[data-zr-scrolled] .zr-brand .st-brand-logo { height: 54px; }
+
+  .ella-store.street-store.zari-store button.st-feature-card { padding: 60px 64px; }
+  .street-store.zari-store .st-feature-sub { font-size: 17px; }
+  .street-store.zari-store .st-feature-photos { gap: 22px; }
+  .ella-store.street-store.zari-store button.st-feature-card:hover .st-feature-cta {
+    background: var(--zr-accent);
+    border-color: var(--zr-accent);
+    color: var(--zr-on-accent);
+  }
+
+  .zari-store .st-hero-images + .zr-trust { padding-top: 22px; }
+
+  .zari-store .zr-footer-logo { height: 96px; }
+  .zari-store .zr-footer .zr-wordmark.zr-footer-name { font-size: 34px; }
+  .street-store.zari-store .zr-footer p,
+  .street-store.zari-store .zr-footer .zr-footer-address { font-size: 16px; }
+  .street-store.zari-store .zr-footer .st-footer-head { font-size: 28px; }
+  .street-store.zari-store .zr-footer .st-footer-link { font-size: 17px; }
+  .street-store.zari-store .zr-footer .st-footer-base { font-size: 14px; }
+
+  /* the floating chat buttons sit at the right edge: keep the product details clear of them */
+  .zari-store .st-pdp-wrap { padding-right: 64px; }
 }

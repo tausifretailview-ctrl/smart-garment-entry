@@ -7,6 +7,7 @@
  * Ella'Noor theme; only the page around them is new.
  */
 import {
+  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -67,6 +68,8 @@ import { hasProductSpin } from "@/lib/productSpin";
 import { storefrontLocationLine } from "./storefrontTheme";
 import {
   buildStreetBannerSlides,
+  streetFeatureBanner,
+  streetHeroRatio,
   streetTargetFor,
   buildStreetNav,
   buildStreetTiles,
@@ -1041,6 +1044,9 @@ export function StreetStorefront({
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [slide, setSlide] = useState(0);
+  // Width ÷ height of the first banner photo: the banner keeps that shape, so a phone shows the
+  // whole photo instead of cutting its sides (streetHeroRatio).
+  const [heroRatio, setHeroRatio] = useState<number | null>(null);
   const [cart, setCart] = useState<EllaCartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [quickAdd, setQuickAdd] = useState<EllaStorefrontProduct | null>(null);
@@ -1267,6 +1273,10 @@ export function StreetStorefront({
     .map((item) => ({ item, list: streetProductsFor(items, item) }))
     .filter((r) => r.list.length > 0)
     .slice(0, 3);
+  // Banner in the middle of the page; not the collection in the row just above it.
+  const featureSkip = railsFor[0]?.item.id;
+  const feature = useMemo(() => streetFeatureBanner(nav, items, featureSkip), [nav, items, featureSkip]);
+  const featureCount = feature ? streetProductsFor(items, feature.item).length : 0;
 
   // Zari only: a script line above each section heading.
   const eyebrow = (text: string) => (zari ? <span className="zr-eyebrow">{text}</span> : null);
@@ -1336,6 +1346,41 @@ export function StreetStorefront({
     </div>
   );
 
+  // The middle banner sits after the first collection row (or where that row would be).
+  const featureBlock = feature && promos.length !== 2 ? (
+    <section className="st-section st-feature" aria-label={`Shop ${feature.title}`}>
+      <button
+        type="button"
+        className="st-feature-card"
+        onClick={() => goCollection(feature.item, feature.item?.label || "All products")}
+      >
+        <span className="st-feature-copy">
+          <span className={zari ? "zr-eyebrow zr-eyebrow-light" : "st-slide-kicker"}>Handpicked for you</span>
+          <span className="st-feature-title">{feature.title}</span>
+          {zari ? <ZariOrnament /> : null}
+          <span className="st-feature-sub">
+            {featureCount === 1 ? "1 style" : `${featureCount} styles`} in the shop now, with sizes shown live.
+          </span>
+          <span className="st-btn st-btn-light st-feature-cta">
+            Shop the collection <ArrowIcon />
+          </span>
+        </span>
+        <span className="st-feature-photos" data-count={feature.photos.length}>
+          {feature.photos.map((src) => (
+            <span className="st-feature-frame" key={src}>
+              <img src={src} alt="" loading="lazy" decoding="async" />
+            </span>
+          ))}
+        </span>
+      </button>
+    </section>
+  ) : null;
+
+  // Currency (flag and code) sits in the header, beside the bag.
+  const currencyPicker = currencyConfig.enabled ? (
+    <StreetCurrencyPicker value={activeCurrency} onChange={chooseCurrency} />
+  ) : null;
+
   return (
     <StreetReviewsContext.Provider value={reviewMap}>
     <StreetSignalsContext.Provider value={signalIndex}>
@@ -1364,6 +1409,7 @@ export function StreetStorefront({
           onWishlist={() => goList({ kind: "wishlist" })}
           onBag={() => setCartOpen(true)}
           onContact={() => setEnquiry({ product: null })}
+          currency={currencyPicker}
         />
       ) : (
       <header className="st-header">
@@ -1434,6 +1480,7 @@ export function StreetStorefront({
             {shop.logo_url ? <img className="st-brand-logo" src={shop.logo_url} alt={shopName} /> : <span>{shopName}</span>}
           </button>
           <div className="st-header-right">
+            {currencyPicker}
             <button type="button" className="st-iconbtn" aria-label="Search" onClick={() => setSearchOpen(true)}>
               <SearchIcon />
             </button>
@@ -1462,6 +1509,11 @@ export function StreetStorefront({
             {slides.length > 0 ? (
               <div
                 className={`st-hero${slides[0].kind === "image" ? " st-hero-images" : ""}`}
+                style={
+                  slides[0].kind === "image" && heroRatio
+                    ? ({ "--st-hero-ratio": String(heroRatio) } as CSSProperties)
+                    : undefined
+                }
                 onTouchStart={onHeroTouchStart}
                 onTouchEnd={onHeroTouchEnd}
               >
@@ -1475,7 +1527,17 @@ export function StreetStorefront({
                       aria-hidden={!on}
                     >
                       {s.image ? (
-                        <img className="st-slide-photo" src={s.image} alt="" loading={i === 0 ? "eager" : "lazy"} />
+                        <img
+                          className="st-slide-photo"
+                          src={s.image}
+                          alt=""
+                          loading={i === 0 ? "eager" : "lazy"}
+                          onLoad={
+                            i === 0 && s.kind === "image"
+                              ? (e) => setHeroRatio(streetHeroRatio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))
+                              : undefined
+                          }
+                        />
                       ) : null}
                       {worded ? <span className="st-slide-shade" /> : null}
                       <div className="st-slide-inner">
@@ -1657,8 +1719,11 @@ export function StreetStorefront({
               </section>
             ) : null}
 
-            {railsFor.map(({ item, list }) => (
-              <section className="st-section" key={item.id}>
+            {railsFor.length === 0 ? featureBlock : null}
+
+            {railsFor.map(({ item, list }, index) => (
+              <Fragment key={item.id}>
+              <section className="st-section">
                 <div className="st-section-head">
                   {eyebrow("From the collection")}
                   <h2 className="st-h2">{item.label}</h2>
@@ -1668,6 +1733,8 @@ export function StreetStorefront({
                 </div>
                 <div className="st-rail">{list.slice(0, 10).map(card)}</div>
               </section>
+              {index === 0 ? featureBlock : null}
+              </Fragment>
             ))}
 
             {zari ? <ZariBand words={zariBandWords(nav.map((item) => item.label), shopName)} /> : null}
@@ -1797,6 +1864,7 @@ export function StreetStorefront({
       {zari ? (
         <ZariFooter
           shopName={shopName}
+          logoUrl={shop.logo_url}
           address={shop.address}
           nav={nav}
           whatsappHref={waHello}
@@ -1811,6 +1879,9 @@ export function StreetStorefront({
       <footer className="st-footer">
         <div className="st-footer-grid">
           <div>
+            {shop.logo_url ? (
+              <img className="st-footer-logo" src={shop.logo_url} alt="" loading="lazy" decoding="async" />
+            ) : null}
             <div className="st-footer-brand">{shopName}</div>
             {shop.address ? (
               <>
@@ -1861,8 +1932,6 @@ export function StreetStorefront({
       )}
 
       {zari ? <ZariFloat whatsappHref={waHello} instagramUrl={shop.instagram_url} /> : null}
-
-      {currencyConfig.enabled ? <StreetCurrencyPicker value={activeCurrency} onChange={chooseCurrency} /> : null}
 
       <nav className="st-tabbar" aria-label="Store">
         <button type="button" className={view.kind === "home" ? "st-on" : ""} onClick={goHome}>
