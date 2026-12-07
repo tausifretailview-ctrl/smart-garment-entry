@@ -98,7 +98,18 @@ import {
   ZariVisit,
 } from "./ZariParts";
 import { useZariMotion } from "./useZariMotion";
-import { zariBandWords, zariMapsUrl, zariPalette, zariTagline, zariTrustItems } from "./zariTheme";
+import { useLogoColor } from "./useLogoColor";
+import { useStreetNavFit, useStreetScrolled } from "./useStreetHeader";
+import {
+  chosenAccent,
+  streetBrandPalette,
+  zariBandWords,
+  zariMapsUrl,
+  zariMix,
+  zariPalette,
+  zariTagline,
+  zariTrustItems,
+} from "./zariTheme";
 import "./ella-storefront.css";
 import "./street-storefront.css";
 import "./zari-storefront.css";
@@ -889,18 +900,33 @@ export function StreetStorefront({
   const zari = look === "zari";
   const rootRef = useRef<HTMLDivElement | null>(null);
   useZariMotion(rootRef, zari);
-  // Zari takes its colour from the shop's accent colour; the stylesheet reads these.
-  const zariStyle = useMemo(() => {
-    if (!zari) return undefined;
-    const palette = zariPalette(shop.theme_accent_color);
+  useStreetScrolled(rootRef, !zari);
+  // The store's colour: the accent picked in Website → Store profile, else the logo's own colour.
+  const logoColor = useLogoColor(orgSlug, shop.logo_url, !chosenAccent(shop.theme_accent_color));
+  const streetBrand = useMemo(
+    () => (zari ? null : streetBrandPalette(shop.theme_accent_color, logoColor)),
+    [zari, shop.theme_accent_color, logoColor],
+  );
+  // The stylesheets read these. Street with no accent and no coloured logo sets none (black and white).
+  const rootStyle = useMemo(() => {
+    if (zari) {
+      const palette = zariPalette(shop.theme_accent_color, logoColor);
+      return {
+        "--zr-accent": palette.accent,
+        "--zr-accent-deep": palette.deep,
+        "--zr-on-accent": palette.onAccent,
+        "--zr-blush": palette.tint,
+        "--zr-night": palette.night,
+      } as CSSProperties;
+    }
+    if (!streetBrand) return undefined;
     return {
-      "--zr-accent": palette.accent,
-      "--zr-accent-deep": palette.deep,
-      "--zr-on-accent": palette.onAccent,
-      "--zr-blush": palette.tint,
-      "--zr-night": palette.night,
+      "--st-brand": streetBrand.deep,
+      "--st-brand-night": streetBrand.night,
+      "--st-brand-tint": streetBrand.tint,
+      "--st-brand-line": zariMix(streetBrand.accent, "#ffffff", 0.3),
     } as CSSProperties;
-  }, [zari, shop.theme_accent_color]);
+  }, [zari, shop.theme_accent_color, logoColor, streetBrand]);
   // Shopper's currency (bottom-left picker). Rupees unless they chose another; remembered here.
   const currencyConfig = useMemo(() => currency ?? parseStorefrontCurrency(null), [currency]);
   const [shopperCurrency, setShopperCurrency] = useState<CurrencyCode>(() => {
@@ -1022,6 +1048,8 @@ export function StreetStorefront({
   const [wishlist, setWishlist] = useState<string[]>(() => parseStreetWishlist(readStorage("local", streetWishlistKey(orgSlug))));
   const [toast, setToast] = useState<string | null>(null);
   const [pageWidth, setPageWidth] = useState(() => window.innerWidth);
+  const navColumnRef = useRef<HTMLDivElement | null>(null);
+  const navGhostRef = useRef<HTMLDivElement | null>(null);
   const cartRestoredRef = useRef(false);
   const touchXRef = useRef(0);
 
@@ -1217,8 +1245,14 @@ export function StreetStorefront({
   const navRoom = zari
     ? pageWidth >= 1500 ? 8 : pageWidth >= 1200 ? 6 : 5
     : pageWidth >= 1700 ? 5 : pageWidth >= 1200 ? 4 : 3;
-  const navShown = nav.length > navRoom ? nav.slice(0, navRoom - 1) : nav;
+  // Street on a computer measures the menu instead (the logo sits on the left, the menu in the
+  // middle); the count above is only used until the first measure and on Zari.
+  const navFit = useStreetNavFit(navColumnRef, navGhostRef, nav.map((item) => item.label).join("|"), !zari);
+  const navShown =
+    !zari && navFit != null ? nav.slice(0, navFit) : nav.length > navRoom ? nav.slice(0, navRoom - 1) : nav;
   const navMore = nav.slice(navShown.length);
+  // Videos and the 3D product slideshow are made for a phone screen; a computer leaves them out.
+  const phoneExtras = pageWidth < 1024;
 
   // When every listed product is a new arrival, one grid says it; a rail above would repeat it.
   const allAreNew = items.length > 0 && newArrivals.length >= items.length;
@@ -1305,7 +1339,12 @@ export function StreetStorefront({
   return (
     <StreetReviewsContext.Provider value={reviewMap}>
     <StreetSignalsContext.Provider value={signalIndex}>
-    <div ref={rootRef} className={`ella-store street-store${zari ? " zari-store" : ""}`} style={zariStyle}>
+    <div
+      ref={rootRef}
+      className={`ella-store street-store${zari ? " zari-store" : ""}`}
+      style={rootStyle}
+      data-st-brand={streetBrand ? "" : undefined}
+    >
       <StreetNoticeSlider lines={stripLines.top} />
 
       {zari ? (
@@ -1329,10 +1368,21 @@ export function StreetStorefront({
       ) : (
       <header className="st-header">
         <div className="st-header-row">
-          <div className="st-header-left">
+          <div className="st-header-left" ref={navColumnRef}>
             <button type="button" className="st-iconbtn st-menu-btn" aria-label="Menu" onClick={() => setMenuOpen(true)}>
               <MenuIcon />
             </button>
+            {/* Hidden copy of the whole menu, only measured (useStreetNavFit). */}
+            <div className="st-nav st-nav-ghost" aria-hidden="true" ref={navGhostRef}>
+              <span className="st-nav-link">Home</span>
+              {nav.map((item) => (
+                <span className="st-nav-link" key={item.id}>
+                  {item.label}
+                </span>
+              ))}
+              <span className="st-nav-link">More</span>
+              <span className="st-nav-link">All products</span>
+            </div>
             <nav className="st-nav" aria-label="Shop">
               <div className="st-nav-item">
                 <button type="button" className={`st-nav-link${view.kind === "home" ? " st-on" : ""}`} onClick={goHome}>
@@ -1488,6 +1538,7 @@ export function StreetStorefront({
               <StreetRunningStrip lines={stripLines.after_banner} label="Shop updates" />
             )}
 
+            {phoneExtras ? (
             <StreetVideoRail
               title="Watch & shop"
               videos={reels}
@@ -1500,6 +1551,7 @@ export function StreetStorefront({
                 if (product) openProduct(product);
               }}
             />
+            ) : null}
 
             {tiles.length > 1 ? (
               <section className="st-section st-cats" aria-label="Shop by category">
@@ -1521,7 +1573,7 @@ export function StreetStorefront({
               </section>
             ) : null}
 
-            {showcaseItems.length >= 3 ? (
+            {phoneExtras && showcaseItems.length >= 3 ? (
               <StreetShowcase
                 title="Featured styles"
                 items={showcaseItems}
@@ -1760,7 +1812,14 @@ export function StreetStorefront({
         <div className="st-footer-grid">
           <div>
             <div className="st-footer-brand">{shopName}</div>
-            {shop.address ? <p>{shop.address}</p> : null}
+            {shop.address ? (
+              <>
+                <p className="st-footer-address">{shop.address}</p>
+                <a className="st-footer-map" href={zariMapsUrl(shop.address)} target="_blank" rel="noreferrer">
+                  Get directions
+                </a>
+              </>
+            ) : null}
           </div>
           <div>
             <div className="st-footer-head">Shop</div>

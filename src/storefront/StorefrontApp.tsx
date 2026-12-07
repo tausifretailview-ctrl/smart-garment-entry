@@ -75,9 +75,11 @@ export function StorefrontApp() {
     else ensureEllaFonts();
     document.documentElement.classList.add("ella-root");
     document.body.classList.add("ella-root");
+    // Street / Zari: lets the header stay at the top while the page scrolls (street-storefront.css).
+    document.body.classList.toggle("street-root", street);
     return () => {
       document.documentElement.classList.remove("ella-root");
-      document.body.classList.remove("ella-root");
+      document.body.classList.remove("ella-root", "street-root");
     };
   }, [ella, street, zari]);
 

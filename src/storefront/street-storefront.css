@@ -4,6 +4,11 @@
    keep working; everything here is scoped to .street-store.
    ========================================================================== */
 
+/* "overflow-x: hidden" on <body> (ella-storefront.css) turns it into a scroll box of its own that
+   never scrolls, and the sticky header then sticks to that box instead of the window, so it
+   scrolled away with the page. "clip" cuts sideways overflow without making a scroll box. */
+body.ella-root.street-root { overflow-x: clip; }
+
 .ella-store.street-store {
   --st-ink: #0b0b0b;
   --st-muted: #6b6b6b;
@@ -1942,4 +1947,129 @@
     max-width: min(1400px, 100%);
   }
   .street-store .st-show-info { margin-top: 28px; }
+}
+
+/* --- desktop header: large logo on the left, menu in the middle -------------
+   The logo used to sit in the middle with the menu on its left, so a long menu
+   ran under it. Now the logo leads, the menu takes the room that is left
+   (measured in useStreetNavFit) and the header tightens once the page scrolls.
+   Zari has its own header (zari-storefront.css). */
+
+.street-store .st-nav-ghost { display: none; }
+
+@media (min-width: 1024px) {
+  .ella-store.street-store:not(.zari-store) { --st-header-h: 108px; }
+  .ella-store.street-store:not(.zari-store)[data-st-scrolled] { --st-header-h: 72px; }
+
+  .street-store:not(.zari-store) .st-header { transition: box-shadow 0.28s ease; }
+  .street-store:not(.zari-store)[data-st-scrolled] .st-header { box-shadow: 0 10px 28px -20px rgba(0, 0, 0, 0.45); }
+
+  .street-store:not(.zari-store) .st-header-row {
+    column-gap: 36px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    transition: height 0.28s ease;
+  }
+  .street-store:not(.zari-store) .st-brand { justify-content: flex-start; max-width: 400px; order: -1; }
+  .street-store:not(.zari-store) .st-header-left { justify-content: center; position: relative; }
+  .street-store:not(.zari-store) .st-brand-logo { height: 88px; max-width: 380px; transition: height 0.28s ease; }
+  .street-store:not(.zari-store)[data-st-scrolled] .st-brand-logo { height: 56px; }
+  .street-store:not(.zari-store) .st-nav-link { transition: height 0.28s ease, color 0.2s ease; }
+
+  /* Hidden copy of the menu: same font and spacing, so its widths are the real ones. */
+  .street-store:not(.zari-store) .st-nav.st-nav-ghost {
+    display: flex;
+    height: 0;
+    left: 0;
+    overflow: hidden;
+    pointer-events: none;
+    position: absolute;
+    top: 0;
+    visibility: hidden;
+  }
+  .street-store:not(.zari-store) .st-nav-ghost .st-nav-link { display: block; height: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .street-store:not(.zari-store) .st-header,
+  .street-store:not(.zari-store) .st-header-row,
+  .street-store:not(.zari-store) .st-brand-logo,
+  .street-store:not(.zari-store) .st-nav-link { transition: none; }
+}
+
+/* --- footer address --------------------------------------------------------- */
+
+.street-store .st-footer .st-footer-address { line-height: 1.6; margin-top: 12px; max-width: 42ch; }
+.street-store .st-footer-map {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  margin-top: 12px;
+  padding-bottom: 2px;
+  text-transform: uppercase;
+}
+.street-store .st-footer-map:hover { border-bottom-color: #ffffff; }
+
+/* --- the shop's own colour ----------------------------------------------------
+   Set on the store root (data-st-brand + --st-brand…) when the shop picked an
+   accent colour in Website → Store profile, or its logo has a colour. A shop
+   with neither keeps the black-and-white look above, untouched.
+     --st-brand        bars and buttons with white text (dark enough to read)
+     --st-brand-night  the footer
+     --st-brand-tint   soft strip background
+     --st-brand-line   thin lines on the tint */
+
+.ella-store.street-store[data-st-brand] {
+  --st-accent: var(--st-brand);
+  --ella-gold: var(--st-brand);
+  --ella-gold-deep: var(--st-brand);
+  --ella-gold-line: var(--st-brand-line);
+  --ella-gold-tint: var(--st-brand-tint);
+}
+
+.street-store[data-st-brand] .st-notice,
+.street-store[data-st-brand] .st-announce,
+.street-store[data-st-brand] .st-running:not(.st-running-soft) {
+  background: var(--st-brand);
+  transition: background-color 0.4s ease;
+}
+.street-store[data-st-brand] .st-running-soft {
+  background: var(--st-brand-tint);
+  border-top-color: var(--st-brand-line);
+}
+.street-store[data-st-brand] .st-footer { background: var(--st-brand-night); transition: background-color 0.4s ease; }
+
+.street-store[data-st-brand] .st-count,
+.street-store[data-st-brand] .st-card-add,
+.street-store[data-st-brand] .st-show-progress span,
+.street-store[data-st-brand] .st-spin-progress span { background: var(--st-brand); }
+
+.street-store[data-st-brand] .st-btn-solid,
+.street-store[data-st-brand] .st-size.st-on,
+.ella-store.street-store[data-st-brand] button.st-fit-seg-btn.st-on {
+  background: var(--st-brand);
+  border-color: var(--st-brand);
+}
+.street-store[data-st-brand] .st-fit-guide tr.st-on td { background: var(--st-brand); }
+.street-store[data-st-brand] .st-check input,
+.street-store[data-st-brand] .st-range { accent-color: var(--st-brand); }
+.street-store[data-st-brand] .st-tabbar button.st-on { color: var(--st-brand); }
+.street-store[data-st-brand] .st-eyebrow { color: var(--st-brand); }
+
+@media (min-width: 1024px) {
+  .street-store[data-st-brand] .st-nav-item:hover .st-nav-link,
+  .street-store[data-st-brand] .st-nav-link.st-on,
+  .street-store[data-st-brand] .st-nav-link:focus-visible {
+    box-shadow: inset 0 -3px 0 var(--st-brand);
+    color: var(--st-brand);
+  }
+  .street-store[data-st-brand] .st-nav-sub:hover { background: var(--st-brand-tint); color: var(--st-brand); }
+  .street-store[data-st-brand] .st-btn:hover,
+  .street-store[data-st-brand] .st-btn-light:hover {
+    background: var(--st-brand);
+    border-color: var(--st-brand);
+    color: #ffffff;
+  }
 }

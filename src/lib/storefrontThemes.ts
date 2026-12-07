@@ -39,13 +39,14 @@ export const STOREFRONT_THEMES: StorefrontThemeOption[] = [
   {
     id: "street",
     label: "Street",
-    tagline: "Bold black-and-white fashion store built from your own catalogue.",
+    tagline: "Bold fashion store in your logo's colour (black and white without one), built from your own catalogue.",
     features: [
       "Offer strip, banner slider and shop-by-category tiles from your products",
       "Wishlist, search, size / price / in-stock filters and sorting",
       "Quick add with size, product page, bag and UPI checkout",
       "Phone bottom bar: Home, Shop, Search, Wishlist, Bag",
     ],
+    note: "Its colour comes from your logo, or the colour you pick in the Store profile tab. The name, logo and address are set there too.",
   },
   {
     id: "zari",
@@ -54,10 +55,10 @@ export const STOREFRONT_THEMES: StorefrontThemeOption[] = [
     features: [
       "Notice bar, script shop name, centred menu and a slow-moving banner",
       "Promise strip, arch-shaped category tiles, follow-us band and a visit-us form",
-      "Sections fade in as the page is scrolled; colour follows your accent colour",
+      "Sections fade in as the page is scrolled; colour follows your logo or the colour you pick",
       "Everything in Street: wishlist, search, filters, bag, UPI checkout, videos, reviews",
     ],
-    note: "Uses the banners, videos and notices set below, the same as Street. Its colour is the Accent color in the Store profile tab.",
+    note: "Uses the banners, videos and notices set below, the same as Street. Its colour comes from your logo, or the colour you pick in the Store profile tab.",
   },
 ];
 

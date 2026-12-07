@@ -34,6 +34,11 @@ EzzyERP — one Vite + React + TypeScript web app (multi-tenant retail POS / bil
 - On a phone the page area scrolls when a page is taller than it (`mobileMainOverflowClass`, `src/lib/mobileShell.ts`). A phone page with its own header goes in `OWN_HEADER_PHONE_PATHS` (`src/hooks/useMobileChrome.ts`); the shell already draws the bottom bar, so a page must not add one.
 - Privacy policy / terms / delete-account pages (`src/lib/legalDocs.ts`) are what Google Play links to: a change in what the apps collect (a permission, an outside service) changes that text in the same PR.
 
+### Public store (Street / Zari themes)
+- The header stays at the top only while `<body>` is not a scroll box: keep `body.ella-root.street-root { overflow-x: clip }` (`street-storefront.css`); `overflow-x: hidden` there makes the sticky header scroll away with the page.
+- The store's name, logo and address come from `organizations.settings.storefront_profile` (Website → Store profile, `src/lib/storefrontProfile.ts`) before the company's. `get_org_public_info` sends only a fixed list of settings keys: a new key the public store reads is added to that list (latest copy: `supabase/migrations/20270818120000_store_profile_public_info.sql`).
+- The store colour is the accent picked in Store profile, else the logo's colour (`src/lib/logoColor.ts`, `storeBrandColor`); Street with neither stays black and white. Videos and the 3D slideshow render on phones only.
+
 ### Boot resilience
 - Boot dynamic imports in `src/main.tsx` must keep their `.catch(onBootImportFailed)`: a failed `import()` fires no script/link error event, so the inline boot guard in `index.html` cannot see it and the tab blanks (2026-10-27: `erpBootstrap-*.js`). Recovery lives in `index.html` (`__ezzyBootImportFailed`); keep `test/bootAssetGuard.test.ts` green.
 

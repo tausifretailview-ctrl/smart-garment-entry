@@ -72,6 +72,14 @@ import {
 import { coerceToArray, lookupMap } from "@/lib/coerceToMap";
 import { websiteFrom } from "@/lib/websiteDb";
 import { WebsiteMenusPanel } from "@/components/website/WebsiteMenusPanel";
+import { StoreColourField, StoreIdentityFields } from "@/components/website/StoreIdentityFields";
+import { EMPTY_STOREFRONT_PROFILE, serializeStorefrontProfile, type StorefrontProfile } from "@/lib/storefrontProfile";
+import {
+  loadStoreProfileIsLive,
+  loadStorefrontProfile,
+  saveStorefrontProfile,
+} from "@/lib/storefrontThemeIo";
+import { chosenAccent, storeAccentToSave } from "@/storefront/zariTheme";
 import { WebsiteSectionsPanel } from "@/components/website/WebsiteSectionsPanel";
 import { WebsiteThemePanel } from "@/components/website/WebsiteThemePanel";
 import { WebsiteProductPhotosDialog } from "@/components/website/WebsiteProductPhotosDialog";
@@ -403,24 +411,51 @@ function StoreProfile({
   const [facebook, setFacebook] = useState(settings?.facebook_url || "");
   const [upiId, setUpiId] = useState("");
   const [accent, setAccent] = useState(settings?.theme_accent_color || "#2563EB");
+  // On unless the shop picked its own colour (the untouched starting blue does not count).
+  const [autoColor, setAutoColor] = useState(!chosenAccent(settings?.theme_accent_color));
   const [published, setPublished] = useState(!!settings?.is_published);
+  const [identity, setIdentity] = useState<StorefrontProfile>(EMPTY_STOREFRONT_PROFILE);
+
+  // The store's own name / logo / address (organizations.settings.storefront_profile).
+  const identityQuery = useQuery({
+    queryKey: ["website_store_profile", orgId],
+    enabled: !!orgId,
+    staleTime: STALE_SETTINGS,
+    queryFn: () => loadStorefrontProfile(orgId!),
+  });
+  const profileLiveQuery = useQuery({
+    queryKey: ["website_store_profile_live", orgSlug],
+    enabled: !!orgSlug,
+    staleTime: STALE_SETTINGS,
+    queryFn: () => loadStoreProfileIsLive(orgSlug),
+  });
+  useEffect(() => {
+    if (identityQuery.data) setIdentity(identityQuery.data);
+  }, [identityQuery.data]);
 
   const billQuery = useQuery({
     queryKey: ["website_profile_bill_settings", orgId],
     enabled: !!orgId,
     staleTime: STALE_SETTINGS,
     queryFn: async () => {
+      // The company's name and address ride along: they are what an empty store name / address
+      // box falls back to.
       const { data, error } = await supabase
         .from("settings")
-        .select("bill_barcode_settings")
+        .select("bill_barcode_settings, business_name, address")
         .eq("organization_id", orgId)
         .maybeSingle();
       if (error) throw error;
-      return (data?.bill_barcode_settings || {}) as {
-        upi_id?: string | null;
-        upi_id_2?: string | null;
-        active_upi_id?: string | null;
-        instagram_link?: string | null;
+      return {
+        ...((data?.bill_barcode_settings || {}) as {
+          upi_id?: string | null;
+          upi_id_2?: string | null;
+          active_upi_id?: string | null;
+          instagram_link?: string | null;
+          logo_url?: string | null;
+        }),
+        company_name: (data?.business_name || "").trim(),
+        company_address: (data?.address || "").trim(),
       };
     },
   });
@@ -431,6 +466,7 @@ function StoreProfile({
     setFacebook(settings?.facebook_url || "");
     setUpiId(resolveCompanyUpiId(billQuery.data) || "");
     setAccent(settings?.theme_accent_color || "#2563EB");
+    setAutoColor(!chosenAccent(settings?.theme_accent_color));
     setPublished(!!settings?.is_published);
   }, [settings, billQuery.data]);
 
@@ -444,7 +480,7 @@ function StoreProfile({
         whatsapp_number: whatsapp.trim() || null,
         instagram_url: instagramUrl,
         facebook_url: facebook.trim() || null,
-        theme_accent_color: accent || null,
+        theme_accent_color: storeAccentToSave(autoColor, accent, settings?.theme_accent_color),
         is_published: published,
       };
       const { error } = await websiteFrom("website_settings").upsert(payload, {
@@ -480,10 +516,18 @@ function StoreProfile({
         })
         .eq("organization_id", orgId);
       if (billErr) throw billErr;
+
+      // Written only when something here changed, so an untouched profile leaves the shop's
+      // other organisation settings alone.
+      const before = JSON.stringify(serializeStorefrontProfile(identityQuery.data ?? EMPTY_STOREFRONT_PROFILE));
+      if (identityQuery.data && JSON.stringify(serializeStorefrontProfile(identity)) !== before) {
+        await saveStorefrontProfile(orgId, identity);
+      }
       void refreshOrgSettingsCache(queryClient, orgId);
     },
     onSuccess: () => {
       toast.success("Store profile saved");
+      void queryClient.invalidateQueries({ queryKey: ["website_store_profile", orgId] });
       onChanged();
     },
     onError: (err: Error) => toast.error(err.message || "Could not save"),
@@ -502,6 +546,15 @@ function StoreProfile({
             </div>
             <Switch checked={published} onCheckedChange={setPublished} />
           </div>
+          <StoreIdentityFields
+            orgId={orgId}
+            value={identity}
+            onChange={setIdentity}
+            companyName={billQuery.data?.company_name || ""}
+            companyLogoUrl={billQuery.data?.logo_url || ""}
+            companyAddress={billQuery.data?.company_address || ""}
+            live={profileLiveQuery.data}
+          />
           <div className="space-y-1.5">
             <Label className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
               WhatsApp number
@@ -549,24 +602,13 @@ function StoreProfile({
               className="h-9 text-sm border-slate-200 bg-white"
             />
           </div>
-          <div className="space-y-1.5">
-            <Label className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Accent color
-            </Label>
-            <div className="flex items-center gap-3">
-              <Input
-                type="color"
-                value={accent}
-                onChange={(e) => setAccent(e.target.value)}
-                className="h-9 w-16 p-1 border-slate-200"
-              />
-              <Input
-                value={accent}
-                onChange={(e) => setAccent(e.target.value)}
-                className="h-9 font-mono text-sm border-slate-200 bg-white"
-              />
-            </div>
-          </div>
+          <StoreColourField
+            auto={autoColor}
+            onAutoChange={setAutoColor}
+            accent={accent}
+            onAccentChange={setAccent}
+            logoUrl={identity.logo_url || billQuery.data?.logo_url || ""}
+          />
           <Button type="button" className="h-9 text-sm" onClick={() => save.mutate()} disabled={save.isPending}>
             {save.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
             Save profile
