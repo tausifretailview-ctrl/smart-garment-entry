@@ -53,6 +53,28 @@ function prepareDraftPayload(data: any, draftType: DraftType): any {
  */
 const LIVE_DRAFT_TYPES = new Set<DraftType>(['sale_invoice']);
 
+/**
+ * Draft types that also keep a copy on this device (localStorage). Field Sales salesmen work
+ * on patchy mobile data: a draft held only in the database is lost when the upsert fails or
+ * the app is closed offline. This set does not turn on the live dashboard sync above.
+ */
+export const LOCAL_BACKUP_DRAFT_TYPES = new Set<DraftType>(['sale_invoice', 'salesman_sale_order']);
+
+/**
+ * Which copy to reopen: the device copy wins only when it is newer than the database row,
+ * i.e. the last database save never landed. Saves write the device copy first, so a draft
+ * that did reach the database is never older than its device copy.
+ */
+export function pickNewerDraftCopy(
+  dbUpdatedAt: string | null | undefined,
+  local: { savedAt: number; data: unknown } | null,
+): 'db' | 'local' {
+  if (!local) return 'db';
+  const dbMs = dbUpdatedAt ? Date.parse(dbUpdatedAt) : NaN;
+  if (!Number.isFinite(dbMs)) return 'local';
+  return local.savedAt > dbMs ? 'local' : 'db';
+}
+
 /** Every hook instance (entry page + dashboard card) hears saves/deletes of the same draft. */
 const DRAFT_CHANGED_EVENT = 'ezzy:draft-changed';
 
@@ -83,7 +105,7 @@ function localBackupKey(orgId: string, userId: string, draftType: DraftType) {
 }
 
 function writeLocalBackup(orgId: string, userId: string, draftType: DraftType, data: any) {
-  if (!LIVE_DRAFT_TYPES.has(draftType)) return;
+  if (!LOCAL_BACKUP_DRAFT_TYPES.has(draftType)) return;
   try {
     localStorage.setItem(
       localBackupKey(orgId, userId, draftType),
@@ -94,20 +116,25 @@ function writeLocalBackup(orgId: string, userId: string, draftType: DraftType, d
   }
 }
 
-function readLocalBackup(orgId: string, userId: string, draftType: DraftType): any | null {
-  if (!LIVE_DRAFT_TYPES.has(draftType)) return null;
+function readLocalBackup(
+  orgId: string,
+  userId: string,
+  draftType: DraftType,
+): { savedAt: number; data: any } | null {
+  if (!LOCAL_BACKUP_DRAFT_TYPES.has(draftType)) return null;
   try {
     const raw = localStorage.getItem(localBackupKey(orgId, userId, draftType));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return parsed?.data ?? null;
+    if (parsed?.data == null) return null;
+    return { savedAt: Number(parsed.savedAt) || 0, data: parsed.data };
   } catch {
     return null;
   }
 }
 
 function clearLocalBackup(orgId: string, userId: string, draftType: DraftType) {
-  if (!LIVE_DRAFT_TYPES.has(draftType)) return;
+  if (!LOCAL_BACKUP_DRAFT_TYPES.has(draftType)) return;
   try {
     localStorage.removeItem(localBackupKey(orgId, userId, draftType));
   } catch {
@@ -223,7 +250,8 @@ export const useDraftSave = (draftType: DraftType, options: UseDraftSaveOptions 
 
       if (error) throw error;
 
-      if (data) {
+      const backup = readLocalBackup(currentOrganization.id, user.id, draftType);
+      if (data && pickNewerDraftCopy(data.updated_at, backup) === 'db') {
         setHasDraft(true);
         setDraftData(data.draft_data);
         if (LIVE_DRAFT_TYPES.has(draftType) && data.updated_at) setLastSaved(new Date(data.updated_at));
@@ -231,10 +259,9 @@ export const useDraftSave = (draftType: DraftType, options: UseDraftSaveOptions 
       }
 
       // Database copy never landed (page closed / network dropped): put the browser copy back.
-      const backup = readLocalBackup(currentOrganization.id, user.id, draftType);
       if (backup) {
         setHasDraft(true);
-        setDraftData(backup);
+        setDraftData(backup.data);
         const orgId = currentOrganization.id;
         const userId = user.id;
         void enqueue(async () => {
@@ -242,7 +269,7 @@ export const useDraftSave = (draftType: DraftType, options: UseDraftSaveOptions 
             organization_id: orgId,
             draft_type: draftType,
             created_by: userId,
-            draft_data: backup,
+            draft_data: backup.data,
             updated_at: new Date().toISOString(),
           }, { onConflict: 'organization_id,draft_type,created_by' });
           if (upsertError) console.error('Error restoring draft backup:', upsertError);
@@ -253,6 +280,12 @@ export const useDraftSave = (draftType: DraftType, options: UseDraftSaveOptions 
       }
     } catch (error) {
       console.error('Error checking draft:', error);
+      // Offline: the database cannot be read, but the device copy still can.
+      const backup = readLocalBackup(currentOrganization.id, user.id, draftType);
+      if (backup) {
+        setHasDraft(true);
+        setDraftData(backup.data);
+      }
     }
   }, [currentOrganization?.id, user?.id, draftType, enqueue, isExtraWindow]);
 

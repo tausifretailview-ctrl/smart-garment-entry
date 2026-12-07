@@ -67,6 +67,8 @@ export interface ERPTableProps<T> {
   showDensityToggle?: boolean;
   /** Hide the Columns visibility menu. Reset stays. */
   showColumnToggle?: boolean;
+  /** "Reset" (column settings) inside the Columns menu instead of its own button. */
+  resetInColumnsMenu?: boolean;
 }
 
 export function ERPTable<T>({
@@ -93,6 +95,7 @@ export function ERPTable<T>({
   renderToolbar,
   showDensityToggle = true,
   showColumnToggle = true,
+  resetInColumnsMenu = false,
   fitToContainer = false,
 }: ERPTableProps<T>) {
   const defaultColIds = useMemo(() => columns.map((c) => (c as any).accessorKey ?? (c as any).id ?? ""), [columns]);
@@ -166,6 +169,7 @@ export function ERPTable<T>({
       onResetSettings={persistence.resetSettings}
       showDensityToggle={showDensityToggle}
       showColumnToggle={showColumnToggle}
+      resetInColumnsMenu={resetInColumnsMenu}
     />
   );
 

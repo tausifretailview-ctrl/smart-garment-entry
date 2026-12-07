@@ -13,6 +13,8 @@ interface ERPTableToolbarProps<T> {
   onResetSettings: () => void;
   showDensityToggle?: boolean;
   showColumnToggle?: boolean;
+  /** "Reset" inside the Columns menu, not as its own button (a list with its own "Reset filters"). */
+  resetInColumnsMenu?: boolean;
 }
 
 export function ERPTableToolbar<T>({
@@ -22,7 +24,9 @@ export function ERPTableToolbar<T>({
   onResetSettings,
   showDensityToggle = true,
   showColumnToggle = true,
+  resetInColumnsMenu = false,
 }: ERPTableToolbarProps<T>) {
+  const resetInMenu = resetInColumnsMenu && showColumnToggle;
   const allColumns = table.getAllLeafColumns().filter((c) => c.id !== "actions");
 
   return (
@@ -74,11 +78,25 @@ export function ERPTableToolbar<T>({
               </label>
             ))}
           </div>
+          {resetInMenu && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onResetSettings}
+              className="mt-2 h-7 w-full justify-start gap-1 px-1.5 text-[11px] text-slate-500 hover:text-slate-700"
+              title="Reset column settings"
+              data-testid="erp-columns-reset"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Reset columns
+            </Button>
+          )}
         </PopoverContent>
       </Popover>
       )}
 
       {/* Reset */}
+      {!resetInMenu && (
       <Button
         variant="ghost"
         size="sm"
@@ -89,6 +107,7 @@ export function ERPTableToolbar<T>({
         <RotateCcw className="h-3 w-3" />
         Reset
       </Button>
+      )}
     </div>
   );
 }

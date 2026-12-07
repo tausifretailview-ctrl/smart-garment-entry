@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Columns3, FileSpreadsheet, Sparkles, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -76,6 +77,11 @@ export type PurchaseExcelSheetProps<T extends SheetLine> = {
   disabled?: boolean;
   /** Why a row could not be saved, by temp_id. */
   rowErrors?: Record<string, string>;
+  /**
+   * Where the sheet's title and Columns button go: the screen's toolbar row (with Sheet / Normal
+   * and Total Qty), so the sheet gets the height. Unset: a bar above the sheet.
+   */
+  toolbarTarget?: HTMLElement | null;
 };
 
 export function PurchaseExcelSheet<T extends SheetLine>({
@@ -87,6 +93,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
   showMrp,
   disabled,
   rowErrors,
+  toolbarTarget,
 }: PurchaseExcelSheetProps<T>) {
   const [optional, setOptional] = useState<SheetColumnKey[]>(() => readStoredColumns(showMrp));
   const [ghostId, setGhostId] = useState(newTempId);
@@ -293,11 +300,48 @@ export function PurchaseExcelSheet<T extends SheetLine>({
     uom: UOM_OPTIONS.map((o) => o.value),
   };
 
+  // Excel-like: 32px rows, 12px text, visible grid lines (slate-300), dark header with white text.
   const cellInput =
-    "h-10 w-full bg-transparent px-2.5 text-[13px] text-slate-800 outline-none transition-colors placeholder:text-slate-300 focus:bg-sky-50 focus:ring-2 focus:ring-inset focus:ring-sky-500 disabled:cursor-not-allowed";
+    "h-8 w-full bg-transparent px-2 text-[12px] text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:bg-sky-50 focus:ring-2 focus:ring-inset focus:ring-sky-500 disabled:cursor-not-allowed";
+
+  const columnsButton = (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 bg-white" data-testid="purchase-sheet-columns">
+          <Columns3 className="h-4 w-4" /> Columns
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-60 p-2">
+        <p className="px-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Show columns</p>
+        <div className="grid grid-cols-2 gap-1">
+          {SHEET_OPTIONAL_COLUMNS.map((c) => (
+            <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-slate-50">
+              <Checkbox
+                checked={optional.includes(c.key)}
+                onCheckedChange={(v) => toggleColumn(c.key, v === true)}
+                aria-label={c.label}
+              />
+              {c.label}
+            </label>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+  const sheetTitle = (
+    <div className="flex min-w-0 items-center gap-2">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-emerald-600 text-white shadow-sm">
+        <FileSpreadsheet className="h-4 w-4" />
+      </span>
+      <div className="min-w-0 leading-tight">
+        <p className="text-[13px] font-semibold text-slate-800">Item sheet</p>
+        <p className="truncate text-[11px] text-slate-500">Enter / Tab: next cell · ↑ ↓: rows · Ctrl+Del: remove row · a new name is made in Product Master on save</p>
+      </div>
+    </div>
+  );
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" data-testid="purchase-excel-sheet">
+    <div className="purchase-excel-sheet flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" data-testid="purchase-excel-sheet">
       {Object.entries(datalists).map(([id, values]) => (
         <datalist key={id} id={`pes-list-${id}`}>
           {values.map((v) => (
@@ -306,54 +350,34 @@ export function PurchaseExcelSheet<T extends SheetLine>({
         </datalist>
       ))}
 
-      {/* Sheet bar */}
-      <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 bg-gradient-to-r from-slate-50 via-white to-emerald-50/40 px-3 py-2">
-        <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-emerald-600 text-white shadow-sm">
-            <FileSpreadsheet className="h-4 w-4" />
-          </span>
-          <div className="leading-tight">
-            <p className="text-[13px] font-semibold text-slate-800">Item sheet</p>
-            <p className="text-[11px] text-slate-500">Enter / Tab: next cell · ↑ ↓: rows · Ctrl+Del: remove row</p>
-          </div>
+      {/* Sheet bar: in the screen's toolbar row when it gives a place, else above the sheet. */}
+      {toolbarTarget ? (
+        createPortal(
+          <div className="flex min-w-0 flex-1 items-center gap-3" data-testid="purchase-sheet-bar">
+            {sheetTitle}
+            <div className="ml-auto shrink-0">{columnsButton}</div>
+          </div>,
+          toolbarTarget,
+        )
+      ) : (
+        <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 bg-gradient-to-r from-slate-50 via-white to-emerald-50/40 px-3 py-2" data-testid="purchase-sheet-bar">
+          {sheetTitle}
+          <div className="ml-auto flex items-center gap-2">{columnsButton}</div>
         </div>
-        <div className="ml-auto flex items-center gap-2">
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 bg-white" data-testid="purchase-sheet-columns">
-                <Columns3 className="h-4 w-4" /> Columns
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-60 p-2">
-              <p className="px-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Show columns</p>
-              <div className="grid grid-cols-2 gap-1">
-                {SHEET_OPTIONAL_COLUMNS.map((c) => (
-                  <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-slate-50">
-                    <Checkbox
-                      checked={optional.includes(c.key)}
-                      onCheckedChange={(v) => toggleColumn(c.key, v === true)}
-                      aria-label={c.label}
-                    />
-                    {c.label}
-                  </label>
-                ))}
-              </div>
-            </PopoverContent>
-          </Popover>
-        </div>
-      </div>
+      )}
 
       {/* Sheet */}
       <div ref={tableRef} className="relative min-h-0 flex-1 overflow-auto">
         <table className="w-max min-w-full border-separate border-spacing-0 text-left">
           <thead className="sticky top-0 z-20">
-            <tr className="bg-slate-900 text-[11px] font-semibold uppercase tracking-wider text-slate-200">
-              <th className="sticky left-0 z-30 w-10 bg-slate-900 px-2 py-2.5 text-center">#</th>
+            <tr className="bg-slate-900 text-[11px] font-semibold uppercase tracking-wide text-white">
+              <th className="sticky left-0 z-30 w-10 border-r border-slate-700 bg-slate-900 px-2 py-2 text-center text-white">#</th>
               {columns.map((c) => (
                 <th
                   key={c.key}
                   className={cn(
-                    "relative whitespace-nowrap px-2.5 py-2.5",
+                    // The app's table style greys every header cell; the sheet's header is white on dark.
+                    "relative whitespace-nowrap border-r border-slate-700 px-2 py-2 text-white",
                     c.kind === "name" && "sticky left-10 z-30 min-w-[320px] bg-slate-900 shadow-[4px_0_6px_-4px_rgba(0,0,0,0.5)]",
                     (c.kind === "num" || c.kind === "amount") && "text-right",
                     c.kind === "num" && c.accent && `after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full ${c.accent}`,
@@ -372,13 +396,13 @@ export function PurchaseExcelSheet<T extends SheetLine>({
               const isGhost = line === null;
               const linked = !!line?.sku_id;
               const error = rowErrors?.[tempId];
-              const zebra = row % 2 === 1 ? "bg-slate-50/70" : "bg-white";
+              const zebra = row % 2 === 1 ? "bg-slate-50" : "bg-white";
               let colIndex = -1;
               return (
                 <tr key={tempId} className={cn("group", zebra)} data-testid={isGhost ? "purchase-sheet-ghost" : "purchase-sheet-row"} title={error}>
                   <td
                     className={cn(
-                      "sticky left-0 z-10 border-b border-r border-slate-100 px-2 text-center text-[12px] tabular-nums text-slate-400",
+                      "sticky left-0 z-10 border-b border-r border-slate-300 px-2 py-0 text-center text-[11px] tabular-nums text-slate-500",
                       zebra,
                       error && "border-l-4 border-l-rose-500 text-rose-600",
                     )}
@@ -388,7 +412,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                   {columns.map((c) => {
                     if (c.kind === "amount") {
                       return (
-                        <td key={c.key} className="border-b border-r border-slate-100 px-3 text-right text-[13px] font-semibold tabular-nums text-slate-900" data-testid="purchase-sheet-amount">
+                        <td key={c.key} className="border-b border-r border-slate-300 px-2 py-0 text-right text-[12px] font-semibold tabular-nums text-slate-900" data-testid="purchase-sheet-amount">
                           {isGhost ? "" : money(line.line_total)}
                         </td>
                       );
@@ -398,7 +422,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                     if (c.kind === "name") {
                       const open = suggest && suggest.tempId === tempId;
                       return (
-                        <td key={c.key} className={cn("sticky left-10 z-10 border-b border-r border-slate-100 p-0 shadow-[4px_0_6px_-5px_rgba(15,23,42,0.25)]", zebra)}>
+                        <td key={c.key} className={cn("sticky left-10 z-10 border-b border-r border-slate-300 p-0 shadow-[4px_0_6px_-5px_rgba(15,23,42,0.25)]", zebra)}>
                           <div className="flex items-center">
                             <input
                               data-sheet-row={row}
@@ -427,7 +451,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                     if (c.kind === "text") {
                       const value = line ? String(line[c.key] ?? "") : "";
                       return (
-                        <td key={c.key} className="border-b border-r border-slate-100 p-0">
+                        <td key={c.key} className="border-b border-r border-slate-300 p-0">
                           <input
                             data-sheet-row={row}
                             data-sheet-col={col}
@@ -446,7 +470,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                     }
                     const value = line ? Number(line[c.key] ?? 0) : 0;
                     return (
-                      <td key={c.key} className="border-b border-r border-slate-100 p-0">
+                      <td key={c.key} className="border-b border-r border-slate-300 p-0">
                         <input
                           type="number"
                           inputMode="decimal"
@@ -469,7 +493,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                       </td>
                     );
                   })}
-                  <td className="border-b border-slate-100 px-1 text-center">
+                  <td className="border-b border-slate-300 px-1 py-0 text-center">
                     {!isGhost && (
                       <button
                         type="button"

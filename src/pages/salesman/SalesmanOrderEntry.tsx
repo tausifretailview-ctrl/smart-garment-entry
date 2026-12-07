@@ -40,6 +40,16 @@ import { variantsForSalesmanSizeGrid, salesmanSizeBoxCount } from "@/utils/sales
 import { sizeLotQtyKey, type MergedSizeGridVariant } from "@/utils/mergeSizeColorVariantsForGrid";
 import { compareSizes } from "@/utils/sizeSort";
 import { articleKeyOf, articleNameOf, articleNamePrefixPattern, sameProductName } from "@/utils/salesmanArticle";
+import {
+  fieldSalesNameGroupKey,
+  groupSizeKey,
+  joinBrands,
+  readStockSearchSplitSizeGroups,
+  splitSizesBySizeGroup,
+  type SizeGroupDef,
+} from "@/utils/stockSearchGrouping";
+import { useSizeGroups } from "@/lib/data/sizeGroups";
+import { useSettings } from "@/hooks/useSettings";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { FieldSheet } from "@/components/fieldSales/FieldSheet";
 import { FIELD_SALES_SAFE_BOTTOM, FIELD_SALES_SAFE_TOP } from "@/hooks/useFieldSalesShell";
@@ -51,6 +61,13 @@ import {
   salesmanOrderEditBlock,
   type SalesmanOrderEditLine,
 } from "@/lib/data/salesmanOrderEdit";
+import {
+  finishPendingSalesmanOrder,
+  pendingOrderToFinish,
+  salesmanOrderCartFingerprint,
+  type PendingSalesmanOrder,
+  type SalesmanOrderItemRow,
+} from "@/lib/data/salesmanOrderCreate";
 import { DraftResumeDialog } from "@/components/DraftResumeDialog";
 import {
   readDismissedSalesmanDraft,
@@ -89,6 +106,13 @@ interface Product {
   articleName?: string;
   /** The article's products found by the search (the size sheet also looks for the rest). */
   articleProductIds?: string[];
+  /**
+   * Settings → Field Sales "Search by article and size group": this result is the name's
+   * products of one size group (size_group_id), all brands. The size sheet keeps to them.
+   */
+  groupBySizeGroup?: boolean;
+  /** Brands in a size-group result (shown under its name). */
+  groupBrands?: string[];
 }
 
 interface Variant {
@@ -145,17 +169,28 @@ type OrderGroup = {
   colors: Array<{ color: string; items: OrderItem[] }>;
 };
 
-/** The order card a line belongs to: its article, else its product name. */
-const orderGroupKey = (item: OrderItem) => item.product.articleKey || item.product.product_name;
+/**
+ * The order card a line belongs to: its article, else its product name — and its size group when
+ * it was picked from a size-group result ("SHOES-KS-2026 · 1-6" and "· 7-11" are two cards, so
+ * editing one never drops the other's lines).
+ */
+const orderGroupKey = (item: OrderItem) =>
+  item.product.articleKey ||
+  (item.product.groupBySizeGroup
+    ? `${item.product.product_name}|sg:${item.product.size_group_id ?? ""}`
+    : item.product.product_name);
 
 /** Order lines as one group per article / product name, sizes in garment order within each colour. */
-function groupOrderItems(items: OrderItem[]): OrderGroup[] {
+function groupOrderItems(items: OrderItem[], sizeGroupName?: (id: string) => string | undefined): OrderGroup[] {
   const groups = new Map<string, OrderGroup>();
   for (const item of items) {
     const key = orderGroupKey(item);
     let group = groups.get(key);
     if (!group) {
-      group = { key, name: item.product.articleName || item.product.product_name, imageUrl: null, quantity: 0, amount: 0, items: [], colors: [] };
+      const groupLabel =
+        item.product.groupBySizeGroup && item.product.size_group_id ? sizeGroupName?.(item.product.size_group_id) : undefined;
+      const baseName = item.product.articleName || item.product.product_name;
+      group = { key, name: groupLabel ? `${baseName} · ${groupLabel}` : baseName, imageUrl: null, quantity: 0, amount: 0, items: [], colors: [] };
       groups.set(key, group);
     }
     group.items.push(item);
@@ -181,6 +216,21 @@ const SalesmanOrderEntry = () => {
   const [searchParams] = useSearchParams();
   const { navigate } = useOrgNavigation();
   const { currentOrganization, organizationRole } = useOrganization();
+  // Settings → Field Sales: one search result per article + size group (all brands together), also
+  // when one product holds sizes of two size groups (src/utils/stockSearchGrouping.ts).
+  const { data: fsSettings } = useSettings();
+  const searchBySizeGroup = readStockSearchSplitSizeGroups(
+    (fsSettings as { sale_settings?: unknown } | null | undefined)?.sale_settings,
+  );
+  const { data: fsSizeGroups } = useSizeGroups();
+  const shopSizeGroups = useMemo(() => (fsSizeGroups || []) as SizeGroupDef[], [fsSizeGroups]);
+  const sizeGroupNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const g of (fsSizeGroups || []) as Array<{ id: string; group_name: string | null }>) {
+      if (g.group_name) map.set(g.id, g.group_name);
+    }
+    return map;
+  }, [fsSizeGroups]);
   const { user } = useAuth();
   const { hasSpecialPermission } = useUserPermissions();
   // Edit a saved order (/salesman/order/:orderId/edit) until the shop accepts or bills it (SQL 110).
@@ -206,6 +256,7 @@ const SalesmanOrderEntry = () => {
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const savingLockRef = useRef(false);
+  const pendingOrderRef = useRef<PendingSalesmanOrder | null>(null);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Field Sales speed (Dec 2026): searches run when typing pauses, and an answer to an older
   // search (it can arrive after a newer one on mobile data) is dropped.
@@ -690,10 +741,29 @@ const SalesmanOrderEntry = () => {
       // saved as its own product (its size is a word of its name) goes under its article instead,
       // so "1990 (2945) 8 BROWN" and "1990 (2845) 6 TAN" are one result, like the Windows search.
       const productMap = new Map<string, { product: Product; variants: Variant[]; names: Set<string> }>();
+      // The size group of a size: its product's own, or with the option on, the group its size
+      // belongs to when the product holds sizes of two groups ("1-6" and "7-11").
+      const sizesByProduct = new Map<string, string[]>();
+      for (const v of uniqueVariants as Array<{ product_id: string; size: string }>) {
+        sizesByProduct.set(v.product_id, [...(sizesByProduct.get(v.product_id) ?? []), v.size]);
+      }
+      const splits = new Map<string, Map<string, string | null>>();
+      const sizeGroupOf = (v: { product_id: string; size: string; products?: { size_group_id?: string | null } | null }): string | null => {
+        const own = v.products?.size_group_id ?? null;
+        if (!searchBySizeGroup) return own;
+        let split = splits.get(v.product_id);
+        if (!split) {
+          split = splitSizesBySizeGroup(own, sizesByProduct.get(v.product_id) ?? [], shopSizeGroups);
+          splits.set(v.product_id, split);
+        }
+        return split.get(groupSizeKey(v.size)) ?? own;
+      };
       const groupKeyOf = (v: any): { key: string; article: string | null } => {
         const name = String(v.products.product_name ?? "");
         const sizeless = articleNameOf(name, [v.size], []);
-        if (sizeless === name) return { key: `name:${sameProductName(name)}`, article: null };
+        if (sizeless === name) {
+          return { key: fieldSalesNameGroupKey(name, sizeGroupOf(v), searchBySizeGroup), article: null };
+        }
         const article = articleNameOf(name, [v.size], [v.color, v.products.color]);
         return { key: `article:${articleKeyOf(article, v.products.brand, v.products.category)}`, article };
       };
@@ -705,7 +775,9 @@ const SalesmanOrderEntry = () => {
               ...(v.products as Product),
               ...(article
                 ? { articleKey: groupKey, articleName: article, articleProductIds: [] }
-                : {}),
+                : searchBySizeGroup
+                  ? { groupBySizeGroup: true, size_group_id: sizeGroupOf(v), groupBrands: [] }
+                  : {}),
             },
             variants: [],
             names: new Set(),
@@ -713,6 +785,9 @@ const SalesmanOrderEntry = () => {
         }
         const existing = productMap.get(groupKey)!;
         existing.names.add(String(v.products.product_name ?? ""));
+        if (existing.product.groupBrands && v.products.brand && !existing.product.groupBrands.includes(v.products.brand)) {
+          existing.product.groupBrands.push(v.products.brand);
+        }
         if (existing.product.articleProductIds && !existing.product.articleProductIds.includes(v.product_id)) {
           existing.product.articleProductIds.push(v.product_id);
         }
@@ -784,7 +859,7 @@ const SalesmanOrderEntry = () => {
       console.error("Product search error:", error);
       if (!stale()) setProducts([]);
     }
-  }, [currentOrganization?.id]);
+  }, [currentOrganization?.id, searchBySizeGroup, shopSizeGroups]);
 
   const addItem = (product: Product, variant: Variant, qty: number = 1) => {
     setOrderItems((prevItems) => {
@@ -893,6 +968,8 @@ const SalesmanOrderEntry = () => {
           .limit(1000);
         if (siblingError) throw siblingError;
         const want = sameProductName(product.product_name);
+        // Grouped by size group: every brand's product of the name; only this group's sizes are
+        // kept once the sizes are loaded (below).
         siblingRows = ((siblings || []) as ProductRow[]).filter((row) => sameProductName(row.product_name) === want);
       }
 
@@ -944,6 +1021,26 @@ const SalesmanOrderEntry = () => {
         }
         raw = raw.filter((v) => keep.has(v.product_id));
         productRows = productRows.filter((row) => keep.has(row.id));
+      } else if (product.groupBySizeGroup) {
+        // A size-group result: the sizes of this size group only, from every product of the name
+        // (a product's own group, or the group its sizes belong to — stockSearchGrouping.ts).
+        const wantGroup = product.size_group_id ?? null;
+        const ownGroup = new Map(productRows.map((row) => [row.id, row.size_group_id ?? null]));
+        const sizesOf = new Map<string, string[]>();
+        for (const v of raw) sizesOf.set(v.product_id, [...(sizesOf.get(v.product_id) ?? []), v.size ?? ""]);
+        const splitOf = new Map<string, Map<string, string | null>>();
+        raw = raw.filter((v) => {
+          const own = ownGroup.get(v.product_id) ?? null;
+          let split = splitOf.get(v.product_id);
+          if (!split) {
+            split = splitSizesBySizeGroup(own, sizesOf.get(v.product_id) ?? [], shopSizeGroups);
+            splitOf.set(v.product_id, split);
+          }
+          return (split.get(groupSizeKey(v.size)) ?? own) === wantGroup;
+        });
+        const kept = new Set(raw.map((v) => v.product_id));
+        // Each box is labelled and ordered by this result's size group.
+        productRows = productRows.filter((row) => kept.has(row.id)).map((row) => ({ ...row, size_group_id: wantGroup }));
       }
       if (sizeGridLoadRef.current !== loadId || raw.length === 0) return;
 
@@ -1111,56 +1208,7 @@ const SalesmanOrderEntry = () => {
       return;
     }
     try {
-      let freshOrderNumber = await generateOrderNumber();
-      let order: { id: string } | null = null;
-      let insertError: { code?: string; message?: string } | null = null;
-
-      // Match desktop SaleOrderEntry: retry on unique order_number collisions.
-      // After a couple of RPC attempts, jump to max(existing)+1 in case the
-      // bill_number sequence lagged behind salesman orders created the old way.
-      for (let attempt = 0; attempt < 5; attempt++) {
-        if (attempt > 0) {
-          freshOrderNumber = attempt >= 2
-            ? await nextOrderNumberFromExisting()
-            : await generateOrderNumber();
-        }
-
-        const { data, error: orderError } = await supabase
-          .from("sale_orders")
-          .insert({
-            organization_id: currentOrganization!.id,
-            order_number: freshOrderNumber,
-            order_date: new Date().toISOString(),
-            customer_id: selectedCustomer.id,
-            customer_name: selectedCustomer.customer_name,
-            customer_phone: selectedCustomer.phone,
-            customer_address: selectedCustomer.address,
-            gross_amount: grossAmount,
-            discount_amount: 0,
-            gst_amount: gstAmount,
-            net_amount: netAmount,
-            status: "pending",
-            notes,
-            created_by: user!.id,
-            salesman: user!.email,
-          })
-          .select("id")
-          .single();
-
-        if (!orderError && data) {
-          order = data;
-          break;
-        }
-
-        insertError = orderError;
-        if (!isSaleOrderNumberConflict(orderError)) throw orderError;
-      }
-
-      if (!order) throw insertError;
-
-      // Create order items
-      const items = orderItems.map(item => ({
-        order_id: order.id,
+      const cartLines = orderItems.map((item) => ({
         product_id: item.product.id,
         variant_id: item.isCustomSize ? null : item.variant.id,
         product_name: item.product.product_name,
@@ -1168,21 +1216,98 @@ const SalesmanOrderEntry = () => {
         color: item.variant.color,
         barcode: item.isCustomSize ? null : item.variant.barcode,
         order_qty: item.quantity,
-        pending_qty: item.quantity,
-        fulfilled_qty: 0,
         unit_price: item.unit_price,
         mrp: item.variant.mrp || item.unit_price,
         discount_percent: item.discount_percent,
         gst_percent: item.gst_percent,
         line_total: item.line_total,
-        hsn_code: null,
       }));
+      const cartFingerprint = salesmanOrderCartFingerprint(cartLines, netAmount);
+      const buildItems = (orderId: string): SalesmanOrderItemRow[] =>
+        cartLines.map((line) => ({
+          ...line,
+          order_id: orderId,
+          pending_qty: line.order_qty,
+          fulfilled_qty: 0,
+          hsn_code: null,
+        }));
 
-      const { error: itemsError } = await supabase
-        .from("sale_order_items")
-        .insert(items);
+      let freshOrderNumber: string;
+      const pending = pendingOrderToFinish(pendingOrderRef.current, selectedCustomer.id);
+      if (pending) {
+        // The last Save made the order row but its lines did not arrive: finish that order.
+        freshOrderNumber = pending.orderNumber;
+        await finishPendingSalesmanOrder(
+          supabase as never,
+          pending,
+          cartFingerprint,
+          { gross_amount: grossAmount, discount_amount: 0, gst_amount: gstAmount, net_amount: netAmount, notes },
+          buildItems(pending.id),
+        );
+      } else {
+        pendingOrderRef.current = null;
+        freshOrderNumber = await generateOrderNumber();
+        let order: { id: string } | null = null;
+        let insertError: { code?: string; message?: string } | null = null;
 
-      if (itemsError) throw itemsError;
+        // Match desktop SaleOrderEntry: retry on unique order_number collisions.
+        // After a couple of RPC attempts, jump to max(existing)+1 in case the
+        // bill_number sequence lagged behind salesman orders created the old way.
+        for (let attempt = 0; attempt < 5; attempt++) {
+          if (attempt > 0) {
+            freshOrderNumber = attempt >= 2
+              ? await nextOrderNumberFromExisting()
+              : await generateOrderNumber();
+          }
+
+          const { data, error: orderError } = await supabase
+            .from("sale_orders")
+            .insert({
+              organization_id: currentOrganization!.id,
+              order_number: freshOrderNumber,
+              order_date: new Date().toISOString(),
+              customer_id: selectedCustomer.id,
+              customer_name: selectedCustomer.customer_name,
+              customer_phone: selectedCustomer.phone,
+              customer_address: selectedCustomer.address,
+              gross_amount: grossAmount,
+              discount_amount: 0,
+              gst_amount: gstAmount,
+              net_amount: netAmount,
+              status: "pending",
+              notes,
+              created_by: user!.id,
+              salesman: user!.email,
+            })
+            .select("id")
+            .single();
+
+          if (!orderError && data) {
+            order = data;
+            break;
+          }
+
+          insertError = orderError;
+          if (!isSaleOrderNumberConflict(orderError)) throw orderError;
+        }
+
+        if (!order) throw insertError;
+
+        // Remember the order row until its lines are in: a Save after a failure finishes it.
+        pendingOrderRef.current = {
+          id: order.id,
+          orderNumber: freshOrderNumber,
+          customerId: selectedCustomer.id,
+          cartFingerprint,
+        };
+
+        const { error: itemsError } = await supabase
+          .from("sale_order_items")
+          .insert(buildItems(order.id));
+
+        if (itemsError) throw itemsError;
+      }
+      pendingOrderRef.current = null;
 
       // Clear draft after successful save
       await deleteDraft();
@@ -1220,7 +1345,10 @@ const SalesmanOrderEntry = () => {
   };
 
   // One card per product: its sizes grouped by colour, like the order is spoken ("PUL206, black, 6 of size 4…").
-  const orderGroups = useMemo(() => groupOrderItems(orderItems), [orderItems]);
+  const orderGroups = useMemo(
+    () => groupOrderItems(orderItems, (id) => sizeGroupNameById.get(id)),
+    [orderItems, sizeGroupNameById],
+  );
   const totalPieces = orderItems.reduce((sum, item) => sum + item.quantity, 0);
   // A draft saved by an older app may lack a figure (the customer's due): show ₹0, never crash.
   const rupees = (n: number | null | undefined) => `₹${(Number(n) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -1352,7 +1480,8 @@ const SalesmanOrderEntry = () => {
                 const first = variants[0];
                 return (
                   <button
-                    key={product.id}
+                    key={`${product.articleKey ?? product.id}|${product.groupBySizeGroup ? product.size_group_id ?? "" : ""}`}
+                    data-testid="fs-product-result"
                     type="button"
                     className="flex w-full items-center gap-3 px-3 py-2.5 text-left active:bg-orange-50"
                     onClick={() => openSizeGrid(product, variants)}
@@ -1368,7 +1497,14 @@ const SalesmanOrderEntry = () => {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[15px] font-semibold leading-tight">{product.product_name}</span>
                       <span className="mt-0.5 block truncate text-xs leading-tight text-slate-500">
-                        {[product.brand, product.category, `${salesmanSizeBoxCount(variants)} sizes`].filter(Boolean).join(" · ")}
+                        {(product.groupBySizeGroup
+                          ? [
+                              joinBrands(product.groupBrands?.length ? product.groupBrands : [product.brand]),
+                              product.size_group_id ? sizeGroupNameById.get(product.size_group_id) : "No size group",
+                              `${salesmanSizeBoxCount(variants)} sizes`,
+                            ]
+                          : [product.brand, product.category, `${salesmanSizeBoxCount(variants)} sizes`]
+                        ).filter(Boolean).join(" · ")}
                       </span>
                       <span className={cn("mt-0.5 block text-xs font-semibold leading-tight", stock > 0 ? "text-emerald-600" : "text-red-500")}>
                         {stock > 0 ? `${stock} in stock` : "No stock"}
