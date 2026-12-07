@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { invokeEwayBill, type EwbApiKeys } from "@/utils/ewayBill";
+import { portalCredentialPlaceholder } from "@/lib/data/portalCredentials";
 
 type Props = {
   organizationId: string | undefined;
@@ -12,6 +13,8 @@ type Props = {
   /** E-Invoice on: the e-invoice login can make e-way bills from the IRN, so these keys are optional. */
   einvoiceOn?: boolean;
   onChange: (patch: EwbApiKeys) => void;
+  /** Which keys are saved (review B24: saved keys are never sent back to the screen). */
+  savedKeys?: Partial<Record<keyof EwbApiKeys, boolean>> | null;
 };
 
 /**
@@ -19,7 +22,7 @@ type Props = {
  * changing the vehicle, cancel and extend. Different from the e-invoice keys; the API email and
  * GSTIN are shared. Making an e-way bill from the IRN needs only the e-invoice login.
  */
-export function EwayBillApiSettings({ organizationId, value, einvoiceOn = false, onChange }: Props) {
+export function EwayBillApiSettings({ organizationId, value, einvoiceOn = false, onChange, savedKeys }: Props) {
   const [showSecret, setShowSecret] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -60,7 +63,7 @@ export function EwayBillApiSettings({ organizationId, value, einvoiceOn = false,
             className="no-uppercase font-mono"
             value={v.ewb_api_client_id || ""}
             onChange={(e) => onChange({ ewb_api_client_id: e.target.value.trim() })}
-            placeholder="From PeriOne"
+            placeholder={portalCredentialPlaceholder(savedKeys?.ewb_api_client_id, "From PeriOne")}
             autoComplete="off"
           />
         </div>
@@ -73,7 +76,7 @@ export function EwayBillApiSettings({ organizationId, value, einvoiceOn = false,
               className="no-uppercase pr-10 font-mono"
               value={v.ewb_api_client_secret || ""}
               onChange={(e) => onChange({ ewb_api_client_secret: e.target.value.trim() })}
-              placeholder="••••••••••••••••"
+              placeholder={portalCredentialPlaceholder(savedKeys?.ewb_api_client_secret, "••••••••••••••••")}
               autoComplete="new-password"
             />
             <Button
@@ -95,7 +98,7 @@ export function EwayBillApiSettings({ organizationId, value, einvoiceOn = false,
             className="no-uppercase"
             value={v.ewb_api_username || ""}
             onChange={(e) => onChange({ ewb_api_username: e.target.value.trim() })}
-            placeholder="E-way bill API user"
+            placeholder={portalCredentialPlaceholder(savedKeys?.ewb_api_username, "E-way bill API user")}
             autoComplete="off"
           />
         </div>
@@ -108,7 +111,7 @@ export function EwayBillApiSettings({ organizationId, value, einvoiceOn = false,
               className="no-uppercase pr-10"
               value={v.ewb_api_password || ""}
               onChange={(e) => onChange({ ewb_api_password: e.target.value })}
-              placeholder="••••••••"
+              placeholder={portalCredentialPlaceholder(savedKeys?.ewb_api_password, "••••••••")}
               autoComplete="new-password"
             />
             <Button

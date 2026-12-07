@@ -2,6 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { einvoiceUnit } from '../_shared/uqc.ts';
 import { cleanGstin, firstPin, GSTIN_PATTERN } from '../_shared/einvoiceNote.ts';
 import { einvoiceBillTaxType, einvoiceSaleValues, splitCgstSgst } from '../_shared/einvoiceSaleValues.ts';
+import { withPortalCredentials } from '../_shared/portalCredentials.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -317,7 +318,8 @@ Deno.serve(async (req) => {
     }
 
     const saleSettings = (settingsData?.sale_settings as Record<string, any>) || {};
-    const einvoiceSettings = saleSettings?.einvoice_settings || {};
+    // Portal logins from org_portal_credentials (review B24); settings no longer holds them.
+    const einvoiceSettings: Record<string, any> = await withPortalCredentials(supabase, organizationId, saleSettings?.einvoice_settings);
     
     console.log('Settings loaded - GST:', settingsData?.gst_number, 'Business:', settingsData?.business_name);
 

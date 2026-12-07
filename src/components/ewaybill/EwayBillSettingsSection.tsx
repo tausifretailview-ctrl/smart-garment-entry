@@ -23,6 +23,8 @@ type Props = {
   /** Industrial mode shops with E-Invoice on have e-way bills on until they turn the switch off. */
   industrialOn: boolean;
   onChange: (patch: EwayBillSettingsValue) => void;
+  /** Which e-way bill logins are saved (review B24: the boxes never show them). */
+  savedKeys?: Partial<Record<keyof EwbApiKeys, boolean>> | null;
 };
 
 const WHAT_YOU_GET = [
@@ -38,7 +40,7 @@ const WHAT_YOU_GET = [
  * Settings > Sale: the E-Way Bill on / off switch. Any shop can turn it on, with or without
  * E-Invoice; off (the default) shows nothing new and makes no e-way bill query.
  */
-export function EwayBillSettingsSection({ organizationId, value, einvoiceOn, industrialOn, onChange }: Props) {
+export function EwayBillSettingsSection({ organizationId, value, einvoiceOn, industrialOn, onChange, savedKeys }: Props) {
   const on = ewayBillSwitchOn(value, industrialOn);
   const v = value ?? {};
   const testMode = v.test_mode ?? true;
@@ -117,7 +119,7 @@ export function EwayBillSettingsSection({ organizationId, value, einvoiceOn, ind
             </div>
           ) : null}
 
-          <EwayBillApiSettings organizationId={organizationId} value={value} einvoiceOn={einvoiceOn} onChange={onChange} />
+          <EwayBillApiSettings organizationId={organizationId} value={value} savedKeys={savedKeys} einvoiceOn={einvoiceOn} onChange={onChange} />
         </>
       ) : null}
     </div>
