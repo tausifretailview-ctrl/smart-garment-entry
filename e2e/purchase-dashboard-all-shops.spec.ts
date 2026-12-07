@@ -57,6 +57,13 @@ test("Purchase Bills: All shops lists every shop's bills with the shop; other sh
   await expect(picker).toBeVisible({ timeout: 60_000 });
   await expect(visible(page.getByTestId("purchase-bills-count"))).toContainText("2 bills", { timeout: 30_000 });
   await expect(rows.filter({ hasText: "PB-B1" })).toHaveCount(0);
+  // One filter row: no Compact / Comfortable switch, and column Reset lives in the Columns menu.
+  const filterRow = visible(page.getByTestId("purchase-dashboard-filter-row"));
+  await expect(filterRow.getByRole("button", { name: /Comfortable|Compact/ })).toHaveCount(0);
+  await expect(filterRow.getByRole("button", { name: /^Reset$/ })).toHaveCount(0);
+  await filterRow.getByRole("button", { name: "Columns" }).click();
+  await expect(page.getByTestId("erp-columns-reset")).toBeVisible();
+  await page.keyboard.press("Escape");
 
   await picker.click();
   await page.getByRole("option", { name: "All shops (2)" }).click();

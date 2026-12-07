@@ -15,7 +15,12 @@ const variant = {
   id: "v1", product_id: "p1", organization_id: E2E_ORG_ID, size: "None", color: null, barcode: "8901719110016",
   sale_price: 100, mrp: 100, pur_price: 80, stock_qty: 50, active: true, deleted_at: null, products: product,
 };
-const openedAt = new Date(Date.now() - 2 * 3600_000).toISOString();
+// Opened two hours ago, but never before today's midnight: the Shift Report lists today's shifts,
+// so a run just after midnight would find none.
+const startOfToday = new Date();
+startOfToday.setHours(0, 0, 0, 0);
+const sinceMidnight = Date.now() - startOfToday.getTime();
+const openedAt = new Date(Math.max(Date.now() - 2 * 3600_000, startOfToday.getTime() + Math.min(60_000, sinceMidnight / 2))).toISOString();
 const openShift = {
   id: "shift-1", organization_id: E2E_ORG_ID, counter_name: "Counter 2", user_id: E2E_USER_ID, cashier_name: "RAJU",
   status: "open", opened_at: openedAt, opening_cash: 1000, closed_at: null, closing_cash: null, expected_cash: null,
