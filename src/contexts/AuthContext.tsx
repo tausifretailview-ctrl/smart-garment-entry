@@ -5,6 +5,7 @@ import { storeOrgSlug } from "@/lib/orgSlug";
 import { hideAppBootSplash } from "@/lib/appBootSplash";
 import { isElectronShell } from "@/lib/electronShell";
 import { flushScreenTimeOnLogout } from "@/hooks/useScreenTimeTracking";
+import { pauseOwnerAlertsOnLogout } from "@/lib/ownerPushLogout";
 import { toast } from "sonner";
 import { clearAuthRefreshLatest, isAuthRateLimitError, PROACTIVE_REFRESH_WITHIN_SEC } from "@/lib/authRefreshGuard";
 
@@ -521,6 +522,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     // Save the last screen as "logged out" while the session can still write.
     await flushScreenTimeOnLogout().catch(() => {});
+    // This phone stops getting owner alerts for this login (they come back when it logs in again).
+    await pauseOwnerAlertsOnLogout(user?.id).catch(() => {});
 
     // Use local scope so signing out in one Chrome tab/device does NOT
     // revoke refresh tokens for other open tabs/devices (which would

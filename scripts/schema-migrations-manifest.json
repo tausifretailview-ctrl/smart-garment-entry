@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/check-schema-migrations-drift.mjs",
-  "generatedAt": "2026-12-06",
-  "count": 1020,
-  "fileCount": 1038,
+  "generatedAt": "2026-12-07",
+  "count": 1021,
+  "fileCount": 1039,
   "versions": [
     "20251106190718",
     "20251106190735",
@@ -1023,7 +1023,8 @@
     "20270809120000",
     "20270810120000",
     "20270811120000",
-    "20270812120000"
+    "20270812120000",
+    "20270813120000"
   ],
   "files": [
     "20251106190718_ff858ff9-7711-4517-9041-0985e2b8127a.sql",
@@ -2063,7 +2064,8 @@
     "20270809120000_stock_decimal_purchases_settlement_transfers.sql",
     "20270810120000_review_photo_folders_and_suspension_guard.sql",
     "20270811120000_return_delete_keeps_other_returns_vouchers.sql",
-    "20270812120000_field_sales_phone_id_after_reinstall.sql"
+    "20270812120000_field_sales_phone_id_after_reinstall.sql",
+    "20270813120000_salesman_locations_daily_purge.sql"
   ],
   "duplicateVersions": [
     {
