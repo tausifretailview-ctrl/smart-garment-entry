@@ -7,8 +7,10 @@
  * "used on another phone" and the server keeps no location points from it. The owner frees the
  * login with Reset phone in Salesman Locations.
  *
- * A phone is known by a random id kept in this app's storage (it changes only when the app's data
- * is cleared or the app is reinstalled; then the owner presses Reset phone).
+ * A phone is known by its Android id in the app (Device plugin, from APK 1.6): it stays the same
+ * when the app is uninstalled and installed again on the same phone (Dec 2026: a salesman who
+ * reinstalled the app was shown "used on another phone"). Without the plugin (older APK, a
+ * browser) it is a random id kept in this app's storage, which a reinstall loses.
  */
 
 const DEVICE_ID_KEY = "ezzy_field_sales_device_id";
@@ -35,6 +37,52 @@ export function getFieldSalesDeviceId(): string {
     // No storage (private window): one id for this visit.
     if (!memoryId) memoryId = randomId();
     return memoryId;
+  }
+}
+
+/** Android's id for this app on this phone (same after a reinstall), or null without the plugin. */
+export async function nativeFieldSalesDeviceId(
+  device: { getId: () => Promise<{ identifier?: string | null }> } | null | undefined,
+): Promise<string | null> {
+  if (!device) return null;
+  try {
+    const { identifier } = await device.getId();
+    const id = String(identifier ?? "").trim();
+    // "and-" + Android id (16 hex); refuse empty / placeholder ids.
+    if (id.length < 6 || /^(unknown|0+)$/i.test(id)) return null;
+    return `and-${id}`.slice(0, 100);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The id this phone uses: the Android id when the app has it, else the stored random id. When the
+ * phone was set up with its old random id, that id comes back as `previous`, so the server can
+ * move the login to the Android id without a Reset phone (claimFieldSalesDeviceWithMove).
+ */
+export async function resolveFieldSalesDeviceId(
+  device: { getId: () => Promise<{ identifier?: string | null }> } | null | undefined,
+): Promise<{ id: string; previous: string | null }> {
+  const native = await nativeFieldSalesDeviceId(device);
+  if (!native) return { id: getFieldSalesDeviceId(), previous: null };
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem(DEVICE_ID_KEY);
+  } catch {
+    saved = null;
+  }
+  if (saved && saved.length >= 8 && saved !== native) return { id: native, previous: saved };
+  rememberFieldSalesDeviceId(native);
+  return { id: native, previous: null };
+}
+
+/** Keep this id as the phone's id (after the server accepted it). */
+export function rememberFieldSalesDeviceId(id: string): void {
+  try {
+    localStorage.setItem(DEVICE_ID_KEY, id);
+  } catch {
+    /* not remembered: the Android id is read again next time */
   }
 }
 
@@ -94,6 +142,10 @@ export async function claimFieldSalesDevice(
     if (isMissingDeviceCheck(error)) return { status: "not_checked" };
     throw new Error(error.message || "Could not check this phone");
   }
+  return parseClaim(data);
+}
+
+function parseClaim(data: unknown): FieldSalesDeviceClaim {
   const row = (data ?? {}) as { status?: string; device_label?: string | null; bound_at?: string | null; last_seen_at?: string | null };
   if (row.status === "ok") return { status: "ok" };
   if (row.status === "other_device") {
@@ -105,6 +157,38 @@ export async function claimFieldSalesDevice(
     };
   }
   return { status: "not_checked" };
+}
+
+/**
+ * Ask with the Android id, moving the login over from the phone's old random id when that is the
+ * phone set for it. The id the phone must use from now on comes back as `deviceId`: the Android
+ * id, or (server without SQL 158) the old id, asked about the old way.
+ */
+export async function claimFieldSalesDeviceWithMove(
+  rpc: Rpc,
+  organizationId: string,
+  ids: { id: string; previous: string | null },
+  deviceLabel: string,
+): Promise<{ claim: FieldSalesDeviceClaim; deviceId: string }> {
+  if (!ids.previous) {
+    return { claim: await claimFieldSalesDevice(rpc, organizationId, ids.id, deviceLabel), deviceId: ids.id };
+  }
+  const { data, error } = await rpc("claim_salesman_device", {
+    p_organization_id: organizationId,
+    p_device_id: ids.id,
+    p_device_label: deviceLabel,
+    p_previous_device_id: ids.previous,
+  });
+  if (error) {
+    // SQL 158 not run: the server knows only the old id. Never "not checked" here.
+    if (isMissingDeviceCheck(error)) {
+      return { claim: await claimFieldSalesDevice(rpc, organizationId, ids.previous, deviceLabel), deviceId: ids.previous };
+    }
+    throw new Error(error.message || "Could not check this phone");
+  }
+  const claim = parseClaim(data);
+  if (claim.status === "ok") rememberFieldSalesDeviceId(ids.id);
+  return { claim, deviceId: ids.id };
 }
 
 const LAST_CLAIM_KEY = "ezzy_field_sales_device_claim";
