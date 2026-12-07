@@ -135,3 +135,60 @@ test("Zari store with 'reduce motion' on: nothing is hidden waiting for a scroll
   expect(await page.locator("[data-zr-reveal]").count()).toBe(0);
   expect(await page.locator(".zr-footer-col").first().evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
 });
+
+/**
+ * Launch polish: the currency (with a drawn flag, since Windows shows flag emoji as letters)
+ * sits in the header; a banner in the middle of the page opens a collection; the running words
+ * are a medium size; the footer shows the logo; one product photo fits in the window; the chat
+ * button has no blurry pulse; a phone shows the whole banner photo.
+ */
+test("Zari store: currency flag in the header, middle banner, footer logo, product photo fits, crisp chat button", async ({ page, backend }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await openZariStore({ page, backend }, { logo_url: "https://img.example/logo.svg" });
+
+  const currency = page.locator(".zr-header .st-header-right .st-currency-btn");
+  await expect(currency).toContainText("INR");
+  await expect(currency.locator("svg.st-currency-flag")).toBeVisible();
+  await expect(page.locator(".st-currency")).toHaveCount(1);
+  await currency.click();
+  await expect(page.locator(".st-currency-option svg.st-currency-flag")).toHaveCount(7);
+  await page.keyboard.press("Escape");
+
+  // Running words: medium, not the old 96px.
+  const bandSize = await page.locator(".zr-band-word").first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(bandSize).toBeLessThanOrEqual(56);
+
+  // Chat button: no pulsing halo around it.
+  const wa = page.locator(".zr-float-wa");
+  expect(await wa.evaluate((el) => getComputedStyle(el, "::before").content)).toBe("none");
+
+  // Footer: the store logo above the name.
+  await page.locator(".zr-footer").scrollIntoViewIfNeeded();
+  await expect(page.locator(".zr-footer .zr-footer-logo")).toBeVisible();
+  await expect(page.locator(".zr-footer .zr-footer-name")).toHaveText("Meera Boutique");
+
+  // Middle banner: the largest collection that is not the row just above it.
+  const feature = page.locator(".st-feature-card");
+  await feature.scrollIntoViewIfNeeded();
+  await expect(feature.locator(".st-feature-title")).toHaveText("Sarees");
+  await expect(feature.locator(".st-feature-frame img")).toHaveCount(3);
+  await feature.click();
+  await expect(page.locator(".st-collection .st-h1")).toHaveText("Sarees");
+
+  // One product photo: as tall as fits under the header, not the full column width.
+  await page.locator(".st-collection .st-card-open").first().click();
+  const photo = await page.locator(".st-gallery-item").first().boundingBox();
+  expect(photo!.height).toBeLessThanOrEqual(768 - 148 - 100);
+  expect(photo!.height).toBeGreaterThan(300);
+});
+
+test("Zari store on a phone: the whole banner photo shows, and the product photo leaves room for the price", async ({ page, backend }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openZariStore({ page, backend });
+  // The banner photo is 2400 × 1000, so the banner is 390 × 162.5 — nothing cut off the sides.
+  await expect.poll(async () => Math.round((await page.locator(".st-hero").boundingBox())!.height)).toBe(163);
+  await expect(page.locator(".zr-header .st-currency-btn svg.st-currency-flag")).toBeVisible();
+  await page.locator(".st-card-open").first().click();
+  const photo = await page.locator(".st-gallery-item").first().boundingBox();
+  expect(photo!.height).toBeLessThanOrEqual(Math.ceil(844 * 0.54));
+});

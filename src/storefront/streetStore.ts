@@ -355,3 +355,55 @@ export function restoreStreetCart(raw: string | null | undefined, products: Ella
   }
   return lines;
 }
+
+/**
+ * Width ÷ height the banner keeps, from its first photo. A phone then shows the whole banner
+ * instead of cutting its sides. Kept between 0.8 (a tall phone banner) and 4 (a thin strip);
+ * null when the photo has no size yet.
+ */
+export function streetHeroRatio(width: number, height: number): number | null {
+  if (!(width > 0) || !(height > 0)) return null;
+  return Math.round(Math.min(4, Math.max(0.8, width / height)) * 1000) / 1000;
+}
+
+export type StreetFeatureBanner = {
+  /** Collection the banner opens; null = all products. */
+  item: StreetNavItem | null;
+  title: string;
+  photos: string[];
+};
+
+/** "SAREES" → "Sarees": a menu typed in capitals reads better as a banner heading. */
+function headingCase(label: string): string {
+  const clean = label.replace(/\s+/g, " ").trim();
+  if (clean !== clean.toUpperCase()) return clean;
+  return clean
+    .toLowerCase()
+    .split(" ")
+    .map((word) => (word ? word.charAt(0).toUpperCase() + word.slice(1) : word))
+    .join(" ");
+}
+
+/**
+ * The banner in the middle of the home page: the shop's largest collection (not the New
+ * Arrival link, and not `skipId` when another has photos), with up to three of its own product
+ * photos. Null when no product has a photo.
+ */
+export function streetFeatureBanner(
+  nav: StreetNavItem[],
+  products: EllaStorefrontProduct[],
+  /** A collection to pass over when another has photos (the row just above the banner). */
+  skipId?: string,
+): StreetFeatureBanner | null {
+  const withPhoto = (list: EllaStorefrontProduct[]) => list.filter((p) => Boolean(p.images[0]));
+  const ranked = nav
+    .filter((item) => item.chips.length > 0 && !item.chips.every((chip) => isNewArrivalSlug(chip)))
+    .map((item) => ({ item, list: withPhoto(streetProductsFor(products, item)) }))
+    .filter((entry) => entry.list.length > 0)
+    .sort((a, b) => b.list.length - a.list.length);
+  const best = ranked.find((entry) => entry.item.id !== skipId) ?? ranked[0];
+  const list = best?.list ?? withPhoto(products);
+  if (list.length === 0) return null;
+  const photos = takePhotos(list.length >= 3 ? list : withPhoto(products), new Set<string>(), 3);
+  return { item: best?.item ?? null, title: best ? headingCase(best.item.label) : "The collection", photos };
+}

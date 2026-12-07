@@ -144,10 +144,13 @@ export function streetBrandPalette(
   return storeBrandColor(shopAccent, logoColor) ? zariPalette(shopAccent, logoColor) : null;
 }
 
+/** Company words that stay in capitals in a title-cased name ("Studio LLP", not "Studio Llp"). */
+const COMPANY_WORDS = new Set(["LLP", "PVT", "LTD", "OPC", "INC", "LLC"]);
+
 /**
  * Shop name for the script logo. Script capitals in a row cannot be read, so a
  * name typed in capitals is shown in title case; initials of one or two letters
- * ("KS", "RK") stay as they are.
+ * ("KS", "RK") and company words ("LLP", "PVT", "LTD") stay as they are.
  */
 export function zariWordmark(name: string | null | undefined): string {
   const clean = (name || "").replace(/\s+/g, " ").trim();
@@ -155,7 +158,11 @@ export function zariWordmark(name: string | null | undefined): string {
   if (clean !== clean.toUpperCase() || !/[A-Z]/.test(clean)) return clean;
   return clean
     .split(" ")
-    .map((word) => (word.replace(/[^A-Z]/g, "").length <= 2 ? word : word.charAt(0) + word.slice(1).toLowerCase()))
+    .map((word) =>
+      word.replace(/[^A-Z]/g, "").length <= 2 || COMPANY_WORDS.has(word.replace(/[^A-Z]/g, ""))
+        ? word
+        : word.charAt(0) + word.slice(1).toLowerCase(),
+    )
     .join(" ");
 }
 

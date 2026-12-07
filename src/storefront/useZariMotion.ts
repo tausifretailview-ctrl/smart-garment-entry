@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, type RefObject } from "react";
 
 /** Fade and rise in: headings and blocks that do not sit in a sideways scroller. */
 const RISE =
-  ".st-section-head, .st-promo, .zr-trust-item, .zr-social-frame, .zr-visit-card, .zr-visit-form, .zr-footer-col, .zr-more";
+  ".st-section-head, .st-promo, .st-feature-card, .zr-trust-item, .zr-social-frame, .zr-visit-card, .zr-visit-form, .zr-footer-col, .zr-more";
 /**
  * Fade and grow in: cards, including those in sideways rows. A card that moved
  * down would stick out of its row and let the row scroll up and down.

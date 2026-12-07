@@ -79,6 +79,8 @@ describe("Zari theme wording", () => {
     expect(zariWordmark("KS FOOTWEAR")).toBe("KS Footwear");
     expect(zariWordmark("THE ROYAL HUB")).toBe("The Royal Hub");
     expect(zariWordmark("A.K. TEXTILES")).toBe("A.K. Textiles");
+    expect(zariWordmark("WHATSINLICHIS DESIGNER STUDIO LLP")).toBe("Whatsinlichis Designer Studio LLP");
+    expect(zariWordmark("RK FASHION PVT. LTD.")).toBe("RK Fashion PVT. LTD.");
   });
 
   it("leaves a mixed-case name as the shop typed it", () => {
