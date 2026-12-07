@@ -9,6 +9,12 @@ import { PushNotifications } from "@capacitor/push-notifications";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { alertTapOrgId, chatTapUserId, ownerAlertTapPath } from "@/lib/ownerAlertTap";
+import {
+  ownerPushBelongsTo,
+  readOwnerPushPhone,
+  rememberOwnerPushPhone,
+  resumeOwnerAlertsAfterLogin,
+} from "@/lib/ownerPushLogout";
 
 /**
  * owner_* tables come from migration 20261231170000, applied by hand. Lovable regenerates
@@ -18,7 +24,6 @@ import { alertTapOrgId, chatTapUserId, ownerAlertTapPath } from "@/lib/ownerAler
 export const ownerAlertsDb = supabase as unknown as SupabaseClient;
 
 export const OWNER_ALERT_CHANNEL_ID = "owner_alerts";
-const TOKEN_KEY = "ezzy_owner_push_token";
 const REGISTER_TIMEOUT_MS = 20_000;
 
 export function isOwnerPushSupported(): boolean {
@@ -30,20 +35,12 @@ export function isOwnerPushSupported(): boolean {
 }
 
 function storedToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
+  return readOwnerPushPhone().token;
 }
 
-function storeToken(token: string | null) {
-  try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
-  } catch {
-    /* storage blocked: the server row still exists */
-  }
+/** Keep the token and the login that turned alerts on (src/lib/ownerPushLogout.ts). */
+function storeToken(token: string | null, userId: string | null = null) {
+  rememberOwnerPushPhone(token, userId);
 }
 
 /**
@@ -155,7 +152,7 @@ export async function enableOwnerAlertsOnThisPhone(
   } catch (e) {
     throw new Error(`The phone was not saved on the server: ${ownerAlertErrorText(e)}`);
   }
-  storeToken(token);
+  storeToken(token, userId);
   dismissOwnerAlertsPrompt();
 }
 
@@ -203,11 +200,15 @@ export function thisPhoneHasOwnerAlerts(): boolean {
 export async function refreshOwnerAlertsToken(organizationId: string, userId: string): Promise<void> {
   if (!isOwnerPushSupported() || !storedToken()) return;
   try {
+    // Another login on this phone (a staff member after the owner logged out): not saved for them.
+    if (!(await ownerPushBelongsTo(userId))) return;
     const perm = await Push.checkPermissions();
     if (perm.receive !== "granted") return;
+    // Logged in again: the rows the logout paused (every shop) are switched back on.
+    await resumeOwnerAlertsAfterLogin(userId);
     const token = await registerForToken();
     await saveDevice(organizationId, userId, token);
-    storeToken(token);
+    storeToken(token, userId);
   } catch {
     /* next app start retries */
   }
