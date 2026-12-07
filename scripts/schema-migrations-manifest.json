@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/check-schema-migrations-drift.mjs",
   "generatedAt": "2026-12-07",
-  "count": 1026,
-  "fileCount": 1044,
+  "count": 1027,
+  "fileCount": 1045,
   "versions": [
     "20251106190718",
     "20251106190735",
@@ -1029,7 +1029,8 @@
     "20270815120000",
     "20270815120100",
     "20270816120000",
-    "20270816120100"
+    "20270816120100",
+    "20270817120000"
   ],
   "files": [
     "20251106190718_ff858ff9-7711-4517-9041-0985e2b8127a.sql",
@@ -2075,7 +2076,8 @@
     "20270815120000_org_portal_credentials.sql",
     "20270815120100_portal_credentials_out_of_settings.sql",
     "20270816120000_loan_opening_balances_backfill.sql",
-    "20270816120100_legacy_profit_ist_sale_day.sql"
+    "20270816120100_legacy_profit_ist_sale_day.sql",
+    "20270817120000_invoice_stats_whole_bill_number.sql"
   ],
   "duplicateVersions": [
     {

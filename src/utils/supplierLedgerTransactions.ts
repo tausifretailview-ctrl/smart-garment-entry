@@ -13,6 +13,7 @@ import {
 import { buildAppliedReturnAdjustByBillIdMap } from "@/utils/purchaseBillReturnAdjust";
 import { linkedBillDisplayNo } from "@/utils/purchaseReturnCnDisplay";
 import { fetchAllRows, fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
+import { textNamesBillNumber } from "@/utils/billNumberText";
 
 export type SupplierLedgerTab = 'all' | 'payments' | 'cn-adjusted' | 'cn-pending';
 
@@ -193,7 +194,7 @@ export async function fetchSupplierLedgerTransactions(
     .map((b: any) => b.software_bill_no || b.supplier_invoice_no)
     .filter(Boolean);
   const trueOpeningPayments = (openingBalancePayments || []).filter((v: any) =>
-    !billRefs.some((r: string) => (v.description || "").includes(r))
+    !billRefs.some((r: string) => textNamesBillNumber(v.description, r))
   );
   const allVouchers = [...(vouchersData || []), ...trueOpeningPayments];
 
@@ -287,7 +288,7 @@ export async function fetchSupplierLedgerTransactions(
       const billRef = bill.software_bill_no || bill.supplier_invoice_no || '';
       const legacyVoucherPayments = billRef
         ? (openingBalancePayments || [])
-            .filter((v: any) => (v.description || "").includes(billRef))
+            .filter((v: any) => textNamesBillNumber(v.description, billRef))
             .reduce((s: number, v: any) => s + voucherSettlementCredit(v), 0)
         : 0;
       const paidAtPurchase = Math.max(0, totalPaidOnBill - voucherPayments - legacyVoucherPayments);

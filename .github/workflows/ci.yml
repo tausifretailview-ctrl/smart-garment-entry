@@ -76,8 +76,10 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     # 230+ browser tests take 14-20 minutes on a GitHub runner (speed varies); at 20 the job was
-    # cut off just before the end (1 Dec 2026) although no test failed.
-    timeout-minutes: 30
+    # cut off just before the end (1 Dec 2026) although no test failed. By 7 Dec 2026 there were
+    # 384 tests (one worker): 23 minutes on a quick runner, and at 30 a slow runner was cut off
+    # at test 379 with none failed (main after PR 1895, PR 1897).
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
