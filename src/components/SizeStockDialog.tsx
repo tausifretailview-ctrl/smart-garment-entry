@@ -11,6 +11,17 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { useSizeGroups } from "@/lib/data/sizeGroups";
+import { useSettings } from "@/hooks/useSettings";
+import {
+  groupSizeKey,
+  joinBrands,
+  readStockSearchBySizeGroup,
+  readStockSearchSplitSizeGroups,
+  sizeGroupsOfSplit,
+  sizeStockResultKey,
+  splitSizesBySizeGroup,
+  type SizeGroupDef,
+} from "@/utils/stockSearchGrouping";
 import { ProductThumb } from "@/components/ProductThumb";
 import { fitImageInBox, loadImagesForPdf } from "@/lib/productImages";
 import {
@@ -36,6 +47,7 @@ interface Product {
   /** Read for search ranking only (HSN matches come last). */
   hsn_code?: string | null;
   size_group_name: string | null;
+  size_group_id?: string | null;
   mrp: number | null;
   barcode: string | null;
   pur_price: number | null;
@@ -44,6 +56,13 @@ interface Product {
   productIds: string[];
   allColors: string[];
   allSizeGroups: string[];
+  /** Brands in this result (more than one when grouped by article + size group). */
+  allBrands: string[];
+  /**
+   * A product split by size group (one result per group): the sizes (groupSizeKey) of each such
+   * product that this result shows. A product not listed shows all its sizes.
+   */
+  sizesByProduct?: Record<string, string[]>;
 }
 
 // Helper to format product description like Purchase/Sale entry
@@ -64,6 +83,12 @@ const formatProductDescription = (product: {
 
 const EMPTY_GRID: SizeStockGrid = { sizes: [], rows: [] };
 
+/** Subtitle of a result: its brand · category · style, or its brands when grouped by size group. */
+function resultDetails(product: Product, bySizeGroup: boolean): string {
+  if (bySizeGroup) return joinBrands(product.allBrands.length ? product.allBrands : [product.brand]);
+  return [product.brand, product.category, product.style].filter(Boolean).join(" · ");
+}
+
 export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
   const { currentOrganization } = useOrganization();
   const [productSearch, setProductSearch] = useState("");
@@ -79,7 +104,17 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
 
   // Size groups: the shop's shared cached list (src/lib/data/sizeGroups.ts).
   const { data: sizeGroupsData } = useSizeGroups();
+  // Settings → Field Sales: one result per article + size group, all brands together.
+  const { data: settingsData } = useSettings();
+  const bySizeGroup = readStockSearchBySizeGroup(
+    (settingsData as { sale_settings?: unknown } | null | undefined)?.sale_settings,
+  );
+  // "Show each size group as its own result" (also on with the option above).
+  const splitBySizeGroup = readStockSearchSplitSizeGroups(
+    (settingsData as { sale_settings?: unknown } | null | undefined)?.sale_settings,
+  );
 
+  const shopSizeGroups = useMemo(() => (sizeGroupsData || []) as SizeGroupDef[], [sizeGroupsData]);
   const sizeGroupNameById = useMemo(() => {
     const map = new Map<string, string>();
     (sizeGroupsData || []).forEach((sg: { id: string; group_name: string | null }) => {
@@ -124,7 +159,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
           pur_price,
           sale_price,
           barcode,
-          products!inner(id, product_name, brand, color, category, style)
+          products!inner(id, product_name, brand, color, category, style, size_group_id)
         `)
         .eq("organization_id", currentOrganization.id)
         .is("deleted_at", null)
@@ -133,6 +168,9 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
         .limit(50);
 
       if (variantError) throw variantError;
+
+      // Every size of each product found (for "each size group its own result").
+      const sizesByProductId = new Map<string, Array<string | null>>();
 
       // Extract unique products from barcode search
       const barcodeProducts = new Map<string, Product>();
@@ -145,7 +183,8 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
             color: v.products.color,
             category: v.products.category,
             style: v.products.style,
-            size_group_name: null,
+            size_group_name: (v.products.size_group_id ? sizeGroupNameById.get(v.products.size_group_id) : null) || null,
+            size_group_id: v.products.size_group_id ?? null,
             mrp: v.mrp,
             barcode: v.barcode,
             pur_price: v.pur_price,
@@ -153,6 +192,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
             productIds: [v.products.id],
             allColors: v.products.color ? [v.products.color] : [],
             allSizeGroups: [],
+            allBrands: [],
           });
         }
       });
@@ -165,7 +205,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
             .from("products")
             .select(`
               id, product_name, brand, color, category, style, size_group_id,
-              product_variants(mrp, pur_price, sale_price, barcode)
+              product_variants(mrp, pur_price, sale_price, barcode, size)
             `)
             .eq("organization_id", currentOrganization.id)
             .eq("product_name", pName)
@@ -174,6 +214,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
             .limit(100);
 
           (siblingData || []).forEach((p: any) => {
+            sizesByProductId.set(p.id, ((p.product_variants || []) as Array<{ size: string | null }>).map((v) => v.size));
             if (!barcodeProducts.has(p.id)) {
               const firstVariant = p.product_variants?.[0];
               barcodeProducts.set(p.id, {
@@ -184,6 +225,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
                 category: p.category,
                 style: p.style,
                 size_group_name: (p.size_group_id ? sizeGroupNameById.get(p.size_group_id) : null) || null,
+                size_group_id: p.size_group_id ?? null,
                 mrp: firstVariant?.mrp || 0,
                 barcode: firstVariant?.barcode || '',
                 pur_price: firstVariant?.pur_price || 0,
@@ -191,6 +233,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
                 productIds: [p.id],
                 allColors: p.color ? [p.color] : [],
                 allSizeGroups: [],
+                allBrands: [],
               });
             }
           });
@@ -206,7 +249,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
         .from("products")
         .select(`
           id, product_name, brand, color, category, style, hsn_code, size_group_id,
-          product_variants(mrp, pur_price, sale_price, barcode)
+          product_variants(mrp, pur_price, sale_price, barcode, size)
         `)
         .eq("organization_id", currentOrganization.id)
         .is("deleted_at", null)
@@ -236,6 +279,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
       // footwear HSN (6404 19 90) contained 1990 above article 1990.
       const textProducts = new Map<string, Product>();
       filteredProductData.forEach((p: any) => {
+        sizesByProductId.set(p.id, ((p.product_variants || []) as Array<{ size: string | null }>).map((v) => v.size));
         if (!textProducts.has(p.id)) {
           const variant = p.product_variants?.find((v: any) => v.mrp != null) || p.product_variants?.[0];
           textProducts.set(p.id, {
@@ -246,6 +290,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
             category: p.category,
             style: p.style,
             size_group_name: (p.size_group_id ? sizeGroupNameById.get(p.size_group_id) : null) || null,
+            size_group_id: p.size_group_id ?? null,
             hsn_code: p.hsn_code ?? null,
             mrp: variant?.mrp || null,
             barcode: variant?.barcode || null,
@@ -254,6 +299,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
             productIds: [p.id],
             allColors: p.color ? [p.color] : [],
             allSizeGroups: [],
+            allBrands: [],
           });
         }
       });
@@ -261,16 +307,43 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
       const ranked = pickSizeStockMatches(query, [...textProducts.values()], barcodeOnly);
       const allProducts = new Map<string, Product>(ranked.map((p) => [p.id, p]));
 
-      // Group products by normalized key (name + brand + category + style) to consolidate colors
+      // One result per name + brand + category + style (its colours together), or with the
+      // setting on per name + size group, all brands together (src/utils/stockSearchGrouping.ts).
+      // With "each size group its own result", a product holding sizes of two size groups is two
+      // entries here, each with only its own sizes (SHOES-KS-2026 → "1-6" and "7-11").
+      const entries: Product[] = [];
+      for (const p of allProducts.values()) {
+        const sizes = sizesByProductId.get(p.id);
+        if (!splitBySizeGroup || !sizes || !p.size_group_id) {
+          entries.push(p);
+          continue;
+        }
+        const split = splitSizesBySizeGroup(p.size_group_id, sizes, shopSizeGroups);
+        const groupIds = sizeGroupsOfSplit(split, p.size_group_id);
+        if (groupIds.length < 2) {
+          entries.push(p);
+          continue;
+        }
+        for (const gid of groupIds) {
+          entries.push({
+            ...p,
+            size_group_id: gid,
+            size_group_name: (gid ? sizeGroupNameById.get(gid) : null) || null,
+            sizesByProduct: { [p.id]: [...split].filter(([, g]) => g === gid).map(([k]) => k) },
+          });
+        }
+      }
+
       const grouped = new Map<string, Product>();
-      Array.from(allProducts.values()).forEach((p) => {
-        const key = `${(p.product_name || '').trim().toLowerCase()}||${(p.brand || '').trim().toLowerCase()}||${(p.category || '').trim().toLowerCase()}||${(p.style || '').trim().toLowerCase()}`;
+      entries.forEach((p) => {
+        const key = sizeStockResultKey(p, bySizeGroup, splitBySizeGroup);
         if (!grouped.has(key)) {
           grouped.set(key, {
             ...p,
             productIds: [p.id],
             allColors: p.color ? [p.color] : [],
             allSizeGroups: p.size_group_name ? [p.size_group_name] : [],
+            allBrands: p.brand ? [p.brand] : [],
           });
         } else {
           const existing = grouped.get(key)!;
@@ -283,6 +356,12 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
           if (p.size_group_name && !existing.allSizeGroups.includes(p.size_group_name)) {
             existing.allSizeGroups.push(p.size_group_name);
           }
+          if (p.brand && !existing.allBrands.includes(p.brand)) {
+            existing.allBrands.push(p.brand);
+          }
+          if (p.sizesByProduct) {
+            existing.sizesByProduct = { ...(existing.sizesByProduct ?? {}), ...p.sizesByProduct };
+          }
         }
       });
 
@@ -294,7 +373,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
     } finally {
       setProductsLoading(false);
     }
-  }, [currentOrganization?.id, sizeGroupNameById]);
+  }, [currentOrganization?.id, sizeGroupNameById, bySizeGroup, splitBySizeGroup, shopSizeGroups]);
 
   const handleProductSearchChange = (value: string) => {
     setProductSearch(value);
@@ -359,8 +438,14 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
   // Sales app gets no live events, and a screen left open showed old figures (KS Footwear,
   // Dec 2026). Never in the background (closed dialog or hidden browser tab).
   const productIds = useMemo(() => selectedProducts.flatMap((p) => p.productIds), [selectedProducts]);
+  // A result of one size group of a split product: only that group's sizes.
+  const sizesByProduct = useMemo(() => {
+    const out: Record<string, string[]> = {};
+    for (const p of selectedProducts) Object.assign(out, p.sizesByProduct ?? {});
+    return out;
+  }, [selectedProducts]);
   const stockQuery = useQuery({
-    queryKey: [SIZE_STOCK_GRID_QUERY_HEAD, currentOrganization?.id, productIds],
+    queryKey: [SIZE_STOCK_GRID_QUERY_HEAD, currentOrganization?.id, productIds, sizesByProduct],
     enabled: open && productIds.length > 0 && !!currentOrganization?.id,
     staleTime: 5_000,
     refetchInterval: SIZE_STOCK_GRID_REFRESH_MS,
@@ -388,7 +473,11 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
         .is("products.deleted_at", null)
         .in("product_id", productIds);
       if (error) throw error;
-      return buildSizeStockGrid((data ?? []) as unknown as SizeStockVariantRow[]);
+      const rows = ((data ?? []) as unknown as Array<SizeStockVariantRow & { product_id: string }>).filter((row) => {
+        const only = sizesByProduct[row.product_id];
+        return !only || only.includes(groupSizeKey(row.size));
+      });
+      return buildSizeStockGrid(rows);
     },
   });
   const sizeWiseData = productIds.length > 0 ? (stockQuery.data ?? EMPTY_GRID) : EMPTY_GRID;
@@ -661,7 +750,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
           {/* Selected product */}
           {selectedProducts.length > 0 && !showResults && (() => {
             const product = selectedProducts[0];
-            const details = [product.brand, product.category, product.style].filter(Boolean).join(" · ");
+            const details = resultDetails(product, bySizeGroup);
             return (
               <div className="flex items-center justify-between gap-3 rounded-md border bg-primary/5 px-3 py-2">
                 <div className="min-w-0">
@@ -694,12 +783,12 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
               ) : (
                 <>
                   {visibleProducts.map((product, idx) => {
-                    const details = [product.brand, product.category, product.style].filter(Boolean).join(" · ");
+                    const details = resultDetails(product, bySizeGroup);
                     const isHighlighted = idx === highlightIndex;
                     return (
                       <button
                         type="button"
-                        key={`${product.product_name}||${product.brand}||${product.category}||${product.style}`}
+                        key={sizeStockResultKey(product, bySizeGroup, splitBySizeGroup)}
                         data-index={idx}
                         role="option"
                         aria-selected={isHighlighted}

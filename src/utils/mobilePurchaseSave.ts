@@ -142,3 +142,58 @@ export function validateMobilePurchaseBeforeSave(
   if (badProduct >= 0) return `Line ${badProduct + 1}: product_id is required`;
   return null;
 }
+
+/**
+ * A Save that failed on the phone may still have saved the bill: the network can drop after
+ * the database committed it. Every attempt at the same bill sends the same entry time
+ * (`bill_entry_at`), so a retry first looks for a live bill saved with that time and opens it
+ * instead of saving the bill a second time (code review 6 Dec 2026, B15).
+ */
+export type MobilePurchaseAttempt = { fingerprint: string; billEntryAt: string };
+
+export function entryTimeForAttempt(
+  prior: MobilePurchaseAttempt | null | undefined,
+  fingerprint: string,
+  now: () => string = () => new Date().toISOString(),
+): { billEntryAt: string; isRetry: boolean } {
+  if (prior && prior.fingerprint === fingerprint) {
+    return { billEntryAt: prior.billEntryAt, isRetry: true };
+  }
+  return { billEntryAt: now(), isRetry: false };
+}
+
+type PurchaseLookupClient = {
+  from: (table: "purchase_bills") => {
+    select: (cols: string) => {
+      eq: (col: string, v: string) => {
+        eq: (col: string, v: string) => {
+          is: (col: string, v: null) => {
+            limit: (n: number) => PromiseLike<{
+              data: Array<{ id: string; software_bill_no: string | null; net_amount: number | null }> | null;
+              error: unknown;
+            }>;
+          };
+        };
+      };
+    };
+  };
+};
+
+export async function findPurchaseSavedByEarlierAttempt(
+  client: unknown,
+  organizationId: string,
+  billEntryAt: string,
+): Promise<{ id: string; software_bill_no: string; net_amount: number } | null> {
+  const { data, error } = await (client as PurchaseLookupClient)
+    .from("purchase_bills")
+    .select("id, software_bill_no, net_amount")
+    .eq("organization_id", organizationId)
+    .eq("bill_entry_at", billEntryAt)
+    .is("deleted_at", null)
+    .limit(1);
+  // A failed look-up must not be read as "not saved": saving again could make a second bill.
+  if (error) throw error;
+  if (!data?.length) return null;
+  const row = data[0];
+  return { id: row.id, software_bill_no: row.software_bill_no || "", net_amount: Number(row.net_amount) || 0 };
+}
