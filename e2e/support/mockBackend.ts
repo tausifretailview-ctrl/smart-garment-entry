@@ -120,6 +120,16 @@ export class MockBackend {
 
   /** Tables whose reads honour `col=in.(a,b)` (off by default: older tests rely on it being ignored). */
   private readonly inFilterTables = new Set<string>();
+  private readonly countTables = new Set<string>();
+
+  /**
+   * Let `{ count: "exact" }` reads of these tables see the total, as on the real gateway (it
+   * exposes Content-Range). Off by default: other specs were written against a count of 0.
+   */
+  exposeCounts(...tables: string[]): this {
+    for (const table of tables) this.countTables.add(table);
+    return this;
+  }
 
   /** Make reads of `tables` keep only rows whose column is in the `in.(…)` list sent. */
   honourInFilters(...tables: string[]): this {
@@ -350,7 +360,13 @@ export class MockBackend {
     const limit = Number(url.searchParams.get("limit") ?? SERVER_MAX_ROWS) || SERVER_MAX_ROWS;
     rows = rows.slice(offset, offset + Math.min(limit, SERVER_MAX_ROWS));
     const last = offset + Math.max(0, rows.length - 1);
-    return route.fulfill({ json: rows, headers: { "content-range": `${offset}-${last}/${total}` } });
+    return route.fulfill({
+      json: rows,
+      headers: {
+        "content-range": `${offset}-${last}/${total}`,
+        ...(this.countTables.has(table) ? { "access-control-expose-headers": "Content-Range" } : {}),
+      },
+    });
   }
 }
 
