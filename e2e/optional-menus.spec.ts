@@ -16,8 +16,8 @@ function setOrgSettings(backend: { tables: Record<string, Array<Record<string, u
 }
 
 /** Opens the sidebar groups that hold the optional menus (they start collapsed). */
-async function openGroups(page: import("@playwright/test").Page) {
-  for (const group of ["Master", "Inventory", "Reports", "Settings"]) {
+async function openGroups(page: import("@playwright/test").Page, extra: string[] = []) {
+  for (const group of ["Master", "Inventory", "Reports", "Settings", ...extra]) {
     const btn = page.getByRole("button", { name: group, exact: true }).first();
     await expect(btn).toBeVisible({ timeout: 60_000 });
     if ((await btn.getAttribute("data-state")) !== "open") await btn.click();
@@ -54,4 +54,37 @@ test("an existing shop (no optional_menus key) keeps every menu", async ({ page,
   for (const name of ["Transport Master", "Salesman Location", "Stock Settlement", "Duplicate Purchase Bills", "Customer Reviews", "Website"]) {
     await expect(link(page, name)).toBeVisible();
   }
+  // Groups added later (Employee Master, Leads, Reorder / Expiry / Wastage) show too.
+  await openGroups(page, ["Sales"]);
+  for (const name of ["Employee Master", "Leads", "Reorder", "Expiry", "Wastage / Damage"]) {
+    await expect(link(page, name)).toBeVisible();
+  }
+});
+
+test("a shop made from SQL 169: only Employee Master of the optional menus; no Leads, Reorder, Expiry, Wastage or data checks", async ({ page, backend }) => {
+  setOrgSettings(backend, {
+    optional_menus: {
+      masters: false, employees: true, stock_tools: false, stock_alerts: false, data_checks: false,
+      leads: false, customer_reports: false, website: false,
+    },
+  });
+  await page.route("**/functions/v1/get-users", (route) => route.fulfill({ json: { users: [] } }));
+  await page.goto(`/${E2E_ORG_SLUG}/settings`);
+  await openGroups(page, ["Sales"]);
+  await expect(link(page, "Employee Master")).toBeVisible();
+  for (const name of [
+    "Transport Master", "Leads", "Reorder", "Expiry", "Wastage / Damage", "Duplicate Purchase Bills",
+    "Customer Balance Reconciliation", "Stock Settlement", "Website",
+  ]) {
+    await expect(link(page, name), name).toHaveCount(0);
+  }
+  // The switches in Settings → User Rights.
+  await page.getByRole("tab", { name: /User Rights/ }).click();
+  const section = page.getByTestId("optional-menus-settings");
+  await expect(section.getByText("Employee Master", { exact: true })).toBeVisible();
+  await expect(section.getByText("Reorder, expiry & wastage", { exact: true })).toBeVisible();
+  await expect(section.getByText("Leads", { exact: true })).toBeVisible();
+  await expect(section.locator("#optional-menu-employees")).toHaveAttribute("data-state", "checked");
+  await expect(section.locator("#optional-menu-leads")).toHaveAttribute("data-state", "unchecked");
+  await page.screenshot({ path: test.info().outputPath("optional-menus-new-shop.png"), fullPage: false });
 });
