@@ -524,7 +524,7 @@ export function AppSidebar() {
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>
                         )}
-                        {optionalMenus.masters && (isAdminPermissions || hasMenuAccess("employee_master")) && (
+                        {optionalMenus.employees && (isAdminPermissions || hasMenuAccess("employee_master")) && (
                           <SidebarMenuSubItem>
                             <SidebarMenuSubButton asChild isActive={isActive("/employees")} className="text-sidebar-foreground hover:bg-sidebar-accent data-[active=true]:border-l-[3px] data-[active=true]:border-l-primary data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-bold">
                               <NavLink to="/employees" className="flex items-center gap-2 group">
@@ -690,7 +690,7 @@ export function AppSidebar() {
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>
                         )}
-                        {(organizationRole === "admin" || organizationRole === "manager") && (
+                        {optionalMenus.stock_alerts && (organizationRole === "admin" || organizationRole === "manager") && (
                           <SidebarMenuSubItem>
                             <SidebarMenuSubButton asChild isActive={isActive("/reorder")} className="text-sidebar-foreground hover:bg-sidebar-accent data-[active=true]:border-l-[3px] data-[active=true]:border-l-primary data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-bold">
                               <NavLink to="/reorder" className="flex items-center gap-2 group">
@@ -700,7 +700,7 @@ export function AppSidebar() {
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>
                         )}
-                        {(organizationRole === "admin" || organizationRole === "manager") && (
+                        {optionalMenus.stock_alerts && (organizationRole === "admin" || organizationRole === "manager") && (
                           <SidebarMenuSubItem>
                             <SidebarMenuSubButton asChild isActive={isActive("/expiry-report")} className="text-sidebar-foreground hover:bg-sidebar-accent data-[active=true]:border-l-[3px] data-[active=true]:border-l-primary data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-bold">
                               <NavLink to="/expiry-report" className="flex items-center gap-2 group">
@@ -710,7 +710,7 @@ export function AppSidebar() {
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>
                         )}
-                        {(organizationRole === "admin" || organizationRole === "manager") && (
+                        {optionalMenus.stock_alerts && (organizationRole === "admin" || organizationRole === "manager") && (
                           <SidebarMenuSubItem>
                             <SidebarMenuSubButton asChild isActive={isActive("/stock-wastage")} className="text-sidebar-foreground hover:bg-sidebar-accent data-[active=true]:border-l-[3px] data-[active=true]:border-l-primary data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-bold">
                               <NavLink to="/stock-wastage" className="flex items-center gap-2 group">
@@ -836,7 +836,7 @@ export function AppSidebar() {
                   <SidebarMenu>
                     <SidebarMenuItem>
                       <SidebarMenuSub>
-                        {(isAdminPermissions || hasMenuAccess("leads")) && (
+                        {optionalMenus.leads && (isAdminPermissions || hasMenuAccess("leads")) && (
                           <SidebarMenuSubItem>
                             <SidebarMenuSubButton asChild isActive={isActive("/leads")} className="text-sidebar-foreground hover:bg-sidebar-accent data-[active=true]:border-l-[3px] data-[active=true]:border-l-primary data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-bold">
                               <NavLink to="/leads" className="flex items-center gap-2 group">

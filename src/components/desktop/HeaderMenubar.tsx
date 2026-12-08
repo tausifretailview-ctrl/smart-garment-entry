@@ -346,7 +346,7 @@ export function HeaderMenubar({
                 Sales Dashboard
               </MenubarItem>
             )}
-            {can("leads") && (
+            {optionalMenus.leads && can("leads") && (
               <MenubarItem {...tabPrefetchProps("leads")} onClick={() => orgNavigate("/leads")}>
                 Leads
               </MenubarItem>
@@ -425,7 +425,7 @@ export function HeaderMenubar({
                 Stock Transfer
               </MenubarItem>
             )}
-            {(organizationRole === "admin" || organizationRole === "manager") && (
+            {optionalMenus.stock_alerts && (organizationRole === "admin" || organizationRole === "manager") && (
               <MenubarItem {...tabPrefetchProps("expiry-report")} onClick={() => orgNavigate("/expiry-report")}>
                 Expiry
               </MenubarItem>

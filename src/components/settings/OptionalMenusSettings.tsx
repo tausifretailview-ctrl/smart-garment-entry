@@ -10,7 +10,8 @@ import { SettingsSection, SettingsToggle } from "@/components/settings/settingsL
 
 /**
  * Settings → Users → Optional menus. Turn a group of rarely used screens on or off for the whole
- * shop (organizations.settings.optional_menus). New shops start with every group off; user rights
+ * shop (organizations.settings.optional_menus). New shops start with every group off except
+ * Employee Master; user rights
  * still decide who sees a group that is on. Admins only; each switch saves at once.
  */
 export function OptionalMenusSettings() {
@@ -50,7 +51,7 @@ export function OptionalMenusSettings() {
   return (
     <SettingsSection
       title="Optional menus"
-      subtitle="Screens most shops do not need. New shops start with these hidden; turn on what you use. User rights still apply."
+      subtitle="Screens most shops do not need. New shops start with these hidden (Employee Master shown); turn on what you use. User rights still apply."
       icon={LayoutList}
       tone="violet"
     >
