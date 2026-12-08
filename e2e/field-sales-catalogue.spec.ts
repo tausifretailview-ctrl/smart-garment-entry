@@ -61,6 +61,10 @@ test("Field Sales: Catalogue from Home, pick products, save PDF and send on What
   await screen.getByTestId("fs-catalogue-options").click();
   await page.locator("#fs-catalogue-phone").fill("98220 12345");
   await page.getByRole("button", { name: "Done" }).click();
+  // The "Catalogue ready" toast pauses while the mouse is over it, and "Done" sits where the
+  // toast shows: move away and let it go, or it covers Send for good (a finger does not hover).
+  await page.mouse.move(5, 5);
+  await expect(page.getByText(/Catalogue ready/)).toHaveCount(0, { timeout: 15_000 });
   const opened: string[] = [];
   await page.context().route("https://wa.me/**", (route) => {
     opened.push(route.request().url());
