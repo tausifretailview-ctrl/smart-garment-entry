@@ -42,7 +42,8 @@ const money = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
  * Calendar - Planner morning alert (phase 3): the first time the app is in use each day (from
  * 5 am), a card with today's and overdue work — the user's own (everyone's for owners and
  * managers, who also see unpaid bills due). Not on POS / bill entry or on the planner itself
- * (opening the planner counts as seen). "Don't show every morning" turns it off on this device.
+ * (opening the planner counts as seen). Off unless turned on in the planner ("Morning alert");
+ * "Don't show every morning" turns it off again on this device.
  * `variant="field"` is the Field Sales app's copy: the salesman's own work (`employeeId`), opening
  * My tasks.
  */

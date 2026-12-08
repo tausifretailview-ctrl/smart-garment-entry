@@ -15,7 +15,7 @@ import {
   whatsAppPhone,
   type PlannerEntry,
 } from "./planner";
-import { greeting, isMorningAlertDue } from "@/lib/plannerMorningAlert";
+import { greeting, isMorningAlertDue, loadMorningAlert, markMorningAlertSeen, setMorningAlertOff } from "@/lib/plannerMorningAlert";
 
 const entry = (over: Partial<PlannerEntry>): PlannerEntry => ({
   id: "e",
@@ -177,6 +177,31 @@ describe("Planner phase 3: morning alert and staff lists", () => {
     expect(isMorningAlertDue({ off: false, lastDay: today }, today, at(9))).toBe(false);
     expect(isMorningAlertDue({ off: true, lastDay: null }, today, at(9))).toBe(false);
     expect([greeting(at(9)), greeting(at(13)), greeting(at(19))]).toEqual(["Good morning", "Good afternoon", "Good evening"]);
+  });
+
+  it("is off until the user turns it on; the old saved 'off: false' counts as off", () => {
+    const store = new Map<string, string>();
+    const g = globalThis as unknown as { localStorage?: unknown; window?: unknown };
+    const prev = { localStorage: g.localStorage, window: g.window };
+    g.localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    };
+    g.window = g.window ?? { dispatchEvent: () => true };
+    try {
+      expect(loadMorningAlert("o", "u").off).toBe(true);
+      store.set("ezzy-planner-morning:o:u", JSON.stringify({ off: false, lastDay: "2026-12-01" }));
+      expect(loadMorningAlert("o", "u")).toEqual({ off: true, lastDay: "2026-12-01" });
+      setMorningAlertOff("o", "u", false);
+      expect(JSON.parse(store.get("ezzy-planner-morning:o:u")!)).toEqual({ on: true, lastDay: "2026-12-01" });
+      markMorningAlertSeen("o", "u", today);
+      expect(loadMorningAlert("o", "u")).toEqual({ off: false, lastDay: today });
+      setMorningAlertOff("o", "u", true);
+      expect(loadMorningAlert("o", "u").off).toBe(true);
+    } finally {
+      g.localStorage = prev.localStorage;
+      g.window = prev.window;
+    }
   });
 });
 
