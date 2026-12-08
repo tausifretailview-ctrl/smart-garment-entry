@@ -28,6 +28,7 @@ export type InvoiceTemplateId =
   | 'wholesale-size-a4'
   | 'motas-a4'
   | 'krunal-a4'
+  | 'rajhans-a4'
   | 'kids-80mm'
   | 'kids-camp-80mm'
   | 'retail-pos-80mm'
@@ -70,6 +71,7 @@ export const A4_ONLY_INVOICE_TEMPLATES = new Set([
   'wholesale-size-a4',
   'motas-a4',
   'krunal-a4',
+  'rajhans-a4',
 ]);
 
 /**
@@ -365,6 +367,7 @@ export const FULL_PAGE_INVOICE_TEMPLATES = new Set([
   'wholesale-size-a4',
   'motas-a4',
   'krunal-a4',
+  'rajhans-a4',
   'a4-electronic',
   'retail',
   'retail-erp',

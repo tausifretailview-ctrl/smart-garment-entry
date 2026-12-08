@@ -42,6 +42,8 @@ export const INVOICE_PRINT_VISIBILITY_OVERRIDE_CSS = `
     body .motas-a4-invoice-root *,
     body .krunal-a4-invoice-root,
     body .krunal-a4-invoice-root *,
+    body .rajhans-a4-invoice-root,
+    body .rajhans-a4-invoice-root *,
     body .professional-invoice-template,
     body .professional-invoice-template *,
     body .sale-order-print-container,

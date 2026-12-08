@@ -1,0 +1,122 @@
+import { describe, expect, it } from "vitest";
+import {
+  computeRajhansInvoice,
+  estimateRajhansRowMm,
+  rajhansAmountInWords,
+  rajhansArtNo,
+  rajhansDate,
+  rajhansDescription,
+  rajhansDiscountPercent,
+  rajhansTotalQtyUnit,
+} from "./rajhansA4Invoice";
+
+const MH = "27AAGFK5668Q1ZF";
+const MH2 = "27ADMPG7924L1Z1";
+
+/** The KRAZYKAT KNITWEAR sample bill: 78 pcs, 12 % trade discount, 2.5 % + 2.5 % GST. */
+const krazykat = [
+  [22, 21, 130], [24, 21, 140], [26, 15, 145], [28, 6, 150], [30, 6, 160], [34, 3, 170], [36, 6, 180],
+].map(([size, qty, rate]) => {
+  const taxable = qty * rate * 0.88;
+  return {
+    particulars: "CARLOS T SHIRT",
+    style: "101",
+    size: String(size),
+    hsn: "61099010",
+    qty,
+    rate,
+    // Exclusive bill: the line total holds GST.
+    total: Math.round(taxable * 1.05 * 100) / 100,
+    gstPercent: 5,
+    discountPercent: 12,
+  };
+});
+
+describe("Rajhans A4 (Krazykat layout) figures", () => {
+  it("matches the Krazykat sample: 11,295 − 12 % = 9,939.60, GST 248.49 + 248.49, total 10,437", () => {
+    const inv = computeRajhansInvoice(krazykat, {
+      taxType: "exclusive",
+      grandTotal: 10437,
+      sellerGstin: MH,
+      buyerGstin: MH2,
+      taxableAmount: 9939.6,
+      cgstAmount: 248.49,
+      sgstAmount: 248.49,
+    });
+    expect(inv.lines[0]).toMatchObject({ sr: 1, artNo: "101", description: "CARLOS T SHIRT", size: "22", qty: 21, rate: 130, amount: 2730, unit: "Pcs" });
+    expect(inv.lines.map((l) => l.amount)).toEqual([2730, 2940, 2175, 900, 960, 510, 1080]);
+    expect(inv.isInterState).toBe(false);
+    expect(inv.totals).toMatchObject({
+      qty: 78,
+      amount: 11295,
+      discount: 1355.4,
+      discountPercent: "12",
+      taxable: 9939.6,
+      cgst: 248.49,
+      sgst: 248.49,
+      igst: 0,
+    });
+    expect(inv.taxRows).toEqual([{ rate: 5, taxable: 9939.6, cgst: 248.49, sgst: 248.49, igst: 0 }]);
+  });
+
+  it("inclusive bill: Rate and Amount are before GST, so GST is not added twice", () => {
+    // ₹1,050 incl. 5% → rate 1000; 10% off → taxable 900, GST 45, total 945.
+    const inv = computeRajhansInvoice(
+      [{ particulars: "SHIRT", qty: 1, rate: 1050, total: 945, gstPercent: 5, discountPercent: 10 }],
+      { taxType: "inclusive", grandTotal: 945, sellerGstin: MH, buyerGstin: MH },
+    );
+    expect(inv.lines[0]).toMatchObject({ rate: 1000, amount: 1000 });
+    expect(inv.totals).toMatchObject({ amount: 1000, discount: 100, discountPercent: "10", taxable: 900, cgst: 22.5, sgst: 22.5 });
+  });
+
+  it("a flat bill discount joins the trade discount; other state is IGST", () => {
+    const inv = computeRajhansInvoice(
+      [{ particulars: "PANT", qty: 2, rate: 500, total: 1050, gstPercent: 5 }],
+      { taxType: "exclusive", grandTotal: 945, sellerGstin: MH, buyerGstin: "24ABCDE1234F1Z5", taxableAmount: 900, igstAmount: 45 },
+    );
+    expect(inv.isInterState).toBe(true);
+    expect(inv.totals).toMatchObject({ amount: 1000, discount: 100, taxable: 900, igst: 45, cgst: 0, sgst: 0 });
+    expect(inv.taxRows[0]).toMatchObject({ rate: 5, taxable: 900, igst: 45 });
+  });
+
+  it("no discount and no GST: no discount line, no tax rows", () => {
+    const inv = computeRajhansInvoice([{ particulars: "CAP", qty: 2, rate: 100, total: 200, gstPercent: 0 }], {
+      taxType: "no_gst",
+      grandTotal: 200,
+    });
+    expect(inv.totals).toMatchObject({ amount: 200, discount: 0, discountPercent: null });
+    expect(inv.taxRows).toEqual([]);
+  });
+});
+
+describe("Rajhans A4 text", () => {
+  it("description with colour once; ART No. from Style", () => {
+    expect(rajhansDescription({ particulars: "CARLOS T SHIRT", color: "" })).toBe("CARLOS T SHIRT");
+    expect(rajhansDescription({ particulars: "SCHOOL SHIRT", color: "WHITE" })).toBe("SCHOOL SHIRT WHITE");
+    expect(rajhansDescription({ particulars: "SCHOOL SHIRT WHITE H/S", color: "WHITE" })).toBe("SCHOOL SHIRT WHITE H/S");
+    expect(rajhansArtNo({ style: " 101 ", particulars: "CARLOS T SHIRT" })).toBe("101");
+    expect(rajhansArtNo({ style: "", particulars: "CARLOS" })).toBe("");
+    expect(rajhansArtNo({ style: "CARLOS", particulars: "carlos" })).toBe("");
+  });
+
+  it("discount percent, total unit and Tally date", () => {
+    expect(rajhansDiscountPercent(11295, 1355.4)).toBe("12");
+    expect(rajhansDiscountPercent(1000, 125)).toBe("12.5");
+    expect(rajhansDiscountPercent(1000, 0)).toBeNull();
+    expect(rajhansTotalQtyUnit([{ unit: "Pcs" }, { unit: "Pcs" }])).toBe("Pcs");
+    expect(rajhansTotalQtyUnit([{ unit: "Pcs" }, { unit: "Set" }])).toBe("");
+    expect(rajhansDate(new Date(2026, 11, 1))).toBe("1-Dec-26");
+    expect(rajhansDate(null)).toBe("");
+  });
+
+  it("amount in words, Tally style", () => {
+    expect(rajhansAmountInWords(10437)).toBe("INR Ten Thousand Four Hundred Thirty Seven Only");
+    expect(rajhansAmountInWords(164440.5)).toBe("INR One Lakh Sixty Four Thousand Four Hundred Forty and Fifty paise Only");
+    expect(rajhansAmountInWords(-500)).toBe("INR Minus Five Hundred Only");
+  });
+
+  it("longer descriptions take more row height", () => {
+    expect(estimateRajhansRowMm("SHORT")).toBeCloseTo(5);
+    expect(estimateRajhansRowMm("X".repeat(90))).toBeGreaterThan(estimateRajhansRowMm("X".repeat(30)));
+  });
+});
