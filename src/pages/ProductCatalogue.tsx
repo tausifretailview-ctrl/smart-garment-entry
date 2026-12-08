@@ -1,4 +1,5 @@
-import { BookImage, Download, Loader2, MessageCircle, Search, Share2 } from "lucide-react";
+import { useState } from "react";
+import { BookImage, Download, Eye, Loader2, MessageCircle, Share2, X } from "lucide-react";
 import { BackToDashboard } from "@/components/BackToDashboard";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -8,6 +9,10 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { ProductThumb } from "@/components/ProductThumb";
+import { CatalogueMultiSelect } from "@/components/catalogue/CatalogueMultiSelect";
+import { CataloguePreviewDialog } from "@/components/catalogue/CataloguePreviewDialog";
+import { CatalogueProductSearch } from "@/components/catalogue/CatalogueProductSearch";
+import { isNativeApp } from "@/lib/nativeFiles";
 import {
   cataloguePriceLine,
   catalogueStockStatus,
@@ -15,7 +20,7 @@ import {
   type CatalogueStockFilter,
   type CataloguePriceMode,
 } from "@/lib/productCatalogue";
-import { CATALOGUE_ALL as ALL, CATALOGUE_MAX_IN_PDF, CATALOGUE_MAX_PRODUCTS as MAX_PRODUCTS, useProductCatalogue } from "@/hooks/useProductCatalogue";
+import { CATALOGUE_MAX_IN_PDF, CATALOGUE_MAX_PRODUCTS as MAX_PRODUCTS, useProductCatalogue } from "@/hooks/useProductCatalogue";
 
 const STOCK_FILTERS: Array<{ key: CatalogueStockFilter; label: string; hint: string }> = [
   { key: "in", label: "In stock", hint: "Quantity more than 0" },
@@ -37,11 +42,23 @@ const STOCK_BADGE = {
  */
 export default function ProductCatalogue() {
   const {
-    search, setSearch, brand, setBrand, category, setCategory, stockFilter, setStockFilter,
+    search, setSearch, brands, setBrands, categories, setCategories, picked, togglePick, clearPicked,
+    pickOptions, pickOptionsLoading, stockFilter, setStockFilter,
     onlyWithPhoto, setOnlyWithPhoto, showSizes, setShowSizes, showStock, setShowStock,
     priceMode, setPriceMode, title, setTitle, phone, setPhone, deselected, toggle, selectAll, clearAll,
-    busy, options, data, isFetching, items, selected, partCount, stockCounts, download, share,
+    busy, options, data, isFetching, items, selected, partCount, stockCounts, download, share, preview,
   } = useProductCatalogue();
+  const [previewFiles, setPreviewFiles] = useState<File[] | null>(null);
+
+  /** Preview the PDF in a window; the Android app's WebView cannot show a PDF, so it saves it. */
+  const openPreview = async () => {
+    if (isNativeApp()) {
+      await download();
+      return;
+    }
+    const files = await preview();
+    if (files) setPreviewFiles(files);
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 p-3">
@@ -57,40 +74,36 @@ export default function ProductCatalogue() {
       <Card className="grid grid-cols-1 gap-3 p-3 md:grid-cols-2 xl:grid-cols-4">
         <div className="space-y-1">
           <Label htmlFor="catalogue-search">Search</Label>
-          <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              id="catalogue-search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Product, brand, category, style"
-              className="pl-8"
-            />
-          </div>
+          <CatalogueProductSearch
+            search={search}
+            onSearch={setSearch}
+            options={pickOptions}
+            loading={pickOptionsLoading}
+            picked={picked}
+            onToggle={togglePick}
+          />
         </div>
         <div className="space-y-1">
           <Label>Brand</Label>
-          <Select value={brand} onValueChange={setBrand}>
-            <SelectTrigger data-testid="catalogue-brand"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All brands</SelectItem>
-              {(options?.brands ?? []).map((b) => (
-                <SelectItem key={b} value={b}>{b}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <CatalogueMultiSelect
+            values={brands}
+            onChange={setBrands}
+            options={options?.brands ?? []}
+            allLabel="All brands"
+            noun="brands"
+            testId="catalogue-brand"
+          />
         </div>
         <div className="space-y-1">
           <Label>Category</Label>
-          <Select value={category} onValueChange={setCategory}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All categories</SelectItem>
-              {(options?.categories ?? []).map((c) => (
-                <SelectItem key={c} value={c}>{c}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <CatalogueMultiSelect
+            values={categories}
+            onChange={setCategories}
+            options={options?.categories ?? []}
+            allLabel="All categories"
+            noun="categories"
+            testId="catalogue-category"
+          />
         </div>
         <div className="space-y-1">
           <Label>Price on catalogue</Label>
@@ -144,6 +157,23 @@ export default function ProductCatalogue() {
             <Input id="catalogue-title" value={title} onChange={(e) => setTitle(e.target.value)} className="h-8 w-48" />
           </div>
         </div>
+        {picked.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 md:col-span-2 xl:col-span-4" data-testid="catalogue-picked">
+            <span className="text-sm font-medium">Ticked products ({picked.length})</span>
+            {picked.map((name) => (
+              <span key={name} className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-800 ring-1 ring-teal-200">
+                {name}
+                <button type="button" aria-label={`Remove ${name}`} onClick={() => togglePick(name)} className="rounded-full hover:bg-teal-100">
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ))}
+            <Button variant="ghost" size="sm" className="h-7" onClick={clearPicked} data-testid="catalogue-picked-clear">
+              Clear ticks
+            </Button>
+            <span className="text-xs text-muted-foreground">Only these are shown; search, brand and category apply again when cleared.</span>
+          </div>
+        )}
       </Card>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -174,6 +204,10 @@ export default function ProductCatalogue() {
             className="h-9 w-56"
             inputMode="tel"
           />
+          <Button variant="outline" onClick={() => void openPreview()} disabled={!!busy || selected.length === 0} data-testid="catalogue-preview-open">
+            {busy === "preview" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Eye className="mr-1.5 h-4 w-4" />}
+            Preview
+          </Button>
           <Button variant="outline" onClick={() => void download()} disabled={!!busy || selected.length === 0} data-testid="catalogue-download">
             {busy === "download" ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}
             Download PDF
@@ -244,6 +278,13 @@ export default function ProductCatalogue() {
           </div>
         )}
       </div>
+      <CataloguePreviewDialog
+        files={previewFiles}
+        onClose={() => setPreviewFiles(null)}
+        onDownload={() => void download()}
+        onSend={() => void share()}
+        busy={busy}
+      />
     </div>
   );
 }

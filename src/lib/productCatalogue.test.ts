@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCatalogueItems,
+  catalogueSearchOptions,
   cataloguePriceLine,
   catalogueStockCounts,
   catalogueStockStatus,
@@ -169,5 +170,29 @@ describe("splitCatalogueParts", () => {
     expect(parts.map((p) => p.length)).toEqual([204, 204, 203, 203]);
     expect(parts.flat()).toEqual(n(814));
     expect(splitCatalogueParts(n(241), 240).map((p) => p.length)).toEqual([121, 120]);
+  });
+});
+
+describe("catalogueSearchOptions (tick products in the search list)", () => {
+  it("gives one option per product name, with the first brand / category and any photo", () => {
+    const out = catalogueSearchOptions(
+      [
+        { product_name: " DENIM JEANS ", brand: "", category: "JEANS", image_url: null },
+        { product_name: "DENIM JEANS", brand: "LEVIS", category: "OTHER", image_url: "https://x/p.jpg" },
+        { product_name: "SILK KURTA", brand: "AURA", category: "KURTA", image_url: "" },
+      ],
+      10,
+    );
+    expect(out).toEqual([
+      { name: "DENIM JEANS", brand: "LEVIS", category: "JEANS", hasPhoto: true },
+      { name: "SILK KURTA", brand: "AURA", category: "KURTA", hasPhoto: false },
+    ]);
+  });
+
+  it("skips blank names and stops at the limit", () => {
+    const rows = [{ product_name: "" }, { product_name: "A" }, { product_name: "B" }, { product_name: "C" }, { product_name: "A", image_url: "u" }];
+    const out = catalogueSearchOptions(rows, 2);
+    expect(out.map((o) => o.name)).toEqual(["A", "B"]);
+    expect(out[0].hasPhoto).toBe(true);
   });
 });
