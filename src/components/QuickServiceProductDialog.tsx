@@ -23,12 +23,18 @@ interface QuickServiceProductDialogProps {
   defaultQuantity?: number;
   /** Service lines: accept up to 3 decimals (0.5 kg). Off where qty must stay whole (goods, delivery challan). */
   allowDecimalQty?: boolean;
+  /** Sales Invoice goods (Settings → Sale "Ask size in the Qty window"): a Size box after the price. */
+  showSizeField?: boolean;
+  /** The barcode's own size, filled in the Size box. */
+  defaultSize?: string;
   onAdd: (data: {
     code: string;
     quantity: number;
     mrp: number;
     discountAmount?: number;
     description?: string;
+    /** Only when the Size box is shown. */
+    size?: string;
   }) => void;
 }
 
@@ -41,6 +47,8 @@ export const QuickServiceProductDialog = ({
   showDiscountField = false,
   defaultQuantity = 1,
   allowDecimalQty = false,
+  showSizeField = false,
+  defaultSize = "",
   onAdd,
 }: QuickServiceProductDialogProps) => {
   const defaultQtyText = String(Number.isFinite(defaultQuantity) && defaultQuantity >= 1 ? Math.floor(defaultQuantity) : 1);
@@ -49,6 +57,8 @@ export const QuickServiceProductDialog = ({
   const [mrp, setMrp] = useState<string>("");
   const [discountAmount, setDiscountAmount] = useState<string>("");
   const [description, setDescription] = useState("");
+  const [size, setSize] = useState("");
+  const sizeInputRef = useRef<HTMLInputElement>(null);
   const quantityInputRef = useRef<HTMLInputElement>(null);
   const mrpInputRef = useRef<HTMLInputElement>(null);
   const discountInputRef = useRef<HTMLInputElement>(null);
@@ -59,13 +69,18 @@ export const QuickServiceProductDialog = ({
       setMrp(defaultMrp && defaultMrp > 0 ? String(defaultMrp) : "");
       setDiscountAmount("");
       setDescription("");
+      setSize(defaultSize);
       setQuantity(defaultQtyText);
       setTimeout(() => {
+        // A quick Enter may already have moved on to the price (or further): leave it there.
+        const active = document.activeElement;
+        const later = [mrpInputRef, discountInputRef, sizeInputRef, descriptionRef].some((r) => r.current && r.current === active);
+        if (later) return;
         quantityInputRef.current?.focus();
         quantityInputRef.current?.select();
       }, 100);
     }
-  }, [open, defaultMrp, defaultQtyText]);
+  }, [open, defaultMrp, defaultQtyText, defaultSize]);
 
   const parsedQuantity = parseQtyValue(quantity, qtyUnit) ?? NaN;
 
@@ -81,6 +96,7 @@ export const QuickServiceProductDialog = ({
       mrp: mrpValue,
       discountAmount: disc > 0 ? disc : undefined,
       description: description.trim() || undefined,
+      ...(showSizeField ? { size: size.trim() || undefined } : {}),
     });
   };
 
@@ -96,16 +112,26 @@ export const QuickServiceProductDialog = ({
       e.preventDefault();
       if (showDiscountField) {
         discountInputRef.current?.focus();
+      } else if (showSizeField) {
+        sizeInputRef.current?.focus();
       } else {
         descriptionRef.current?.focus();
       }
     }
   };
 
-  const handleDiscountKeyDown = (e: React.KeyboardEvent) => {
+  const handleSizeKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Tab" || e.key === "Enter") {
       e.preventDefault();
       descriptionRef.current?.focus();
+    }
+  };
+
+  const handleDiscountKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Tab" || e.key === "Enter") {
+      e.preventDefault();
+      if (showSizeField) sizeInputRef.current?.focus();
+      else descriptionRef.current?.focus();
     }
   };
 
@@ -176,6 +202,22 @@ export const QuickServiceProductDialog = ({
                 onChange={(e) => setDiscountAmount(e.target.value)}
                 onKeyDown={handleDiscountKeyDown}
                 placeholder="Line discount in rupees"
+                className="h-9 mt-1"
+              />
+            </div>
+          )}
+          {showSizeField && (
+            <div>
+              <Label className="text-xs" htmlFor="quick-qty-size">Size</Label>
+              <Input
+                id="quick-qty-size"
+                ref={sizeInputRef}
+                type="text"
+                value={size}
+                onChange={(e) => setSize(e.target.value.slice(0, 30))}
+                onKeyDown={handleSizeKeyDown}
+                onFocus={(e) => e.currentTarget.select()}
+                placeholder="e.g. 38, XL, 6-8"
                 className="h-9 mt-1"
               />
             </div>

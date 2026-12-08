@@ -49,6 +49,7 @@ type Printed = {
   pages: number; shopNames: string[]; invoiceNos: string[]; grandTotals: string[]; totalQty: string[]; words: string[];
   discount: string[]; sgst: string[]; cgst: string[]; itemsAmount: string[]; pageNos: string[]; heads: string[]; firstRow: string[];
   jurisdiction: string[]; bank: string[]; firstPageLastSr: number; secondPageFirstSr: string; copies: string[]; addresses: string[]; gstins: string[]; detailLabels: string[];
+  logos: string[]; notes: string[]; rows: string[][];
 };
 
 async function printBill(page: import("@playwright/test").Page, number: string): Promise<Printed> {
@@ -103,6 +104,11 @@ test.beforeEach(async ({ page, backend }) => {
         detailLabels: [...(pages[0]?.querySelectorAll(".rajhans-a4-header div") || [])]
           .map((n) => (n.childElementCount === 0 ? (n.textContent || "").trim() : ""))
           .filter(Boolean),
+        logos: [...(pages[0]?.querySelectorAll('[data-testid^="rajhans-logo-"]') || [])].map((n) => n.getAttribute("data-testid") || ""),
+        notes: [...(pages[0]?.querySelectorAll('[data-testid="rajhans-line-note"]') || [])].map((n) => (n.textContent || "").trim()),
+        rows: [...(pages[0]?.querySelector("thead")?.closest("table")?.querySelectorAll("tbody tr") || [])].map((tr) =>
+          [...tr.querySelectorAll("td")].map((n) => (n.textContent || "").trim()),
+        ),
         heads: [...(pages[0]?.querySelector("thead")?.querySelectorAll("th") || [])].map((n) => (n.textContent || "").trim()),
         firstRow: [...(pages[0]?.querySelector("thead")?.closest("table")?.querySelector("tbody tr")?.querySelectorAll("td") || [])].map(
           (n) => (n.textContent || "").trim(),
@@ -181,4 +187,22 @@ test("Rajhans A4: a long bill continues on a second sheet with the header; total
   expect(printed.grandTotals).toEqual([total, total]);
   expect(printed.totalQty).toEqual(["90 Pcs", "90 Pcs"]);
   expect(printed.secondPageFirstSr).toBe(String(printed.firstPageLastSr + 1));
+});
+
+test("Rajhans A4: size and description typed in the Sale Bill Qty window print in Size and under the name; logo at both sides", async ({ page, backend }) => {
+  backend.tables.settings[0].bill_barcode_settings = {
+    ...(backend.tables.settings[0].bill_barcode_settings || {}),
+    logo_url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='30'><rect width='40' height='30' fill='%23c00'/></svg>",
+  };
+  const { sale, items } = saleWith([[22, 2, 2650], [24, 1, 2650]], "RJ/26-27/1610");
+  // As the Sale Bill saves them: the typed description after the name, the typed size in Size.
+  Object.assign(items[0], { product_name: "CARLOS T SHIRT — DESIGN 45, BLUE CHECK", size: "XL" });
+  Object.assign(items[1], { size: "6-8" });
+  backend.addRows("sales", [sale]).addRows("sale_items", items);
+  const printed = await printBill(page, "RJ/26-27/1610");
+
+  expect(printed.logos).toEqual(["rajhans-logo-left", "rajhans-logo-right"]);
+  expect(printed.rows[0].slice(0, 5)).toEqual(["1", "101", "CARLOS T SHIRTDESIGN 45, BLUE CHECK", "61099010", "XL"]);
+  expect(printed.notes).toEqual(["DESIGN 45, BLUE CHECK"]);
+  expect(printed.rows[1].slice(0, 5)).toEqual(["2", "101", "CARLOS T SHIRT", "61099010", "6-8"]);
 });

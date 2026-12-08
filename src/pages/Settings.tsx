@@ -3575,6 +3575,24 @@ export default function Settings() {
                       }
                     />
 
+                    {(settings.sale_settings as { sale_goods_ask_qty_dialog?: boolean } | undefined)?.sale_goods_ask_qty_dialog === true && (
+                      <SettingsToggle
+                        label="Ask size in the Qty window"
+                        description="A Size box after the price (filled with the barcode's size). Type another size if needed and press Enter; it prints in the bill's Size column. Description (optional) comes next and prints under the product name."
+                        id="sale_goods_ask_qty_size"
+                        checked={(settings.sale_settings as { sale_goods_ask_qty_size?: boolean } | undefined)?.sale_goods_ask_qty_size === true}
+                        onCheckedChange={(checked) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: {
+                              ...settings.sale_settings,
+                              sale_goods_ask_qty_size: checked,
+                            } as typeof settings.sale_settings,
+                          })
+                        }
+                      />
+                    )}
+
                     <SettingsToggle
                       label="Ask Price When Last Purchase Differs"
                       description="Show price selection dialog when last purchase price differs from master price during billing"

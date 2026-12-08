@@ -25,6 +25,17 @@ export function isSaleGoodsAskQtyDialogEnabled(
 }
 
 /**
+ * Settings → Sale → "Ask size in the Qty window" (under "Ask quantity…"): a Size box after the
+ * price, pre-filled with the barcode's size; what is typed prints in the bill's Size column.
+ * Default off, so shops that only type a quantity keep one Enter less.
+ */
+export function isSaleGoodsAskSizeEnabled(
+  saleSettings?: { sale_goods_ask_qty_dialog?: boolean | null; sale_goods_ask_qty_size?: boolean | null } | null,
+): boolean {
+  return isSaleGoodsAskQtyDialogEnabled(saleSettings) && saleSettings?.sale_goods_ask_qty_size === true;
+}
+
+/**
  * Sales Invoice goods Qty window → price for the line. Only a price the user changed is applied
  * (as sale price, MRP kept at least as high); unchanged keeps the normal price rules
  * (customer price memory, last purchase price, scheme discounts).

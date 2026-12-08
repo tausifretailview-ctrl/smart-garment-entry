@@ -23,6 +23,8 @@ export type RajhansLine = {
   sr: number;
   artNo: string;
   description: string;
+  /** Description typed in the Sale Bill Qty window: printed under the product name. */
+  note: string;
   hsn: string;
   size: string;
   qty: number;
@@ -37,9 +39,20 @@ export type RajhansLine = {
   amount: number;
 };
 
+/**
+ * The Sale Bill keeps a description typed in the Qty window as "PRODUCT — description" in the
+ * line's name. Split it so the product name and its description print on their own lines.
+ */
+export function rajhansSplitNote(particulars: string | null | undefined): { name: string; note: string } {
+  const text = String(particulars || "").trim();
+  const at = text.indexOf(" — ");
+  if (at <= 0) return { name: text, note: "" };
+  return { name: text.slice(0, at).trim(), note: text.slice(at + 3).trim() };
+}
+
 /** "CARLOS T SHIRT" (+ colour once, when the name does not already have it). Size has its own column. */
 export function rajhansDescription(item: Pick<RajhansItemInput, "particulars" | "color">): string {
-  const text = String(item.particulars || "").trim();
+  const text = rajhansSplitNote(item.particulars).name;
   const color = String(item.color || "").trim();
   if (color && !text.toLowerCase().includes(color.toLowerCase())) return `${text} ${color}`;
   return text;
@@ -49,7 +62,7 @@ export function rajhansDescription(item: Pick<RajhansItemInput, "particulars" | 
 export function rajhansArtNo(item: Pick<RajhansItemInput, "style" | "particulars">): string {
   const style = String(item.style || "").trim();
   if (!style) return "";
-  const name = String(item.particulars || "").trim().toLowerCase();
+  const name = rajhansSplitNote(item.particulars).name.toLowerCase();
   return name === style.toLowerCase() ? "" : style;
 }
 
@@ -81,6 +94,7 @@ export function computeRajhansInvoice(
     sr: l.sr,
     artNo: rajhansArtNo(items[i]),
     description: rajhansDescription(items[i]),
+    note: rajhansSplitNote(items[i].particulars).note,
     hsn: l.hsn,
     size: String(items[i].size || "").trim(),
     qty: l.qty,
@@ -188,8 +202,12 @@ export function rajhansDate(d?: Date | string | null): string {
   return `${date.getDate()}-${MONTHS[date.getMonth()]}-${String(date.getFullYear()).slice(-2)}`;
 }
 
-/** Item rows: ~5 mm for one line of description, +3.6 mm per extra wrapped line (≈40 chars). */
-export function estimateRajhansRowMm(description: string): number {
-  const lines = Math.max(1, Math.ceil(String(description || "").length / 40));
+/**
+ * Item rows: ~5 mm for one line of description, +3.6 mm per extra wrapped line (≈40 chars);
+ * a typed description under the name adds its own lines.
+ */
+export function estimateRajhansRowMm(description: string, note = ""): number {
+  const noteLines = String(note || "").trim() ? Math.ceil(String(note).trim().length / 45) : 0;
+  const lines = Math.max(1, Math.ceil(String(description || "").length / 40)) + noteLines;
   return 5 + (lines - 1) * 3.6;
 }

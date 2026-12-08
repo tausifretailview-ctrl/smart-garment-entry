@@ -8,6 +8,7 @@ import {
   rajhansDescription,
   rajhansDiscText,
   rajhansDiscountPercent,
+  rajhansSplitNote,
   rajhansSplitUdyam,
   rajhansTotalQtyUnit,
 } from "./rajhansA4Invoice";
@@ -146,5 +147,25 @@ describe("Rajhans A4 text", () => {
   it("longer descriptions take more row height", () => {
     expect(estimateRajhansRowMm("SHORT")).toBeCloseTo(5);
     expect(estimateRajhansRowMm("X".repeat(90))).toBeGreaterThan(estimateRajhansRowMm("X".repeat(30)));
+  });
+});
+
+describe("Rajhans A4 description typed in the Sale Bill Qty window", () => {
+  it("splits 'PRODUCT — description' into the name and the line under it", () => {
+    expect(rajhansSplitNote("SHIRT-TEST-2 — DESIGN 45, BLUE CHECK")).toEqual({ name: "SHIRT-TEST-2", note: "DESIGN 45, BLUE CHECK" });
+    expect(rajhansSplitNote("CARLOS T SHIRT")).toEqual({ name: "CARLOS T SHIRT", note: "" });
+    expect(rajhansSplitNote("")).toEqual({ name: "", note: "" });
+  });
+
+  it("prints the typed size and description on the line; colour stays with the name; ART No. still matches the Style", () => {
+    const inv = computeRajhansInvoice(
+      [{ particulars: "101 — DESIGN 45", style: "101", color: "RED", size: "XL", hsn: "6109", qty: 1, rate: 2650, total: 2650, gstPercent: 5 }],
+      { taxType: "inclusive", grandTotal: 2650 },
+    );
+    expect(inv.lines[0]).toMatchObject({ description: "101 RED", note: "DESIGN 45", size: "XL", artNo: "" });
+  });
+
+  it("a row with a description under it is taller", () => {
+    expect(estimateRajhansRowMm("SHIRT", "DESIGN 45")).toBeGreaterThan(estimateRajhansRowMm("SHIRT"));
   });
 });
