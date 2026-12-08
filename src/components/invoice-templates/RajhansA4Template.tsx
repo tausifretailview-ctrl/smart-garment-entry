@@ -105,7 +105,7 @@ const clean = (v?: string | null) => (v && String(v).trim() ? String(v).trim() :
 
 /**
  * Rajhans A4 — the Tally bill layout of the shop's suppliers (KRAZYKAT KNITWEAR sample):
- * shop header with logo (a Udyam No. typed in the address prints after the GSTIN), Buyer (Bill
+ * shop header with the logo at both sides (a Udyam No. typed in the address prints after the GSTIN), Buyer (Bill
  * to) beside the invoice details grid, items with ART No. / Size / Quantity / Rate / Disc % /
  * Amount, a flat bill discount, GST and round off written under the items, the Total row, amount
  * in words, the GST table with the UPI QR, bank details and the authorised signatory. Long bills
@@ -283,15 +283,19 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
 
   const header = (
     <div className="rajhans-a4-header">
-      {/* Shop: logo at the left, name and address centred */}
+      {/* Shop: logo at both sides, name and address centred */}
       <div style={{ position: "relative", borderBottom: LINE, padding: "5px 8px 4px", minHeight: "26mm", boxSizing: "border-box" }}>
-        {logoUrl ? (
-          <img
-            src={logoUrl}
-            alt=""
-            style={{ position: "absolute", left: "6px", top: "5px", width: "30mm", height: "22mm", objectFit: "contain" }}
-          />
-        ) : null}
+        {logoUrl
+          ? (["left", "right"] as const).map((side) => (
+              <img
+                key={side}
+                src={logoUrl}
+                alt=""
+                data-testid={`rajhans-logo-${side}`}
+                style={{ position: "absolute", [side]: "6px", top: "5px", width: "30mm", height: "22mm", objectFit: "contain" }}
+              />
+            ))
+          : null}
         <div style={{ textAlign: "center", padding: logoUrl ? "0 30mm" : "0 4mm" }}>
           <div style={{ fontSize: "24px", fontWeight: 800, lineHeight: 1.15, textTransform: "uppercase", letterSpacing: "0.3px" }} data-testid="rajhans-shop-name">
             {businessName}
@@ -384,7 +388,16 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
           case "art":
             return <td key={c.key} style={{ ...td, ...e }}>{l.artNo}</td>;
           case "desc":
-            return <td key={c.key} style={{ ...td, fontWeight: 700, wordBreak: "break-word", ...e }}>{l.description}</td>;
+            return (
+              <td key={c.key} style={{ ...td, fontWeight: 700, wordBreak: "break-word", ...e }}>
+                {l.description}
+                {l.note ? (
+                  <div style={{ fontWeight: 400, fontSize: "10px", lineHeight: 1.25 }} data-testid="rajhans-line-note">
+                    {l.note}
+                  </div>
+                ) : null}
+              </td>
+            );
           case "hsn":
             return <td key={c.key} style={{ ...td, ...e }}>{l.hsn}</td>;
           case "size":
@@ -716,7 +729,7 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
         slackMm: jurisdiction ? 7 : 3,
       })
     : planMotasPages(
-        lines.map((l) => estimateRajhansRowMm(l.description)),
+        lines.map((l) => estimateRajhansRowMm(l.description, l.note)),
         { headerMm: 85, theadMm: 8, closingMm: 100, frameMm: RAJHANS_FRAME_MM, slackMm: 6 },
       );
   const pageCount = pages.length;

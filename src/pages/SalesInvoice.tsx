@@ -27,6 +27,7 @@ import {
   isSalePaymentButtonsHidden,
   readSaleFocusQtyDefault,
   isSaleGoodsAskQtyDialogEnabled,
+  isSaleGoodsAskSizeEnabled,
   saleGoodsQtyDialogOverride,
 } from "@/utils/posGoodsAskQtyDialog";
 import { reportIfFails } from "@/lib/reportIfFails";
@@ -2583,6 +2584,8 @@ export default function SalesInvoice() {
       skipSizeGrid?: boolean;
       quantity?: number;
       description?: string;
+      /** Size typed in the Qty window (Settings → Sale "Ask size…"); prints in the bill's Size column. */
+      size?: string;
       skipQtyDialog?: boolean;
       /** Runs once the line is on the bill (not when a check stops the add). */
       afterAdded?: () => void;
@@ -2822,6 +2825,10 @@ export default function SalesInvoice() {
     const displayName = descNote
       ? `${buildProductDisplayName(product)} — ${descNote}`
       : buildProductDisplayName(product);
+    const typedSize = (options?.size || "").trim();
+    const lineSize = typedSize || variant.size;
+    // A line with its own size or description stays separate from other lines of the barcode.
+    const ownLineText = !!typedSize || !!descNote;
     
     // Brand-wise always resolves (even if customer.master Disc % is set).
     // Master only becomes bill-level flat when customer has zero brand-discount rows.
@@ -2852,7 +2859,9 @@ export default function SalesInvoice() {
       // Service: merge only same variant + same price (different MRP = separate line, like POS).
       const existingIndex = prev.findIndex((item) => {
         if (item.variantId !== variant.id || item.productId === "") return false;
-        if (!isServiceProduct) return true;
+        if (!isServiceProduct) {
+          return !ownLineText || (item.size === lineSize && item.productName === displayName);
+        }
         return (
           Math.abs(Number(item.salePrice || 0) - salePrice) < 0.005 &&
           Math.abs(Number(item.mrp || 0) - mrpToUse) < 0.005
@@ -2875,7 +2884,7 @@ export default function SalesInvoice() {
           productId: product.id,
           variantId: variant.id,
           productName: displayName,
-          size: variant.size,
+          size: lineSize,
           barcode: variant.barcode || '',
           color: variant.color || product.color || '',
           quantity: newLineQty,
@@ -3365,6 +3374,12 @@ export default function SalesInvoice() {
     : 0;
   const quickQtyDialogValues = {
     defaultQuantity: quickQtyIsGoods ? 1 : serviceDefaultQty,
+    showSizeField:
+      quickQtyIsGoods &&
+      isSaleGoodsAskSizeEnabled(
+        (settingsData as { sale_settings?: Parameters<typeof isSaleGoodsAskSizeEnabled>[0] } | null | undefined)?.sale_settings,
+      ),
+    defaultSize: quickQtyIsGoods ? String(quickServiceProductForAdd?.variant?.size || "") : "",
     // Goods sold by KG / LTR / MTR take decimals too (0.250 kg; supermarket go-live, Nov 2026).
     allowDecimalQty: !quickQtyIsGoods || isDecimalUOM(quickServiceProductForAdd?.product?.uom),
     defaultMrp: quickServiceProductForAdd?.variant
@@ -3377,10 +3392,12 @@ export default function SalesInvoice() {
     quantity,
     mrp,
     description,
+    size,
   }: {
     quantity: number;
     mrp: number;
     description?: string;
+    size?: string;
   }) => {
     const pending = quickServiceProductForAdd;
     if (!pending) return;
@@ -3393,7 +3410,7 @@ export default function SalesInvoice() {
         pending.product,
         pending.variant,
         saleGoodsQtyDialogOverride(mrp, quickQtyGoodsDefaultPrice, masterMrp),
-        { skipSizeGrid: true, quantity, description, skipQtyDialog: true },
+        { skipSizeGrid: true, quantity, description, size, skipQtyDialog: true },
       );
     } else {
       void addProductToInvoice(

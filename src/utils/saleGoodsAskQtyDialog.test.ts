@@ -1,13 +1,20 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { isSaleGoodsAskQtyDialogEnabled, saleGoodsQtyDialogOverride } from "./posGoodsAskQtyDialog";
+import { isSaleGoodsAskQtyDialogEnabled, isSaleGoodsAskSizeEnabled, saleGoodsQtyDialogOverride } from "./posGoodsAskQtyDialog";
 
 describe("Sales Invoice: ask quantity after selecting a product", () => {
   it("is off unless switched on in Settings → Sale", () => {
     expect(isSaleGoodsAskQtyDialogEnabled(undefined)).toBe(false);
     expect(isSaleGoodsAskQtyDialogEnabled({})).toBe(false);
     expect(isSaleGoodsAskQtyDialogEnabled({ sale_goods_ask_qty_dialog: true })).toBe(true);
+  });
+
+  it("asks the size only when both switches are on", () => {
+    expect(isSaleGoodsAskSizeEnabled(undefined)).toBe(false);
+    expect(isSaleGoodsAskSizeEnabled({ sale_goods_ask_qty_size: true })).toBe(false);
+    expect(isSaleGoodsAskSizeEnabled({ sale_goods_ask_qty_dialog: true })).toBe(false);
+    expect(isSaleGoodsAskSizeEnabled({ sale_goods_ask_qty_dialog: true, sale_goods_ask_qty_size: true })).toBe(true);
   });
 
   it("applies a price only when the user changed it, keeping MRP at least that high", () => {
