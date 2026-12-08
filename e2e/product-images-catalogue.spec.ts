@@ -201,3 +201,44 @@ test("Product Catalogue: tick several brands / categories, tick products in the 
   expect(pdf2).toContain(`Page ${Math.ceil(cards / 4)} of ${Math.ceil(cards / 4)}`);
   expect(await page.evaluate(() => localStorage.getItem("ezzy.catalogue.pdfLayout"))).toBe("2x2");
 });
+
+test("Product Catalogue: tick size groups in the Size group drop-down", async ({ page, backend }) => {
+  const g = (id: string, group_name: string) => ({ id, organization_id: E2E_ORG_ID, group_name, sizes: [], created_at: null, updated_at: null });
+  const p = (id: string, name: string, size_group_id: string | null) => ({ ...product(id, name, PHOTO), size_group_id });
+  const kurta = p("p1", "SILK KURTA", "sg-garments");
+  const shirt = p("p2", "LINEN SHIRT", "sg-garments");
+  const shoe = p("p3", "LEATHER SHOE", "sg-footwear");
+  const stole = p("p4", "COTTON STOLE", null);
+  backend
+    .addRows("size_groups", [g("sg-garments", "GARMENTS"), g("sg-footwear", "FOOTWEAR"), g("sg-kids", "KIDS")])
+    .addRows("products", [kurta, shirt, shoe, stole])
+    .addRows("product_variants", [
+      variant("v1", kurta, "M", 2, 1100),
+      variant("v2", shirt, "L", 3, 900),
+      variant("v3", shoe, "8", 4, 1500),
+      variant("v4", stole, "FREE", 5, 700),
+    ])
+    .addRows("product_images", [])
+    .honourInFilters("products");
+
+  await page.goto(`/${E2E_ORG_SLUG}/product-catalogue`);
+  await expect(page.getByRole("heading", { name: /Product Catalogue/ })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("catalogue-card")).toHaveCount(4);
+
+  await page.getByTestId("catalogue-size-group").click();
+  const list = page.getByTestId("catalogue-size-group-list");
+  await expect(list.getByRole("checkbox")).toHaveCount(3);
+  await list.getByRole("checkbox", { name: "FOOTWEAR" }).click();
+  await expect(page.getByTestId("catalogue-card")).toHaveCount(1);
+  await expect(page.getByTestId("catalogue-grid")).toContainText("LEATHER SHOE");
+  await list.getByRole("checkbox", { name: "GARMENTS" }).click();
+  await expect(page.getByTestId("catalogue-size-group")).toContainText("2 size groups");
+  await expect(page.getByTestId("catalogue-card")).toHaveCount(3);
+  await expect(page.getByTestId("catalogue-grid")).not.toContainText("COTTON STOLE");
+  // A group with no products shows none.
+  await list.getByRole("button", { name: "All size groups" }).click();
+  await list.getByRole("checkbox", { name: "KIDS" }).click();
+  await expect(page.getByTestId("catalogue-card")).toHaveCount(0);
+  await list.getByRole("button", { name: "All size groups" }).click();
+  await expect(page.getByTestId("catalogue-card")).toHaveCount(4);
+});
