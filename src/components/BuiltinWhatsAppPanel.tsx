@@ -37,7 +37,17 @@ const STATUS_LABELS: Record<GatewayStatus, string> = {
 };
 
 /** "Ezzy ERP WhatsApp" setup: link the shop's own number by scanning a QR (no third-party service). */
-export function BuiltinWhatsAppPanel({ lastStatus }: { lastStatus?: string | null }) {
+export function BuiltinWhatsAppPanel({
+  lastStatus,
+  onStatus,
+}: {
+  lastStatus?: string | null;
+  /**
+   * The live link status from the WhatsApp server. Settings enables "Enable WhatsApp API
+   * Integration" on it: in a new shop the saved status can still be empty right after linking.
+   */
+  onStatus?: (status: GatewayStatus | null) => void;
+}) {
   const { currentOrganization } = useOrganization();
   const queryClient = useQueryClient();
   const orgId = currentOrganization?.id;
@@ -74,6 +84,14 @@ export function BuiltinWhatsAppPanel({ lastStatus }: { lastStatus?: string | nul
     [orgId],
   );
 
+  const lastStatusRef = useRef(lastStatus);
+  lastStatusRef.current = lastStatus;
+  const onStatusRef = useRef(onStatus);
+  onStatusRef.current = onStatus;
+  useEffect(() => {
+    onStatusRef.current?.(status);
+  }, [status]);
+
   const apply = useCallback((res: ControlResponse) => {
     setStatus(res.status ?? null);
     setQr(res.qr ?? null);
@@ -85,6 +103,9 @@ export function BuiltinWhatsAppPanel({ lastStatus }: { lastStatus?: string | nul
   /**
    * Linking the number means this shop sends through Ezzy ERP WhatsApp: save the provider first,
    * so the settings reload below doesn't put the dropdown back on the old saved provider.
+   * In a new shop that call makes the shop's WhatsApp settings row, and the server could not save
+   * "connected" before the row was there (it only updates the row; Rajhans, Dec 2026): ask for
+   * the status once more so it is saved now.
    */
   const onLinked = useCallback(async () => {
     if (orgId) {
@@ -93,15 +114,24 @@ export function BuiltinWhatsAppPanel({ lastStatus }: { lastStatus?: string | nul
         p_send_provider: "builtin",
       });
       if (error) console.warn("set_whatsapp_send_provider failed:", error);
+      else await call("status").catch(() => null);
     }
     await queryClient.invalidateQueries({ queryKey: ["whatsapp-api-settings"] });
-  }, [orgId, queryClient]);
+  }, [orgId, queryClient, call]);
 
   // Initial status
   useEffect(() => {
     if (!orgId) return;
-    call("status").then(apply).catch(() => setStatus("disconnected"));
-  }, [orgId, call, apply]);
+    call("status")
+      .then((res) => {
+        apply(res);
+        // The server saves the status it reports; reload the saved settings when they say otherwise.
+        if (res.status === "connected" && lastStatusRef.current !== "connected") {
+          void queryClient.invalidateQueries({ queryKey: ["whatsapp-api-settings"] });
+        }
+      })
+      .catch(() => setStatus("disconnected"));
+  }, [orgId, call, apply, queryClient]);
 
   // Poll while waiting for the scan
   useEffect(() => {
