@@ -206,6 +206,32 @@ export function splitCatalogueParts<T>(items: T[], max: number): T[][] {
   return out;
 }
 
+/**
+ * The search list under the catalogue's search box: one line per product name (the same article
+ * saved at several prices is one line), with its brand / category and whether any row has a photo.
+ */
+export function catalogueSearchOptions(
+  rows: ReadonlyArray<{ product_name?: string | null; brand?: string | null; category?: string | null; image_url?: string | null }>,
+  max: number,
+): Array<{ name: string; brand: string; category: string; hasPhoto: boolean }> {
+  const byName = new Map<string, { name: string; brand: string; category: string; hasPhoto: boolean }>();
+  for (const r of rows) {
+    const name = (r.product_name || "").trim();
+    if (!name) continue;
+    const cur = byName.get(name);
+    const photo = !!(r.image_url || "").trim();
+    if (cur) {
+      cur.hasPhoto ||= photo;
+      if (!cur.brand) cur.brand = (r.brand || "").trim();
+      if (!cur.category) cur.category = (r.category || "").trim();
+    } else {
+      if (byName.size >= max) continue;
+      byName.set(name, { name, brand: (r.brand || "").trim(), category: (r.category || "").trim(), hasPhoto: photo });
+    }
+  }
+  return [...byName.values()];
+}
+
 export const CATALOGUE_COLS = 3;
 export const CATALOGUE_ROWS = 3;
 

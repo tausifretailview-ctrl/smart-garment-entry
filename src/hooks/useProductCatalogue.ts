@@ -12,6 +12,7 @@ import { whatsappShareUrl } from "@/lib/storefrontShare";
 import {
   buildCatalogueItems,
   buildProductCataloguePdf,
+  catalogueSearchOptions,
   catalogueStockCounts,
   splitCatalogueParts,
   type CatalogueProduct,
@@ -37,6 +38,11 @@ const PRODUCT_COLUMNS = "id, product_name, brand, category, style, color, image_
  */
 export const CATALOGUE_MAX_IN_PDF = 240;
 export const CATALOGUE_ALL = "__all__";
+/** Products a user can tick in the search list at one time (one request reads them all). */
+export const CATALOGUE_MAX_PICKED = 100;
+
+/** A product name in the search list: tick it to put that article in the catalogue. */
+export type CataloguePickOption = { name: string; brand: string; category: string; hasPhoto: boolean };
 
 /** Products that have a gallery photo (first MAX_GALLERY_ROWS rows). The gallery is optional. */
 async function fetchGalleryProductIds(orgId: string): Promise<string[]> {
@@ -75,8 +81,12 @@ export function useProductCatalogue() {
   const { data: settings } = useSettings();
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
-  const [brand, setBrand] = useState(CATALOGUE_ALL);
-  const [category, setCategory] = useState(CATALOGUE_ALL);
+  // Several brands / categories may be ticked; none ticked = all.
+  const [brands, setBrands] = useState<string[]>([]);
+  const [categories, setCategories] = useState<string[]>([]);
+  // Products ticked in the search list (by name, one card per article). While any are ticked the
+  // catalogue is exactly those, whatever the search, brand or category.
+  const [picked, setPicked] = useState<string[]>([]);
   // Opens on products that have a photo and stock in hand: what a customer can be shown and sold.
   const [stockFilter, setStockFilter] = useState<CatalogueStockFilter>("in");
   const [onlyWithPhoto, setOnlyWithPhoto] = useState(true);
@@ -86,7 +96,7 @@ export function useProductCatalogue() {
   const [title, setTitle] = useState("Product Catalogue");
   const [phone, setPhone] = useState("");
   const [deselected, setDeselected] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState<"" | "download" | "share">("");
+  const [busy, setBusy] = useState<"" | "download" | "share" | "preview">("");
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebounced(search.trim()), 350);
@@ -113,8 +123,31 @@ export function useProductCatalogue() {
     },
   });
 
+  // Names matching the search, for the tick list under the search box (brand / category ticks apply).
+  const { data: pickOptions, isFetching: pickOptionsLoading } = useQuery({
+    queryKey: ["catalogue-pick-options", orgId, debounced, brands, categories],
+    enabled: !!orgId && debounced.length > 0,
+    staleTime: STALE_FREQUENT,
+    queryFn: async (): Promise<CataloguePickOption[]> => {
+      const t = debounced.replace(/[%,()]/g, " ");
+      let q = supabase
+        .from("products")
+        .select("product_name, brand, category, image_url")
+        .eq("organization_id", orgId!)
+        .eq("status", "active")
+        .is("deleted_at", null)
+        .neq("product_type", "service")
+        .or(`product_name.ilike.%${t}%,brand.ilike.%${t}%,category.ilike.%${t}%,style.ilike.%${t}%`);
+      if (brands.length > 0) q = q.in("brand", brands);
+      if (categories.length > 0) q = q.in("category", categories);
+      const { data: rows, error } = await q.order("product_name").limit(300);
+      if (error) throw error;
+      return catalogueSearchOptions(rows ?? [], 60);
+    },
+  });
+
   const { data, isFetching } = useQuery({
-    queryKey: ["catalogue-products", orgId, debounced, brand, category, onlyWithPhoto],
+    queryKey: ["catalogue-products", orgId, picked.length > 0 ? "" : debounced, picked.length > 0 ? [] : brands, picked.length > 0 ? [] : categories, picked, onlyWithPhoto],
     enabled: !!orgId,
     staleTime: STALE_FREQUENT,
     queryFn: async () => {
@@ -126,8 +159,9 @@ export function useProductCatalogue() {
           .eq("status", "active")
           .is("deleted_at", null)
           .neq("product_type", "service");
-        if (brand !== CATALOGUE_ALL) q = q.eq("brand", brand);
-        if (category !== CATALOGUE_ALL) q = q.eq("category", category);
+        if (picked.length > 0) return q.in("product_name", picked);
+        if (brands.length > 0) q = q.in("brand", brands);
+        if (categories.length > 0) q = q.in("category", categories);
         if (debounced) {
           const t = debounced.replace(/[%,()]/g, " ");
           q = q.or(`product_name.ilike.%${t}%,brand.ilike.%${t}%,category.ilike.%${t}%,style.ilike.%${t}%`);
@@ -326,6 +360,39 @@ export function useProductCatalogue() {
     }
   };
 
+  const togglePick = (name: string) =>
+    setPicked((prev) => {
+      if (prev.includes(name)) return prev.filter((n) => n !== name);
+      if (prev.length >= CATALOGUE_MAX_PICKED) {
+        toast.error(`Up to ${CATALOGUE_MAX_PICKED} products can be ticked at a time`);
+        return prev;
+      }
+      return [...prev, name];
+    });
+  const clearPicked = () => setPicked([]);
+
+  /**
+   * Preview: the catalogue PDF as it will be sent (first part when it is made as several).
+   * Null when nothing is selected.
+   */
+  const preview = async (): Promise<File[] | null> => {
+    setBusy("preview");
+    try {
+      return await makePdfs();
+    } catch {
+      toast.error("Could not make the catalogue PDF");
+      return null;
+    } finally {
+      setBusy("");
+    }
+  };
+
+  // One brand / category (the Field Sales app's single choice): ALL = none ticked.
+  const brand = brands.length === 1 ? brands[0] : CATALOGUE_ALL;
+  const setBrand = (v: string) => setBrands(v === CATALOGUE_ALL ? [] : [v]);
+  const category = categories.length === 1 ? categories[0] : CATALOGUE_ALL;
+  const setCategory = (v: string) => setCategories(v === CATALOGUE_ALL ? [] : [v]);
+
   const toggle = (id: string) =>
     setDeselected((prev) => {
       const next = new Set(prev);
@@ -340,6 +407,11 @@ export function useProductCatalogue() {
     search, setSearch,
     brand, setBrand,
     category, setCategory,
+    brands, setBrands,
+    categories, setCategories,
+    picked, togglePick, clearPicked,
+    pickOptions: debounced ? pickOptions ?? [] : [],
+    pickOptionsLoading,
     stockFilter, setStockFilter,
     onlyWithPhoto, setOnlyWithPhoto,
     showSizes, setShowSizes,
@@ -358,5 +430,6 @@ export function useProductCatalogue() {
     stockCounts,
     download,
     share,
+    preview,
   };
 }

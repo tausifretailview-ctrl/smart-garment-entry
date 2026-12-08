@@ -102,3 +102,88 @@ test("Quick Stock shows a Photo column only when a product has a photo", async (
   expect(pdf).toContain("SILK KURTA");
   expect(pdf).toContain("/Subtype /Image");
 });
+
+test("Product Catalogue: tick several brands / categories, tick products in the search list, preview the PDF", async ({ page, backend }, testInfo) => {
+  const p = (id: string, name: string, brand: string, category: string) => ({ ...product(id, name, PHOTO), brand, category });
+  const silk = p("p1", "SILK KURTA", "AURA", "KURTA");
+  const linen = p("p2", "LINEN SHIRT", "LEE", "SHIRT");
+  const denim = p("p3", "DENIM JEANS", "LEVIS", "JEANS");
+  const cotton = p("p4", "COTTON KURTA", "AURA", "KURTA");
+  backend
+    .addRows("products", [silk, linen, denim, cotton])
+    .addRows("product_variants", [
+      variant("v1", silk, "M", 2, 1100),
+      variant("v2", linen, "L", 3, 900),
+      variant("v3", denim, "32", 4, 1500),
+      variant("v4", cotton, "S", 5, 700),
+    ])
+    .addRows("product_images", [])
+    .honourInFilters("products");
+
+  await page.goto(`/${E2E_ORG_SLUG}/product-catalogue`);
+  await expect(page.getByRole("heading", { name: /Product Catalogue/ })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("catalogue-card")).toHaveCount(4);
+
+  // Brand: tick two of three.
+  await page.getByTestId("catalogue-brand").click();
+  const brandList = page.getByTestId("catalogue-brand-list");
+  await brandList.getByRole("checkbox", { name: "AURA" }).click();
+  await brandList.getByRole("checkbox", { name: "LEE" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("catalogue-brand")).toHaveText(/2 brands/);
+  await expect(page.getByTestId("catalogue-card")).toHaveCount(3);
+  await expect(page.getByTestId("catalogue-grid")).not.toContainText("DENIM JEANS");
+
+  // Category on top: only KURTA of those brands.
+  await page.getByTestId("catalogue-category").click();
+  await page.getByTestId("catalogue-category-list").getByRole("checkbox", { name: "KURTA" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("catalogue-category")).toHaveText(/KURTA/);
+  await expect(page.getByTestId("catalogue-card")).toHaveCount(2);
+
+  // Back to all brands and categories.
+  await page.getByTestId("catalogue-brand").click();
+  await page.getByTestId("catalogue-brand-list").getByRole("button", { name: "All brands" }).click();
+  await page.keyboard.press("Escape");
+  await page.getByTestId("catalogue-category").click();
+  await page.getByTestId("catalogue-category-list").getByRole("button", { name: "All categories" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("catalogue-card")).toHaveCount(4);
+
+  // Search list with tick boxes: tick two products; the catalogue is just those two.
+  await page.locator("#catalogue-search").fill("e");
+  const list = page.getByTestId("catalogue-search-list");
+  await expect(list.getByTestId("catalogue-search-option")).not.toHaveCount(0);
+  await list.getByRole("checkbox", { name: "Tick DENIM JEANS" }).click();
+  await list.getByRole("checkbox", { name: "Tick LINEN SHIRT" }).click();
+  await expect(list).toBeVisible(); // stays open while ticking
+  await expect(page.getByTestId("catalogue-picked")).toContainText("Ticked products (2)");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("catalogue-card")).toHaveCount(2);
+  await expect(page.getByTestId("catalogue-grid")).toContainText("DENIM JEANS");
+  await expect(page.getByTestId("catalogue-grid")).toContainText("LINEN SHIRT");
+  await expect(page.getByTestId("catalogue-count")).toHaveText("2 of 2 products selected");
+
+  // Preview: the PDF in a window before sending.
+  await page.getByTestId("catalogue-preview-open").click();
+  const preview = page.getByTestId("catalogue-preview");
+  await expect(preview).toBeVisible({ timeout: 30_000 });
+  const src = await preview.getByTestId("catalogue-preview-frame").getAttribute("src");
+  expect(src).toMatch(/^blob:/);
+  const pdfText = await page.evaluate(async (u) => {
+    const buf = await (await fetch(u!)).arrayBuffer();
+    return Array.from(new Uint8Array(buf), (b) => String.fromCharCode(b)).join("");
+  }, src);
+  expect(pdfText.startsWith("%PDF-")).toBe(true);
+  expect(pdfText).toContain("DENIM JEANS");
+  expect(pdfText).not.toContain("SILK KURTA");
+  await page.screenshot({ path: testInfo.outputPath("catalogue-preview.png") });
+  // Download from the preview window.
+  const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), preview.getByTestId("catalogue-preview-download").click()]);
+  expect(dl.suggestedFilename()).toMatch(/_Catalogue\.pdf$/);
+  await page.keyboard.press("Escape");
+
+  // Clear ticks: the search applies again.
+  await page.getByTestId("catalogue-picked-clear").click();
+  await expect(page.getByTestId("catalogue-picked")).toHaveCount(0);
+});
