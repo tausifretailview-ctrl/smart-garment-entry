@@ -16,11 +16,23 @@ describe("store banners saved in organization settings", () => {
     expect(banners[0]).toEqual({
       id: "a",
       image_url: "https://cdn.example/a.jpg",
+      mobile_image_url: "",
       heading: "New",
       subheading: "",
       target: "new-arrival",
     });
     expect(banners[1].id).toBe("banner-2");
+  });
+
+  it("keeps a tall phone photo only when it is a safe https link", () => {
+    const [good, bad] = parseStorefrontBanners({
+      storefront_banners: [
+        { id: "a", image_url: "https://cdn.example/a.jpg", mobile_image_url: " https://cdn.example/a-phone.jpg " },
+        { id: "b", image_url: "https://cdn.example/b.jpg", mobile_image_url: "javascript:alert(1)" },
+      ],
+    });
+    expect(good.mobile_image_url).toBe("https://cdn.example/a-phone.jpg");
+    expect(bad.mobile_image_url).toBe("");
   });
 
   it("is empty when nothing usable is saved", () => {

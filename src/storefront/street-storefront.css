@@ -2083,8 +2083,28 @@ body.ella-root.street-root { overflow-x: clip; }
 
 /* --- banner shape, product photos, middle banner, footer logo -----------------
    The banner keeps the shape of the shop's own photo (--st-hero-ratio, set from the
-   first banner photo once it loads), so a phone shows the whole banner. */
+   first banner photo once it loads), so a phone shows the whole banner. On phones the
+   photo is the banner's tall phone photo when the shop added one. */
 .street-store .st-hero-images[style*="--st-hero-ratio"] { aspect-ratio: var(--st-hero-ratio); height: auto; }
+
+/* Tall phone banner: a banner with a phone photo (Website → Theme → Phone photo) takes that
+   tall photo's shape on phones, as big fashion stores do, but never taller than the screen
+   under the header. Its wording is larger, with the small line shown. */
+@media (max-width: 1023px) {
+  .street-store .st-hero-images[style*="--st-hero-ratio"] {
+    max-height: calc(100vh - var(--st-header-h));
+    max-height: calc(100svh - var(--st-header-h));
+  }
+  .street-store .st-hero-phone-photo .st-slide-image .st-slide-photo { object-position: center top; }
+  .ella-store.street-store .st-hero-images.st-hero-phone-photo .st-slide-copy { bottom: 44px; gap: 10px; }
+  .ella-store.street-store .st-hero-images.st-hero-phone-photo .st-slide-title {
+    font-size: clamp(28px, 8.5vw, 40px);
+    -webkit-line-clamp: 2;
+  }
+  .ella-store.street-store .st-hero-images.st-hero-phone-photo .st-slide-sub { display: block; }
+  .ella-store.street-store .st-hero-images.st-hero-phone-photo .st-btn { font-size: 12px; height: 40px; padding: 0 18px; }
+  .ella-store.street-store .st-hero-images.st-hero-phone-photo .st-dots { bottom: 16px; }
+}
 
 /* product photos: a phone shows the photo and the price on one screen */
 .street-store .st-gallery-item { max-height: 54vh; }

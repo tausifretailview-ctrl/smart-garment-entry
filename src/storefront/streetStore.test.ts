@@ -115,7 +115,14 @@ describe("Street theme home page is built from the shop's own catalogue", () => 
   it("uploaded banners replace the samples and open the section they point at", () => {
     const slides = buildStreetBannerSlides(
       [
-        { id: "b1", image_url: "https://cdn.example/1.jpg", heading: "", subheading: "", target: "jeans" },
+        {
+          id: "b1",
+          image_url: "https://cdn.example/1.jpg",
+          mobile_image_url: "https://cdn.example/1-phone.jpg",
+          heading: "",
+          subheading: "",
+          target: "jeans",
+        },
         { id: "b2", image_url: "https://cdn.example/2.jpg", heading: "Winter", subheading: "Layers", target: "" },
       ],
       nav,
@@ -123,6 +130,8 @@ describe("Street theme home page is built from the shop's own catalogue", () => 
     );
     expect(slides.map((s) => s.kind)).toEqual(["image", "image"]);
     expect(slides[0].image).toBe("https://cdn.example/1.jpg");
+    expect(slides[0].mobileImage).toBe("https://cdn.example/1-phone.jpg");
+    expect(slides[1].mobileImage).toBeNull();
     expect(slides[0].target?.label).toBe("Jeans");
     expect(slides[1].title).toBe("Winter");
     expect(slides[1].target).toBeNull();
@@ -172,6 +181,9 @@ describe("Street / Zari home page banners", () => {
   it("keeps the banner photo's own shape, within limits", () => {
     expect(streetHeroRatio(1920, 700)).toBe(2.743);
     expect(streetHeroRatio(1080, 1350)).toBe(0.8);
+    // a tall phone photo keeps its shape down to 1 : 2
+    expect(streetHeroRatio(1080, 1620)).toBe(0.667);
+    expect(streetHeroRatio(1080, 2400)).toBe(0.5);
     expect(streetHeroRatio(3000, 300)).toBe(4);
     expect(streetHeroRatio(0, 0)).toBeNull();
   });

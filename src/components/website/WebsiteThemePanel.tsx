@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Check, ExternalLink, ImagePlus, Tag, Trash2, Video } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ExternalLink, ImagePlus, Smartphone, Tag, Trash2, Video } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -367,6 +367,10 @@ function StoreBanners({
   const [dirty, setDirty] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  // Phone photo: one hidden file box; phoneForRef holds the banner it is for.
+  const phoneFileRef = useRef<HTMLInputElement | null>(null);
+  const phoneForRef = useRef<string | null>(null);
+  const [phoneUploading, setPhoneUploading] = useState<string | null>(null);
 
   useEffect(() => {
     if (ready && !dirty) setBanners(saved ?? []);
@@ -403,6 +407,7 @@ function StoreBanners({
         added.push({
           id: `banner-${Date.now()}-${added.length}`,
           image_url,
+          mobile_image_url: "",
           heading: "",
           subheading: "",
           target: "",
@@ -418,6 +423,30 @@ function StoreBanners({
     }
   };
 
+  const pickPhonePhoto = (bannerId: string) => {
+    phoneForRef.current = bannerId;
+    phoneFileRef.current?.click();
+  };
+
+  const onPhoneFile = async (files: FileList | null) => {
+    const bannerId = phoneForRef.current;
+    const file = files?.[0];
+    if (!orgId || !bannerId || !file) return;
+    setPhoneUploading(bannerId);
+    try {
+      const mobile_image_url = await uploadStorefrontBannerImage(orgId, file);
+      setBanners((prev) => prev.map((b) => (b.id === bannerId ? { ...b, mobile_image_url } : b)));
+      setDirty(true);
+      toast.success("Phone photo uploaded. Press Save banners to publish.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setPhoneUploading(null);
+      phoneForRef.current = null;
+      if (phoneFileRef.current) phoneFileRef.current.value = "";
+    }
+  };
+
   const full = banners.length >= STOREFRONT_BANNERS_MAX;
 
   return (
@@ -427,7 +456,11 @@ function StoreBanners({
           <h3 className="text-sm font-semibold text-slate-900">Home page banners (Street and Zari themes)</h3>
           <p className="text-sm text-muted-foreground">
             Until you add your own, the store shows sample banners made from your products. Use wide images, about
-            1920 × 800. Phones show the whole image, smaller.
+            1920 × 800.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            For a tall banner on phones, like big fashion stores, add a <span className="font-medium">Phone photo</span>{" "}
+            to each banner: a tall image, about 1080 × 1620. Without one, phones show the whole wide image, smaller.
           </p>
         </div>
         <div className="flex gap-2">
@@ -438,6 +471,14 @@ function StoreBanners({
             multiple
             className="hidden"
             onChange={(e) => void onFiles(e.target.files)}
+          />
+          <input
+            ref={phoneFileRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            data-testid="banner-phone-file"
+            onChange={(e) => void onPhoneFile(e.target.files)}
           />
           <Button
             variant="outline"
@@ -468,6 +509,43 @@ function StoreBanners({
                 alt=""
                 className="h-16 w-36 shrink-0 rounded border border-slate-200 object-cover"
               />
+              <div className="flex shrink-0 items-center gap-1">
+                {banner.mobile_image_url ? (
+                  <img
+                    src={banner.mobile_image_url}
+                    alt=""
+                    title="Phone photo"
+                    className="h-16 w-11 rounded border border-slate-200 object-cover"
+                  />
+                ) : null}
+                <div className="flex flex-col gap-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2 text-xs"
+                    aria-label={`Banner ${index + 1} phone photo`}
+                    disabled={!orgId || phoneUploading !== null}
+                    onClick={() => pickPhonePhoto(banner.id)}
+                  >
+                    <Smartphone className="mr-1 h-3.5 w-3.5" />
+                    {phoneUploading === banner.id
+                      ? "Uploading…"
+                      : banner.mobile_image_url
+                        ? "Change phone photo"
+                        : "Phone photo"}
+                  </Button>
+                  {banner.mobile_image_url ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-xs text-destructive"
+                      onClick={() => patch(banner.id, { mobile_image_url: "" })}
+                    >
+                      Remove phone photo
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
               <div className="grid min-w-[16rem] flex-1 gap-2 sm:grid-cols-3">
                 <Input
                   value={banner.heading}
