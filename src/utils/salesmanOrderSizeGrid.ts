@@ -83,39 +83,53 @@ export function sizeSheetPrefill(
 }
 
 export type SizeSheetSection<T> = {
-  /** Price lot (`priceLotKey`). */
+  /** Size group + price lot (`priceLotKey`) + MRP. */
   key: string;
   price: number;
-  /** One MRP for the whole lot, else null. */
+  /** One MRP for the whole section, else null. */
   mrp: number | null;
-  /** One size group for the whole lot, else null. */
+  /** The section's size group (null: no size group). */
   sizeGroupId: string | null;
   cells: T[];
 };
 
-/** One colour's size boxes split into price lots, cheapest first (cells keep their order). */
-export function sizeSheetSections<T extends { sale_price?: number | null; mrp?: number | null; size_group_id?: string | null }>(
-  cells: readonly T[],
-): SizeSheetSection<T>[] {
+function smallestSize(cells: ReadonlyArray<{ size?: string | null }>): number {
+  let min = Number.POSITIVE_INFINITY;
+  for (const c of cells) {
+    const n = parseFloat(String(c.size ?? ""));
+    if (Number.isFinite(n) && n < min) min = n;
+  }
+  return min;
+}
+
+/**
+ * One colour's size boxes split into sections, cheapest first (cells keep their order). A
+ * section is one size group at one sale price and MRP (Dec 2026: an article of several size
+ * groups and MRPs is one search result in Field Sales; the sheet shows each group and MRP).
+ * Same price: the section with the smaller sizes first.
+ */
+export function sizeSheetSections<
+  T extends { size?: string | null; sale_price?: number | null; mrp?: number | null; size_group_id?: string | null },
+>(cells: readonly T[]): SizeSheetSection<T>[] {
   const lots = new Map<string, T[]>();
   for (const c of cells) {
-    const key = priceLotKey(c.sale_price);
+    const key = `${c.size_group_id || ""}|${priceLotKey(c.sale_price)}|${priceLotKey(c.mrp)}`;
     lots.set(key, [...(lots.get(key) || []), c]);
   }
   return Array.from(lots.entries())
     .map(([key, list]) => {
-      const mrps = new Set(list.map((c) => Number(c.mrp) || 0));
-      const groups = new Set(list.map((c) => c.size_group_id || null));
-      const group = groups.size === 1 ? [...groups][0] : null;
+      const mrp = Number(list[0].mrp) || 0;
       return {
         key,
-        price: Number(key),
-        mrp: mrps.size === 1 ? [...mrps][0] || null : null,
-        sizeGroupId: group,
+        price: Number(priceLotKey(list[0].sale_price)),
+        mrp: mrp || null,
+        sizeGroupId: list[0].size_group_id || null,
         cells: list,
+        first: smallestSize(list),
       };
     })
-    .sort((a, b) => a.price - b.price);
+    .sort((a, b) => a.price - b.price || a.first - b.first || (a.mrp ?? 0) - (b.mrp ?? 0))
+    .map(({ first: _first, ...section }) => section);
 }
 
 /** "Sizes 5–11" / "Size 2". */

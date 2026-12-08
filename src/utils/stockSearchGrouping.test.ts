@@ -76,9 +76,11 @@ describe("screens use the setting (source)", () => {
     expect(src).toContain("product_variants(mrp, pur_price, sale_price, barcode, size)");
   });
 
-  it("Field Sales groups by size group, its size sheet keeps to it, and its order card too", () => {
+  it("Field Sales (Dec 2026): one result per article; the size sheet splits each size into its group", () => {
     const src = readFileSync("src/pages/salesman/SalesmanOrderEntry.tsx", "utf8");
-    expect(src).toContain("fieldSalesNameGroupKey(name, sizeGroupOf(v), searchBySizeGroup)");
+    expect(src).toContain("fieldSalesNameGroupKey(name, null, false)");
+    expect(src).toContain("split = splitSizesBySizeGroup(ownGroup.get(pid), sizesOf.get(pid) ?? [], shopSizeGroups);");
+    // An order card saved before (grouped by size group) still edits its own group's sizes.
     expect(src).toContain("return (split.get(groupSizeKey(v.size)) ?? own) === wantGroup;");
     expect(src).toContain("`${item.product.product_name}|sg:${item.product.size_group_id ?? \"\"}`");
   });

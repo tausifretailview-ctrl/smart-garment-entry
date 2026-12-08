@@ -5204,7 +5204,7 @@ export default function Settings() {
                       <SettingsToggle
                         id="stock_search_by_article"
                         label="Search by article only (all brands and size groups together)"
-                        description="Size Stock (computer) and the Field Sales product search: an article shows once (e.g. TENIS), with every brand and size group in it. The stock sheet shows each brand's row with all their sizes, and the Total adds up each size across the brands. When this is on, the two size group options below are not used. Off by default."
+                        description="Size Stock (computer): an article shows once (e.g. TENIS), with every brand and size group in it. The stock sheet shows each brand's row with all their sizes, and the Total adds up each size across the brands. When this is on, the two size group options below are not used. Off by default. The Field Sales app always shows an article once and splits its size sheet by size group and MRP."
                         checked={settings.sale_settings?.stock_search_by_article === true}
                         onCheckedChange={(checked) =>
                           setSettings({
@@ -5218,7 +5218,7 @@ export default function Settings() {
                       <SettingsToggle
                         id="stock_search_by_size_group"
                         label="Search by article and size group (all brands together)"
-                        description="Size Stock (computer) and the Field Sales product search: an article sold under several brands shows once per size group (e.g. TENIS · 6-10, TENIS · 1S-7S) instead of once per brand. The stock sheet still shows each brand's row and a Total. Off by default."
+                        description="Size Stock (computer): an article sold under several brands shows once per size group (e.g. TENIS · 6-10, TENIS · 1S-7S) instead of once per brand. The stock sheet still shows each brand's row and a Total. Off by default. The Field Sales app always shows an article once and splits its size sheet by size group and MRP."
                         checked={settings.sale_settings?.stock_search_by_size_group === true}
                         onCheckedChange={(checked) =>
                           setSettings({
@@ -5232,7 +5232,7 @@ export default function Settings() {
                       <SettingsToggle
                         id="stock_search_split_size_groups"
                         label="Show each size group of a product as its own search result"
-                        description="Size Stock (computer) and the Field Sales product search: a product with sizes from two size groups (e.g. sizes 1-6 and 7-11) shows twice, SHOES · 1-6 and SHOES · 7-11, and each shows only its own sizes. Sizes are matched to your Size Groups list. The option above already does this. Off by default."
+                        description="Size Stock (computer): a product with sizes from two size groups (e.g. sizes 1-6 and 7-11) shows twice, SHOES · 1-6 and SHOES · 7-11, and each shows only its own sizes. Sizes are matched to your Size Groups list. The option above already does this. Off by default. The Field Sales app always shows an article once and splits its size sheet by size group and MRP."
                         checked={settings.sale_settings?.stock_search_split_size_groups === true}
                         onCheckedChange={(checked) =>
                           setSettings({

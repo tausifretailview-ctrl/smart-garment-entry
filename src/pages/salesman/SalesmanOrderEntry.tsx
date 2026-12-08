@@ -44,13 +44,11 @@ import {
   fieldSalesNameGroupKey,
   groupSizeKey,
   joinBrands,
-  readStockSearchSplitSizeGroups,
   splitSizesBySizeGroup,
   type SizeGroupDef,
 } from "@/utils/stockSearchGrouping";
 import { useSizeGroups } from "@/lib/data/sizeGroups";
 import { useFreshSizeGroupData } from "@/hooks/useFreshSizeGroupData";
-import { useSettings } from "@/hooks/useSettings";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { FieldSheet } from "@/components/fieldSales/FieldSheet";
 import { FIELD_SALES_SAFE_BOTTOM, FIELD_SALES_SAFE_TOP } from "@/hooks/useFieldSalesShell";
@@ -182,6 +180,20 @@ const orderGroupKey = (item: OrderItem) =>
     : item.product.product_name);
 
 /** Order lines as one group per article / product name, sizes in garment order within each colour. */
+/** How many MRPs a merged search result has (one article at several MRPs). */
+function mrpCount(variants: ReadonlyArray<{ mrp?: number | null }>): number {
+  return new Set(variants.map((v) => Number(v.mrp) || 0).filter((m) => m > 0)).size;
+}
+
+/** "₹123–₹143" when the result's sizes sell at more than one price, else null. */
+function priceRangeLabel(variants: ReadonlyArray<{ sale_price?: number | null; mrp?: number | null }>): string | null {
+  const prices = variants.map((v) => Number(v.sale_price || v.mrp) || 0).filter((p) => p > 0);
+  if (prices.length === 0) return null;
+  const min = Math.min(...prices);
+  const max = Math.max(...prices);
+  return min === max ? null : `₹${min}–₹${max}`;
+}
+
 function groupOrderItems(items: OrderItem[], sizeGroupName?: (id: string) => string | undefined): OrderGroup[] {
   const groups = new Map<string, OrderGroup>();
   for (const item of items) {
@@ -217,12 +229,8 @@ const SalesmanOrderEntry = () => {
   const [searchParams] = useSearchParams();
   const { navigate } = useOrgNavigation();
   const { currentOrganization, organizationRole } = useOrganization();
-  // Settings → Field Sales: one search result per article + size group (all brands together), also
-  // when one product holds sizes of two size groups (src/utils/stockSearchGrouping.ts).
-  const { data: fsSettings } = useSettings();
-  const searchBySizeGroup = readStockSearchSplitSizeGroups(
-    (fsSettings as { sale_settings?: unknown } | null | undefined)?.sale_settings,
-  );
+  // Field Sales search: one result per article, all brands, size groups and MRPs together; the size
+  // sheet shows each size group and MRP as its own section (Dec 2026).
   const { data: fsSizeGroups } = useSizeGroups();
   const shopSizeGroups = useMemo(() => (fsSizeGroups || []) as SizeGroupDef[], [fsSizeGroups]);
   // A size group or the split option changed on another device: read both again on open.
@@ -744,28 +752,13 @@ const SalesmanOrderEntry = () => {
       // saved as its own product (its size is a word of its name) goes under its article instead,
       // so "1990 (2945) 8 BROWN" and "1990 (2845) 6 TAN" are one result, like the Windows search.
       const productMap = new Map<string, { product: Product; variants: Variant[]; names: Set<string> }>();
-      // The size group of a size: its product's own, or with the option on, the group its size
-      // belongs to when the product holds sizes of two groups ("1-6" and "7-11").
-      const sizesByProduct = new Map<string, string[]>();
-      for (const v of uniqueVariants as Array<{ product_id: string; size: string }>) {
-        sizesByProduct.set(v.product_id, [...(sizesByProduct.get(v.product_id) ?? []), v.size]);
-      }
-      const splits = new Map<string, Map<string, string | null>>();
-      const sizeGroupOf = (v: { product_id: string; size: string; products?: { size_group_id?: string | null } | null }): string | null => {
-        const own = v.products?.size_group_id ?? null;
-        if (!searchBySizeGroup) return own;
-        let split = splits.get(v.product_id);
-        if (!split) {
-          split = splitSizesBySizeGroup(own, sizesByProduct.get(v.product_id) ?? [], shopSizeGroups);
-          splits.set(v.product_id, split);
-        }
-        return split.get(groupSizeKey(v.size)) ?? own;
-      };
       const groupKeyOf = (v: any): { key: string; article: string | null } => {
         const name = String(v.products.product_name ?? "");
         const sizeless = articleNameOf(name, [v.size], []);
         if (sizeless === name) {
-          return { key: fieldSalesNameGroupKey(name, sizeGroupOf(v), searchBySizeGroup), article: null };
+          // One result per article, whatever its size groups and MRPs: the size sheet shows each
+          // size group and MRP as its own section (Dec 2026).
+          return { key: fieldSalesNameGroupKey(name, null, false), article: null };
         }
         const article = articleNameOf(name, [v.size], [v.color, v.products.color]);
         return { key: `article:${articleKeyOf(article, v.products.brand, v.products.category)}`, article };
@@ -776,11 +769,7 @@ const SalesmanOrderEntry = () => {
           productMap.set(groupKey, {
             product: {
               ...(v.products as Product),
-              ...(article
-                ? { articleKey: groupKey, articleName: article, articleProductIds: [] }
-                : searchBySizeGroup
-                  ? { groupBySizeGroup: true, size_group_id: sizeGroupOf(v), groupBrands: [] }
-                  : {}),
+              ...(article ? { articleKey: groupKey, articleName: article, articleProductIds: [] } : { groupBrands: [] }),
             },
             variants: [],
             names: new Set(),
@@ -862,7 +851,7 @@ const SalesmanOrderEntry = () => {
       console.error("Product search error:", error);
       if (!stale()) setProducts([]);
     }
-  }, [currentOrganization?.id, searchBySizeGroup, shopSizeGroups]);
+  }, [currentOrganization?.id]);
 
   const addItem = (product: Product, variant: Variant, qty: number = 1) => {
     setOrderItems((prevItems) => {
@@ -1077,14 +1066,30 @@ const SalesmanOrderEntry = () => {
             }
           : current,
       );
-      setSelectedProductVariants(
-        asOrderVariants(
-          variantsForSalesmanSizeGrid(raw, {
-            cartQtyByVariant,
-            products: productRows,
-          }),
-        ),
-      );
+      let cells = variantsForSalesmanSizeGrid(raw, {
+        cartQtyByVariant,
+        products: productRows,
+      });
+      if (!product.groupBySizeGroup && shopSizeGroups.length > 0) {
+        // A product saved with sizes of two size groups ("1-6" holding 1-11): each size goes to
+        // its own group's section of the sheet (stockSearchGrouping.ts).
+        const ownGroup = new Map(productRows.map((row) => [row.id, row.size_group_id ?? null]));
+        const sizesOf = new Map<string, string[]>();
+        for (const v of raw) sizesOf.set(v.product_id, [...(sizesOf.get(v.product_id) ?? []), v.size ?? ""]);
+        const splitOf = new Map<string, Map<string, string | null>>();
+        cells = cells.map((cell) => {
+          const pid = cell.product_id;
+          if (!pid || !ownGroup.get(pid)) return cell;
+          let split = splitOf.get(pid);
+          if (!split) {
+            split = splitSizesBySizeGroup(ownGroup.get(pid), sizesOf.get(pid) ?? [], shopSizeGroups);
+            splitOf.set(pid, split);
+          }
+          const group = split.get(groupSizeKey(cell.size));
+          return group && group !== cell.size_group_id ? { ...cell, size_group_id: group } : cell;
+        });
+      }
+      setSelectedProductVariants(asOrderVariants(cells));
     } catch (error) {
       console.error("Salesman size grid load failed", error);
     }
@@ -1506,7 +1511,12 @@ const SalesmanOrderEntry = () => {
                               product.size_group_id ? sizeGroupNameById.get(product.size_group_id) : "No size group",
                               `${salesmanSizeBoxCount(variants)} sizes`,
                             ]
-                          : [product.brand, product.category, `${salesmanSizeBoxCount(variants)} sizes`]
+                          : [
+                              joinBrands(product.groupBrands?.length ? product.groupBrands : [product.brand]),
+                              product.category,
+                              `${salesmanSizeBoxCount(variants)} sizes`,
+                              mrpCount(variants) > 1 ? `${mrpCount(variants)} MRPs` : null,
+                            ]
                         ).filter(Boolean).join(" · ")}
                       </span>
                       <span className={cn("mt-0.5 block text-xs font-semibold leading-tight", stock > 0 ? "text-emerald-600" : "text-red-500")}>
@@ -1515,9 +1525,9 @@ const SalesmanOrderEntry = () => {
                     </span>
                     <span className="shrink-0 text-right">
                       <span className="block text-[15px] font-bold leading-tight text-slate-900">
-                        ₹{first?.sale_price || first?.mrp || 0}
+                        {priceRangeLabel(variants) ?? `₹${first?.sale_price || first?.mrp || 0}`}
                       </span>
-                      {first?.mrp && first.mrp !== first.sale_price ? (
+                      {!priceRangeLabel(variants) && first?.mrp && first.mrp !== first.sale_price ? (
                         <span className="block text-[11px] leading-tight text-slate-400 line-through">₹{first.mrp}</span>
                       ) : null}
                     </span>
