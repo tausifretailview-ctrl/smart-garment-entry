@@ -1,3 +1,4 @@
+import { labelSizeText } from "@/lib/barcode/labelSizeText";
 import { useEffect, useRef } from "react";
 import type { LabelItem, LabelDesignConfig } from "@/types/labelTypes";
 import {
@@ -45,7 +46,7 @@ function rowValue(key: GridRowKey, item: LabelItem): string {
     case "color":
       return (item.color || "").toUpperCase();
     case "size":
-      return (item.size || "").toUpperCase();
+      return labelSizeText(item.size).toUpperCase();
     case "mrp":
       return item.mrp != null && item.mrp > 0 ? String(item.mrp) : "";
     case "price":

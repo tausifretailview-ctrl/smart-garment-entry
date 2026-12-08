@@ -1,3 +1,4 @@
+import { labelSizeText } from "@/lib/barcode/labelSizeText";
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 
 import { useLocation, useSearchParams } from "react-router-dom";
@@ -6578,7 +6579,7 @@ export default function BarcodePrinting() {
         items={labelItems.map(item => ({
           productName: item.product_name,
           brand: item.brand,
-          size: item.size,
+          size: labelSizeText(item.size),
           color: item.color,
           mrp: item.mrp,
           salePrice: item.sale_price,

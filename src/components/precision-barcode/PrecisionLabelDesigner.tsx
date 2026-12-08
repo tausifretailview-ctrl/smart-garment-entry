@@ -1,3 +1,4 @@
+import { labelSizeText } from "@/lib/barcode/labelSizeText";
 import { useState, useCallback, useRef, useMemo } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -287,7 +288,7 @@ export function PrecisionLabelDesigner({
         category: scanItem.category,
         style: scanItem.style,
         color: scanItem.color,
-        size: scanItem.size,
+        size: labelSizeText(scanItem.size),
         mrp: scanItem.mrp,
         saleDiscPercent: scanItem.sale_disc_percent,
         salePrice: scanItem.sale_price,

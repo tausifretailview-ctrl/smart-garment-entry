@@ -1,3 +1,4 @@
+import { labelSizeText } from "@/lib/barcode/labelSizeText";
 import { useEffect, useMemo, useRef } from "react";
 import {
   LabelItem,
@@ -42,7 +43,7 @@ const getFieldContent = (key: FieldKey, item: LabelItem, customTextValue?: strin
     case "category": return item.category || "";
     case "color": return item.color || "";
     case "style": return item.style || "";
-    case "size": return item.size || "";
+    case "size": return labelSizeText(item.size);
     case "price": return `Rs.${item.sale_price}`;
     case "qty": return item.qty ? `${item.qty} ${getUOMLabel(item.uom)}` : "";
     case "mrp": return item.mrp ? `MRP: ${item.mrp}` : "";
@@ -79,7 +80,7 @@ export function PrecisionLabelPreview({
     category: item.category,
     style: item.style,
     color: item.color,
-    size: item.size,
+    size: labelSizeText(item.size),
     mrp: item.mrp,
     saleDiscPercent: item.sale_disc_percent,
     salePrice: item.sale_price,
@@ -162,7 +163,7 @@ export function PrecisionLabelPreview({
           {item.product_name?.toUpperCase()}
         </div>
         <div style={{ position: "absolute", top: u(height * 0.2), left: u(1), right: u(1), display: "flex", justifyContent: "space-between", fontSize: fs(Math.max(8, Math.min(11, width * 0.2))), fontWeight: 800 }}>
-          <span>{item.size}</span>
+          <span>{labelSizeText(item.size)}</span>
           <span>Rs.{item.sale_price}</span>
         </div>
         {item.barcode && (

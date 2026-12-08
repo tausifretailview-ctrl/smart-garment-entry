@@ -1,3 +1,4 @@
+import { labelSizeText } from "@/lib/barcode/labelSizeText";
 import { getUOMLabel } from "@/constants/uom";
 import type { FieldKey, LabelDesignConfig, LabelItem } from "@/types/labelTypes";
 
@@ -66,7 +67,7 @@ export function getLabelFieldRawContent(
     case "style":
       return item.style || "";
     case "size":
-      return item.size || "";
+      return labelSizeText(item.size);
     case "price":
       return item.sale_price != null && !Number.isNaN(Number(item.sale_price))
         ? `Rs.${item.sale_price}`
@@ -114,7 +115,7 @@ export function isLabelFieldDataEmpty(
     case "style":
       return !item.style?.trim();
     case "size":
-      return !item.size?.trim();
+      return !labelSizeText(item.size);
     case "price":
       return item.sale_price == null || Number.isNaN(Number(item.sale_price));
     case "qty":

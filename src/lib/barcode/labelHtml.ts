@@ -1,3 +1,4 @@
+import { labelSizeText } from "@/lib/barcode/labelSizeText";
 import type { LabelDesignConfig, LabelFieldConfig, LabelItem } from "@/types/labelTypes";
 import {
   labelFieldAllowsMultiline,
@@ -84,7 +85,7 @@ export function buildLabelHtml(item: LabelItem, format: LabelDesignFormat, ctx: 
       case 'supplierInvoiceNo':
         return item.supplier_invoice_no || '';
       case 'size': 
-        return item.size || '';
+        return labelSizeText(item.size);
       default: 
         return '';
     }
@@ -116,7 +117,7 @@ export function buildLabelHtml(item: LabelItem, format: LabelDesignFormat, ctx: 
           category: item.category,
           style: item.style,
           color: item.color,
-          size: item.size,
+          size: labelSizeText(item.size),
           mrp: item.mrp,
           saleDiscPercent: item.sale_disc_percent,
           salePrice: item.sale_price,

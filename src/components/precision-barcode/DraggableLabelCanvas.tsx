@@ -1,3 +1,4 @@
+import { labelSizeText } from "@/lib/barcode/labelSizeText";
 import { useRef, useState, useCallback, useEffect, useMemo } from "react";
 import { LabelDesignConfig, LabelFieldConfig, FieldKey, LabelItem } from "@/types/labelTypes";
 import { getCustomTextFields, usesCustomTextFields } from "@/utils/labelCustomText";
@@ -98,7 +99,7 @@ export function DraggableLabelCanvas({
     category: item.category,
     style: item.style,
     color: item.color,
-    size: item.size,
+    size: labelSizeText(item.size),
     mrp: item.mrp,
     saleDiscPercent: item.sale_disc_percent,
     salePrice: item.sale_price,

@@ -1,6 +1,7 @@
 // Precision Pro TSC — 102×53mm footwear label (box + 2 pair labels)
 // Geometry: precisionProGeometry.ts · Field layout: precisionProFootwearDesign.ts
 
+import { labelSizeText } from "@/lib/barcode/labelSizeText";
 import {
   BOX_W,
   LABEL_H,
@@ -58,7 +59,7 @@ function truncFields(data: PrecisionProTSCLabelData, compact: boolean) {
     color: (data.color || "").slice(0, lim.color),
     category: (data.category || "").slice(0, lim.category),
     barcode: data.barcode || "",
-    size: (data.size || "").slice(0, lim.size),
+    size: labelSizeText(data.size).slice(0, lim.size),
     mrp: labelPrintMrp(data.mrp, data.salePrice),
   };
 }
