@@ -235,10 +235,30 @@ export function catalogueSearchOptions(
 export const CATALOGUE_COLS = 3;
 export const CATALOGUE_ROWS = 3;
 
+/** Photos per A4 page: 9 (3 × 3, the default) or 4 big photos (2 × 2). */
+export type CatalogueLayout = "3x3" | "2x2";
+
+/** Grid, text size (scale) and photo resolution of each layout. */
+export const CATALOGUE_LAYOUTS: Record<CatalogueLayout, { cols: number; rows: number; scale: number; photoPx: number; label: string }> = {
+  "3x3": { cols: CATALOGUE_COLS, rows: CATALOGUE_ROWS, scale: 1, photoPx: 520, label: "9 per page" },
+  "2x2": { cols: 2, rows: 2, scale: 1.35, photoPx: 820, label: "4 big photos" },
+};
+
+export function catalogueLayoutGrid(layout: CatalogueLayout | undefined) {
+  return CATALOGUE_LAYOUTS[layout === "2x2" ? "2x2" : "3x3"];
+}
+
 /** Writes the catalogue and returns it as a Blob (the page downloads or shares it). */
 export async function buildProductCataloguePdf(
   items: CatalogueItem[],
-  opts: { shop: CatalogueShop; title?: string; priceMode: CataloguePriceMode; showStock?: boolean; showSizes?: boolean },
+  opts: {
+    shop: CatalogueShop;
+    title?: string;
+    priceMode: CataloguePriceMode;
+    showStock?: boolean;
+    showSizes?: boolean;
+    layout?: CatalogueLayout;
+  },
 ): Promise<Blob> {
   const { default: jsPDF } = await import("jspdf");
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
@@ -248,15 +268,17 @@ export async function buildProductCataloguePdf(
   const headerH = 20;
   const footerH = 8;
   const gap = 4;
-  const cardW = (W - m * 2 - gap * (CATALOGUE_COLS - 1)) / CATALOGUE_COLS;
-  const cardH = (H - m * 2 - headerH - footerH - gap * (CATALOGUE_ROWS - 1)) / CATALOGUE_ROWS;
-  const photoH = cardH - 22;
+  const grid = catalogueLayoutGrid(opts.layout);
+  const k = grid.scale;
+  const cardW = (W - m * 2 - gap * (grid.cols - 1)) / grid.cols;
+  const cardH = (H - m * 2 - headerH - footerH - gap * (grid.rows - 1)) / grid.rows;
+  const photoH = cardH - 22 * k;
 
-  const images = await loadImagesForPdf(items.map((i) => i.imageUrl || ""), 520);
+  const images = await loadImagesForPdf(items.map((i) => i.imageUrl || ""), grid.photoPx);
   const logo: PdfImage | undefined = opts.shop.logoUrl
     ? (await loadImagesForPdf([opts.shop.logoUrl], 240)).get(opts.shop.logoUrl)
     : undefined;
-  const perPage = CATALOGUE_COLS * CATALOGUE_ROWS;
+  const perPage = grid.cols * grid.rows;
   const pages = Math.max(1, Math.ceil(items.length / perPage));
   const title = opts.title?.trim() || "Product Catalogue";
 
@@ -295,8 +317,8 @@ export async function buildProductCataloguePdf(
     header();
     const slice = items.slice(page * perPage, page * perPage + perPage);
     slice.forEach((item, i) => {
-      const col = i % CATALOGUE_COLS;
-      const row = Math.floor(i / CATALOGUE_COLS);
+      const col = i % grid.cols;
+      const row = Math.floor(i / grid.cols);
       const x = m + col * (cardW + gap);
       const y = m + headerH + row * (cardH + gap);
       doc.setDrawColor(209, 213, 219);
@@ -309,37 +331,37 @@ export async function buildProductCataloguePdf(
       } else {
         doc.setFillColor(243, 244, 246);
         doc.rect(x + 1.5, y + 1.5, cardW - 3, photoH - 1.5, "F");
-        doc.setFontSize(8);
+        doc.setFontSize(8 * k);
         doc.setTextColor(156, 163, 175);
         doc.text("No photo", x + cardW / 2, y + photoH / 2, { align: "center" });
       }
-      let ty = y + photoH + 4.5;
+      let ty = y + photoH + 4.5 * k;
       doc.setTextColor(17, 24, 39);
       doc.setFont("helvetica", "bold");
-      doc.setFontSize(9.5);
+      doc.setFontSize(9.5 * k);
       doc.text((doc.splitTextToSize(item.name, cardW - 4) as string[])[0], x + 2, ty);
-      ty += 4.2;
+      ty += 4.2 * k;
       doc.setFont("helvetica", "normal");
-      doc.setFontSize(7.5);
+      doc.setFontSize(7.5 * k);
       doc.setTextColor(75, 85, 99);
       const meta = [item.brand, item.category, item.colors.slice(0, 3).join("/")].filter(Boolean).join(" · ");
       if (meta) doc.text((doc.splitTextToSize(meta, cardW - 4) as string[])[0], x + 2, ty);
-      ty += 4;
+      ty += 4 * k;
       if (opts.showSizes !== false && item.sizes.length) {
         doc.setTextColor(31, 41, 55);
         doc.text((doc.splitTextToSize(`Sizes: ${item.sizes.join(", ")}`, cardW - 4) as string[])[0], x + 2, ty);
       }
-      ty += 4.6;
+      ty += 4.6 * k;
       const price = cataloguePriceLine(item, opts.priceMode);
       if (price) {
         doc.setFont("helvetica", "bold");
-        doc.setFontSize(9.5);
+        doc.setFontSize(9.5 * k);
         doc.setTextColor(15, 61, 62);
         doc.text(price, x + 2, ty);
       }
       if (opts.showStock) {
         doc.setFont("helvetica", "normal");
-        doc.setFontSize(7.5);
+        doc.setFontSize(7.5 * k);
         doc.setTextColor(107, 114, 128);
         doc.text(`Stock ${item.stock}`, x + cardW - 2, ty, { align: "right" });
       }

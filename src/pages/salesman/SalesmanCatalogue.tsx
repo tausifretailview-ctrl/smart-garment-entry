@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 import {
   cataloguePriceLine,
   catalogueStockStatus,
+  CATALOGUE_LAYOUTS,
+  type CatalogueLayout,
   type CatalogueStockFilter,
   type CataloguePriceMode,
 } from "@/lib/productCatalogue";
@@ -28,6 +30,8 @@ const STOCK_BADGE = {
   low: "bg-amber-100 text-amber-800",
   out: "bg-red-100 text-red-700",
 } as const;
+const PDF_LAYOUTS: CatalogueLayout[] = ["3x3", "2x2"];
+
 const PRICE_MODES: Array<{ key: CataloguePriceMode; label: string }> = [
   { key: "sale", label: "Sale price" },
   { key: "mrp", label: "MRP" },
@@ -318,6 +322,26 @@ export default function SalesmanCatalogue() {
                   )}
                 >
                   {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <p className="text-sm font-semibold text-slate-700">Photos on each PDF page</p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {PDF_LAYOUTS.map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  aria-pressed={c.layout === l}
+                  onClick={() => c.setLayout(l)}
+                  className={cn(
+                    "h-10 rounded-xl border text-sm font-semibold",
+                    c.layout === l ? "border-orange-500 bg-orange-50 text-orange-700" : "border-slate-300 text-slate-700",
+                  )}
+                  data-testid={`fs-catalogue-layout-${l}`}
+                >
+                  {CATALOGUE_LAYOUTS[l].label}
                 </button>
               ))}
             </div>

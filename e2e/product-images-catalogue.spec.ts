@@ -186,4 +186,18 @@ test("Product Catalogue: tick several brands / categories, tick products in the 
   // Clear ticks: the search applies again.
   await page.getByTestId("catalogue-picked-clear").click();
   await expect(page.getByTestId("catalogue-picked")).toHaveCount(0);
+
+  // 4 big photos per A4 page (2 × 2) instead of the default 9; the choice is remembered.
+  await expect(page.getByTestId("catalogue-layout-3x3")).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("catalogue-layout-2x2").click();
+  await expect(page.getByTestId("catalogue-layout-2x2")).toHaveAttribute("aria-pressed", "true");
+  const [dl2] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), page.getByTestId("catalogue-download").click()]);
+  const path2 = testInfo.outputPath("catalogue-2x2.pdf");
+  await dl2.saveAs(path2);
+  const pdf2 = readFileSync(path2).toString("latin1");
+  expect(pdf2.startsWith("%PDF-")).toBe(true);
+  expect(pdf2).toContain("/Subtype /Image");
+  const cards = await page.getByTestId("catalogue-card").count();
+  expect(pdf2).toContain(`Page ${Math.ceil(cards / 4)} of ${Math.ceil(cards / 4)}`);
+  expect(await page.evaluate(() => localStorage.getItem("ezzy.catalogue.pdfLayout"))).toBe("2x2");
 });

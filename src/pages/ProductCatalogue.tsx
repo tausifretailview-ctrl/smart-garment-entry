@@ -16,11 +16,15 @@ import { isNativeApp } from "@/lib/nativeFiles";
 import {
   cataloguePriceLine,
   catalogueStockStatus,
+  CATALOGUE_LAYOUTS,
   CATALOGUE_LOW_STOCK,
+  type CatalogueLayout,
   type CatalogueStockFilter,
   type CataloguePriceMode,
 } from "@/lib/productCatalogue";
 import { CATALOGUE_MAX_IN_PDF, CATALOGUE_MAX_PRODUCTS as MAX_PRODUCTS, useProductCatalogue } from "@/hooks/useProductCatalogue";
+
+const PDF_LAYOUTS: CatalogueLayout[] = ["3x3", "2x2"];
 
 const STOCK_FILTERS: Array<{ key: CatalogueStockFilter; label: string; hint: string }> = [
   { key: "in", label: "In stock", hint: "Quantity more than 0" },
@@ -45,7 +49,7 @@ export default function ProductCatalogue() {
     search, setSearch, brands, setBrands, categories, setCategories, picked, togglePick, clearPicked,
     pickOptions, pickOptionsLoading, stockFilter, setStockFilter,
     onlyWithPhoto, setOnlyWithPhoto, showSizes, setShowSizes, showStock, setShowStock,
-    priceMode, setPriceMode, title, setTitle, phone, setPhone, deselected, toggle, selectAll, clearAll,
+    priceMode, setPriceMode, title, setTitle, layout, setLayout, phone, setPhone, deselected, toggle, selectAll, clearAll,
     busy, options, data, isFetching, items, selected, partCount, stockCounts, download, share, preview,
   } = useProductCatalogue();
   const [previewFiles, setPreviewFiles] = useState<File[] | null>(null);
@@ -152,6 +156,29 @@ export default function ProductCatalogue() {
               {label as string}
             </label>
           ))}
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium">PDF</span>
+            <div className="flex gap-1" role="group" aria-label="Photos per page">
+              {PDF_LAYOUTS.map((l) => {
+                const on = layout === l;
+                return (
+                  <Button
+                    key={l}
+                    type="button"
+                    size="sm"
+                    variant={on ? "default" : "outline"}
+                    aria-pressed={on}
+                    title={l === "2x2" ? "2 × 2: four big photos on each A4 page" : "3 × 3: nine photos on each A4 page"}
+                    onClick={() => setLayout(l)}
+                    className={on ? "h-8 bg-teal-700 text-white hover:bg-teal-800" : "h-8"}
+                    data-testid={`catalogue-layout-${l}`}
+                  >
+                    {CATALOGUE_LAYOUTS[l].label}
+                  </Button>
+                );
+              })}
+            </div>
+          </div>
           <div className="flex items-center gap-2">
             <Label htmlFor="catalogue-title" className="text-sm">Title</Label>
             <Input id="catalogue-title" value={title} onChange={(e) => setTitle(e.target.value)} className="h-8 w-48" />
