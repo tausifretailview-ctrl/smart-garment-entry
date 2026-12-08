@@ -1,6 +1,7 @@
 // TSPL Command Generator for TSC Thermal Printers
 // Generates raw TSPL/TSPL2 commands for direct printing
 
+import { labelSizeText } from "@/lib/barcode/labelSizeText";
 import { formatLabelSaleDiscPercent } from "@/utils/labelDesignerPlaceholders";
 import { code128ModuleCount, planBarcodeModules } from "@/utils/barcodeModulePlan";
 
@@ -541,7 +542,7 @@ const getFieldContent = (fieldKey: string, data: LabelData): string => {
     case 'productName': return data.productName || '';
     case 'color': return data.color || '';
     case 'style': return data.style || '';
-    case 'size': return data.size || '';
+    case 'size': return labelSizeText(data.size);
     case 'price': return data.salePrice ? `Rs.${data.salePrice}` : '';
     case 'mrp': return data.mrp ? `MRP Rs.${data.mrp}` : '';
     case 'saleDiscPercent': return formatLabelSaleDiscPercent(data.saleDiscPercent);
@@ -705,9 +706,10 @@ export const generateTSPLLabel = (
   const xMargin = 16; // Left margin in dots (2mm)
   
   // Product Name + Size (first line)
-  if (data.productName || data.size) {
-    const nameText = data.size 
-      ? `${data.productName || ''} - ${data.size}`.trim()
+  const sizeText = labelSizeText(data.size);
+  if (data.productName || sizeText) {
+    const nameText = sizeText
+      ? `${data.productName || ''} - ${sizeText}`.trim()
       : data.productName || '';
     if (nameText) {
       commands.push(generateTextCommand({

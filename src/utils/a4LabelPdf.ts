@@ -1,3 +1,4 @@
+import { labelSizeText } from "@/lib/barcode/labelSizeText";
 import { PDFDocument, PDFName, rgb } from 'pdf-lib';
 import JsBarcode from 'jsbarcode';
 import { LabelDesignConfig, LabelFieldConfig, LabelItem, FieldKey } from '@/types/labelTypes';
@@ -79,7 +80,7 @@ const getFieldContent = (key: FieldKey, item: LabelItem, customTextValue?: strin
     case 'category': return item.category || '';
     case 'color': return item.color || '';
     case 'style': return item.style || '';
-    case 'size': return item.size || '';
+    case 'size': return labelSizeText(item.size);
     case 'price': return `Rs.${item.sale_price}`;
     case 'mrp': return item.mrp ? `MRP: ${item.mrp}` : '';
     case 'saleDiscPercent': return formatLabelSaleDiscPercent(item.sale_disc_percent);
@@ -324,7 +325,7 @@ export const generateA4LabelPdf = async (
           category: item.category,
           style: item.style,
           color: item.color,
-          size: item.size,
+          size: labelSizeText(item.size),
           mrp: item.mrp,
           salePrice: item.sale_price,
           saleDiscPercent: item.sale_disc_percent,

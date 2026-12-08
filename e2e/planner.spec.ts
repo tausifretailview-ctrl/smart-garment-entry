@@ -377,7 +377,10 @@ test.describe("Phase 3", () => {
     await page.waitForTimeout(14_000);
     await expect(page.getByTestId("planner-morning-alert")).toHaveCount(0);
     await page.goto(`/${E2E_ORG_SLUG}/planner`);
-    const toggle = page.getByTestId("planner-morning-switch");
+    // On a cold load the page is drawn in the route outlet while its window-tab pane is made
+    // ready in a hidden container (OrgLayout renderOwner outlet → tab-cache), so for a moment
+    // there are two switches, one not shown. The one on screen is the user's.
+    const toggle = page.getByTestId("planner-morning-switch").filter({ visible: true });
     await expect(toggle).toHaveText(/Morning alert off/);
     await toggle.click();
     await expect(toggle).toHaveText(/Morning alert on/);

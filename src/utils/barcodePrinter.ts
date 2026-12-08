@@ -1,3 +1,4 @@
+import { labelSizeText } from "@/lib/barcode/labelSizeText";
 import JsBarcode from "jsbarcode";
 import { formatLabelSaleDiscPercent } from "@/utils/labelDesignerPlaceholders";
 import { escapeHtml } from "@/utils/escapeHtml";
@@ -141,7 +142,7 @@ const getAbsolutePositionedLabelHTML = (
     productName: { content: item.product_name || '', key: 'productName' },
     color: { content: item.color || '', key: 'color' },
     style: { content: item.style || '', key: 'style' },
-    size: { content: item.size || '', key: 'size' },
+    size: { content: labelSizeText(item.size), key: 'size' },
     price: { content: priceContent, key: 'price' },
     mrp: { content: item.mrp ? `MRP ₹${item.mrp}` : '', key: 'mrp' },
     saleDiscPercent: { content: formatLabelSaleDiscPercent(item.sale_disc_percent), key: 'saleDiscPercent' },
