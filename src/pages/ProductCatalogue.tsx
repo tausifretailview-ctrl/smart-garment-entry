@@ -46,7 +46,7 @@ const STOCK_BADGE = {
  */
 export default function ProductCatalogue() {
   const {
-    search, setSearch, brands, setBrands, categories, setCategories, picked, togglePick, clearPicked,
+    search, setSearch, brands, setBrands, categories, setCategories, sizeGroups, setSizeGroups, sizeGroupNames, picked, togglePick, clearPicked,
     pickOptions, pickOptionsLoading, stockFilter, setStockFilter,
     onlyWithPhoto, setOnlyWithPhoto, showSizes, setShowSizes, showStock, setShowStock,
     priceMode, setPriceMode, title, setTitle, layout, setLayout, phone, setPhone, deselected, toggle, selectAll, clearAll,
@@ -75,7 +75,7 @@ export default function ProductCatalogue() {
         <span className="text-sm text-muted-foreground">Send customers a PDF with photos, sizes and prices</span>
       </div>
 
-      <Card className="grid grid-cols-1 gap-3 p-3 md:grid-cols-2 xl:grid-cols-4">
+      <Card className="grid grid-cols-1 gap-3 p-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <div className="space-y-1">
           <Label htmlFor="catalogue-search">Search</Label>
           <CatalogueProductSearch
@@ -110,6 +110,17 @@ export default function ProductCatalogue() {
           />
         </div>
         <div className="space-y-1">
+          <Label>Size group</Label>
+          <CatalogueMultiSelect
+            values={sizeGroups}
+            onChange={setSizeGroups}
+            options={sizeGroupNames}
+            allLabel="All size groups"
+            noun="size groups"
+            testId="catalogue-size-group"
+          />
+        </div>
+        <div className="space-y-1">
           <Label>Price on catalogue</Label>
           <Select value={priceMode} onValueChange={(v) => setPriceMode(v as CataloguePriceMode)}>
             <SelectTrigger data-testid="catalogue-price"><SelectValue /></SelectTrigger>
@@ -121,7 +132,7 @@ export default function ProductCatalogue() {
             </SelectContent>
           </Select>
         </div>
-        <div className="flex flex-wrap items-center gap-2 md:col-span-2 xl:col-span-4">
+        <div className="flex flex-wrap items-center gap-2 md:col-span-2 lg:col-span-3 xl:col-span-5">
           <span className="text-sm font-medium">Stock</span>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Stock filter">
             {STOCK_FILTERS.map((f) => {
@@ -145,7 +156,7 @@ export default function ProductCatalogue() {
             })}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 md:col-span-2 xl:col-span-4">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 md:col-span-2 lg:col-span-3 xl:col-span-5">
           {[
             ["Only with photo", onlyWithPhoto, setOnlyWithPhoto, "catalogue-with-photo"],
             ["Show sizes", showSizes, setShowSizes, "catalogue-sizes"],
@@ -185,7 +196,7 @@ export default function ProductCatalogue() {
           </div>
         </div>
         {picked.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 md:col-span-2 xl:col-span-4" data-testid="catalogue-picked">
+          <div className="flex flex-wrap items-center gap-1.5 md:col-span-2 lg:col-span-3 xl:col-span-5" data-testid="catalogue-picked">
             <span className="text-sm font-medium">Ticked products ({picked.length})</span>
             {picked.map((name) => (
               <span key={name} className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-800 ring-1 ring-teal-200">
@@ -198,7 +209,7 @@ export default function ProductCatalogue() {
             <Button variant="ghost" size="sm" className="h-7" onClick={clearPicked} data-testid="catalogue-picked-clear">
               Clear ticks
             </Button>
-            <span className="text-xs text-muted-foreground">Only these are shown; search, brand and category apply again when cleared.</span>
+            <span className="text-xs text-muted-foreground">Only these are shown; search, brand, category and size group apply again when cleared.</span>
           </div>
         )}
       </Card>

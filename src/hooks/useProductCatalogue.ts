@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useSettings } from "@/hooks/useSettings";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
+import { useSizeGroups } from "@/lib/data/sizeGroups";
 import { isNativeApp, saveFileNative, shareFilesNative } from "@/lib/nativeFiles";
 import { fetchProductImageMap } from "@/lib/productImages";
 import { STALE_FREQUENT } from "@/lib/queryStaleTimes";
@@ -41,6 +42,9 @@ export const CATALOGUE_MAX_IN_PDF = 240;
 export const CATALOGUE_ALL = "__all__";
 /** Products a user can tick in the search list at one time (one request reads them all). */
 export const CATALOGUE_MAX_PICKED = 100;
+
+/** Stands for "no size group" when a ticked group is gone; no product has this id. */
+const NO_SIZE_GROUP = "00000000-0000-0000-0000-000000000000";
 
 /** Photos per PDF page last picked in this browser (9 by default, or 4 big). */
 const CATALOGUE_LAYOUT_KEY = "ezzy.catalogue.pdfLayout";
@@ -95,6 +99,8 @@ export function useProductCatalogue() {
   // Several brands / categories may be ticked; none ticked = all.
   const [brands, setBrands] = useState<string[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
+  // Size groups ticked, by name (none ticked = all).
+  const [sizeGroups, setSizeGroups] = useState<string[]>([]);
   // Products ticked in the search list (by name, one card per article). While any are ticked the
   // catalogue is exactly those, whatever the search, brand or category.
   const [picked, setPicked] = useState<string[]>([]);
@@ -143,10 +149,27 @@ export function useProductCatalogue() {
     },
   });
 
+  // The shop's size groups (Settings → Product), shared cache with every other screen.
+  const { data: sizeGroupRows } = useSizeGroups(orgId);
+  const sizeGroupNames = useMemo(
+    () => [...new Set((sizeGroupRows ?? []).map((g) => (g.group_name || "").trim()).filter(Boolean))].sort(),
+    [sizeGroupRows],
+  );
+  // The ticked groups' ids. A shop has a few dozen size groups at most, so one `in` filter is fine.
+  const sizeGroupFilter = useMemo(() => {
+    if (sizeGroups.length === 0) return [] as string[];
+    const want = new Set(sizeGroups);
+    const ids = (sizeGroupRows ?? []).filter((g) => want.has((g.group_name || "").trim())).map((g) => g.id).sort();
+    // A ticked group that no longer exists matches no product (not every product).
+    return ids.length > 0 ? ids : [NO_SIZE_GROUP];
+  }, [sizeGroups, sizeGroupRows]);
+  // Ticked groups while the list is still loading: wait rather than show every product.
+  const sizeGroupsReady = sizeGroups.length === 0 || sizeGroupRows !== undefined;
+
   // Names matching the search, for the tick list under the search box (brand / category ticks apply).
   const { data: pickOptions, isFetching: pickOptionsLoading } = useQuery({
-    queryKey: ["catalogue-pick-options", orgId, debounced, brands, categories],
-    enabled: !!orgId && debounced.length > 0,
+    queryKey: ["catalogue-pick-options", orgId, debounced, brands, categories, sizeGroupFilter],
+    enabled: !!orgId && debounced.length > 0 && sizeGroupsReady,
     staleTime: STALE_FREQUENT,
     queryFn: async (): Promise<CataloguePickOption[]> => {
       const t = debounced.replace(/[%,()]/g, " ");
@@ -160,6 +183,7 @@ export function useProductCatalogue() {
         .or(`product_name.ilike.%${t}%,brand.ilike.%${t}%,category.ilike.%${t}%,style.ilike.%${t}%`);
       if (brands.length > 0) q = q.in("brand", brands);
       if (categories.length > 0) q = q.in("category", categories);
+      if (sizeGroupFilter.length > 0) q = q.in("size_group_id", sizeGroupFilter);
       const { data: rows, error } = await q.order("product_name").limit(300);
       if (error) throw error;
       return catalogueSearchOptions(rows ?? [], 60);
@@ -167,8 +191,8 @@ export function useProductCatalogue() {
   });
 
   const { data, isFetching } = useQuery({
-    queryKey: ["catalogue-products", orgId, picked.length > 0 ? "" : debounced, picked.length > 0 ? [] : brands, picked.length > 0 ? [] : categories, picked, onlyWithPhoto],
-    enabled: !!orgId,
+    queryKey: ["catalogue-products", orgId, picked.length > 0 ? "" : debounced, picked.length > 0 ? [] : brands, picked.length > 0 ? [] : categories, picked.length > 0 ? [] : sizeGroupFilter, picked, onlyWithPhoto],
+    enabled: !!orgId && (picked.length > 0 || sizeGroupsReady),
     staleTime: STALE_FREQUENT,
     queryFn: async () => {
       const filtered = () => {
@@ -182,6 +206,7 @@ export function useProductCatalogue() {
         if (picked.length > 0) return q.in("product_name", picked);
         if (brands.length > 0) q = q.in("brand", brands);
         if (categories.length > 0) q = q.in("category", categories);
+        if (sizeGroupFilter.length > 0) q = q.in("size_group_id", sizeGroupFilter);
         if (debounced) {
           const t = debounced.replace(/[%,()]/g, " ");
           q = q.or(`product_name.ilike.%${t}%,brand.ilike.%${t}%,category.ilike.%${t}%,style.ilike.%${t}%`);
@@ -430,6 +455,8 @@ export function useProductCatalogue() {
     category, setCategory,
     brands, setBrands,
     categories, setCategories,
+    sizeGroups, setSizeGroups,
+    sizeGroupNames,
     picked, togglePick, clearPicked,
     pickOptions: debounced ? pickOptions ?? [] : [],
     pickOptionsLoading,
