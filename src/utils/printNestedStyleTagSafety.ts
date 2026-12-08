@@ -40,6 +40,7 @@ export const PRINT_DOCUMENT_ROOT_SELECTORS = [
   ".wholesale-size-a4-invoice-root",
   ".motas-a4-invoice-root",
   ".krunal-a4-invoice-root",
+  ".rajhans-a4-invoice-root",
   ".print-document",
 ] as const;
 

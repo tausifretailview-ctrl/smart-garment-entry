@@ -27,6 +27,7 @@ import { WholesaleGstA4Template } from './invoice-templates/WholesaleGstA4Templa
 import { KlearA4Template } from './invoice-templates/KlearA4Template';
 import { MotasA4Template } from './invoice-templates/MotasA4Template';
 import { KrunalA4Template } from './invoice-templates/KrunalA4Template';
+import { RajhansA4Template } from './invoice-templates/RajhansA4Template';
 import { A5HorizontalBillFormat } from './A5HorizontalBillFormat';
 import { ThermalPrint80mm } from './ThermalPrint80mm';
 import { ThermalReceiptCompact } from './ThermalReceiptCompact';
@@ -243,7 +244,7 @@ interface InvoiceWrapperProps {
 }
 
 /** Invoice formats with a separate "Shipped To" box next to Billed To. */
-const SHIP_TO_BOX_TEMPLATES = new Set(['a4-gst-classic', 'a4-electronic', 'gift_tally', 'modern-wholesale', 'wholesale-size-a4', 'krunal-a4']);
+const SHIP_TO_BOX_TEMPLATES = new Set(['a4-gst-classic', 'a4-electronic', 'gift_tally', 'modern-wholesale', 'wholesale-size-a4', 'krunal-a4', 'rajhans-a4']);
 
 export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperProps>(
   (props, ref) => {
@@ -361,10 +362,13 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
     ].sort();
     // Wholesale Size-wise A4 groups rows under the product's brand (not on the print items).
     const brandLookupTemplate = descriptionTemplate === "wholesale-size-a4";
+    // Rajhans A4 prints the product's Style as the ART No. (a saved bill's lines do not carry it).
+    const styleLookupTemplate = descriptionTemplate === "rajhans-a4";
     const descriptionQueryEnabled =
       !!settings &&
       (((descriptionSequenceEnabled || tallyStyleLineEnabled) && descriptionTemplate === "tally-tax-invoice") ||
         brandLookupTemplate ||
+        styleLookupTemplate ||
         thermalDescriptionOn) &&
       !!orgId &&
       descriptionProductIds.length > 0;
@@ -507,7 +511,8 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
         templateForFormat === 'klear-a4' ||
         templateForFormat === 'wholesale-size-a4' ||
         templateForFormat === 'motas-a4' ||
-        templateForFormat === 'krunal-a4')
+        templateForFormat === 'krunal-a4' ||
+        templateForFormat === 'rajhans-a4')
     ) {
       format = 'a4';
     }
@@ -650,7 +655,8 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
       templateForFormat === 'klear-a4' ||
       templateForFormat === 'wholesale-size-a4' ||
       templateForFormat === 'motas-a4' ||
-      templateForFormat === 'krunal-a4'
+      templateForFormat === 'krunal-a4' ||
+      templateForFormat === 'rajhans-a4'
         ? receivingBankDetails || settings?.sale_settings?.bank_details
         : settings?.sale_settings?.bank_details;
     const resolvedShowBankDetails =
@@ -659,7 +665,8 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
       templateForFormat === 'klear-a4' ||
       templateForFormat === 'wholesale-size-a4' ||
       templateForFormat === 'motas-a4' ||
-      templateForFormat === 'krunal-a4'
+      templateForFormat === 'krunal-a4' ||
+      templateForFormat === 'rajhans-a4'
         ? !!(receivingBankDetails || settings?.sale_settings?.bank_details)
         : showBankDetails;
 
@@ -738,6 +745,12 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
               { enabled: true, sequence: descriptionSequence, fields: { ...descriptionFields, color: false } },
             ),
           };
+        }
+        if (templateForFormat === "rajhans-a4") {
+          const product = item.productId
+            ? (descriptionProducts ?? []).find((row) => row.id === item.productId)
+            : undefined;
+          return { ...item, style: product?.style || item.style };
         }
         if (templateForFormat !== "tally-tax-invoice") return item;
         if (!descriptionSequenceEnabled && !tallyStyleLineEnabled) return item;
@@ -1297,6 +1310,8 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
           return <MotasA4Template {...commonProps} />;
         case 'krunal-a4':
           return <KrunalA4Template {...commonProps} />;
+        case 'rajhans-a4':
+          return <RajhansA4Template {...commonProps} />;
         case 'a4-electronic':
           return <A4ElectronicTemplate {...commonProps} />;
         case 'krishna-mobile-a5':
