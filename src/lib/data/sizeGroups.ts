@@ -57,6 +57,18 @@ export async function insertSizeGroup(orgId: string, groupName: string, sizes: s
   return data;
 }
 
+/**
+ * Rename a group or change its sizes (Settings edit, Merge size groups). Resolves to the
+ * `{ error }` result so callers can wrap it in `withJwtRetry`. Refresh the cache after.
+ */
+export function updateSizeGroup(
+  orgId: string,
+  groupId: string,
+  patch: { group_name?: string; sizes?: string[] },
+) {
+  return supabase.from("size_groups").update(patch).eq("organization_id", orgId).eq("id", groupId);
+}
+
 /** Call after creating, renaming or deleting a size group. */
 export function refreshSizeGroupsCache(queryClient: QueryClient, orgId: string | undefined) {
   if (!orgId) return Promise.resolve();

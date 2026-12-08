@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { fetchInIdBatches, ID_BATCH_SIZE } from "@/lib/data/fetchInIdBatches";
 import { compareSizes } from "@/utils/sizeSort";
-import { insertSizeGroup } from "@/lib/data/sizeGroups";
+import { insertSizeGroup, updateSizeGroup } from "@/lib/data/sizeGroups";
 
 export interface SizeGroupLite {
   id: string;
@@ -160,4 +160,56 @@ export async function createSizeGroup(
   sizes: string[],
 ): Promise<string> {
   return (await insertSizeGroup(organizationId, normalizeSizeGroupName(name), sizes)).id;
+}
+
+/** Same sizes, ignoring order, case and spaces ("11S, 12S" and "12s,11S"). */
+export function sameSizeSet(a: readonly string[], b: readonly string[]): boolean {
+  const norm = (list: readonly string[]) =>
+    [...new Set(list.map((s) => s.trim().toLowerCase()).filter(Boolean))].sort().join("|");
+  return norm(a) === norm(b);
+}
+
+/**
+ * Sizes of the kept group after a merge: its own sizes in their order, then each size only the
+ * merged groups have, in the order they come (case-insensitive, once each).
+ */
+export function mergedSizeGroupSizes(keep: readonly string[], others: readonly (readonly string[])[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const s of [keep, ...others].flat()) {
+    const size = String(s ?? "").trim();
+    const key = size.toLowerCase();
+    if (!size || seen.has(key)) continue;
+    seen.add(key);
+    out.push(size);
+  }
+  return out;
+}
+
+/** "Free Size" is made again by Settings when missing, so it is never merged away. */
+export function isFreeSizeGroup(group: Pick<SizeGroupLite, "group_name">): boolean {
+  return normalizeSizeGroupName(group.group_name).toLowerCase() === "free size";
+}
+
+/**
+ * Settings → Product → "Merge size groups" (Dec 2026, KS Footwear: "11S-1S" and "11S,TO 1S" made
+ * twice by mistake). The kept group takes the sizes (`sizes`, when given), every product of the
+ * merged groups moves to it, then the merged groups are deleted. Each step can be run again, so a
+ * failure part-way is finished by merging again.
+ */
+export async function mergeSizeGroups(
+  organizationId: string,
+  keepId: string,
+  mergeIds: readonly string[],
+  sizes: string[] | null,
+): Promise<void> {
+  const ids = [...new Set(mergeIds.filter((id) => id && id !== keepId))];
+  if (sizes) {
+    const { error } = await updateSizeGroup(organizationId, keepId, { sizes });
+    if (error) throw error;
+  }
+  for (const id of ids) {
+    await moveProductsToSizeGroup(organizationId, id, keepId);
+    await deleteSizeGroup(id);
+  }
 }

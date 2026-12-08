@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Plus, Trash2, Edit, Check, X } from "lucide-react";
+import { Plus, Trash2, Edit, Check, X, Merge } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,12 +17,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { SizeGroupDeleteDialog } from "@/components/SizeGroupDeleteDialog";
+import { SizeGroupMergeDialog } from "@/components/SizeGroupMergeDialog";
 import {
   findDuplicateSizeGroup,
   friendlySizeGroupError,
   normalizeSizeGroupName,
 } from "@/lib/sizeGroupActions";
-import { insertSizeGroup, readSizeGroups, refreshSizeGroupsCache } from "@/lib/data/sizeGroups";
+import { insertSizeGroup, readSizeGroups, refreshSizeGroupsCache, updateSizeGroup } from "@/lib/data/sizeGroups";
 import { useQueryClient } from "@tanstack/react-query";
 
 interface SizeGroup {
@@ -39,6 +40,7 @@ export function SizeGroupManagement() {
   const [loading, setLoading] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingGroup, setDeletingGroup] = useState<SizeGroup | null>(null);
+  const [merging, setMerging] = useState(false);
   const [newGroup, setNewGroup] = useState({ group_name: "", sizes: "" });
   const [editGroup, setEditGroup] = useState({ group_name: "", sizes: "" });
 
@@ -164,7 +166,8 @@ export function SizeGroupManagement() {
   };
 
   const handleSaveEdit = async () => {
-    if (!editingId) return;
+    if (!editingId || !currentOrganization?.id) return;
+    const orgId = currentOrganization.id;
 
     const sizesArray = editGroup.sizes.split(",").map(s => s.trim()).filter(s => s);
     if (!normalizeSizeGroupName(editGroup.group_name) || sizesArray.length === 0) {
@@ -189,13 +192,10 @@ export function SizeGroupManagement() {
     setLoading(true);
     try {
       const { error } = await withJwtRetry(() =>
-        supabase
-          .from("size_groups")
-          .update({
-            group_name: normalizeSizeGroupName(editGroup.group_name),
-            sizes: sizesArray,
-          })
-          .eq("id", editingId)
+        updateSizeGroup(orgId, editingId, {
+          group_name: normalizeSizeGroupName(editGroup.group_name),
+          sizes: sizesArray,
+        })
       );
 
       if (error) throw error;
@@ -269,6 +269,22 @@ export function SizeGroupManagement() {
           </div>
 
           {/* Size Groups List */}
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm text-muted-foreground">
+              {sizeGroups.length} size group{sizeGroups.length === 1 ? "" : "s"}
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setMerging(true)}
+              disabled={sizeGroups.length < 2}
+              data-testid="size-group-merge-button"
+              title="Made the same size group twice? Merge them into one; their products move with them."
+            >
+              <Merge className="h-4 w-4 mr-2" />
+              Merge size groups
+            </Button>
+          </div>
           <div className="border rounded-lg">
             <Table>
               <TableHeader>
@@ -376,6 +392,17 @@ export function SizeGroupManagement() {
         allGroups={sizeGroups}
         onClose={() => setDeletingGroup(null)}
         onDeleted={() => fetchSizeGroups()}
+      />
+
+      <SizeGroupMergeDialog
+        organizationId={currentOrganization?.id}
+        open={merging}
+        allGroups={sizeGroups}
+        onClose={() => setMerging(false)}
+        onMerged={async () => {
+          await refreshSizeGroupsCache(queryClient, currentOrganization?.id);
+          fetchSizeGroups();
+        }}
       />
     </>
   );
