@@ -148,7 +148,7 @@ export function InvoiceTemplateSelectItems({
         <SelectItem value="rajhans-a4">
           <span className="flex items-center gap-2">
             <span className="text-slate-800 font-bold text-xs w-5">RJ</span>
-            Rajhans A4 — Tally-style bill (ART No, Size, trade discount)
+            Rajhans A4 — Tally-style bill (ART No, Size, Disc %, original + duplicate)
           </span>
         </SelectItem>
         <SelectItem value="a4-electronic">A4 Electronic</SelectItem>

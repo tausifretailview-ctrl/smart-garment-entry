@@ -1,9 +1,10 @@
 /**
  * Rajhans A4 — tax invoice in the Tally bill layout the shop's suppliers use (KRAZYKAT KNITWEAR
- * sample, Dec 2026): Sl No · ART No. · Description of Goods · HSN/SAC · Size · Quantity · Rate · per ·
- * Amount, then under the items "Less : Trade Discount 12 %", SGST, CGST (or IGST) and Round Off,
- * the Total row with pieces and ₹ total, amount chargeable in words, the GST table with the UPI
- * QR, bank details and the authorised signatory.
+ * sample, Dec 2026): Sl No · ART No. · Description of Goods · HSN/SAC · Size · Quantity · Rate ·
+ * Disc % · Amount (after the line's discount), then under the items a flat bill discount, SGST,
+ * CGST (or IGST) and Round Off, the Total row with pieces and ₹ total, amount chargeable in words,
+ * the GST table with the UPI QR, bank details and the authorised signatory. Printed twice:
+ * original for the buyer, duplicate for the shop.
  *
  * Pure maths and text for the template (tested on its own). The line maths is the Krunal A4
  * reading of inclusive / exclusive bills, so both formats agree on every figure.
@@ -11,7 +12,7 @@
 import { roundInvoiceMoney } from "@/utils/invoiceGstRateSlabs";
 import { computeKrunalLines, krunalAmountInWords, type KrunalItemInput } from "@/utils/krunalA4Invoice";
 
-export const RAJHANS_A4_COPY_LABELS = ["ORIGINAL FOR RECIPIENT"] as const;
+export const RAJHANS_A4_COPY_LABELS = ["ORIGINAL FOR RECIPIENT", "DUPLICATE FOR SUPPLIER"] as const;
 
 export type RajhansItemInput = KrunalItemInput & {
   /** Product Style: printed as the ART No. */
@@ -29,6 +30,10 @@ export type RajhansLine = {
   /** Rate before discount and before GST. */
   rate: number;
   /** Qty × Rate. */
+  gross: number;
+  /** The line's discount (0 = none). */
+  discountPercent: number;
+  /** Qty × Rate less the line's discount (before GST). */
   amount: number;
 };
 
@@ -51,9 +56,9 @@ export function rajhansArtNo(item: Pick<RajhansItemInput, "style" | "particulars
 const money = (n: number) => roundInvoiceMoney(n);
 
 /**
- * Item rows (rate and amount before discount and GST) and the bill totals under them. The
- * trade discount is every reduction between the items' amount and the taxable value (line
- * discounts and a flat bill discount alike), so Amount − discount + GST + round off = Total.
+ * Item rows (rate before discount and GST; amount after the line's discount, before GST) and the
+ * bill totals under them. `totals.discount` is what is left between the items' amount and the
+ * taxable value (a flat bill discount), so Amount − discount + GST + round off = Total.
  */
 export function computeRajhansInvoice(
   items: readonly RajhansItemInput[],
@@ -81,7 +86,9 @@ export function computeRajhansInvoice(
     qty: l.qty,
     unit: l.unit,
     rate: l.basicRate,
-    amount: l.gross,
+    gross: l.gross,
+    discountPercent: l.discAmt > 0.005 ? l.discPct : 0,
+    amount: l.taxable,
   }));
 
   const cgst = Number(opts.cgstAmount) || 0;
@@ -91,7 +98,8 @@ export function computeRajhansInvoice(
   const isInterState = billTaxes > 0.005 ? igst > 0.005 && cgst < 0.005 : interByGstin;
   const taxable = Number(opts.taxableAmount) > 0.005 ? money(Number(opts.taxableAmount)) : totals.taxable;
   const tax = billTaxes > 0.005 ? money(billTaxes) : totals.tax;
-  const discount = money(Math.max(0, totals.gross - taxable));
+  // Line discounts are in the lines' Amount; only a flat bill discount is left to show under them.
+  const discount = money(Math.max(0, totals.taxable - taxable));
   // GST table per rate, scaled to the bill when a flat bill discount lowered the taxable value.
   const scale = totals.taxable > 0.005 ? taxable / totals.taxable : 1;
   const taxRows = slabs
@@ -110,9 +118,11 @@ export function computeRajhansInvoice(
     taxRows,
     totals: {
       qty: totals.qty,
-      amount: totals.gross,
+      gross: totals.gross,
+      lineDiscount: totals.lineDiscount,
+      amount: totals.taxable,
       discount,
-      discountPercent: rajhansDiscountPercent(totals.gross, discount),
+      discountPercent: rajhansDiscountPercent(totals.taxable, discount),
       taxable,
       tax,
       igst: isInterState ? (igst > 0.005 ? money(igst) : tax) : 0,
@@ -147,6 +157,28 @@ export function rajhansAmountInWords(amount: number): string {
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * The Udyam registration number typed into the shop address ("…KALYAN (EAST). UDYAM NO :
+ * UDYAM-MH-33-0851058") is taken out of the address and printed after the GSTIN instead.
+ */
+export function rajhansSplitUdyam(address?: string | null): { address: string; udyam: string } {
+  const text = String(address || "");
+  const labelled = /[\s,;.|-]*\bUDYAM\s*(?:REG(?:ISTRATION)?\.?\s*)?(?:NO\.?|NUMBER)?\s*[:.-]?\s*(UDYAM-[A-Z]{2}-\d{2}-\d{5,8})\b/i;
+  const bare = /[\s,;|-]*\b(UDYAM-[A-Z]{2}-\d{2}-\d{5,8})\b/i;
+  const m = labelled.exec(text) || bare.exec(text);
+  if (!m) return { address: text.trim(), udyam: "" };
+  const rest = (text.slice(0, m.index) + text.slice(m.index + m[0].length))
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/^[\s,;.]+|[\s,;.]+$/g, "");
+  return { address: rest, udyam: m[1].toUpperCase() };
+}
+
+/** Disc % column: "12", "12.5"; "" for no discount. */
+export function rajhansDiscText(pct: number): string {
+  if (!(pct > 0.005)) return "";
+  return String(Math.round(pct * 100) / 100);
+}
 
 /** "1-Dec-26", as Tally prints dates; "" when there is no date. */
 export function rajhansDate(d?: Date | string | null): string {

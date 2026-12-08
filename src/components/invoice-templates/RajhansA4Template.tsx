@@ -10,6 +10,8 @@ import {
   estimateRajhansRowMm,
   rajhansAmountInWords,
   rajhansDate,
+  rajhansDiscText,
+  rajhansSplitUdyam,
   rajhansTotalQtyUnit,
   type RajhansLine,
 } from "@/utils/rajhansA4Invoice";
@@ -103,10 +105,12 @@ const clean = (v?: string | null) => (v && String(v).trim() ? String(v).trim() :
 
 /**
  * Rajhans A4 — the Tally bill layout of the shop's suppliers (KRAZYKAT KNITWEAR sample):
- * shop header with logo, Buyer (Bill to) beside the invoice details grid, items with ART No. /
- * Size / Quantity / Rate / per / Amount, the trade discount, GST and round off written under the
- * items, the Total row, amount in words, the GST table with the UPI QR, bank details and the
- * authorised signatory. Long bills continue on new A4 sheets that repeat the header.
+ * shop header with logo (a Udyam No. typed in the address prints after the GSTIN), Buyer (Bill
+ * to) beside the invoice details grid, items with ART No. / Size / Quantity / Rate / Disc % /
+ * Amount, a flat bill discount, GST and round off written under the items, the Total row, amount
+ * in words, the GST table with the UPI QR, bank details and the authorised signatory. Long bills
+ * continue on new A4 sheets that repeat the header; original and duplicate print one after the
+ * other.
  */
 export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
   businessName,
@@ -123,7 +127,6 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
   shippingAddress,
   customerMobile,
   customerGSTIN,
-  customerTransportDetails,
   b2bDetails,
   salesman,
   paymentMethod,
@@ -196,9 +199,8 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
   const payment = [clean(formatInvoicePaymentModeFallback(paymentMethod)), dueDate && rajhansDate(dueDate) !== rajhansDate(invoiceDate) ? `Due ${rajhansDate(dueDate)}` : ""]
     .filter(Boolean)
     .join(" · ");
-  const transport = clean(b2bDetails?.transporter_name) || clean(customerTransportDetails);
-  const lrNo = clean(b2bDetails?.lr_no);
-  const lrDate = b2bDetails?.lr_date ? rajhansDate(b2bDetails.lr_date) : "";
+  // Udyam No. typed into the shop address (Rajhans, Dec 2026) prints after the GSTIN instead.
+  const { address: shopAddress, udyam } = rajhansSplitUdyam(address);
 
   // ---- columns ------------------------------------------------------------------------------
   type Col = { key: string; title: React.ReactNode; width?: string };
@@ -209,9 +211,9 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
     { key: "hsn", title: "HSN/SAC", width: "10%" },
     { key: "size", title: "Size", width: "7%" },
     { key: "qty", title: "Quantity", width: "10%" },
-    { key: "rate", title: "Rate", width: "9%" },
-    { key: "per", title: "per", width: "5.5%" },
-    { key: "amt", title: "Amount", width: "12.5%" },
+    { key: "rate", title: "Rate", width: "9.5%" },
+    { key: "disc", title: "Disc %", width: "7%" },
+    { key: "amt", title: "Amount", width: "13%" },
   ];
   const n = cols.length;
   const idx = (key: string) => cols.findIndex((c) => c.key === key);
@@ -294,8 +296,10 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
           <div style={{ fontSize: "24px", fontWeight: 800, lineHeight: 1.15, textTransform: "uppercase", letterSpacing: "0.3px" }} data-testid="rajhans-shop-name">
             {businessName}
           </div>
-          {clean(address) ? (
-            <div style={{ fontSize: "11px", fontWeight: 600, lineHeight: 1.3, whiteSpace: "pre-line", textTransform: "uppercase" }}>{address}</div>
+          {shopAddress ? (
+            <div style={{ fontSize: "11px", fontWeight: 600, lineHeight: 1.3, whiteSpace: "pre-line", textTransform: "uppercase" }} data-testid="rajhans-shop-address">
+              {shopAddress}
+            </div>
           ) : null}
           {mobile || email ? (
             <div style={{ fontSize: "11px", lineHeight: 1.3 }}>
@@ -304,10 +308,20 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
               {email ? `E-Mail : ${email}` : ""}
             </div>
           ) : null}
-          {gstNumber ? (
-            <div style={{ fontSize: "11px", fontWeight: 700, lineHeight: 1.3 }}>
-              GSTIN/UIN : {gstNumber}
-              {sellerState ? `, State Name : ${stateLine(gstNumber)}` : ""}
+          {gstNumber || udyam ? (
+            <div style={{ fontSize: "11px", fontWeight: 700, lineHeight: 1.3 }} data-testid="rajhans-shop-gstin">
+              {[
+                gstNumber ? `GSTIN/UIN : ${gstNumber}` : "",
+                udyam ? `UDYAM NO : ${udyam}` : "",
+                gstNumber && sellerState ? `State Name : ${stateLine(gstNumber)}` : "",
+              ]
+                .filter(Boolean)
+                .map((part, i, all) => (
+                  <span key={i} style={{ whiteSpace: "nowrap" }}>
+                    {part}
+                    {i < all.length - 1 ? ", " : ""}
+                  </span>
+                ))}
             </div>
           ) : null}
         </div>
@@ -327,8 +341,7 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
           {detailRow(["Invoice No.", invoiceNumber, "rajhans-invoice-no"], ["Dated", rajhansDate(invoiceDate), "rajhans-date"])}
           {detailRow(["Delivery Note", ""], ["Mode/Terms of Payment", payment])}
           {detailRow(["Reference No. & Date.", formatCustomerPoRef(b2bDetails)], ["Other References", clean(salesman) ? `Salesman : ${salesman}` : ""])}
-          {detailRow(["Dispatch Doc No.", lrNo], ["Delivery Note Date", lrDate])}
-          {detailRow(["Dispatched through", transport], ["Destination", ""], true)}
+          {detailRow(["Delivery Note Date", ""], ["Destination", ""], true)}
         </div>
       </div>
     </div>
@@ -384,8 +397,8 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
             );
           case "rate":
             return <td key={c.key} style={{ ...num, ...e }}>{fmt(l.rate)}</td>;
-          case "per":
-            return <td key={c.key} style={{ ...td, textAlign: "center", ...e }}>{l.unit}</td>;
+          case "disc":
+            return <td key={c.key} style={{ ...num, textAlign: "center", ...e }}>{rajhansDiscText(l.discountPercent)}</td>;
           default:
             return <td key={c.key} style={{ ...num, fontWeight: 700, ...e }}>{fmt(l.amount)}</td>;
         }
@@ -398,7 +411,7 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
   const sumRows: SumRow[] = [
     { label: "", value: fmt(totals.amount), rule: true, testId: "rajhans-items-amount" },
     ...(totals.discount > 0.005
-      ? [{ label: "Trade Discount", less: true, rate: totals.discountPercent ? `${totals.discountPercent} %` : "", value: `(-)${fmt(totals.discount)}`, testId: "rajhans-discount" }]
+      ? [{ label: "Discount", less: true, rate: totals.discountPercent ? `${totals.discountPercent} %` : "", value: `(-)${fmt(totals.discount)}`, testId: "rajhans-discount" }]
       : []),
     ...(otherCharges > 0.005 ? [{ label: "Other Charges", value: fmt(otherCharges) }] : []),
     ...(isNoGst
@@ -434,8 +447,7 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
                   </td>
                 );
               }
-              if (c.key === "rate") return <td key={c.key} style={{ ...num, ...e }}>{r.rate ? r.rate.replace(" %", "") : ""}</td>;
-              if (c.key === "per") return <td key={c.key} style={{ ...td, ...e, textAlign: "left" }}>{r.rate ? "%" : ""}</td>;
+              if (c.key === "disc") return <td key={c.key} style={{ ...num, ...e, textAlign: "center" }}>{r.rate || ""}</td>;
               if (c.key === "amt") {
                 return (
                   <td
@@ -659,7 +671,6 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
     shipTo,
     customerMobile,
     customerGSTIN,
-    transport,
     payment,
     salesman,
     terms,

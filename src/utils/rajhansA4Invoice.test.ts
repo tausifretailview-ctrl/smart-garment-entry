@@ -6,7 +6,9 @@ import {
   rajhansArtNo,
   rajhansDate,
   rajhansDescription,
+  rajhansDiscText,
   rajhansDiscountPercent,
+  rajhansSplitUdyam,
   rajhansTotalQtyUnit,
 } from "./rajhansA4Invoice";
 
@@ -33,7 +35,7 @@ const krazykat = [
 });
 
 describe("Rajhans A4 (Krazykat layout) figures", () => {
-  it("matches the Krazykat sample: 11,295 − 12 % = 9,939.60, GST 248.49 + 248.49, total 10,437", () => {
+  it("matches the Krazykat sample: 12 % in each line's Disc %, amounts 9,939.60, GST 248.49 + 248.49, total 10,437", () => {
     const inv = computeRajhansInvoice(krazykat, {
       taxType: "exclusive",
       grandTotal: 10437,
@@ -43,14 +45,20 @@ describe("Rajhans A4 (Krazykat layout) figures", () => {
       cgstAmount: 248.49,
       sgstAmount: 248.49,
     });
-    expect(inv.lines[0]).toMatchObject({ sr: 1, artNo: "101", description: "CARLOS T SHIRT", size: "22", qty: 21, rate: 130, amount: 2730, unit: "Pcs" });
-    expect(inv.lines.map((l) => l.amount)).toEqual([2730, 2940, 2175, 900, 960, 510, 1080]);
+    expect(inv.lines[0]).toMatchObject({
+      sr: 1, artNo: "101", description: "CARLOS T SHIRT", size: "22", qty: 21, rate: 130, gross: 2730, discountPercent: 12, amount: 2402.4, unit: "Pcs",
+    });
+    expect(inv.lines.map((l) => l.gross)).toEqual([2730, 2940, 2175, 900, 960, 510, 1080]);
+    expect(inv.lines.map((l) => l.amount)).toEqual([2402.4, 2587.2, 1914, 792, 844.8, 448.8, 950.4]);
     expect(inv.isInterState).toBe(false);
     expect(inv.totals).toMatchObject({
       qty: 78,
-      amount: 11295,
-      discount: 1355.4,
-      discountPercent: "12",
+      gross: 11295,
+      lineDiscount: 1355.4,
+      amount: 9939.6,
+      // No flat bill discount left to show under the items.
+      discount: 0,
+      discountPercent: null,
       taxable: 9939.6,
       cgst: 248.49,
       sgst: 248.49,
@@ -65,17 +73,18 @@ describe("Rajhans A4 (Krazykat layout) figures", () => {
       [{ particulars: "SHIRT", qty: 1, rate: 1050, total: 945, gstPercent: 5, discountPercent: 10 }],
       { taxType: "inclusive", grandTotal: 945, sellerGstin: MH, buyerGstin: MH },
     );
-    expect(inv.lines[0]).toMatchObject({ rate: 1000, amount: 1000 });
-    expect(inv.totals).toMatchObject({ amount: 1000, discount: 100, discountPercent: "10", taxable: 900, cgst: 22.5, sgst: 22.5 });
+    expect(inv.lines[0]).toMatchObject({ rate: 1000, gross: 1000, discountPercent: 10, amount: 900 });
+    expect(inv.totals).toMatchObject({ amount: 900, discount: 0, taxable: 900, cgst: 22.5, sgst: 22.5 });
   });
 
-  it("a flat bill discount joins the trade discount; other state is IGST", () => {
+  it("a flat bill discount is shown under the items; other state is IGST", () => {
     const inv = computeRajhansInvoice(
       [{ particulars: "PANT", qty: 2, rate: 500, total: 1050, gstPercent: 5 }],
       { taxType: "exclusive", grandTotal: 945, sellerGstin: MH, buyerGstin: "24ABCDE1234F1Z5", taxableAmount: 900, igstAmount: 45 },
     );
     expect(inv.isInterState).toBe(true);
-    expect(inv.totals).toMatchObject({ amount: 1000, discount: 100, taxable: 900, igst: 45, cgst: 0, sgst: 0 });
+    expect(inv.lines[0]).toMatchObject({ discountPercent: 0, amount: 1000 });
+    expect(inv.totals).toMatchObject({ amount: 1000, discount: 100, discountPercent: "10", taxable: 900, igst: 45, cgst: 0, sgst: 0 });
     expect(inv.taxRows[0]).toMatchObject({ rate: 5, taxable: 900, igst: 45 });
   });
 
@@ -107,6 +116,25 @@ describe("Rajhans A4 text", () => {
     expect(rajhansTotalQtyUnit([{ unit: "Pcs" }, { unit: "Set" }])).toBe("");
     expect(rajhansDate(new Date(2026, 11, 1))).toBe("1-Dec-26");
     expect(rajhansDate(null)).toBe("");
+  });
+
+  it("Udyam No. typed in the address moves after the GSTIN", () => {
+    expect(
+      rajhansSplitUdyam("ARIHANT DARSHAN,OPP SHIV SHENA OFFICE,KOLSEWADI,KALYAN (EAST). UDYAM NO : UDYAM-MH-33-0851058"),
+    ).toEqual({ address: "ARIHANT DARSHAN,OPP SHIV SHENA OFFICE,KOLSEWADI,KALYAN (EAST)", udyam: "UDYAM-MH-33-0851058" });
+    expect(rajhansSplitUdyam("SHOP 4, Udyam Reg. No. udyam-mh-33-0851058, KALYAN")).toEqual({
+      address: "SHOP 4, KALYAN",
+      udyam: "UDYAM-MH-33-0851058",
+    });
+    expect(rajhansSplitUdyam("SHOP 4\nUDYAM-MH-33-0851058")).toEqual({ address: "SHOP 4", udyam: "UDYAM-MH-33-0851058" });
+    expect(rajhansSplitUdyam("SHOP 4, KALYAN")).toEqual({ address: "SHOP 4, KALYAN", udyam: "" });
+    expect(rajhansSplitUdyam(undefined)).toEqual({ address: "", udyam: "" });
+  });
+
+  it("Disc % text", () => {
+    expect(rajhansDiscText(12)).toBe("12");
+    expect(rajhansDiscText(12.345)).toBe("12.35");
+    expect(rajhansDiscText(0)).toBe("");
   });
 
   it("amount in words, Tally style", () => {

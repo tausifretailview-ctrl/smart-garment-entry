@@ -3,9 +3,10 @@ import { E2E_ORG_ID, E2E_ORG_SLUG } from "./support/mockBackend";
 
 /**
  * Rajhans A4 (Dec 2026): the Tally bill layout of the shop's suppliers (KRAZYKAT KNITWEAR sample).
- * Items with ART No. (product Style), Size, Quantity, Rate, per and Amount; under them the trade
- * discount, SGST, CGST and Round Off; the Total row with pieces and ₹ total, amount in words and
- * the GST table. Long bills continue on new sheets that repeat the header.
+ * Items with ART No. (product Style), Size, Quantity, Rate, Disc % and Amount (after the line's
+ * discount); under them SGST, CGST and Round Off; the Total row with pieces and ₹ total, amount in
+ * words and the GST table. Long bills continue on new sheets that repeat the header; an original
+ * and a duplicate print one after the other. A Udyam No. typed in the address prints after the GSTIN.
  */
 const customer = {
   id: "cust-1", organization_id: E2E_ORG_ID, customer_name: "RAJHANS-KOLSEWADI", phone: "9820012345",
@@ -47,7 +48,7 @@ function saleWith(rows: number[][], number: string) {
 type Printed = {
   pages: number; shopNames: string[]; invoiceNos: string[]; grandTotals: string[]; totalQty: string[]; words: string[];
   discount: string[]; sgst: string[]; cgst: string[]; itemsAmount: string[]; pageNos: string[]; heads: string[]; firstRow: string[];
-  jurisdiction: string[]; bank: string[];
+  jurisdiction: string[]; bank: string[]; firstPageLastSr: number; secondPageFirstSr: string; copies: string[]; addresses: string[]; gstins: string[]; detailLabels: string[];
 };
 
 async function printBill(page: import("@playwright/test").Page, number: string): Promise<Printed> {
@@ -61,6 +62,9 @@ async function printBill(page: import("@playwright/test").Page, number: string):
   // A tall window shows the whole sheet in the preview for the screenshot.
   await page.setViewportSize({ width: 1400, height: 2000 });
   await preview.locator(".rajhans-a4-page").first().screenshot({ path: test.info().outputPath("rajhans-page.png") });
+  if ((await preview.locator(".rajhans-a4-page").count()) > 2) {
+    await preview.locator(".rajhans-a4-page").nth(1).screenshot({ path: test.info().outputPath("rajhans-page-2.png") });
+  }
   await preview.getByRole("button", { name: /^Print/ }).first().click();
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { __printed?: unknown[] }).__printed?.length ?? 0), { timeout: 30_000 })
@@ -89,6 +93,16 @@ test.beforeEach(async ({ page, backend }) => {
         pageNos: q('.rajhans-a4-page [data-testid="rajhans-page-no"]'),
         jurisdiction: q('.rajhans-a4-page [data-testid="rajhans-jurisdiction"]'),
         bank: q('.rajhans-a4-page [data-testid="rajhans-bank"]'),
+        copies: q('.rajhans-a4-page [data-testid="rajhans-copy-label"]'),
+        firstPageLastSr: Number(
+          [...(pages[0]?.querySelector("thead")?.closest("table")?.querySelectorAll("tbody tr") || [])].pop()?.querySelector("td")?.textContent || 0,
+        ),
+        secondPageFirstSr: (pages[1]?.querySelector("thead")?.closest("table")?.querySelector("tbody tr td")?.textContent || "").trim(),
+        addresses: q('.rajhans-a4-page [data-testid="rajhans-shop-address"]'),
+        gstins: q('.rajhans-a4-page [data-testid="rajhans-shop-gstin"]'),
+        detailLabels: [...(pages[0]?.querySelectorAll(".rajhans-a4-header div") || [])]
+          .map((n) => (n.childElementCount === 0 ? (n.textContent || "").trim() : ""))
+          .filter(Boolean),
         heads: [...(pages[0]?.querySelector("thead")?.querySelectorAll("th") || [])].map((n) => (n.textContent || "").trim()),
         firstRow: [...(pages[0]?.querySelector("thead")?.closest("table")?.querySelector("tbody tr")?.querySelectorAll("td") || [])].map(
           (n) => (n.textContent || "").trim(),
@@ -98,7 +112,8 @@ test.beforeEach(async ({ page, backend }) => {
   });
   Object.assign(backend.tables.settings[0], {
     business_name: "RAJHANS",
-    address: "ARIHANT DARSHAN, OPP. SHIVSENA OFFICE, MARATHA KOLSEWADI, KALYAN (E)",
+    // As typed in Settings by the shop: the Udyam No. at the end of the address.
+    address: "ARIHANT DARSHAN,OPP SHIV SHENA OFFICE,KOLSEWADI,KALYAN (EAST). UDYAM NO : UDYAM-MH-33-0851058",
     mobile_number: "9820000000",
     gst_number: "27ADMPG7924L1Z1",
     sale_settings: {
@@ -112,26 +127,36 @@ test.beforeEach(async ({ page, backend }) => {
   backend.addRows("customers", [customer]).addRows("products", [product]);
 });
 
-test("Rajhans A4: the Krazykat bill — ART No., size, 12 % trade discount, GST, total pieces and ₹ total", async ({ page, backend }) => {
+test("Rajhans A4: the Krazykat bill — ART No., size, 12 % Disc % per line, GST, total pieces and ₹ total; original + duplicate", async ({ page, backend }) => {
   const { sale, items } = saleWith(lines, "RJ/26-27/1595");
   backend.addRows("sales", [sale]).addRows("sale_items", items);
   const printed = await printBill(page, "RJ/26-27/1595");
 
-  expect(printed.pages).toBe(1);
+  // One sheet each: the original, then the duplicate.
+  expect(printed.pages).toBe(2);
+  expect(printed.copies).toEqual(["(ORIGINAL FOR RECIPIENT)", "(DUPLICATE FOR SUPPLIER)"]);
   expect(printed.heads).toEqual([
-    "SlNo.", "ART No.", "Description of Goods", "HSN/SAC", "Size", "Quantity", "Rate", "per", "Amount",
+    "SlNo.", "ART No.", "Description of Goods", "HSN/SAC", "Size", "Quantity", "Rate", "Disc %", "Amount",
   ]);
-  expect(printed.firstRow).toEqual(["1", "101", "CARLOS T SHIRT", "61099010", "22", "21 Pcs", "130.00", "Pcs", "2,730.00"]);
-  expect(printed.itemsAmount).toEqual(["11,295.00"]);
-  expect(printed.discount).toEqual(["(-)1,355.40"]);
-  expect(printed.sgst).toEqual(["248.49"]);
-  expect(printed.cgst).toEqual(["248.49"]);
-  expect(printed.totalQty).toEqual(["78 Pcs"]);
-  expect(printed.grandTotals).toEqual(["₹ 10,437.00"]);
-  expect(printed.words).toEqual(["INR Ten Thousand Four Hundred Thirty Seven Only"]);
-  expect(printed.invoiceNos).toEqual(["RJ/26-27/1595"]);
-  expect(printed.shopNames).toEqual(["RAJHANS"]);
-  expect(printed.jurisdiction).toEqual(["Subject to Kalyan jurisdiction."]);
+  expect(printed.firstRow).toEqual(["1", "101", "CARLOS T SHIRT", "61099010", "22", "21 Pcs", "130.00", "12", "2,402.40"]);
+  expect(printed.itemsAmount).toEqual(["9,939.60", "9,939.60"]);
+  // The 12 % is in each line; no discount line under the items.
+  expect(printed.discount).toEqual([]);
+  expect(printed.sgst).toEqual(["248.49", "248.49"]);
+  expect(printed.cgst).toEqual(["248.49", "248.49"]);
+  expect(printed.totalQty).toEqual(["78 Pcs", "78 Pcs"]);
+  expect(printed.grandTotals).toEqual(["₹ 10,437.00", "₹ 10,437.00"]);
+  expect(printed.words[0]).toBe("INR Ten Thousand Four Hundred Thirty Seven Only");
+  expect(printed.invoiceNos).toEqual(["RJ/26-27/1595", "RJ/26-27/1595"]);
+  expect(printed.shopNames).toEqual(["RAJHANS", "RAJHANS"]);
+  // Udyam No. out of the address, after the GSTIN.
+  expect(printed.addresses[0]).toBe("ARIHANT DARSHAN,OPP SHIV SHENA OFFICE,KOLSEWADI,KALYAN (EAST)");
+  expect(printed.gstins[0]).toBe("GSTIN/UIN : 27ADMPG7924L1Z1, UDYAM NO : UDYAM-MH-33-0851058, State Name : Maharashtra, Code : 27");
+  // No dispatch fields.
+  expect(printed.detailLabels).not.toContain("Dispatch Doc No.");
+  expect(printed.detailLabels).not.toContain("Dispatched through");
+  expect(printed.detailLabels).toContain("Invoice No.");
+  expect(printed.jurisdiction[0]).toBe("Subject to Kalyan jurisdiction.");
   expect(printed.bank[0]).toContain("KOTAK MAHINDRA BANK");
   expect(printed.pageNos).toEqual([]);
 });
@@ -142,10 +167,18 @@ test("Rajhans A4: a long bill continues on a second sheet with the header; total
   backend.addRows("sales", [sale]).addRows("sale_items", items);
   const printed = await printBill(page, "RJ/26-27/1600");
 
-  expect(printed.pages).toBe(2);
-  expect(printed.shopNames).toHaveLength(2);
-  expect(printed.invoiceNos).toEqual(["RJ/26-27/1600", "RJ/26-27/1600"]);
-  expect(printed.pageNos).toEqual(["Continued.. Page 1 of 2", "Page 2 of 2"]);
-  expect(printed.grandTotals).toEqual([`₹ ${net.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`]);
-  expect(printed.totalQty).toEqual(["90 Pcs"]);
+  // Two sheets per copy, each with the full header and the page foot.
+  expect(printed.pages).toBe(4);
+  expect(printed.copies).toEqual([
+    "(ORIGINAL FOR RECIPIENT)", "(ORIGINAL FOR RECIPIENT)", "(DUPLICATE FOR SUPPLIER)", "(DUPLICATE FOR SUPPLIER)",
+  ]);
+  expect(printed.shopNames).toHaveLength(4);
+  expect(printed.gstins).toHaveLength(4);
+  expect(printed.invoiceNos).toEqual(Array(4).fill("RJ/26-27/1600"));
+  expect(printed.pageNos).toEqual(["Continued.. Page 1 of 2", "Page 2 of 2", "Continued.. Page 1 of 2", "Page 2 of 2"]);
+  expect(printed.jurisdiction).toHaveLength(4);
+  const total = `₹ ${net.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`;
+  expect(printed.grandTotals).toEqual([total, total]);
+  expect(printed.totalQty).toEqual(["90 Pcs", "90 Pcs"]);
+  expect(printed.secondPageFirstSr).toBe(String(printed.firstPageLastSr + 1));
 });
