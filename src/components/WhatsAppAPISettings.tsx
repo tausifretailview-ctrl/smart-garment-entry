@@ -176,6 +176,7 @@ export const WhatsAppAPISettings = () => {
   } = useWhatsAppAPI();
   
   const [sharedNumberWarning, setSharedNumberWarning] = useState<string | null>(null);
+  const [liveBuiltinStatus, setLiveBuiltinStatus] = useState<string | null>(null);
   
   // Tier-based polling - free tier uses manual refresh only
   const { getRefreshInterval } = useTierBasedRefresh();
@@ -531,8 +532,10 @@ export const WhatsAppAPISettings = () => {
   const isWappConnect = formData.send_provider === "wappconnect" || isBuiltin;
   const hasWappConnectInstance =
     !!maskedWappConnectInstanceId || !!formData.wappconnect_instance_id?.trim();
+  // Built-in: the saved status, or the live one from the panel (a new shop's saved status is
+  // still empty right after linking, which kept this switch greyed out).
   const isConfigured = isBuiltin
-    ? settings?.builtin_status === "connected"
+    ? settings?.builtin_status === "connected" || liveBuiltinStatus === "connected"
     : isWappConnect
     ? hasWappConnectInstance
     : formData.use_default_api || (formData.phone_number_id && formData.access_token);
@@ -644,7 +647,7 @@ export const WhatsAppAPISettings = () => {
           </div>
 
           {isBuiltin ? (
-            <BuiltinWhatsAppPanel lastStatus={settings?.builtin_status} />
+            <BuiltinWhatsAppPanel lastStatus={settings?.builtin_status} onStatus={setLiveBuiltinStatus} />
           ) : isWappConnect ? (
             <>
               <Alert>
