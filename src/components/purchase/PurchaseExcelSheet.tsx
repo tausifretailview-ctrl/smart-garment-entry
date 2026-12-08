@@ -300,9 +300,11 @@ export function PurchaseExcelSheet<T extends SheetLine>({
     uom: UOM_OPTIONS.map((o) => o.value),
   };
 
-  // Excel-like: 32px rows, 12px text, visible grid lines (slate-300), dark header with white text.
+  // Excel-like: 36px rows, 15px text (`pes-cell`, sized in index.css), visible grid lines
+  // (slate-300), dark header with white text. The box fills its cell, so the cursor and the
+  // typed figure sit under the column's heading.
   const cellInput =
-    "h-8 w-full bg-transparent px-2 text-[12px] text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:bg-sky-50 focus:ring-2 focus:ring-inset focus:ring-sky-500 disabled:cursor-not-allowed";
+    "pes-cell block h-9 w-full min-w-0 bg-transparent px-2 text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:bg-sky-50 focus:ring-2 focus:ring-inset focus:ring-sky-500 disabled:cursor-not-allowed";
 
   const columnsButton = (
     <Popover>
@@ -378,6 +380,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                   className={cn(
                     // The app's table style greys every header cell; the sheet's header is white on dark.
                     "relative whitespace-nowrap border-r border-slate-700 px-2 py-2 text-white",
+                    (c.kind === "text" || c.kind === "num") && c.width,
                     c.kind === "name" && "sticky left-10 z-30 min-w-[320px] bg-slate-900 shadow-[4px_0_6px_-4px_rgba(0,0,0,0.5)]",
                     (c.kind === "num" || c.kind === "amount") && "text-right",
                     c.kind === "num" && c.accent && `after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full ${c.accent}`,
@@ -412,7 +415,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                   {columns.map((c) => {
                     if (c.kind === "amount") {
                       return (
-                        <td key={c.key} className="border-b border-r border-slate-300 px-2 py-0 text-right text-[12px] font-semibold tabular-nums text-slate-900" data-testid="purchase-sheet-amount">
+                        <td key={c.key} className="border-b border-r border-slate-300 pes-cell px-2 py-0 text-right font-semibold tabular-nums text-slate-900" data-testid="purchase-sheet-amount">
                           {isGhost ? "" : money(line.line_total)}
                         </td>
                       );
@@ -451,7 +454,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                     if (c.kind === "text") {
                       const value = line ? String(line[c.key] ?? "") : "";
                       return (
-                        <td key={c.key} className="border-b border-r border-slate-300 p-0">
+                        <td key={c.key} className={cn("border-b border-r border-slate-300 p-0", c.width)}>
                           <input
                             data-sheet-row={row}
                             data-sheet-col={col}
@@ -461,7 +464,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                             // An existing item's details come from Product Master.
                             disabled={disabled || isGhost || linked}
                             aria-label={`Row ${row + 1} ${c.label}`}
-                            className={cn(cellInput, c.width, linked && "text-slate-500")}
+                            className={cn(cellInput, linked && "text-slate-500")}
                             onChange={(e) => line && updateLine(tempId, { [c.key]: e.target.value })}
                             onKeyDown={(e) => onKeyDown(e, row, col, tempId, isGhost)}
                           />
@@ -470,7 +473,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                     }
                     const value = line ? Number(line[c.key] ?? 0) : 0;
                     return (
-                      <td key={c.key} className="border-b border-r border-slate-300 p-0">
+                      <td key={c.key} className={cn("border-b border-r border-slate-300 p-0", c.width)}>
                         <input
                           type="number"
                           inputMode="decimal"
@@ -482,7 +485,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                           value={isGhost || value === 0 ? "" : value}
                           disabled={disabled || isGhost}
                           aria-label={`Row ${row + 1} ${c.label}`}
-                          className={cn(cellInput, c.width, "text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none")}
+                          className={cn(cellInput, "text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none")}
                           onChange={(e) => {
                             if (!line) return;
                             const n = e.target.value === "" ? 0 : Number(e.target.value);
