@@ -1530,7 +1530,7 @@ function MorningAlertSwitch({ orgId, userId }: { orgId: string; userId: string }
       size="sm"
       aria-pressed={!off}
       data-testid="planner-morning-switch"
-      title="Today's work in a small card the first time the app is used each day (this device)"
+      title="Off by default. Turn on to see today's work in a small card the first time the app is used each day (this device)"
       onClick={() => {
         setMorningAlertOff(orgId, userId, !off);
         toast.success(off ? "Morning alert on" : "Morning alert off");

@@ -1,7 +1,9 @@
 /**
  * Calendar - Planner morning alert (phase 3, Nov 2026): once a day, the first time the app is in
- * use from 5 am, a card with today's and overdue work. On unless turned off; the switch and the
- * "shown today" mark are saved on this device per shop + login.
+ * use from 5 am, a card with today's and overdue work. Off unless the user turns it on (Calendar -
+ * Planner → "Morning alert"): shops found it disturbing (Dec 2026). The switch and the "shown
+ * today" mark are saved on this device per shop + login. It is stored as `on: true`, so the old
+ * `off: false` that every device saved before is read as off.
  */
 
 /** Not before this hour, so a late-night billing session does not get the next day's plan at 00:30. */
@@ -16,19 +18,19 @@ const key = (orgId: string, userId: string) => `ezzy-planner-morning:${orgId}:${
 export function loadMorningAlert(orgId: string, userId: string): MorningAlertState {
   try {
     const raw = localStorage.getItem(key(orgId, userId));
-    const parsed = raw ? (JSON.parse(raw) as Partial<MorningAlertState>) : null;
+    const parsed = raw ? (JSON.parse(raw) as { on?: unknown; lastDay?: unknown }) : null;
     return {
-      off: parsed?.off === true,
+      off: parsed?.on !== true,
       lastDay: typeof parsed?.lastDay === "string" ? parsed.lastDay : null,
     };
   } catch {
-    return { off: false, lastDay: null };
+    return { off: true, lastDay: null };
   }
 }
 
 function save(orgId: string, userId: string, state: MorningAlertState): void {
   try {
-    localStorage.setItem(key(orgId, userId), JSON.stringify(state));
+    localStorage.setItem(key(orgId, userId), JSON.stringify({ on: !state.off, lastDay: state.lastDay }));
   } catch {
     /* private mode / quota: the alert may show again this session */
   }

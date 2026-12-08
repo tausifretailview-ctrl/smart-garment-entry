@@ -340,6 +340,10 @@ test.describe("Phase 3", () => {
     const tenAm = new Date();
     tenAm.setHours(10, 0, 0, 0);
     await page.clock.setFixedTime(tenAm);
+    // Off by default (Dec 2026): this user turned it on in the planner.
+    await page.addInitScript((k) => {
+      if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify({ on: true, lastDay: null }));
+    }, `ezzy-planner-morning:${E2E_ORG_ID}:${E2E_USER_ID}`);
     await page.goto(`/${E2E_ORG_SLUG}/settings`);
     const alert = page.getByTestId("planner-morning-alert");
     await expect(alert).toBeVisible({ timeout: 60_000 });
@@ -357,7 +361,26 @@ test.describe("Phase 3", () => {
     await expect(alert).toHaveCount(0);
     // Seen for today on this device.
     const stored = await page.evaluate((k) => localStorage.getItem(k), `ezzy-planner-morning:${E2E_ORG_ID}:${E2E_USER_ID}`);
-    expect(JSON.parse(stored!)).toEqual({ off: false, lastDay: today });
+    expect(JSON.parse(stored!)).toEqual({ on: true, lastDay: today });
+  });
+
+  test("morning alert is off until the user turns it on", async ({ page, backend }) => {
+    backend.addRows("employees", []).addRows("planner_entries", [
+      row({ id: "o1", entry_date: today, entry_type: "task", title: "Send samples to Mehta" }),
+    ]);
+    const tenAm = new Date();
+    tenAm.setHours(10, 0, 0, 0);
+    await page.clock.setFixedTime(tenAm);
+    // A device that saw the card before this change still holds the old "off: false".
+    await page.addInitScript((k) => localStorage.setItem(k, JSON.stringify({ off: false, lastDay: "2026-01-01" })), `ezzy-planner-morning:${E2E_ORG_ID}:${E2E_USER_ID}`);
+    await page.goto(`/${E2E_ORG_SLUG}/settings`);
+    await page.waitForTimeout(14_000);
+    await expect(page.getByTestId("planner-morning-alert")).toHaveCount(0);
+    await page.goto(`/${E2E_ORG_SLUG}/planner`);
+    const toggle = page.getByTestId("planner-morning-switch");
+    await expect(toggle).toHaveText(/Morning alert off/);
+    await toggle.click();
+    await expect(toggle).toHaveText(/Morning alert on/);
   });
 
   test.describe("Field Sales", () => {
