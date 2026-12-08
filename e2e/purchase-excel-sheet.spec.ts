@@ -145,3 +145,43 @@ test("Setting off: the normal purchase screen, no sheet", async ({ page, backend
   await expect(page.getByTestId("purchase-excel-sheet")).toHaveCount(0);
   await expect(page.getByTestId("purchase-sheet-switch")).toHaveCount(0);
 });
+
+test("Excel-style purchase: each cell's box fills its column under the heading; typed text 15px", async ({ page, backend }) => {
+  backend.tables.settings[0].purchase_settings = { excel_style_entry: true, default_tax_rate: 5 };
+  backend.addRows("suppliers", [supplier]);
+  // The shop's screen in the report: a wide window, few columns, so the columns stretch.
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(`/${E2E_ORG_SLUG}/purchase-entry`);
+  const sheet = page.getByTestId("purchase-excel-sheet");
+  await expect(sheet).toBeVisible({ timeout: 60_000 });
+  await sheet.getByTestId("purchase-sheet-name").last().fill("KIDZ TEE");
+  await sheet.getByTestId("purchase-sheet-name").first().press("Tab");
+  const row1 = sheet.getByTestId("purchase-sheet-row").nth(0);
+  const qty = row1.getByTestId("purchase-sheet-qty");
+  await expect(qty).toBeFocused();
+  await page.keyboard.type("20");
+  await page.keyboard.press("Enter");
+  await expect(row1.getByTestId("purchase-sheet-pur_price")).toBeFocused();
+
+  const heads = await sheet.locator("thead th").evaluateAll((ths) =>
+    ths.map((th) => ({ text: (th.textContent || "").trim().toUpperCase(), ...(({ left, right }) => ({ left, right }))(th.getBoundingClientRect()) })),
+  );
+  for (const [key, label] of [["qty", "QTY"], ["pur_price", "PUR RATE"], ["sale_price", "SALE RATE"]] as const) {
+    const box = await row1.getByTestId(`purchase-sheet-${key}`).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const cell = (el.closest("td") as HTMLElement).getBoundingClientRect();
+      return { left: r.left, right: r.right, cellLeft: cell.left, cellRight: cell.right, font: parseFloat(getComputedStyle(el).fontSize) };
+    });
+    const head = heads.find((h) => h.text === label)!;
+    expect(head, label).toBeTruthy();
+    // The box is the whole cell (within the 1px grid line), and the cell is under its heading.
+    expect(box.cellRight - box.right).toBeLessThanOrEqual(2);
+    expect(box.left - box.cellLeft).toBeLessThanOrEqual(2);
+    expect(Math.abs(box.cellLeft - head.left)).toBeLessThanOrEqual(2);
+    expect(Math.abs(box.cellRight - head.right)).toBeLessThanOrEqual(2);
+    expect(box.font).toBeGreaterThanOrEqual(15);
+  }
+  const nameFont = await sheet.getByTestId("purchase-sheet-name").first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(nameFont).toBeGreaterThanOrEqual(15);
+  await page.screenshot({ path: test.info().outputPath("purchase-sheet-cells.png") });
+});

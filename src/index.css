@@ -3233,11 +3233,11 @@ main:has(.supplier-party-balances-workspace) {
   .purchase-bill-readable .text-\[14px\] { font-size: 15px !important; }
   .purchase-bill-readable .text-\[15px\] { font-size: 16px !important; }
   .purchase-bill-readable .text-sm { font-size: 15px !important; }
-  /* Excel-style item sheet: Excel-sized text (13px cells, 12px header), not the bigger "readable" sizes. */
-  .purchase-bill-readable .purchase-excel-sheet table .text-\[12px\] { font-size: 13px !important; }
+  /* Excel-style item sheet: 15px cells (what is typed reads clearly), 13px header. */
+  .purchase-bill-readable .purchase-excel-sheet table .text-\[12px\] { font-size: 15px !important; }
   .purchase-bill-readable .purchase-excel-sheet thead .text-\[11px\],
   .purchase-bill-readable .purchase-excel-sheet thead.text-\[11px\],
-  .purchase-bill-readable .purchase-excel-sheet thead tr { font-size: 12px !important; }
+  .purchase-bill-readable .purchase-excel-sheet thead tr { font-size: 13px !important; }
   .purchase-bill-readable .purchase-excel-sheet tbody .text-\[11px\] { font-size: 12px !important; }
   .purchase-bill-readable label,
   .purchase-bill-readable .purchase-bill-details-section label {
@@ -5008,4 +5008,10 @@ table[data-keynav="cells"] tr:has(> td[data-keynav-active]) {
 }
 table[data-keynav="cells"] td[data-keynav-active]:focus {
   outline: 2px solid hsl(var(--primary));
+}
+
+/* Purchase Bill Excel-style item sheet: typed text in every cell (PurchaseExcelSheet `pes-cell`). */
+.purchase-excel-sheet .pes-cell {
+  font-size: 15px;
+  line-height: 1.25;
 }
