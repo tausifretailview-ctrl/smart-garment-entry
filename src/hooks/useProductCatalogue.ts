@@ -12,6 +12,7 @@ import { whatsappShareUrl } from "@/lib/storefrontShare";
 import {
   buildCatalogueItems,
   buildProductCataloguePdf,
+  type CatalogueLayout,
   catalogueSearchOptions,
   catalogueStockCounts,
   splitCatalogueParts,
@@ -40,6 +41,16 @@ export const CATALOGUE_MAX_IN_PDF = 240;
 export const CATALOGUE_ALL = "__all__";
 /** Products a user can tick in the search list at one time (one request reads them all). */
 export const CATALOGUE_MAX_PICKED = 100;
+
+/** Photos per PDF page last picked in this browser (9 by default, or 4 big). */
+const CATALOGUE_LAYOUT_KEY = "ezzy.catalogue.pdfLayout";
+function readCatalogueLayout(): CatalogueLayout {
+  try {
+    return localStorage.getItem(CATALOGUE_LAYOUT_KEY) === "2x2" ? "2x2" : "3x3";
+  } catch {
+    return "3x3";
+  }
+}
 
 /** A product name in the search list: tick it to put that article in the catalogue. */
 export type CataloguePickOption = { name: string; brand: string; category: string; hasPhoto: boolean };
@@ -94,6 +105,15 @@ export function useProductCatalogue() {
   const [showStock, setShowStock] = useState(false);
   const [priceMode, setPriceMode] = useState<CataloguePriceMode>("sale");
   const [title, setTitle] = useState("Product Catalogue");
+  const [layout, setLayoutState] = useState<CatalogueLayout>(readCatalogueLayout);
+  const setLayout = (v: CatalogueLayout) => {
+    setLayoutState(v);
+    try {
+      localStorage.setItem(CATALOGUE_LAYOUT_KEY, v);
+    } catch {
+      /* private window: the choice lasts until the page closes */
+    }
+  };
   const [phone, setPhone] = useState("");
   const [deselected, setDeselected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<"" | "download" | "share" | "preview">("");
@@ -288,6 +308,7 @@ export function useProductCatalogue() {
           priceMode,
           showSizes,
           showStock,
+          layout,
         });
         const name = many ? `${fileBase}_Part${i + 1}of${parts.length}.pdf` : `${fileBase}.pdf`;
         files.push(new File([blob], name, { type: "application/pdf" }));
@@ -418,6 +439,7 @@ export function useProductCatalogue() {
     showStock, setShowStock,
     priceMode, setPriceMode,
     title, setTitle,
+    layout, setLayout,
     phone, setPhone,
     deselected, toggle, selectAll, clearAll,
     busy,
