@@ -196,9 +196,9 @@ export function SalesmanSizeGridDialog({
   }, [variants, uniqueColors, sizeOrder]);
 
   /**
-   * Each colour's boxes by price lot (cheapest first). A footwear article saved at a price per
-   * age group (kids / boys / gents) shows one section per lot, named after its size group when the
-   * lot's product has one, and each box books at its own lot's price.
+   * Each colour's boxes by size group, price and MRP (cheapest first). A footwear article saved at
+   * a price per age group (kids / boys / gents), or with sizes of two size groups, shows one
+   * section per group / lot, named after its size group, and each box books at its own price.
    */
   const sectionsByColor = useMemo(() => {
     const out: Record<string, Array<SizeSheetSection<Variant> & { label: string }>> = {};
@@ -670,7 +670,9 @@ export function SalesmanSizeGridDialog({
                                   {section.label}
                                 </p>
                                 <p className="truncate text-[11px] leading-tight text-slate-500" data-testid="size-lot-price">
-                                  {money(section.price)} per piece
+                                  {section.mrp && section.mrp === section.price
+                                    ? `MRP ${money(section.mrp)} per piece`
+                                    : `${money(section.price)} per piece`}
                                   {section.mrp && section.mrp > section.price ? ` · MRP ${money(section.mrp)}` : ""}
                                   {sectionQty > 0 ? ` · ${sectionQty} pcs` : ""}
                                 </p>
