@@ -17,6 +17,8 @@ import {
   readSheetColumns,
   sheetDefaultSuggestion,
   sheetLineFromVariant,
+  sheetSaleDiscShown,
+  sheetSaleFromMrp,
   type SheetColumnKey,
   type SheetLine,
 } from "@/lib/purchaseSheet";
@@ -31,7 +33,7 @@ import {
  */
 
 type TextKey = "category" | "brand" | "style" | "hsn_code" | "uom" | "color" | "size" | "barcode";
-type NumKey = "qty" | "pur_price" | "sale_price" | "mrp" | "gst_per" | "discount_percent";
+type NumKey = "qty" | "pur_price" | "sale_price" | "mrp" | "sale_disc_per" | "gst_per" | "discount_percent";
 
 type Col =
   | { key: "product_name"; kind: "name"; label: string }
@@ -98,6 +100,8 @@ export function PurchaseExcelSheet<T extends SheetLine>({
   const [optional, setOptional] = useState<SheetColumnKey[]>(() => readStoredColumns(showMrp));
   const [ghostId, setGhostId] = useState(newTempId);
   const [suggest, setSuggest] = useState<Suggest | null>(null);
+  /** Sale Disc % typed on a row (by temp_id), as typed; sheet only, never saved. */
+  const [saleDisc, setSaleDisc] = useState<Record<string, string>>({});
   const tableRef = useRef<HTMLDivElement>(null);
   const searchSeq = useRef(0);
   const searchTimer = useRef<number | null>(null);
@@ -129,8 +133,14 @@ export function PurchaseExcelSheet<T extends SheetLine>({
       ...TEXT_COLS.filter((c) => on.has(c.key)),
       { key: "qty", kind: "num", label: "Qty", width: "w-20", accent: "after:bg-orange-400" },
       { key: "pur_price", kind: "num", label: "Pur rate", width: "w-28", accent: "after:bg-amber-400" },
+      // MRP → Sale Disc % → Sale rate, as on Add Product.
+      ...(on.has("mrp")
+        ? ([
+            { key: "mrp", kind: "num", label: "MRP", width: "w-24", accent: "after:bg-sky-400" },
+            { key: "sale_disc_per", kind: "num", label: "Sale disc %", width: "w-24" },
+          ] as const)
+        : []),
       { key: "sale_price", kind: "num", label: "Sale rate", width: "w-28", accent: "after:bg-emerald-400" },
-      ...(on.has("mrp") ? [{ key: "mrp", kind: "num", label: "MRP", width: "w-24", accent: "after:bg-sky-400" } as const] : []),
       ...(on.has("gst_per") ? [{ key: "gst_per", kind: "num", label: "GST %", width: "w-20" } as const] : []),
       ...(on.has("discount_percent") ? [{ key: "discount_percent", kind: "num", label: "Disc %", width: "w-20" } as const] : []),
       { key: "line_total", kind: "amount", label: "Amount" },
@@ -162,6 +172,37 @@ export function PurchaseExcelSheet<T extends SheetLine>({
     [onLinesChange, recalc],
   );
 
+  const setRowSaleDisc = useCallback((tempId: string, text: string | null) => {
+    setSaleDisc((prev) => {
+      if (text == null) {
+        if (!(tempId in prev)) return prev;
+        const next = { ...prev };
+        delete next[tempId];
+        return next;
+      }
+      return { ...prev, [tempId]: text };
+    });
+  }, []);
+
+  /** A number cell typed: MRP and Sale Disc % set the Sale rate (as on Add Product); Sale rate typed keeps its own figure. */
+  const onNumChange = (line: T, key: NumKey, text: string) => {
+    const n = text === "" ? 0 : Number(text);
+    const v = Number.isFinite(n) && n >= 0 ? n : 0;
+    if (key === "sale_disc_per") {
+      setRowSaleDisc(line.temp_id, text);
+      const sale = sheetSaleFromMrp(line.mrp, text);
+      if (sale != null) updateLine(line.temp_id, { sale_price: sale });
+      return;
+    }
+    if (key === "mrp") {
+      const sale = sheetSaleFromMrp(v, sheetSaleDiscShown(line, saleDisc[line.temp_id]));
+      updateLine(line.temp_id, sale != null ? { mrp: v, sale_price: sale } : { mrp: v });
+      return;
+    }
+    if (key === "sale_price") setRowSaleDisc(line.temp_id, null);
+    updateLine(line.temp_id, { [key]: v });
+  };
+
   const runSearch = useCallback(
     (tempId: string, text: string, input: HTMLInputElement) => {
       if (searchTimer.current) window.clearTimeout(searchTimer.current);
@@ -179,7 +220,8 @@ export function PurchaseExcelSheet<T extends SheetLine>({
             ? await searchPurchaseVariants(organizationId, { query: q, productIds: ids, exactNameMatch: true, limit: 30 })
             : [];
           if (seq !== searchSeq.current) return;
-          if (items.length === 0) {
+          // The cursor has left the name cell (Tab / Enter to Qty): no list for it now.
+          if (items.length === 0 || document.activeElement !== input) {
             setSuggest(null);
             return;
           }
@@ -216,6 +258,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
 
   const pick = (tempId: string, item: PurchaseVariantRow, row: number) => {
     const fields = sheetLineFromVariant(item);
+    setRowSaleDisc(tempId, null); // the item's own MRP and Sale rate show its Sale Disc %
     const existing = linesRef.current.find((l) => l.temp_id === tempId);
     if (existing) updateLine(tempId, fields);
     else {
@@ -471,7 +514,15 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                         </td>
                       );
                     }
-                    const value = line ? Number(line[c.key] ?? 0) : 0;
+                    const isSaleDisc = c.key === "sale_disc_per";
+                    const value = !line || isSaleDisc ? 0 : Number(line[c.key as Exclude<NumKey, "sale_disc_per">] ?? 0);
+                    const shown = isGhost
+                      ? ""
+                      : isSaleDisc
+                        ? sheetSaleDiscShown(line, saleDisc[tempId])
+                        : value === 0
+                          ? ""
+                          : value;
                     return (
                       <td key={c.key} className={cn("border-b border-r border-slate-300 p-0", c.width)}>
                         <input
@@ -482,15 +533,12 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                           data-sheet-row={row}
                           data-sheet-col={col}
                           data-testid={`purchase-sheet-${c.key}`}
-                          value={isGhost || value === 0 ? "" : value}
+                          max={isSaleDisc ? 100 : undefined}
+                          value={shown}
                           disabled={disabled || isGhost}
                           aria-label={`Row ${row + 1} ${c.label}`}
                           className={cn(cellInput, "text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none")}
-                          onChange={(e) => {
-                            if (!line) return;
-                            const n = e.target.value === "" ? 0 : Number(e.target.value);
-                            updateLine(tempId, { [c.key]: Number.isFinite(n) && n >= 0 ? n : 0 });
-                          }}
+                          onChange={(e) => line && onNumChange(line, c.key, e.target.value)}
                           onKeyDown={(e) => onKeyDown(e, row, col, tempId, isGhost)}
                         />
                       </td>

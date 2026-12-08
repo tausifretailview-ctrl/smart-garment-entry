@@ -3,7 +3,8 @@
  *
  * Settings → Purchase → "Excel-style purchase entry" (purchase_settings.excel_style_entry, off by
  * default). A new purchase bill is typed like a spreadsheet: one row per item, Product Name wide
- * on the left, then Qty, Pur Rate, Sale Rate, MRP, GST %, Disc % and Amount; Category, Brand,
+ * on the left, then Qty, Pur Rate, MRP, Sale Disc %, Sale Rate, GST %, Disc % and Amount (MRP →
+ * Sale Disc % → Sale Rate as on Add Product); Category, Brand,
  * Style, HSN, Unit, Colour, Size and Barcode come from the Columns button.
  *
  * A row picked from the suggestions is that existing item. A row typed freely is a new item
@@ -13,6 +14,7 @@
  * The normal purchase screen is not changed.
  */
 import type { ProductMasterRow, RowResult } from "@/lib/data/productMasterRows";
+import { calcSaleFromMrp, saleDiscPercentFromMrp } from "@/utils/productPricingCalc";
 
 export type SheetLine = {
   temp_id: string;
@@ -67,6 +69,24 @@ export const SHEET_OPTIONAL_COLUMNS: Array<{ key: SheetColumnKey; label: string 
 ];
 
 const KEYS = new Set<string>(SHEET_OPTIONAL_COLUMNS.map((c) => c.key));
+
+/**
+ * Sale Disc % (sheet only, as on Add Product): MRP less this % is the Sale rate. Its column comes
+ * with the MRP column, between MRP and Sale rate. It is not saved: a row shows the % typed on it,
+ * else what its Sale rate gives off its MRP (1000 → 900 = "10"), else blank.
+ */
+export function sheetSaleDiscShown(line: Pick<SheetLine, "mrp" | "sale_price">, typed?: string): string {
+  if (typed != null) return typed;
+  return saleDiscPercentFromMrp(line.mrp, line.sale_price);
+}
+
+/** The Sale rate for an MRP and a Sale Disc % (whole rupees, like Add Product); null without an MRP. */
+export function sheetSaleFromMrp(mrp: number | null | undefined, discText: string | null | undefined): number | null {
+  const m = Number(mrp);
+  if (!Number.isFinite(m) || m <= 0) return null;
+  const d = Number.parseFloat(String(discText ?? ""));
+  return calcSaleFromMrp(m, Number.isFinite(d) ? Math.min(100, Math.max(0, d)) : 0);
+}
 
 /** Shown until the user picks: GST % and Disc %, and MRP when the shop uses MRP. */
 export function defaultSheetColumns(showMrp: boolean): SheetColumnKey[] {

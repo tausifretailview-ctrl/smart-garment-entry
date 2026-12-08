@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  sheetSaleDiscShown,
+  sheetSaleFromMrp,
   applySheetProductResults,
   defaultSheetColumns,
   isPurchaseSheetEnabled,
@@ -77,5 +79,24 @@ describe("Excel-style purchase sheet", () => {
       "Row 2: qty is missing",
       "Row 3: product name is missing",
     ]);
+  });
+});
+
+describe("Sale Disc % in the sheet (MRP → Sale Disc % → Sale rate)", () => {
+  it("MRP less the % is the Sale rate, whole rupees like Add Product", () => {
+    expect(sheetSaleFromMrp(1000, "10")).toBe(900);
+    expect(sheetSaleFromMrp(999, "12.5")).toBe(874);
+    expect(sheetSaleFromMrp(1000, "")).toBe(1000);
+    expect(sheetSaleFromMrp(1000, "150")).toBe(0);
+  });
+  it("no MRP: the Sale rate is left alone", () => {
+    expect(sheetSaleFromMrp(0, "10")).toBeNull();
+    expect(sheetSaleFromMrp(undefined, "10")).toBeNull();
+  });
+  it("shows the % typed, else what the Sale rate gives off MRP", () => {
+    expect(sheetSaleDiscShown({ mrp: 1000, sale_price: 900 }, "10.")).toBe("10.");
+    expect(sheetSaleDiscShown({ mrp: 999, sale_price: 699 })).toBe("30.03");
+    expect(sheetSaleDiscShown({ mrp: 1000, sale_price: 1000 })).toBe("");
+    expect(sheetSaleDiscShown({ mrp: 0, sale_price: 500 })).toBe("");
   });
 });
