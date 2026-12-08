@@ -168,3 +168,34 @@ describe("SQL 105: one photo card per product name + colour", () => {
     expect(sql).not.toContain("cardinality(p_product_ids) > 500 ");
   });
 });
+
+/**
+ * SQL 167 (Dec 2026): the Photos search was one piece of text, so "PURE 814 BLACK" found nothing
+ * (the colour is not in the product name). Each word must be found somewhere on the card.
+ */
+describe("SQL 167: Photos search by several words in any order", () => {
+  const sql = readFileSync("supabase/migrations/20270820120000_product_color_cards_multi_word_search.sql", "utf8");
+
+  it("splits the search into words and needs every word on the card", () => {
+    expect(sql).toContain("regexp_split_to_array(lower(btrim(p_search)), '\\s+')");
+    expect(sql).toContain("FROM unnest(v_words) AS q(w)");
+  });
+
+  it("looks in name, brand, style, category, HSN, colour, size and barcode", () => {
+    expect(sql).toContain("concat_ws(' ', p.product_name, p.brand, p.style, p.category, p.hsn_code)");
+    expect(sql).toContain("strpos(lower(n.col), q.w) > 0");
+    expect(sql).toContain("q.w = ANY (n.bcodes)");
+  });
+
+  it("a whole barcode still finds its card", () => {
+    expect(sql).toContain("lower(v_q) = ANY (n.bcodes)");
+  });
+
+  it("keeps the same columns, the membership check, and anon cannot run it", () => {
+    expect(sql).not.toMatch(/DROP FUNCTION/i);
+    expect(sql).toContain("brand_count integer");
+    expect(sql).toContain("p_org_id IN (SELECT public.get_user_organization_ids(auth.uid()))");
+    expect(sql).toMatch(/REVOKE ALL ON FUNCTION public\.get_product_color_cards\([^)]*\) FROM PUBLIC, anon;/);
+    expect(sql).toContain("HAVING bool_or(k.hit)");
+  });
+});

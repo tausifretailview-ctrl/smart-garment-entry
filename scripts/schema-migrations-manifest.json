@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/check-schema-migrations-drift.mjs",
-  "generatedAt": "2026-12-07",
-  "count": 1029,
-  "fileCount": 1047,
+  "generatedAt": "2026-12-08",
+  "count": 1030,
+  "fileCount": 1048,
   "versions": [
     "20251106190718",
     "20251106190735",
@@ -1032,6 +1032,7 @@
     "20270816120100",
     "20270817120000",
     "20270818120000",
+    "20270820120000",
     "20270821120000"
   ],
   "files": [
@@ -2081,6 +2082,7 @@
     "20270816120100_legacy_profit_ist_sale_day.sql",
     "20270817120000_invoice_stats_whole_bill_number.sql",
     "20270818120000_store_profile_public_info.sql",
+    "20270820120000_product_color_cards_multi_word_search.sql",
     "20270821120000_field_sales_own_customers.sql"
   ],
   "duplicateVersions": [
