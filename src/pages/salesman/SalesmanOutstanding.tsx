@@ -14,6 +14,11 @@ import {
 } from "lucide-react";
 import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
 import { cn } from "@/lib/utils";
+import {
+  FIELD_SALES_CUSTOMER_SCOPE_QUERY_KEY,
+  filterCustomersByScope,
+  useFieldSalesCustomerScope,
+} from "@/lib/fieldSalesCustomerScope";
 import { PaymentLinkDialog } from "@/components/PaymentLinkDialog";
 import {
   fetchOrgLedgerCustomersReference,
@@ -97,8 +102,16 @@ const SalesmanOutstanding = () => {
     },
   });
 
-  const customers = outstandingData?.customers ?? [];
-  const totalOutstanding = outstandingData?.totalOutstanding ?? 0;
+  // Settings → Sale → "Salesmen see only their own customers" (SQL 168): his customers and their total.
+  const { scope, isLoading: scopeLoading } = useFieldSalesCustomerScope();
+  const customers = useMemo(
+    () => (scope ? filterCustomersByScope(outstandingData?.customers ?? [], scope) : []),
+    [outstandingData?.customers, scope],
+  );
+  const totalOutstanding = useMemo(
+    () => (scope?.restricted ? customers.reduce((sum, c) => sum + c.balance, 0) : outstandingData?.totalOutstanding ?? 0),
+    [customers, scope, outstandingData?.totalOutstanding],
+  );
 
   const filteredCustomers = useMemo(() => {
     if (!searchTerm) return customers;
@@ -113,6 +126,7 @@ const SalesmanOutstanding = () => {
   const handleRefresh = () => {
     if (orgId) {
       void queryClient.invalidateQueries({ queryKey: ["salesman-outstanding", orgId] });
+      void queryClient.invalidateQueries({ queryKey: [FIELD_SALES_CUSTOMER_SCOPE_QUERY_KEY, orgId] });
     } else {
       void refetch();
     }
@@ -137,7 +151,7 @@ const SalesmanOutstanding = () => {
     setPaymentLinkOpen(true);
   };
 
-  if (isLoading) {
+  if (isLoading || scopeLoading) {
     return (
       <div className="p-4 space-y-4">
         <div className="flex items-center gap-3">

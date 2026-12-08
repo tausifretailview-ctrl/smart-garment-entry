@@ -28,6 +28,7 @@ import { toast } from "sonner";
 import { isNativeApp, shareFileNative } from "@/lib/nativeFiles";
 import { format } from "date-fns";
 import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
+import { customerInScope, useFieldSalesCustomerScope } from "@/lib/fieldSalesCustomerScope";
 import { cn } from "@/lib/utils";
 import { fetchSaleReceiptSplitsForInvoices } from "@/utils/customerBalanceUtils";
 import { fetchItemsGrossBySaleId } from "@/utils/fetchItemsGrossBySaleId";
@@ -834,4 +835,49 @@ const SalesmanCustomerAccount = () => {
   );
 };
 
-export default SalesmanCustomerAccount;
+/**
+ * Settings → Sale → "Salesmen see only their own customers" (SQL 168): another salesman's customer
+ * shows no balance or ledger (nothing is read). A new order can still be booked for them.
+ */
+const SalesmanCustomerAccountGate = () => {
+  const { customerId } = useParams();
+  const { navigate } = useOrgNavigation();
+  const { scope, error, refetch } = useFieldSalesCustomerScope();
+  if (!scope) {
+    if (error) {
+      return (
+        <div className="p-6 text-center text-sm text-slate-600">
+          <p className="font-semibold text-red-600">Couldn't open this account</p>
+          <Button variant="outline" className="mt-3" onClick={() => void refetch()}>
+            Retry
+          </Button>
+        </div>
+      );
+    }
+    return (
+      <div className="p-4 space-y-4">
+        <Skeleton className="h-10 w-48" />
+        <Skeleton className="h-32" />
+      </div>
+    );
+  }
+  if (!customerInScope(scope, customerId)) {
+    return (
+      <div className="px-6 py-12 text-center" data-testid="fs-customer-not-yours">
+        <p className="text-base font-semibold text-slate-800">This customer is not yours</p>
+        <p className="mt-1 text-sm text-slate-500">
+          Only the salesman of this customer can see the balance and ledger. You can still book an order.
+        </p>
+        <div className="mt-5 flex justify-center gap-2">
+          <Button variant="outline" onClick={() => navigate("/salesman/customers")}>
+            Back
+          </Button>
+          <Button onClick={() => navigate(`/salesman/order/new?customerId=${customerId}`)}>New order</Button>
+        </div>
+      </div>
+    );
+  }
+  return <SalesmanCustomerAccount />;
+};
+
+export default SalesmanCustomerAccountGate;

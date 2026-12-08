@@ -13,6 +13,11 @@ import {
   SALESMAN_CUSTOMER_LIST_QUERY_KEY,
   type SalesmanCustomerRow,
 } from "@/utils/salesmanCustomerList";
+import {
+  FIELD_SALES_CUSTOMER_SCOPE_QUERY_KEY,
+  filterCustomersByScope,
+  useFieldSalesCustomerScope,
+} from "@/lib/fieldSalesCustomerScope";
 
 function formatCustomerListError(error: unknown): string {
   if (error instanceof Error && error.message) return error.message;
@@ -55,22 +60,27 @@ const SalesmanCustomers = () => {
     refetchOnWindowFocus: false,
   });
 
+  // Settings → Sale → "Salesmen see only their own customers" (SQL 168).
+  const { scope, isLoading: scopeLoading, error: scopeError } = useFieldSalesCustomerScope();
+  const ownCustomers = useMemo(() => (scope ? filterCustomersByScope(customers, scope) : []), [customers, scope]);
+
   const filteredCustomers = useMemo(() => {
-    if (!searchTerm.trim()) return customers;
+    if (!searchTerm.trim()) return ownCustomers;
     const term = searchTerm.toLowerCase();
-    return customers.filter(
+    return ownCustomers.filter(
       (c) =>
         c.customer_name.toLowerCase().includes(term) ||
         (c.phone && c.phone.includes(term)) ||
         (c.address && c.address.toLowerCase().includes(term)),
     );
-  }, [searchTerm, customers]);
+  }, [searchTerm, ownCustomers]);
 
   const handleRefresh = () => {
     if (!orgId) return;
     queryClient.removeQueries({ queryKey: [SALESMAN_CUSTOMER_LIST_QUERY_KEY, orgId] });
     queryClient.invalidateQueries({ queryKey: orgLedgerCustomersQueryKey(orgId) });
     queryClient.invalidateQueries({ queryKey: [ORGANIZATION_RECEIVABLES_QUERY_KEY, orgId] });
+    void queryClient.invalidateQueries({ queryKey: [FIELD_SALES_CUSTOMER_SCOPE_QUERY_KEY, orgId] });
     void refetch();
   };
 
@@ -82,7 +92,7 @@ const SalesmanCustomers = () => {
     return `${days} days ago`;
   };
 
-  if (isLoading) {
+  if (isLoading || scopeLoading) {
     return (
       <div className="space-y-3 p-3">
         <div className="h-12 animate-pulse rounded-2xl bg-slate-200" />
@@ -93,7 +103,8 @@ const SalesmanCustomers = () => {
     );
   }
 
-  const errorMsg = formatCustomerListError(error);
+  const listError = error || scopeError;
+  const errorMsg = formatCustomerListError(listError);
 
   return (
     <div className="max-w-full overflow-x-hidden" data-testid="fs-customers">
@@ -132,7 +143,7 @@ const SalesmanCustomers = () => {
             <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-slate-200 text-slate-500">
               <Users className="h-8 w-8" />
             </span>
-            {error ? (
+            {listError ? (
               <>
                 <p className="mt-3 font-semibold text-red-600">Couldn't load customers</p>
                 <p className="mt-1 break-words text-xs">{errorMsg}</p>
