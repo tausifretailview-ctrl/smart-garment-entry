@@ -52,13 +52,21 @@ test("Excel-style purchase: type new items, pick an existing one, save makes the
   await expect(row1.getByTestId("purchase-sheet-pur_price")).toBeFocused();
   await page.keyboard.type("450");
   await page.keyboard.press("Enter");
+  // Past MRP and Sale Disc % (when the shop uses MRP) to Sale rate.
+  const mrpShown = (await row1.getByTestId("purchase-sheet-mrp").count()) > 0;
+  if (mrpShown) {
+    await expect(row1.getByTestId("purchase-sheet-mrp")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(row1.getByTestId("purchase-sheet-sale_disc_per")).toBeFocused();
+    await page.keyboard.press("Enter");
+  }
+  await expect(row1.getByTestId("purchase-sheet-sale_price")).toBeFocused();
   await page.keyboard.type("799");
   await expect(row1.getByTestId("purchase-sheet-amount")).toHaveText("9,000.00");
   await expect(row1).toContainText("NEW");
-  // On through MRP (when the shop uses it), GST %, Disc % and to the new row.
+  // On through GST %, Disc % and to the new row.
   await expect(row1.getByTestId("purchase-sheet-gst_per")).toHaveValue("5");
-  const afterSale = (await row1.getByTestId("purchase-sheet-mrp").count()) + 3;
-  for (let i = 0; i < afterSale; i += 1) await page.keyboard.press("Enter");
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press("Enter");
   await expect(names.last()).toBeFocused();
 
   // Row 2: an existing item from the suggestions.
@@ -184,4 +192,61 @@ test("Excel-style purchase: each cell's box fills its column under the heading; 
   const nameFont = await sheet.getByTestId("purchase-sheet-name").first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   expect(nameFont).toBeGreaterThanOrEqual(15);
   await page.screenshot({ path: test.info().outputPath("purchase-sheet-cells.png") });
+});
+
+test("Excel-style purchase: MRP → Sale Disc % → Sale rate, as on Add Product", async ({ page, backend }) => {
+  backend.tables.settings[0].purchase_settings = { excel_style_entry: true, default_tax_rate: 5 };
+  backend.addRows("suppliers", [supplier]).addRows("products", [denim]).addRows("product_variants", [denim32]);
+  await page.goto(`/${E2E_ORG_SLUG}/purchase-entry`);
+  const sheet = page.getByTestId("purchase-excel-sheet");
+  await expect(sheet).toBeVisible({ timeout: 60_000 });
+  if ((await sheet.locator("thead th", { hasText: /^MRP$/i }).count()) === 0) {
+    await page.getByTestId("purchase-sheet-columns").click();
+    await page.getByRole("checkbox", { name: "MRP" }).click();
+    await page.keyboard.press("Escape");
+  }
+  const heads = (await sheet.locator("thead th").allTextContents()).map((t) => t.trim().toUpperCase());
+  const at = (label: string) => heads.indexOf(label);
+  expect(at("QTY")).toBeLessThan(at("PUR RATE"));
+  expect(at("PUR RATE")).toBeLessThan(at("MRP"));
+  expect(at("MRP") + 1).toBe(at("SALE DISC %"));
+  expect(at("SALE DISC %") + 1).toBe(at("SALE RATE"));
+  expect(at("SALE RATE")).toBeLessThan(at("GST %"));
+
+  const names = sheet.getByTestId("purchase-sheet-name");
+  await names.last().fill("KURTA SILK");
+  await names.first().press("Tab");
+  const row1 = sheet.getByTestId("purchase-sheet-row").nth(0);
+  await page.keyboard.type("4");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("600");
+  await page.keyboard.press("Enter");
+  // MRP 1000, Sale Disc 10 % → Sale rate 900; Enter goes MRP → Sale Disc % → Sale rate.
+  await expect(row1.getByTestId("purchase-sheet-mrp")).toBeFocused();
+  await page.keyboard.type("1000");
+  await page.keyboard.press("Enter");
+  await expect(row1.getByTestId("purchase-sheet-sale_disc_per")).toBeFocused();
+  await page.keyboard.type("10");
+  await expect(row1.getByTestId("purchase-sheet-sale_price")).toHaveValue("900");
+  await page.keyboard.press("Enter");
+  await expect(row1.getByTestId("purchase-sheet-sale_price")).toBeFocused();
+  // A new MRP keeps the Sale Disc %: 1200 less 10 % = 1080.
+  await row1.getByTestId("purchase-sheet-mrp").fill("1200");
+  await expect(row1.getByTestId("purchase-sheet-sale_price")).toHaveValue("1080");
+  await expect(row1.getByTestId("purchase-sheet-sale_disc_per")).toHaveValue("10");
+  // A Sale rate typed shows the % it gives off MRP: 1200 → 1140 = 5 %.
+  await row1.getByTestId("purchase-sheet-sale_price").fill("1140");
+  await expect(row1.getByTestId("purchase-sheet-sale_disc_per")).toHaveValue("5");
+  // The amount is on the purchase rate, not the sale rate.
+  await expect(row1.getByTestId("purchase-sheet-amount")).toHaveText("2,400.00");
+
+  // A picked item shows the % its own MRP and Sale rate give (999 → 699 = 30.03 %).
+  await names.last().fill("denim");
+  const suggestions = page.getByTestId("purchase-sheet-suggestions");
+  await expect(suggestions).toContainText("DENIM JEANS");
+  await suggestions.getByRole("option").first().click();
+  const row2 = sheet.getByTestId("purchase-sheet-row").nth(1);
+  await expect(row2.getByTestId("purchase-sheet-mrp")).toHaveValue("999");
+  await expect(row2.getByTestId("purchase-sheet-sale_disc_per")).toHaveValue("30.03");
+  await expect(row2.getByTestId("purchase-sheet-sale_price")).toHaveValue("699");
 });
