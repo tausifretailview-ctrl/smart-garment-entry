@@ -296,7 +296,7 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
               />
             ))
           : null}
-        <div style={{ textAlign: "center", padding: logoUrl ? "0 30mm" : "0 4mm" }}>
+        <div style={{ textAlign: "center", padding: logoUrl ? "0 33mm" : "0 4mm" }}>
           <div style={{ fontSize: "24px", fontWeight: 800, lineHeight: 1.15, textTransform: "uppercase", letterSpacing: "0.3px" }} data-testid="rajhans-shop-name">
             {businessName}
           </div>
@@ -321,10 +321,14 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
               ]
                 .filter(Boolean)
                 .map((part, i, all) => (
-                  <span key={i} style={{ whiteSpace: "nowrap" }}>
-                    {part}
-                    {i < all.length - 1 ? ", " : ""}
-                  </span>
+                  <React.Fragment key={i}>
+                    {/* Each part stays whole; a narrow header breaks the line after a comma. */}
+                    <span style={{ whiteSpace: "nowrap" }}>
+                      {part}
+                      {i < all.length - 1 ? "," : ""}
+                    </span>
+                    {i < all.length - 1 ? " " : ""}
+                  </React.Fragment>
                 ))}
             </div>
           ) : null}
