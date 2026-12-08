@@ -70,6 +70,7 @@ import {
   buildStreetBannerSlides,
   streetFeatureBanner,
   streetHeroRatio,
+  STREET_PHONE_BANNER_MEDIA,
   streetTargetFor,
   buildStreetNav,
   buildStreetTiles,
@@ -1044,8 +1045,9 @@ export function StreetStorefront({
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [slide, setSlide] = useState(0);
-  // Width ÷ height of the first banner photo: the banner keeps that shape, so a phone shows the
-  // whole photo instead of cutting its sides (streetHeroRatio).
+  // Width ÷ height of the first banner photo as shown (its tall phone photo on a phone): the
+  // banner keeps that shape, so a phone shows the whole photo instead of cutting its sides
+  // (streetHeroRatio). The photo loads again when the window crosses the phone width.
   const [heroRatio, setHeroRatio] = useState<number | null>(null);
   const [cart, setCart] = useState<EllaCartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
@@ -1508,7 +1510,7 @@ export function StreetStorefront({
           <>
             {slides.length > 0 ? (
               <div
-                className={`st-hero${slides[0].kind === "image" ? " st-hero-images" : ""}`}
+                className={`st-hero${slides[0].kind === "image" ? " st-hero-images" : ""}${slides[0].mobileImage ? " st-hero-phone-photo" : ""}`}
                 style={
                   slides[0].kind === "image" && heroRatio
                     ? ({ "--st-hero-ratio": String(heroRatio) } as CSSProperties)
@@ -1527,17 +1529,21 @@ export function StreetStorefront({
                       aria-hidden={!on}
                     >
                       {s.image ? (
-                        <img
-                          className="st-slide-photo"
-                          src={s.image}
-                          alt=""
-                          loading={i === 0 ? "eager" : "lazy"}
-                          onLoad={
-                            i === 0 && s.kind === "image"
-                              ? (e) => setHeroRatio(streetHeroRatio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))
-                              : undefined
-                          }
-                        />
+                        <picture>
+                          {/* A tall phone photo, when the shop added one, makes a tall banner on phones. */}
+                          {s.mobileImage ? <source media={STREET_PHONE_BANNER_MEDIA} srcSet={s.mobileImage} /> : null}
+                          <img
+                            className="st-slide-photo"
+                            src={s.image}
+                            alt=""
+                            loading={i === 0 ? "eager" : "lazy"}
+                            onLoad={
+                              i === 0 && s.kind === "image"
+                                ? (e) => setHeroRatio(streetHeroRatio(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))
+                                : undefined
+                            }
+                          />
+                        </picture>
                       ) : null}
                       {worded ? <span className="st-slide-shade" /> : null}
                       <div className="st-slide-inner">

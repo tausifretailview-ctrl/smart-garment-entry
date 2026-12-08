@@ -9,6 +9,11 @@ export const STOREFRONT_BANNERS_MAX = 6;
 export type StorefrontBanner = {
   id: string;
   image_url: string;
+  /**
+   * Optional tall photo for phones (about 1080 × 1620). With it, a phone shows a tall banner,
+   * as big fashion stores do; without it, a phone shows the whole wide photo, smaller. "" = none.
+   */
+  mobile_image_url: string;
   /** Optional wording drawn over the image. Leave empty when the image already has text. */
   heading: string;
   subheading: string;
@@ -35,9 +40,11 @@ export function parseStorefrontBanners(orgSettings: unknown): StorefrontBanner[]
     const row = item as Record<string, unknown>;
     const image_url = text(row.image_url, 600);
     if (!isSafeImageUrl(image_url)) continue;
+    const mobile_image_url = text(row.mobile_image_url, 600);
     banners.push({
       id: text(row.id, 80) || `banner-${banners.length + 1}`,
       image_url,
+      mobile_image_url: isSafeImageUrl(mobile_image_url) ? mobile_image_url : "",
       heading: text(row.heading, 60),
       subheading: text(row.subheading, 120),
       target: text(row.target, 120),

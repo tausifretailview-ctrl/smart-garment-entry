@@ -19,6 +19,9 @@ type Fixtures = Parameters<Parameters<typeof test>[2]>[0];
 async function openZariStore(
   { page, backend }: Pick<Fixtures, "page" | "backend">,
   shop: Record<string, unknown> = {},
+  banners: Array<Record<string, unknown>> = [
+    { id: "b1", image_url: "https://img.example/banner.svg", heading: "The Wedding Edit", subheading: "", target: "" },
+  ],
 ) {
   backend.onRpc("get_public_storefront", () => ({
     published: true,
@@ -39,11 +42,20 @@ async function openZariStore(
     bill_barcode_settings: { upi_id: "meera@upi" },
     settings: {
       storefront_theme: "zari",
-      storefront_banners: [{ id: "b1", image_url: "https://img.example/banner.svg", heading: "The Wedding Edit", subheading: "", target: "" }],
+      storefront_banners: banners,
     },
   }));
   await page.route("https://img.example/**", (route) =>
-    route.fulfill({ contentType: "image/svg+xml", body: route.request().url().includes("banner") ? svg(2400, 1000) : svg(600, 800) }),
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: route.request().url().includes("phone-tall")
+        ? svg(1080, 2400)
+        : route.request().url().includes("phone")
+          ? svg(1080, 1620)
+          : route.request().url().includes("banner")
+            ? svg(2400, 1000)
+            : svg(600, 800),
+    }),
   );
   await page.goto(`/${E2E_ORG_SLUG}/store`);
   await page.waitForSelector(".zari-store .st-hero", { timeout: 60_000 });
@@ -191,4 +203,47 @@ test("Zari store on a phone: the whole banner photo shows, and the product photo
   await page.locator(".st-card-open").first().click();
   const photo = await page.locator(".st-gallery-item").first().boundingBox();
   expect(photo!.height).toBeLessThanOrEqual(Math.ceil(844 * 0.54));
+});
+
+test("Zari store on a phone: a banner with a phone photo is tall, like big fashion stores; a computer keeps the wide photo", async ({
+  page,
+  backend,
+}) => {
+  const banners = [
+    {
+      id: "b1",
+      image_url: "https://img.example/banner.svg",
+      mobile_image_url: "https://img.example/banner-phone.svg",
+      heading: "The Wedding Edit",
+      subheading: "Handpicked for the season",
+      target: "",
+    },
+  ];
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openZariStore({ page, backend }, {}, banners);
+  // The phone photo is 1080 × 1620 (2 : 3), so the banner is 390 × 585 — tall, the whole photo.
+  await expect.poll(async () => Math.round((await page.locator(".st-hero").boundingBox())!.height)).toBe(585);
+  await expect(page.locator(".st-hero")).toHaveClass(/st-hero-phone-photo/);
+  await expect(page.locator(".st-slide.st-on .st-slide-photo")).toHaveJSProperty("currentSrc", "https://img.example/banner-phone.svg");
+  await expect(page.locator(".st-slide.st-on .st-slide-sub")).toBeVisible();
+  const noSideScroll = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  expect(noSideScroll).toBe(true);
+
+  // A computer shows the wide photo.
+  await page.setViewportSize({ width: 1366, height: 800 });
+  await expect(page.locator(".st-slide.st-on .st-slide-photo")).toHaveJSProperty("currentSrc", "https://img.example/banner.svg");
+});
+
+test("Zari store on a phone: a very tall phone photo is never taller than the screen under the header", async ({ page, backend }) => {
+  const banners = [
+    { id: "b1", image_url: "https://img.example/banner.svg", mobile_image_url: "https://img.example/banner-phone-tall.svg", heading: "", subheading: "", target: "" },
+  ];
+  await page.setViewportSize({ width: 390, height: 700 });
+  await openZariStore({ page, backend }, {}, banners);
+  await expect(page.locator(".st-slide.st-on .st-slide-photo")).toHaveJSProperty("currentSrc", "https://img.example/banner-phone-tall.svg");
+  const headerH = await page.evaluate(() =>
+    parseFloat(getComputedStyle(document.querySelector(".street-store")!).getPropertyValue("--st-header-h")),
+  );
+  // 1080 × 2400 would be 780px tall at 390px wide; the screen leaves 700 − header.
+  await expect.poll(async () => Math.round((await page.locator(".st-hero").boundingBox())!.height)).toBe(Math.round(700 - headerH));
 });

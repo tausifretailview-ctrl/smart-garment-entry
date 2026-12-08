@@ -136,6 +136,8 @@ export type StreetBannerSlide = {
   tone: "ink" | "sand" | "navy";
   /** Uploaded banner, or the photo a sample banner uses as its phone background. */
   image: string | null;
+  /** Tall photo the shop uploaded for phones; null = phones show `image`. */
+  mobileImage: string | null;
   /** Product photos a sample banner arranges beside its wording on wide screens. */
   photos: string[];
   kicker: string;
@@ -169,7 +171,14 @@ export function streetTargetFor(target: string, nav: StreetNavItem[], idForFallb
 }
 
 export function buildStreetBannerSlides(
-  banners: Array<{ id: string; image_url: string; heading: string; subheading: string; target: string }>,
+  banners: Array<{
+    id: string;
+    image_url: string;
+    mobile_image_url?: string;
+    heading: string;
+    subheading: string;
+    target: string;
+  }>,
   nav: StreetNavItem[],
   products: EllaStorefrontProduct[],
 ): StreetBannerSlide[] {
@@ -183,6 +192,7 @@ export function buildStreetBannerSlides(
         kind: "image",
         tone: "ink",
         image: banner.image_url,
+        mobileImage: banner.mobile_image_url || null,
         photos: [],
         kicker: "",
         title: banner.heading,
@@ -205,6 +215,7 @@ export function buildStreetBannerSlides(
     kind: "sample",
     tone: "ink",
     image: freshPhotos[0] || null,
+    mobileImage: null,
     photos: freshPhotos,
     kicker: "New season",
     title: "Just dropped",
@@ -227,6 +238,7 @@ export function buildStreetBannerSlides(
       kind: "sample",
       tone: "sand",
       image: photos[0] || null,
+      mobileImage: null,
       photos,
       kicker: "The edit",
       title: category.item.label,
@@ -243,6 +255,7 @@ export function buildStreetBannerSlides(
     kind: "sample",
     tone: "navy",
     image: allPhotos[0] || null,
+    mobileImage: null,
     photos: allPhotos,
     kicker: "In stock now",
     title: "Pick your size",
@@ -356,14 +369,18 @@ export function restoreStreetCart(raw: string | null | undefined, products: Ella
   return lines;
 }
 
+/** Screens that show a banner's tall phone photo (below the computer layout, 1024px). */
+export const STREET_PHONE_BANNER_MEDIA = "(max-width: 1023px)";
+
 /**
- * Width ÷ height the banner keeps, from its first photo. A phone then shows the whole banner
- * instead of cutting its sides. Kept between 0.8 (a tall phone banner) and 4 (a thin strip);
- * null when the photo has no size yet.
+ * Width ÷ height the banner keeps, from its first photo as shown (the tall phone photo on a
+ * phone when the shop added one). A phone then shows the whole banner instead of cutting its
+ * sides. Kept between 0.5 (a tall phone photo) and 4 (a thin strip); null when the photo has
+ * no size yet. CSS keeps it no taller than the screen under the header.
  */
 export function streetHeroRatio(width: number, height: number): number | null {
   if (!(width > 0) || !(height > 0)) return null;
-  return Math.round(Math.min(4, Math.max(0.8, width / height)) * 1000) / 1000;
+  return Math.round(Math.min(4, Math.max(0.5, width / height)) * 1000) / 1000;
 }
 
 export type StreetFeatureBanner = {
