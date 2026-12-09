@@ -52,7 +52,7 @@ export function FieldSalesShopSwitcher({
                 <span
                   className={cn(
                     "flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
-                    current ? "bg-orange-500 text-white" : "bg-slate-100 text-slate-600",
+                    current ? "bg-orange-700 text-white" : "bg-slate-100 text-slate-600",
                   )}
                 >
                   <Store className="h-4.5 w-4.5" />

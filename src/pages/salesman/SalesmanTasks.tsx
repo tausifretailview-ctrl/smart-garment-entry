@@ -151,7 +151,7 @@ const SalesmanTasks = () => {
             type="button"
             onClick={() => setAdding(true)}
             disabled={due.data === null}
-            className="flex h-10 items-center gap-1 rounded-full bg-orange-500 px-3.5 text-sm font-semibold text-white shadow-sm active:bg-orange-600 disabled:opacity-50"
+            className="flex h-10 items-center gap-1 rounded-full bg-orange-700 px-3.5 text-sm font-semibold text-white shadow-sm active:bg-orange-800 disabled:opacity-50"
             data-testid="fs-task-add"
           >
             <Plus className="h-4 w-4" /> Reminder
@@ -485,7 +485,7 @@ function AddReminderSheet({
               onClick={() => setType(id)}
               className={cn(
                 "h-11 rounded-xl border text-sm font-semibold",
-                type === id ? "border-orange-500 bg-orange-500 text-white" : "border-slate-200 active:bg-slate-50",
+                type === id ? "border-orange-700 bg-orange-700 text-white" : "border-slate-200 active:bg-slate-50",
               )}
             >
               {label}
@@ -595,7 +595,7 @@ function AddReminderSheet({
           type="button"
           onClick={() => void save()}
           disabled={saving || !finalTitle}
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-orange-500 text-base font-bold text-white active:bg-orange-600 disabled:opacity-50"
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-orange-700 text-base font-bold text-white active:bg-orange-800 disabled:opacity-50"
           data-testid="fs-task-save"
         >
           {saving ? <Loader2 className="h-5 w-5 animate-spin" /> : <Plus className="h-5 w-5" />} Add to my tasks

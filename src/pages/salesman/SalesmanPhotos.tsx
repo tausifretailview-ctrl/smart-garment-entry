@@ -1,5 +1,5 @@
 import { ArrowLeft, Camera } from "lucide-react";
-import { useOrgNavigation } from "@/hooks/useOrgNavigation";
+import { useFieldSalesBack } from "@/hooks/useFieldSalesBack";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useSettings } from "@/hooks/useSettings";
 import { FIELD_SALES_SAFE_TOP } from "@/hooks/useFieldSalesShell";
@@ -12,18 +12,18 @@ import { isFieldSalesPhotoUploadOn } from "@/lib/fieldSalesCatalogue";
  * this on in Settings → Sale (off by default).
  */
 export default function SalesmanPhotos() {
-  const { navigate } = useOrgNavigation();
+  const goBack = useFieldSalesBack("/salesman");
   const { currentOrganization } = useOrganization();
   const { data: settingsData } = useSettings();
   const enabled = isFieldSalesPhotoUploadOn((settingsData as { sale_settings?: Record<string, unknown> } | null)?.sale_settings);
 
   return (
     <div className="flex min-h-full flex-col bg-slate-50" data-testid="fs-photos">
-      <div className="sticky top-0 z-20 bg-gradient-to-r from-orange-600 to-orange-500 text-white shadow-sm" style={{ paddingTop: FIELD_SALES_SAFE_TOP }}>
+      <div className="sticky top-0 z-20 bg-gradient-to-r from-orange-700 to-orange-600 text-white shadow-sm" style={{ paddingTop: FIELD_SALES_SAFE_TOP }}>
         <div className="flex h-14 items-center gap-1 px-1.5">
           <button
             type="button"
-            onClick={() => navigate("/salesman")}
+            onClick={goBack}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full active:bg-white/20"
             aria-label="Back"
           >

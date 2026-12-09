@@ -16,6 +16,14 @@ import {
 import { closeTopOverlayForBack } from "@/lib/overlayBack";
 
 const THEME_COLOR = "#1857A6";
+/** Field Sales app bar starts at Tailwind orange-700; the status bar above it matches. */
+export const FIELD_SALES_STATUS_BAR_COLOR = "#C2410C";
+
+/** The Field Sales Android app (product flavour "fieldsales", app id "….fieldsales"), or its start link. */
+export function isFieldSalesNativeApp(appId: string | undefined, search: string): boolean {
+  if (appId && appId.endsWith(".fieldsales")) return true;
+  return new URLSearchParams(search).get("app") === "fieldsales";
+}
 
 let nativeShellInitialized = false;
 
@@ -27,9 +35,18 @@ export async function initNativeShell(): Promise<void> {
   nativeShellInitialized = true;
 
   try {
-    await StatusBar.setStyle({ style: Style.Light });
+    let appId: string | undefined;
+    try {
+      appId = (await App.getInfo()).id;
+    } catch {
+      /* no app info: decide by the start link */
+    }
+    const fieldSales = isFieldSalesNativeApp(appId, typeof window !== "undefined" ? window.location.search : "");
+    // White clock / battery icons: both apps have a dark-coloured bar at the top
+    // (Style.Light meant dark icons on the blue / orange bar, hard to read).
+    await StatusBar.setStyle({ style: Style.Dark });
     if (Capacitor.getPlatform() === "android") {
-      await StatusBar.setBackgroundColor({ color: THEME_COLOR });
+      await StatusBar.setBackgroundColor({ color: fieldSales ? FIELD_SALES_STATUS_BAR_COLOR : THEME_COLOR });
     }
     await StatusBar.setOverlaysWebView({ overlay: false });
   } catch {

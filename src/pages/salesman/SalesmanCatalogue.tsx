@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowLeft, BookImage, Check, Download, Eye, Loader2, MessageCircle, SlidersHorizontal, X, ZoomIn } from "lucide-react";
-import { useOrgNavigation } from "@/hooks/useOrgNavigation";
+import { useFieldSalesBack } from "@/hooks/useFieldSalesBack";
 import { useSettings } from "@/hooks/useSettings";
 import { FIELD_SALES_SAFE_BOTTOM, FIELD_SALES_SAFE_TOP } from "@/hooks/useFieldSalesShell";
 import { FieldSheet } from "@/components/fieldSales/FieldSheet";
@@ -51,7 +51,7 @@ const PRICE_MODES: Array<{ key: CataloguePriceMode; label: string }> = [
  * Reports → Product Catalogue. The owner can turn it off in Settings → Sale.
  */
 export default function SalesmanCatalogue() {
-  const { navigate } = useOrgNavigation();
+  const goBack = useFieldSalesBack("/salesman");
   const { data: settingsData } = useSettings();
   const enabled = isFieldSalesCatalogueOn(
     (settingsData as { sale_settings?: Record<string, unknown> } | null)?.sale_settings,
@@ -63,13 +63,13 @@ export default function SalesmanCatalogue() {
 
   const appBar = (
     <div
-      className="sticky top-0 z-20 bg-gradient-to-r from-orange-600 to-orange-500 text-white shadow-sm"
+      className="sticky top-0 z-20 bg-gradient-to-r from-orange-700 to-orange-600 text-white shadow-sm"
       style={{ paddingTop: FIELD_SALES_SAFE_TOP }}
     >
       <div className="flex h-14 items-center gap-1 px-1.5">
         <button
           type="button"
-          onClick={() => navigate("/salesman")}
+          onClick={goBack}
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full active:bg-white/20"
           aria-label="Back"
         >
@@ -206,7 +206,7 @@ export default function SalesmanCatalogue() {
                 onClick={() => c.setStockFilter(f.key)}
                 className={cn(
                   "h-9 shrink-0 rounded-full border px-3 text-[13px] font-semibold",
-                  on ? "border-orange-500 bg-orange-500 text-white" : "border-slate-300 bg-white text-slate-700",
+                  on ? "border-orange-700 bg-orange-700 text-white" : "border-slate-300 bg-white text-slate-700",
                 )}
                 data-testid={`fs-catalogue-stock-${f.key}`}
               >
@@ -271,7 +271,7 @@ export default function SalesmanCatalogue() {
                   <span
                     className={cn(
                       "absolute left-3 top-3 z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 shadow-sm",
-                      on ? "border-orange-500 bg-orange-500 text-white" : "border-white bg-white/90 text-transparent",
+                      on ? "border-orange-700 bg-orange-700 text-white" : "border-white bg-white/90 text-transparent",
                     )}
                     aria-hidden
                   >
@@ -441,7 +441,7 @@ export default function SalesmanCatalogue() {
           <button
             type="button"
             onClick={() => setOptionsOpen(false)}
-            className="h-12 w-full rounded-xl bg-orange-500 text-[15px] font-bold text-white active:bg-orange-600"
+            className="h-12 w-full rounded-xl bg-orange-700 text-[15px] font-bold text-white active:bg-orange-800"
           >
             Done
           </button>

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useAuth } from "@/contexts/AuthContext";
@@ -48,56 +49,61 @@ const SalesmanOrders = () => {
 
   const { toast } = useToast();
 
-  const [orders, setOrders] = useState<SaleOrder[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState("today");
   const [orderToAccept, setOrderToAccept] = useState<SaleOrder | null>(null);
   const [isAccepting, setIsAccepting] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
-  useEffect(() => {
-    if (currentOrganization?.id && user?.id) {
-      fetchOrders();
+  const orgId = currentOrganization?.id;
+  const userId = user?.id;
+  const fetchOrders = async (tab: string): Promise<SaleOrder[]> => {
+    let query = supabase
+      .from("sale_orders")
+      .select("id, order_number, order_date, customer_name, customer_phone, net_amount, status, created_at, customer_accepted")
+      .eq("organization_id", orgId!)
+      .eq("created_by", userId!)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false });
+
+    if (tab === "today") {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      query = query.gte("order_date", today.toISOString());
+    } else if (tab === "pending") {
+      query = query.eq("status", "pending");
     }
-  }, [currentOrganization?.id, user?.id, activeTab]);
 
-  const fetchOrders = async () => {
-    setLoading(true);
-    setOrders([]);
-    try {
-      let query = supabase
-        .from("sale_orders")
-        .select("id, order_number, order_date, customer_name, customer_phone, net_amount, status, created_at, customer_accepted")
-        .eq("organization_id", currentOrganization!.id)
-        .eq("created_by", user!.id)
-        .is("deleted_at", null)
-        .order("created_at", { ascending: false });
-
-      if (activeTab === "today") {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        query = query.gte("order_date", today.toISOString());
-      } else if (activeTab === "pending") {
-        query = query.eq("status", "pending");
-      }
-
-      const { data, error } = await query;
-
-      if (error) throw error;
-      setOrders(data || []);
-    } catch (error) {
-      console.error("Error fetching orders:", error);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data || []) as SaleOrder[];
+  };
+  // One query per tab (an older answer can no longer land under another tab); the key head is in
+  // LIVE_MONEY_QUERY_HEADS, so a bill made from an order at the shop reloads the list.
+  const dayKey = format(new Date(), "yyyy-MM-dd");
+  const ordersQuery = useQuery({
+    queryKey: ["fs-my-orders", orgId, userId, activeTab, activeTab === "today" ? dayKey : ""],
+    enabled: !!orgId && !!userId,
+    notifyOnChangeProps: ["data", "error", "isFetching"],
+    queryFn: () => fetchOrders(activeTab),
+  });
+  // The "Today" card always counts today's orders, whichever tab is open.
+  const todayQuery = useQuery({
+    queryKey: ["fs-my-orders", orgId, userId, "today", dayKey],
+    enabled: !!orgId && !!userId,
+    queryFn: () => fetchOrders("today"),
+  });
+  // The app keeps the last answer on show while a new key loads: never show another tab's orders.
+  const otherTabRows = ordersQuery.isPlaceholderData;
+  const orders = otherTabRows ? [] : (ordersQuery.data ?? []);
+  const loading = (ordersQuery.data === undefined && !ordersQuery.error) || otherTabRows;
+  const loadFailed = ordersQuery.data === undefined && !!ordersQuery.error;
+  const refreshing = ordersQuery.isFetching;
+  const refetchAll = () => {
+    void ordersQuery.refetch();
+    if (activeTab !== "today") void todayQuery.refetch();
   };
 
-  const handleRefresh = () => {
-    setRefreshing(true);
-    fetchOrders();
-  };
+  const handleRefresh = () => refetchAll();
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -129,7 +135,7 @@ const SalesmanOrders = () => {
       if (error) throw error;
 
       toast({ title: "Success", description: `Order ${orderToAccept.order_number} accepted` });
-      fetchOrders();
+      refetchAll();
     } catch (error: any) {
       toast({ title: "Error", description: error.message, variant: "destructive" });
     } finally {
@@ -164,13 +170,8 @@ const SalesmanOrders = () => {
     await sendWhatsApp(order.customer_phone, message);
   };
 
-  const todayTotal = orders
-    .filter(o => {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      return new Date(o.order_date) >= today;
-    })
-    .reduce((sum, o) => sum + o.net_amount, 0);
+  const todayOrders = todayQuery.data ?? [];
+  const todayTotal = todayOrders.reduce((sum, o) => sum + (o.net_amount || 0), 0);
 
   if (loading) {
     return (
@@ -184,11 +185,7 @@ const SalesmanOrders = () => {
     );
   }
 
-  const todayCount = orders.filter((o) => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return new Date(o.order_date) >= today;
-  }).length;
+  const todayCount = todayOrders.length;
   const displayOrders = orders.filter(
     (o) =>
       !searchQuery ||
@@ -252,7 +249,20 @@ const SalesmanOrders = () => {
       </div>
 
       <div className="flex-1 space-y-2.5 px-3 pb-6 pt-1">
-        {displayOrders.length === 0 ? (
+        {loadFailed ? (
+          <div className="px-6 py-12 text-center" data-testid="fs-orders-load-failed">
+            <p className="text-[15px] font-semibold text-slate-800">Couldn't load your orders</p>
+            <p className="mt-1 text-sm text-slate-600">Check the internet and try again.</p>
+            <button
+              type="button"
+              onClick={refetchAll}
+              className="mt-4 inline-flex h-11 items-center gap-2 rounded-full bg-orange-700 px-5 text-sm font-bold text-white shadow-sm active:bg-orange-800"
+            >
+              <RefreshCw className="h-4 w-4" />
+              Retry
+            </button>
+          </div>
+        ) : displayOrders.length === 0 ? (
           <div className="px-6 py-12 text-center">
             <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-orange-100 text-orange-500">
               <ShoppingCart className="h-8 w-8" />
@@ -261,7 +271,7 @@ const SalesmanOrders = () => {
             <button
               type="button"
               onClick={() => navigate("/salesman/order/new")}
-              className="mt-4 inline-flex h-11 items-center gap-2 rounded-full bg-orange-500 px-5 text-sm font-bold text-white shadow-sm active:bg-orange-600"
+              className="mt-4 inline-flex h-11 items-center gap-2 rounded-full bg-orange-700 px-5 text-sm font-bold text-white shadow-sm active:bg-orange-800"
             >
               <Plus className="h-4 w-4" />
               New order
@@ -316,7 +326,7 @@ const SalesmanOrders = () => {
                   <Share2 className="h-4 w-4 shrink-0" />
                   <span className="truncate">Share</span>
                 </button>
-                {order.customer_accepted ? (
+                {order.status !== "pending" && order.status !== "confirmed" && !order.customer_accepted ? null : order.customer_accepted ? (
                   <span className="flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-50 text-sm font-semibold text-emerald-700">
                     <Check className="h-4 w-4 shrink-0" />
                     <span className="truncate">Accepted</span>
@@ -324,7 +334,7 @@ const SalesmanOrders = () => {
                 ) : (
                   <button
                     type="button"
-                    className="flex h-10 min-w-0 flex-1 items-center justify-center rounded-xl bg-orange-500 text-sm font-bold text-white shadow-sm active:bg-orange-600"
+                    className="flex h-10 min-w-0 flex-1 items-center justify-center rounded-xl bg-orange-700 text-sm font-bold text-white shadow-sm active:bg-orange-800"
                     onClick={() => setOrderToAccept(order)}
                   >
                     <span className="truncate">Accept</span>

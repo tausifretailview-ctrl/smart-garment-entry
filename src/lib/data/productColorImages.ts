@@ -154,28 +154,88 @@ export function resetColorCardFiltersForTests() {
 }
 
 const MAX_SIDE = 1600;
+/** A photo the phone cannot shrink is still sent as it is when it is a common format and not huge. */
+const RAW_UPLOAD_MAX_BYTES = 4_000_000;
+const WEB_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
-/** Shrink a photo to at most 1600 px on its long side as JPEG (sharp on phones, quick to load). */
-export async function prepareProductPhoto(file: File): Promise<Blob> {
-  if (!file.type.startsWith("image/") || typeof document === "undefined") return file;
+export const PHOTO_FORMAT_UNREADABLE =
+  "This photo could not be read. Please pick a JPG or PNG photo (iPhone HEIC photos: share them as JPG).";
+
+type DecodedImage = { source: CanvasImageSource; width: number; height: number; close: () => void };
+
+/** Decode a picked photo, turned the right way up (camera photos keep the turn in their EXIF data). */
+async function decodeImage(file: Blob): Promise<DecodedImage | null> {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+      return { source: bitmap, width: bitmap.width, height: bitmap.height, close: () => bitmap.close() };
+    } catch {
+      /* older WebView: try an <img> below */
+    }
+  }
+  if (typeof Image === "undefined" || typeof URL === "undefined" || !URL.createObjectURL) return null;
+  const url = URL.createObjectURL(file);
   try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+    const img = new Image();
+    img.decoding = "async";
+    img.src = url;
+    await img.decode();
+    return { source: img, width: img.naturalWidth, height: img.naturalHeight, close: () => URL.revokeObjectURL(url) };
+  } catch {
+    URL.revokeObjectURL(url);
+    return null;
+  }
+}
+
+/**
+ * Shrink a photo to at most 1600 px on its long side as JPEG (sharp on phones, quick to load and to
+ * upload on mobile data: a 4 MB camera photo becomes about 300 KB). A photo the phone cannot read
+ * (an iPhone HEIC file on Android) is refused with a plain message instead of being uploaded as a
+ * file no screen can show.
+ */
+export async function prepareProductPhoto(file: File): Promise<Blob> {
+  if (file.type && !file.type.startsWith("image/")) throw new Error(PHOTO_FORMAT_UNREADABLE);
+  if (typeof document === "undefined") return file;
+  const decoded = await decodeImage(file);
+  if (!decoded || !decoded.width || !decoded.height) {
+    decoded?.close();
+    if (WEB_IMAGE_TYPES.has(file.type) && file.size <= RAW_UPLOAD_MAX_BYTES) return file;
+    throw new Error(PHOTO_FORMAT_UNREADABLE);
+  }
+  try {
+    const scale = Math.min(1, MAX_SIDE / Math.max(decoded.width, decoded.height));
     if (scale === 1 && file.size < 600_000 && file.type === "image/jpeg") return file;
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.width = Math.max(1, Math.round(decoded.width * scale));
+    canvas.height = Math.max(1, Math.round(decoded.height * scale));
     const ctx = canvas.getContext("2d");
     if (!ctx) return file;
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
-    return blob ?? file;
-  } catch {
-    return file;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(decoded.source, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.84));
+    // Free the canvas memory at once: phones run out after a few 12 MP photos in a row.
+    canvas.width = 0;
+    canvas.height = 0;
+    if (blob) return blob;
+    if (WEB_IMAGE_TYPES.has(file.type) && file.size <= RAW_UPLOAD_MAX_BYTES) return file;
+    throw new Error(PHOTO_FORMAT_UNREADABLE);
+  } finally {
+    decoded.close();
   }
 }
+
+/** Upload errors worth a second try (weak mobile signal), not a refusal by the server. */
+export function isRetryableUploadError(message: string): boolean {
+  const m = message.toLowerCase();
+  if (/security|policy|not allowed|unauthori|forbidden|mime|too large|exceeded|already exists|duplicate/.test(m)) return false;
+  return true;
+}
+
+const UPLOAD_RETRY_DELAYS_MS = [800, 2000];
+
+export type PhotoSaveStep = "preparing" | "uploading" | "saving";
 
 function storagePathFromUrl(url: string): string | null {
   const marker = "/product-images/";
@@ -233,15 +293,32 @@ export async function applyColorPhotoToAll(orgId: string, card: CardRef & Pick<C
 }
 
 /** Add or replace the photo of one product colour (all its sizes). Returns the new photo URL. */
-export async function saveColorPhoto(orgId: string, card: CardRef & Pick<ColorCard, "product_image_url">, file: File): Promise<string> {
+export async function saveColorPhoto(
+  orgId: string,
+  card: CardRef & Pick<ColorCard, "product_image_url">,
+  file: File,
+  onStep?: (step: PhotoSaveStep) => void,
+): Promise<string> {
+  onStep?.("preparing");
   const blob = await prepareProductPhoto(file);
   const slug = card.color.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "photo";
   const ext = blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : "jpg";
   const path = `${orgId}/${card.product_id}/colour-${slug}-${Date.now()}.${ext}`;
-  const { error: upErr } = await supabase.storage
-    .from("product-images")
-    .upload(path, blob, { contentType: blob.type || "image/jpeg", cacheControl: "31536000", upsert: false });
-  if (upErr) throw new Error(upErr.message || "Photo not uploaded");
+  onStep?.("uploading");
+  for (let attempt = 0; ; attempt++) {
+    const { error: upErr } = await supabase.storage
+      .from("product-images")
+      .upload(path, blob, { contentType: blob.type || "image/jpeg", cacheControl: "31536000", upsert: false });
+    if (!upErr) break;
+    const message = upErr.message || "Photo not uploaded";
+    // A retry after a lost reply finds the file already there: that upload worked.
+    if (attempt > 0 && /already exists|duplicate/i.test(message)) break;
+    if (attempt >= UPLOAD_RETRY_DELAYS_MS.length || !isRetryableUploadError(message)) {
+      throw new Error(/fetch|network/i.test(message) ? "No internet: the photo was not uploaded. Try again." : message);
+    }
+    await new Promise((r) => setTimeout(r, UPLOAD_RETRY_DELAYS_MS[attempt]));
+  }
+  onStep?.("saving");
   const url = supabase.storage.from("product-images").getPublicUrl(path).data.publicUrl;
 
   try {

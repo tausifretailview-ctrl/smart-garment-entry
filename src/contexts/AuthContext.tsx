@@ -7,6 +7,8 @@ import { isElectronShell } from "@/lib/electronShell";
 import { flushScreenTimeOnLogout } from "@/hooks/useScreenTimeTracking";
 import { pauseOwnerAlertsOnLogout } from "@/lib/ownerPushLogout";
 import { toast } from "sonner";
+import { QueryClientContext } from "@tanstack/react-query";
+import { clearSignedOutData } from "@/lib/signOutCacheClear";
 import { clearAuthRefreshLatest, isAuthRateLimitError, PROACTIVE_REFRESH_WITHIN_SEC } from "@/lib/authRefreshGuard";
 
 // Global constants for cross-tab refresh coordination
@@ -513,6 +515,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [loading]);
 
+  // Optional: a screen rendered without the query provider (tests) still logs out.
+  const queryClient = useContext(QueryClientContext);
   const signOut = async () => {
     // Store org slug before signing out for PWA recovery
     const orgSlug = localStorage.getItem("selectedOrgSlug");
@@ -534,6 +538,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     clearAuthRefreshLatest();
     setUser(null);
     setSession(null);
+    await clearSignedOutData(queryClient);
   };
 
   return (
