@@ -10098,17 +10098,20 @@ export type Database = {
           created_at: string
           deleted_at: string | null
           deleted_by: string | null
+          discount_percent: number | null
           gst_percent: number
           hsn_code: string | null
           id: string
           is_dc_item: boolean | null
           line_total: number
+          mrp: number | null
           product_id: string
           product_name: string
           quantity: number
           return_id: string
           size: string
           unit_price: number
+          price_before_discount: number | null
           variant_id: string
         }
         ComputedFields: never
@@ -10118,17 +10121,20 @@ export type Database = {
           created_at?: string
           deleted_at?: string | null
           deleted_by?: string | null
+          discount_percent?: number | null
           gst_percent: number
           hsn_code?: string | null
           id?: string
           is_dc_item?: boolean | null
           line_total: number
+          mrp?: number | null
           product_id: string
           product_name: string
           quantity: number
           return_id: string
           size: string
           unit_price: number
+          price_before_discount?: number | null
           variant_id: string
         }
         Update: {
@@ -10137,17 +10143,20 @@ export type Database = {
           created_at?: string
           deleted_at?: string | null
           deleted_by?: string | null
+          discount_percent?: number | null
           gst_percent?: number
           hsn_code?: string | null
           id?: string
           is_dc_item?: boolean | null
           line_total?: number
+          mrp?: number | null
           product_id?: string
           product_name?: string
           quantity?: number
           return_id?: string
           size?: string
           unit_price?: number
+          price_before_discount?: number | null
           variant_id?: string
         }
         Relationships: [
