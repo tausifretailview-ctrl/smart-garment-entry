@@ -5623,7 +5623,22 @@ export default function Settings() {
                             data-testid="shop-earns-no-points-note"
                           >
                             This shop does not give points: its bills earn nothing (Company Profile → Centralised settings →
-                            Shops that give no points). Customers can still use their points here.
+                            Shops that give no points). Customers can still use their points here.{" "}
+                            {/* Also here: after the shop group is deleted or this shop leaves it, that list is gone. */}
+                            <button
+                              type="button"
+                              className="font-semibold text-amber-900 underline underline-offset-2 hover:text-amber-950"
+                              data-testid="shop-earns-points-again"
+                              onClick={() =>
+                                setSettings({
+                                  ...settings,
+                                  sale_settings: { ...settings.sale_settings, shop_earns_no_points: false },
+                                })
+                              }
+                            >
+                              Give points again
+                            </button>{" "}
+                            (then Save Settings).
                           </p>
                         )}
 
