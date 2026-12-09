@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/check-schema-migrations-drift.mjs",
   "generatedAt": "2026-12-09",
-  "count": 1034,
-  "fileCount": 1052,
+  "count": 1035,
+  "fileCount": 1053,
   "versions": [
     "20251106190718",
     "20251106190735",
@@ -1037,7 +1037,8 @@
     "20270822120000",
     "20270823120000",
     "20270824120000",
-    "20270901120000"
+    "20270901120000",
+    "20270910120000"
   ],
   "files": [
     "20251106190718_ff858ff9-7711-4517-9041-0985e2b8127a.sql",
@@ -2091,7 +2092,8 @@
     "20270822120000_new_org_defaults_menus_whatsapp.sql",
     "20270823120000_sale_return_line_mrp_discount.sql",
     "20270824120000_store_description_discount.sql",
-    "20270901120000_security_fix_whatsapp_key_roles_audit.sql"
+    "20270901120000_security_fix_whatsapp_key_roles_audit.sql",
+    "20270910120000_retaken_photo_updates_main_photo.sql"
   ],
   "duplicateVersions": [
     {
