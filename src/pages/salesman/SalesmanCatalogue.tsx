@@ -1,23 +1,29 @@
 import { useState } from "react";
-import { ArrowLeft, BookImage, Check, Download, Loader2, MessageCircle, Search, SlidersHorizontal, X, ZoomIn } from "lucide-react";
+import { ArrowLeft, BookImage, Check, Download, Eye, Loader2, MessageCircle, SlidersHorizontal, X, ZoomIn } from "lucide-react";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useSettings } from "@/hooks/useSettings";
 import { FIELD_SALES_SAFE_BOTTOM, FIELD_SALES_SAFE_TOP } from "@/hooks/useFieldSalesShell";
 import { FieldSheet } from "@/components/fieldSales/FieldSheet";
 import { ProductPhotoViewer } from "@/components/ProductPhotoViewer";
 import { ProductThumb } from "@/components/ProductThumb";
+import { CatalogueMultiSelect } from "@/components/catalogue/CatalogueMultiSelect";
+import { CataloguePreviewDialog } from "@/components/catalogue/CataloguePreviewDialog";
+import { CatalogueProductSearch } from "@/components/catalogue/CatalogueProductSearch";
+import { isNativeApp } from "@/lib/nativeFiles";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import {
   cataloguePriceLine,
   catalogueStockStatus,
   CATALOGUE_LAYOUTS,
+  CATALOGUE_SORTS,
   type CatalogueLayout,
+  type CatalogueSort,
   type CatalogueStockFilter,
   type CataloguePriceMode,
 } from "@/lib/productCatalogue";
 import { isFieldSalesCatalogueOn } from "@/lib/fieldSalesCatalogue";
-import { CATALOGUE_ALL, CATALOGUE_MAX_IN_PDF, CATALOGUE_MAX_PRODUCTS, useProductCatalogue } from "@/hooks/useProductCatalogue";
+import { CATALOGUE_MAX_IN_PDF, CATALOGUE_MAX_PRODUCTS, useProductCatalogue } from "@/hooks/useProductCatalogue";
 
 const STOCK_CHIPS: Array<{ key: CatalogueStockFilter; label: string }> = [
   { key: "in", label: "In stock" },
@@ -40,8 +46,8 @@ const PRICE_MODES: Array<{ key: CataloguePriceMode; label: string }> = [
 ];
 
 /**
- * Field Sales → Catalogue: the salesman picks products (search, brand, category, stock, with
- * photo) and sends the customer the shop's catalogue PDF on WhatsApp, or saves it. Same PDF as
+ * Field Sales → Catalogue: the salesman picks products (search with ticks, brands, categories,
+ * size groups, stock, with photo, sorted A→Z / Z→A / by price) and sends the customer the shop's catalogue PDF on WhatsApp, or saves it. Same PDF as
  * Reports → Product Catalogue. The owner can turn it off in Settings → Sale.
  */
 export default function SalesmanCatalogue() {
@@ -53,6 +59,7 @@ export default function SalesmanCatalogue() {
   const c = useProductCatalogue();
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [photo, setPhoto] = useState<{ url: string; name: string } | null>(null);
+  const [previewFiles, setPreviewFiles] = useState<File[] | null>(null);
 
   const appBar = (
     <div
@@ -101,21 +108,11 @@ export default function SalesmanCatalogue() {
     );
   }
 
-  const select = (value: string, onChange: (v: string) => void, all: string, list: string[], testId: string) => (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className="h-11 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800"
-      data-testid={testId}
-    >
-      <option value={CATALOGUE_ALL}>{all}</option>
-      {list.map((v) => (
-        <option key={v} value={v}>
-          {v}
-        </option>
-      ))}
-    </select>
-  );
+  const multiTrigger = "h-11 rounded-xl border-slate-300 text-sm font-medium text-slate-800";
+  const openPreview = async () => {
+    const files = await c.preview();
+    if (files) setPreviewFiles(files);
+  };
 
   return (
     <div className="flex min-h-full flex-col bg-slate-50" data-testid="fs-catalogue">
@@ -123,30 +120,81 @@ export default function SalesmanCatalogue() {
 
       {/* Filters */}
       <div className="space-y-2 border-b border-slate-200 bg-white px-3 py-2.5">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
-          <input
-            value={c.search}
-            onChange={(e) => c.setSearch(e.target.value)}
-            placeholder="Search product, brand, style"
-            className="h-11 w-full rounded-xl border border-slate-300 bg-white pl-11 pr-10 text-[15px] outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-200"
-            data-testid="fs-catalogue-search"
+        <CatalogueProductSearch
+          search={c.search}
+          onSearch={c.setSearch}
+          options={c.pickOptions}
+          loading={c.pickOptionsLoading}
+          picked={c.picked}
+          onToggle={c.togglePick}
+          inputId="fs-catalogue-search"
+          inputTestId="fs-catalogue-search"
+          inputClassName="no-uppercase h-11 rounded-xl border-slate-300 pl-8 pr-9 text-[15px]"
+          placeholder="Search product, brand, style"
+        />
+        <div className="grid grid-cols-2 gap-2">
+          <CatalogueMultiSelect
+            values={c.brands}
+            onChange={c.setBrands}
+            options={c.options?.brands ?? []}
+            allLabel="All brands"
+            noun="brands"
+            testId="fs-catalogue-brand"
+            triggerClassName={multiTrigger}
           />
-          {c.search && (
+          <CatalogueMultiSelect
+            values={c.categories}
+            onChange={c.setCategories}
+            options={c.options?.categories ?? []}
+            allLabel="All categories"
+            noun="categories"
+            testId="fs-catalogue-category"
+            triggerClassName={multiTrigger}
+          />
+          <CatalogueMultiSelect
+            values={c.sizeGroups}
+            onChange={c.setSizeGroups}
+            options={c.sizeGroupNames}
+            allLabel="All size groups"
+            noun="size groups"
+            testId="fs-catalogue-size-group"
+            triggerClassName={multiTrigger}
+          />
+          <select
+            value={c.sort}
+            onChange={(e) => c.setSort(e.target.value as CatalogueSort)}
+            aria-label="Sort"
+            className="h-11 min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800"
+            data-testid="fs-catalogue-sort"
+          >
+            {CATALOGUE_SORTS.map((o) => (
+              <option key={o.key} value={o.key}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        {c.picked.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5" data-testid="fs-catalogue-picked">
+            <span className="text-[13px] font-semibold text-slate-700">Ticked ({c.picked.length})</span>
+            {c.picked.map((name) => (
+              <span key={name} className="inline-flex max-w-full items-center gap-1 rounded-full bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-800 ring-1 ring-orange-200">
+                <span className="truncate">{name}</span>
+                <button type="button" aria-label={`Remove ${name}`} onClick={() => c.togglePick(name)} className="rounded-full">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </span>
+            ))}
             <button
               type="button"
-              onClick={() => c.setSearch("")}
-              className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 active:bg-slate-100"
-              aria-label="Clear search"
+              onClick={c.clearPicked}
+              className="rounded-full px-2.5 py-1 text-xs font-semibold text-slate-500 active:bg-slate-100"
+              data-testid="fs-catalogue-picked-clear"
             >
-              <X className="h-4 w-4" />
+              Clear ticks
             </button>
-          )}
-        </div>
-        <div className="flex gap-2">
-          {select(c.brand, c.setBrand, "All brands", c.options?.brands ?? [], "fs-catalogue-brand")}
-          {select(c.category, c.setCategory, "All categories", c.options?.categories ?? [], "fs-catalogue-category")}
-        </div>
+          </div>
+        )}
         <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5" role="group" aria-label="Stock filter">
           {STOCK_CHIPS.map((f) => {
             const on = c.stockFilter === f.key;
@@ -293,6 +341,18 @@ export default function SalesmanCatalogue() {
           {c.busy === "download" ? <Loader2 className="h-5 w-5 animate-spin" /> : <Download className="h-5 w-5" />}
           PDF
         </button>
+        {!isNativeApp() && (
+          <button
+            type="button"
+            onClick={() => void openPreview()}
+            disabled={!!c.busy || c.selected.length === 0}
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-800 active:bg-slate-50 disabled:opacity-50"
+            aria-label="Preview PDF"
+            data-testid="fs-catalogue-preview-open"
+          >
+            {c.busy === "preview" ? <Loader2 className="h-5 w-5 animate-spin" /> : <Eye className="h-5 w-5" />}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => void c.share()}
@@ -389,6 +449,13 @@ export default function SalesmanCatalogue() {
       </FieldSheet>
 
       <ProductPhotoViewer url={photo?.url} name={photo?.name} onClose={() => setPhoto(null)} />
+      <CataloguePreviewDialog
+        files={previewFiles}
+        onClose={() => setPreviewFiles(null)}
+        onDownload={() => void c.download()}
+        onSend={() => void c.share()}
+        busy={c.busy}
+      />
     </div>
   );
 }

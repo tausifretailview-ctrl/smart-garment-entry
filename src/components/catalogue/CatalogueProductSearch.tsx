@@ -16,6 +16,10 @@ export function CatalogueProductSearch({
   loading,
   picked,
   onToggle,
+  inputId = "catalogue-search",
+  inputTestId,
+  inputClassName,
+  placeholder = "Product, brand, category, style",
 }: {
   search: string;
   onSearch: (v: string) => void;
@@ -23,6 +27,11 @@ export function CatalogueProductSearch({
   loading: boolean;
   picked: string[];
   onToggle: (name: string) => void;
+  /** Field Sales app: its own id, test id and bigger box. */
+  inputId?: string;
+  inputTestId?: string;
+  inputClassName?: string;
+  placeholder?: string;
 }) {
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -53,15 +62,16 @@ export function CatalogueProductSearch({
     >
       <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       <Input
-        id="catalogue-search"
+        id={inputId}
+        data-testid={inputTestId}
         value={search}
         onChange={(e) => {
           onSearch(e.target.value);
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
-        placeholder="Product, brand, category, style"
-        className="pl-8 pr-8"
+        placeholder={placeholder}
+        className={inputClassName ?? "pl-8 pr-8"}
         autoComplete="off"
         aria-expanded={showList}
       />

@@ -13,6 +13,8 @@ import { whatsappShareUrl } from "@/lib/storefrontShare";
 import {
   buildCatalogueItems,
   buildProductCataloguePdf,
+  sortCatalogueItems,
+  type CatalogueSort,
   type CatalogueLayout,
   catalogueSearchOptions,
   catalogueStockCounts,
@@ -39,7 +41,6 @@ const PRODUCT_COLUMNS = "id, product_name, brand, category, style, color, image_
  * a time (about 27 pages). A bigger selection is made as several PDFs (Part 1 of 4 …).
  */
 export const CATALOGUE_MAX_IN_PDF = 240;
-export const CATALOGUE_ALL = "__all__";
 /** Products a user can tick in the search list at one time (one request reads them all). */
 export const CATALOGUE_MAX_PICKED = 100;
 
@@ -107,6 +108,10 @@ export function useProductCatalogue() {
   // Opens on products that have a photo and stock in hand: what a customer can be shown and sold.
   const [stockFilter, setStockFilter] = useState<CatalogueStockFilter>("in");
   const [onlyWithPhoto, setOnlyWithPhoto] = useState(true);
+  // Name A→Z by default. Z→A also reads the server's list from the end, so the first
+  // CATALOGUE_MAX_PRODUCTS of a big shop are the right ones.
+  const [sort, setSort] = useState<CatalogueSort>("name-asc");
+  const nameAscending = sort !== "name-desc";
   const [showSizes, setShowSizes] = useState(true);
   const [showStock, setShowStock] = useState(false);
   const [priceMode, setPriceMode] = useState<CataloguePriceMode>("sale");
@@ -191,7 +196,7 @@ export function useProductCatalogue() {
   });
 
   const { data, isFetching } = useQuery({
-    queryKey: ["catalogue-products", orgId, picked.length > 0 ? "" : debounced, picked.length > 0 ? [] : brands, picked.length > 0 ? [] : categories, picked.length > 0 ? [] : sizeGroupFilter, picked, onlyWithPhoto],
+    queryKey: ["catalogue-products", orgId, picked.length > 0 ? "" : debounced, picked.length > 0 ? [] : brands, picked.length > 0 ? [] : categories, picked.length > 0 ? [] : sizeGroupFilter, picked, onlyWithPhoto, nameAscending],
     enabled: !!orgId && (picked.length > 0 || sizeGroupsReady),
     staleTime: STALE_FREQUENT,
     queryFn: async () => {
@@ -223,7 +228,7 @@ export function useProductCatalogue() {
         const { data: main, error } = await filtered()
           .not("image_url", "is", null)
           .neq("image_url", "")
-          .order("product_name")
+          .order("product_name", { ascending: nameAscending })
           .limit(CATALOGUE_MAX_PRODUCTS);
         if (error) throw error;
         list = (main ?? []) as CatalogueProduct[];
@@ -254,7 +259,7 @@ export function useProductCatalogue() {
           }
         }
       } else {
-        const { data: products, error } = await filtered().order("product_name").limit(CATALOGUE_MAX_PRODUCTS);
+        const { data: products, error } = await filtered().order("product_name", { ascending: nameAscending }).limit(CATALOGUE_MAX_PRODUCTS);
         if (error) throw error;
         list = (products ?? []) as CatalogueProduct[];
         capped = list.length >= CATALOGUE_MAX_PRODUCTS;
@@ -281,13 +286,16 @@ export function useProductCatalogue() {
   const items = useMemo(
     () =>
       data
-        ? buildCatalogueItems(data.products, data.variants, {
-            stock: stockFilter,
-            onlyWithPhoto,
-            images: new Map(Object.entries(data.images)),
-          })
+        ? sortCatalogueItems(
+            buildCatalogueItems(data.products, data.variants, {
+              stock: stockFilter,
+              onlyWithPhoto,
+              images: new Map(Object.entries(data.images)),
+            }),
+            sort,
+          )
         : [],
-    [data, stockFilter, onlyWithPhoto],
+    [data, stockFilter, onlyWithPhoto, sort],
   );
   const stockCounts = useMemo(
     () =>
@@ -433,11 +441,6 @@ export function useProductCatalogue() {
     }
   };
 
-  // One brand / category (the Field Sales app's single choice): ALL = none ticked.
-  const brand = brands.length === 1 ? brands[0] : CATALOGUE_ALL;
-  const setBrand = (v: string) => setBrands(v === CATALOGUE_ALL ? [] : [v]);
-  const category = categories.length === 1 ? categories[0] : CATALOGUE_ALL;
-  const setCategory = (v: string) => setCategories(v === CATALOGUE_ALL ? [] : [v]);
 
   const toggle = (id: string) =>
     setDeselected((prev) => {
@@ -451,8 +454,6 @@ export function useProductCatalogue() {
 
   return {
     search, setSearch,
-    brand, setBrand,
-    category, setCategory,
     brands, setBrands,
     categories, setCategories,
     sizeGroups, setSizeGroups,
@@ -462,6 +463,7 @@ export function useProductCatalogue() {
     pickOptionsLoading,
     stockFilter, setStockFilter,
     onlyWithPhoto, setOnlyWithPhoto,
+    sort, setSort,
     showSizes, setShowSizes,
     showStock, setShowStock,
     priceMode, setPriceMode,

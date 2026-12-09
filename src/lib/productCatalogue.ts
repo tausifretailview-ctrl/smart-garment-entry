@@ -232,6 +232,39 @@ export function catalogueSearchOptions(
   return [...byName.values()];
 }
 
+/** Order of the cards and of the PDF: name A→Z (default) / Z→A, or price low→high / high→low. */
+export type CatalogueSort = "name-asc" | "name-desc" | "price-asc" | "price-desc";
+
+export const CATALOGUE_SORTS: Array<{ key: CatalogueSort; label: string }> = [
+  { key: "name-asc", label: "Name A → Z" },
+  { key: "name-desc", label: "Name Z → A" },
+  { key: "price-asc", label: "Price low → high" },
+  { key: "price-desc", label: "Price high → low" },
+];
+
+const byName = (a: CatalogueItem, b: CatalogueItem) =>
+  a.name.localeCompare(b.name, "en", { numeric: true, sensitivity: "base" });
+
+/** The price an article sorts by: its lowest sale price, else its lowest MRP; none sorts last. */
+function sortPrice(i: CatalogueItem): number | null {
+  const p = i.salePrice?.min || i.mrp?.min;
+  return p && p > 0 ? p : null;
+}
+
+/** A sorted copy (ties by name A→Z). Articles without a price go last either way. */
+export function sortCatalogueItems(items: CatalogueItem[], sort: CatalogueSort): CatalogueItem[] {
+  const out = [...items];
+  if (sort === "name-asc") return out.sort(byName);
+  if (sort === "name-desc") return out.sort((a, b) => byName(b, a));
+  const dir = sort === "price-asc" ? 1 : -1;
+  return out.sort((a, b) => {
+    const pa = sortPrice(a);
+    const pb = sortPrice(b);
+    if (pa == null || pb == null) return pa == null && pb == null ? byName(a, b) : pa == null ? 1 : -1;
+    return pa === pb ? byName(a, b) : (pa - pb) * dir;
+  });
+}
+
 export const CATALOGUE_COLS = 3;
 export const CATALOGUE_ROWS = 3;
 
