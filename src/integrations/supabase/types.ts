@@ -10105,13 +10105,13 @@ export type Database = {
           is_dc_item: boolean | null
           line_total: number
           mrp: number | null
+          price_before_discount: number | null
           product_id: string
           product_name: string
           quantity: number
           return_id: string
           size: string
           unit_price: number
-          price_before_discount: number | null
           variant_id: string
         }
         ComputedFields: never
@@ -10128,13 +10128,13 @@ export type Database = {
           is_dc_item?: boolean | null
           line_total: number
           mrp?: number | null
+          price_before_discount?: number | null
           product_id: string
           product_name: string
           quantity: number
           return_id: string
           size: string
           unit_price: number
-          price_before_discount?: number | null
           variant_id: string
         }
         Update: {
@@ -10150,13 +10150,13 @@ export type Database = {
           is_dc_item?: boolean | null
           line_total?: number
           mrp?: number | null
+          price_before_discount?: number | null
           product_id?: string
           product_name?: string
           quantity?: number
           return_id?: string
           size?: string
           unit_price?: number
-          price_before_discount?: number | null
           variant_id?: string
         }
         Relationships: [
@@ -16762,6 +16762,10 @@ export type Database = {
         Returns: Json
       }
       get_public_storefront_signals: { Args: { p_slug: string }; Returns: Json }
+      get_public_website_product_details: {
+        Args: { p_slug: string }
+        Returns: Json
+      }
       get_purchase_bill_dashboard_stats: {
         Args: {
           p_dc_filter?: string
