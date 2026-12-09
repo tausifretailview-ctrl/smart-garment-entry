@@ -2631,6 +2631,7 @@ export type Database = {
           print_pincode: string | null
           print_place: string | null
           print_state: string | null
+          salesman_employee_id: string | null
           shipping_addresses: NonNullable<Json>
           total_points_earned: number | null
           transport_details: string | null
@@ -2671,6 +2672,7 @@ export type Database = {
           print_pincode?: string | null
           print_place?: string | null
           print_state?: string | null
+          salesman_employee_id?: string | null
           shipping_addresses?: NonNullable<Json>
           total_points_earned?: number | null
           transport_details?: string | null
@@ -2710,6 +2712,7 @@ export type Database = {
           print_pincode?: string | null
           print_place?: string | null
           print_state?: string | null
+          salesman_employee_id?: string | null
           shipping_addresses?: NonNullable<Json>
           total_points_earned?: number | null
           transport_details?: string | null
@@ -2730,6 +2733,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "v_dashboard_counts"
             referencedColumns: ["organization_id"]
+          },
+          {
+            foreignKeyName: "customers_salesman_employee_id_fkey"
+            columns: ["salesman_employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "customers_transporter_id_fkey"
@@ -3585,6 +3595,7 @@ export type Database = {
           email: string | null
           employee_name: string
           field_sales_access: boolean | null
+          field_sales_all_customers: boolean
           id: string
           joining_date: string | null
           organization_id: string
@@ -3604,6 +3615,7 @@ export type Database = {
           email?: string | null
           employee_name: string
           field_sales_access?: boolean | null
+          field_sales_all_customers?: boolean
           id?: string
           joining_date?: string | null
           organization_id: string
@@ -3622,6 +3634,7 @@ export type Database = {
           email?: string | null
           employee_name?: string
           field_sales_access?: boolean | null
+          field_sales_all_customers?: boolean
           id?: string
           joining_date?: string | null
           organization_id?: string
@@ -16266,6 +16279,10 @@ export type Database = {
           variant_id: string
         }[]
       }
+      get_field_sales_customer_scope: {
+        Args: { p_org_id: string }
+        Returns: Json
+      }
       get_gl_account_ledger: {
         Args: {
           p_account_id: string
@@ -17573,6 +17590,10 @@ export type Database = {
       purge_old_audit_logs: { Args: Record<PropertyKey, never>; Returns: Json }
       purge_old_backup_logs: {
         Args: { p_days: number; p_org_id: string }
+        Returns: number
+      }
+      purge_old_salesman_locations: {
+        Args: Record<PropertyKey, never>
         Returns: number
       }
       push_track: {
