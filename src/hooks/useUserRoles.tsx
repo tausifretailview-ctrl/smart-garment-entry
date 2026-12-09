@@ -21,6 +21,27 @@ type AppRole = "admin" | "manager" | "user" | "platform_admin";
 
 const MAX_VERIFY_ATTEMPTS = PERMISSION_VERIFY_BACKOFF_MS.length + 1;
 
+/**
+ * The roles a user has in one shop. Inside a shop only the shop's own member role counts, plus
+ * platform admin: an all-shops "admin" row in user_roles (given when a user once made a shop of
+ * their own) must not make a salesman an admin in the shop that employs them (security review,
+ * SQL 172). With no shop picked the all-shops roles are returned as before.
+ */
+export function mergeRolesForOrg(
+  globalRoles: readonly string[],
+  orgId: string | null,
+  orgMemberRole: string | null | undefined,
+): AppRole[] {
+  const global = globalRoles as AppRole[];
+  if (!orgId) return [...new Set(global)];
+  const roles: AppRole[] = [];
+  if (global.includes("platform_admin")) roles.push("platform_admin");
+  if (orgMemberRole && !roles.includes(orgMemberRole as AppRole)) {
+    roles.push(orgMemberRole as AppRole);
+  }
+  return roles;
+}
+
 function resolveRolesOrgId(userId: string, organizationId?: string): string | null {
   if (organizationId) return organizationId;
   try {
@@ -45,8 +66,9 @@ async function loadUserRolesOnce(
 
     if (globalError) throw globalError;
 
-    const allRoles: AppRole[] = globalRoles?.map((r: any) => r.role as AppRole) || [];
+    const global: string[] = globalRoles?.map((r: any) => r.role as string) || [];
 
+    let orgMemberRole: string | null = null;
     if (orgId) {
       const { data: orgMember, error: orgError } = await supabase
         .from("organization_members")
@@ -58,12 +80,10 @@ async function loadUserRolesOnce(
       // Failing here (instead of returning only the global roles) retries the
       // check and keeps a half answer out of the shared roles cache.
       if (orgError) throw orgError;
-      if (orgMember?.role && !allRoles.includes(orgMember.role as AppRole)) {
-        allRoles.push(orgMember.role as AppRole);
-      }
+      orgMemberRole = orgMember?.role ?? null;
     }
 
-    return allRoles;
+    return mergeRolesForOrg(global, orgId, orgMemberRole);
   });
 }
 

@@ -1,4 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { buildWhatsAppAuthHeaders } from '../_shared/whatsappAuth.ts';
+import { resolveOrgWhatsAppSendCredentials } from '../_shared/whatsappOrgCredentials.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -180,11 +182,8 @@ Deno.serve(async (req) => {
     if (itemsError) throw itemsError;
 
     // Notify seller via WhatsApp (fire and forget)
-    const { data: waSettings } = await supabase
-      .from('whatsapp_api_settings')
-      .select('access_token, phone_number_id, api_version')
-      .eq('organization_id', session.organization_id)
-      .single();
+    // The shop's own key, or Ezzy's shared key for a shop on the shared WhatsApp.
+    const waCreds = await resolveOrgWhatsAppSendCredentials(supabase, session.organization_id);
 
     const { data: sellerSettings } = await supabase
       .from('settings')
@@ -192,17 +191,13 @@ Deno.serve(async (req) => {
       .eq('organization_id', session.organization_id)
       .single();
 
-    if (waSettings?.access_token && waSettings?.phone_number_id && sellerSettings?.mobile_number) {
+    if (waCreds && sellerSettings?.mobile_number) {
       const formattedPhone = (sellerSettings.mobile_number || '').replace(/\D/g, '');
       const sellerPhone = formattedPhone.length === 10 ? `91${formattedPhone}` : formattedPhone;
-      const version = waSettings.api_version || 'v21.0';
 
-      fetch(`https://graph.facebook.com/${version}/${waSettings.phone_number_id}/messages`, {
+      fetch(waCreds.messagesUrl, {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${waSettings.access_token}`,
-          'Content-Type': 'application/json',
-        },
+        headers: buildWhatsAppAuthHeaders(waCreds.accessToken),
         body: JSON.stringify({
           messaging_product: 'whatsapp',
           to: sellerPhone,

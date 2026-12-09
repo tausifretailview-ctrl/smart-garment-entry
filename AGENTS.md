@@ -8,6 +8,7 @@ EzzyERP — one Vite + React + TypeScript web app (multi-tenant retail POS / bil
 ### Backend
 - The sole backend is a **cloud-hosted Supabase project** (Postgres + Auth + RLS + Edge Functions), owned by Lovable. Credentials are committed in `.env` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`); no local backend needs to be started.
 - That URL is the **live production** instance used by real tenants: do NOT create test users, organizations, or sample data against it. `supabase/migrations/*` are copies kept for review; applying them (SQL editor / Lovable pipeline) is separate from the Vercel build.
+- Ezzy's shared WhatsApp key (`platform_settings.default_whatsapp_api`) is read only on the server: never copy it into a shop's `whatsapp_api_settings` row (shop admins can read it; a trigger from SQL 172 blanks it). A server function that sends for a shop uses `resolveOrgWhatsAppSendCredentials` (`supabase/functions/_shared/whatsappOrgCredentials.ts`). Inside a shop, `useUserRoles` counts only the shop's member role plus `platform_admin`, never an all-shops `user_roles` admin.
 - Edge function source lives in `supabase/functions/`. Merging to `main` and the Vercel build do **not** deploy Deno functions — run `supabase functions deploy <name>` (or the team's pipeline), otherwise production keeps serving the old bundle.
 
 ### Running / building (commands live in `package.json`)

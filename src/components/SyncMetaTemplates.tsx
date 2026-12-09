@@ -43,7 +43,11 @@ export const SyncMetaTemplates = () => {
   const syncMutation = useMutation({
     mutationFn: async () => {
       if (!currentOrganization?.id) throw new Error("No organization");
-      if (!settings?.access_token?.trim()) {
+      if (!settings) throw new Error("Save WhatsApp settings first");
+      // A shop on Ezzy's shared WhatsApp has no key of its own (the shared key stays on the
+      // server), so the server syncs for it.
+      const usePlatformDefault = settings?.use_default_api === true;
+      if (!usePlatformDefault && !settings?.access_token?.trim()) {
         throw new Error("Configure access token and save settings first");
       }
 
@@ -57,7 +61,6 @@ export const SyncMetaTemplates = () => {
       };
 
       // Own org credentials: sync directly so we never pull platform-default (old account) templates.
-      const usePlatformDefault = settings.use_default_api === true;
       if (!usePlatformDefault && canSyncWhatsAppTemplates(orgSyncSettings)) {
         const result = await syncWhatsAppTemplatesFromProvider(
           currentOrganization.id,
@@ -79,7 +82,7 @@ export const SyncMetaTemplates = () => {
       }
 
       // Edge function missing or unreachable — sync directly using saved org credentials
-      if (error && (isEdgeFunctionUnreachableError(error) || !data)) {
+      if (error && !usePlatformDefault && (isEdgeFunctionUnreachableError(error) || !data)) {
         console.warn("sync-whatsapp-templates edge call failed, using direct provider API", error);
         const result = await syncWhatsAppTemplatesFromProvider(currentOrganization.id, {
           api_provider: settings.api_provider,
@@ -143,7 +146,7 @@ export const SyncMetaTemplates = () => {
     },
   });
 
-  const canSync = canSyncWhatsAppTemplates(settings);
+  const canSync = settings?.use_default_api === true || canSyncWhatsAppTemplates(settings);
   const wabaHint = settings
     ? resolveWabaIdForTemplates(settings)
     : "";
