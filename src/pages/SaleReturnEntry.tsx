@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { istCalendarYmd } from "@/lib/localDayBounds";
 import { syncBillPointsAfterReturn } from "@/lib/data/billPointsAfterReturn";
 import { saveSaleEditWithLines } from "@/lib/data/saveSaleEdit";
@@ -1517,7 +1518,7 @@ export default function SaleReturnEntry() {
                           .limit(50);
                         if (val.trim()) {
                           const term = `%${val.trim()}%`;
-                          query = query.or(`customer_name.ilike.${term},phone.ilike.${term}`);
+                          query = query.or(`customer_name.ilike.${pgFilterValue(term)},phone.ilike.${pgFilterValue(term)}`);
                         }
                         query.then(({ data }) => setCustomers(data || []));
                       }}

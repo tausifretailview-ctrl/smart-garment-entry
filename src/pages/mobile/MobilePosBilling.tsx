@@ -2,6 +2,7 @@
  * Mobile POS billing — UI only. All money numbers come from usePosBilling.
  * Do not add billing math here; report Phase 1 gaps instead.
  */
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -363,7 +364,7 @@ export default function MobilePosBilling() {
         .order("customer_name")
         .limit(50);
       if (escaped.length >= 1) {
-        query = query.or(`customer_name.ilike.%${escaped}%,phone.ilike.%${escaped}%`);
+        query = query.or(`customer_name.ilike.${pgFilterValue(`%${escaped}%`)},phone.ilike.${pgFilterValue(`%${escaped}%`)}`);
       }
       const { data, error } = await query;
       if (error) throw error;

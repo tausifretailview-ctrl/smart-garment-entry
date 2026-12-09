@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -122,7 +123,7 @@ function usePartySearch(orgId: string | undefined, party: PartyKind, term: strin
           .is("deleted_at", null)
           .order("customer_name")
           .limit(20);
-        if (t) q = q.or(`customer_name.ilike.%${t}%,phone.ilike.%${t}%`);
+        if (t) q = q.or(`customer_name.ilike.${pgFilterValue(`%${t}%`)},phone.ilike.${pgFilterValue(`%${t}%`)}`);
         const { data, error } = await q;
         if (error) throw error;
         return (data || []).map((c: any) => ({
@@ -139,7 +140,7 @@ function usePartySearch(orgId: string | undefined, party: PartyKind, term: strin
         .is("deleted_at", null)
         .order("supplier_name")
         .limit(20);
-      if (t) q = q.or(`supplier_name.ilike.%${t}%,phone.ilike.%${t}%`);
+      if (t) q = q.or(`supplier_name.ilike.${pgFilterValue(`%${t}%`)},phone.ilike.${pgFilterValue(`%${t}%`)}`);
       const { data, error } = await q;
       if (error) throw error;
       return (data || []).map((s: any) => ({

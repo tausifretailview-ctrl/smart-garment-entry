@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { supabase } from "@/integrations/supabase/client";
 import type { LabelItem } from "@/types/labelTypes";
 import {
@@ -69,7 +70,7 @@ export async function findPurchaseBillIdByNumber(orgId: string, billNumber: stri
     .select("id")
     .eq("organization_id", orgId)
     .is("deleted_at", null)
-    .or(`supplier_invoice_no.ilike.%${billNumber}%,software_bill_no.ilike.%${billNumber}%`)
+    .or(`supplier_invoice_no.ilike.${pgFilterValue(`%${billNumber}%`)},software_bill_no.ilike.${pgFilterValue(`%${billNumber}%`)}`)
     .order("bill_date", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -89,7 +90,7 @@ export async function loadLabelItemsFromBill(
     .select("id, supplier_invoice_no, software_bill_no, bill_date, supplier_id")
     .eq("organization_id", orgId)
     .is("deleted_at", null)
-    .or(`supplier_invoice_no.ilike.%${billNumber}%,software_bill_no.ilike.%${billNumber}%`)
+    .or(`supplier_invoice_no.ilike.${pgFilterValue(`%${billNumber}%`)},software_bill_no.ilike.${pgFilterValue(`%${billNumber}%`)}`)
     .order("bill_date", { ascending: false })
     .limit(1)
     .maybeSingle();

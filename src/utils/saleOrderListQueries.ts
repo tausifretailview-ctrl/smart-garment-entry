@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -100,7 +101,7 @@ export function applySaleOrderListFilters<Q extends FilterableQuery>(
 
   if (filters.customerFilter !== "all") {
     q = q.or(
-      `customer_id.eq.${filters.customerFilter},customer_name.eq.${filters.customerFilter}`,
+      `customer_id.eq.${filters.customerFilter},customer_name.eq.${pgFilterValue(filters.customerFilter)}`,
     ) as Q;
   }
 
@@ -117,7 +118,7 @@ export function applySaleOrderListFilters<Q extends FilterableQuery>(
   if (term) {
     const pattern = `%${term}%`;
     q = q.or(
-      `order_number.ilike.${pattern},customer_name.ilike.${pattern},customer_phone.ilike.${pattern}`,
+      `order_number.ilike.${pgFilterValue(pattern)},customer_name.ilike.${pgFilterValue(pattern)},customer_phone.ilike.${pgFilterValue(pattern)}`,
     ) as Q;
   }
 

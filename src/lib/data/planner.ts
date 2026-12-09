@@ -4,6 +4,7 @@
  * the employees they are for. A pending entry on or before today shows red until it is done.
  * Phase 1 is a reminder only: nothing here posts to the accounts.
  */
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { addDays, addMonths, differenceInCalendarDays, endOfMonth, format, parseISO, startOfMonth } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
@@ -459,7 +460,7 @@ export async function searchParties(orgId: string, kind: "customer" | "supplier"
       .select("id, customer_name, phone")
       .eq("organization_id", orgId)
       .is("deleted_at", null)
-      .or(`customer_name.ilike.${like},phone.ilike.${like}`)
+      .or(`customer_name.ilike.${pgFilterValue(like)},phone.ilike.${pgFilterValue(like)}`)
       .order("customer_name")
       .limit(8);
     if (error) return [];
@@ -470,7 +471,7 @@ export async function searchParties(orgId: string, kind: "customer" | "supplier"
     .select("id, supplier_name, phone")
     .eq("organization_id", orgId)
     .is("deleted_at", null)
-    .or(`supplier_name.ilike.${like},phone.ilike.${like}`)
+    .or(`supplier_name.ilike.${pgFilterValue(like)},phone.ilike.${pgFilterValue(like)}`)
     .order("supplier_name")
     .limit(8);
   if (error) return [];

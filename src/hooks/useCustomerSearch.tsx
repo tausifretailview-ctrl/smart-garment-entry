@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useMemo, useCallback, useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -97,16 +98,16 @@ export const useCustomerSearch = (searchTerm: string = "", options: UseCustomerS
         const filters: string[] = [];
         
         // Name search (case insensitive)
-        filters.push(`customer_name.ilike.%${safeTerm}%`);
+        filters.push(`customer_name.ilike.${pgFilterValue(`%${safeTerm}%`)}`);
         
         // Phone search - search both raw and normalized
-        filters.push(`phone.ilike.%${safeTerm}%`);
+        filters.push(`phone.ilike.${pgFilterValue(`%${safeTerm}%`)}`);
         if (normalizedPhone && normalizedPhone !== term) {
-          filters.push(`phone.ilike.%${normalizedPhone}%`);
+          filters.push(`phone.ilike.${pgFilterValue(`%${normalizedPhone}%`)}`);
         }
         
         // Email search
-        filters.push(`email.ilike.%${safeTerm}%`);
+        filters.push(`email.ilike.${pgFilterValue(`%${safeTerm}%`)}`);
         
         query = query.or(filters.join(','));
       }

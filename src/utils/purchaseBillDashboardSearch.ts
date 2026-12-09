@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { supabase } from "@/integrations/supabase/client";
 
 /** 4+ digits — same barcode-like gate as purchase bill dashboard date skip. */
@@ -8,12 +9,12 @@ export function isPurchaseBarcodeLikeSearch(term: string): boolean {
 /** Product/brand/style text: contains-match (placeholder says "barcode, product, brand"). */
 export function purchaseItemTextSearchOr(searchStr: string): string {
   return (
-    `product_name.ilike.%${searchStr}%,` +
-    `brand.ilike.%${searchStr}%,` +
-    `barcode.ilike.%${searchStr}%,` +
-    `style.ilike.%${searchStr}%,` +
-    `category.ilike.%${searchStr}%,` +
-    `color.ilike.%${searchStr}%`
+    `product_name.ilike.${pgFilterValue(`%${searchStr}%`)},` +
+    `brand.ilike.${pgFilterValue(`%${searchStr}%`)},` +
+    `barcode.ilike.${pgFilterValue(`%${searchStr}%`)},` +
+    `style.ilike.${pgFilterValue(`%${searchStr}%`)},` +
+    `category.ilike.${pgFilterValue(`%${searchStr}%`)},` +
+    `color.ilike.${pgFilterValue(`%${searchStr}%`)}`
   );
 }
 
@@ -134,9 +135,9 @@ export function purchaseBillTextSearchFilter(
 ): string {
   const t = searchStr.trim();
   const parts = [
-    `supplier_name.ilike.%${t}%`,
-    `supplier_invoice_no.ilike.%${t}%`,
-    `software_bill_no.ilike.%${t}%`,
+    `supplier_name.ilike.${pgFilterValue(`%${t}%`)}`,
+    `supplier_invoice_no.ilike.${pgFilterValue(`%${t}%`)}`,
+    `software_bill_no.ilike.${pgFilterValue(`%${t}%`)}`,
   ];
   if (matchingSupplierIds && matchingSupplierIds.length > 0) {
     parts.push(`supplier_id.in.(${matchingSupplierIds.join(",")})`);

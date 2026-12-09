@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useIsRestoring, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -550,7 +551,7 @@ export default function SaleOrderDashboard() {
           .select("id, product_name, brand, style")
           .eq("organization_id", currentOrganization.id)
           .is("deleted_at", null)
-          .or(codes.map((c) => `product_name.ilike.${c}%`).join(","));
+          .or(codes.map((c) => `product_name.ilike.${pgFilterValue(`${c}%`)}`).join(","));
         if (nameErr) throw nameErr;
         const siblingsOfFamily = (sameName ?? []).filter((p) => orderedFamilies.has(familyKey(p)));
         for (const p of siblingsOfFamily) {

@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { istCalendarYmd } from "@/lib/localDayBounds";
 import { insertVoucherRetryingNumber } from "@/utils/voucherNumberRetry";
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
@@ -382,7 +383,7 @@ export const FloatingSaleReturn = ({
         .order("customer_name")
         .limit(30);
       if (term) {
-        query = query.or(`customer_name.ilike.%${term}%,phone.ilike.%${term}%`);
+        query = query.or(`customer_name.ilike.${pgFilterValue(`%${term}%`)},phone.ilike.${pgFilterValue(`%${term}%`)}`);
       }
       const { data } = await query;
       setCustomerOptions((data as any) || []);

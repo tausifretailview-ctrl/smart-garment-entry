@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import { getAccountingEngineSettingsRow } from "@/lib/data/orgSettings";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -224,7 +225,7 @@ export default function AdvanceBookingDashboard() {
       .from("customers")
       .select("id")
       .eq("organization_id", orgId!)
-      .or(`customer_name.ilike.${term},phone.ilike.${term}`)
+      .or(`customer_name.ilike.${pgFilterValue(term)},phone.ilike.${pgFilterValue(term)}`)
       .limit(200);
     return matchedCustomers?.map(c => c.id) || [];
   };
@@ -238,9 +239,9 @@ export default function AdvanceBookingDashboard() {
     if (debouncedSearch) {
       const term = `%${debouncedSearch}%`;
       if (customerIds && customerIds.length > 0) {
-        q = q.or(`advance_number.ilike.${term},customer_id.in.(${customerIds.join(",")})`);
+        q = q.or(`advance_number.ilike.${pgFilterValue(term)},customer_id.in.(${customerIds.join(",")})`);
       } else if (/^gv/i.test(debouncedSearch.trim())) {
-        q = q.or(`advance_number.ilike.${term},voucher_code.ilike.${term}`);
+        q = q.or(`advance_number.ilike.${pgFilterValue(term)},voucher_code.ilike.${pgFilterValue(term)}`);
       } else {
         q = q.ilike("advance_number", term);
       }

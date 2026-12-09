@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { istCalendarYmd } from "@/lib/localDayBounds";
 import { insertVoucherRetryingNumber } from "@/utils/voucherNumberRetry";
 import { useState, useEffect, useRef, useMemo } from "react";
@@ -590,7 +591,7 @@ export default function SaleReturnDashboard() {
         const { data: matchingItems } = await supabase
           .from('sale_return_items')
           .select('return_id')
-          .or(`barcode.ilike.%${esc}%,product_name.ilike.%${esc}%`)
+          .or(`barcode.ilike.${pgFilterValue(`%${esc}%`)},product_name.ilike.${pgFilterValue(`%${esc}%`)}`)
           .limit(200);
 
         const matchingReturnIdSet = new Set(
@@ -602,7 +603,7 @@ export default function SaleReturnDashboard() {
           .select("id")
           .eq("organization_id", currentOrganization.id)
           .is("deleted_at", null)
-          .or(`product_name.ilike.%${esc}%,brand.ilike.%${esc}%,style.ilike.%${esc}%,category.ilike.%${esc}%`)
+          .or(`product_name.ilike.${pgFilterValue(`%${esc}%`)},brand.ilike.${pgFilterValue(`%${esc}%`)},style.ilike.${pgFilterValue(`%${esc}%`)},category.ilike.${pgFilterValue(`%${esc}%`)}`)
           .limit(200);
         const styleProductIds = (matchingProducts || []).map((p: { id: string }) => p.id);
         if (styleProductIds.length > 0) {
@@ -619,13 +620,13 @@ export default function SaleReturnDashboard() {
           .from("customers")
           .select("id")
           .eq("organization_id", currentOrganization.id)
-          .or(`customer_name.ilike.%${searchStr}%,phone.ilike.%${searchStr}%`)
+          .or(`customer_name.ilike.${pgFilterValue(`%${searchStr}%`)},phone.ilike.${pgFilterValue(`%${searchStr}%`)}`)
           .limit(200);
         const matchingCustomerIds = [...new Set((matchingCustomers || []).map((c: any) => c.id).filter(Boolean))];
         const clauses = [
-          `return_number.ilike.%${searchStr}%`,
-          `customer_name.ilike.%${searchStr}%`,
-          `original_sale_number.ilike.%${searchStr}%`,
+          `return_number.ilike.${pgFilterValue(`%${searchStr}%`)}`,
+          `customer_name.ilike.${pgFilterValue(`%${searchStr}%`)}`,
+          `original_sale_number.ilike.${pgFilterValue(`%${searchStr}%`)}`,
         ];
         if (matchingReturnIdSet.size > 0) clauses.push(`id.in.(${[...matchingReturnIdSet].join(",")})`);
         if (matchingCustomerIds.length > 0) clauses.push(`customer_id.in.(${matchingCustomerIds.join(",")})`);
@@ -935,7 +936,7 @@ export default function SaleReturnDashboard() {
             .from("sale_return_items")
             .select("return_id")
             .in("return_id", batch)
-            .or(`barcode.ilike.%${esc}%,product_name.ilike.%${esc}%`)
+            .or(`barcode.ilike.${pgFilterValue(`%${esc}%`)},product_name.ilike.${pgFilterValue(`%${esc}%`)}`)
             .limit(200);
           (matchingItems || []).forEach((row) => {
             if (row.return_id) matchedReturnIds.add(row.return_id);
@@ -947,7 +948,7 @@ export default function SaleReturnDashboard() {
           .select("id")
           .eq("organization_id", currentOrganization.id)
           .is("deleted_at", null)
-          .or(`product_name.ilike.%${esc}%,brand.ilike.%${esc}%,style.ilike.%${esc}%,category.ilike.%${esc}%`)
+          .or(`product_name.ilike.${pgFilterValue(`%${esc}%`)},brand.ilike.${pgFilterValue(`%${esc}%`)},style.ilike.${pgFilterValue(`%${esc}%`)},category.ilike.${pgFilterValue(`%${esc}%`)}`)
           .limit(200);
         const styleProductIds = (matchingProducts || []).map((p: { id: string }) => p.id);
         if (styleProductIds.length > 0) {
@@ -970,14 +971,14 @@ export default function SaleReturnDashboard() {
           .from("customers")
           .select("id")
           .eq("organization_id", currentOrganization.id)
-          .or(`customer_name.ilike.%${searchStr}%,phone.ilike.%${searchStr}%`)
+          .or(`customer_name.ilike.${pgFilterValue(`%${searchStr}%`)},phone.ilike.${pgFilterValue(`%${searchStr}%`)}`)
           .limit(200);
         const matchingCustomerIds = [...new Set((matchingCustomers || []).map((c: any) => c.id).filter(Boolean))];
 
         const clauses = [
-          `return_number.ilike.%${searchStr}%`,
-          `customer_name.ilike.%${searchStr}%`,
-          `original_sale_number.ilike.%${searchStr}%`,
+          `return_number.ilike.${pgFilterValue(`%${searchStr}%`)}`,
+          `customer_name.ilike.${pgFilterValue(`%${searchStr}%`)}`,
+          `original_sale_number.ilike.${pgFilterValue(`%${searchStr}%`)}`,
         ];
         if (matchedReturnIds.size > 0) clauses.push(`id.in.(${[...matchedReturnIds].join(",")})`);
         if (matchingCustomerIds.length > 0) clauses.push(`customer_id.in.(${matchingCustomerIds.join(",")})`);

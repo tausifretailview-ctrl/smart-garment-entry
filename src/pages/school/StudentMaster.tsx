@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -143,7 +144,7 @@ const StudentMaster = () => {
           .order("id");
 
         if (searchTerm) {
-          query = query.or(`student_name.ilike.%${searchTerm}%,admission_number.ilike.%${searchTerm}%,parent_phone.ilike.%${searchTerm}%`);
+          query = query.or(`student_name.ilike.${pgFilterValue(`%${searchTerm}%`)},admission_number.ilike.${pgFilterValue(`%${searchTerm}%`)},parent_phone.ilike.${pgFilterValue(`%${searchTerm}%`)}`);
         }
 
         // Filter for new admissions

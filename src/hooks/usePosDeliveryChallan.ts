@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useReactToPrint } from "@/hooks/useGuardedReactToPrint";
@@ -278,7 +279,7 @@ export function usePosDeliveryChallan(options?: { enabled?: boolean }) {
         )
         .eq("organization_id", currentOrganization.id)
         .is("deleted_at", null)
-        .or(`barcode.ilike.%${escaped}%,size.ilike.%${escaped}%`)
+        .or(`barcode.ilike.${pgFilterValue(`%${escaped}%`)},size.ilike.${pgFilterValue(`%${escaped}%`)}`)
         .limit(40);
 
       if (searchAbortRef.current !== runId) return;

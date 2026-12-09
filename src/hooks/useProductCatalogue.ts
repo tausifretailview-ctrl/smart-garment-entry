@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -186,7 +187,7 @@ export function useProductCatalogue() {
         .eq("status", "active")
         .is("deleted_at", null)
         .neq("product_type", "service")
-        .or(`product_name.ilike.%${t}%,brand.ilike.%${t}%,category.ilike.%${t}%,style.ilike.%${t}%`);
+        .or(`product_name.ilike.${pgFilterValue(`%${t}%`)},brand.ilike.${pgFilterValue(`%${t}%`)},category.ilike.${pgFilterValue(`%${t}%`)},style.ilike.${pgFilterValue(`%${t}%`)}`);
       if (brands.length > 0) q = q.in("brand", brands);
       if (categories.length > 0) q = q.in("category", categories);
       if (sizeGroupFilter.length > 0) q = q.in("size_group_id", sizeGroupFilter);
@@ -215,7 +216,7 @@ export function useProductCatalogue() {
         if (sizeGroupFilter.length > 0) q = q.in("size_group_id", sizeGroupFilter);
         if (debounced) {
           const t = debounced.replace(/[%,()]/g, " ");
-          q = q.or(`product_name.ilike.%${t}%,brand.ilike.%${t}%,category.ilike.%${t}%,style.ilike.%${t}%`);
+          q = q.or(`product_name.ilike.${pgFilterValue(`%${t}%`)},brand.ilike.${pgFilterValue(`%${t}%`)},category.ilike.${pgFilterValue(`%${t}%`)},style.ilike.${pgFilterValue(`%${t}%`)}`);
         }
         return q;
       };

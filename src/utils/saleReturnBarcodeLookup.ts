@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { supabase } from "@/integrations/supabase/client";
 import { expandBarcodeScanCandidates } from "@/utils/barcodeScanResolve";
 import { lookupVariantRowsByScan } from "@/utils/lookupVariantByScan";
@@ -209,7 +210,7 @@ async function variantHasSales(
  */
 export function saleReturnLineMatch(variantId: string, barcode: string | null | undefined): string {
   const code = (barcode || "").trim();
-  return code ? `variant_id.eq.${variantId},barcode.eq.${code}` : `variant_id.eq.${variantId}`;
+  return code ? `variant_id.eq.${variantId},barcode.eq.${pgFilterValue(code)}` : `variant_id.eq.${variantId}`;
 }
 
 /** Org-scoped sold − already returned, matching remapped sku or sale-line barcode. */

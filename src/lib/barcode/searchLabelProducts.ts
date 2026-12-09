@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { supabase } from "@/integrations/supabase/client";
 import {
   resolvePurchaseCodeDiscount,
@@ -41,7 +42,7 @@ export async function searchLabelProducts(orgId: string, searchQuery: string): P
     .select("id")
     .eq("organization_id", orgId)
     .is("deleted_at", null)
-    .or(`product_name.ilike.%${searchQuery}%,brand.ilike.%${searchQuery}%,color.ilike.%${searchQuery}%,style.ilike.%${searchQuery}%`);
+    .or(`product_name.ilike.${pgFilterValue(`%${searchQuery}%`)},brand.ilike.${pgFilterValue(`%${searchQuery}%`)},color.ilike.${pgFilterValue(`%${searchQuery}%`)},style.ilike.${pgFilterValue(`%${searchQuery}%`)}`);
 
   const productIds = matchingProducts?.map((p) => p.id) || [];
 
@@ -83,18 +84,18 @@ export async function searchLabelProducts(orgId: string, searchQuery: string): P
   if (isBarcode) {
     // Exact + prefix match — uses B-tree index
     if (productIds.length > 0) {
-      variantsQuery = variantsQuery.or(`barcode.eq.${searchQuery.trim()},barcode.ilike.${searchQuery.trim()}%,product_id.in.(${productIds.join(",")})`);
+      variantsQuery = variantsQuery.or(`barcode.eq.${pgFilterValue(searchQuery.trim())},barcode.ilike.${pgFilterValue(`${searchQuery.trim()}%`)},product_id.in.(${productIds.join(",")})`);
     } else {
-      variantsQuery = variantsQuery.or(`barcode.eq.${searchQuery.trim()},barcode.ilike.${searchQuery.trim()}%`);
+      variantsQuery = variantsQuery.or(`barcode.eq.${pgFilterValue(searchQuery.trim())},barcode.ilike.${pgFilterValue(`${searchQuery.trim()}%`)}`);
     }
   } else {
     // Fuzzy search — uses trgm index
     if (productIds.length > 0) {
       variantsQuery = variantsQuery.or(
-        `barcode.ilike.%${searchQuery}%,color.ilike.%${searchQuery}%,size.ilike.%${searchQuery}%,product_id.in.(${productIds.join(",")})`
+        `barcode.ilike.${pgFilterValue(`%${searchQuery}%`)},color.ilike.${pgFilterValue(`%${searchQuery}%`)},size.ilike.${pgFilterValue(`%${searchQuery}%`)},product_id.in.(${productIds.join(",")})`
       );
     } else {
-      variantsQuery = variantsQuery.or(`barcode.ilike.%${searchQuery}%,color.ilike.%${searchQuery}%,size.ilike.%${searchQuery}%`);
+      variantsQuery = variantsQuery.or(`barcode.ilike.${pgFilterValue(`%${searchQuery}%`)},color.ilike.${pgFilterValue(`%${searchQuery}%`)},size.ilike.${pgFilterValue(`%${searchQuery}%`)}`);
     }
   }
 

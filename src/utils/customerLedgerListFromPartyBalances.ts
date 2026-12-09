@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import type { QueryClient } from "@tanstack/react-query";
 import { facetsFromInvoiceOutstanding } from "@/utils/customerAccountFacets";
 import { fetchOrgLedgerCustomersReference } from "@/hooks/useOrgLedgerReferenceData";
@@ -159,7 +160,7 @@ async function fetchLedgerDirectoryCustomers(
       )
       .eq("organization_id", organizationId)
       .is("deleted_at", null)
-      .or(`customer_name.ilike.%${safe}%,phone.ilike.%${safe}%`)
+      .or(`customer_name.ilike.${pgFilterValue(`%${safe}%`)},phone.ilike.${pgFilterValue(`%${safe}%`)}`)
       .order("customer_name")
       .limit(500);
     if (error) throw error;

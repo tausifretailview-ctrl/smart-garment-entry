@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useState, useEffect, useRef } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -111,7 +112,7 @@ export function AddAdvanceBookingDialog({
 
       if (customerSearchTerm.trim()) {
         const term = `%${customerSearchTerm.trim()}%`;
-        query = query.or(`customer_name.ilike.${term},phone.ilike.${term}`);
+        query = query.or(`customer_name.ilike.${pgFilterValue(term)},phone.ilike.${pgFilterValue(term)}`);
       }
 
       const { data, error } = await query;

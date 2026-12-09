@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useParams, useSearchParams } from "react-router-dom";
@@ -664,7 +665,7 @@ const SalesmanOrderEntry = () => {
       .select("id, customer_name, phone, address, opening_balance")
       .eq("organization_id", orgId)
       .is("deleted_at", null)
-      .or(`customer_name.ilike.%${term}%,phone.ilike.%${term}%`)
+      .or(`customer_name.ilike.${pgFilterValue(`%${term}%`)},phone.ilike.${pgFilterValue(`%${term}%`)}`)
       .limit(20);
     if (seq !== customerSearchSeqRef.current || !data) return;
 
@@ -716,7 +717,7 @@ const SalesmanOrderEntry = () => {
           .eq("organization_id", currentOrganization.id)
           .eq("status", "active")
           .is("deleted_at", null)
-          .or(`product_name.ilike.%${term}%,style.ilike.%${term}%,brand.ilike.%${term}%,category.ilike.%${term}%`)
+          .or(`product_name.ilike.${pgFilterValue(`%${term}%`)},style.ilike.${pgFilterValue(`%${term}%`)},brand.ilike.${pgFilterValue(`%${term}%`)},category.ilike.${pgFilterValue(`%${term}%`)}`)
           .limit(50),
         supabase
           .from("product_variants")
@@ -729,7 +730,7 @@ const SalesmanOrderEntry = () => {
           .eq("products.status", "active")
           .is("deleted_at", null)
           .is("products.deleted_at", null)
-          .or(`barcode.ilike.%${term}%,color.ilike.%${term}%`)
+          .or(`barcode.ilike.${pgFilterValue(`%${term}%`)},color.ilike.${pgFilterValue(`%${term}%`)}`)
           .eq("active", true)
           .order("stock_qty", { ascending: false })
           .limit(50),

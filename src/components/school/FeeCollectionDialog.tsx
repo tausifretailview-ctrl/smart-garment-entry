@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useState, useRef, useEffect } from "react";
 import { getAccountingEngineSettingsRow } from "@/lib/data/orgSettings";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -156,7 +157,7 @@ export function FeeCollectionDialog({ open, onOpenChange, student: initialStuden
         .select("*, school_classes:class_id (class_name)")
         .eq("organization_id", currentOrganization!.id)
         .is("deleted_at", null)
-        .or(`student_name.ilike.%${searchTerm}%,admission_number.ilike.%${searchTerm}%,parent_phone.ilike.%${searchTerm}%,parent_name.ilike.%${searchTerm}%`)
+        .or(`student_name.ilike.${pgFilterValue(`%${searchTerm}%`)},admission_number.ilike.${pgFilterValue(`%${searchTerm}%`)},parent_phone.ilike.${pgFilterValue(`%${searchTerm}%`)},parent_name.ilike.${pgFilterValue(`%${searchTerm}%`)}`)
         .limit(10);
       return data || [];
     },

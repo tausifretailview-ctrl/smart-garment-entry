@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { supabase } from "@/integrations/supabase/client";
 import { ymdToDdMmYyyy } from "@/lib/dateDisplay";
 import { formatGodownQty, godownErrorText, godownItemLabel, type Godown } from "@/utils/godowns";
@@ -180,7 +181,7 @@ export function transferOrFilter(godownId: string | null, search: string): strin
   const parts: string[] = [];
   if (godownId) parts.push(`or(from_godown_id.eq.${godownId},to_godown_id.eq.${godownId})`);
   const term = transferSearchTerm(search);
-  if (term) parts.push(`or(move_no.ilike.%${term}%,note.ilike.%${term}%)`);
+  if (term) parts.push(`or(move_no.ilike.${pgFilterValue(`%${term}%`)},note.ilike.${pgFilterValue(`%${term}%`)})`);
   if (!parts.length) return null;
   return `and(${parts.join(",")})`;
 }

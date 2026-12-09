@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 /** Pure helpers for POS dashboard sale search (invoice number vs line-item matching). */
 
 /** Default list is today — restored/older bills need a date change or invoice serial. */
@@ -40,9 +41,9 @@ export function shouldUnionSaleItemsForPosSearch(searchStr: string): boolean {
 export function buildPosSaleHeaderSearchFilter(search: string): string {
   const t = search.trim();
   const parts = [
-    `sale_number.ilike.%${t}%`,
-    `customer_name.ilike.%${t}%`,
-    `customer_phone.ilike.%${t}%`,
+    `sale_number.ilike.${pgFilterValue(`%${t}%`)}`,
+    `customer_name.ilike.${pgFilterValue(`%${t}%`)}`,
+    `customer_phone.ilike.${pgFilterValue(`%${t}%`)}`,
   ];
   if (looksLikeInvoiceSequence(t)) {
     // Prefer suffix match: POS/26-27/1029 ends with /1029

@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { istCalendarYmd } from "@/lib/localDayBounds";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -64,7 +65,7 @@ const TeacherMaster = () => {
         .order("employee_name", { ascending: true });
 
       if (searchQuery) {
-        query = query.or(`employee_name.ilike.%${searchQuery}%,phone.ilike.%${searchQuery}%,email.ilike.%${searchQuery}%`);
+        query = query.or(`employee_name.ilike.${pgFilterValue(`%${searchQuery}%`)},phone.ilike.${pgFilterValue(`%${searchQuery}%`)},email.ilike.${pgFilterValue(`%${searchQuery}%`)}`);
       }
 
       const { data, error } = await query;

@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { supabase } from "@/integrations/supabase/client";
 
 /** Columns for payment picker / name resolution — not a full master dump. */
@@ -37,7 +38,7 @@ export async function searchSuppliers(
   if (trimmed) {
     const safe = sanitizeForPostgREST(trimmed);
     query = query.or(
-      `supplier_name.ilike.%${safe}%,phone.ilike.%${safe}%,email.ilike.%${safe}%`,
+      `supplier_name.ilike.${pgFilterValue(`%${safe}%`)},phone.ilike.${pgFilterValue(`%${safe}%`)},email.ilike.${pgFilterValue(`%${safe}%`)}`,
     );
   }
 

@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useLocation } from "react-router-dom";
@@ -317,7 +318,7 @@ const PurchaseReturnDashboard = () => {
 
         if (debouncedSearch) {
           query = query.or(
-            `supplier_name.ilike.%${debouncedSearch}%,original_bill_number.ilike.%${debouncedSearch}%,return_number.ilike.%${debouncedSearch}%`
+            `supplier_name.ilike.${pgFilterValue(`%${debouncedSearch}%`)},original_bill_number.ilike.${pgFilterValue(`%${debouncedSearch}%`)},return_number.ilike.${pgFilterValue(`%${debouncedSearch}%`)}`
           );
         }
         if (startDate) query = query.gte("return_date", startDate);

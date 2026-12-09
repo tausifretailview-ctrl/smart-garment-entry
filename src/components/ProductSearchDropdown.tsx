@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -103,11 +104,11 @@ export function ProductSearchDropdown({
           .is("products.deleted_at", null);
 
         if (looksLikeBarcode) {
-          query = query.or(`barcode.eq.${trimmed},barcode.ilike.${trimmed}%`);
+          query = query.or(`barcode.eq.${pgFilterValue(trimmed)},barcode.ilike.${pgFilterValue(`${trimmed}%`)}`);
         } else {
           for (const token of tokens) {
             query = query.or(
-              `product_name.ilike.%${token}%,brand.ilike.%${token}%,style.ilike.%${token}%,category.ilike.%${token}%`,
+              `product_name.ilike.${pgFilterValue(`%${token}%`)},brand.ilike.${pgFilterValue(`%${token}%`)},style.ilike.${pgFilterValue(`%${token}%`)},category.ilike.${pgFilterValue(`%${token}%`)}`,
               { referencedTable: "products" },
             );
           }
