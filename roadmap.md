@@ -1,5 +1,8 @@
 # Roadmap — duplicate-receipt hardening
 
+## Ganesh Steel Mart label copy
+- [x] Copy Shreeji’s saved 34×25 mm label design and two-up preset; set Ganesh’s default. Verified exact template/preset equality and matching saved defaults. Printer output not tested.
+
 ## HSN report correction
 - [x] Separate actual product descriptions, HSN, rates and units in report/export; preserve recorded bills.
 - [x] Validate October source data: 34 lines / 29 product rows / ₹6,52,996; 25 regression tests passed, preview build OK.
