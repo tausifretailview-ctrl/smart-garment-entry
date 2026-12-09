@@ -48,7 +48,7 @@ function saleWith(rows: number[][], number: string) {
 type Printed = {
   pages: number; shopNames: string[]; invoiceNos: string[]; grandTotals: string[]; totalQty: string[]; words: string[];
   discount: string[]; sgst: string[]; cgst: string[]; itemsAmount: string[]; pageNos: string[]; heads: string[]; firstRow: string[];
-  jurisdiction: string[]; bank: string[]; firstPageLastSr: number; secondPageFirstSr: string; copies: string[]; addresses: string[]; gstins: string[]; detailLabels: string[];
+  jurisdiction: string[]; bank: string[]; firstPageLastSr: number; secondPageFirstSr: string; copies: string[]; addresses: string[]; gstins: string[]; detailLabels: string[]; payment: string[];
   logos: string[]; notes: string[]; rows: string[][];
 };
 
@@ -101,6 +101,7 @@ test.beforeEach(async ({ page, backend }) => {
         secondPageFirstSr: (pages[1]?.querySelector("thead")?.closest("table")?.querySelector("tbody tr td")?.textContent || "").trim(),
         addresses: q('.rajhans-a4-page [data-testid="rajhans-shop-address"]'),
         gstins: q('.rajhans-a4-page [data-testid="rajhans-shop-gstin"]'),
+        payment: q('.rajhans-a4-page [data-testid="rajhans-payment"]'),
         detailLabels: [...(pages[0]?.querySelectorAll(".rajhans-a4-header div") || [])]
           .map((n) => (n.childElementCount === 0 ? (n.textContent || "").trim() : ""))
           .filter(Boolean),
@@ -157,11 +158,16 @@ test("Rajhans A4: the Krazykat bill — ART No., size, 12 % Disc % per line, GST
   expect(printed.shopNames).toEqual(["RAJHANS", "RAJHANS"]);
   // Udyam No. out of the address, after the GSTIN.
   expect(printed.addresses[0]).toBe("ARIHANT DARSHAN,OPP SHIV SHENA OFFICE,KOLSEWADI,KALYAN (EAST)");
-  expect(printed.gstins[0]).toBe("GSTIN/UIN : 27ADMPG7924L1Z1, UDYAM NO : UDYAM-MH-33-0851058, State Name : Maharashtra, Code : 27");
+  expect(printed.gstins[0]).toBe("GSTIN No : 27ADMPG7924L1Z1, UDYAM NO : UDYAM-MH-33-0851058, State Name : Maharashtra, Code : 27");
   // No dispatch fields.
   expect(printed.detailLabels).not.toContain("Dispatch Doc No.");
   expect(printed.detailLabels).not.toContain("Dispatched through");
   expect(printed.detailLabels).toContain("Invoice No.");
+  // No "Other References" / "Delivery Note Date"; a pay-later bill says Credit.
+  expect(printed.detailLabels).not.toContain("Other References");
+  expect(printed.detailLabels).not.toContain("Delivery Note Date");
+  expect(printed.detailLabels).toContain("Destination");
+  expect(printed.payment[0]).toBe("Credit");
   expect(printed.jurisdiction[0]).toBe("Subject to Kalyan jurisdiction.");
   expect(printed.bank[0]).toContain("KOTAK MAHINDRA BANK");
   expect(printed.pageNos).toEqual([]);
