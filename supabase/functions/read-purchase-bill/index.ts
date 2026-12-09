@@ -36,10 +36,16 @@ const BILL_SCHEMA = {
       items: {
         type: "object",
         properties: {
-          product_name: { type: "string" },
+          product_name: {
+            type: "string",
+            description: "The item name exactly as printed, numbers included (\"PURE 70\" stays \"PURE 70\")",
+          },
           brand: { type: "string" },
           hsn_code: { type: "string" },
-          size: { type: "string" },
+          size: {
+            type: "string",
+            description: "Only from a size column, a size heading or a word such as Size / Sz; empty otherwise",
+          },
           color: { type: "string" },
           qty: { type: "number" },
           uom: { type: "string" },
@@ -62,6 +68,7 @@ const SYSTEM_PROMPT = `You read Indian supplier purchase bills (GST tax invoices
 Return every item line exactly once, in printed order, across all pages. Never invent lines or numbers.
 - rate is the per-unit purchase price before GST. If only a GST-inclusive rate is printed, convert it to before-GST using the line's GST %.
 - If sizes are printed as separate columns or lines, return one line per size with its own qty.
+- A number that is part of the item name (article / design / quality numbers such as "PURE 70", "RC 959", "Polo 2025") is part of product_name, never the size. Fill size only when the bill prints it in a size column, under a size heading, or after a word such as Size / Sz. Otherwise leave size empty.
 - Leave a field empty when it is not printed. Do not guess barcodes, HSN or MRP.
 - Do not return freight, packing, courier, round off or discount rows as item lines; put freight/packing/courier in other_charges.
 - Mark unclear=true on any line you could not read with confidence.`;
