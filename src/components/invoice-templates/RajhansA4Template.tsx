@@ -196,7 +196,9 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
     return m ? `${m[1]}, Code : ${m[2]}` : label;
   };
   const pointsValue = Math.max(0, Number(pointsRedemptionValue) || 0);
-  const payment = [clean(formatInvoicePaymentModeFallback(paymentMethod)), dueDate && rajhansDate(dueDate) !== rajhansDate(invoiceDate) ? `Due ${rajhansDate(dueDate)}` : ""]
+  // A pay-later bill prints as "Credit" (Rajhans, Dec 2026).
+  const paymentMode = clean(formatInvoicePaymentModeFallback(paymentMethod));
+  const payment = [paymentMode === "Pay Later" ? "Credit" : paymentMode, dueDate && rajhansDate(dueDate) !== rajhansDate(invoiceDate) ? `Due ${rajhansDate(dueDate)}` : ""]
     .filter(Boolean)
     .join(" · ");
   // Udyam No. typed into the shop address (Rajhans, Dec 2026) prints after the GSTIN instead.
@@ -315,7 +317,7 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
           {gstNumber || udyam ? (
             <div style={{ fontSize: "11px", fontWeight: 700, lineHeight: 1.3 }} data-testid="rajhans-shop-gstin">
               {[
-                gstNumber ? `GSTIN/UIN : ${gstNumber}` : "",
+                gstNumber ? `GSTIN No : ${gstNumber}` : "",
                 udyam ? `UDYAM NO : ${udyam}` : "",
                 gstNumber && sellerState ? `State Name : ${stateLine(gstNumber)}` : "",
               ]
@@ -347,9 +349,9 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           {detailRow(["Invoice No.", invoiceNumber, "rajhans-invoice-no"], ["Dated", rajhansDate(invoiceDate), "rajhans-date"])}
-          {detailRow(["Delivery Note", ""], ["Mode/Terms of Payment", payment])}
-          {detailRow(["Reference No. & Date.", formatCustomerPoRef(b2bDetails)], ["Other References", clean(salesman) ? `Salesman : ${salesman}` : ""])}
-          {detailRow(["Delivery Note Date", ""], ["Destination", ""], true)}
+          {detailRow(["Delivery Note", ""], ["Mode/Terms of Payment", payment, "rajhans-payment"])}
+          {/* No "Other References" or "Delivery Note Date" (Rajhans, Dec 2026). */}
+          {detailRow(["Reference No. & Date.", formatCustomerPoRef(b2bDetails)], ["Destination", ""], true)}
         </div>
       </div>
     </div>
