@@ -369,8 +369,20 @@ export function restoreStreetCart(raw: string | null | undefined, products: Ella
   return lines;
 }
 
-/** Screens that show a banner's tall phone photo (below the computer layout, 1024px). */
-export const STREET_PHONE_BANNER_MEDIA = "(max-width: 1023px)";
+/**
+ * Screens that show a banner's tall phone photo: below the computer layout (1024px) and taller
+ * than wide. A PC window narrower than 1024px (a laptop with Windows display scaling at 125–150%,
+ * or a smaller window) is still wider than tall, so it shows the wide PC photo, not the phone one.
+ */
+export const STREET_PHONE_BANNER_MEDIA = "(max-width: 1023px) and (orientation: portrait)";
+
+/** On a screen wider than tall (a PC), the banner is never narrower than 2 : 1. */
+export const STREET_PC_BANNER_MIN_RATIO = 2;
+
+/** The banner's shape on a screen wider than tall: the photo's own, but at least 2 : 1. */
+export function streetHeroWideRatio(ratio: number): number {
+  return Math.max(STREET_PC_BANNER_MIN_RATIO, ratio);
+}
 
 /**
  * Width ÷ height the banner keeps, from its first photo as shown (the tall phone photo on a

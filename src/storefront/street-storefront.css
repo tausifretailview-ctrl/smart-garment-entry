@@ -2088,16 +2088,27 @@ body.ella-root.street-root { overflow-x: clip; }
    The banner keeps the shape of the shop's own photo (--st-hero-ratio, set from the
    first banner photo once it loads), so a phone shows the whole banner. On phones the
    photo is the banner's tall phone photo when the shop added one. */
-.street-store .st-hero-images[style*="--st-hero-ratio"] { aspect-ratio: var(--st-hero-ratio); height: auto; }
+.street-store .st-hero-images[style*="--st-hero-ratio"] { aspect-ratio: var(--st-hero-ratio); height: auto; width: 100%; }
 
-/* Tall phone banner: a banner with a phone photo (Website → Theme → Phone photo) takes that
-   tall photo's shape on phones, as big fashion stores do, but never taller than the screen
-   under the header. Its wording is larger, with the small line shown. */
+/* A screen wider than tall (a PC, even a window under 1024px) always shows a wide banner: at
+   least 2 : 1 (--st-hero-ratio-wide), the full width, a square or tall photo cut at the top and
+   bottom. Without the full width the height cap shrank the banner to a narrow tall box. */
+@media (orientation: landscape) {
+  .street-store .st-hero-images[style*="--st-hero-ratio"] { aspect-ratio: var(--st-hero-ratio-wide, var(--st-hero-ratio)); }
+}
+
 @media (max-width: 1023px) {
   .street-store .st-hero-images[style*="--st-hero-ratio"] {
     max-height: calc(100vh - var(--st-header-h));
     max-height: calc(100svh - var(--st-header-h));
   }
+}
+
+/* Tall phone banner: a banner with a phone photo (Website → Theme → Phone photo) takes that
+   tall photo's shape on phones, as big fashion stores do, but never taller than the screen
+   under the header. Its wording is larger, with the small line shown. Same screens as
+   STREET_PHONE_BANNER_MEDIA (streetStore.ts). */
+@media (max-width: 1023px) and (orientation: portrait) {
   .street-store .st-hero-phone-photo .st-slide-image .st-slide-photo { object-position: center top; }
   .ella-store.street-store .st-hero-images.st-hero-phone-photo .st-slide-copy { bottom: 44px; gap: 10px; }
   .ella-store.street-store .st-hero-images.st-hero-phone-photo .st-slide-title {
