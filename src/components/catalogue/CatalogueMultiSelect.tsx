@@ -17,6 +17,7 @@ export function CatalogueMultiSelect({
   allLabel,
   noun,
   testId,
+  triggerClassName,
 }: {
   values: string[];
   onChange: (next: string[]) => void;
@@ -26,6 +27,8 @@ export function CatalogueMultiSelect({
   /** "brands": "3 brands" on the button */
   noun: string;
   testId: string;
+  /** Field Sales app: a taller, rounder button. */
+  triggerClassName?: string;
 }) {
   const [filter, setFilter] = useState("");
   const shown = useMemo(() => {
@@ -42,7 +45,7 @@ export function CatalogueMultiSelect({
         <Button
           type="button"
           variant="outline"
-          className="h-10 w-full justify-between px-3 font-normal"
+          className={cn("h-10 w-full justify-between px-3 font-normal", triggerClassName)}
           data-testid={testId}
           title={values.join(", ") || allLabel}
         >

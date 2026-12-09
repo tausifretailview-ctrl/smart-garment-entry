@@ -241,4 +241,23 @@ test("Product Catalogue: tick size groups in the Size group drop-down", async ({
   await expect(page.getByTestId("catalogue-card")).toHaveCount(0);
   await list.getByRole("button", { name: "All size groups" }).click();
   await expect(page.getByTestId("catalogue-card")).toHaveCount(4);
+  await page.keyboard.press("Escape");
+
+  // Sort: Name A → Z by default, then Z → A and by price; the PDF keeps the order.
+  const names = async () =>
+    (await page.getByTestId("catalogue-grid").getByRole("checkbox").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))).map((l) =>
+      String(l).replace(/^Include /, ""),
+    );
+  await expect(page.getByTestId("catalogue-sort")).toContainText("Name A → Z");
+  expect(await names()).toEqual(["COTTON STOLE", "LEATHER SHOE", "LINEN SHIRT", "SILK KURTA"]);
+  await page.getByTestId("catalogue-sort").click();
+  await page.getByRole("option", { name: "Name Z → A" }).click();
+  await expect.poll(names).toEqual(["SILK KURTA", "LINEN SHIRT", "LEATHER SHOE", "COTTON STOLE"]);
+  await page.getByTestId("catalogue-sort").click();
+  await page.getByRole("option", { name: "Price high → low" }).click();
+  await expect.poll(names).toEqual(["LEATHER SHOE", "SILK KURTA", "LINEN SHIRT", "COTTON STOLE"]);
+  const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), page.getByTestId("catalogue-download").click()]);
+  const pdf = readFileSync(await dl.path()).toString("latin1");
+  expect(pdf.indexOf("LEATHER SHOE")).toBeGreaterThan(-1);
+  expect(pdf.indexOf("LEATHER SHOE")).toBeLessThan(pdf.indexOf("COTTON STOLE"));
 });

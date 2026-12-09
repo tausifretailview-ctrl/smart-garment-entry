@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildProductCataloguePdf, catalogueLayoutGrid, type CatalogueItem } from "./productCatalogue";
+import { buildProductCataloguePdf, catalogueLayoutGrid, sortCatalogueItems, type CatalogueItem } from "./productCatalogue";
 
 const item = (n: number): CatalogueItem => ({
   id: `p${n}`,
@@ -39,5 +39,32 @@ describe("catalogue PDF photos per page", () => {
     const four = await pdfText("2x2", 9);
     expect(four).toContain("Page 3 of 3");
     expect(four).toContain("ARTICLE 9");
+  });
+});
+
+describe("sortCatalogueItems", () => {
+  const it2 = (name: string, sale: number | null, mrp: number | null = null): CatalogueItem => ({
+    ...item(1),
+    id: name,
+    name,
+    salePrice: sale == null ? null : { min: sale, max: sale },
+    mrp: mrp == null ? null : { min: mrp, max: mrp },
+  });
+  const list = [it2("kurta 10", 900), it2("Apron", null), it2("kurta 9", 1500), it2("Belt", null, 300)];
+  const names = (sort: Parameters<typeof sortCatalogueItems>[1]) => sortCatalogueItems(list, sort).map((i) => i.name);
+
+  it("name A→Z by default order, numbers in number order, any case", () => {
+    expect(names("name-asc")).toEqual(["Apron", "Belt", "kurta 9", "kurta 10"]);
+    expect(names("name-desc")).toEqual(["kurta 10", "kurta 9", "Belt", "Apron"]);
+  });
+
+  it("price low→high / high→low by sale price, else MRP; no price last", () => {
+    expect(names("price-asc")).toEqual(["Belt", "kurta 10", "kurta 9", "Apron"]);
+    expect(names("price-desc")).toEqual(["kurta 9", "kurta 10", "Belt", "Apron"]);
+  });
+
+  it("does not change the list it is given", () => {
+    sortCatalogueItems(list, "name-desc");
+    expect(list.map((i) => i.name)).toEqual(["kurta 10", "Apron", "kurta 9", "Belt"]);
   });
 });

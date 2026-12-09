@@ -21,6 +21,8 @@ import {
   type CatalogueLayout,
   type CatalogueStockFilter,
   type CataloguePriceMode,
+  type CatalogueSort,
+  CATALOGUE_SORTS,
 } from "@/lib/productCatalogue";
 import { CATALOGUE_MAX_IN_PDF, CATALOGUE_MAX_PRODUCTS as MAX_PRODUCTS, useProductCatalogue } from "@/hooks/useProductCatalogue";
 
@@ -49,7 +51,7 @@ export default function ProductCatalogue() {
     search, setSearch, brands, setBrands, categories, setCategories, sizeGroups, setSizeGroups, sizeGroupNames, picked, togglePick, clearPicked,
     pickOptions, pickOptionsLoading, stockFilter, setStockFilter,
     onlyWithPhoto, setOnlyWithPhoto, showSizes, setShowSizes, showStock, setShowStock,
-    priceMode, setPriceMode, title, setTitle, layout, setLayout, phone, setPhone, deselected, toggle, selectAll, clearAll,
+    sort, setSort, priceMode, setPriceMode, title, setTitle, layout, setLayout, phone, setPhone, deselected, toggle, selectAll, clearAll,
     busy, options, data, isFetching, items, selected, partCount, stockCounts, download, share, preview,
   } = useProductCatalogue();
   const [previewFiles, setPreviewFiles] = useState<File[] | null>(null);
@@ -75,7 +77,7 @@ export default function ProductCatalogue() {
         <span className="text-sm text-muted-foreground">Send customers a PDF with photos, sizes and prices</span>
       </div>
 
-      <Card className="grid grid-cols-1 gap-3 p-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <Card className="grid grid-cols-1 gap-3 p-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <div className="space-y-1">
           <Label htmlFor="catalogue-search">Search</Label>
           <CatalogueProductSearch
@@ -121,6 +123,17 @@ export default function ProductCatalogue() {
           />
         </div>
         <div className="space-y-1">
+          <Label>Sort</Label>
+          <Select value={sort} onValueChange={(v) => setSort(v as CatalogueSort)}>
+            <SelectTrigger data-testid="catalogue-sort"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {CATALOGUE_SORTS.map((o) => (
+                <SelectItem key={o.key} value={o.key}>{o.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1">
           <Label>Price on catalogue</Label>
           <Select value={priceMode} onValueChange={(v) => setPriceMode(v as CataloguePriceMode)}>
             <SelectTrigger data-testid="catalogue-price"><SelectValue /></SelectTrigger>
@@ -132,7 +145,7 @@ export default function ProductCatalogue() {
             </SelectContent>
           </Select>
         </div>
-        <div className="flex flex-wrap items-center gap-2 md:col-span-2 lg:col-span-3 xl:col-span-5">
+        <div className="flex flex-wrap items-center gap-2 md:col-span-2 lg:col-span-3 xl:col-span-6">
           <span className="text-sm font-medium">Stock</span>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Stock filter">
             {STOCK_FILTERS.map((f) => {
@@ -156,7 +169,7 @@ export default function ProductCatalogue() {
             })}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 md:col-span-2 lg:col-span-3 xl:col-span-5">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 md:col-span-2 lg:col-span-3 xl:col-span-6">
           {[
             ["Only with photo", onlyWithPhoto, setOnlyWithPhoto, "catalogue-with-photo"],
             ["Show sizes", showSizes, setShowSizes, "catalogue-sizes"],
@@ -196,7 +209,7 @@ export default function ProductCatalogue() {
           </div>
         </div>
         {picked.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 md:col-span-2 lg:col-span-3 xl:col-span-5" data-testid="catalogue-picked">
+          <div className="flex flex-wrap items-center gap-1.5 md:col-span-2 lg:col-span-3 xl:col-span-6" data-testid="catalogue-picked">
             <span className="text-sm font-medium">Ticked products ({picked.length})</span>
             {picked.map((name) => (
               <span key={name} className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-800 ring-1 ring-teal-200">
