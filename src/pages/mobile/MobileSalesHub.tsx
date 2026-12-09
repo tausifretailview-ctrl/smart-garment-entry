@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { MobileHubHeader } from "@/components/mobile/MobileHubHeader";
 import { useMobileUiTheme } from "@/hooks/useMobileUiTheme";
 import { useState, useCallback, useEffect } from "react";
@@ -147,7 +148,7 @@ export default function MobileSalesHub() {
           // One more than shown: tells whether "Show more bills" is needed.
           .limit(listLimit + 1);
         if (debouncedSearch) {
-          q = q.or(`sale_number.ilike.%${debouncedSearch}%,customer_name.ilike.%${debouncedSearch}%`);
+          q = q.or(`sale_number.ilike.${pgFilterValue(`%${debouncedSearch}%`)},customer_name.ilike.${pgFilterValue(`%${debouncedSearch}%`)}`);
         }
         const { data, error } = await q;
         if (error) throw error;

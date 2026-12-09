@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import type { QueryClient } from "@tanstack/react-query";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { applyRecomputedSalePaymentState } from "@/utils/recomputeSalePaymentState";
@@ -226,10 +227,10 @@ async function resolveInvoiceSearch(
   if (!searchStr) return null;
 
   const saleTextFilter =
-    `sale_number.ilike.%${searchStr}%,` +
-    `customer_name.ilike.%${searchStr}%,` +
-    `customer_phone.ilike.%${searchStr}%,` +
-    `salesman.ilike.%${searchStr}%`;
+    `sale_number.ilike.${pgFilterValue(`%${searchStr}%`)},` +
+    `customer_name.ilike.${pgFilterValue(`%${searchStr}%`)},` +
+    `customer_phone.ilike.${pgFilterValue(`%${searchStr}%`)},` +
+    `salesman.ilike.${pgFilterValue(`%${searchStr}%`)}`;
 
   // Runs beside the line-item search; never throws (null = use the text filter).
   const headerIdsPromise = fetchSalesHeaderMatchIds(client, {

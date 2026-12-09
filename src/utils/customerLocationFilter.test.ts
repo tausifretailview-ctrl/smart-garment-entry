@@ -19,7 +19,7 @@ describe("Customer Master location filter", () => {
 
   it("builds an address ILIKE or-filter for PostgREST", () => {
     expect(customerLocationOrFilter("Bangalore")).toBe(
-      "address.ilike.%bangalore%,address.ilike.%bengaluru%",
+      "address.ilike.\"%bangalore%\",address.ilike.\"%bengaluru%\"",
     );
     expect(customerLocationOrFilter("   ")).toBeNull();
   });

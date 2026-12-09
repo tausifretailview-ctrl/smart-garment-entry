@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { supabase } from "@/integrations/supabase/client";
 import { sortSearchResults } from "@/lib/utils";
 import {
@@ -58,8 +59,8 @@ export async function searchTransferProducts(orgId: string, raw: string): Promis
   const isBarcode = TRANSFER_BARCODE_PATTERN.test(query);
   const byProduct = productIds.length > 0 ? `,product_id.in.(${productIds.join(",")})` : "";
   const orFilter = isBarcode
-    ? `barcode.eq.${escQuery},barcode.ilike.${escQuery}%${byProduct}`
-    : `barcode.ilike.%${escQuery}%,color.ilike.%${escQuery}%,size.ilike.%${escQuery}%${byProduct}`;
+    ? `barcode.eq.${pgFilterValue(escQuery)},barcode.ilike.${pgFilterValue(`${escQuery}%`)}${byProduct}`
+    : `barcode.ilike.${pgFilterValue(`%${escQuery}%`)},color.ilike.${pgFilterValue(`%${escQuery}%`)},size.ilike.${pgFilterValue(`%${escQuery}%`)}${byProduct}`;
 
   const { data, error } = await supabase
     .from("product_variants")

@@ -106,7 +106,7 @@ describe("applyQuotationListFilters", () => {
       {
         method: "or",
         value:
-          "quotation_number.ilike.%a b%,customer_name.ilike.%a b%,customer_phone.ilike.%a b%",
+          "quotation_number.ilike.\"%a b%\",customer_name.ilike.\"%a b%\",customer_phone.ilike.\"%a b%\"",
       },
     ]);
   });

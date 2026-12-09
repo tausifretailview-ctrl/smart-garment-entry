@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useState, useMemo, type ReactNode } from "react";
 import { useDashboardFilterPersistence } from "@/hooks/useDashboardFilterPersistence";
 import { useCreateFormDraftPersistence } from "@/hooks/useCreateFormDraftPersistence";
@@ -283,7 +284,7 @@ const SupplierMaster = () => {
             .eq("organization_id", orgId)
             .is("deleted_at", null)
             .or(
-              `supplier_name.ilike.%${term}%,contact_person.ilike.%${term}%,phone.ilike.%${term}%,supplier_code.ilike.%${term}%`,
+              `supplier_name.ilike.${pgFilterValue(`%${term}%`)},contact_person.ilike.${pgFilterValue(`%${term}%`)},phone.ilike.${pgFilterValue(`%${term}%`)},supplier_code.ilike.${pgFilterValue(`%${term}%`)}`,
             );
           if (searchErr) throw searchErr;
           const idSet = new Set(segmentIds);
@@ -310,7 +311,7 @@ const SupplierMaster = () => {
 
       if (term) {
         query = query.or(
-          `supplier_name.ilike.%${term}%,contact_person.ilike.%${term}%,phone.ilike.%${term}%,supplier_code.ilike.%${term}%`,
+          `supplier_name.ilike.${pgFilterValue(`%${term}%`)},contact_person.ilike.${pgFilterValue(`%${term}%`)},phone.ilike.${pgFilterValue(`%${term}%`)},supplier_code.ilike.${pgFilterValue(`%${term}%`)}`,
         );
       }
 

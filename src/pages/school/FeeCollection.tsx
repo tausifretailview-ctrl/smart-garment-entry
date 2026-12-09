@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { istCalendarYmd } from "@/lib/localDayBounds";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -390,7 +391,7 @@ const FeeCollection = () => {
         }
 
         if (searchQuery) {
-          query = query.or(`student_name.ilike.%${searchQuery}%,admission_number.ilike.%${searchQuery}%,parent_phone.ilike.%${searchQuery}%`);
+          query = query.or(`student_name.ilike.${pgFilterValue(`%${searchQuery}%`)},admission_number.ilike.${pgFilterValue(`%${searchQuery}%`)},parent_phone.ilike.${pgFilterValue(`%${searchQuery}%`)}`);
         }
         return query;
       });

@@ -42,12 +42,12 @@ describe("purchase variant lookups", () => {
 
   it("product search is limited (ids go into the next request's URL) and skips the recycle bin", async () => {
     await searchPurchaseProducts("org-1", "pug");
-    has("or", "product_name.ilike.%pug%,brand.ilike.%pug%,style.ilike.%pug%");
+    has("or", "product_name.ilike.\"%pug%\",brand.ilike.\"%pug%\",style.ilike.\"%pug%\"");
     has("limit", PRODUCT_SEARCH_LIMIT);
     has("is", "deleted_at", null);
     db.ops = [];
     await searchPurchaseProducts("org-1", "pug", { includeCategory: true });
-    has("or", "product_name.ilike.%pug%,brand.ilike.%pug%,style.ilike.%pug%,category.ilike.%pug%");
+    has("or", "product_name.ilike.\"%pug%\",brand.ilike.\"%pug%\",style.ilike.\"%pug%\",category.ilike.\"%pug%\"");
   });
 
   it("variant search: exact name -> those products only; else ids + barcode; else barcode", async () => {
@@ -56,7 +56,7 @@ describe("purchase variant lookups", () => {
     has("limit", 100);
     db.ops = [];
     await searchPurchaseVariants("org-1", { query: "PUG", productIds: ["p1", "p2"], exactNameMatch: false, limit: 300 });
-    has("or", "barcode.ilike.%PUG%,product_id.in.(p1,p2)");
+    has("or", "barcode.ilike.\"%PUG%\",product_id.in.(p1,p2)");
     has("limit", 300);
     db.ops = [];
     await searchPurchaseVariants("org-1", { query: "890", productIds: [], exactNameMatch: false, limit: 100 });

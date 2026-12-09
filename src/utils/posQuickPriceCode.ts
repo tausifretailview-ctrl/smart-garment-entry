@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { supabase } from "@/integrations/supabase/client";
 
 /**
@@ -146,7 +147,7 @@ export async function fetchPosQuickPriceCodeMatches(
     .eq("organization_id", orgId)
     .eq("status", "active")
     .is("deleted_at", null)
-    .or(`product_name.ilike.${prefix},brand.ilike.${prefix}`)
+    .or(`product_name.ilike.${pgFilterValue(prefix)},brand.ilike.${pgFilterValue(prefix)}`)
     .limit(POS_QUICK_PRICE_NAME_PRODUCT_LIMIT);
   if (productError) throw productError;
   if (!products?.length) return [];

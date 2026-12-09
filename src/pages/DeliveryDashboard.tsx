@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { STALE_LIVE } from "@/lib/queryStaleTimes";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -195,7 +196,7 @@ const DeliveryDashboard = () => {
 
       // Apply search filter - search by invoice, customer name, phone, and address
       if (debouncedSearch) {
-        query = query.or(`sale_number.ilike.%${debouncedSearch}%,customer_name.ilike.%${debouncedSearch}%,customer_phone.ilike.%${debouncedSearch}%,customer_address.ilike.%${debouncedSearch}%`);
+        query = query.or(`sale_number.ilike.${pgFilterValue(`%${debouncedSearch}%`)},customer_name.ilike.${pgFilterValue(`%${debouncedSearch}%`)},customer_phone.ilike.${pgFilterValue(`%${debouncedSearch}%`)},customer_address.ilike.${pgFilterValue(`%${debouncedSearch}%`)}`);
       }
 
       query = query.order("sale_date", { ascending: false });

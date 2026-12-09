@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { format } from "date-fns";
 import { istCalendarYmd } from "@/lib/localDayBounds";
 import { supabase } from "@/integrations/supabase/client";
@@ -125,11 +126,11 @@ export async function searchCommandPaletteCustomers(
     .is("deleted_at", null);
 
   const filters = [
-    `customer_name.ilike.%${safeTerm}%`,
-    `phone.ilike.%${safeTerm}%`,
+    `customer_name.ilike.${pgFilterValue(`%${safeTerm}%`)}`,
+    `phone.ilike.${pgFilterValue(`%${safeTerm}%`)}`,
   ];
   if (normalizedPhone && normalizedPhone !== term) {
-    filters.push(`phone.ilike.%${normalizedPhone}%`);
+    filters.push(`phone.ilike.${pgFilterValue(`%${normalizedPhone}%`)}`);
   }
   query = query.or(filters.join(","));
 
@@ -206,7 +207,7 @@ export async function searchCommandPaletteInvoices(
     .select("id, sale_number, customer_name, net_amount, payment_status, sale_type")
     .eq("organization_id", organizationId)
     .is("deleted_at", null)
-    .or(`sale_number.ilike.%${safeTerm}%,customer_name.ilike.%${safeTerm}%`)
+    .or(`sale_number.ilike.${pgFilterValue(`%${safeTerm}%`)},customer_name.ilike.${pgFilterValue(`%${safeTerm}%`)}`)
     .order("created_at", { ascending: false })
     .limit(GROUP_LIMIT);
 

@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { supabase } from "@/integrations/supabase/client";
 import {
   aggregateArticleStock,
@@ -54,7 +55,7 @@ export async function fetchArticleSizeStockForProductIds(
       .select("id, product_name, brand, style")
       .eq("organization_id", organizationId)
       .is("deleted_at", null)
-      .or(codes.map((c) => `product_name.ilike.${c}%`).join(","));
+      .or(codes.map((c) => `product_name.ilike.${pgFilterValue(`${c}%`)}`).join(","));
     if (nameErr) throw nameErr;
     const siblingsOfFamily = (sameName ?? []).filter((p) => orderedFamilies.has(familyKey(p)));
     for (const p of siblingsOfFamily) {

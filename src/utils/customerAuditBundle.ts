@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { computeCustomerBalanceCore } from "@/utils/customerBalanceCore";
 import {
@@ -560,7 +561,7 @@ export async function fetchCustomerAuditBundle(client: SupabaseClient, orgId: st
   const refundBySrPromise = asResult(
     Promise.all(
       returnNumberGroups.map(async (group) => {
-        const orFilter = group.map((rn: string) => `description.ilike.%${rn.replace(/[%,()]/g, " ")}%`).join(",");
+        const orFilter = group.map((rn: string) => `description.ilike.${pgFilterValue(`%${rn.replace(/[%,()]/g, " ")}%`)}`).join(",");
         const { data, error } = await client
           .from("voucher_entries")
           .select(VOUCHER_COLS)

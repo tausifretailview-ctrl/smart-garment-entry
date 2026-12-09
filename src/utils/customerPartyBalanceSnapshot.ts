@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import type { CustomerAccountFacets } from "@/utils/customerAccountFacets";
 import {
   facetsFromPartyRpcRow,
@@ -206,7 +207,7 @@ export async function fetchCustomerPartyBalancesPayload(
         .eq("organization_id", organizationId)
         .is("deleted_at", null)
         .or(
-          `customer_name.ilike.%${serverSearch.replace(/[%_,()]/g, " ").trim()}%,phone.ilike.%${serverSearch.replace(/[%_,()]/g, " ").trim()}%`,
+          `customer_name.ilike.${pgFilterValue(`%${serverSearch.replace(/[%_,()]/g, " ").trim()}%`)},phone.ilike.${pgFilterValue(`%${serverSearch.replace(/[%_,()]/g, " ").trim()}%`)}`,
         )
         .order("customer_name")
         .limit(500);

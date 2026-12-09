@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -167,7 +168,7 @@ export function AdjustCreditNoteDialog({
       const findExistingCreditNoteVoucher = async (descNeedles: string[]) => {
         const orFilter = descNeedles
           .filter(Boolean)
-          .map((s) => `description.ilike.%${s.replace(/[%,()]/g, " ")}%`)
+          .map((s) => `description.ilike.${pgFilterValue(`%${s.replace(/[%,()]/g, " ")}%`)}`)
           .join(",");
         let q = supabase
           .from("voucher_entries")

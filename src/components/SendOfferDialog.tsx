@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ImagePlus, Megaphone, X } from "lucide-react";
 import { toast } from "sonner";
@@ -74,7 +75,7 @@ async function loadOfferContacts(organizationId: string): Promise<OfferContact[]
   const namedPhones = new Set(preview.filter((c) => c.name).map((c) => c.phone));
   const missing = preview.filter((c) => !namedIds.has(c.customerId ?? "") && !namedPhones.has(c.phone)).map((c) => c.phone);
   for (let i = 0; i < missing.length; i += 40) {
-    const or = missing.slice(i, i + 40).map((phone) => `phone.ilike.%${phone}`).join(",");
+    const or = missing.slice(i, i + 40).map((phone) => `phone.ilike.${pgFilterValue(`%${phone}`)}`).join(",");
     const { data: rows, error: customerError } = await supabase
       .from("customers")
       .select("id, customer_name, phone")

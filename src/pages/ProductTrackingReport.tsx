@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useState, useMemo, useCallback } from "react";
 import { useDashboardFilterPersistence } from "@/hooks/useDashboardFilterPersistence";
 import { restoreDashboardFilters, WINDOW_FILTER_IDS } from "@/lib/dashboardFilterPersistence";
@@ -341,7 +342,7 @@ const ProductTrackingReport = () => {
         if (looksLikeBarcode) {
           // Search barcode on variant — try exact match first, then partial
           query = query.or(
-            `barcode.eq.${trimmed},barcode.ilike.${trimmed}%`,
+            `barcode.eq.${pgFilterValue(trimmed)},barcode.ilike.${pgFilterValue(`${trimmed}%`)}`,
             { referencedTable: "product_variants" }
           );
         } else {
@@ -442,7 +443,7 @@ const ProductTrackingReport = () => {
           const looksLikeBarcode = /\d/.test(trimmed) && trimmed.length >= 5;
           if (looksLikeBarcode) {
             query = query.or(
-              `barcode.eq.${trimmed},barcode.ilike.${trimmed}%`,
+              `barcode.eq.${pgFilterValue(trimmed)},barcode.ilike.${pgFilterValue(`${trimmed}%`)}`,
               { referencedTable: "product_variants" },
             );
           } else {

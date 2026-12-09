@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { supabase } from "@/integrations/supabase/client";
 import { hydrateSaleItemDiscountFields } from "@/utils/salesInvoiceDiscountRestore";
 
@@ -245,7 +246,7 @@ async function lookupProductDetailSales(
       .eq("organization_id", organizationId)
       .is("deleted_at", null)
       .or(
-        `product_name.ilike.%${escapedFull}%,brand.ilike.%${escapedFull}%,category.ilike.%${escapedFull}%`,
+        `product_name.ilike.${pgFilterValue(`%${escapedFull}%`)},brand.ilike.${pgFilterValue(`%${escapedFull}%`)},category.ilike.${pgFilterValue(`%${escapedFull}%`)}`,
       )
       .limit(50),
     supabase
@@ -253,13 +254,13 @@ async function lookupProductDetailSales(
       .select("id, product_id")
       .eq("organization_id", organizationId)
       .is("deleted_at", null)
-      .or(`barcode.ilike.%${escapedFull}%,size.ilike.%${escapedFull}%,color.ilike.%${escapedFull}%`)
+      .or(`barcode.ilike.${pgFilterValue(`%${escapedFull}%`)},size.ilike.${pgFilterValue(`%${escapedFull}%`)},color.ilike.${pgFilterValue(`%${escapedFull}%`)}`)
       .limit(100),
     fetchSaleItemsForOrg(
       organizationId,
       (q) =>
         q.or(
-          `product_name.ilike.%${escapedFull}%,barcode.ilike.%${escapedFull}%,size.ilike.%${escapedFull}%,color.ilike.%${escapedFull}%`,
+          `product_name.ilike.${pgFilterValue(`%${escapedFull}%`)},barcode.ilike.${pgFilterValue(`%${escapedFull}%`)},size.ilike.${pgFilterValue(`%${escapedFull}%`)},color.ilike.${pgFilterValue(`%${escapedFull}%`)}`,
         ),
       200,
     ),

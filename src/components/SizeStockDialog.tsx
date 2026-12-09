@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { pickSizeStockMatches } from "@/utils/sizeStockSearch";
 import { useState, useCallback, useRef, useEffect, useMemo, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -262,7 +263,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
         .eq("organization_id", currentOrganization.id)
         .is("deleted_at", null)
         .is("product_variants.deleted_at", null)
-        .or(`product_name.ilike.%${primaryWord}%,brand.ilike.%${primaryWord}%,style.ilike.%${primaryWord}%,category.ilike.%${primaryWord}%,color.ilike.%${primaryWord}%,hsn_code.ilike.%${primaryWord}%`)
+        .or(`product_name.ilike.${pgFilterValue(`%${primaryWord}%`)},brand.ilike.${pgFilterValue(`%${primaryWord}%`)},style.ilike.${pgFilterValue(`%${primaryWord}%`)},category.ilike.${pgFilterValue(`%${primaryWord}%`)},color.ilike.${pgFilterValue(`%${primaryWord}%`)},hsn_code.ilike.${pgFilterValue(`%${primaryWord}%`)}`)
         .order("product_name")
         .limit(200);
 

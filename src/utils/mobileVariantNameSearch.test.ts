@@ -9,10 +9,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 describe("mobile variant name search", () => {
   it("matches product name, category, brand, and style (e.g. KURTI)", () => {
     const or = buildProductTextOrFilter(expandProductSearchTerms("KURTI"));
-    expect(or).toContain("product_name.ilike.%kurti%");
-    expect(or).toContain("category.ilike.%kurti%");
-    expect(or).toContain("brand.ilike.%kurti%");
-    expect(or).toContain("style.ilike.%kurti%");
+    expect(or).toContain("product_name.ilike.\"%kurti%");
+    expect(or).toContain("category.ilike.\"%kurti%");
+    expect(or).toContain("brand.ilike.\"%kurti%");
+    expect(or).toContain("style.ilike.\"%kurti%");
   });
 
   it("is used by mobile POS and purchase instead of nested products.product_name or()", () => {

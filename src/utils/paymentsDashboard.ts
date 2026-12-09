@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
@@ -86,10 +87,10 @@ function applyPaymentsDashboardFilters<T extends { eq: Function; is: Function; g
     const pattern = `%${escaped}%`;
     q = q.or(
       [
-        `sale_number.ilike.${pattern}`,
-        `customer_name.ilike.${pattern}`,
-        `customer_phone.ilike.${pattern}`,
-        `customer_email.ilike.${pattern}`,
+        `sale_number.ilike.${pgFilterValue(pattern)}`,
+        `customer_name.ilike.${pgFilterValue(pattern)}`,
+        `customer_phone.ilike.${pgFilterValue(pattern)}`,
+        `customer_email.ilike.${pgFilterValue(pattern)}`,
       ].join(","),
     );
   }

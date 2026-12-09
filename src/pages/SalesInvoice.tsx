@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { isNoBarcodeMode } from "@/lib/noBarcodeMode";
 import { SALE_REQUEST_ID_KEY, confirmSameSavedBill, createSaleRequestTracker, saleRequestFingerprint } from "@/lib/saleRequestId";
 import { saveSaleEditWithLines, SaleLinesNotRestoredError } from "@/lib/data/saveSaleEdit";
@@ -1927,16 +1928,16 @@ export default function SalesInvoice() {
         if (isBarcode) {
           // Exact + prefix match — uses B-tree index
           if (productIds.length > 0) {
-            variantsQuery = variantsQuery.or(`barcode.eq.${query.trim()},barcode.ilike.${query.trim()}%,product_id.in.(${productIds.join(",")})`);
+            variantsQuery = variantsQuery.or(`barcode.eq.${pgFilterValue(query.trim())},barcode.ilike.${pgFilterValue(`${query.trim()}%`)},product_id.in.(${productIds.join(",")})`);
           } else {
-            variantsQuery = variantsQuery.or(`barcode.eq.${query.trim()},barcode.ilike.${query.trim()}%`);
+            variantsQuery = variantsQuery.or(`barcode.eq.${pgFilterValue(query.trim())},barcode.ilike.${pgFilterValue(`${query.trim()}%`)}`);
           }
         } else {
           // Fuzzy search — full query for barcode/size/color (numeric style codes included)
           if (productIds.length > 0) {
-            variantsQuery = variantsQuery.or(`barcode.ilike.%${escQuery}%,color.ilike.%${escQuery}%,size.ilike.%${escQuery}%,product_id.in.(${productIds.join(",")})`);
+            variantsQuery = variantsQuery.or(`barcode.ilike.${pgFilterValue(`%${escQuery}%`)},color.ilike.${pgFilterValue(`%${escQuery}%`)},size.ilike.${pgFilterValue(`%${escQuery}%`)},product_id.in.(${productIds.join(",")})`);
           } else {
-            variantsQuery = variantsQuery.or(`barcode.ilike.%${escQuery}%,color.ilike.%${escQuery}%,size.ilike.%${escQuery}%`);
+            variantsQuery = variantsQuery.or(`barcode.ilike.${pgFilterValue(`%${escQuery}%`)},color.ilike.${pgFilterValue(`%${escQuery}%`)},size.ilike.${pgFilterValue(`%${escQuery}%`)}`);
           }
         }
 

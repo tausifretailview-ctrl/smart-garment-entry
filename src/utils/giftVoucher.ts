@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { addMonths, format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { isWappConnectSendProvider } from "@/constants/whatsappSendProvider";
@@ -121,11 +122,11 @@ export async function lookupGiftVoucher(organizationId: string, rawCode: string)
     supabase.from("customer_advances").select(cols).eq("organization_id", organizationId).or(filter).limit(1);
   let res = await run(
     "id, advance_number, voucher_code, voucher_expires_on, amount, used_amount, customer_id, customers(customer_name, phone)",
-    `voucher_code.ilike.${code},advance_number.ilike.${code}`,
+    `voucher_code.ilike.${pgFilterValue(code)},advance_number.ilike.${pgFilterValue(code)}`,
   );
   // Before the gift voucher SQL runs there are no voucher columns: the receipt number still works.
   if (res.error) {
-    res = await run("id, advance_number, amount, used_amount, customer_id, customers(customer_name, phone)", `advance_number.ilike.${code}`);
+    res = await run("id, advance_number, amount, used_amount, customer_id, customers(customer_name, phone)", `advance_number.ilike.${pgFilterValue(code)}`);
   }
   if (res.error) throw res.error;
   const data = res.data as unknown as Record<string, unknown>[] | null;

@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { barcodeSourceForNewRow, isNoBarcodeMode } from "@/lib/noBarcodeMode";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { warnTransferredPriceGaps } from "@/utils/transferredPriceWarning";
@@ -326,7 +327,7 @@ const ProductEntry = () => {
           .select("id, product_name, brand, category")
           .eq("organization_id", currentOrganization.id)
           .is("deleted_at", null)
-          .or(`product_name.ilike.%${esc}%,brand.ilike.%${esc}%,category.ilike.%${esc}%,style.ilike.%${esc}%`)
+          .or(`product_name.ilike.${pgFilterValue(`%${esc}%`)},brand.ilike.${pgFilterValue(`%${esc}%`)},category.ilike.${pgFilterValue(`%${esc}%`)},style.ilike.${pgFilterValue(`%${esc}%`)}`)
           .limit(20);
 
         if (error) throw error;
@@ -1620,7 +1621,7 @@ const ProductEntry = () => {
               .eq("organization_id", currentOrganization.id)
               .eq("size", v.size)
               .is("deleted_at", null)
-              .or(v.color ? `color.eq.${v.color}` : "color.is.null")
+              .or(v.color ? `color.eq.${pgFilterValue(v.color)}` : "color.is.null")
               .maybeSingle();
 
             if (existingVariant) {
@@ -1767,7 +1768,7 @@ const ProductEntry = () => {
               .eq("product_id", productData.id)
               .eq("size", v.size)
               .is("deleted_at", null)
-              .or(v.color ? `color.eq.${v.color}` : "color.is.null")
+              .or(v.color ? `color.eq.${pgFilterValue(v.color)}` : "color.is.null")
               .maybeSingle();
 
             if (existingVariant) {

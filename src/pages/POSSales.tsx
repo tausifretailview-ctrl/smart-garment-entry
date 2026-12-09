@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { takeEscBackTarget } from "@/lib/escapeHistory";
 import { posSaveBegin, posSaveMark } from "@/lib/posSaveTiming";
 import { PosMobileRequiredDialog } from "@/components/pos/PosMobileRequiredDialog";
@@ -3482,9 +3483,9 @@ export default function POSSales() {
         }
 
         const variantOrParts = [
-          ...(isNumericToken ? [] : [`barcode.ilike.%${escToken}%`]),
-          `size.ilike.%${escToken}%`,
-          `color.ilike.%${escToken}%`,
+          ...(isNumericToken ? [] : [`barcode.ilike.${pgFilterValue(`%${escToken}%`)}`]),
+          `size.ilike.${pgFilterValue(`%${escToken}%`)}`,
+          `color.ilike.${pgFilterValue(`%${escToken}%`)}`,
         ];
         if (isPosPriceSearchToken(escToken)) {
           variantOrParts.push(`sale_price.eq.${escToken}`);
@@ -3502,7 +3503,7 @@ export default function POSSales() {
           .eq('organization_id', currentOrganization.id)
           .eq('status', 'active')
           .is('deleted_at', null)
-          .or(`product_name.ilike.%${escToken}%,brand.ilike.%${escToken}%,category.ilike.%${escToken}%,style.ilike.%${escToken}%,hsn_code.ilike.%${escToken}%,color.ilike.%${escToken}%`);
+          .or(`product_name.ilike.${pgFilterValue(`%${escToken}%`)},brand.ilike.${pgFilterValue(`%${escToken}%`)},category.ilike.${pgFilterValue(`%${escToken}%`)},style.ilike.${pgFilterValue(`%${escToken}%`)},hsn_code.ilike.${pgFilterValue(`%${escToken}%`)},color.ilike.${pgFilterValue(`%${escToken}%`)}`);
 
         if (selectedProductType !== 'all') {
           productQ.eq('product_type', selectedProductType);

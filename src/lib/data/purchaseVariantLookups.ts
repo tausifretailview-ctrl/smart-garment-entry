@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { supabase } from "@/integrations/supabase/client";
 
 /**
@@ -46,7 +47,7 @@ export async function searchPurchaseProducts(
     .select("id, size_group_id, product_name")
     .eq("organization_id", orgId)
     .is("deleted_at", null)
-    .or(fields.map((f) => `${f}.ilike.%${query}%`).join(","))
+    .or(fields.map((f) => `${f}.ilike.${pgFilterValue(`%${query}%`)}`).join(","))
     .limit(PRODUCT_SEARCH_LIMIT);
   if (error) throw error;
   return (data ?? []) as PurchaseProductMatch[];
@@ -71,7 +72,7 @@ export async function searchPurchaseVariants(
   if (exactNameMatch && productIds.length > 0) {
     q = q.in("product_id", productIds);
   } else if (productIds.length > 0) {
-    q = q.or(`barcode.ilike.%${query}%,product_id.in.(${productIds.join(",")})`);
+    q = q.or(`barcode.ilike.${pgFilterValue(`%${query}%`)},product_id.in.(${productIds.join(",")})`);
   } else {
     q = q.ilike("barcode", `%${query}%`);
   }

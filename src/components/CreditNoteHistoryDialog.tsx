@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -215,8 +216,8 @@ export function CreditNoteHistoryDialog({
 
       if (returnNumbers.length > 0) {
         const orParts = returnNumbers.flatMap((rn) => [
-          `description.ilike.%${rn}%`,
-          `description.ilike.%Credit note refund%${rn}%`,
+          `description.ilike.${pgFilterValue(`%${rn}%`)}`,
+          `description.ilike.${pgFilterValue(`%Credit note refund%${rn}%`)}`,
         ]);
         const { data: vouchers, error: vErr } = await supabase
           .from("voucher_entries")

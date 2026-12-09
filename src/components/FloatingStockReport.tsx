@@ -1,4 +1,5 @@
 ﻿import { useState, useEffect, useRef } from "react";
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useQuery } from "@tanstack/react-query";
 import { STALE_LIVE } from "@/lib/queryStaleTimes";
 import { supabase } from "@/integrations/supabase/client";
@@ -284,7 +285,7 @@ async function searchQuickStockVariants(orgId: string, rawQuery: string) {
     .is("deleted_at", null)
     .eq("active", true)
     .neq("products.product_type", "service")
-    .or(`barcode.ilike.%${primaryEsc}%,size.ilike.%${primaryEsc}%,color.ilike.%${primaryEsc}%`)
+    .or(`barcode.ilike.${pgFilterValue(`%${primaryEsc}%`)},size.ilike.${pgFilterValue(`%${primaryEsc}%`)},color.ilike.${pgFilterValue(`%${primaryEsc}%`)}`)
     .limit(200);
   const variantCandidates = excludeServiceVariants(variantQ.data || []);
   if (tokens.length <= 1) return { rows: variantCandidates, mismatch: null };

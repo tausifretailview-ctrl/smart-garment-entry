@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 /** Strip spaces/hyphens for compact product code matching (PUL 204 ↔ pul204). */
 export function compactProductToken(value: string): string {
   return String(value ?? "")
@@ -40,7 +41,7 @@ export function buildProductTokenBoundaryOrFilter(term: string): string {
   const clauses: string[] = [];
   for (const field of fields) {
     for (const pattern of patterns) {
-      clauses.push(`${field}.ilike.${pattern}`);
+      clauses.push(`${field}.ilike.${pgFilterValue(pattern)}`);
     }
   }
   return clauses.join(",");
@@ -91,7 +92,7 @@ export function buildProductTextOrFilter(terms: string[]): string {
     const safe = term.replace(/[%_]/g, "");
     if (!safe) continue;
     for (const field of fields) {
-      clauses.push(`${field}.ilike.%${safe}%`);
+      clauses.push(`${field}.ilike.${pgFilterValue(`%${safe}%`)}`);
     }
   }
 

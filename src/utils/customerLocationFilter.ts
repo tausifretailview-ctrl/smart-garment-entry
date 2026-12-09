@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 /**
  * Customer Master location filter.
  *
@@ -52,7 +53,7 @@ export function customerLocationMatchTerms(raw: string): string[] {
 export function customerLocationOrFilter(raw: string): string | null {
   const terms = customerLocationMatchTerms(raw);
   if (terms.length === 0) return null;
-  return terms.map((t) => `address.ilike.%${t}%`).join(",");
+  return terms.map((t) => `address.ilike.${pgFilterValue(`%${t}%`)}`).join(",");
 }
 
 export function customerAddressMatchesLocation(

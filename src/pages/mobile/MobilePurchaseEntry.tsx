@@ -3,6 +3,7 @@
  * Totals come from computePurchaseBillTotals (same as desktop PurchaseEntry).
  * Save is supabase.rpc("save_purchase_bill_with_items_atomic") only.
  */
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -251,7 +252,7 @@ export default function MobilePurchaseEntry() {
         .order("supplier_name")
         .limit(50);
       if (escaped.length >= 1) {
-        query = query.or(`supplier_name.ilike.%${escaped}%,phone.ilike.%${escaped}%`);
+        query = query.or(`supplier_name.ilike.${pgFilterValue(`%${escaped}%`)},phone.ilike.${pgFilterValue(`%${escaped}%`)}`);
       }
       const { data, error } = await query;
       if (error) throw error;

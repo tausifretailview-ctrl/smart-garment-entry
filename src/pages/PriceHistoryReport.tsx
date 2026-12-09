@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -294,13 +295,13 @@ const PriceHistoryReport = () => {
           .from("product_variants")
           .select("id, barcode, product_id, products!inner(product_name, brand)")
           .eq("organization_id", currentOrganization.id)
-          .or(`barcode.ilike.%${esc}%,size.ilike.%${esc}%`)
+          .or(`barcode.ilike.${pgFilterValue(`%${esc}%`)},size.ilike.${pgFilterValue(`%${esc}%`)}`)
           .limit(500);
         const { data: matchedProducts } = await supabase
           .from("products")
           .select("id, product_variants(id, barcode)")
           .eq("organization_id", currentOrganization.id)
-          .or(`product_name.ilike.%${esc}%,brand.ilike.%${esc}%,style.ilike.%${esc}%,category.ilike.%${esc}%`)
+          .or(`product_name.ilike.${pgFilterValue(`%${esc}%`)},brand.ilike.${pgFilterValue(`%${esc}%`)},style.ilike.${pgFilterValue(`%${esc}%`)},category.ilike.${pgFilterValue(`%${esc}%`)}`)
           .limit(200);
         const vIds = new Set<string>();
         const bcs = new Set<string>();

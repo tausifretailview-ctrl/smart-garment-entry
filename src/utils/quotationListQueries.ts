@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { supabase } from "@/integrations/supabase/client";
 
 export const QUOTATION_LIST_PAGE_SIZE = 50;
@@ -103,7 +104,7 @@ export function applyQuotationListFilters<Q extends FilterableQuery>(
   if (term) {
     const pattern = `%${term}%`;
     q = q.or(
-      `quotation_number.ilike.${pattern},customer_name.ilike.${pattern},customer_phone.ilike.${pattern}`,
+      `quotation_number.ilike.${pgFilterValue(pattern)},customer_name.ilike.${pgFilterValue(pattern)},customer_phone.ilike.${pgFilterValue(pattern)}`,
     ) as Q;
   }
 

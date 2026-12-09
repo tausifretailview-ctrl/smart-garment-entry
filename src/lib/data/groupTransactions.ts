@@ -9,6 +9,7 @@
  * to it, so the merged list never skips a row of a source that is behind ("Load more" reads the
  * next page of each source). Nothing is capped silently.
  */
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { localDayBounds } from "@/lib/localDayBounds";
 
@@ -113,7 +114,7 @@ export function searchAmount(raw: string | null | undefined): number | null {
 function orSearch(columns: string[], q: string, amountColumn?: string): string | null {
   const text = cleanSearch(q);
   const amount = searchAmount(q);
-  const parts = text ? columns.map((c) => `${c}.ilike.*${text}*`) : [];
+  const parts = text ? columns.map((c) => `${c}.ilike.${pgFilterValue(`*${text}*`)}`) : [];
   if (amountColumn && amount !== null) parts.push(`${amountColumn}.eq.${amount}`);
   return parts.length ? parts.join(",") : null;
 }

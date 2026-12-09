@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { getAccountingEngineSettingsRow } from "@/lib/data/orgSettings";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
@@ -752,7 +753,7 @@ const PurchaseReturnEntry = () => {
         .select("id")
         .eq("organization_id", currentOrganization.id)
         .is("deleted_at", null)
-        .or(`product_name.ilike.%${esc}%,brand.ilike.%${esc}%,style.ilike.%${esc}%,category.ilike.%${esc}%`);
+        .or(`product_name.ilike.${pgFilterValue(`%${esc}%`)},brand.ilike.${pgFilterValue(`%${esc}%`)},style.ilike.${pgFilterValue(`%${esc}%`)},category.ilike.${pgFilterValue(`%${esc}%`)}`);
 
       const productIds = matchingProducts?.map((p) => p.id) || [];
 
@@ -764,7 +765,7 @@ const PurchaseReturnEntry = () => {
         .is("deleted_at", null);
 
       if (productIds.length > 0) {
-        variantsQuery = variantsQuery.or(`barcode.ilike.%${query}%,product_id.in.(${productIds.join(",")})`);
+        variantsQuery = variantsQuery.or(`barcode.ilike.${pgFilterValue(`%${query}%`)},product_id.in.(${productIds.join(",")})`);
       } else {
         variantsQuery = variantsQuery.ilike("barcode", `%${query}%`);
       }

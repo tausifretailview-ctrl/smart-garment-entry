@@ -15,8 +15,8 @@ describe("purchase item search shape", () => {
 
   it("keeps 6-field contains for product text", () => {
     const or = purchaseItemTextSearchOr("JEANS");
-    expect(or).toContain("product_name.ilike.%JEANS%");
-    expect(or).toContain("barcode.ilike.%JEANS%");
-    expect(or).toContain("brand.ilike.%JEANS%");
+    expect(or).toContain("product_name.ilike.\"%JEANS%");
+    expect(or).toContain("barcode.ilike.\"%JEANS%");
+    expect(or).toContain("brand.ilike.\"%JEANS%");
   });
 });

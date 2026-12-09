@@ -85,7 +85,7 @@ describe("all shops transactions: reading", () => {
     await fetchGroupTxnPage(db, { ...base, search: "ravi,(x)*" });
     expect(calls[0].ops.find((o) => o[0] === "or")).toEqual([
       "or",
-      "sale_number.ilike.*ravi x*,customer_name.ilike.*ravi x*,customer_phone.ilike.*ravi x*",
+      "sale_number.ilike.\"*ravi x*\",customer_name.ilike.\"*ravi x*\",customer_phone.ilike.\"*ravi x*\"",
     ]);
     await fetchGroupTxnPage(db, { ...base, search: "₹1,299" });
     expect(calls[1].ops.find((o) => o[0] === "or")?.[1]).toContain("net_amount.eq.1299");

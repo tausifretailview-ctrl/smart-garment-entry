@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import type { QueryClient } from "@tanstack/react-query";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
@@ -91,7 +92,7 @@ export async function searchCustomersForPaymentPicker(
     .eq("organization_id", organizationId)
     .is("deleted_at", null)
     .or(
-      `customer_name.ilike.%${escaped}%,phone.ilike.%${escaped}%,gst_number.ilike.%${escaped}%,address.ilike.%${escaped}%`,
+      `customer_name.ilike.${pgFilterValue(`%${escaped}%`)},phone.ilike.${pgFilterValue(`%${escaped}%`)},gst_number.ilike.${pgFilterValue(`%${escaped}%`)},address.ilike.${pgFilterValue(`%${escaped}%`)}`,
     )
     .order("customer_name")
     .limit(30);

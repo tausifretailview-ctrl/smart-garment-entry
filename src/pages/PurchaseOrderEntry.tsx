@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { reportIfFails } from "@/lib/reportIfFails";
 import { useQuery } from "@tanstack/react-query";
@@ -349,7 +350,7 @@ export default function PurchaseOrderEntry() {
         .from("products")
         .select("id, size_group_id")
         .is("deleted_at", null)
-        .or(`product_name.ilike.%${query}%,brand.ilike.%${query}%,style.ilike.%${query}%`);
+        .or(`product_name.ilike.${pgFilterValue(`%${query}%`)},brand.ilike.${pgFilterValue(`%${query}%`)},style.ilike.${pgFilterValue(`%${query}%`)}`);
 
       if (currentController.signal.aborted) return;
 
@@ -366,7 +367,7 @@ export default function PurchaseOrderEntry() {
         .is("deleted_at", null);
 
       if (productIds.length > 0) {
-        variantsQuery = variantsQuery.or(`barcode.ilike.%${query}%,product_id.in.(${productIds.join(",")})`);
+        variantsQuery = variantsQuery.or(`barcode.ilike.${pgFilterValue(`%${query}%`)},product_id.in.(${productIds.join(",")})`);
       } else {
         variantsQuery = variantsQuery.ilike("barcode", `%${query}%`);
       }

@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { supabase } from "@/integrations/supabase/client";
 import {
   buildProductTextOrFilter,
@@ -268,7 +269,7 @@ export async function searchSaleOrderVariants(
     .map((term) => {
       const safe = term.replace(/[%_]/g, "");
       if (!safe) return [];
-      return [`barcode.ilike.%${safe}%`, `color.ilike.%${safe}%`];
+      return [`barcode.ilike.${pgFilterValue(`%${safe}%`)}`, `color.ilike.${pgFilterValue(`%${safe}%`)}`];
     })
     .flat()
     .join(",");
@@ -382,7 +383,7 @@ export async function searchSaleOrderVariants(
       .map((term) => {
         const safe = term.replace(/[%_]/g, "");
         if (!safe) return [];
-        return [`color.ilike.%${safe}%`, `size.ilike.%${safe}%`];
+        return [`color.ilike.${pgFilterValue(`%${safe}%`)}`, `size.ilike.${pgFilterValue(`%${safe}%`)}`];
       })
       .flat()
       .join(",");

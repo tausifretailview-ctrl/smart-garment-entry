@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { NO_BARCODE_SOURCE } from "@/lib/noBarcodeMode";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { fetchProductAttributeLists, type AttributeListsDb } from "@/lib/data/productAttributeLists";
@@ -1836,7 +1837,7 @@ export const ProductEntryDialog = ({
           .select("id, product_name, brand, category, default_sale_price, size_group_id, size_groups(group_name)")
           .eq("organization_id", currentOrganization.id)
           .is("deleted_at", null)
-          .or(`product_name.ilike.%${esc}%,brand.ilike.%${esc}%,category.ilike.%${esc}%,style.ilike.%${esc}%`)
+          .or(`product_name.ilike.${pgFilterValue(`%${esc}%`)},brand.ilike.${pgFilterValue(`%${esc}%`)},category.ilike.${pgFilterValue(`%${esc}%`)},style.ilike.${pgFilterValue(`%${esc}%`)}`)
           .limit(20);
         if (error) {
           console.error("Copy search error:", error);

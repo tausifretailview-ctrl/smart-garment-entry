@@ -1,3 +1,4 @@
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { CustomerPrintDetailsFields } from "@/components/customers/CustomerPrintDetailsFields";
 import {
   CUSTOMER_PRINT_COLUMNS,
@@ -543,7 +544,7 @@ const CustomerMaster = () => {
       const term = debouncedSearch.trim();
       const orgId = currentOrganization.id;
       const nameSearchOr = term
-        ? `customer_name.ilike.%${term}%,phone.ilike.%${term}%,email.ilike.%${term}%,address.ilike.%${term}%`
+        ? `customer_name.ilike.${pgFilterValue(`%${term}%`)},phone.ilike.${pgFilterValue(`%${term}%`)},email.ilike.${pgFilterValue(`%${term}%`)},address.ilike.${pgFilterValue(`%${term}%`)}`
         : null;
       const locationOr = customerLocationOrFilter(locationFilter);
 
@@ -1317,7 +1318,7 @@ const CustomerMaster = () => {
     const orgId = currentOrganization.id;
     const term = debouncedSearch.trim();
     const nameSearchOr = term
-      ? `customer_name.ilike.%${term}%,phone.ilike.%${term}%,email.ilike.%${term}%,address.ilike.%${term}%`
+      ? `customer_name.ilike.${pgFilterValue(`%${term}%`)},phone.ilike.${pgFilterValue(`%${term}%`)},email.ilike.${pgFilterValue(`%${term}%`)},address.ilike.${pgFilterValue(`%${term}%`)}`
       : null;
     const locationOr = customerLocationOrFilter(locationFilter);
 
