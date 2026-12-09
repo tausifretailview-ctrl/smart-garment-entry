@@ -71,6 +71,7 @@ import {
   streetFeatureBanner,
   streetHeroRatio,
   STREET_PHONE_BANNER_MEDIA,
+  streetHeroWideRatio,
   streetTargetFor,
   buildStreetNav,
   buildStreetTiles,
@@ -1540,7 +1541,10 @@ export function StreetStorefront({
                 className={`st-hero${slides[0].kind === "image" ? " st-hero-images" : ""}${slides[0].mobileImage ? " st-hero-phone-photo" : ""}`}
                 style={
                   slides[0].kind === "image" && heroRatio
-                    ? ({ "--st-hero-ratio": String(heroRatio) } as CSSProperties)
+                    ? ({
+                        "--st-hero-ratio": String(heroRatio),
+                        "--st-hero-ratio-wide": String(streetHeroWideRatio(heroRatio)),
+                      } as CSSProperties)
                     : undefined
                 }
                 onTouchStart={onHeroTouchStart}

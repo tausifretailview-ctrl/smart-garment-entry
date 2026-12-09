@@ -10,6 +10,8 @@ import {
   streetCardFlag,
   streetFeatureBanner,
   streetHeroRatio,
+  streetHeroWideRatio,
+  STREET_PHONE_BANNER_MEDIA,
   streetNewArrivals,
   streetProductsFor,
   streetRelatedProducts,
@@ -186,6 +188,17 @@ describe("Street / Zari home page banners", () => {
     expect(streetHeroRatio(1080, 2400)).toBe(0.5);
     expect(streetHeroRatio(3000, 300)).toBe(4);
     expect(streetHeroRatio(0, 0)).toBeNull();
+  });
+
+  it("keeps a PC banner wide: at least 2 : 1 on a screen wider than tall", () => {
+    expect(streetHeroWideRatio(1)).toBe(2);
+    expect(streetHeroWideRatio(0.667)).toBe(2);
+    expect(streetHeroWideRatio(2.4)).toBe(2.4);
+  });
+
+  it("shows the phone photo only on a phone-sized screen taller than wide", () => {
+    // A PC window under 1024px (Windows display scaling) is wider than tall: the PC photo.
+    expect(STREET_PHONE_BANNER_MEDIA).toBe("(max-width: 1023px) and (orientation: portrait)");
   });
 
   it("middle banner: the largest collection with photos, heading in title case", () => {
