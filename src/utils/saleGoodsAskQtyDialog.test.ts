@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { isSaleGoodsAskQtyDialogEnabled, isSaleGoodsAskSizeEnabled, saleGoodsQtyDialogOverride } from "./posGoodsAskQtyDialog";
+import {
+  isSaleGoodsAskQtyDialogEnabled,
+  isSaleGoodsAskSizeEnabled,
+  saleGoodsQtyDialogOverride,
+  serviceQtyDialogDefaultSize,
+} from "./posGoodsAskQtyDialog";
 
 describe("Sales Invoice: ask quantity after selecting a product", () => {
   it("is off unless switched on in Settings → Sale", () => {
@@ -35,5 +40,17 @@ describe("Sales Invoice: ask quantity after selecting a product", () => {
     expect(page).toContain("const requestedQty = alreadyStaged + addingQty;");
     const settings = readFileSync(join(process.cwd(), "src/pages/Settings.tsx"), "utf8");
     expect(settings).toContain('id="sale_goods_ask_qty_dialog"');
+  });
+});
+
+describe("Qty window Size box for service products", () => {
+  it("starts empty for a service saved without a real size", () => {
+    for (const s of [undefined, null, "", " ", "None", "NONE", "Free", "FREE SIZE", "NA", "-"]) {
+      expect(serviceQtyDialogDefaultSize(s)).toBe("");
+    }
+  });
+  it("keeps a real size", () => {
+    expect(serviceQtyDialogDefaultSize(" 32 ")).toBe("32");
+    expect(serviceQtyDialogDefaultSize("XL")).toBe("XL");
   });
 });
