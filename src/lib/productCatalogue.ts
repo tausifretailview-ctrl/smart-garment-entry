@@ -206,6 +206,61 @@ export function splitCatalogueParts<T>(items: T[], max: number): T[][] {
   return out;
 }
 
+/** Brand names shown in a catalogue file name before it falls back to the shop name. */
+export const CATALOGUE_FILE_MAX_BRANDS = 3;
+
+/**
+ * The catalogue PDF's file name: the brand, a dash and the date, e.g. "JTC - 09-12-2026.pdf".
+ * Brands are the ones ticked, else the brands of the products in the PDF. Up to
+ * CATALOGUE_FILE_MAX_BRANDS are named ("JTC, Lux - …"); more ticked → "JTC, Lux, Aura +2 - …";
+ * more than that and none ticked, or no brand at all → "<Shop> Catalogue - …".
+ * Several PDFs add "(Part 1 of 3)". Characters Windows / Android refuse in a name are dropped.
+ */
+export function catalogueFileName(opts: {
+  tickedBrands: string[];
+  itemBrands: string[];
+  shopName: string;
+  date?: Date;
+  part?: { index: number; count: number };
+}): string {
+  const unique = (list: string[]) => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const raw of list) {
+      const b = String(raw ?? "").trim();
+      if (b && !seen.has(b.toLowerCase())) {
+        seen.add(b.toLowerCase());
+        out.push(b);
+      }
+    }
+    return out;
+  };
+  const ticked = unique(opts.tickedBrands);
+  const fromItems = unique(opts.itemBrands);
+  const shopLabel = `${String(opts.shopName ?? "").trim() || "Product"} Catalogue`;
+  let label: string;
+  if (ticked.length > 0) {
+    label =
+      ticked.length > CATALOGUE_FILE_MAX_BRANDS
+        ? `${ticked.slice(0, CATALOGUE_FILE_MAX_BRANDS).join(", ")} +${ticked.length - CATALOGUE_FILE_MAX_BRANDS}`
+        : ticked.join(", ");
+  } else if (fromItems.length > 0 && fromItems.length <= CATALOGUE_FILE_MAX_BRANDS) {
+    label = fromItems.join(", ");
+  } else {
+    label = shopLabel;
+  }
+  const clean = (s: string) =>
+    s
+      .split("")
+      .map((ch) => (ch.charCodeAt(0) < 32 || '\\/:*?"<>|'.includes(ch) ? " " : ch))
+      .join("")
+      .replace(/\s+/g, " ")
+      .trim();
+  label = clean(label).slice(0, 80).trim() || "Catalogue";
+  const part = opts.part && opts.part.count > 1 ? ` (Part ${opts.part.index + 1} of ${opts.part.count})` : "";
+  return `${label} - ${format(opts.date ?? new Date(), "dd-MM-yyyy")}${part}.pdf`;
+}
+
 /**
  * The search list under the catalogue's search box: one line per product name (the same article
  * saved at several prices is one line), with its brand / category and whether any row has a photo.

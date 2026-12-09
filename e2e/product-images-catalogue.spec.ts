@@ -66,7 +66,8 @@ test("Product Catalogue lists products with photos and downloads a PDF", async (
   await page.screenshot({ path: testInfo.outputPath("catalogue.png") });
 
   const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), page.getByTestId("catalogue-download").click()]);
-  expect(dl.suggestedFilename()).toMatch(/_Catalogue\.pdf$/);
+  // Named after the brand and the date: "AURA - 09-12-2026.pdf".
+  expect(dl.suggestedFilename()).toMatch(/^AURA - \d{2}-\d{2}-\d{4}\.pdf$/);
   const path = testInfo.outputPath("catalogue.pdf");
   await dl.saveAs(path);
   const pdf = readFileSync(path).toString("latin1");
@@ -180,7 +181,8 @@ test("Product Catalogue: tick several brands / categories, tick products in the 
   await page.screenshot({ path: testInfo.outputPath("catalogue-preview.png") });
   // Download from the preview window.
   const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), preview.getByTestId("catalogue-preview-download").click()]);
-  expect(dl.suggestedFilename()).toMatch(/_Catalogue\.pdf$/);
+  // Ticked products of two brands: both brands name the file.
+  expect(dl.suggestedFilename()).toMatch(/^LEVIS, LEE - \d{2}-\d{2}-\d{4}\.pdf$/);
   await page.keyboard.press("Escape");
 
   // Clear ticks: the search applies again.

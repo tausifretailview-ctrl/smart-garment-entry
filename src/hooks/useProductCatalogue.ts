@@ -13,6 +13,7 @@ import { whatsappShareUrl } from "@/lib/storefrontShare";
 import {
   buildCatalogueItems,
   buildProductCataloguePdf,
+  catalogueFileName,
   sortCatalogueItems,
   type CatalogueSort,
   type CatalogueLayout,
@@ -315,7 +316,6 @@ export function useProductCatalogue() {
     address: (settings as { address?: string } | undefined)?.address || "",
     logoUrl: (settings as { bill_barcode_settings?: { logo_url?: string } } | undefined)?.bill_barcode_settings?.logo_url || null,
   };
-  const fileBase = `${(shop.name || "Catalogue").replace(/[^\w]+/g, "_")}_Catalogue`;
   /** PDFs the selection makes (more than CATALOGUE_MAX_IN_PDF articles → several). */
   const partCount = Math.ceil(selected.length / CATALOGUE_MAX_IN_PDF);
 
@@ -343,7 +343,13 @@ export function useProductCatalogue() {
           showStock,
           layout,
         });
-        const name = many ? `${fileBase}_Part${i + 1}of${parts.length}.pdf` : `${fileBase}.pdf`;
+        const name = catalogueFileName({
+          // Ticked products ignore the brand filter, so their own brands name the file.
+          tickedBrands: picked.length > 0 ? [] : brands,
+          itemBrands: selected.map((it) => it.brand),
+          shopName: shop.name,
+          part: { index: i, count: parts.length },
+        });
         files.push(new File([blob], name, { type: "application/pdf" }));
       }
     } finally {
