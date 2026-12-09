@@ -111,6 +111,6 @@ describe("sale return count: a blank barcode matches only its own item (wholesal
     const { saleReturnLineMatch } = await import("./saleReturnBarcodeLookup");
     expect(saleReturnLineMatch("v1", "")).toBe("variant_id.eq.v1");
     expect(saleReturnLineMatch("v1", null)).toBe("variant_id.eq.v1");
-    expect(saleReturnLineMatch("v1", " 90001 ")).toBe("variant_id.eq.v1,barcode.eq.90001");
+    expect(saleReturnLineMatch("v1", " 90001 ")).toBe("variant_id.eq.v1,barcode.eq.\"90001\"");
   });
 });

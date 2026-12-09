@@ -69,15 +69,15 @@ describe("shouldUnionSaleItemsForPosSearch", () => {
 
 describe("buildPosSaleHeaderSearchFilter", () => {
   it("adds suffix match for invoice serials", () => {
-    expect(buildPosSaleHeaderSearchFilter("1029")).toContain("sale_number.ilike.%/1029");
+    expect(buildPosSaleHeaderSearchFilter("1029")).toContain("sale_number.ilike.\"%/1029");
   });
 
   it("resolves short serial 205 via header suffix path (not sale_items union)", () => {
     expect(looksLikeInvoiceSequence("205")).toBe(true);
     expect(shouldUnionSaleItemsForPosSearch("205")).toBe(false);
     const filter = buildPosSaleHeaderSearchFilter("205");
-    expect(filter).toContain("sale_number.ilike.%/205");
-    expect(filter).toContain("sale_number.ilike.%205%");
+    expect(filter).toContain("sale_number.ilike.\"%/205");
+    expect(filter).toContain("sale_number.ilike.\"%205%");
   });
 });
 

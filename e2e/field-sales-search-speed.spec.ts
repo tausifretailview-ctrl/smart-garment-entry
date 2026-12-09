@@ -71,7 +71,7 @@ test("product search: an older, slower answer does not replace the newer results
   // A small search server: names by the typed text; the search for "9" answers late.
   await page.route(/\/rest\/v1\/products\?/, async (route) => {
     const url = decodeURIComponent(route.request().url());
-    const m = /product_name\.ilike\.%([^%]*)%/.exec(url);
+    const m = /product_name\.ilike\."?%([^%]*)%/.exec(url);
     if (!m) return route.fallback();
     if (m[1] === "9") await new Promise((r) => setTimeout(r, 2000));
     return route.fulfill({ json: all.filter((p) => p.product_name.includes(m[1])), headers: cors });

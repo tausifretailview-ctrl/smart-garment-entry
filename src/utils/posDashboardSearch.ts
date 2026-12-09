@@ -47,7 +47,7 @@ export function buildPosSaleHeaderSearchFilter(search: string): string {
   ];
   if (looksLikeInvoiceSequence(t)) {
     // Prefer suffix match: POS/26-27/1029 ends with /1029
-    parts.unshift(`sale_number.ilike.%/${t}`);
+    parts.unshift(`sale_number.ilike.${pgFilterValue(`%/${t}`)}`);
   }
   return parts.join(",");
 }

@@ -5,7 +5,6 @@
  *
  * School/fee ledgers stay in `CustomerLedger.tsx`.
  */
-import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { format } from "date-fns";
 import { supabase as defaultClient } from "@/integrations/supabase/client";
@@ -306,7 +305,7 @@ export async function fetchCustomerLedgerTransactionsWithClient(
     .map((sr: any) => String(sr.return_number || "").trim())
     .filter(Boolean);
   const orFilter = returnNumbers
-    .map((rn: string) => `description.ilike.${pgFilterValue(`%${rn.replace(/[%,()]/g, " ")}%`)}`)
+    .map((rn: string) => `description.ilike.%${rn.replace(/[%,()]/g, " ")}%`)
     .join(",");
 
   // Get linked sale numbers for display

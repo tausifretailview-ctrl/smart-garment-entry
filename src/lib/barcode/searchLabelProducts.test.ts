@@ -53,15 +53,15 @@ describe("searchLabelProducts", () => {
   it("a barcode is matched exactly / by prefix; text is matched anywhere", async () => {
     await searchLabelProducts("org-1", "100001");
     const barcode = db.ors.find((o) => o.table === "product_variants")!.filter;
-    expect(barcode).toContain("barcode.eq.100001");
-    expect(barcode).toContain("barcode.ilike.100001%");
+    expect(barcode).toContain("barcode.eq.\"100001\"");
+    expect(barcode).toContain("barcode.ilike.\"100001%");
     expect(barcode).not.toContain("size.ilike");
 
     db.ors = [];
     await searchLabelProducts("org-1", "blue");
     const text = db.ors.find((o) => o.table === "product_variants")!.filter;
-    expect(text).toContain("barcode.ilike.%blue%");
-    expect(text).toContain("size.ilike.%blue%");
+    expect(text).toContain("barcode.ilike.\"%blue%");
+    expect(text).toContain("size.ilike.\"%blue%");
     expect(text).toContain("product_id.in.(p1)");
   });
 

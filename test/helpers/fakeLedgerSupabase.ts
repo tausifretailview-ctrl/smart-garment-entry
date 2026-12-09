@@ -69,7 +69,8 @@ class FakeQuery {
     const parts = expr.split(",").map((p) => p.trim()).filter(Boolean);
     this.filters.push((row) =>
       parts.some((part) => {
-        const m = part.match(/^(\w+)\.ilike\.%(.+)%$/i);
+        // PostgREST reads a double-quoted value as one plain value (pgFilterValue).
+        const m = part.match(/^(\w+)\.ilike\."?%(.+?)%"?$/i);
         if (!m) return false;
         const hay = String(val(row, m[1]) ?? "").toLowerCase();
         return hay.includes(m[2].toLowerCase());

@@ -74,7 +74,7 @@ describe("godown transfer (Phase 3 step 3b)", () => {
     expect(cleanTransport({ vehicle_no: "mh 04 ab-1234", transporter_name: "  ", lr_no: "" })).toEqual({ vehicle_no: "MH04AB1234" });
     expect(cleanTransport({})).toBeNull();
     expect(transferOrFilter(null, "")).toBeNull();
-    expect(transferOrFilter("g1", "GT/26,(1)")).toBe("and(or(from_godown_id.eq.g1,to_godown_id.eq.g1),or(move_no.ilike.%GT/26  1%,note.ilike.%GT/26  1%))");
+    expect(transferOrFilter("g1", "GT/26,(1)")).toBe("and(or(from_godown_id.eq.g1,to_godown_id.eq.g1),or(move_no.ilike.\"%GT/26  1%\",note.ilike.\"%GT/26  1%\"))");
     expect(canCancelMove({ status: "done", ref_type: "transfer" })).toBe(true);
     expect(canCancelMove({ status: "done", ref_type: "sale" })).toBe(false);
     expect(canCancelMove({ status: "cancelled", ref_type: "transfer" })).toBe(false);

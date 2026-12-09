@@ -50,6 +50,6 @@ test("search keeps the text filter when the database has no search function", as
   await search.fill("kiran");
 
   await expect.poll(() => salesSearchReads(backend).length, { timeout: 15_000 }).toBeGreaterThan(0);
-  for (const q of salesSearchReads(backend)) expect(q).toContain("customer_name.ilike.%KIRAN%");
+  for (const q of salesSearchReads(backend)) expect(q).toContain(`customer_name.ilike."%KIRAN%"`);
   await expect(page.getByText("INV/26-27/41").first()).toBeVisible();
 });
