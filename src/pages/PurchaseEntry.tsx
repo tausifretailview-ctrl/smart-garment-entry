@@ -9724,6 +9724,7 @@ const PurchaseEntry = () => {
               makeLine={makeSheetLine}
               recalc={recalcLineTotal}
               showMrp={purchaseShowMrp}
+              showHsn={productFieldSettings.hsn_code?.enabled !== false}
               disabled={isBillLocked || loading}
               rowErrors={sheetRowErrors}
               toolbarTarget={sheetToolbarEl}

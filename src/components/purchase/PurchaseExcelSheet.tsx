@@ -12,9 +12,11 @@ import { fetchProductAttributeLists, type AttributeListsDb } from "@/lib/data/pr
 import { searchPurchaseProducts, searchPurchaseVariants, type PurchaseVariantRow } from "@/lib/data/purchaseVariantLookups";
 import {
   SHEET_COLUMNS_STORAGE_KEY,
+  SHEET_HSN_ADDED_KEY,
   SHEET_OPTIONAL_COLUMNS,
   defaultSheetColumns,
   readSheetColumns,
+  sheetColumnsWithHsnOnce,
   sheetDefaultSuggestion,
   sheetLineFromVariant,
   sheetSaleDiscShown,
@@ -57,11 +59,21 @@ const money = (n: number) =>
 
 const newTempId = () => `sheet_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 
-function readStoredColumns(showMrp: boolean): SheetColumnKey[] {
+function readStoredColumns(showMrp: boolean, showHsn: boolean): SheetColumnKey[] {
+  const fallback = defaultSheetColumns(showMrp, showHsn);
   try {
-    return readSheetColumns(window.localStorage.getItem(SHEET_COLUMNS_STORAGE_KEY), defaultSheetColumns(showMrp));
+    const raw = window.localStorage.getItem(SHEET_COLUMNS_STORAGE_KEY);
+    if (!raw) return fallback;
+    const saved = readSheetColumns(raw, fallback);
+    const added = window.localStorage.getItem(SHEET_HSN_ADDED_KEY) === "1";
+    const next = sheetColumnsWithHsnOnce(saved, added, showHsn);
+    if (!added && showHsn) {
+      window.localStorage.setItem(SHEET_HSN_ADDED_KEY, "1");
+      if (next !== saved) window.localStorage.setItem(SHEET_COLUMNS_STORAGE_KEY, JSON.stringify(next));
+    }
+    return next;
   } catch {
-    return defaultSheetColumns(showMrp);
+    return fallback;
   }
 }
 
@@ -76,6 +88,8 @@ export type PurchaseExcelSheetProps<T extends SheetLine> = {
   /** Works out line_total (UOM-aware, discount), as the normal screen does. */
   recalc: (line: T) => T;
   showMrp: boolean;
+  /** HSN in the default columns (off when the shop turned the HSN field off). Default on. */
+  showHsn?: boolean;
   disabled?: boolean;
   /** Why a row could not be saved, by temp_id. */
   rowErrors?: Record<string, string>;
@@ -93,11 +107,12 @@ export function PurchaseExcelSheet<T extends SheetLine>({
   makeLine,
   recalc,
   showMrp,
+  showHsn = true,
   disabled,
   rowErrors,
   toolbarTarget,
 }: PurchaseExcelSheetProps<T>) {
-  const [optional, setOptional] = useState<SheetColumnKey[]>(() => readStoredColumns(showMrp));
+  const [optional, setOptional] = useState<SheetColumnKey[]>(() => readStoredColumns(showMrp, showHsn));
   const [ghostId, setGhostId] = useState(newTempId);
   const [suggest, setSuggest] = useState<Suggest | null>(null);
   /** Sale Disc % typed on a row (by temp_id), as typed; sheet only, never saved. */
@@ -130,7 +145,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
     const on = new Set(optional);
     return [
       { key: "product_name", kind: "name", label: "Product name" },
-      ...TEXT_COLS.filter((c) => on.has(c.key)),
+      ...TEXT_COLS.filter((c) => c.key !== "hsn_code" && on.has(c.key)),
       { key: "qty", kind: "num", label: "Qty", width: "w-20", accent: "after:bg-orange-400" },
       { key: "pur_price", kind: "num", label: "Pur rate", width: "w-28", accent: "after:bg-amber-400" },
       // MRP → Sale Disc % → Sale rate, as on Add Product.
@@ -141,6 +156,8 @@ export function PurchaseExcelSheet<T extends SheetLine>({
           ] as const)
         : []),
       { key: "sale_price", kind: "num", label: "Sale rate", width: "w-28", accent: "after:bg-emerald-400" },
+      // HSN beside GST % (they go together), after the prices, so name → Qty → rates stays quick.
+      ...TEXT_COLS.filter((c) => c.key === "hsn_code" && on.has(c.key)),
       ...(on.has("gst_per") ? [{ key: "gst_per", kind: "num", label: "GST %", width: "w-20" } as const] : []),
       ...(on.has("discount_percent") ? [{ key: "discount_percent", kind: "num", label: "Disc %", width: "w-20" } as const] : []),
       { key: "line_total", kind: "amount", label: "Amount" },

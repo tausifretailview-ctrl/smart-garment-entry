@@ -64,9 +64,14 @@ test("Excel-style purchase: type new items, pick an existing one, save makes the
   await page.keyboard.type("799");
   await expect(row1.getByTestId("purchase-sheet-amount")).toHaveText("9,000.00");
   await expect(row1).toContainText("NEW");
-  // On through GST %, Disc % and to the new row.
+  // HSN shows by default, beside GST % after the prices; on through GST %, Disc % to the new row.
+  await page.keyboard.press("Enter");
+  await expect(row1.getByTestId("purchase-sheet-hsn_code")).toBeFocused();
+  await page.keyboard.type("6205");
+  await page.keyboard.press("Enter");
+  await expect(row1.getByTestId("purchase-sheet-gst_per")).toBeFocused();
   await expect(row1.getByTestId("purchase-sheet-gst_per")).toHaveValue("5");
-  for (let i = 0; i < 3; i += 1) await page.keyboard.press("Enter");
+  for (let i = 0; i < 2; i += 1) await page.keyboard.press("Enter");
   await expect(names.last()).toBeFocused();
 
   // Row 2: an existing item from the suggestions.
@@ -122,7 +127,10 @@ test("Excel-style purchase: type new items, pick an existing one, save makes the
   expect(p_items).toHaveLength(3);
   const shirt = madeSizes.find((v) => v.product_id === madeProducts[0].id)!;
   const polo = madeSizes.find((v) => v.product_id === madeProducts[1].id)!;
-  expect(p_items[0]).toMatchObject({ sku_id: shirt.id, qty: 20, pur_price: 450, sale_price: 799, line_total: 9000 });
+  expect(p_items[0]).toMatchObject({ sku_id: shirt.id, qty: 20, pur_price: 450, sale_price: 799, line_total: 9000, hsn_code: "6205" });
+  // The HSN typed for a new item goes on the item in Product Master too; the existing one keeps its own.
+  expect(madeProducts[0].hsn_code).toBe("6205");
+  expect(p_items[1]).toMatchObject({ hsn_code: "6203" });
   expect(p_items[1]).toMatchObject({ sku_id: "v-denim-32", product_id: "p-denim", qty: 5, pur_price: 400 });
   expect(p_items[2]).toMatchObject({ sku_id: polo.id, qty: 10, pur_price: 200, line_total: 2000 });
 });

@@ -9,6 +9,7 @@ import {
   readSheetColumns,
   sheetDefaultSuggestion,
   sheetLineFromVariant,
+  sheetColumnsWithHsnOnce,
   sheetLineProblems,
   sheetLinesToMasterRows,
   type SheetLine,
@@ -27,12 +28,22 @@ describe("Excel-style purchase sheet", () => {
   });
 
   it("columns: default GST % and Disc % (+ MRP when used); a saved choice is kept, junk ignored", () => {
-    expect(defaultSheetColumns(false)).toEqual(["gst_per", "discount_percent"]);
-    expect(defaultSheetColumns(true)).toEqual(["mrp", "gst_per", "discount_percent"]);
+    expect(defaultSheetColumns(false)).toEqual(["hsn_code", "gst_per", "discount_percent"]);
+    expect(defaultSheetColumns(true)).toEqual(["hsn_code", "mrp", "gst_per", "discount_percent"]);
+    expect(defaultSheetColumns(true, false)).toEqual(["mrp", "gst_per", "discount_percent"]);
     expect(readSheetColumns(null, ["mrp"])).toEqual(["mrp"]);
     expect(readSheetColumns("{bad", ["mrp"])).toEqual(["mrp"]);
     expect(readSheetColumns('["brand","nope","size"]', [])).toEqual(["brand", "size"]);
     expect(readSheetColumns("[]", ["mrp"])).toEqual([]);
+  });
+
+  it("HSN is added once to a column choice saved before it was a default", () => {
+    expect(sheetColumnsWithHsnOnce(["brand", "mrp"], false, true)).toEqual(["brand", "mrp", "hsn_code"]);
+    // Already added once (the user may have unticked it since), shop has HSN off, or already there.
+    expect(sheetColumnsWithHsnOnce(["brand"], true, true)).toEqual(["brand"]);
+    expect(sheetColumnsWithHsnOnce(["brand"], false, false)).toEqual(["brand"]);
+    const withHsn = ["hsn_code", "gst_per"] as const;
+    expect(sheetColumnsWithHsnOnce([...withHsn], false, true)).toEqual(["hsn_code", "gst_per"]);
   });
 
   it("only typed, not-yet-made rows become Product Master rows, with stock 0", () => {

@@ -58,12 +58,12 @@ export const SHEET_OPTIONAL_COLUMNS: Array<{ key: SheetColumnKey; label: string 
   { key: "category", label: "Category" },
   { key: "brand", label: "Brand" },
   { key: "style", label: "Style" },
-  { key: "hsn_code", label: "HSN" },
   { key: "uom", label: "Unit" },
   { key: "color", label: "Colour" },
   { key: "size", label: "Size" },
   { key: "barcode", label: "Barcode" },
   { key: "mrp", label: "MRP" },
+  { key: "hsn_code", label: "HSN" },
   { key: "gst_per", label: "GST %" },
   { key: "discount_percent", label: "Disc %" },
 ];
@@ -89,8 +89,24 @@ export function sheetSaleFromMrp(mrp: number | null | undefined, discText: strin
 }
 
 /** Shown until the user picks: GST % and Disc %, and MRP when the shop uses MRP. */
-export function defaultSheetColumns(showMrp: boolean): SheetColumnKey[] {
-  return [...(showMrp ? (["mrp"] as const) : []), "gst_per", "discount_percent"];
+export function defaultSheetColumns(showMrp: boolean, showHsn = true): SheetColumnKey[] {
+  return [
+    ...(showHsn ? (["hsn_code"] as const) : []),
+    ...(showMrp ? (["mrp"] as const) : []),
+    "gst_per",
+    "discount_percent",
+  ];
+}
+
+/**
+ * HSN shows by default since Dec 2026. A column choice saved before that gets HSN once
+ * (`SHEET_HSN_ADDED_KEY` remembers it), so a user who then unticks HSN keeps it off.
+ */
+export const SHEET_HSN_ADDED_KEY = "ezzy.purchaseSheet.hsnAdded.v1";
+
+export function sheetColumnsWithHsnOnce(saved: SheetColumnKey[], alreadyAdded: boolean, showHsn: boolean): SheetColumnKey[] {
+  if (alreadyAdded || !showHsn || saved.includes("hsn_code")) return saved;
+  return [...saved, "hsn_code"];
 }
 
 export const SHEET_COLUMNS_STORAGE_KEY = "ezzy.purchaseSheet.columns.v1";
