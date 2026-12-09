@@ -1,4 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { buildWhatsAppAuthHeaders } from '../_shared/whatsappAuth.ts';
+import { resolveOrgWhatsAppSendCredentials } from '../_shared/whatsappOrgCredentials.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -205,23 +207,16 @@ async function processOTPSend(
   let sendError = '';
 
   try {
-    // Send via WhatsApp directly using org's settings
-    const { data: waSettings } = await supabase
-      .from('whatsapp_api_settings')
-      .select('access_token, phone_number_id, api_version')
-      .eq('organization_id', org.id)
-      .single();
+    // Send via WhatsApp with the shop's own key, or Ezzy's shared key for a shop on the
+    // shared WhatsApp (read on the server, never copied into the shop's settings).
+    const waCreds = await resolveOrgWhatsAppSendCredentials(supabase, org.id);
 
-    if (waSettings?.access_token && waSettings?.phone_number_id) {
+    if (waCreds) {
       const waPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
-      const version = waSettings.api_version || 'v21.0';
 
-      const waResp = await fetch(`https://graph.facebook.com/${version}/${waSettings.phone_number_id}/messages`, {
+      const waResp = await fetch(waCreds.messagesUrl, {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${waSettings.access_token}`,
-          'Content-Type': 'application/json',
-        },
+        headers: buildWhatsAppAuthHeaders(waCreds.accessToken),
         body: JSON.stringify({
           messaging_product: 'whatsapp',
           to: waPhone,
