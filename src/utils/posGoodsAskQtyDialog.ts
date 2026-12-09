@@ -36,6 +36,15 @@ export function isSaleGoodsAskSizeEnabled(
 }
 
 /**
+ * The Size box for a service product starts empty unless the service has a real size: a
+ * service is usually saved with size "None" / "Free", which would otherwise print on the bill.
+ */
+export function serviceQtyDialogDefaultSize(size?: string | null): string {
+  const s = String(size ?? "").trim();
+  return !s || /^(none|free|free size|na|n\/a|-|—)$/i.test(s) ? "" : s;
+}
+
+/**
  * Sales Invoice goods Qty window → price for the line. Only a price the user changed is applied
  * (as sale price, MRP kept at least as high); unchanged keeps the normal price rules
  * (customer price memory, last purchase price, scheme discounts).

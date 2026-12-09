@@ -65,6 +65,40 @@ test("Qty window: Size after the price, Enter to the description; each typed siz
   await page.screenshot({ path: test.info().outputPath("sale-bill-typed-size.png") });
 });
 
+test("Service product: the Qty window asks the size too, empty for a service saved as None", async ({ page, backend }) => {
+  const service = { ...product, id: "p2", product_name: "HALF PANT", product_type: "service", hsn_code: "9988" };
+  const serviceVariant = {
+    ...variant, id: "v2", product_id: "p2", size: "None", barcode: "00009001", sale_price: 250, mrp: 250, stock_qty: 0, products: service,
+  };
+  backend.addRows("products", [service]).addRows("product_variants", [serviceVariant]);
+  backend.tables.settings[0].sale_settings = {
+    sale_goods_ask_qty_dialog: true,
+    sale_goods_ask_qty_size: true,
+    enable_size_grid_sales: false,
+  };
+  await page.goto(`/${E2E_ORG_SLUG}/sales-invoice`);
+  const scan = page.getByPlaceholder("Scan barcode...").filter({ visible: true });
+  await expect(scan).toBeVisible({ timeout: 60_000 });
+  await scan.fill("00009001");
+  await scan.press("Enter");
+  const dialog = page.getByRole("dialog").filter({ hasText: "HALF PANT" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator("input").first()).toBeFocused();
+  await page.keyboard.press("Enter"); // Qty
+  await page.keyboard.press("Enter"); // price
+  const sizeBox = dialog.getByLabel("Size");
+  await expect(sizeBox).toBeFocused();
+  await expect(sizeBox).toHaveValue("");
+  await page.keyboard.type("32");
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByPlaceholder("Design no, brand, barcode...")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  const line = page.locator("tr", { hasText: "HALF PANT" });
+  await expect(line).toHaveCount(1);
+  await expect(line).toContainText("32");
+});
+
 test("Qty window without the size switch: no Size box (price → description as before)", async ({ page, backend }) => {
   backend.addRows("products", [product]).addRows("product_variants", [variant]);
   backend.tables.settings[0].sale_settings = { sale_goods_ask_qty_dialog: true, enable_size_grid_sales: false };

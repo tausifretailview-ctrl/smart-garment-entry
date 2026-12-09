@@ -28,6 +28,7 @@ import {
   readSaleFocusQtyDefault,
   isSaleGoodsAskQtyDialogEnabled,
   isSaleGoodsAskSizeEnabled,
+  serviceQtyDialogDefaultSize,
   saleGoodsQtyDialogOverride,
 } from "@/utils/posGoodsAskQtyDialog";
 import { reportIfFails } from "@/lib/reportIfFails";
@@ -3374,12 +3375,14 @@ export default function SalesInvoice() {
     : 0;
   const quickQtyDialogValues = {
     defaultQuantity: quickQtyIsGoods ? 1 : serviceDefaultQty,
-    showSizeField:
-      quickQtyIsGoods &&
-      isSaleGoodsAskSizeEnabled(
-        (settingsData as { sale_settings?: Parameters<typeof isSaleGoodsAskSizeEnabled>[0] } | null | undefined)?.sale_settings,
-      ),
-    defaultSize: quickQtyIsGoods ? String(quickServiceProductForAdd?.variant?.size || "") : "",
+    // "Ask size in the Qty window" covers service products too (Rajhans, Dec 2026: HALF PANT
+    // service had no Size box).
+    showSizeField: isSaleGoodsAskSizeEnabled(
+      (settingsData as { sale_settings?: Parameters<typeof isSaleGoodsAskSizeEnabled>[0] } | null | undefined)?.sale_settings,
+    ),
+    defaultSize: quickQtyIsGoods
+      ? String(quickServiceProductForAdd?.variant?.size || "")
+      : serviceQtyDialogDefaultSize(quickServiceProductForAdd?.variant?.size),
     // Goods sold by KG / LTR / MTR take decimals too (0.250 kg; supermarket go-live, Nov 2026).
     allowDecimalQty: !quickQtyIsGoods || isDecimalUOM(quickServiceProductForAdd?.product?.uom),
     defaultMrp: quickServiceProductForAdd?.variant
@@ -3417,7 +3420,7 @@ export default function SalesInvoice() {
         pending.product,
         pending.variant,
         { sale_price: mrp, mrp },
-        { skipSizeGrid: true, quantity, description },
+        { skipSizeGrid: true, quantity, description, size },
       );
     }
     setTimeout(() => barcodeInputRef.current?.focus(), 100);
