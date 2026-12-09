@@ -4,7 +4,7 @@ import {
   orgUsesPlatformWhatsApp,
   pickWhatsAppSendCredentials,
 } from "../supabase/functions/_shared/whatsappOrgCredentials";
-import { mergeRolesForOrg } from "../src/hooks/useUserRoles";
+import { mergeRolesForOrg } from "../src/lib/userRolesMerge";
 
 const platform = {
   phone_number_id: "PLAT_PHONE",
