@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
+import { useFieldSalesBack } from "@/hooks/useFieldSalesBack";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useCustomerBalance } from "@/hooks/useCustomerBalance";
@@ -30,6 +32,7 @@ import { format } from "date-fns";
 import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
 import { customerInScope, useFieldSalesCustomerScope } from "@/lib/fieldSalesCustomerScope";
 import { cn } from "@/lib/utils";
+import { fetchAllRows, fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { fetchSaleReceiptSplitsForInvoices } from "@/utils/customerBalanceUtils";
 import { fetchItemsGrossBySaleId } from "@/utils/fetchItemsGrossBySaleId";
 import {
@@ -72,6 +75,7 @@ interface Summary {
 const SalesmanCustomerAccount = () => {
   const { customerId } = useParams();
   const { navigate } = useOrgNavigation();
+  const goBack = useFieldSalesBack("/salesman/customers");
   const { currentOrganization } = useOrganization();
   const { sendWhatsApp } = useWhatsAppSend();
   const {
@@ -103,11 +107,23 @@ const SalesmanCustomerAccount = () => {
   }>>([]);
   const [ledgerPdfBusy, setLedgerPdfBusy] = useState<null | "save" | "send">(null);
 
+  const [loadFailed, setLoadFailed] = useState(false);
+  // Live refresh signal: the key head is in LIVE_MONEY_QUERY_HEADS / FIELD_SALES_QUERY_HEADS, so a
+  // payment or bill saved at the shop, or the app coming back to the front, bumps it and the
+  // ledger reloads (no network here; the ledger reads below do the work).
+  const { data: ledgerTick } = useQuery({
+    queryKey: ["fs-customer-ledger", currentOrganization?.id, customerId],
+    enabled: !!currentOrganization?.id && !!customerId,
+    queryFn: () => Date.now(),
+    staleTime: Infinity,
+  });
+
   useEffect(() => {
     if (currentOrganization?.id && customerId) {
       fetchCustomerData();
     }
-  }, [currentOrganization?.id, customerId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentOrganization?.id, customerId, ledgerTick]);
 
   const fetchCustomerData = async () => {
     try {
@@ -121,44 +137,48 @@ const SalesmanCustomerAccount = () => {
       if (customerError) throw customerError;
       setCustomer(customerData);
 
-      // Fetch sales
-      const { data: salesData, error: salesError } = await supabase
-        .from("sales")
-        .select(
-          "id, sale_number, sale_date, net_amount, paid_amount, payment_status, created_at, discount_amount, flat_discount_amount, gross_amount, sale_return_adjust, cash_amount, card_amount, upi_amount, customer_id",
-        )
-        .eq("customer_id", customerId!)
-        .eq("organization_id", currentOrganization!.id)
-        .is("deleted_at", null)
-        .order("sale_date", { ascending: true });
-
-      if (salesError) throw salesError;
+      // Fetch sales (all of them: the server returns at most 1,000 rows per read)
+      const salesData = await fetchAllRows(() =>
+        supabase
+          .from("sales")
+          .select(
+            "id, sale_number, sale_date, net_amount, paid_amount, payment_status, created_at, discount_amount, flat_discount_amount, gross_amount, sale_return_adjust, cash_amount, card_amount, upi_amount, customer_id",
+          )
+          .eq("customer_id", customerId!)
+          .eq("organization_id", currentOrganization!.id)
+          .is("deleted_at", null)
+          .order("sale_date", { ascending: true })
+          .order("id", { ascending: true }),
+      );
 
       // Fetch payment receipts — scope to this customer's sale IDs + opening-balance
       // receipts so we never hit the 1000-row org cap and silently miss old payments.
-      const saleIdList = (salesData || []).map((s: any) => s.id);
+      // In batches: a customer with hundreds of bills made one link too long for the server.
+      const saleIdList = salesData.map((s: any) => s.id);
       const referenceIds = Array.from(new Set([...saleIdList, customerId!])).filter(Boolean);
-      const { data: receiptsData, error: receiptsError } = await supabase
-        .from("voucher_entries")
-        .select("id, voucher_number, voucher_date, total_amount, reference_id, reference_type, created_at")
-        .eq("voucher_type", "receipt")
-        .eq("organization_id", currentOrganization!.id)
-        .is("deleted_at", null)
-        .in("reference_id", referenceIds.length > 0 ? referenceIds : ["00000000-0000-0000-0000-000000000000"])
-        .order("voucher_date", { ascending: true });
-
-      if (receiptsError) throw receiptsError;
+      const receiptsData = await fetchInIdBatches(referenceIds, (batch) =>
+        supabase
+          .from("voucher_entries")
+          .select("id, voucher_number, voucher_date, total_amount, reference_id, reference_type, created_at")
+          .eq("voucher_type", "receipt")
+          .eq("organization_id", currentOrganization!.id)
+          .is("deleted_at", null)
+          .in("reference_id", batch)
+          .order("voucher_date", { ascending: true })
+          .order("id", { ascending: true }),
+      );
 
       // Fetch sale returns / credit notes for this customer
-      const { data: saleReturnsData, error: saleReturnsError } = await supabase
-        .from("sale_returns")
-        .select("id, return_number, return_date, net_amount, credit_status, created_at")
-        .eq("customer_id", customerId!)
-        .eq("organization_id", currentOrganization!.id)
-        .is("deleted_at", null)
-        .order("return_date", { ascending: true });
-
-      if (saleReturnsError) throw saleReturnsError;
+      const saleReturnsData = await fetchAllRows(() =>
+        supabase
+          .from("sale_returns")
+          .select("id, return_number, return_date, net_amount, credit_status, created_at")
+          .eq("customer_id", customerId!)
+          .eq("organization_id", currentOrganization!.id)
+          .is("deleted_at", null)
+          .order("return_date", { ascending: true })
+          .order("id", { ascending: true }),
+      );
 
       // Filter receipts for this customer's sales AND opening balance payments
       const customerSaleIds = new Set((salesData || []).map(s => s.id));
@@ -351,8 +371,10 @@ const SalesmanCustomerAccount = () => {
       void refetchLedgerSnapshot();
       void refetchCoreBalance();
 
+      setLoadFailed(false);
     } catch (error) {
       console.error("Error fetching customer data:", error);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -558,8 +580,25 @@ const SalesmanCustomerAccount = () => {
 
   if (!customer || !summary) {
     return (
-      <div className="p-4 text-center text-muted-foreground">
-        Customer not found
+      <div className="p-6 text-center" data-testid="fs-customer-account-missing">
+        <p className="text-[15px] font-semibold text-slate-800">
+          {loadFailed ? "Couldn't load this customer" : "Customer not found"}
+        </p>
+        {loadFailed && (
+          <>
+            <p className="mt-1 text-sm text-slate-600">Check the internet and try again.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setLoading(true);
+                void fetchCustomerData();
+              }}
+              className="mt-4 inline-flex h-11 items-center rounded-full bg-orange-700 px-5 text-sm font-bold text-white active:bg-orange-800"
+            >
+              Retry
+            </button>
+          </>
+        )}
       </div>
     );
   }
@@ -583,7 +622,7 @@ const SalesmanCustomerAccount = () => {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => navigate("/salesman/customers")}
+            onClick={goBack}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-slate-700 shadow-sm ring-1 ring-slate-200 active:bg-slate-100"
             aria-label="Back"
           >
@@ -627,7 +666,7 @@ const SalesmanCustomerAccount = () => {
           <button
             type="button"
             onClick={() => navigate(`/salesman/order/new?customerId=${customer.id}`)}
-            className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-orange-500 px-3.5 text-sm font-bold text-white shadow-sm active:bg-orange-600"
+            className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-orange-700 px-3.5 text-sm font-bold text-white shadow-sm active:bg-orange-800"
           >
             New order
           </button>
@@ -842,6 +881,7 @@ const SalesmanCustomerAccount = () => {
 const SalesmanCustomerAccountGate = () => {
   const { customerId } = useParams();
   const { navigate } = useOrgNavigation();
+  const goBack = useFieldSalesBack("/salesman/customers");
   const { scope, error, refetch } = useFieldSalesCustomerScope();
   if (!scope) {
     if (error) {
@@ -869,7 +909,7 @@ const SalesmanCustomerAccountGate = () => {
           Only the salesman of this customer can see the balance and ledger. You can still book an order.
         </p>
         <div className="mt-5 flex justify-center gap-2">
-          <Button variant="outline" onClick={() => navigate("/salesman/customers")}>
+          <Button variant="outline" onClick={goBack}>
             Back
           </Button>
           <Button onClick={() => navigate(`/salesman/order/new?customerId=${customerId}`)}>New order</Button>

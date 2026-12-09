@@ -44,6 +44,9 @@ import { FieldTaskReminders } from "@/components/salesman/FieldTaskReminders";
 import { shopDisplayName } from "@/lib/shopShortName";
 import { FieldSalesLoading } from "@/components/OutletLoadFallback";
 import { warmFieldSalesPages } from "@/lib/fieldSalesWarm";
+import { OrgMoneyRealtimeInvalidation } from "@/hooks/useOrgMoneyRealtimeInvalidation";
+import { LiveStockRefresh } from "@/hooks/useLiveStockRefresh";
+import { useFieldSalesLiveRefresh } from "@/hooks/useFieldSalesLiveRefresh";
 
 const LOADING_TIMEOUT = 8000; // 8 seconds max wait
 const INSTALL_BANNER_DISMISSED_KEY = "ezzy-field-sales-install-banner-dismissed";
@@ -71,7 +74,7 @@ const SalesmanLayout = () => {
   const { currentOrganization } = useOrganization();
   const { signOut, user } = useAuth();
   const { isInstalled } = useInstallPrompt();
-  const { hasAccess, employeeName, employeeId, isLoading } = useFieldSalesAccess();
+  const { hasAccess, employeeName, employeeId, isLoading, loadFailed, retry: retryAccess } = useFieldSalesAccess();
   const { isOnline, pendingActions, isSyncing } = useOfflineSync();
   const [sizeStockOpen, setSizeStockOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
@@ -79,6 +82,8 @@ const SalesmanLayout = () => {
   const fieldSalesShops = useFieldSalesShops();
   const [shopSwitcherOpen, setShopSwitcherOpen] = useState(false);
   useFieldSalesShell();
+  // Back in front after a while: the screen on show reloads (orders, balances, stock).
+  useFieldSalesLiveRefresh(hasAccess);
   // Live location during the shop's work hours (Settings > Sale > Salesman live location).
   const { data: settingsData } = useSettings();
   const saleSettings = (settingsData as { sale_settings?: Record<string, unknown> } | null)?.sale_settings;
@@ -137,9 +142,12 @@ const SalesmanLayout = () => {
   const [bannerDismissed, setBannerDismissed] = useState(() => readBannerDismissed());
   const showInstallBanner = !isInstalled && (installRequested || !bannerDismissed);
 
-  // Safety timeout to prevent infinite loading on slow mobile data
+  // Safety timeout to prevent infinite loading on slow mobile data (the access check, then the
+  // one-phone check: either one can hang on a weak signal).
+  const checkingPhone = hasAccess && deviceGate.state === "checking" && isOnline;
+  const stillChecking = isLoading || checkingPhone;
   useEffect(() => {
-    if (!isLoading) {
+    if (!stillChecking) {
       setLoadingTimedOut(false);
       return;
     }
@@ -148,7 +156,7 @@ const SalesmanLayout = () => {
       setLoadingTimedOut(true);
     }, LOADING_TIMEOUT);
     return () => clearTimeout(timer);
-  }, [isLoading]);
+  }, [stillChecking]);
 
   // The app's own screens download in the background once the salesman is in.
   useEffect(() => {
@@ -293,8 +301,7 @@ const SalesmanLayout = () => {
   };
 
   // Show loading state with orange spinner (with timeout fallback)
-  const checkingPhone = hasAccess && deviceGate.state === "checking" && isOnline;
-  if ((isLoading || checkingPhone) && !loadingTimedOut) {
+  if (stillChecking && !loadingTimedOut) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
@@ -309,7 +316,7 @@ const SalesmanLayout = () => {
   }
 
   // If loading timed out, show retry option instead of infinite spinner
-  if (isLoading && loadingTimedOut) {
+  if (stillChecking && loadingTimedOut) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-4">
         <Card className="max-w-md w-full border-orange-500/20">
@@ -326,7 +333,7 @@ const SalesmanLayout = () => {
             <div className="flex flex-col gap-2">
               <Button
                 onClick={() => window.location.reload()}
-                className="bg-orange-500 hover:bg-orange-600 text-white"
+                className="bg-orange-700 hover:bg-orange-800 text-white"
               >
                 Retry
               </Button>
@@ -377,9 +384,39 @@ const SalesmanLayout = () => {
               <Button
                 onClick={() => void deviceGate.recheck()}
                 disabled={deviceGate.isRechecking}
-                className="bg-orange-500 hover:bg-orange-600 text-white"
+                className="bg-orange-700 hover:bg-orange-800 text-white"
               >
                 {deviceGate.isRechecking ? "Checking…" : "Check again"}
+              </Button>
+              <Button variant="outline" onClick={() => signOut()}>
+                <LogOut className="h-4 w-4 mr-2" />
+                Logout
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  // The access check could not reach the server: say so, never "Access Denied".
+  if (!hasAccess && loadFailed) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center p-4" data-testid="fs-access-offline">
+        <Card className="max-w-md w-full border-orange-700/20">
+          <CardHeader className="text-center">
+            <div className="mx-auto w-12 h-12 bg-orange-700/10 rounded-full flex items-center justify-center mb-4">
+              <AlertCircle className="h-6 w-6 text-orange-700" />
+            </div>
+            <CardTitle className="text-lg">No connection</CardTitle>
+          </CardHeader>
+          <CardContent className="text-center space-y-4">
+            <p className="text-sm text-slate-600">
+              Could not check your Field Sales login. Check the internet and try again.
+            </p>
+            <div className="flex flex-col gap-2">
+              <Button onClick={retryAccess} className="bg-orange-700 hover:bg-orange-800 text-white">
+                Retry
               </Button>
               <Button variant="outline" onClick={() => signOut()}>
                 <LogOut className="h-4 w-4 mr-2" />
@@ -415,7 +452,7 @@ const SalesmanLayout = () => {
                     <Button
                       key={shop.id}
                       onClick={() => fieldSalesShops.openShop(shop.id)}
-                      className="bg-orange-500 hover:bg-orange-600 text-white"
+                      className="bg-orange-700 hover:bg-orange-800 text-white"
                     >
                       <Store className="h-4 w-4 mr-2" />
                       Open {shopDisplayName(shop, shop.slug)}
@@ -427,9 +464,11 @@ const SalesmanLayout = () => {
                 <LogOut className="h-4 w-4 mr-2" />
                 Logout
               </Button>
-              <Button variant="ghost" onClick={() => window.history.back()}>
-                Go Back
-              </Button>
+              {window.history.length > 1 && (
+                <Button variant="ghost" onClick={() => window.history.back()}>
+                  Go Back
+                </Button>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -439,6 +478,9 @@ const SalesmanLayout = () => {
 
   return (
     <div className="flex h-[100dvh] flex-col overflow-hidden bg-slate-50 text-slate-900" data-testid="field-sales-app">
+      {/* Payments, bills and stock saved at the shop reach the screens on show. */}
+      <OrgMoneyRealtimeInvalidation />
+      <LiveStockRefresh />
       {/* Offline / sync strip */}
       {(!isOnline || pendingActions > 0) && (
         <div
@@ -470,7 +512,7 @@ const SalesmanLayout = () => {
       {/* App bar (hidden on full-screen flows, which have their own) */}
       {!immersive && (
         <header
-          className="shrink-0 bg-gradient-to-r from-orange-600 to-orange-500 text-white shadow-sm"
+          className="shrink-0 bg-gradient-to-r from-orange-700 to-orange-600 text-white shadow-sm"
           style={{ paddingTop: FIELD_SALES_SAFE_TOP }}
         >
           <div className="flex h-14 items-center gap-2.5 px-3">
@@ -554,7 +596,7 @@ const SalesmanLayout = () => {
           <button
             type="button"
             onClick={handleInstall}
-            className="h-8 shrink-0 rounded-full bg-orange-500 px-3.5 text-xs font-semibold text-white active:bg-orange-600"
+            className="h-8 shrink-0 rounded-full bg-orange-700 px-3.5 text-xs font-semibold text-white active:bg-orange-800"
           >
             Install
           </button>
@@ -611,7 +653,7 @@ const SalesmanLayout = () => {
                     className="flex min-w-0 flex-col items-center justify-end pb-1.5"
                     data-testid="fs-nav-new-order"
                   >
-                    <span className="-mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-orange-500 to-orange-600 text-white shadow-lg shadow-orange-500/40 ring-4 ring-slate-50 active:scale-95">
+                    <span className="-mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-orange-600 to-orange-700 text-white shadow-lg shadow-orange-500/40 ring-4 ring-slate-50 active:scale-95">
                       <Plus className="h-7 w-7" strokeWidth={2.5} />
                     </span>
                     <span className="mt-0.5 w-full truncate text-center text-[11px] font-semibold leading-tight text-orange-600">

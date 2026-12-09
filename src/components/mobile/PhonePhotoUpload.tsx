@@ -4,10 +4,11 @@ import { Camera, ImagePlus, Loader2, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { ProductPhotoViewer } from "@/components/ProductPhotoViewer";
 import { cn } from "@/lib/utils";
-import { fetchColorCards, saveColorPhoto, type ColorCard, type PhotoFilter } from "@/lib/data/productColorImages";
+import { fetchColorCards, saveColorPhoto, type ColorCard, type PhotoFilter, type PhotoSaveStep } from "@/lib/data/productColorImages";
 
 export const PHONE_PHOTO_QUERY_HEAD = "phone-product-photos";
 const PAGE = 30;
+const STEP_LABEL: Record<PhotoSaveStep, string> = { preparing: "Preparing…", uploading: "Uploading…", saving: "Saving…" };
 
 /**
  * Product photos from the phone (Field Sales and the owner app, Dec 2026): find the article,
@@ -19,7 +20,8 @@ export function PhonePhotoUpload({ orgId, accent = "orange" }: { orgId: string; 
   const [searchText, setSearchText] = useState("");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<PhotoFilter>("missing");
-  const [busyKey, setBusyKey] = useState<string | null>(null);
+  // Every card being saved and its step: a salesman can take the next photo while one uploads.
+  const [busy, setBusy] = useState<ReadonlyMap<string, PhotoSaveStep>>(() => new Map());
   const [viewer, setViewer] = useState<{ url: string; name: string } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
@@ -30,6 +32,8 @@ export function PhonePhotoUpload({ orgId, accent = "orange" }: { orgId: string; 
     queryKey: [PHONE_PHOTO_QUERY_HEAD, orgId, search, filter],
     enabled: !!orgId,
     staleTime: 30_000,
+    // The app's default watches data/error only: "Load more" shows its spinner while it loads.
+    notifyOnChangeProps: ["data", "error", "isFetchingNextPage"],
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
       const page = await fetchColorCards(orgId, { search, photo: filter, limit: PAGE, offset: pageParam });
@@ -54,15 +58,32 @@ export function PhonePhotoUpload({ orgId, accent = "orange" }: { orgId: string; 
     const card = target.current;
     if (!file || !card) return;
     const key = keyOf(card);
-    setBusyKey(key);
+    target.current = null;
+    if (busy.has(key)) return;
+    const setStep = (step: PhotoSaveStep | null) =>
+      setBusy((old) => {
+        const next = new Map(old);
+        if (step) next.set(key, step);
+        else next.delete(key);
+        return next;
+      });
+    setStep("preparing");
+    const queryKey = [PHONE_PHOTO_QUERY_HEAD, orgId, search, filter];
     try {
-      const url = await saveColorPhoto(orgId, card, file);
-      // Show it at once on this card; the lists of every screen reload.
-      queryClient.setQueryData<typeof query.data>([PHONE_PHOTO_QUERY_HEAD, orgId, search, filter], (old) =>
-        old
-          ? { ...old, pages: old.pages.map((p) => ({ ...p, cards: p.cards.map((c) => (keyOf(c) === key ? { ...c, image_url: url, photo_count: c.product_ids.length } : c)) })) }
-          : old,
-      );
+      const url = await saveColorPhoto(orgId, card, file, setStep);
+      // Show it at once on this card (and the "with photo" count); the lists of every screen reload.
+      queryClient.setQueryData<typeof query.data>(queryKey, (old) => {
+        if (!old) return old;
+        const hadPhoto = old.pages.some((p) => p.cards.some((c) => keyOf(c) === key && !!c.image_url));
+        return {
+          ...old,
+          pages: old.pages.map((p, i) => ({
+            ...p,
+            withPhoto: i === 0 && !hadPhoto ? Math.min(p.all, p.withPhoto + 1) : p.withPhoto,
+            cards: p.cards.map((c) => (keyOf(c) === key ? { ...c, image_url: url, photo_count: c.product_ids.length } : c)),
+          })),
+        };
+      });
       void queryClient.invalidateQueries({ queryKey: ["product-color-cards"] });
       void queryClient.invalidateQueries({ queryKey: ["catalogue-products"] });
       toast.success(`Photo saved: ${card.product_name}${card.color ? ` · ${card.color}` : ""}`, {
@@ -71,12 +92,11 @@ export function PhonePhotoUpload({ orgId, accent = "orange" }: { orgId: string; 
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Photo not saved");
     } finally {
-      setBusyKey(null);
-      target.current = null;
+      setStep(null);
     }
   };
 
-  const tone = accent === "orange" ? "bg-orange-600 active:bg-orange-700" : "bg-blue-600 active:bg-blue-700";
+  const tone = accent === "orange" ? "bg-orange-700 active:bg-orange-800" : "bg-blue-700 active:bg-blue-800";
   const chip = (on: boolean) =>
     cn("rounded-full border px-3 py-1.5 text-sm font-semibold", on ? "border-slate-800 bg-slate-800 text-white" : "border-slate-200 bg-white text-slate-700");
 
@@ -169,7 +189,8 @@ export function PhonePhotoUpload({ orgId, accent = "orange" }: { orgId: string; 
         <div className="space-y-2">
           {cards.map((c) => {
             const key = keyOf(c);
-            const busy = busyKey === key;
+            const step = busy.get(key);
+            const isBusy = !!step;
             return (
               <div key={key} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm" data-testid="phone-photo-card">
                 <button
@@ -186,9 +207,10 @@ export function PhonePhotoUpload({ orgId, accent = "orange" }: { orgId: string; 
                       No photo
                     </span>
                   )}
-                  {busy ? (
-                    <span className="absolute inset-0 flex items-center justify-center bg-white/70">
+                  {isBusy ? (
+                    <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-white/80" data-testid="phone-photo-busy">
                       <Loader2 className="h-6 w-6 animate-spin text-slate-700" />
+                      <span className="text-[11px] font-semibold text-slate-700">{STEP_LABEL[step]}</span>
                     </span>
                   ) : null}
                 </button>
@@ -201,7 +223,7 @@ export function PhonePhotoUpload({ orgId, accent = "orange" }: { orgId: string; 
                   <div className="mt-2 flex gap-2">
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={isBusy}
                       onClick={() => choose(c, "camera")}
                       className={cn("flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl text-sm font-semibold text-white disabled:opacity-60", tone)}
                       data-testid="phone-photo-take"
@@ -210,7 +232,7 @@ export function PhonePhotoUpload({ orgId, accent = "orange" }: { orgId: string; 
                     </button>
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={isBusy}
                       onClick={() => choose(c, "gallery")}
                       className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 active:bg-slate-50 disabled:opacity-60"
                       data-testid="phone-photo-pick"

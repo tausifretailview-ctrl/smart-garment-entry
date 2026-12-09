@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
+import { useFieldSalesBack } from "@/hooks/useFieldSalesBack";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -62,6 +63,7 @@ interface Order {
 const SalesmanOrderView = () => {
   const { orderId } = useParams();
   const { navigate } = useOrgNavigation();
+  const goBack = useFieldSalesBack("/salesman/orders");
   const { currentOrganization, organizationRole } = useOrganization();
   const { user } = useAuth();
   const { hasSpecialPermission } = useUserPermissions();
@@ -72,6 +74,7 @@ const SalesmanOrderView = () => {
   const [items, setItems] = useState<OrderItem[]>([]);
   const { data: settings } = useSettings();
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [view, setView] = useState<OrderViewMode>("details");
   const [sizeGroups, setSizeGroups] = useState<Map<string, string[]>>(() => new Map());
   const [savingPdf, setSavingPdf] = useState(false);
@@ -127,14 +130,18 @@ const SalesmanOrderView = () => {
         .from("sale_orders")
         .select("*")
         .eq("id", orderId)
-        .single();
+        .eq("organization_id", currentOrganization!.id)
+        .is("deleted_at", null)
+        .maybeSingle();
 
       if (orderError) throw orderError;
       setOrder(orderData);
+      setLoadFailed(false);
+      if (!orderData) return;
 
       const { data: itemsData, error: itemsError } = await supabase
         .from("sale_order_items")
-        .select("id, product_id, product_name, size, color, order_qty, unit_price, line_total, fulfilled_qty")
+        .select("id, product_id, product_name, size, color, order_qty, unit_price, line_total, fulfilled_qty, gst_percent")
         .eq("order_id", orderId)
         .is("deleted_at", null);
 
@@ -175,6 +182,7 @@ const SalesmanOrderView = () => {
       }
     } catch (error) {
       console.error("Error fetching order:", error);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -242,10 +250,26 @@ const SalesmanOrderView = () => {
   if (!order) {
     return (
       <div className="p-4 text-center" style={{ paddingTop: `calc(${FIELD_SALES_SAFE_TOP} + 48px)` }}>
-        <p className="text-muted-foreground">Order not found</p>
-        <Button className="mt-4" onClick={() => navigate("/salesman/orders")}>
-          Back to Orders
-        </Button>
+        <p className="text-[15px] font-semibold text-slate-800">
+          {loadFailed ? "Couldn't load this order" : "Order not found"}
+        </p>
+        {loadFailed && <p className="mt-1 text-sm text-slate-600">Check the internet and try again.</p>}
+        <div className="mt-4 flex justify-center gap-2">
+          <Button variant="outline" onClick={goBack}>
+            Back to Orders
+          </Button>
+          {loadFailed && (
+            <Button
+              className="bg-orange-700 text-white hover:bg-orange-800"
+              onClick={() => {
+                setLoading(true);
+                void fetchOrderDetails();
+              }}
+            >
+              Retry
+            </Button>
+          )}
+        </div>
       </div>
     );
   }
@@ -254,13 +278,13 @@ const SalesmanOrderView = () => {
     <div className="flex min-h-full flex-col bg-slate-50" data-testid="fs-order-view">
       {/* App bar */}
       <div
-        className="sticky top-0 z-20 bg-gradient-to-r from-orange-600 to-orange-500 text-white shadow-sm"
+        className="sticky top-0 z-20 bg-gradient-to-r from-orange-700 to-orange-600 text-white shadow-sm"
         style={{ paddingTop: FIELD_SALES_SAFE_TOP }}
       >
         <div className="flex h-14 items-center gap-1 px-1.5">
           <button
             type="button"
-            onClick={() => navigate("/salesman/orders")}
+            onClick={goBack}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full active:bg-white/20"
             aria-label="Back"
           >
@@ -450,7 +474,7 @@ const SalesmanOrderView = () => {
         <button
           type="button"
           onClick={shareOrder}
-          className="flex h-12 flex-[1.4] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-[15px] font-bold text-white shadow-md shadow-orange-500/30 active:scale-[0.99]"
+          className="flex h-12 flex-[1.4] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-orange-700 text-[15px] font-bold text-white shadow-md shadow-orange-500/30 active:scale-[0.99]"
         >
           <Share2 className="h-4 w-4" />
           WhatsApp

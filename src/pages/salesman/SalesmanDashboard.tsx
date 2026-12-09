@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -60,27 +59,18 @@ const SalesmanDashboard = () => {
   const photosOn = isFieldSalesPhotoUploadOn(
     (settingsData as { sale_settings?: Record<string, unknown> } | null)?.sale_settings,
   );
-  const [stats, setStats] = useState<DashboardStats>({
-    todayOrders: 0,
-    pendingOrders: 0,
-    todayValue: 0,
-    customersVisited: 0,
-  });
-  const [recentOrders, setRecentOrders] = useState<RecentOrder[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    if (currentOrganization?.id && user?.id) {
-      fetchDashboardData();
-    }
-  }, [currentOrganization?.id, user?.id]);
-
-  const fetchDashboardData = async () => {
-    try {
+  // Shared cache (key head in LIVE_MONEY_QUERY_HEADS): a bill made from an order at the shop,
+  // or the app coming back to the front (useFieldSalesLiveRefresh), reloads Home.
+  const dayKey = format(new Date(), "yyyy-MM-dd");
+  const dashboardQuery = useQuery({
+    queryKey: ["fs-dashboard-orders", currentOrganization?.id, user?.id, dayKey],
+    enabled: !!currentOrganization?.id && !!user?.id,
+    notifyOnChangeProps: ["data", "error", "isFetching"],
+    queryFn: async () => {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
 
-      // Fetch today's orders for this salesman
+      // Today's orders of this salesman
       const { data: orders, error } = await supabase
         .from("sale_orders")
         .select("id, order_number, customer_name, customer_id, net_amount, created_at, status")
@@ -93,24 +83,25 @@ const SalesmanDashboard = () => {
       if (error) throw error;
 
       const todayOrders = orders || [];
-      const pendingOrders = todayOrders.filter(o => o.status === "pending").length;
-      const todayValue = todayOrders.reduce((sum, o) => sum + (o.net_amount || 0), 0);
-      const uniqueCustomers = new Set(todayOrders.map(o => o.customer_id)).size;
-
-      setStats({
+      const stats: DashboardStats = {
         todayOrders: todayOrders.length,
-        pendingOrders,
-        todayValue,
-        customersVisited: uniqueCustomers,
-      });
-
-      setRecentOrders(todayOrders.slice(0, 5));
-    } catch (error) {
-      console.error("Error fetching dashboard data:", error);
-    } finally {
-      setLoading(false);
-    }
+        pendingOrders: todayOrders.filter((o) => o.status === "pending").length,
+        todayValue: todayOrders.reduce((sum, o) => sum + (o.net_amount || 0), 0),
+        customersVisited: new Set(todayOrders.map((o) => o.customer_id)).size,
+      };
+      return { stats, recentOrders: todayOrders.slice(0, 5) as RecentOrder[] };
+    },
+  });
+  const stats: DashboardStats = dashboardQuery.data?.stats ?? {
+    todayOrders: 0,
+    pendingOrders: 0,
+    todayValue: 0,
+    customersVisited: 0,
   };
+  const recentOrders = dashboardQuery.data?.recentOrders ?? [];
+  const loading = dashboardQuery.data === undefined && !dashboardQuery.error;
+  const loadFailed = dashboardQuery.data === undefined && !!dashboardQuery.error;
+  const refreshing = dashboardQuery.isFetching;
 
   const quickActions = [
     { label: "Customers", hint: "Call, ledger, order", icon: Users, path: "/salesman/customers", tint: "bg-sky-100 text-sky-700" },
@@ -152,13 +143,30 @@ const SalesmanDashboard = () => {
         </div>
         <button
           type="button"
-          onClick={() => void fetchDashboardData()}
+          onClick={() => void dashboardQuery.refetch()}
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-slate-600 shadow-sm ring-1 ring-slate-200 active:bg-slate-100"
           aria-label="Refresh"
+          disabled={refreshing}
         >
-          <RefreshCw className="h-4 w-4" />
+          <RefreshCw className={cn("h-4 w-4", refreshing && "animate-spin")} />
         </button>
       </div>
+
+      {loadFailed && (
+        <div
+          className="flex items-center justify-between gap-2 rounded-2xl bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900 ring-1 ring-amber-200"
+          data-testid="fs-home-load-failed"
+        >
+          <span className="min-w-0">Couldn't load today's orders. Check the internet.</span>
+          <button
+            type="button"
+            onClick={() => void dashboardQuery.refetch()}
+            className="h-8 shrink-0 rounded-full bg-amber-700 px-3 text-xs font-semibold text-white active:bg-amber-800"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Today at a glance */}
       <section className="overflow-hidden rounded-3xl bg-slate-900 p-4 text-white shadow-lg" data-testid="fs-today-card">
@@ -190,7 +198,7 @@ const SalesmanDashboard = () => {
       <button
         type="button"
         onClick={() => navigate("/salesman/order/new")}
-        className="flex h-14 w-full items-center gap-3 rounded-2xl bg-gradient-to-r from-orange-500 to-orange-600 px-4 text-left text-white shadow-md shadow-orange-500/30 active:scale-[0.99]"
+        className="flex h-14 w-full items-center gap-3 rounded-2xl bg-gradient-to-r from-orange-600 to-orange-700 px-4 text-left text-white shadow-md shadow-orange-500/30 active:scale-[0.99]"
       >
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20">
           <Plus className="h-5 w-5" strokeWidth={2.5} />

@@ -112,6 +112,13 @@ export const LIVE_MONEY_QUERY_HEADS = [
   "loan-payments",
   "fee-collection-summary",
   "student-fee-payments-history",
+  // Field Sales app: Home totals, My Orders (a bill made from an order), the customer list's
+  // balances, the dues list and the customer ledger.
+  "fs-dashboard-orders",
+  "fs-my-orders",
+  "fs-customer-ledger",
+  "salesman-customer-list",
+  "salesman-outstanding",
 ] as const;
 
 const MONEY_HEADS: ReadonlySet<unknown> = new Set(LIVE_MONEY_QUERY_HEADS);

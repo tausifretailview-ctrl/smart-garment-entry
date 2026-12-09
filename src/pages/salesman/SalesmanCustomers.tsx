@@ -58,6 +58,8 @@ const SalesmanCustomers = () => {
     enabled: !!orgId,
     staleTime: STALE_FREQUENT,
     refetchOnWindowFocus: false,
+    // The app's default watches data/error only: the Refresh button spins while it reloads.
+    notifyOnChangeProps: ["data", "error", "isFetching"],
   });
 
   // Settings → Sale → "Salesmen see only their own customers" (SQL 168).
@@ -245,7 +247,7 @@ function CustomerCard({
         </button>
         <button
           type="button"
-          className="flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-orange-500 text-sm font-bold text-white shadow-sm active:bg-orange-600"
+          className="flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-orange-700 text-sm font-bold text-white shadow-sm active:bg-orange-800"
           onClick={() => onNavigate(`/salesman/order/new?customerId=${customer.id}`)}
         >
           <ShoppingCart className="h-4 w-4 shrink-0" />

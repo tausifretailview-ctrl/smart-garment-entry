@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
+import { useFieldSalesBack } from "@/hooks/useFieldSalesBack";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -264,6 +265,7 @@ const SalesmanOrderEntry = () => {
   // Edit a saved order (/salesman/order/:orderId/edit) until the shop accepts or bills it (SQL 110).
   const { orderId: editOrderId } = useParams<{ orderId?: string }>();
   const isEdit = !!editOrderId;
+  const goBack = useFieldSalesBack(isEdit ? `/salesman/order/${editOrderId}` : "/salesman");
   const [editLoading, setEditLoading] = useState(isEdit);
   const { sendWhatsApp } = useWhatsAppSend();
 
@@ -443,7 +445,7 @@ const SalesmanOrderEntry = () => {
         });
         if (block || !order) {
           toast.error(block || "This order was not found.");
-          navigate(`/salesman/order/${editOrderId}`);
+          navigate(`/salesman/order/${editOrderId}`, { replace: true });
           return;
         }
         const productIds = [...new Set((lines ?? []).map((l) => l.product_id).filter(Boolean))] as string[];
@@ -1191,6 +1193,17 @@ const SalesmanOrderEntry = () => {
       toast.error(`Invalid quantity for: ${itemNames}`);
       return;
     }
+    // No internet: say so plainly. The order stays on the phone as a draft (saved as he types).
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      savingLockRef.current = false;
+      if (!isEdit) void saveDraft({ selectedCustomer, orderItems, notes, orderNumber }, false);
+      toast.error(
+        isEdit
+          ? "No internet. Stay on this page and tap Save again when you are online."
+          : "No internet. The order is kept as a draft on this phone — tap Save again when you are online.",
+      );
+      return;
+    }
 
     // Validate total quantity is greater than zero
     const totalQuantity = orderItems.reduce((sum, item) => sum + item.quantity, 0);
@@ -1233,7 +1246,7 @@ const SalesmanOrderEntry = () => {
             `🛒 *Sales Order (updated)*\n\nOrder No: ${orderNumber}\nCustomer: ${selectedCustomer.customer_name}\n\n*Items:*\n${itemsList}\n\n*Total: ₹${netAmount.toLocaleString("en-IN")}*`,
           );
         }
-        navigate(`/salesman/order/${editOrderId}`);
+        navigate(`/salesman/order/${editOrderId}`, { replace: true });
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "The order was not saved");
       } finally {
@@ -1367,7 +1380,7 @@ const SalesmanOrderEntry = () => {
         await sendWhatsApp(selectedCustomer.phone, message);
       }
 
-      navigate("/salesman/orders");
+      navigate("/salesman/orders", { replace: true });
     } catch (error: any) {
       console.error("Error saving order:", error);
       toast.error(
@@ -1399,13 +1412,13 @@ const SalesmanOrderEntry = () => {
       ) : null}
       {/* App bar + customer */}
       <div
-        className="sticky top-0 z-20 bg-gradient-to-r from-orange-600 to-orange-500 text-white shadow-sm"
+        className="sticky top-0 z-20 bg-gradient-to-r from-orange-700 to-orange-600 text-white shadow-sm"
         style={{ paddingTop: FIELD_SALES_SAFE_TOP }}
       >
         <div className="flex h-14 items-center gap-1 px-1.5">
           <button
             type="button"
-            onClick={() => navigate(isEdit ? `/salesman/order/${editOrderId}` : "/salesman")}
+            onClick={goBack}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full active:bg-white/20"
             aria-label="Back"
           >
@@ -1458,7 +1471,7 @@ const SalesmanOrderEntry = () => {
                     </span>}
                   </span>
                 </span>
-                <span className="shrink-0 text-xs font-semibold text-orange-600">Change</span>
+                {!isEdit && <span className="shrink-0 text-xs font-semibold text-orange-700">Change</span>}
               </>
             ) : (
               <>
@@ -1721,7 +1734,7 @@ const SalesmanOrderEntry = () => {
               type="button"
               onClick={() => saveOrder(true)}
               disabled={saving}
-              className="flex h-12 flex-[1.4] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-[15px] font-bold text-white shadow-md shadow-orange-500/30 active:scale-[0.99] disabled:opacity-60"
+              className="flex h-12 flex-[1.4] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-orange-700 text-[15px] font-bold text-white shadow-md shadow-orange-500/30 active:scale-[0.99] disabled:opacity-60"
             >
               <Share2 className="h-4 w-4" />
               Save &amp; Share

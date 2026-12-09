@@ -51,10 +51,13 @@ const SalesmanOutstanding = () => {
     data: outstandingData,
     isLoading,
     isFetching,
+    error: outstandingError,
     refetch,
   } = useQuery({
     queryKey: ["salesman-outstanding", orgId],
     enabled: !!orgId,
+    // The app's default watches data/error only: the Refresh button spins while it reloads.
+    notifyOnChangeProps: ["data", "error", "isFetching"],
     staleTime: 120_000,
     refetchOnWindowFocus: false,
     queryFn: async () => {
@@ -201,7 +204,19 @@ const SalesmanOutstanding = () => {
       </div>
 
       <div className="flex-1 space-y-2.5 px-3 pb-6 pt-1">
-        {filteredCustomers.length === 0 ? (
+        {outstandingError && !outstandingData ? (
+          <div className="px-6 py-12 text-center" data-testid="fs-outstanding-load-failed">
+            <p className="text-[15px] font-semibold text-slate-800">Couldn't load the dues</p>
+            <p className="mt-1 text-sm text-slate-600">Check the internet and try again.</p>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              className="mt-4 inline-flex h-11 items-center rounded-full bg-orange-700 px-5 text-sm font-bold text-white active:bg-orange-800"
+            >
+              Retry
+            </button>
+          </div>
+        ) : filteredCustomers.length === 0 ? (
           <div className="px-6 py-12 text-center">
             <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
               <IndianRupee className="h-8 w-8" />
@@ -249,7 +264,7 @@ const SalesmanOutstanding = () => {
                   </button>
                   <button
                     type="button"
-                    className="flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-orange-500 text-sm font-bold text-white shadow-sm active:bg-orange-600"
+                    className="flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-orange-700 text-sm font-bold text-white shadow-sm active:bg-orange-800"
                     onClick={() => openPaymentLink(customer)}
                   >
                     <Link2 className="h-4 w-4 shrink-0" />

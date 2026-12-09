@@ -29,7 +29,7 @@ export default function SalesmanInvoiceView() {
   return (
     <div className="flex min-h-full flex-col bg-slate-50" data-testid="fs-invoice-view">
       <div
-        className="sticky top-0 z-20 bg-gradient-to-r from-orange-600 to-orange-500 text-white shadow-sm print:hidden"
+        className="sticky top-0 z-20 bg-gradient-to-r from-orange-700 to-orange-600 text-white shadow-sm print:hidden"
         style={{ paddingTop: FIELD_SALES_SAFE_TOP }}
       >
         <div className="flex h-14 items-center gap-1 px-1.5">

@@ -43,6 +43,9 @@ export default function FieldSalesAuth() {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [orgLoading, setOrgLoading] = useState(true);
+  // The shop lookup failed for lack of internet (not a wrong link): offer Retry, not "not found".
+  const [orgLoadFailed, setOrgLoadFailed] = useState(false);
+  const [orgLoadTry, setOrgLoadTry] = useState(0);
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [orgSettings, setOrgSettings] = useState<OrgSettings | null>(null);
   const [error, setError] = useState<string>("");
@@ -71,6 +74,7 @@ export default function FieldSalesAuth() {
         return;
       }
 
+      setOrgLoadFailed(false);
       try {
         // The public shop lookup (same as the shop login): works before sign-in, where the
         // organizations and settings tables are not readable, and accepts "ellanoor" for "ella-noor".
@@ -79,7 +83,8 @@ export default function FieldSalesAuth() {
           | { id?: string; name?: string; slug?: string; settings?: unknown; business_name?: string; bill_barcode_settings?: OrgSettings["bill_barcode_settings"] }
           | null;
 
-        if (error || !info?.id || !info.slug) {
+        if (error) throw error;
+        if (!info?.id || !info.slug) {
           setError("Organization not found");
           setOrgLoading(false);
           return;
@@ -90,13 +95,14 @@ export default function FieldSalesAuth() {
       } catch (err) {
         console.error("Error fetching organization:", err);
         setError("Failed to load organization");
+        setOrgLoadFailed(true);
       } finally {
         setOrgLoading(false);
       }
     };
 
     fetchOrganization();
-  }, [orgSlug]);
+  }, [orgSlug, orgLoadTry]);
 
   useEffect(() => {
     const checkUserAccess = async () => {
@@ -248,7 +254,7 @@ export default function FieldSalesAuth() {
 
   if (orgLoading) {
     return (
-      <div className="flex h-dvh items-center justify-center bg-gradient-to-br from-orange-600 to-orange-500">
+      <div className="flex h-dvh items-center justify-center bg-gradient-to-br from-orange-700 to-orange-600">
         <Loader2 className="h-8 w-8 animate-spin text-white" />
       </div>
     );
@@ -271,9 +277,37 @@ export default function FieldSalesAuth() {
     </div>
   );
 
+  if (!organization && orgLoadFailed) {
+    return (
+      <div className="flex h-dvh flex-col overflow-y-auto bg-gradient-to-br from-orange-700 to-orange-600">
+        {band}
+        <div
+          className="-mt-5 flex flex-1 flex-col items-center rounded-t-[28px] bg-white px-5 pt-10 text-center"
+          data-testid="fs-login-offline"
+        >
+          <AlertCircle className="h-12 w-12 text-orange-600" />
+          <h2 className="mt-3 text-xl font-bold text-slate-900">No connection</h2>
+          <p className="mt-1 max-w-xs text-sm text-slate-600">
+            Could not reach the shop. Check the internet and try again.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setOrgLoading(true);
+              setOrgLoadTry((n) => n + 1);
+            }}
+            className="mt-5 inline-flex h-12 items-center rounded-full bg-orange-700 px-6 text-base font-bold text-white active:bg-orange-800"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!organization) {
     return (
-      <div className="flex h-dvh flex-col overflow-y-auto bg-gradient-to-br from-orange-600 to-orange-500">
+      <div className="flex h-dvh flex-col overflow-y-auto bg-gradient-to-br from-orange-700 to-orange-600">
         {band}
         <div className="-mt-5 flex flex-1 flex-col items-center rounded-t-[28px] bg-white px-5 pt-10 text-center">
           <AlertCircle className="h-12 w-12 text-orange-500" />
@@ -296,7 +330,7 @@ export default function FieldSalesAuth() {
 
   return (
     <div
-      className="flex h-dvh flex-col overflow-y-auto bg-gradient-to-br from-orange-600 to-orange-500"
+      className="flex h-dvh flex-col overflow-y-auto bg-gradient-to-br from-orange-700 to-orange-600"
       data-testid="field-sales-login"
     >
       {band}
@@ -382,7 +416,7 @@ export default function FieldSalesAuth() {
             <button
               type="submit"
               disabled={loading}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-base font-bold text-white shadow-md shadow-orange-500/30 active:scale-[0.99] disabled:opacity-60"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-orange-700 text-base font-bold text-white shadow-md shadow-orange-500/30 active:scale-[0.99] disabled:opacity-60"
             >
               {loading ? (
                 <>
