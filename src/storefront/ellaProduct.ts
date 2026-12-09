@@ -29,6 +29,11 @@ export type EllaStorefrontProduct = {
   sectionLabel: string | null;
   price: number | null;
   priceLabel: string;
+  /** Price before the store-wide discount (Website → Theme), shown struck through; null without one. */
+  originalPrice: number | null;
+  originalPriceLabel: string;
+  /** "10% off" / "₹300 off" beside the price while the store-wide discount applies. */
+  discountLabel: string | null;
   images: string[];
   /** 360° spin frames in shooting order; empty when the listing has none. */
   spin: string[];
@@ -97,6 +102,10 @@ export function toEllaStorefrontProduct(product: PublicStorefrontProduct): EllaS
     product.display_price != null && Number.isFinite(Number(product.display_price))
       ? Number(product.display_price)
       : null;
+  const originalPrice =
+    price != null && product.original_price != null && Number(product.original_price) > price
+      ? Number(product.original_price)
+      : null;
   const fabric =
     String(product.brand || "").trim().length > 18
       ? String(product.brand).trim()
@@ -114,6 +123,9 @@ export function toEllaStorefrontProduct(product: PublicStorefrontProduct): EllaS
     sectionLabel: product.section_label || null,
     price,
     priceLabel: formatStorefrontPrice(price),
+    originalPrice,
+    originalPriceLabel: originalPrice != null ? formatStorefrontPrice(originalPrice) : "",
+    discountLabel: originalPrice != null ? product.discount_label?.trim() || null : null,
     images: Array.isArray(product.photo_urls) ? product.photo_urls.filter(Boolean) : [],
     spin: cleanSpinUrls(product.spin_urls),
     fabric,

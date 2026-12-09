@@ -37,6 +37,7 @@ import { StoreSizeHelperSettings } from "@/components/website/StoreSizeHelperSet
 import { StoreTrialRoomSettings } from "@/components/website/StoreTrialRoomSettings";
 import { StoreSignalsSettings } from "@/components/website/StoreSignalsSettings";
 import { StoreOutOfStockSettings } from "@/components/website/StoreOutOfStockSettings";
+import { StoreDiscountSettings } from "@/components/website/StoreDiscountSettings";
 import { StoreRequestsSettings } from "@/components/website/StoreRequestsSettings";
 import { StoreStripsSettings } from "@/components/website/StoreStripsSettings";
 import { activeWebsiteSections } from "@/lib/websiteSections";
@@ -334,6 +335,8 @@ export function WebsiteThemePanel({
           </div>
 
           <StoreOutOfStockSettings orgId={orgId} />
+
+          <StoreDiscountSettings orgId={orgId} />
 
           <StoreStripsSettings orgId={orgId} />
 

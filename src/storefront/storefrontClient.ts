@@ -16,6 +16,7 @@ import { parseStorefrontCurrency, parseStorefrontStrips } from "@/lib/storefront
 import { enrichPublicStorefrontShop, type OrgPublicInfoSlice } from "./storefrontTheme";
 import { offerFromRpc, perksFromRpc, type StorefrontOffer, type StorefrontPerks } from "./ellaPerks";
 import { parseStorefrontHideOutOfStock, storefrontVisibleProducts } from "@/lib/storefrontOutOfStock";
+import { applyStorefrontDiscount, parseStorefrontDiscount } from "@/lib/storefrontDiscount";
 
 const storefrontClient = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -60,11 +61,13 @@ export async function loadPublicStorefront(slug: string): Promise<PublicStorefro
   }
 
   if (orgInfo?.id && payload.products?.length) {
-    const [details, spins] = await Promise.all([
-      loadWebsiteProductDetails(orgInfo.id),
-      loadWebsiteProductSpins(orgInfo.id),
-    ]);
+    const { details, spins } = await loadWebsiteProductExtras(slug, orgInfo.id);
     payload.products = applyProductSpins(applyWebsiteProductDetails(payload.products, details), spins);
+  }
+
+  // Website → Theme → "Discount on all products": the old price stays for the struck-through label.
+  if (payload.products?.length) {
+    payload.products = applyStorefrontDiscount(payload.products, parseStorefrontDiscount(orgInfo?.settings));
   }
 
   payload.theme = parseStorefrontTheme(orgInfo?.settings);
@@ -80,6 +83,39 @@ export async function loadPublicStorefront(slug: string): Promise<PublicStorefro
   payload.reviews = parsePublicProductReviews(reviewsRes.error ? null : reviewsRes.data);
 
   return attachSectionsToPublicPayload(payload, orgInfo?.settings);
+}
+
+type WebsiteProductExtraRow = { id: string; display_name?: string | null; description?: string | null; spin_urls?: unknown };
+
+/**
+ * Website name, description and 360° frames per listing. First through
+ * get_public_website_product_details (SQL 171): a server function that reads only the active
+ * listings of a published store, so it does not depend on the table's public read rules. Before
+ * that function exists (or if it fails) the store reads the table directly as before.
+ */
+async function loadWebsiteProductExtras(
+  slug: string,
+  orgId: string,
+): Promise<{
+  details: Array<{ id: string; display_name: string | null; description: string | null }>;
+  spins: Array<{ id: string; spin_urls: unknown }>;
+}> {
+  try {
+    const { data, error } = await storefrontClient.rpc("get_public_website_product_details" as never, { p_slug: slug } as never);
+    if (!error && Array.isArray(data)) {
+      const rows = (data as WebsiteProductExtraRow[]).filter((r) => r && typeof r.id === "string");
+      return {
+        details: rows
+          .filter((r) => r.display_name || r.description)
+          .map((r) => ({ id: r.id, display_name: r.display_name ?? null, description: r.description ?? null })),
+        spins: rows.filter((r) => Array.isArray(r.spin_urls) && r.spin_urls.length > 0).map((r) => ({ id: r.id, spin_urls: r.spin_urls })),
+      };
+    }
+  } catch {
+    /* function not added yet: read the table below */
+  }
+  const [details, spins] = await Promise.all([loadWebsiteProductDetails(orgId), loadWebsiteProductSpins(orgId)]);
+  return { details, spins };
 }
 
 /**

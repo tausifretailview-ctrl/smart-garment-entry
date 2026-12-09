@@ -87,6 +87,8 @@ export type PublicStorefrontVariant = {
   size: string | null;
   color: string | null;
   display_price: number | null;
+  /** Price before the store-wide discount (Website → Theme); absent when no discount applies. */
+  original_price?: number | null;
   stock_status: WebsiteStockStatus;
   stock_left: number | null;
 };
@@ -104,6 +106,10 @@ export type PublicStorefrontProduct = {
   category: string | null;
   display_order: number;
   display_price: number | null;
+  /** Price before the store-wide discount (Website → Theme); absent when no discount applies. */
+  original_price?: number | null;
+  /** "10% off" / "₹300 off" when the store-wide discount lowered this product's price. */
+  discount_label?: string | null;
   photo_urls: string[];
   stock_status: WebsiteStockStatus;
   stock_left: number | null;

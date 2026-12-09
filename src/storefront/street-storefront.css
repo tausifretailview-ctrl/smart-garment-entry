@@ -551,6 +551,9 @@ body.ella-root.street-root { overflow-x: clip; }
 }
 
 .street-store .st-card-price { font-size: 14px; font-weight: 700; }
+.street-store .st-price-deal { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.street-store .st-price-was { color: var(--st-muted); font-size: 0.8em; font-weight: 500; text-decoration: line-through; }
+.street-store .st-price-off { color: #c62828; font-size: 0.72em; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
 .street-store .st-card-sizes { color: var(--st-muted); font-size: 11px; letter-spacing: 0.04em; }
 
 /* --- collection ----------------------------------------------------------- */
