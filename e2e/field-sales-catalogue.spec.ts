@@ -105,7 +105,7 @@ test("Field Sales: more than 240 products are made as several PDFs, not an error
   page.on("download", (d) => names.push(d.suggestedFilename()));
   await screen.getByTestId("fs-catalogue-download").click();
   await expect.poll(() => names.length, { timeout: 60_000 }).toBe(2);
-  expect(names.sort()).toEqual([expect.stringMatching(/_Part1of2\.pdf$/), expect.stringMatching(/_Part2of2\.pdf$/)]);
+  expect(names.sort()).toEqual([expect.stringMatching(/^AURA - \d{2}-\d{2}-\d{4} \(Part 1 of 2\)\.pdf$/), expect.stringMatching(/^AURA - \d{2}-\d{2}-\d{4} \(Part 2 of 2\)\.pdf$/)]);
   await expect(page.getByText(/240 products per catalogue/)).toHaveCount(0);
 
   // Fewer than 241 selected: one PDF, no note.

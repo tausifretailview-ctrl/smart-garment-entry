@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  catalogueFileName,
   buildCatalogueItems,
   catalogueSearchOptions,
   cataloguePriceLine,
@@ -194,5 +195,29 @@ describe("catalogueSearchOptions (tick products in the search list)", () => {
     const out = catalogueSearchOptions(rows, 2);
     expect(out.map((o) => o.name)).toEqual(["A", "B"]);
     expect(out[0].hasPhoto).toBe(true);
+  });
+});
+
+describe("catalogueFileName", () => {
+  const date = new Date(2026, 11, 9);
+  it("names the file after the ticked brand and the date", () => {
+    expect(catalogueFileName({ tickedBrands: ["JTC"], itemBrands: ["JTC"], shopName: "KS Footwear", date })).toBe("JTC - 09-12-2026.pdf");
+  });
+  it("uses the products' own brand when no brand is ticked", () => {
+    expect(catalogueFileName({ tickedBrands: [], itemBrands: ["JTC", "jtc", " JTC "], shopName: "KS", date })).toBe("JTC - 09-12-2026.pdf");
+    expect(catalogueFileName({ tickedBrands: [], itemBrands: ["JTC", "Lux"], shopName: "KS", date })).toBe("JTC, Lux - 09-12-2026.pdf");
+  });
+  it("falls back to the shop name for many or no brands", () => {
+    expect(catalogueFileName({ tickedBrands: [], itemBrands: ["A", "B", "C", "D"], shopName: "KS Footwear", date })).toBe("KS Footwear Catalogue - 09-12-2026.pdf");
+    expect(catalogueFileName({ tickedBrands: [], itemBrands: ["", " "], shopName: "", date })).toBe("Product Catalogue - 09-12-2026.pdf");
+  });
+  it("shortens a long list of ticked brands", () => {
+    expect(catalogueFileName({ tickedBrands: ["A", "B", "C", "D", "E"], itemBrands: [], shopName: "KS", date })).toBe("A, B, C +2 - 09-12-2026.pdf");
+  });
+  it("adds the part number and drops characters a file name cannot hold", () => {
+    expect(
+      catalogueFileName({ tickedBrands: ["JTC/Kids:*"], itemBrands: [], shopName: "KS", date, part: { index: 1, count: 3 } }),
+    ).toBe("JTC Kids - 09-12-2026 (Part 2 of 3).pdf");
+    expect(catalogueFileName({ tickedBrands: ["JTC"], itemBrands: [], shopName: "KS", date, part: { index: 0, count: 1 } })).toBe("JTC - 09-12-2026.pdf");
   });
 });
