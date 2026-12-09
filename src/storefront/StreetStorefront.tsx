@@ -229,6 +229,24 @@ function isBuyable(product: EllaStorefrontProduct): boolean {
 
 /* --- product card --------------------------------------------------------- */
 
+/**
+ * The price line: with the store-wide discount (Website → Theme) the old price is struck through
+ * and the offer ("₹300 off") follows the new price.
+ */
+function StreetPrice({ product, className }: { product: EllaStorefrontProduct; className: string }) {
+  if (!product.priceLabel) return <span className={className}>Price on request</span>;
+  if (!product.originalPriceLabel) return <span className={className}>{product.priceLabel}</span>;
+  return (
+    <span className={`${className} st-price-deal`}>
+      <span className="st-price-now">{product.priceLabel}</span>
+      <s className="st-price-was" aria-label={`Was ${product.originalPriceLabel}`}>
+        {product.originalPriceLabel}
+      </s>
+      {product.discountLabel ? <span className="st-price-off">{product.discountLabel}</span> : null}
+    </span>
+  );
+}
+
 function StreetCard({
   product,
   wished,
@@ -291,7 +309,7 @@ function StreetCard({
       </div>
       <button type="button" className="st-card-body" onClick={() => onOpen(product)}>
         <span className="st-card-name">{product.name}</span>
-        <span className="st-card-price">{product.priceLabel || "Price on request"}</span>
+        <StreetPrice product={product} className="st-card-price" />
         <StreetRatingLine productId={product.productId} />
         {sizes.length > 0 ? <span className="st-card-sizes">{sizes.slice(0, 7).join(" · ")}</span> : null}
       </button>
@@ -630,7 +648,9 @@ function StreetProductPage({
             detailed
             onClick={() => document.getElementById("st-reviews")?.scrollIntoView({ behavior: "smooth", block: "start" })}
           />
-          <div className="st-pdp-price">{product.priceLabel || "Price on request"}</div>
+          <div className="st-pdp-price">
+            <StreetPrice product={product} className="st-pdp-price-line" />
+          </div>
           {liveNotes.length > 0 ? (
             <div className="st-pdp-live">
               {liveNotes.map((note) => (
@@ -951,7 +971,14 @@ export function StreetStorefront({
         const product =
           activeCurrency === "INR"
             ? converted
-            : { ...converted, priceLabel: formatShopperPrice(converted.price, activeCurrency, currencyConfig) };
+            : {
+                ...converted,
+                priceLabel: formatShopperPrice(converted.price, activeCurrency, currencyConfig),
+                originalPriceLabel:
+                  converted.originalPrice != null
+                    ? formatShopperPrice(converted.originalPrice, activeCurrency, currencyConfig)
+                    : "",
+              };
         // No photo yet: the first 360° frame if there is one, else a drawn sample picture
         // (captioned as such) instead of an empty box.
         if (product.images.length === 0 && hasProductSpin(product.spin)) return { ...product, images: [product.spin[0]] };

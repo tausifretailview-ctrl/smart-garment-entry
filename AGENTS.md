@@ -39,7 +39,7 @@ EzzyERP — one Vite + React + TypeScript web app (multi-tenant retail POS / bil
 
 ### Public store (Street / Zari themes)
 - The header stays at the top only while `<body>` is not a scroll box: keep `body.ella-root.street-root { overflow-x: clip }` (`street-storefront.css`); `overflow-x: hidden` there makes the sticky header scroll away with the page.
-- The store's name, logo and address come from `organizations.settings.storefront_profile` (Website → Store profile, `src/lib/storefrontProfile.ts`) before the company's. `get_org_public_info` sends only a fixed list of settings keys: a new key the public store reads is added to that list (latest copy: `supabase/migrations/20270818120000_store_profile_public_info.sql`).
+- The store's name, logo and address come from `organizations.settings.storefront_profile` (Website → Store profile, `src/lib/storefrontProfile.ts`) before the company's. `get_org_public_info` sends only a fixed list of settings keys: a new key the public store reads is added to that list (latest copy: `supabase/migrations/20270824120000_store_description_discount.sql`, SQL 171).
 - The store colour is the accent picked in Store profile, else the logo's colour (`src/lib/logoColor.ts`, `storeBrandColor`); Street with neither stays black and white. Videos and the 3D slideshow render on phones only.
 - Flags (currency picker in the header) are drawn SVGs (`src/storefront/currencyFlags.tsx`), never emoji: Windows shows flag emoji as two letters. The banner takes the shape of its first photo (`--st-hero-ratio`), so a phone shows the whole banner; a banner's optional phone photo (`mobile_image_url`, Website → Theme) is used below 1024px (`STREET_PHONE_BANNER_MEDIA`) for a tall phone banner, never taller than the screen under the header.
 

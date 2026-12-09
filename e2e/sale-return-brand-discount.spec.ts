@@ -24,7 +24,12 @@ const soldLine = (customerId: string, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-async function open(page: import("@playwright/test").Page, backend: import("./support/mockBackend").MockBackend, line: Record<string, unknown>) {
+async function open(
+  page: import("@playwright/test").Page,
+  backend: import("./support/mockBackend").MockBackend,
+  line: Record<string, unknown>,
+  beforeGoto?: () => Promise<void>,
+) {
   backend.addRows("customers", [customer]).addRows("products", [product]).addRows("product_variants", [variant]).addRows("sale_items", [line]);
   backend.addRows("customer_brand_discounts", [
     { id: "bd-1", organization_id: E2E_ORG_ID, customer_id: "cust-1", brand: "FLITE", discount_percent: 20 },
@@ -36,6 +41,7 @@ async function open(page: import("@playwright/test").Page, backend: import("./su
     return_number: "SR/26-27/9",
     items_inserted: (args.p_items as unknown[]).length,
   }));
+  await beforeGoto?.();
   await page.goto(`/${E2E_ORG_SLUG}/sale-return-entry`);
   await expect(page.getByTestId("sale-return-number")).toHaveValue("SR/26-27/9", { timeout: 60_000 });
   await page.getByRole("combobox").filter({ hasText: "Select customer" }).click();
@@ -76,4 +82,16 @@ test("on his own bill: what he paid, with that bill's Disc %", async ({ page, ba
   await expect(row.getByTestId("sale-return-line-price")).toContainText("₹300.00");
   await expect(row.getByTestId("sale-return-line-disc")).toHaveValue("25");
   await expect(row).toContainText("₹225.00");
+});
+
+test("barcode scanned before his brand discounts have loaded still gets the discount", async ({ page, backend }) => {
+  // A slow network: his brand-wise discounts arrive 3 s after the customer is picked.
+  const row = await open(page, backend, soldLine("cust-other"), async () => {
+    await page.route(/\/rest\/v1\/customer_brand_discounts/, async (route) => {
+      await new Promise((r) => setTimeout(r, 3000));
+      await route.fallback();
+    });
+  });
+  await expect(row.getByTestId("sale-return-line-disc")).toHaveValue("20");
+  await expect(row).toContainText("₹240.00");
 });

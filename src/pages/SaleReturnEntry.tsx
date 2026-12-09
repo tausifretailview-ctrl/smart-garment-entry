@@ -153,7 +153,7 @@ export default function SaleReturnEntry() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState<string>("");
   // The customer's brand-wise discount (Customer Master), given by default as on the Sale Bill.
-  const { getBrandDiscountForProduct } = useCustomerBrandDiscounts(selectedCustomer || null);
+  const { ensureBrandDiscountForProduct } = useCustomerBrandDiscounts(selectedCustomer || null);
   const [customerSearchOpen, setCustomerSearchOpen] = useState(false);
   const [customerSearchTerm, setCustomerSearchTerm] = useState("");
   const [returnDate, setReturnDate] = useState<string>(istCalendarYmd());
@@ -522,7 +522,9 @@ export default function SaleReturnEntry() {
   };
 
   /** A new line's price: as billed when found on a bill, else sale price less the brand discount. */
-  const priceNewLine = (
+  // The customer's brand list is read fresh (waiting for it if it is still loading), so an item
+  // scanned right after picking the customer still gets the brand discount.
+  const priceNewLine = async (
     fromSale: { price: number; originalPrice?: number; discountPercent?: number; mrp?: number } | null,
     product: { product_name: string; brand?: string | null },
     variant: { sale_price: number; mrp?: number | null },
@@ -530,7 +532,10 @@ export default function SaleReturnEntry() {
     saleReturnLinePricing({
       fromSale,
       salePrice: Number(variant.sale_price) || 0,
-      brandDiscountPercent: getBrandDiscountForProduct(product.brand || null, product.product_name) || 0,
+      brandDiscountPercent:
+        fromSale || useOriginalPriceForReturn
+          ? 0
+          : (await ensureBrandDiscountForProduct(product.brand || null, product.product_name)) || 0,
       useOriginalPrice: useOriginalPriceForReturn,
       mrp: variant.mrp,
     });
@@ -560,7 +565,7 @@ export default function SaleReturnEntry() {
     }
 
     const fetchedResult = await getPriceFromSale(variantId, originalSaleId || undefined, useOriginalPriceForReturn);
-    const priced = priceNewLine(fetchedResult, product, variant);
+    const priced = await priceNewLine(fetchedResult, product, variant);
 
     const newItem: ReturnItem = {
       productId: product.id,
@@ -689,7 +694,7 @@ export default function SaleReturnEntry() {
         originalSaleId || undefined,
         useOriginalPriceForReturn,
       );
-      const priced = priceNewLine(fetchedResult, productSnap, variantSnap);
+      const priced = await priceNewLine(fetchedResult, productSnap, variantSnap);
 
       const newItem: ReturnItem = {
         productId: productSnap.id,

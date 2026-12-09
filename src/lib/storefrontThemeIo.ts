@@ -1,4 +1,9 @@
 import { parseStorefrontHideOutOfStock, STOREFRONT_HIDE_OUT_OF_STOCK_KEY } from "@/lib/storefrontOutOfStock";
+import {
+  parseStorefrontDiscountSetting,
+  STOREFRONT_DISCOUNT_KEY,
+  type StorefrontDiscountSetting,
+} from "@/lib/storefrontDiscount";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { compressImageFile } from "@/lib/compressImage";
@@ -137,6 +142,16 @@ export async function loadStorefrontHideOutOfStock(orgId: string): Promise<boole
 
 export async function saveStorefrontHideOutOfStock(orgId: string, enabled: boolean): Promise<void> {
   await patchOrgSettings(orgId, { [STOREFRONT_HIDE_OUT_OF_STOCK_KEY]: { enabled } }, "the out-of-stock setting");
+}
+
+/** "Discount on all products" (Website → Theme): % or ₹ off every website price. */
+export async function loadStorefrontDiscount(orgId: string): Promise<StorefrontDiscountSetting> {
+  return parseStorefrontDiscountSetting(await readOrgSettings(orgId));
+}
+
+export async function saveStorefrontDiscount(orgId: string, setting: StorefrontDiscountSetting): Promise<void> {
+  const clean = parseStorefrontDiscountSetting({ [STOREFRONT_DISCOUNT_KEY]: setting });
+  await patchOrgSettings(orgId, { [STOREFRONT_DISCOUNT_KEY]: clean }, "the website discount");
 }
 
 /** Notice strips and currency picker (Website → Theme → Notices & currency). */
