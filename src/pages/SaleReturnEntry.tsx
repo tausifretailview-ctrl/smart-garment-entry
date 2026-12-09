@@ -1,7 +1,7 @@
 import { istCalendarYmd } from "@/lib/localDayBounds";
 import { syncBillPointsAfterReturn } from "@/lib/data/billPointsAfterReturn";
 import { saveSaleEditWithLines } from "@/lib/data/saveSaleEdit";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { getAccountingEngineSettingsRow } from "@/lib/data/orgSettings";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { logError } from "@/lib/errorLogger";
@@ -56,6 +56,16 @@ import {
   lookupSoldVariantForSaleReturn,
 } from "@/utils/saleReturnBarcodeLookup";
 import { useSettings } from "@/hooks/useSettings";
+import { useUserPermissions } from "@/hooks/useUserPermissions";
+import { useCustomerBrandDiscounts } from "@/hooks/useCustomerBrandDiscounts";
+import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
+import {
+  clampSaleReturnDiscount,
+  isMissingSaleReturnExtraColumn,
+  saleReturnLinePricing,
+  saleReturnPriceAfterDiscount,
+  withoutSaleReturnExtraColumns,
+} from "@/utils/saleReturnLineDiscount";
 import { isAtomicBillSaveEnabled } from "@/lib/saveSaleAtomic";
 import { ATOMIC_RETURN_ID_PLACEHOLDER, saveReturnWithItemsAtomic } from "@/lib/saveReturnAtomic";
 import {
@@ -106,7 +116,11 @@ interface ReturnItem {
   hsnCode?: string;
   maxReturnable?: number;
   originalPrice?: number;
+  /** Line Disc % (as billed, or the customer's brand-wise discount). */
   discountPercent?: number;
+  /** Rate before the line discount; unitPrice is after it. */
+  basePrice?: number;
+  mrp?: number;
 }
 
 export default function SaleReturnEntry() {
@@ -116,6 +130,10 @@ export default function SaleReturnEntry() {
   const { toast } = useToast();
   const { currentOrganization } = useOrganization();
   const { data: settingsData } = useSettings();
+  // MRP and Disc % columns follow the Sale Bill's (User Rights → columns).
+  const { isColumnVisible } = useUserPermissions();
+  const showMrpCol = isColumnVisible("sales_invoice", "mrp");
+  const showDiscCol = isColumnVisible("sales_invoice", "disc_percent");
   const queryClient = useQueryClient();
 
   const isEditMode = !!editId;
@@ -134,6 +152,8 @@ export default function SaleReturnEntry() {
 
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState<string>("");
+  // The customer's brand-wise discount (Customer Master), given by default as on the Sale Bill.
+  const { getBrandDiscountForProduct } = useCustomerBrandDiscounts(selectedCustomer || null);
   const [customerSearchOpen, setCustomerSearchOpen] = useState(false);
   const [customerSearchTerm, setCustomerSearchTerm] = useState("");
   const [returnDate, setReturnDate] = useState<string>(istCalendarYmd());
@@ -198,6 +218,7 @@ export default function SaleReturnEntry() {
     originalUnitPrice?: number;
     discountPercent?: number;
     rawItem: SaleItemPriceFields;
+    mrp?: number;
   }>>([]);
   const [linkedSaleFlatDiscount, setLinkedSaleFlatDiscount] = useState(0);
   const [linkedSaleRoundOff, setLinkedSaleRoundOff] = useState(0);
@@ -315,6 +336,13 @@ export default function SaleReturnEntry() {
         gstPercent: item.gst_percent,
         lineTotal: item.line_total,
         hsnCode: item.hsn_code || "",
+        // SQL 170 columns (empty on older returns).
+        mrp: Number((item as { mrp?: number | null }).mrp) > 0 ? Number((item as { mrp?: number | null }).mrp) : undefined,
+        basePrice:
+          Number((item as { price_before_discount?: number | null }).price_before_discount) > 0
+            ? Number((item as { price_before_discount?: number | null }).price_before_discount)
+            : undefined,
+        discountPercent: clampSaleReturnDiscount((item as { discount_percent?: number | null }).discount_percent) || undefined,
       }));
 
       setReturnItems(mappedItems);
@@ -436,22 +464,31 @@ export default function SaleReturnEntry() {
     variantId: string,
     specificSaleId?: string,
     useOriginalPrice?: boolean,
-  ): Promise<{ price: number; originalPrice?: number; discountPercent?: number } | null> => {
+  ): Promise<{ price: number; originalPrice?: number; discountPercent?: number; mrp?: number } | null> => {
     try {
+      // No bill linked but a customer picked: this customer's last bill of the barcode (what he
+      // paid, with his brand-wise discount), not the last bill of anyone.
+      const byCustomer = !specificSaleId && !!selectedCustomer;
       let query = supabase
         .from('sale_items')
-        .select('unit_price, per_qty_net_amount, line_total, quantity, discount_percent, net_after_discount')
+        .select(
+          byCustomer
+            ? 'unit_price, per_qty_net_amount, line_total, quantity, discount_percent, net_after_discount, mrp, sales!inner(customer_id)'
+            : 'unit_price, per_qty_net_amount, line_total, quantity, discount_percent, net_after_discount, mrp',
+        )
         .eq('variant_id', variantId)
         .is('deleted_at', null);
 
       if (specificSaleId) {
         query = query.eq('sale_id', specificSaleId);
       } else {
+        if (byCustomer) query = query.eq('sales.customer_id', selectedCustomer);
         query = query.order('created_at', { ascending: false }).limit(1);
       }
 
-      const { data } = await query.maybeSingle();
-      if (!data) return null;
+      const { data: row } = await query.maybeSingle();
+      if (!row) return null;
+      const data = row as unknown as SaleItemPriceFields & { unit_price: number; discount_percent: number | null; mrp?: number | null };
 
       let billFlat = linkedSaleFlatDiscount;
       let billRound = linkedSaleRoundOff;
@@ -478,11 +515,25 @@ export default function SaleReturnEntry() {
       const origPrice = data.unit_price && data.unit_price > 0 ? data.unit_price : undefined;
       const discPct =
         data.discount_percent && data.discount_percent > 0 ? data.discount_percent : undefined;
-      return { price, originalPrice: origPrice, discountPercent: discPct };
+      return { price, originalPrice: origPrice, discountPercent: discPct, mrp: Number(data.mrp) > 0 ? Number(data.mrp) : undefined };
     } catch {
       return null;
     }
   };
+
+  /** A new line's price: as billed when found on a bill, else sale price less the brand discount. */
+  const priceNewLine = (
+    fromSale: { price: number; originalPrice?: number; discountPercent?: number; mrp?: number } | null,
+    product: { product_name: string; brand?: string | null },
+    variant: { sale_price: number; mrp?: number | null },
+  ) =>
+    saleReturnLinePricing({
+      fromSale,
+      salePrice: Number(variant.sale_price) || 0,
+      brandDiscountPercent: getBrandDiscountForProduct(product.brand || null, product.product_name) || 0,
+      useOriginalPrice: useOriginalPriceForReturn,
+      mrp: variant.mrp,
+    });
 
   // Helper: fetch max returnable qty for a variant
   const getMaxReturnable = async (variantId: string, barcode?: string | null): Promise<number> => {
@@ -509,7 +560,7 @@ export default function SaleReturnEntry() {
     }
 
     const fetchedResult = await getPriceFromSale(variantId, originalSaleId || undefined, useOriginalPriceForReturn);
-    let unitPrice = fetchedResult?.price ?? variant.sale_price;
+    const priced = priceNewLine(fetchedResult, product, variant);
 
     const newItem: ReturnItem = {
       productId: product.id,
@@ -518,13 +569,15 @@ export default function SaleReturnEntry() {
       size: variant.size,
       barcode: variant.barcode,
       quantity: 1,
-      unitPrice,
+      unitPrice: priced.unitPrice,
       gstPercent: variant.gst_per,
-      lineTotal: unitPrice,
+      lineTotal: priced.unitPrice,
       hsnCode: product.hsn_code || '',
       maxReturnable,
       originalPrice: fetchedResult?.originalPrice,
-      discountPercent: fetchedResult?.discountPercent,
+      discountPercent: priced.discountPercent,
+      basePrice: priced.basePrice,
+      mrp: priced.mrp,
     };
 
     setReturnItems([...returnItems, newItem]);
@@ -636,7 +689,7 @@ export default function SaleReturnEntry() {
         originalSaleId || undefined,
         useOriginalPriceForReturn,
       );
-      const unitPrice = fetchedResult?.price ?? variantSnap.sale_price;
+      const priced = priceNewLine(fetchedResult, productSnap, variantSnap);
 
       const newItem: ReturnItem = {
         productId: productSnap.id,
@@ -646,13 +699,15 @@ export default function SaleReturnEntry() {
         color: variantSnap.color || undefined,
         barcode: variantSnap.barcode,
         quantity: 1,
-        unitPrice,
+        unitPrice: priced.unitPrice,
         gstPercent: variantSnap.gst_per,
-        lineTotal: unitPrice,
+        lineTotal: priced.unitPrice,
         hsnCode: productSnap.hsn_code || "",
         maxReturnable,
         originalPrice: fetchedResult?.originalPrice,
-        discountPercent: fetchedResult?.discountPercent,
+        discountPercent: priced.discountPercent,
+        basePrice: priced.basePrice,
+        mrp: priced.mrp,
       };
       setReturnItems((prev) => [...prev, newItem]);
       setBarcodeInput("");
@@ -684,6 +739,19 @@ export default function SaleReturnEntry() {
     setReturnItems(updated);
   };
 
+  /** Disc % typed on a line: price after discount = Price × (1 − Disc %). */
+  const updateDiscount = (index: number, value: string) => {
+    const disc = clampSaleReturnDiscount(value);
+    setReturnItems((prev) =>
+      prev.map((item, i) => {
+        if (i !== index) return item;
+        const base = item.basePrice ?? item.unitPrice;
+        const unitPrice = saleReturnPriceAfterDiscount(base, disc);
+        return { ...item, basePrice: base, discountPercent: disc, unitPrice, lineTotal: item.quantity * unitPrice };
+      }),
+    );
+  };
+
   const removeItem = (index: number) => {
     setReturnItems(returnItems.filter((_, i) => i !== index));
   };
@@ -699,7 +767,7 @@ export default function SaleReturnEntry() {
       const { data: sale, error: saleError } = await supabase
         .from('sales')
         .select(
-          'id, customer_id, flat_discount_amount, round_off, is_cancelled, payment_status, sale_number, sale_items(id, product_id, variant_id, product_name, size, color, barcode, unit_price, gst_percent, hsn_code, quantity, line_total, per_qty_net_amount, net_after_discount, discount_percent)',
+          'id, customer_id, flat_discount_amount, round_off, is_cancelled, payment_status, sale_number, sale_items(id, product_id, variant_id, product_name, size, color, barcode, unit_price, mrp, gst_percent, hsn_code, quantity, line_total, per_qty_net_amount, net_after_discount, discount_percent)',
         )
         .eq('organization_id', currentOrganization.id)
         .eq('sale_number', originalSaleNumber.trim())
@@ -780,6 +848,7 @@ export default function SaleReturnEntry() {
               ? item.discount_percent
               : undefined,
           rawItem: raw,
+          mrp: Number(item.mrp) > 0 ? Number(item.mrp) : undefined,
         };
       });
 
@@ -836,7 +905,9 @@ export default function SaleReturnEntry() {
           lineTotal,
           hsnCode: item.hsnCode,
           originalPrice: item.originalUnitPrice,
-          discountPercent: item.discountPercent,
+          discountPercent: useOriginalPriceForReturn ? 0 : clampSaleReturnDiscount(item.discountPercent),
+          basePrice: useOriginalPriceForReturn ? unitPrice : (item.originalUnitPrice ?? unitPrice),
+          mrp: item.mrp,
         }];
       });
     });
@@ -845,6 +916,13 @@ export default function SaleReturnEntry() {
     setSelectedSaleItemIds(new Set());
     toast({ title: 'Added', description: `${toAdd.length} item(s) added to return` });
   };
+
+  /** MRP, price before discount and Disc % saved on the line (SQL 170). */
+  const saleReturnLineExtras = (item: ReturnItem) => ({
+    mrp: item.mrp ?? mrpByVariant.get(item.variantId) ?? null,
+    price_before_discount: item.basePrice ?? null,
+    discount_percent: item.discountPercent ?? null,
+  });
 
   const calculateTotals = () => {
     const grossAmount = returnItems.reduce((sum, item) => sum + item.lineTotal, 0);
@@ -1009,15 +1087,24 @@ export default function SaleReturnEntry() {
             gst_percent: item.gstPercent,
             line_total: item.lineTotal,
             hsn_code: item.hsnCode || null,
+            ...saleReturnLineExtras(item),
           }));
 
-          await saveSaleEditWithLines({
-            kind: "sale_return",
-            organizationId: currentOrganization!.id,
-            documentId: editId,
-            header: returnHeader,
-            rows: itemsToInsert,
-          });
+          const saveEdit = (rows: typeof itemsToInsert) =>
+            saveSaleEditWithLines({
+              kind: "sale_return",
+              organizationId: currentOrganization!.id,
+              documentId: editId,
+              header: returnHeader,
+              rows,
+            });
+          try {
+            await saveEdit(itemsToInsert);
+          } catch (err) {
+            // SQL 170 not run yet (old step-by-step save): the lines were put back; save without MRP / Disc %.
+            if (!isMissingSaleReturnExtraColumn(err)) throw err;
+            await saveEdit(withoutSaleReturnExtraColumns(itemsToInsert));
+          }
         } else {
           const { error: updateError } = await supabase
             .from("sale_returns")
@@ -1130,6 +1217,7 @@ export default function SaleReturnEntry() {
             gst_percent: item.gstPercent,
             line_total: item.lineTotal,
             hsn_code: item.hsnCode || null,
+            ...saleReturnLineExtras(item),
           }));
 
           // Plan Phase 2 (returns): number, header and lines in one database transaction.
@@ -1184,9 +1272,15 @@ export default function SaleReturnEntry() {
             if (returnError) throw returnError;
             createdReturnId = insertedReturn.id;
 
-            const { error: itemsError } = await supabase
+            let { error: itemsError } = await supabase
               .from("sale_return_items")
               .insert(buildReturnItems(insertedReturn.id));
+            // SQL 170 not run yet: save the lines without MRP / Disc %.
+            if (itemsError && isMissingSaleReturnExtraColumn(itemsError)) {
+              ({ error: itemsError } = await supabase
+                .from("sale_return_items")
+                .insert(withoutSaleReturnExtraColumns(buildReturnItems(insertedReturn.id))));
+            }
 
             if (itemsError) throw itemsError;
             savedReturn = insertedReturn as Record<string, unknown> & { id: string; return_number?: string };
@@ -1303,6 +1397,29 @@ export default function SaleReturnEntry() {
 
   const totals = calculateTotals();
   const totalReturnQty = returnItems.reduce((sum, item) => sum + item.quantity, 0);
+  // Disc % like the Sale Bill: when its column is on, or a line has a discount.
+  const showDiscColumn = showDiscCol || returnItems.some((i) => (i.discountPercent || 0) > 0);
+
+  // MRP of lines that do not carry one (older returns, products added before SQL 170): read from
+  // the barcode, a few ids at a time.
+  const mrpMissingIds = useMemo(
+    () => [...new Set(returnItems.filter((i) => !(i.mrp && i.mrp > 0) && i.variantId).map((i) => i.variantId))].sort(),
+    [returnItems],
+  );
+  const { data: mrpRows } = useQuery({
+    queryKey: ["sale-return-line-mrp", currentOrganization?.id, mrpMissingIds],
+    enabled: showMrpCol && !!currentOrganization?.id && mrpMissingIds.length > 0,
+    staleTime: 5 * 60_000,
+    queryFn: () =>
+      fetchInIdBatches<{ id: string; mrp: number | null }>(mrpMissingIds, (batch) =>
+        supabase.from("product_variants").select("id, mrp").in("id", batch) as never,
+      ),
+  });
+  const mrpByVariant = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of mrpRows ?? []) if (Number(r.mrp) > 0) m.set(r.id, Number(r.mrp));
+    return m;
+  }, [mrpRows]);
   const taxableAmount =
     taxType === "inclusive" ? totals.grossAmount - totals.gstAmount : totals.grossAmount;
   const displayNetAmount = totals.netAmount;
@@ -1760,7 +1877,13 @@ export default function SaleReturnEntry() {
                     <TableHead className="w-[80px] text-center !text-[15px] uppercase font-bold text-black h-11">Color</TableHead>
                     <TableHead className="w-[110px] text-center !text-[15px] uppercase font-bold text-black h-11">Barcode</TableHead>
                     <TableHead className="w-[80px] text-center text-[13px] uppercase font-bold text-black h-11">Qty</TableHead>
+                    {showMrpCol && (
+                      <TableHead className="w-[90px] text-right text-[13px] uppercase font-bold text-black h-11" data-testid="sale-return-col-mrp">MRP</TableHead>
+                    )}
                     <TableHead className="w-[96px] text-right text-[13px] uppercase font-bold text-black h-11 bg-neutral-100">Price</TableHead>
+                    {showDiscColumn && (
+                      <TableHead className="w-[80px] text-center text-[13px] uppercase font-bold text-black h-11" data-testid="sale-return-col-disc">Disc %</TableHead>
+                    )}
                     <TableHead className="w-[64px] text-center text-[13px] uppercase font-bold text-black h-11">GST%</TableHead>
                     <TableHead className="w-[96px] text-right text-[13px] uppercase font-bold text-black h-11 border-l-2 border-black bg-neutral-100">Total</TableHead>
                     <TableHead className="w-[40px] h-11" />
@@ -1790,16 +1913,45 @@ export default function SaleReturnEntry() {
                           )}
                         </div>
                       </TableCell>
-                      <TableCell className="text-right !text-[15px] font-mono font-semibold text-black py-1.5">
-                        ₹{item.unitPrice.toFixed(2)}
-                        {useOriginalPriceForReturn && item.discountPercent ? (
-                          <span className="block text-[10px] text-black/50 font-normal">(before disc)</span>
-                        ) : item.originalPrice && item.originalPrice !== item.unitPrice ? (
-                          <span className="block text-[10px] text-black/50 font-normal">
-                            MRP ₹{item.originalPrice.toFixed(0)}
-                          </span>
-                        ) : null}
+                      {showMrpCol && (
+                        <TableCell className="text-right !text-[15px] font-mono text-black/80 py-1.5" data-testid="sale-return-line-mrp">
+                          {(() => {
+                            const mrp = item.mrp ?? mrpByVariant.get(item.variantId);
+                            return mrp ? `₹${mrp.toFixed(2)}` : "-";
+                          })()}
+                        </TableCell>
+                      )}
+                      <TableCell className="text-right !text-[15px] font-mono font-semibold text-black py-1.5" data-testid="sale-return-line-price">
+                        {(() => {
+                          const base = item.basePrice ?? item.unitPrice;
+                          const afterDisc = saleReturnPriceAfterDiscount(base, item.discountPercent || 0);
+                          return (
+                            <>
+                              ₹{base.toFixed(2)}
+                              {Math.abs(afterDisc - item.unitPrice) > 0.01 || (!showDiscColumn && Math.abs(base - item.unitPrice) > 0.01) ? (
+                                <span className="block text-[10px] text-black/50 font-normal">Net ₹{item.unitPrice.toFixed(2)}</span>
+                              ) : null}
+                            </>
+                          );
+                        })()}
                       </TableCell>
+                      {showDiscColumn && (
+                        <TableCell className="py-1 text-center">
+                          <Input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.01"
+                            value={item.discountPercent ? String(item.discountPercent) : ""}
+                            placeholder="0"
+                            onChange={(e) => updateDiscount(index, e.target.value)}
+                            onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                            aria-label={`Disc % ${item.productName} ${item.size}`}
+                            data-testid="sale-return-line-disc"
+                            className="w-[64px] h-8 mx-auto text-center text-sm border-black/20 font-mono"
+                          />
+                        </TableCell>
+                      )}
                       <TableCell className="text-center !text-[15px] font-mono text-black py-1.5">{item.gstPercent}%</TableCell>
                       <TableCell className="text-right font-bold text-[15px] font-mono tabular-nums text-black py-1.5 border-l-2 border-black/10">
                         ₹{item.lineTotal.toFixed(2)}
