@@ -58,6 +58,7 @@ import { generateNextBarcodes } from "@/lib/data/barcodeSeries";
 import { createPieceVariantsInBulk, type PieceVariant } from "@/utils/purchasePieceVariants";
 import { insertProductsPreferringPurchaseFlag } from "@/utils/productCreatedInPurchaseColumn";
 import { useOrganization } from "@/contexts/OrganizationContext";
+import { shopDisplayName } from "@/lib/shopShortName";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSettings, useProductFieldSettings } from "@/hooks/useSettings";
 import { useDcVisibility } from "@/hooks/useDcVisibility";
@@ -9326,7 +9327,7 @@ const PurchaseEntry = () => {
         {excelImportLoading && <ExcelImportLoadingOverlay progress={excelImportLoading} />}
         <MobilePageHeader
           title={isEditMode ? "Edit Purchase" : "Purchase Entry"}
-          subtitle={softwareBillNo || "NEW"}
+          subtitle={[softwareBillNo || "NEW", shopDisplayName(currentOrganization)].filter(Boolean).join(" · ")}
           backTo="/purchase-bills"
         />
 
@@ -9526,6 +9527,8 @@ const PurchaseEntry = () => {
         onNext={handleNextBill}
         lastBill={!isEditMode && lastPurchaseBill && lineItems.length > 0 ? lastPurchaseBill : null}
         showRestoring={isRestoringDraft && lineItems.length === 0}
+        shopName={shopDisplayName(currentOrganization)}
+        shopFullName={currentOrganization?.name ?? undefined}
       />
 
       <main className={cn(entryPageMainClass, "purchase-entry-main")}>
