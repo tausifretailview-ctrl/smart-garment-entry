@@ -5692,6 +5692,30 @@ export default function Settings() {
                           </p>
                         )}
 
+                        <div className="settings-check">
+                          <Checkbox
+                            id="allow_manual_points_edit"
+                            checked={(settings.sale_settings as any)?.allow_manual_points_edit === true}
+                            onCheckedChange={(checked) =>
+                              setSettings({
+                                ...settings,
+                                sale_settings: {
+                                  ...settings.sale_settings,
+                                  allow_manual_points_edit: checked === true,
+                                } as any,
+                              })
+                            }
+                          />
+                          <div>
+                            <Label htmlFor="allow_manual_points_edit" className="font-normal cursor-pointer">
+                              Allow manual points change in Customer Master
+                            </Label>
+                            <p className="text-xs text-muted-foreground">
+                              Off: a customer's points change only from bills. On: users can type a points balance in Customer Master.
+                            </p>
+                          </div>
+                        </div>
+
                         {/* Points Redemption Settings */}
                         <div className="space-y-4 pt-4 border-t border-dashed">
                           <h4 className="font-medium text-primary flex items-center gap-2">

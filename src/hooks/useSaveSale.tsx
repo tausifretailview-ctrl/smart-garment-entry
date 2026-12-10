@@ -13,7 +13,13 @@ import { useOrganization } from "@/contexts/OrganizationContext";
 import { useToast } from "@/hooks/use-toast";
 import { useCustomerPoints } from "@/hooks/useCustomerPoints";
 import { invalidateCustomerPointsRelatedQueries } from "@/utils/customerPointsQueryInvalidation";
-import { syncSalePoints, type PointsDb } from "@/lib/data/customerPoints";
+import {
+  checkBillPointsAvailable,
+  notEnoughPointsMessage,
+  syncSalePoints,
+  type BillPointsDb,
+  type PointsDb,
+} from "@/lib/data/customerPoints";
 import { resolveSaleCrmPointsPrint } from "@/utils/retailErpInvoicePrint";
 import type { SaveSaleRuntimeOptions, PosWhatsAppPdfCaptureMeta } from "@/utils/saveSaleRuntimeOptions";
 import { isNetworkFailure, offlineSaleBlockReason } from "@/lib/offlinePos/offlinePosCore";
@@ -1357,6 +1363,28 @@ export const useSaveSale = () => {
    * A saved bill was edited: bring its points to what the bill is now (database step
    * sync_customer_points_for_sale; nothing happens until that SQL is run).
    */
+  /**
+   * Points on the bill must not be more than the customer has (balance now plus what this same
+   * bill already used, when it is an edit). Checked before anything is written; shows why.
+   * Returns true when the save must stop.
+   */
+  const pointsOverBalance = async (saleData: SaleData, saleId: string | null): Promise<boolean> => {
+    const points = Math.max(0, Math.round(Number(saleData.pointsRedeemed) || 0));
+    if (points <= 0 || !saleData.customerId) return false;
+    const res = await checkBillPointsAvailable(supabase as unknown as BillPointsDb, {
+      customerId: saleData.customerId,
+      points,
+      saleId,
+    });
+    if (res.ok) return false;
+    invalidateCustomerPointsRelatedQueries(queryClient, {
+      organizationId: currentOrganization?.id,
+      customerId: saleData.customerId,
+    });
+    toast({ title: "Not enough points", description: notEnoughPointsMessage(res), variant: "destructive" });
+    return true;
+  };
+
   const syncEditedBillPoints = async (
     saleData: SaleData,
     saleId: string,
@@ -1458,6 +1486,11 @@ export const useSaveSale = () => {
         description: "Cannot save sale with no items",
         variant: "destructive",
       });
+      return null;
+    }
+
+    if (await pointsOverBalance(saleData, null)) {
+      savingLockRef.current = false;
       return null;
     }
 
@@ -2287,6 +2320,11 @@ export const useSaveSale = () => {
       return null;
     }
 
+    if (await pointsOverBalance(saleData, saleId)) {
+      savingLockRef.current = false;
+      return null;
+    }
+
     const hasNamedCustomer = () =>
       !!saleData.customerName?.trim() &&
       saleData.customerName.trim().toLowerCase() !== "walk-in customer";
@@ -2944,6 +2982,11 @@ export const useSaveSale = () => {
         description: "You must be logged in to complete sales",
         variant: "destructive",
       });
+      return null;
+    }
+
+    if (await pointsOverBalance(saleData, heldSaleId)) {
+      savingLockRef.current = false;
       return null;
     }
 

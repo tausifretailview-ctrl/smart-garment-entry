@@ -2175,3 +2175,43 @@ export async function fetchPosDashboardSales(
     cancelFilter: "active",
   });
 }
+
+export type PosDashboardPointsRedeemed = { amount: number; bills: number };
+
+/**
+ * "Points Redeemed" KPI card (shops with CRM points on): ₹ of points used on the bills the
+ * dashboard shows (same date / search / user / salesman / cancel filters as the other cards;
+ * the Paid/Pending and payment-method table filters are ignored, like the other cards).
+ * Reads only bills that used points, so it stays small.
+ */
+export async function fetchPosDashboardPointsRedeemed(
+  client: SupabaseClient,
+  filters: PosDashboardFilters,
+): Promise<PosDashboardPointsRedeemed> {
+  if (!filters.organizationId) return { amount: 0, bills: 0 };
+  const scope = buildPosDashboardSummaryScopeFilters(filters);
+  const resolution = await resolvePosSearch(client, scope);
+  const largeIds = largeIdRestriction(resolution);
+  const rows: Array<{ points_redeemed_amount?: number | null }> = [];
+  if (largeIds) {
+    const found = (await fetchFilteredRowsForIds(client, scope, largeIds, "id, sale_date, points_redeemed_amount")) as Array<{
+      points_redeemed_amount?: number | null;
+    }>;
+    rows.push(...found.filter((r) => (Number(r.points_redeemed_amount) || 0) > 0));
+  } else {
+    const PAGE_SIZE = 1000;
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      let query: any = buildPosDashboardBaseQuery(client, scope, "id, points_redeemed_amount")
+        .gt("points_redeemed_amount", 0)
+        .range(offset, offset + PAGE_SIZE - 1);
+      query = applyResolvedPosSearch(query, resolution);
+      const { data, error } = await query;
+      if (error) throw error;
+      if (!data?.length) break;
+      rows.push(...data);
+      if (data.length < PAGE_SIZE) break;
+    }
+  }
+  const amount = rows.reduce((sum, r) => sum + (Number(r.points_redeemed_amount) || 0), 0);
+  return { amount: Math.round(amount * 100) / 100, bills: rows.length };
+}

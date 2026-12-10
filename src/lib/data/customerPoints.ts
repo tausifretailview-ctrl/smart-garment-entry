@@ -155,3 +155,58 @@ export async function checkPointsAvailable(
   const balance = Math.max(0, num((data as { points_balance?: unknown }).points_balance));
   return { ok: balance >= extra, balance, short: Math.max(0, extra - balance) };
 }
+
+type HistoryRow = { points?: unknown; transaction_type?: unknown; description?: unknown };
+export type BillPointsDb = {
+  from: (table: string) => {
+    select: (cols: string) => {
+      eq: (k: string, v: string) => {
+        eq: (k: string, v: string) => PromiseLike<{ data: unknown; error: DbError }>;
+        single: () => Query;
+      };
+    };
+  };
+};
+
+/**
+ * Points this saved bill has already taken from the customer's balance: its "redeemed" row
+ * plus any "Redeem correction" rows written when it was edited. 0 for a new or held bill.
+ */
+export async function pointsAlreadyOnBill(db: BillPointsDb, saleId: string, customerId: string): Promise<number> {
+  const { data, error } = await db
+    .from("customer_points_history")
+    .select("points, transaction_type, description")
+    .eq("sale_id", saleId)
+    .eq("customer_id", customerId);
+  if (error || !Array.isArray(data)) return 0;
+  let used = 0;
+  for (const row of data as HistoryRow[]) {
+    const kind = String(row.transaction_type || "");
+    const isRedeemCorrection = kind === "adjusted" && String(row.description || "").startsWith("Redeem correction");
+    if (kind === "redeemed" || isRedeemCorrection) used -= num(row.points);
+  }
+  return Math.max(0, used);
+}
+
+/**
+ * The last check before any bill is saved (POS, Sales Invoice, held bill, edit): the points on
+ * the bill may not be more than the customer's balance now plus what this same bill already
+ * used. The database checks the same thing (migration 20271210120000); this one stops the save
+ * before anything is written and gives a clear message.
+ */
+export async function checkBillPointsAvailable(
+  db: BillPointsDb,
+  args: { customerId: string | null | undefined; points: number | null | undefined; saleId?: string | null },
+): Promise<{ ok: boolean; balance: number; short: number; alreadyOnBill: number }> {
+  const wanted = Math.max(0, Math.round(num(args.points)));
+  if (!args.customerId || wanted <= 0) return { ok: true, balance: 0, short: 0, alreadyOnBill: 0 };
+  const already = args.saleId ? await pointsAlreadyOnBill(db, args.saleId, args.customerId) : 0;
+  const res = await checkPointsAvailable(db as never, args.customerId, wanted, already);
+  return { ...res, alreadyOnBill: already };
+}
+
+/** Message for a bill that uses more points than the customer has. */
+export function notEnoughPointsMessage(res: { balance: number; short: number; alreadyOnBill: number }): string {
+  const has = res.balance + res.alreadyOnBill;
+  return `This customer has only ${has} points to use on this bill (${res.short} short). Lower the points and save again.`;
+}

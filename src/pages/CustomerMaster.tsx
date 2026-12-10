@@ -269,6 +269,12 @@ const CustomerMaster = () => {
   const ownCustomersRule = readFieldSalesOwnCustomersOnly((orgSettings as { sale_settings?: unknown } | null)?.sale_settings);
   const enablePointsSystem = !!(orgSettings as { sale_settings?: { enable_points_system?: boolean } } | null)
     ?.sale_settings?.enable_points_system;
+  // Typing a points balance by hand is off unless Settings → Sale allows it (Dec 2026: a manual
+  // 800 → 1100 change was then redeemed on a bill).
+  const allowManualPoints =
+    enablePointsSystem &&
+    (orgSettings as { sale_settings?: { allow_manual_points_edit?: boolean } } | null)?.sale_settings
+      ?.allow_manual_points_edit === true;
   const defaultColumnVisibility = useMemo(
     () => ({
       ...CUSTOMER_MASTER_DEFAULT_COLUMN_VISIBILITY,
@@ -755,7 +761,7 @@ const CustomerMaster = () => {
       });
       assertNoCustomerDuplicate(duplicateCheck);
       
-      const pointsBalance = enablePointsSystem ? parseCustomerPointsInput(data.points_balance) : 0;
+      const pointsBalance = allowManualPoints ? parseCustomerPointsInput(data.points_balance) : 0;
       const creditTerms = industrialMode.enabled ? parseCustomerCreditTermsInput(creditTermsForm) : null;
 
       const customerData: any = {
@@ -807,7 +813,7 @@ const CustomerMaster = () => {
       queryClient.invalidateQueries({ queryKey: ["customers-count"] });
       queryClient.invalidateQueries({ queryKey: ["customer-segment-counts"] });
       invalidateCustomers(currentOrganization?.id);
-      if (enablePointsSystem && parseCustomerPointsInput(variables.points_balance) > 0) {
+      if (allowManualPoints && parseCustomerPointsInput(variables.points_balance) > 0) {
         invalidateCustomerPointsRelatedQueries(queryClient, {
           organizationId: currentOrganization?.id,
         });
@@ -839,7 +845,7 @@ const CustomerMaster = () => {
       assertNoCustomerDuplicate(duplicateCheck);
       
       const previousPoints = Number(editingCustomer?.points_balance ?? 0);
-      const nextPoints = enablePointsSystem ? parseCustomerPointsInput(data.points_balance) : previousPoints;
+      const nextPoints = allowManualPoints ? parseCustomerPointsInput(data.points_balance) : previousPoints;
       const creditTerms = industrialMode.enabled ? parseCustomerCreditTermsInput(creditTermsForm) : null;
 
       const customerData: any = {
@@ -857,7 +863,7 @@ const CustomerMaster = () => {
         ...(ownCustomersRule ? customerSalesmanPatch(salesmanId, editingSalesmanRef.current) : {}),
         ...customerPrintDetailsPatch(printDetails, editingPrintDetailsRef.current),
       };
-      if (enablePointsSystem) {
+      if (allowManualPoints) {
         customerData.points_balance = nextPoints;
       }
       const { error } = await supabase
@@ -871,7 +877,7 @@ const CustomerMaster = () => {
       await saveCustomerCreditTerms(id, creditTerms);
 
       const pointsDelta = nextPoints - previousPoints;
-      if (enablePointsSystem && pointsDelta !== 0) {
+      if (allowManualPoints && pointsDelta !== 0) {
         const { error: historyError } = await supabase.from("customer_points_history").insert({
           organization_id: currentOrganization.id,
           customer_id: id,
@@ -2021,8 +2027,13 @@ const CustomerMaster = () => {
                     value={formData.points_balance}
                     onChange={(e) => setFormData({ ...formData, points_balance: e.target.value })}
                     placeholder="0"
+                    disabled={!allowManualPoints}
                   />
-                  <p className="text-[10px] text-muted-foreground mt-0.5">Set or correct balance for existing customers</p>
+                  <p className="text-[10px] text-muted-foreground mt-0.5">
+                    {allowManualPoints
+                      ? "Set or correct balance for existing customers"
+                      : "Changes only from bills. To edit by hand, turn it on in Settings → Sale."}
+                  </p>
                 </div>
               )}
               <div className="flex items-center justify-between rounded-lg border p-3">
@@ -2349,8 +2360,13 @@ const CustomerMaster = () => {
                             onChange={(e) => setFormData({ ...formData, points_balance: e.target.value })}
                             placeholder="0"
                             className="h-9 tabular-nums"
+                            disabled={!allowManualPoints}
                           />
-                          <p className="text-[10px] text-muted-foreground mt-0.5">Manual balance for legacy customers</p>
+                          <p className="text-[10px] text-muted-foreground mt-0.5">
+                    {allowManualPoints
+                      ? "Manual balance for legacy customers"
+                      : "Changes only from bills. To edit by hand, turn it on in Settings → Sale."}
+                  </p>
                         </div>
                       )}
                     </div>

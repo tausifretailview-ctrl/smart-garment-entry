@@ -30,6 +30,7 @@ import {
   resolvePosDashboardDateRange,
   resolvePosDashboardVoucherLookbackFrom,
   type PosDashboardSummaryStats,
+  fetchPosDashboardPointsRedeemed,
 } from "@/utils/posDashboardSales";
 import {
   POS_DASHBOARD_SEARCH_HINT,
@@ -116,6 +117,7 @@ import {
   PAYMENT_RECEIPT_DIALOG_FOOTER_CLASS,
 } from "@/utils/paymentReceiptPrintConfig";
 import { mapSaleFinancerDetailsForInvoice } from "@/utils/saleFinancerDetailsForInvoice";
+import { useCustomerPoints } from "@/hooks/useCustomerPoints";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   deleteJournalEntryByReference,
@@ -1163,6 +1165,29 @@ const POSDashboard = () => {
     retry: 2,
     ...DASHBOARD_TAB_RETURN_QUERY_OPTIONS,
   });
+
+  // "Points Redeemed" card in place of Pending, only for shops with CRM points on.
+  const { isPointsEnabled: crmPointsOn, calculateRedemptionValue: pointsToRupees } = useCustomerPoints();
+  const { data: pointsRedeemedStats } = useQuery({
+    queryKey: [...posDashboardSummaryQueryKey, "points-redeemed"],
+    queryFn: async () => {
+      if (!currentOrganization?.id) return { amount: 0, bills: 0 };
+      if (shopScope.isCrossShop) {
+        const filtersFor = await posFiltersForShops();
+        const perShop = await Promise.all(
+          shopScope.shopIds.map((orgId) => fetchPosDashboardPointsRedeemed(supabase, filtersFor(orgId))),
+        );
+        return perShop.reduce((a, b) => ({ amount: a.amount + b.amount, bills: a.bills + b.bills }), { amount: 0, bills: 0 });
+      }
+      return fetchPosDashboardPointsRedeemed(supabase, posDashboardFilters);
+    },
+    enabled: posQueryEnabled && crmPointsOn,
+    retry: 1,
+    ...DASHBOARD_TAB_RETURN_QUERY_OPTIONS,
+  });
+  const pointValue = pointsToRupees(1) || 1;
+  const pointsRedeemedAmount = pointsRedeemedStats?.amount ?? 0;
+  const pointsRedeemedPts = Math.round(pointsRedeemedAmount / pointValue);
 
   const summaryNeedsModeCorrection =
     posSummaryStats != null && posDashboardModeTotalsNeedCorrection(posSummaryStats);
@@ -3487,14 +3512,21 @@ const POSDashboard = () => {
                 bg: "bg-emerald-50",
                 onClick: () => setPaymentStatusFilter(["completed"]),
               },
-              {
-                label: "Pending",
-                value: String(summaryStats.pendingCount),
-                color: "text-amber-600",
-                bg: "bg-amber-50",
-                onClick: () =>
-                  setPaymentStatusFilter([...POS_DASHBOARD_UNPAID_STATUS_FILTER]),
-              },
+              crmPointsOn
+                ? {
+                    label: "Points",
+                    value: fmtAmt(pointsRedeemedAmount),
+                    color: "text-pink-600",
+                    bg: "bg-pink-50",
+                  }
+                : {
+                    label: "Pending",
+                    value: String(summaryStats.pendingCount),
+                    color: "text-amber-600",
+                    bg: "bg-amber-50",
+                    onClick: () =>
+                      setPaymentStatusFilter([...POS_DASHBOARD_UNPAID_STATUS_FILTER]),
+                  },
               {
                 label: "Amount",
                 value: fmtAmt(summaryStats.totalAmount),
@@ -3769,16 +3801,26 @@ const POSDashboard = () => {
             valueClass="text-emerald-800"
             onClick={() => setPaymentStatusFilter(["completed"])}
           />
-          <PosKpiCard
-            title="Pending"
-            subtitle={`₹${summaryStats.pendingAmount.toFixed(0)}`}
-            value={String(summaryStats.pendingCount)}
-            shellClass="bg-orange-50 border-orange-200/70 hover:bg-orange-100/80"
-            valueClass="text-orange-800"
-            onClick={() =>
-              setPaymentStatusFilter([...POS_DASHBOARD_UNPAID_STATUS_FILTER])
-            }
-          />
+          {crmPointsOn ? (
+            <PosKpiCard
+              title="Points Redeemed"
+              subtitle={`${pointsRedeemedPts.toLocaleString("en-IN")} pts · ${pointsRedeemedStats?.bills ?? 0} bills`}
+              value={`₹${pointsRedeemedAmount.toFixed(0)}`}
+              shellClass="bg-pink-50 border-pink-200/70"
+              valueClass="text-pink-800"
+            />
+          ) : (
+            <PosKpiCard
+              title="Pending"
+              subtitle={`₹${summaryStats.pendingAmount.toFixed(0)}`}
+              value={String(summaryStats.pendingCount)}
+              shellClass="bg-orange-50 border-orange-200/70 hover:bg-orange-100/80"
+              valueClass="text-orange-800"
+              onClick={() =>
+                setPaymentStatusFilter([...POS_DASHBOARD_UNPAID_STATUS_FILTER])
+              }
+            />
+          )}
           <PosKpiCard
             title="Sale Amount"
             subtitle={`Disc ₹${summaryStats.totalDiscount.toFixed(0)}`}

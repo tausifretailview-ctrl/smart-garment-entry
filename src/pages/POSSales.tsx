@@ -200,7 +200,7 @@ import { useStockValidation, type KnownVariantStock } from "@/hooks/useStockVali
 import { useOpenSettlementVariantIds, SETTLEMENT_LOCK_TOAST_DURATION_MS, settlementLockedAddToast, getSettlementLockedCartItems, settlementLockedSaveToast } from "@/hooks/useOpenSettlementVariantIds";
 import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
 import { useCustomerPoints, useCustomerPointsBalance } from "@/hooks/useCustomerPoints";
-import { checkPointsAvailable } from "@/lib/data/customerPoints";
+import { checkBillPointsAvailable, notEnoughPointsMessage, type BillPointsDb } from "@/lib/data/customerPoints";
 import { useCustomerBrandDiscounts } from "@/hooks/useCustomerBrandDiscounts";
 import { useBeepSound } from "@/hooks/useBeepSound";
 import { useCashDrawer } from "@/hooks/useCashDrawer";
@@ -5658,10 +5658,24 @@ export default function POSSales() {
   // Footer points box: old balance, the settings minimum and the most this bill allows.
   const customerPointsBalance = customerPointsData?.balance || 0;
   const minPointsForRedemption = pointsSettings?.min_points_for_redemption || 1;
+  // Editing a saved bill: the points it already used are not in the balance any more.
+  const pointsAlreadyOnThisBill = currentSaleId && !isHeldSale ? pointsOnLoadedBillRef.current : 0;
   const maxRedeemablePoints = calculateMaxRedeemablePoints(
     Math.max(0, totals.subtotal - saleReturnAdjust - flatDiscountAmount),
-    customerPointsBalance,
+    customerPointsBalance + pointsAlreadyOnThisBill,
   );
+
+  // Points typed earlier can never stay above what the customer has: the balance can drop
+  // after they were typed (refetch, points used at another counter or shop).
+  useEffect(() => {
+    if (!customerId || !customerPointsData || pointsToRedeem <= 0) return;
+    const cap = Math.max(0, Math.floor(customerPointsBalance + pointsAlreadyOnThisBill));
+    if (pointsToRedeem <= cap) return;
+    setPointsToRedeem(cap);
+    toast.warning("Points lowered", {
+      description: `This customer has only ${cap} points, so the points on this bill were set to ${cap}.`,
+    });
+  }, [customerId, customerPointsData, customerPointsBalance, pointsAlreadyOnThisBill, pointsToRedeem, setPointsToRedeem]);
 
   // Gift voucher: apply its amount (not more) as soon as the voucher customer's advance is loaded.
   useEffect(() => {
@@ -5934,6 +5948,25 @@ export default function POSSales() {
       financerDetails,
     });
 
+  /**
+   * Points to use on this bill, checked against the balance as it is now (plus what this same
+   * bill already used, when it is an edit). The figure on screen is from when the customer was
+   * picked; another counter or shop may have used the points since. Every save path calls this
+   * before any payment or write.
+   */
+  const posPointsStillAvailable = async (): Promise<boolean> => {
+    if (!(pointsToRedeem > 0) || !customerId) return true;
+    const points = await checkBillPointsAvailable(supabase as unknown as BillPointsDb, {
+      customerId,
+      points: pointsToRedeem,
+      saleId: currentSaleId || null,
+    });
+    if (points.ok) return true;
+    void queryClient.invalidateQueries({ queryKey: ["customer-points"] });
+    toast.error("Not enough points", { description: notEnoughPointsMessage(points) });
+    return false;
+  };
+
   const handleSaveSale = async (forcePaymentMethod?: 'cash' | 'card' | 'upi' | 'multiple' | 'pay_later') => {
     // Same-bill exchange with refund due: force Mix so shop chooses cash refund vs CN.
     if (posHasRefundDue(finalAmount, exchangeRefundDue)) {
@@ -5957,6 +5990,7 @@ export default function POSSales() {
       return;
     }
     if (!passesShiftAndDiscountChecks()) return;
+    if (!(await posPointsStillAvailable())) return;
 
     const effectiveMethod = forcePaymentMethod || paymentMethod;
     // Mix must go through F6 dialog — never save full paid with zero tender columns.
@@ -6175,24 +6209,9 @@ export default function POSSales() {
       return;
     }
 
-    // Points to use on this bill: checked against the balance as it is now. The figure on screen
-    // is from when the customer was picked; another counter or shop may have used the points.
-    if (pointsToRedeem > 0 && customerId) {
-      const editing = !!currentSaleId && !isHeldSale;
-      const points = await checkPointsAvailable(
-        supabase as never,
-        customerId,
-        pointsToRedeem,
-        editing ? pointsOnLoadedBillRef.current : 0,
-      );
-      if (!points.ok) {
-        paymentLockRef.current = false;
-        void queryClient.invalidateQueries({ queryKey: ["customer-points"] });
-        toast.error("Not enough points", {
-          description: `This customer has ${points.balance} points now (${points.short} short). The points were used on another bill. Change the points on this bill and save again.`,
-        });
-        return;
-      }
+    if (!(await posPointsStillAvailable())) {
+      paymentLockRef.current = false;
+      return;
     }
 
     // Pine Labs card machine: the customer pays on the machine first; the bill is saved only once
@@ -6405,6 +6424,7 @@ export default function POSSales() {
     if (!(await passesPreSaveCartChecks())) {
       return;
     }
+    if (!(await posPointsStillAvailable())) return;
 
     // Rule B: netAmount stays the full bill from buildSaleData (never the after-return
     // finalAmount). Save caps S/R to the bill and settles the excess as refund / CN.

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { addDays, format, isToday, parseISO, subDays } from "date-fns";
 import {
   ArrowDownLeft, ArrowUpRight, Banknote, CalendarIcon, CheckCircle2, ChevronLeft, ChevronRight,
-  CreditCard, Landmark, Lock, Pencil, Printer, RefreshCw, Save, Smartphone, UserRound, Wallet,
+  CreditCard, Gift, Landmark, Lock, Pencil, Printer, RefreshCw, Save, Smartphone, UserRound, Wallet,
   AlertTriangle, BookOpen,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -98,6 +98,8 @@ export default function DailyAccountTally() {
   const { isAdmin, isManager } = useUserRoles();
   const { hideDc, onlyDc } = useDcVisibility();
   const { data: settings } = useSettings();
+  const crmPointsOn =
+    (settings as { sale_settings?: { enable_points_system?: boolean } } | null)?.sale_settings?.enable_points_system === true;
   const { orgNavigate } = useOrgNavigation();
   const queryClient = useQueryClient();
   const printRef = useRef<HTMLDivElement>(null);
@@ -119,6 +121,7 @@ export default function DailyAccountTally() {
   const [deposit, setDeposit] = useState(0);
   const [actualCard, setActualCard] = useState<number | null>(null);
   const [actualUpi, setActualUpi] = useState<number | null>(null);
+  const [actualPoints, setActualPoints] = useState<number | null>(null);
   const [shortReason, setShortReason] = useState("");
   const [notes, setNotes] = useState("");
 
@@ -284,6 +287,7 @@ export default function DailyAccountTally() {
       setHandoverTo(parsed.meta?.handoverTo || "");
       setActualCard(parsed.meta?.actualCard ?? null);
       setActualUpi(parsed.meta?.actualUpi ?? null);
+      setActualPoints(parsed.meta?.actualPoints ?? null);
       setShortReason(parsed.meta?.shortReason || "");
     } else {
       setCounts(emptyDenominationCounts());
@@ -295,6 +299,7 @@ export default function DailyAccountTally() {
       setHandoverTo("");
       setActualCard(null);
       setActualUpi(null);
+      setActualPoints(null);
       setShortReason("");
     }
     setEditOpening(false);
@@ -329,6 +334,11 @@ export default function DailyAccountTally() {
   const inParts = [flows.posSales, flows.invoiceSales, flows.receipts, flows.advances];
   const expectedCard = round2(inParts.reduce((s, b) => s + b.card, 0));
   const expectedUpi = round2(inParts.reduce((s, b) => s + b.upi, 0));
+  // Loyalty points used on the day's bills (₹), for the "Points redeemed" check (CRM points on).
+  const expectedPoints = useMemo(
+    () => slipSaleAdjustments(salesQ.data, []).pointsRedeemed?.amount ?? 0,
+    [salesQ.data],
+  );
 
   const cashBookRows: Array<{ label: string; amount: number; sign: 1 | -1 }> = [
     { label: "Cash sale (POS)", amount: flows.posSales.cash, sign: 1 },
@@ -378,6 +388,7 @@ export default function DailyAccountTally() {
         expectedUpi,
         actualCard,
         actualUpi,
+        ...(crmPointsOn ? { expectedPoints, actualPoints } : {}),
         shortReason: shortReason.trim(),
         handoverTo: handoverTo.trim(),
         closedBy: userLabel,
@@ -542,6 +553,7 @@ export default function DailyAccountTally() {
       cash: counted,
       card: actualCard ?? expectedCard,
       upi: actualUpi ?? expectedUpi,
+      pointsCheck: crmPointsOn ? (actualPoints ?? expectedPoints) : null,
       ...slipSaleAdjustments(salesQ.data, refundsQ.data),
       received: slipReceivedFromFlows(flows),
       openingCash,
@@ -551,6 +563,7 @@ export default function DailyAccountTally() {
     flows, openingCash,
     settings, currentOrganization?.name, slipNoQ.data, dateStr, userLabel, orgId, savedMeta, notes, shortReason,
     counts, coins, counted, actualCard, expectedCard, actualUpi, expectedUpi, salesQ.data, refundsQ.data, difference,
+    crmPointsOn, actualPoints, expectedPoints,
   ]);
 
   const moveDay = (delta: number) => {
@@ -831,6 +844,7 @@ export default function DailyAccountTally() {
           <div className="divide-y">
             {checkLine("Card", expectedCard, actualCard, setActualCard, CreditCard)}
             {checkLine("UPI", expectedUpi, actualUpi, setActualUpi, Smartphone)}
+            {crmPointsOn && checkLine("Points redeemed", expectedPoints, actualPoints, setActualPoints, Gift)}
           </div>
         </section>
 
