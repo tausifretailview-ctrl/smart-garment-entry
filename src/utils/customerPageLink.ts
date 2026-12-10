@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 
 /**
- * Customer app host suffix, e.g. "ezzy.shop" → https://<shop>.ezzy.shop/t/<token>.
+ * Customer app host suffix, e.g. "inventoryshop.in" → https://demo.inventoryshop.in/t/<token>?shop=<shop>.
  * Unset = no customer links are created (the feature stays off everywhere).
  */
 export function customerPageBaseDomain(): string {
@@ -9,8 +9,15 @@ export function customerPageBaseDomain(): string {
   return raw.trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "").toLowerCase();
 }
 
+/**
+ * Every shop's customer page is served from one shared host (demo.<domain>), so no shop needs
+ * its own DNS record. The shop travels in ?shop=, which the customer app reads.
+ */
+export const SHARED_CUSTOMER_PAGE_LABEL = "demo";
+
 export function buildCustomerPageUrl(subdomain: string, token: string, baseDomain: string): string {
-  return `https://${subdomain.trim().toLowerCase()}.${baseDomain}/t/${encodeURIComponent(token)}`;
+  const shop = encodeURIComponent(subdomain.trim().toLowerCase());
+  return `https://${SHARED_CUSTOMER_PAGE_LABEL}.${baseDomain}/t/${encodeURIComponent(token)}?shop=${shop}`;
 }
 
 export type CustomerPageLinkFailure =

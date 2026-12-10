@@ -43,7 +43,7 @@ describe("customer page link helpers", () => {
   });
 
   it("builds the /t/<token> url on the shop subdomain", () => {
-    expect(buildCustomerPageUrl("Demo", "abc123", "ezzy.shop")).toBe("https://demo.ezzy.shop/t/abc123");
+    expect(buildCustomerPageUrl("Demo", "abc123", "ezzy.shop")).toBe("https://demo.ezzy.shop/t/abc123?shop=demo");
   });
 
   it("appends the link once, only when present", () => {
@@ -105,7 +105,7 @@ describe("createCustomerPageLinkForWhatsApp", () => {
       organizations: { public_subdomain: "demo" },
     });
     rpcMock.mockResolvedValue({ data: { ok: true, token: "tok" }, error: null });
-    await expect(createCustomerPageLinkForWhatsApp("org", "sale")).resolves.toBe("https://demo.ezzy.shop/t/tok");
+    await expect(createCustomerPageLinkForWhatsApp("org", "sale")).resolves.toBe("https://demo.ezzy.shop/t/tok?shop=demo");
     expect(rpcMock).toHaveBeenCalledWith("create_customer_link", { p_sale_id: "sale" });
   });
 
@@ -125,7 +125,7 @@ describe("createCustomerPageLinkForWhatsApp", () => {
       settings: { sale_settings: { enable_points_system: true } },
     });
     rpcMock.mockResolvedValue({ data: { ok: true, token: "tok" }, error: null });
-    await expect(createCustomerPageLinkForWhatsApp("org", "sale")).resolves.toBe("https://demo.ezzy.shop/t/tok");
+    await expect(createCustomerPageLinkForWhatsApp("org", "sale")).resolves.toBe("https://demo.ezzy.shop/t/tok?shop=demo");
   });
 
   it("switch off and points off: no link; Customer page off: no link even with points on", async () => {
@@ -187,7 +187,7 @@ describe("createCustomerPageLinkForSale (copy button)", () => {
     rpcMock.mockResolvedValue({ data: { ok: true, token: "tok" }, error: null });
     await expect(createCustomerPageLinkForSale("org", "sale")).resolves.toEqual({
       ok: true,
-      url: "https://demo.ezzy.shop/t/tok",
+      url: "https://demo.ezzy.shop/t/tok?shop=demo",
     });
   });
 

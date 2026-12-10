@@ -11,7 +11,10 @@ export function cleanCustomerPageDomain(raw: string | null | undefined): string 
   return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) ? d : null;
 }
 
-/** https://<subdomain>.<domain>/t/<token>, or null when any part is invalid. */
+/** Shared host label: every shop's bill page is on demo.<domain>; the shop goes in ?shop=. */
+export const SHARED_CUSTOMER_PAGE_LABEL = "demo";
+
+/** https://demo.<domain>/t/<token>?shop=<subdomain>, or null when any part is invalid. */
 export function buildCustomerBillUrl(
   subdomain: string | null | undefined,
   domain: string | null | undefined,
@@ -21,7 +24,7 @@ export function buildCustomerBillUrl(
   const host = cleanCustomerPageDomain(domain);
   const t = String(token ?? "").trim();
   if (!/^[a-z0-9-]+$/.test(sub) || !host || !/^[A-Za-z0-9_-]+$/.test(t)) return null;
-  return `https://${sub}.${host}/t/${t}`;
+  return `https://${SHARED_CUSTOMER_PAGE_LABEL}.${host}/t/${t}?shop=${sub}`;
 }
 
 /** True when a URL is a bill-page link (/t/<token>) on the given origin. */

@@ -8,7 +8,7 @@ import {
 describe("customer bill link in pushes", () => {
   it("builds the shop's bill page URL", () => {
     expect(buildCustomerBillUrl("Adtech", "https://inventoryshop.in/", "abc_DEF-123")).toBe(
-      "https://adtech.inventoryshop.in/t/abc_DEF-123",
+      "https://demo.inventoryshop.in/t/abc_DEF-123?shop=adtech",
     );
   });
   it("refuses bad parts", () => {

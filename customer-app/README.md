@@ -22,11 +22,13 @@ Environment variables (Production + Preview):
 
 ## Domains
 
-The shop is read from the first part of the host name, and must equal
-`organizations.public_subdomain`: `demo.inventoryshop.in` → shop `demo`.
+All shops share one host: **`demo.inventoryshop.in`**. Bill links carry the shop in the
+query string, e.g. `https://demo.inventoryshop.in/t/<token>?shop=prcw`, and the app remembers
+that shop for later pages (`/account`, `/bills`, push links). No per-shop DNS is needed.
 
-1. DNS at the domain provider: `CNAME demo → cname.vercel-dns.com`.
-2. Vercel → this project → Domains → add `demo.inventoryshop.in`.
-3. ERP project env: `VITE_CUSTOMER_PAGE_DOMAIN=inventoryshop.in` (enables bill links).
+- ERP project env: `VITE_CUSTOMER_PAGE_DOMAIN=inventoryshop.in` (enables bill links).
+- Supabase `push-send` uses the same format (`supabase/functions/_shared/customerBillLink.ts`).
 
-Add one CNAME + domain per shop, or a wildcard `*.inventoryshop.in` (needs Vercel DNS).
+A shop with its own host (e.g. `ella-noor.inventoryshop.in`, CNAME → `cname.vercel-dns.com`
+and added under this project's Domains) still works: with no `?shop=` the first host label is
+the shop.

@@ -22,14 +22,42 @@ export function getCustomerClient(): SupabaseClient {
   return client;
 }
 
-// First hostname label, e.g. "ella-noor" on ella-noor.example.com.
-// Localhost override via VITE_CUSTOMER_SUBDOMAIN.
+// Shared host that serves every shop (links carry ?shop=<subdomain>).
+export const SHARED_CUSTOMER_PAGE_LABEL = "demo";
+const SHOP_KEY = "ezzy_cust_shop";
+const SHOP_RE = /^[a-z0-9-]+$/;
+
+/**
+ * Which shop this page is for:
+ * 1. ?shop=<subdomain> in the link (remembered, so /account, /bills and push links stay on it);
+ * 2. on the shared demo.<domain> host, the shop remembered from the last link;
+ * 3. otherwise the first hostname label, e.g. "ella-noor" on ella-noor.example.com.
+ * Localhost override via VITE_CUSTOMER_SUBDOMAIN.
+ */
 export function resolveSubdomain(): string {
   const override = (import.meta.env.VITE_CUSTOMER_SUBDOMAIN as string | undefined)?.trim();
   if (override) return override.toLowerCase();
+  const fromLink = new URLSearchParams(window.location.search).get("shop")?.trim().toLowerCase() ?? "";
+  if (fromLink && SHOP_RE.test(fromLink)) {
+    try {
+      localStorage.setItem(SHOP_KEY, fromLink);
+    } catch {
+      /* private mode: the link still works, later pages fall back to the host */
+    }
+    return fromLink;
+  }
   const host = window.location.hostname.toLowerCase();
   if (host === "localhost" || /^\d+\.\d+\.\d+\.\d+$/.test(host)) return "";
-  return host.split(".")[0] ?? "";
+  const label = host.split(".")[0] ?? "";
+  if (label === SHARED_CUSTOMER_PAGE_LABEL) {
+    try {
+      const remembered = localStorage.getItem(SHOP_KEY) ?? "";
+      if (SHOP_RE.test(remembered)) return remembered;
+    } catch {
+      /* fall through */
+    }
+  }
+  return label;
 }
 
 export interface CustomerPageGet {
