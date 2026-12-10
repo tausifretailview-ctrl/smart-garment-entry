@@ -175,5 +175,5 @@ export function shopperAppUrl(appSubdomain: string | null, baseDomain: string): 
   const sub = String(appSubdomain || "").trim().toLowerCase();
   const base = String(baseDomain || "").trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "").toLowerCase();
   if (!sub || !base || !/^[a-z0-9-]+$/.test(sub)) return null;
-  return `https://${sub}.${base}/`;
+  return `https://demo.${base}/?shop=${sub}`;
 }

@@ -122,7 +122,7 @@ describe("order message", () => {
 
 describe("shopperAppUrl", () => {
   it("builds the shop's app address only when both parts are known", () => {
-    expect(shopperAppUrl("ella", "https://Ezzy.Shop/")).toBe("https://ella.ezzy.shop/");
+    expect(shopperAppUrl("ella", "https://Ezzy.Shop/")).toBe("https://demo.ezzy.shop/?shop=ella");
     expect(shopperAppUrl(null, "ezzy.shop")).toBeNull();
     expect(shopperAppUrl("ella", "")).toBeNull();
   });
