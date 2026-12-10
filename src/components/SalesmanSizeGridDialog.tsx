@@ -10,9 +10,12 @@ import { cn } from "@/lib/utils";
 import { FIELD_SALES_SAFE_BOTTOM, FIELD_SALES_SAFE_TOP } from "@/hooks/useFieldSalesShell";
 import { compareSizes } from "@/utils/sizeSort";
 import {
+  shareBoxQty,
+  sizeGroupSheetSections,
   sizeRangeLabel,
   sizeSheetPrefill,
   sizeSheetSections,
+  type SizeGroupSheetBox,
   type SizeSheetSection,
   type SizeSheetSlot,
 } from "@/utils/salesmanOrderSizeGrid";
@@ -68,6 +71,11 @@ interface SalesmanSizeGridDialogProps {
   initialQty?: Record<string, number>;
   /** Colour photos (Product Master → Photos), keyed by lower-case colour: shown on each colour card. */
   colorImages?: Record<string, string>;
+  /**
+   * Settings → Field Sales "Size sheet by size group only": one section per size group, one box per
+   * size (its price lots together), and no MRP or sale rate on the sheet.
+   */
+  bySizeGroupOnly?: boolean;
 }
 
 export function SalesmanSizeGridDialog({
@@ -81,6 +89,7 @@ export function SalesmanSizeGridDialog({
   title = "Enter Size-wise Quantity",
   initialQty,
   colorImages,
+  bySizeGroupOnly = false,
 }: SalesmanSizeGridDialogProps) {
   const { toast } = useToast();
   
@@ -227,6 +236,37 @@ export function SalesmanSizeGridDialog({
     return out;
   }, [variantsByColor, groupsById]);
 
+  /** bySizeGroupOnly: each colour's size groups, each with one box per size (sizes in group order). */
+  const groupSectionsByColor = useMemo(() => {
+    const out: Record<string, Array<{ key: string; label: string; boxes: SizeGroupSheetBox<Variant>[] }>> = {};
+    if (!bySizeGroupOnly) return out;
+    for (const [color, sections] of Object.entries(sectionsByColor)) {
+      out[color] = sizeGroupSheetSections(sections)
+        .map((section) => {
+          const group = section.sizeGroupId ? groupsById.get(section.sizeGroupId) : undefined;
+          const order = group?.sizes ?? [];
+          const boxes = [...section.boxes].sort((a, b) => {
+            const ai = order.indexOf(a.size);
+            const bi = order.indexOf(b.size);
+            if (ai === -1 && bi === -1) return compareSizes(a.size, b.size);
+            if (ai === -1) return 1;
+            if (bi === -1) return -1;
+            return ai - bi;
+          });
+          const first = Math.min(...boxes.map((b) => parseFloat(b.size)).filter((n) => Number.isFinite(n)), Infinity);
+          return {
+            key: section.key,
+            label: group?.name || sizeRangeLabel(boxes.map((b) => b.size)),
+            boxes,
+            first,
+          };
+        })
+        .sort((a, b) => a.first - b.first)
+        .map(({ first: _first, ...section }) => section);
+    }
+    return out;
+  }, [bySizeGroupOnly, sectionsByColor, groupsById]);
+
   // Reset state when dialog opens
   useEffect(() => {
     if (open) {
@@ -302,6 +342,31 @@ export function SalesmanSizeGridDialog({
     setMultiColorQty((prev) => {
       const row = { ...(prev[color] || {}) };
       for (const v of cells) row[v.id] = String((Number(row[v.id]) || 0) + 1);
+      return { ...prev, [color]: row };
+    });
+  };
+
+  /** bySizeGroupOnly: set a size box's quantity, shared out over its price lots. */
+  const setBoxQty = (color: string, lots: Variant[], total: number) => {
+    const shares = shareBoxQty(lots, total);
+    setMultiColorQty((prev) => {
+      const row = { ...(prev[color] || {}) };
+      for (const [id, q] of Object.entries(shares)) row[id] = q > 0 ? String(q) : "";
+      return { ...prev, [color]: row };
+    });
+  };
+
+  const boxQty = (color: string, lots: Variant[]) =>
+    lots.reduce((sum, v) => sum + (Number(multiColorQty[color]?.[v.id]) || 0), 0);
+
+  /** bySizeGroupOnly "+1 each size": one more of every size box (not of every price lot). */
+  const addBoxSet = (color: string, boxes: SizeGroupSheetBox<Variant>[]) => {
+    setMultiColorQty((prev) => {
+      const row = { ...(prev[color] || {}) };
+      for (const box of boxes) {
+        const current = box.lots.reduce((sum, v) => sum + (Number(row[v.id]) || 0), 0);
+        for (const [id, q] of Object.entries(shareBoxQty(box.lots, current + 1))) row[id] = q > 0 ? String(q) : "";
+      }
       return { ...prev, [color]: row };
     });
   };
@@ -522,11 +587,13 @@ export function SalesmanSizeGridDialog({
                   {product.product_name}
                 </DialogPrimitive.Title>
                 <p className="truncate text-xs leading-tight text-slate-500">
-                  {prices.length > 1
-                    ? `${money(prices[0])} – ${money(prices[prices.length - 1])} per piece`
-                    : price > 0
-                      ? `${money(price)} per piece`
-                      : title}
+                  {bySizeGroupOnly
+                    ? title
+                    : prices.length > 1
+                      ? `${money(prices[0])} – ${money(prices[prices.length - 1])} per piece`
+                      : price > 0
+                        ? `${money(price)} per piece`
+                        : title}
                   {product.gst_per ? ` · GST ${product.gst_per}%` : ""}
                 </p>
               </div>
@@ -608,6 +675,73 @@ export function SalesmanSizeGridDialog({
                       })}
                 </div>
               );
+              const groupSections = groupSectionsByColor[color] || [];
+              const renderGroupBoxes = (boxes: SizeGroupSheetBox<Variant>[]) => (
+                <div className="grid grid-cols-3 gap-1.5">
+                  {boxes.map((box) => {
+                    const qty = boxQty(color, box.lots);
+                    const stock = box.lots.reduce((sum, v) => sum + (Number(v.stock_qty) || 0), 0);
+                    return (
+                      <div
+                        key={box.key}
+                        className={cn(
+                          "min-w-0 rounded-xl border p-1.5",
+                          qty > 0 ? "border-orange-400 bg-orange-50" : "border-slate-200 bg-white",
+                        )}
+                        data-testid="size-box"
+                      >
+                        <div className="flex items-baseline justify-between gap-1 px-0.5">
+                          <span className="truncate text-[15px] font-bold leading-tight">{box.size}</span>
+                          {showStock && (
+                            <span
+                              className={cn(
+                                "shrink-0 text-[11px] font-semibold leading-tight tabular-nums",
+                                stock <= 0 ? "text-red-500" : qty > stock ? "text-amber-600" : "text-emerald-600",
+                              )}
+                              title="In stock"
+                            >
+                              {stock <= 0 ? "No stock" : `${stock} left`}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1.5 flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setBoxQty(color, box.lots, Math.max(0, qty - 1))}
+                            disabled={qty <= 0}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-700 active:bg-slate-100 disabled:opacity-30"
+                            aria-label={`Less ${color ? `${color} ` : ""}size ${box.size}`}
+                          >
+                            <Minus className="h-4 w-4" />
+                          </button>
+                          <input
+                            data-size-qty
+                            type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            enterKeyHint="next"
+                            className="h-8 w-full min-w-0 rounded-md bg-transparent text-center text-base font-bold tabular-nums outline-none placeholder:font-normal placeholder:text-slate-300 focus:bg-white focus:ring-2 focus:ring-orange-400"
+                            value={qty > 0 ? String(qty) : ""}
+                            onChange={(e) => setBoxQty(color, box.lots, Number(e.target.value.replace(/\D/g, "").slice(0, 5)) || 0)}
+                            onKeyDown={handleQtyKeyDown}
+                            onFocus={(e) => e.currentTarget.select()}
+                            placeholder="0"
+                            aria-label={`Quantity ${color ? `${color} ` : ""}size ${box.size}`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setBoxQty(color, box.lots, qty + 1)}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-orange-500 text-white active:bg-orange-600"
+                            aria-label={`More ${color ? `${color} ` : ""}size ${box.size}`}
+                          >
+                            <Plus className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
 
               return (
                 <section
@@ -630,7 +764,19 @@ export function SalesmanSizeGridDialog({
                     <span className="min-w-0 flex-1 truncate text-sm font-bold uppercase tracking-wide text-slate-800">
                       {color || (hasMultipleColors ? "No colour" : "Sizes")}
                     </span>
-                    {colorVariants.length > 1 && sections.length <= 1 && (
+                    {bySizeGroupOnly
+                      ? groupSections.length === 1 &&
+                        groupSections[0].boxes.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => addBoxSet(color, groupSections[0].boxes)}
+                            className="h-8 shrink-0 rounded-full border border-orange-200 bg-orange-50 px-3 text-xs font-semibold text-orange-700 active:bg-orange-100"
+                          >
+                            +1 each size
+                          </button>
+                        )
+                      : null}
+                    {!bySizeGroupOnly && colorVariants.length > 1 && sections.length <= 1 && (
                       <button
                         type="button"
                         onClick={() => addSet(color)}
@@ -659,7 +805,37 @@ export function SalesmanSizeGridDialog({
                     </span>
                   </div>
 
-                  {sections.length > 1
+                  {bySizeGroupOnly
+                    ? groupSections.length === 1
+                      ? renderGroupBoxes(groupSections[0].boxes)
+                      : groupSections.map((section) => {
+                          const sectionQty = section.boxes.reduce((sum, box) => sum + boxQty(color, box.lots), 0);
+                          return (
+                            <div key={section.key} className="mt-2 first:mt-0" data-testid="size-lot-section">
+                              <div className="mb-1.5 flex items-center gap-2 border-t border-dashed border-slate-200 pt-2">
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-[13px] font-bold leading-tight text-slate-800" data-testid="size-lot-label">
+                                    {section.label}
+                                  </p>
+                                  {sectionQty > 0 && (
+                                    <p className="truncate text-[11px] leading-tight text-slate-500">{sectionQty} pcs</p>
+                                  )}
+                                </div>
+                                {section.boxes.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => addBoxSet(color, section.boxes)}
+                                    className="h-8 shrink-0 rounded-full border border-orange-200 bg-orange-50 px-3 text-xs font-semibold text-orange-700 active:bg-orange-100"
+                                  >
+                                    +1 each size
+                                  </button>
+                                )}
+                              </div>
+                              {renderGroupBoxes(section.boxes)}
+                            </div>
+                          );
+                        })
+                    : sections.length > 1
                     ? sections.map((section) => {
                         const sectionQty = section.cells.reduce((sum, v) => sum + (Number(colorQty[v.id]) || 0), 0);
                         return (
@@ -798,7 +974,9 @@ export function SalesmanSizeGridDialog({
                 <p className="text-lg font-bold leading-tight tabular-nums" data-testid="size-total-qty">
                   {grandTotalQty} pcs
                 </p>
-                <p className="text-xs leading-tight text-slate-500 tabular-nums">{money(grandTotalAmount)}</p>
+                {!bySizeGroupOnly && (
+                  <p className="text-xs leading-tight text-slate-500 tabular-nums">{money(grandTotalAmount)}</p>
+                )}
               </div>
               <button
                 type="button"

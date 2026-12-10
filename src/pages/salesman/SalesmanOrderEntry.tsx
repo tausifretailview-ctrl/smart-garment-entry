@@ -39,7 +39,12 @@ import { ProductPhotoViewer } from "@/components/ProductPhotoViewer";
 import { isUsableImageUrl } from "@/lib/productImages";
 import { colorKey, fetchColorImageMap } from "@/lib/data/productColorImages";
 import { SalesmanSizeGridDialog } from "@/components/SalesmanSizeGridDialog";
-import { variantsForSalesmanSizeGrid, salesmanSizeBoxCount } from "@/utils/salesmanOrderSizeGrid";
+import {
+  readFieldSalesSizeSheetByGroup,
+  variantsForSalesmanSizeGrid,
+  salesmanSizeBoxCount,
+} from "@/utils/salesmanOrderSizeGrid";
+import { useSettings } from "@/hooks/useSettings";
 import { sizeLotQtyKey, type MergedSizeGridVariant } from "@/utils/mergeSizeColorVariantsForGrid";
 import { compareSizes } from "@/utils/sizeSort";
 import { articleKeyOf, articleNameOf, articleNamePrefixPattern, sameProductName } from "@/utils/salesmanArticle";
@@ -237,6 +242,10 @@ const SalesmanOrderEntry = () => {
   const [searchParams] = useSearchParams();
   const { navigate } = useOrgNavigation();
   const { currentOrganization, organizationRole } = useOrganization();
+  const { data: settingsData } = useSettings();
+  const sizeSheetByGroup = readFieldSalesSizeSheetByGroup(
+    (settingsData as { sale_settings?: Record<string, unknown> } | null)?.sale_settings,
+  );
   // Field Sales search: one result per article, all brands, size groups and MRPs together; the size
   // sheet shows each size group and MRP as its own section (Dec 2026).
   const { data: fsSizeGroups } = useSizeGroups();
@@ -1829,6 +1838,7 @@ const SalesmanOrderEntry = () => {
         title="Enter size-wise quantity"
         initialQty={editingQty ?? undefined}
         colorImages={selectedProduct?.colorImages}
+        bySizeGroupOnly={sizeSheetByGroup}
       />
 
       {/* Draft Resume Dialog */}
