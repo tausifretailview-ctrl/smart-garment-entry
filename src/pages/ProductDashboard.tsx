@@ -56,7 +56,8 @@ import { ProductHistoryDialog } from "@/components/ProductHistoryDialog";
 import { useProductProtection } from "@/hooks/useProductProtection";
 import { ProductRelationDialog, type ProductStockOnHandRow } from "@/components/ProductRelationDialog";
 import { softDeleteOrphanedProducts } from "@/utils/fetchAllRows";
-import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
+import { fetchAllRows, fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
+import { buildClosingStockPreview, type ClosingStockVariant } from "@/utils/closingStockImport";
 import { collectProductsWithBlockingStock } from "@/utils/productDashboardDeleteGuard";
 import { invalidateProductDashboardQueries } from "@/utils/invalidateDashboardQueries";
 import { isMissingQueryFnError } from "@/utils/refetchQueriesWithFn";
@@ -1354,24 +1355,56 @@ const ProductDashboard = () => {
   };
 
   // === Stock Import Functions ===
-  const handleExportStockTemplate = async () => {
-    const exportData = productRows.flatMap(product =>
-      product.variants.map(variant => ({
-        "Barcode": variant.barcode,
-        "Product Name": product.product_name,
-        "Size": variant.size,
-        "Color": product.color || "",
-        "Current Stock Qty": displayVariantDashboardStock(product.product_type, variant.stock_qty),
-        "New Stock Qty": displayVariantDashboardStock(product.product_type, variant.stock_qty),
-      }))
+  /**
+   * Every live size of the shop (not only the dashboard page on screen): the template and the
+   * barcode lookup used the page's rows, so the rest of a shop's file was skipped.
+   */
+  type ShopStockVariant = {
+    id: string;
+    barcode: string | null;
+    size: string | null;
+    stock_qty: number | null;
+    products: { product_name: string | null; color: string | null; product_type: string | null } | null;
+  };
+  const fetchShopStockVariants = async (): Promise<ShopStockVariant[]> => {
+    if (!currentOrganization?.id) return [];
+    const orgId = currentOrganization.id;
+    return fetchAllRows<ShopStockVariant>(() =>
+      supabase
+        .from("product_variants")
+        .select("id, barcode, size, stock_qty, products!inner(product_name, color, product_type, deleted_at)")
+        .eq("organization_id", orgId)
+        .is("deleted_at", null)
+        .is("products.deleted_at", null)
+        .order("id") as never,
     );
+  };
+
+  const handleExportStockTemplate = async () => {
+    let variants: ShopStockVariant[];
+    try {
+      variants = await fetchShopStockVariants();
+    } catch (err: any) {
+      toast({ title: "Could not read the products", description: err?.message, variant: "destructive" });
+      return;
+    }
+    const exportData = variants
+      .map((v) => ({
+        "Barcode": v.barcode || "",
+        "Product Name": v.products?.product_name || "",
+        "Size": v.size || "",
+        "Color": v.products?.color || "",
+        "Current Stock Qty": displayVariantDashboardStock(v.products?.product_type, Number(v.stock_qty) || 0),
+        "New Stock Qty": displayVariantDashboardStock(v.products?.product_type, Number(v.stock_qty) || 0),
+      }))
+      .sort((a, b) => a["Product Name"].localeCompare(b["Product Name"]) || a["Size"].localeCompare(b["Size"]));
     const XLSX = await loadXlsx();
     const ws = XLSX.utils.json_to_sheet(exportData);
     ws['!cols'] = [{ wch: 15 }, { wch: 30 }, { wch: 10 }, { wch: 12 }, { wch: 16 }, { wch: 16 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Stock Update");
     XLSX.writeFile(wb, `Stock_Update_Template_${new Date().toISOString().split('T')[0]}.xlsx`);
-    toast({ title: "Template exported", description: "Fill 'New Stock Qty' column and import back." });
+    toast({ title: "Template exported", description: `${exportData.length} sizes. Fill 'New Stock Qty' column and import back.` });
   };
 
   const handleStockImportFile = async (file: File) => {
@@ -1381,43 +1414,36 @@ const ProductDashboard = () => {
       const XLSX = await loadXlsx();
       const wb = XLSX.read(buffer, { type: "array" });
       const ws = wb.Sheets[wb.SheetNames[0]];
-      const rows: any[] = XLSX.utils.sheet_to_json(ws, { defval: "" });
+      const rows: Record<string, unknown>[] = XLSX.utils.sheet_to_json(ws, { defval: "" });
 
-      const barcodeMap = new Map<string, { variant_id: string; product_name: string; size: string; current_qty: number }>();
-      productRows.forEach(p => {
-        p.variants.forEach(v => {
-          if (v.barcode) {
-            barcodeMap.set(v.barcode.toString().trim(), {
-              variant_id: v.variant_id,
-              product_name: p.product_name,
-              size: v.size,
-              current_qty: v.stock_qty,
-            });
-          }
-        });
-      });
-
-      const preview: typeof stockImportPreview = [];
-      for (const row of rows) {
-        const barcode = row["Barcode"]?.toString().trim();
-        const newQty = Number(row["New Stock Qty"]);
-        if (!barcode || isNaN(newQty) || newQty < 0) continue;
-        const info = barcodeMap.get(barcode);
-        if (!info) continue;
-        if (newQty === info.current_qty) continue;
-        preview.push({
+      const barcodeMap = new Map<string, ClosingStockVariant>();
+      for (const v of await fetchShopStockVariants()) {
+        const barcode = (v.barcode || "").toString().trim();
+        if (!barcode || barcodeMap.has(barcode)) continue;
+        barcodeMap.set(barcode, {
+          variant_id: v.id,
           barcode,
-          product_name: info.product_name,
-          size: info.size,
-          current_qty: info.current_qty,
-          new_qty: Math.round(newQty),
-          variant_id: info.variant_id,
+          product_name: v.products?.product_name || "",
+          size: v.size || "",
+          current_qty: Number(v.stock_qty) || 0,
         });
       }
 
+      const { preview, notFound, barcodeColumn, qtyColumn } = buildClosingStockPreview(rows, barcodeMap);
       setStockImportPreview(preview);
-      if (preview.length === 0) {
-        toast({ title: "No changes found", description: "All stock quantities match current values or barcodes not found." });
+      if (!barcodeColumn || !qtyColumn) {
+        toast({
+          title: "Columns not found",
+          description: "The file needs a 'Barcode' column and a stock column ('New Stock Qty', 'Stock Qty', 'Closing Stock' or 'Qty').",
+          variant: "destructive",
+        });
+      } else if (preview.length === 0) {
+        toast({
+          title: "No changes found",
+          description: `All stock quantities match the software${notFound > 0 ? `; ${notFound} barcodes are not in the software` : ""}.`,
+        });
+      } else if (notFound > 0) {
+        toast({ title: `${notFound} barcodes not found`, description: "Those rows are not in the software and were left out." });
       }
     } catch (err: any) {
       toast({ title: "Parse error", description: err.message, variant: "destructive" });
@@ -2622,8 +2648,9 @@ const ProductDashboard = () => {
               Import Closing Stock
             </DialogTitle>
             <DialogDescription>
-              Export the stock template, fill in the "New Stock Qty" column, then import.
-              Only rows with changed quantities will be updated.
+              Export the stock template (all products of the shop), fill in the "New Stock Qty" column,
+              then import. Your own file works too: it needs a Barcode column and a stock column
+              (New Stock Qty, Stock Qty, Closing Stock or Qty). Only changed quantities are updated.
             </DialogDescription>
           </DialogHeader>
 
