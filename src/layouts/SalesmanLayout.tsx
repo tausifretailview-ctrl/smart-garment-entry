@@ -695,19 +695,19 @@ const SalesmanLayout = () => {
             </AlertDialogTitle>
             <AlertDialogDescription className="space-y-2 text-left">
               <span className="block">
-                {currentOrganization?.name || "Your shop"} sees which area you are in between{" "}
-                <b>{trackingFrom}</b> and{" "}
-                <b>{trackingTo}</b>, also when the phone is locked.
+                Field Sales collects your location to show {currentOrganization?.name || "your shop"} your
+                route and customer visits between <b>{trackingFrom}</b> and <b>{trackingTo}</b>,{" "}
+                <b>even when the app is closed or not in use</b> (phone locked).
               </span>
               <span className="block">
-                Nothing is shared outside these hours. While it is on, the phone shows a "sharing location"
-                notification. Locations are kept for 7 days.
+                Nothing is collected outside these hours. While it is on, the phone shows a "sharing location"
+                notification. Locations are kept for 7 days and are not shared with anyone else.
               </span>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel onClick={liveLocation.decline}>Not today</AlertDialogCancel>
-            <AlertDialogAction className="bg-orange-500 hover:bg-orange-600" onClick={liveLocation.accept}>
+            <AlertDialogAction className="bg-orange-700 text-white hover:bg-orange-800" onClick={liveLocation.accept}>
               Allow
             </AlertDialogAction>
           </AlertDialogFooter>
