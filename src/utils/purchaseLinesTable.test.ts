@@ -69,3 +69,23 @@ describe("no-barcode (wholesale) shop: BARCODE and SIZE columns off", () => {
     expect(total.label).toBe(3);
   });
 });
+
+describe("purchase margin columns", () => {
+  it("adds two columns when shown and keeps row spans lined up", async () => {
+    const { purchaseLinesColumnCount, purchaseInlineSearchRowSpans, purchaseTotalRowSpans } = await import("./purchaseLinesTable");
+    const c = { showSize: true, showMrp: false, showGst: true, showDiscPercent: true };
+    expect(purchaseLinesColumnCount({ ...c, showMargin: true })).toBe(purchaseLinesColumnCount(c) + 2);
+    const m = { ...c, showMargin: true };
+    const s = purchaseInlineSearchRowSpans(m);
+    expect(2 + s.search + s.rest).toBe(purchaseLinesColumnCount(m));
+    const t = purchaseTotalRowSpans(m);
+    expect(t.label + 2 + t.rest).toBe(purchaseLinesColumnCount(m));
+  });
+
+  it("margin = sale − (pur − disc %), % on sale rate", async () => {
+    const { purchaseLineMargin } = await import("./purchaseLinesTable");
+    expect(purchaseLineMargin({ pur_price: 603, sale_price: 900, discount_percent: 0 })).toEqual({ amount: 297, percent: 33 });
+    expect(purchaseLineMargin({ pur_price: 1000, sale_price: 1000, discount_percent: 28 })).toEqual({ amount: 280, percent: 28 });
+    expect(purchaseLineMargin({ pur_price: 500, sale_price: 0 })).toEqual({ amount: -500, percent: 0 });
+  });
+});

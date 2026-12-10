@@ -808,6 +808,7 @@ const PurchaseEntry = () => {
     disc_percent: isColumnVisible('purchase_bill', 'disc_percent'),
     mrp: isColumnVisible('purchase_bill', 'mrp'),
     hsn: isColumnVisible('purchase_bill', 'hsn'),
+    margin: isColumnVisible('purchase_bill', 'margin'),
   };
   const [loading, setLoading] = useState(false);
   const savingRef = useRef(false);
@@ -2418,6 +2419,11 @@ const PurchaseEntry = () => {
 
   /** Org flag only — drives search grouping MRP splits (independent of column visibility). */
   const purchaseShowMrp = (settings?.purchase_settings as any)?.show_mrp === true;
+  /** Settings > Purchase "discount before GST" OFF → GST on full amount, discount after GST. */
+  /** Settings > Purchase "Margin columns" + user column right: MARGIN ₹ / % after TOTAL. */
+  const showMarginCols =
+    (settings?.purchase_settings as any)?.show_margin_columns === true && showPurCol.margin;
+  const purchaseDiscountAfterGst = (settings?.purchase_settings as any)?.discount_after_gst === true;
   const trackBatchExpiry = readExpirySettings(settings).trackOnPurchase;
   const showMrp = purchaseShowMrp && showPurCol.mrp;
   // HSN column (as Sale Bill): user column right, and off when Settings → product fields hides HSN.
@@ -3552,12 +3558,13 @@ const PurchaseEntry = () => {
       discountAmount,
       otherCharges,
       isDcPurchase,
+      purchaseDiscountAfterGst,
     );
     setRoundOff(totals.roundOff);
     setGrossAmount(totals.grossBeforeDiscount);
     setGstAmount(totals.gstAmount);
     setNetAmount(totals.netAmount);
-  }, [lineItems, discountAmount, otherCharges, isDcPurchase]);
+  }, [lineItems, discountAmount, otherCharges, isDcPurchase, purchaseDiscountAfterGst]);
 
   // When DC Purchase is toggled ON, zero out GST on all existing line items
   useEffect(() => {
@@ -6468,6 +6475,7 @@ const PurchaseEntry = () => {
             discountAmount,
             otherCharges,
             isDcPurchase,
+            purchaseDiscountAfterGst,
           );
           const dupFull = await fetchPurchaseBillTotals(currentOrganization.id, dupBillId).catch(() => null);
           const qtyMatch =
@@ -6532,7 +6540,7 @@ const PurchaseEntry = () => {
               );
 
         if (sameDayBills.length > 0) {
-          const dupTotals = computePurchaseBillTotals(saveLines, discountAmount, otherCharges, isDcPurchase);
+          const dupTotals = computePurchaseBillTotals(saveLines, discountAmount, otherCharges, isDcPurchase, purchaseDiscountAfterGst);
           const likely = findLikelyDuplicateBill(sameDayBills, {
             filledQty,
             netAmount: dupTotals.netAmount,
@@ -6787,6 +6795,7 @@ const PurchaseEntry = () => {
         discountAmount,
         otherCharges,
         isDcPurchase,
+        purchaseDiscountAfterGst,
       );
       const calculatedGrossBeforeDiscount = billTotals.grossBeforeDiscount;
       const calculatedItemDiscount = billTotals.itemDiscount;
@@ -7989,8 +7998,10 @@ const PurchaseEntry = () => {
     discountAmount,
     otherCharges,
     isDcPurchase,
+    purchaseDiscountAfterGst,
   );
-  const taxableAmount = billFooterTotals.taxableAmount;
+  // Footer "Taxable" = value GST is charged on (full amount when discount is after GST).
+  const taxableAmount = billFooterTotals.gstTaxableAmount;
 
   const totals = { 
     totalQty: lineItems.reduce((sum, item) => sum + item.qty, 0),
@@ -9052,6 +9063,7 @@ const PurchaseEntry = () => {
       discountAmount,
       Math.max(otherCharges, freightChargesFromExcel),
       isDcPurchase,
+      purchaseDiscountAfterGst,
     );
 
     let description = `Added ${successCount} items · Lines ₹${importedLinesTotal.toLocaleString("en-IN")}`;
@@ -9756,6 +9768,7 @@ const PurchaseEntry = () => {
                   hsnLabel={hsnColLabel}
                   showGst={showPurCol.gst}
                   showDiscPercent={showPurCol.disc_percent}
+                  showMargin={showMarginCols}
                 />
                 <TableBody>
                   {lineItems.slice(0, visibleItemCount).map((item, index) => (
@@ -9776,6 +9789,7 @@ const PurchaseEntry = () => {
                       showHsn={showHsnCol}
                       showGst={showPurCol.gst}
                       showDiscPercent={showPurCol.disc_percent}
+                      showMargin={showMarginCols}
                       packUnit={packUnitsByProduct[item.product_id] ?? null}
                       onToggleSelect={toggleItemSelection}
                       onUpdate={updateLineItemStable}
@@ -9805,6 +9819,7 @@ const PurchaseEntry = () => {
                     showHsn={showHsnCol}
                     showGst={showPurCol.gst}
                     showDiscPercent={showPurCol.disc_percent}
+                    showMargin={showMarginCols}
                     menu={
                       showInlineSearch && inlineSearchInputRef.current ? (
                         <PurchaseInlineSearchMenu
@@ -9830,6 +9845,7 @@ const PurchaseEntry = () => {
                       showHsn={showHsnCol}
                       showGst={showPurCol.gst}
                       showDiscPercent={showPurCol.disc_percent}
+                      showMargin={showMarginCols}
                     />
                   )}
                 </TableBody>
