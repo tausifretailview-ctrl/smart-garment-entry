@@ -3434,6 +3434,8 @@ main:has(.supplier-party-balances-workspace) {
   .sale-order-readable .text-sm { font-size: 14px !important; }
   .sale-order-readable table th { font-size: 13px !important; color: #0a0a0a !important; }
   .sale-order-readable table td { font-size: 14px !important; color: #0a0a0a !important; }
+  /* Stock Transfer Entry uses a dark header bar: keep its header text white */
+  .sale-order-readable .stock-transfer-lines-table thead th { color: #ffffff !important; }
   .sale-order-readable input,
   .sale-order-readable [role="combobox"] { font-size: 15px !important; color: #0a0a0a !important; }
   .sale-order-readable label { font-size: 13px !important; font-weight: 700 !important; color: #0a0a0a !important; }

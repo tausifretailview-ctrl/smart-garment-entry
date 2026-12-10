@@ -375,7 +375,7 @@ const StockTransferEntry = () => {
           <section className={cn("flex-1 min-h-0 py-2 overflow-hidden bg-neutral-100 relative w-full min-w-0", entryPageSectionX)}>
             <div className="h-full w-full min-w-0 overflow-x-auto overflow-y-auto isolate rounded-lg border border-black/15 shadow-sm bg-white">
               {lines.length > 0 ? (
-                <Table className="table-fixed w-full min-w-[900px] border-separate border-spacing-0 erp-desktop-table erp-entry-lines-table">
+                <Table className="table-fixed w-full min-w-[1010px] border-separate border-spacing-0 erp-desktop-table erp-entry-lines-table stock-transfer-lines-table">
                   <TableHeader className="sticky top-0 z-10 [&_tr]:border-none">
                     <TableRow className="bg-slate-800 hover:bg-slate-800 border-none">
                       <TableHead className={cn(TH, "w-[48px] text-center")}>#</TableHead>
@@ -386,6 +386,7 @@ const StockTransferEntry = () => {
                       <TableHead className={cn(TH, "w-[80px] text-right")}>Stock</TableHead>
                       <TableHead className={cn(TH, "w-[96px] text-center")}>Qty</TableHead>
                       <TableHead className={cn(TH, "w-[110px] text-right")}>Cost</TableHead>
+                      <TableHead className={cn(TH, "w-[110px] text-right")}>Sale Price</TableHead>
                       <TableHead className={cn(TH, "w-[120px] text-right")}>Value</TableHead>
                       <TableHead className={cn(TH, "w-[48px]")} />
                     </TableRow>
@@ -412,6 +413,9 @@ const StockTransferEntry = () => {
                         </TableCell>
                         <TableCell className="text-right !text-[15px] font-mono font-semibold text-black py-1.5">
                           {money(Number(l.pur_price) || 0)}
+                        </TableCell>
+                        <TableCell className="text-right !text-[15px] font-mono font-semibold text-black py-1.5">
+                          {money(Number(l.sale_price) || 0)}
                         </TableCell>
                         <TableCell className="text-right font-bold text-[15px] font-mono tabular-nums text-black py-1.5">
                           {money(l.qty * (Number(l.pur_price) || 0))}
