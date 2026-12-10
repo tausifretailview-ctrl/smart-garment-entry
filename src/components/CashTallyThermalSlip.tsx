@@ -118,6 +118,12 @@ export const CashTallyThermalSlip = forwardRef<HTMLDivElement, { data: CashTally
           </>
         )}
 
+        {data.pointsCheck != null ? (
+          <>
+            <div style={rule} />
+            <Line label="POINTS REDEEMED" value={slipMoney(data.pointsCheck)} testId="points-check" />
+          </>
+        ) : null}
         <div style={{ ...rule, borderTopStyle: "double", borderTopWidth: "3px" }} />
         <div style={heading}>CASH COUNT</div>
         <div>Denomination (Notes)</div>

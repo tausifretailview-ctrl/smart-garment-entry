@@ -46,6 +46,9 @@ export type AccountTallyMeta = {
   expectedUpi: number;
   actualCard: number | null;
   actualUpi: number | null;
+  /** ₹ of loyalty points used on the day's bills (app), and the figure the user entered. */
+  expectedPoints?: number;
+  actualPoints?: number | null;
   shortReason: string;
   handoverTo: string;
   closedBy: string;
