@@ -63,6 +63,11 @@ function runStockReportInvalidation(
   refetch(["stock-report-filtered-totals"]);
   refetch(["stock-report"]);
   refetch(orgKey("stock-report-filter-options"));
+  // Stock Report → Article sizes and Stock Summary read product names live, but their tabs stay
+  // mounted: without this a rename in Product Master kept showing the old name until a filter changed.
+  refetch(orgKey("stock-article-sizes"));
+  refetch(["stock-summary-variants"]);
+  refetch(["stock-summary-articles"]);
   // Product Name Wise Closing Stock + related
   refetch(["item-wise-stock"]);
   refetch(["item-wise-stock-totals"]);
