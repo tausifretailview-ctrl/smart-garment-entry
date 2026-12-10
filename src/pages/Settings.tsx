@@ -284,6 +284,8 @@ interface PurchaseSettings {
   /** POS cart: show the letters-only purchase code before Size. Default off. */
   show_purchase_code_on_pos?: boolean;
   show_mrp?: boolean;
+  /** ON: GST on the full amount, then DISC % and bill discount come off after GST. Default off (discount before GST). */
+  discount_after_gst?: boolean;
   product_entry_discount_enabled?: boolean;
   /** Markdown % field on Add New Product / Product Entry. Default off. */
   product_markdown_enabled?: boolean;
@@ -3049,6 +3051,21 @@ export default function Settings() {
                         purchase_settings: {
                           ...settings.purchase_settings,
                           photo_import_enabled: checked,
+                        },
+                      })
+                    }
+                  />
+                  <SettingsToggle
+                    id="discount_before_gst"
+                    label="Purchase discount before GST"
+                    description="ON (default): DISC % and bill discount lower the taxable value, and GST is worked out on the discounted amount. OFF: GST is worked out on the full amount and the discount comes off after GST."
+                    checked={settings.purchase_settings?.discount_after_gst !== true}
+                    onCheckedChange={(checked) =>
+                      setSettings({
+                        ...settings,
+                        purchase_settings: {
+                          ...settings.purchase_settings,
+                          discount_after_gst: checked !== true,
                         },
                       })
                     }

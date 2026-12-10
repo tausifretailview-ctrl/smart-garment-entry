@@ -92,11 +92,22 @@ export const computePurchaseLineSubTotal = (item: {
 
 /** GST on line totals after bill-level discount is allocated proportionally (matches supplier invoices). */
 export const computePurchaseBillGst = (
-  lineItems: Array<{ line_total: number; gst_per: number }>,
+  lineItems: Array<{ line_total: number; gst_per: number; qty?: number; pur_price?: number; uom?: string; size?: string }>,
   billDiscountAmount: number,
-  isDcPurchase: boolean
+  isDcPurchase: boolean,
+  discountAfterGst = false,
 ): number => {
   if (isDcPurchase) return 0;
+  if (discountAfterGst) {
+    // Settings > Purchase "discount before GST" OFF: GST on the full amount (before DISC % and bill discount).
+    return lineItems.reduce((sum, r) => {
+      const gross =
+        r.qty != null && r.pur_price != null
+          ? computePurchaseLineSubTotal({ qty: r.qty, pur_price: r.pur_price, uom: r.uom, size: r.size })
+          : roundMoney(r.line_total);
+      return sum + roundMoney(gross * r.gst_per / 100);
+    }, 0);
+  }
   const grossAfterItemDiscount = lineItems.reduce((sum, r) => sum + r.line_total, 0);
   if (grossAfterItemDiscount <= 0) return 0;
   return lineItems.reduce((sum, r) => {
@@ -124,6 +135,8 @@ export function computePurchaseBillTotals(
   billDiscountAmount: number,
   otherCharges: number,
   isDcPurchase: boolean,
+  /** Settings > Purchase: discount_after_gst. Default false = discount before GST (unchanged behaviour). */
+  discountAfterGst = false,
 ) {
   const grossBeforeDiscount = lineItems.reduce(
     (sum, r) => sum + computePurchaseLineSubTotal(r),
@@ -139,7 +152,9 @@ export function computePurchaseBillTotals(
     0,
   );
   const taxableAmount = roundMoney(grossAfterItemDiscount - billDiscountAmount);
-  const gstAmount = computePurchaseBillGst(lineItems, billDiscountAmount, isDcPurchase);
+  const gstAmount = computePurchaseBillGst(lineItems, billDiscountAmount, isDcPurchase, discountAfterGst);
+  // Value GST is worked out on: the discounted amount normally, the full amount when discount comes after GST.
+  const gstTaxableAmount = discountAfterGst && !isDcPurchase ? grossBeforeDiscount : taxableAmount;
   const netBeforeRoundOff = taxableAmount + gstAmount + otherCharges;
   const netAmount = Math.round(netBeforeRoundOff);
   const roundOff = roundMoney(netAmount - netBeforeRoundOff);
@@ -148,6 +163,7 @@ export function computePurchaseBillTotals(
     itemDiscount,
     grossAfterItemDiscount,
     taxableAmount,
+    gstTaxableAmount,
     gstAmount,
     netBeforeRoundOff,
     netAmount,
