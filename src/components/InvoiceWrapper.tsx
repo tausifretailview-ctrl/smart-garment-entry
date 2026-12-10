@@ -51,6 +51,7 @@ import QRCode from 'qrcode';
 import { resolveCompanyUpiId, resolveInvoiceUpiId } from '@/utils/companyUpi';
 import {
   calculateGSTBreakup,
+  getGstEmbeddedExclusiveNetBase,
   getGstInclusiveNetBase,
   normalizeGstTaxType,
   resolvePosDefaultTaxType,
@@ -581,12 +582,6 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
       sellerGstin.substring(0, 2) !== buyerGstin.substring(0, 2);
 
     const linesTotal = props.items.reduce((s, item) => s + item.total, 0);
-    const gstNetBase = getGstInclusiveNetBase(
-      props.items,
-      props.discount,
-      props.saleReturnAdjust || 0
-    );
-    const gstNetMultiplier = linesTotal > 0 ? gstNetBase / linesTotal : 0;
     // Sale exclusive stores line_total = taxable + GST (net ≈ Σ lines). POS exclusive
     // stores taxable line_total (net ≈ Σ lines + GST). Use inclusive extract when embedded.
     // Picks the reading closer to the bill total: a "within ₹1" test failed when discount
@@ -602,6 +597,13 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
       }) === "inclusive";
     const breakupTaxType =
       taxType === "exclusive" && !lineTotalsEmbedGst ? "exclusive" : taxType === "no_gst" ? "no_gst" : "inclusive";
+    // Exclusive lines that hold GST: the discount is pre-GST, so it is grossed up by GST and
+    // judged against each line's taxable value (₹1,000 + 5%, 5% off printed taxable 952.38 /
+    // GST 47.62 instead of 950 / 47.50).
+    const gstNetBase = lineTotalsEmbedGst
+      ? getGstEmbeddedExclusiveNetBase(props.items, props.discount, props.saleReturnAdjust || 0)
+      : getGstInclusiveNetBase(props.items, props.discount, props.saleReturnAdjust || 0);
+    const gstNetMultiplier = linesTotal > 0 ? gstNetBase / linesTotal : 0;
 
     const gstBreakup = calculateGSTBreakup(
       props.items.map((item) => ({
