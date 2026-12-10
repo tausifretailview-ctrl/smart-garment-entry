@@ -138,3 +138,67 @@ export function sizeRangeLabel(sizes: readonly string[]): string {
   if (sizes.length === 1) return `Size ${sizes[0]}`;
   return `Sizes ${sizes[0]}–${sizes[sizes.length - 1]}`;
 }
+
+/**
+ * Settings → Field Sales "Size sheet by size group only (no MRP / rate)": one section per size
+ * group, and one box per size in it. The price lots of a size become one box (stock added up);
+ * the quantity typed there is shared out over the lots by `shareBoxQty`.
+ */
+export type SizeGroupSheetBox<T> = { key: string; size: string; lots: T[] };
+export type SizeGroupSheetSection<T> = { key: string; sizeGroupId: string | null; boxes: SizeGroupSheetBox<T>[] };
+
+export function sizeGroupSheetSections<
+  T extends { size?: string | null; sale_price?: number | null; size_group_id?: string | null },
+>(sections: ReadonlyArray<{ sizeGroupId: string | null; cells: readonly T[] }>): SizeGroupSheetSection<T>[] {
+  const byGroup = new Map<string, { sizeGroupId: string | null; cells: T[] }>();
+  for (const section of sections) {
+    const key = section.sizeGroupId || "";
+    const entry = byGroup.get(key) ?? { sizeGroupId: section.sizeGroupId || null, cells: [] };
+    entry.cells.push(...section.cells);
+    byGroup.set(key, entry);
+  }
+  return Array.from(byGroup.entries()).map(([key, { sizeGroupId, cells }]) => {
+    const boxes = new Map<string, SizeGroupSheetBox<T>>();
+    for (const c of cells) {
+      const size = String(c.size ?? "").trim();
+      const boxKey = size.toLowerCase();
+      const box = boxes.get(boxKey) ?? { key: `${key}|${boxKey}`, size, lots: [] };
+      box.lots.push(c);
+      boxes.set(boxKey, box);
+    }
+    // Cheapest lot first inside a box; boxes keep the order of their first cell.
+    for (const box of boxes.values()) {
+      box.lots.sort((a, b) => (Number(a.sale_price) || 0) - (Number(b.sale_price) || 0));
+    }
+    return { key: `sg:${key}`, sizeGroupId, boxes: Array.from(boxes.values()) };
+  });
+}
+
+/**
+ * A box's quantity over its price lots: each lot up to its stock (cheapest lot first), and what is
+ * left over on the first lot. One lot: all of it.
+ */
+export function shareBoxQty<T extends { id: string; stock_qty?: number | null }>(
+  lots: readonly T[],
+  total: number,
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const lot of lots) out[lot.id] = 0;
+  if (lots.length === 0) return out;
+  let left = Math.max(0, Math.floor(Number(total) || 0));
+  for (const lot of lots) {
+    if (left <= 0) break;
+    const take = Math.min(left, Math.max(0, Math.floor(Number(lot.stock_qty) || 0)));
+    out[lot.id] += take;
+    left -= take;
+  }
+  if (left > 0) out[lots[0].id] += left;
+  return out;
+}
+
+/** Settings → Field Sales: size sheet by size group only, no MRP or sale rate (off by default). */
+export const FIELD_SALES_SIZE_SHEET_BY_GROUP_SETTING = "field_sales_size_sheet_by_group" as const;
+
+export function readFieldSalesSizeSheetByGroup(saleSettings: Record<string, unknown> | null | undefined): boolean {
+  return saleSettings?.[FIELD_SALES_SIZE_SHEET_BY_GROUP_SETTING] === true;
+}

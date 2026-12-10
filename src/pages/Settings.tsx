@@ -482,6 +482,8 @@ interface SaleSettings {
   field_sales_photo_upload?: boolean;
   /** Field Sales: a salesman sees only his own customers' balance and ledger (SQL 168). */
   field_sales_own_customers_only?: boolean;
+  /** Field Sales size sheet: one section per size group, no MRP / rate (salesmanOrderSizeGrid.ts). */
+  field_sales_size_sheet_by_group?: boolean;
   /** Size Stock + Field Sales search: one result per article, all brands and size groups together. */
   stock_search_by_article?: boolean;
   /** Size Stock + Field Sales search: one result per article + size group, all brands together. */
@@ -5232,6 +5234,20 @@ export default function Settings() {
                           setSettings({
                             ...settings,
                             sale_settings: { ...settings.sale_settings, field_sales_own_customers_only: checked === true },
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <SettingsToggle
+                        id="field_sales_size_sheet_by_group"
+                        label="Field Sales size sheet: size groups only, no MRP or rate"
+                        description="Field Sales app → size sheet: one section per size group (e.g. 6X10, 11X14) instead of one per MRP and rate, and a size at two MRPs is one box with the stock added up. No MRP, rate or amount is shown. Each piece still books at its own lot's rate, cheapest lot first while it has stock. Off by default."
+                        checked={settings.sale_settings?.field_sales_size_sheet_by_group === true}
+                        onCheckedChange={(checked) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: { ...settings.sale_settings, field_sales_size_sheet_by_group: checked === true },
                           })
                         }
                       />

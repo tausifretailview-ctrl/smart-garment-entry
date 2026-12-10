@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  readFieldSalesSizeSheetByGroup,
   salesmanSizeBoxCount,
+  shareBoxQty,
+  sizeGroupSheetSections,
   sizeRangeLabel,
   sizeSheetPrefill,
   sizeSheetSections,
@@ -140,5 +143,54 @@ describe("salesman order size grid", () => {
   it("editing: a price no box has any more goes to the same size and colour", () => {
     const steps = sizeSheetPrefill([{ id: "b5", size: "5", color: "RED", sale_price: 150 }], { [sizeLotQtyKey("5", "RED", 143)]: 3 }, new Map());
     expect(steps).toEqual([{ kind: "fill", key: sizeLotQtyKey("5", "RED", 143), color: "RED", id: "b5", qty: 3 }]);
+  });
+});
+
+describe("size sheet by size group only (Settings → Field Sales)", () => {
+  // HASLEY ADV NAVY/RED: 6X10 at two rates (sizes 6 and 9 in both), 11X14 at a third.
+  const cell = (id: string, size: string, sale_price: number, stock_qty: number, size_group_id: string) => ({
+    id,
+    size,
+    sale_price,
+    stock_qty,
+    size_group_id,
+  });
+  const cells = [
+    cell("a6", "6", 841.67, 12, "g610"),
+    cell("a9", "9", 841.67, 29, "g610"),
+    cell("a10", "10", 841.67, 39, "g610"),
+    cell("b6", "6", 909.35, 1, "g610"),
+    cell("b7", "7", 909.35, 45, "g610"),
+    cell("b9", "9", 909.35, 4, "g610"),
+    cell("c11", "11", 1006.85, 2, "g1114"),
+    cell("c12", "12", 1006.85, 3, "g1114"),
+  ];
+
+  it("makes one section per size group and one box per size, cheapest lot first", () => {
+    const sections = sizeGroupSheetSections(sizeSheetSections(cells));
+    expect(sections.map((s) => s.sizeGroupId)).toEqual(["g610", "g1114"]);
+    const g610 = sections[0];
+    expect(g610.boxes.map((b) => b.size).sort()).toEqual(["10", "6", "7", "9"]);
+    const six = g610.boxes.find((b) => b.size === "6")!;
+    expect(six.lots.map((l) => l.id)).toEqual(["a6", "b6"]);
+    expect(sections[1].boxes.map((b) => b.size)).toEqual(["11", "12"]);
+  });
+
+  it("shares a box's quantity over its lots up to their stock, the rest on the first lot", () => {
+    const lots = [
+      { id: "a6", stock_qty: 12 },
+      { id: "b6", stock_qty: 1 },
+    ];
+    expect(shareBoxQty(lots, 5)).toEqual({ a6: 5, b6: 0 });
+    expect(shareBoxQty(lots, 13)).toEqual({ a6: 12, b6: 1 });
+    expect(shareBoxQty(lots, 15)).toEqual({ a6: 14, b6: 1 });
+    expect(shareBoxQty(lots, 0)).toEqual({ a6: 0, b6: 0 });
+    expect(shareBoxQty([{ id: "x", stock_qty: 0 }], 3)).toEqual({ x: 3 });
+  });
+
+  it("is off unless the setting is on", () => {
+    expect(readFieldSalesSizeSheetByGroup(undefined)).toBe(false);
+    expect(readFieldSalesSizeSheetByGroup({})).toBe(false);
+    expect(readFieldSalesSizeSheetByGroup({ field_sales_size_sheet_by_group: true })).toBe(true);
   });
 });
