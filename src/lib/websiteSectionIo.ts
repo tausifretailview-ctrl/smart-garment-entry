@@ -181,20 +181,41 @@ export async function saveProductSectionAssignment(
   productId: string,
   slug: string,
 ): Promise<void> {
+  await saveProductSectionAssignments(orgId, [productId], slug);
+}
+
+/** Rows per request when deleting or inserting the per-product menu markers. */
+const ASSIGN_BATCH = 200;
+
+/**
+ * Put many products in one section with one settings write and batched menu writes,
+ * so Website → Catalogue can move a whole selection at once.
+ */
+export async function saveProductSectionAssignments(
+  orgId: string,
+  productIds: string[],
+  slug: string,
+): Promise<void> {
+  const ids = [...new Set(productIds.filter(Boolean))];
+  if (ids.length === 0) return;
+
   const settings = await readOrgSettings(orgId);
   if (settings) {
     const sections = withDefaultNewArrival(orgId, parseStoredSections(settings, orgId));
-    const productSections = { ...parseStoredProductSections(settings), [productId]: slug };
+    const productSections = { ...parseStoredProductSections(settings) };
+    for (const id of ids) productSections[id] = slug;
     await tryWriteOrgSettings(orgId, mergeOrgSettingsSections(settings, sections, productSections));
   }
 
   const menus = await loadMenus(orgId);
-  const assignedFilter = productMenuFilter(productId);
-  for (const menu of menus) {
-    if (menu.category_filter !== assignedFilter) continue;
+  const assignedFilters = new Set(ids.map((id) => productMenuFilter(id)));
+  const staleMenuIds = menus
+    .filter((menu) => menu.category_filter != null && assignedFilters.has(menu.category_filter))
+    .map((menu) => menu.id);
+  for (let i = 0; i < staleMenuIds.length; i += ASSIGN_BATCH) {
     const { error } = await websiteFrom("website_menus")
       .delete()
-      .eq("id", menu.id)
+      .in("id", staleMenuIds.slice(i, i + ASSIGN_BATCH))
       .eq("organization_id", orgId);
     if (error) throw error;
   }
@@ -214,13 +235,17 @@ export async function saveProductSectionAssignment(
   }
   if (!parent) throw new Error("Could not save section");
 
-  const { error } = await websiteFrom("website_menus").insert({
-    organization_id: orgId,
-    parent_id: parent.id,
-    label: "Assigned product",
-    category_filter: assignedFilter,
-    display_order: 0,
-    is_active: true,
-  });
-  if (error) throw error;
+  const parentId = parent.id;
+  for (let i = 0; i < ids.length; i += ASSIGN_BATCH) {
+    const rows = ids.slice(i, i + ASSIGN_BATCH).map((id) => ({
+      organization_id: orgId,
+      parent_id: parentId,
+      label: "Assigned product",
+      category_filter: productMenuFilter(id),
+      display_order: 0,
+      is_active: true,
+    }));
+    const { error } = await websiteFrom("website_menus").insert(rows);
+    if (error) throw error;
+  }
 }

@@ -15,6 +15,7 @@ type WebsiteQuery = {
   upsert: (values: Record<string, unknown>, options?: { onConflict?: string }) => WebsiteQuery;
   delete: () => WebsiteQuery;
   eq: (column: string, value: unknown) => WebsiteQuery;
+  in: (column: string, values: readonly unknown[]) => WebsiteQuery;
   order: (column: string, options?: { ascending?: boolean }) => WebsiteQuery;
   limit: (count: number) => WebsiteQuery;
   maybeSingle: () => Promise<{ data: unknown; error: { message: string } | null }>;
