@@ -1258,7 +1258,9 @@ function PublishedCatalogue({
         title="Published catalogue"
         subtitle={
           filtering
-            ? "Filtered: show All to drag rows into a new order"
+            ? sectionFilter
+              ? "Filtered by section: show All sections to drag rows into a new order"
+              : "Filtered by stock: show All to drag rows into a new order"
             : "Drag rows to reorder · assign a section · edit name, price and description · add or replace photos · switch on to publish"
         }
         className="flex-1 min-h-0"
