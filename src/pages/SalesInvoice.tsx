@@ -2858,17 +2858,14 @@ export default function SalesInvoice() {
     // Filled in by the update below when React runs it; read by the grid-focus effect.
     const gridFocusRequest: { id: string | null } = { id: null };
     setLineItems(prev => {
-      // Service: merge only same variant + same price (different MRP = separate line, like POS).
-      const existingIndex = prev.findIndex((item) => {
-        if (item.variantId !== variant.id || item.productId === "") return false;
-        if (!isServiceProduct) {
-          return !ownLineText || (item.size === lineSize && item.productName === displayName);
-        }
-        return (
-          Math.abs(Number(item.salePrice || 0) - salePrice) < 0.005 &&
-          Math.abs(Number(item.mrp || 0) - mrpToUse) < 0.005
-        );
-      });
+      // Service: every add is its own serial row (size / price / description can differ per add;
+      // Dec 2026: APRON WITH MASK & CAP added twice merged into one line). Goods still merge.
+      const existingIndex = isServiceProduct
+        ? -1
+        : prev.findIndex((item) => {
+            if (item.variantId !== variant.id || item.productId === "") return false;
+            return !ownLineText || (item.size === lineSize && item.productName === displayName);
+          });
       
       let next: LineItem[];
       if (existingIndex >= 0) {
