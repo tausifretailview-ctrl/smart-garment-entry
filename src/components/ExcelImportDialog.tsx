@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, type ReactNode } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -63,6 +63,8 @@ interface ExcelImportDialogProps {
   sampleData: Record<string, any>[];
   sampleFileName: string;
   importType?: 'supplier' | 'customer' | 'product' | 'purchase';
+  /** Extra choices shown above the import preview once a file is read (Product Entry: update existing). */
+  extraOptions?: ReactNode;
 }
 
 export const ExcelImportDialog = ({
@@ -74,6 +76,7 @@ export const ExcelImportDialog = ({
   sampleData,
   sampleFileName,
   importType = 'product',
+  extraOptions,
 }: ExcelImportDialogProps) => {
   const { currentOrganization } = useOrganization();
   const [parsedData, setParsedData] = useState<ParsedExcelData | null>(null);
@@ -557,6 +560,8 @@ export const ExcelImportDialog = ({
                     </TableBody>
                   </Table>
                 </div>
+
+                {extraOptions}
 
                 {/* Import Stats */}
                 {stats && (

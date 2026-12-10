@@ -103,7 +103,20 @@ import {
   normalizeSizeGroupName,
 } from "@/lib/sizeGroupActions";
 import { getOrgSettingsRow, refreshOrgSettingsCache } from "@/hooks/useSettings";
-import { readSizeGroups, refreshSizeGroupsCache } from "@/lib/data/sizeGroups";
+import { fetchSizeGroupRows, insertSizeGroup, readSizeGroups, refreshSizeGroupsCache, updateSizeGroup } from "@/lib/data/sizeGroups";
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
+import { adjustVariantStock } from "@/lib/data/adjustVariantStock";
+import {
+  findVariantForRow,
+  indexImportVariants,
+  importCellNumber,
+  planImportSizeGroups,
+  productPatchFromRow,
+  sizeGroupKey,
+  variantPatchFromRow,
+  type ExistingImportProduct,
+  type ExistingImportVariant,
+} from "@/utils/productExcelImportUpdate";
 import { bestEffortWrite } from "@/lib/rollbackStep";
 
 type ProductType = 'goods' | 'service' | 'combo';
@@ -184,6 +197,8 @@ const ProductEntry = () => {
   const autoGenerateBtnRef = useRef<HTMLButtonElement>(null);
   const saveBtnRef = useRef<HTMLButtonElement>(null);
   const [showExcelImport, setShowExcelImport] = useState(false);
+  /** Import from Excel: products / sizes already in the software are updated from the file (else skipped). */
+  const [importUpdateExisting, setImportUpdateExisting] = useState(false);
   const [showCreateSizeGroup, setShowCreateSizeGroup] = useState(false);
   const [newSizeGroup, setNewSizeGroup] = useState({ group_name: "", sizes: "" });
   const [creatingSizeGroup, setCreatingSizeGroup] = useState(false);
@@ -1904,12 +1919,72 @@ const ProductEntry = () => {
   ) => {
     if (!currentOrganization) return;
     
-    // Get existing (live) products to check for duplicates
-    const { data: existingProducts } = await supabase
-      .from('products')
-      .select('id, product_name, brand, category, color, style')
-      .eq('organization_id', currentOrganization.id)
-      .is('deleted_at', null);
+    const orgId = currentOrganization.id;
+    const updateExisting = importUpdateExisting;
+
+    // Get existing (live) products to check for duplicates. All pages: the server returns
+    // at most 1,000 rows, so a bigger shop's other products came in again as new products.
+    const existingProducts = await fetchAllRows<ExistingImportProduct>(() =>
+      supabase
+        .from('products')
+        .select('id, product_name, brand, category, color, style, hsn_code, gst_per, uom, default_pur_price, default_sale_price, size_group_id')
+        .eq('organization_id', orgId)
+        .is('deleted_at', null)
+        .order('id') as never,
+    );
+    const productsById = new Map(existingProducts.map((p) => [p.id, p]));
+
+    // Size Group column: existing group by name (sizes it lacks are added), else a new group.
+    const sizeGroupIdByKey = new Map<string, string>();
+    let sizeGroupsCreated = 0;
+    let sizeGroupsExtended = 0;
+    let errorCount = 0;
+    if (mappedData.some((r) => String(r.size_group ?? '').trim())) {
+      const plans = planImportSizeGroups(
+        mappedData.map((r) => ({ ...r, size: importRowSize(r.size) })),
+        await fetchSizeGroupRows(orgId),
+      );
+      for (const plan of plans.values()) {
+        try {
+          if (plan.id) {
+            if (plan.sizesToAdd.length > 0) {
+              const { error } = await updateSizeGroup(orgId, plan.id, { sizes: [...plan.currentSizes, ...plan.sizesToAdd] });
+              if (error) throw error;
+              sizeGroupsExtended++;
+            }
+            sizeGroupIdByKey.set(plan.key, plan.id);
+          } else {
+            const row = await insertSizeGroup(orgId, plan.name, plan.sizesToAdd);
+            sizeGroupIdByKey.set(plan.key, row.id);
+            sizeGroupsCreated++;
+          }
+        } catch (err) {
+          console.error('Size group from Excel import failed:', plan.name, err);
+          errorCount++;
+        }
+      }
+      if (sizeGroupsCreated + sizeGroupsExtended > 0) {
+        await refreshSizeGroupsCache(queryClient, orgId);
+      }
+    }
+    const sizeGroupIdForRow = (row: Record<string, unknown>): string | undefined => {
+      const k = sizeGroupKey(row.size_group);
+      return k ? sizeGroupIdByKey.get(k) : undefined;
+    };
+
+    // Update mode: every live size of the shop, to find a row's size by barcode or by size.
+    const variantIndex = updateExisting
+      ? indexImportVariants(
+          await fetchAllRows<ExistingImportVariant>(() =>
+            supabase
+              .from('product_variants')
+              .select('id, product_id, size, barcode, stock_qty, pur_price, sale_price, mrp')
+              .eq('organization_id', orgId)
+              .is('deleted_at', null)
+              .order('id') as never,
+          ),
+        )
+      : null;
 
     // Same product name typed with other case / spaces / - _ . / → existing spelling.
     // Only the name is snapped; category / brand / style / colour still decide the product.
@@ -1933,15 +2008,32 @@ const ProductEntry = () => {
     // Group rows by product attributes
     const productGroups = new Map<string, Record<string, any>[]>();
     
+    const cell = (v: unknown) => String(v ?? '').trim();
+    const attributeKey = (row: Record<string, unknown>) =>
+      [cell(row.product_name), cell(row.category), cell(row.brand), cell(row.style), cell(row.color)].join('|').toLowerCase();
+    const nameColorKey = (row: Record<string, unknown>) => `${cell(row.product_name)}|${cell(row.color)}`.toLowerCase();
+    const barcodeHitOf = (row: Record<string, unknown>) => variantIndex?.byBarcode.get(cell(row.barcode));
+    // Update mode: a row whose barcode is already in the shop belongs to that product, even
+    // when the file changes its category / brand. A new size on the next row (no barcode yet)
+    // joins the same product instead of making a second one.
+    const productIdByNameColor = new Map<string, string>();
     for (const row of validRows) {
+      const hit = barcodeHitOf(row);
+      if (hit && !productIdByNameColor.has(nameColorKey(row))) productIdByNameColor.set(nameColorKey(row), hit.product_id);
+    }
+    const existingAttributeKeys = new Set(existingProducts.map((p) => attributeKey(p)));
+
+    for (const row of validRows) {
+      const barcodeHit = barcodeHitOf(row);
+      const sibling = !barcodeHit && variantIndex && !existingAttributeKeys.has(attributeKey(row))
+        ? productIdByNameColor.get(nameColorKey(row))
+        : undefined;
       // Lowercased so "AEROSYNC PB-12" and "aerosync pb-12" dedupe to one product.
-      const key = [
-        row.product_name?.toString().trim() || '',
-        row.category?.toString().trim() || '',
-        row.brand?.toString().trim() || '',
-        row.style?.toString().trim() || '',
-        row.color?.toString().trim() || '',
-      ].join('|').toLowerCase();
+      const key = barcodeHit
+        ? `pid:${barcodeHit.product_id}`
+        : sibling
+          ? `pid:${sibling}`
+          : attributeKey(row);
       
       if (!productGroups.has(key)) {
         productGroups.set(key, []);
@@ -1955,7 +2047,10 @@ const ProductEntry = () => {
     let productsSkipped = 0;
     let variantsCreated = 0;
     let variantsSkipped = 0;
-    let errorCount = 0;
+    let productsUpdated = 0;
+    const variantUpdates: { id: string; patch: Record<string, unknown> }[] = [];
+    // Stock from the file per size (the same size on two rows is added up).
+    const stockByVariant = new Map<string, { variant: ExistingImportVariant; qty: number }>();
 
     const existingProductMap = new Map<string, string>();
     (existingProducts || []).forEach(p => {
@@ -1979,7 +2074,7 @@ const ProductEntry = () => {
       for (const [key, rows] of batch) {
         try {
           const firstRow = rows[0];
-          let productId = existingProductMap.get(key);
+          let productId = key.startsWith('pid:') ? key.slice(4) : existingProductMap.get(key);
           
           if (!productId) {
             // Blank GST cell → org Default Tax Rate; a typed 0 stays 0.
@@ -1999,13 +2094,15 @@ const ProductEntry = () => {
                 purchase_gst_percent: resolveImportGstPercent(firstRow.purchase_gst_percent, importGst),
                 sale_gst_percent: resolveImportGstPercent(firstRow.sale_gst_percent, importGst),
                 default_pur_price: parseLocalizedNumber(firstRow.default_pur_price) || 0,
-                default_sale_price: parseLocalizedNumber(firstRow.default_sale_price) || 0,
+                // A file with MRP and no sale price sells at MRP (the MRP column used to land on Sale Price).
+                default_sale_price: parseLocalizedNumber(firstRow.default_sale_price) || parseLocalizedNumber(firstRow.mrp) || 0,
                 // The Unit column was read but never saved (loose KG items came in as pieces).
                 uom: normalizeImportUom(firstRow.uom),
                 status: 'active',
                 // Imports have no per-row IMEI control: reuse the last-remembered
                 // default for the category instead of inheriting the DB default (true).
                 requires_imei: getRequiresImeiFormDefault(firstRow.category?.toString().trim() || ''),
+                size_group_id: sizeGroupIdForRow(firstRow) ?? null,
               })
               .select('id')
               .single();
@@ -2017,6 +2114,23 @@ const ProductEntry = () => {
             productId = newProduct.id;
             existingProductMap.set(key, productId);
             productsCreated++;
+          } else if (updateExisting) {
+            const current = productsById.get(productId);
+            const patch = current
+              ? productPatchFromRow(firstRow, current, {
+                  sizeGroupId: sizeGroupIdForRow(firstRow),
+                  uom: normalizeImportUom(firstRow.uom),
+                })
+              : {};
+            if (Object.keys(patch).length > 0) {
+              const { error: updateError } = await supabase
+                .from('products')
+                .update(patch as never)
+                .eq('id', productId)
+                .eq('organization_id', orgId);
+              if (updateError) errorCount++;
+              else productsUpdated++;
+            }
           } else {
             productsSkipped++;
           }
@@ -2036,6 +2150,20 @@ const ProductEntry = () => {
           
           for (const row of rows) {
             const size = row.size?.toString().trim();
+            const target = variantIndex
+              ? findVariantForRow(row, productId, variantIndex.byBarcode, variantIndex.byProductSize)
+              : undefined;
+            if (target) {
+              const patch = variantPatchFromRow(row, target);
+              if (Object.keys(patch).length > 0) variantUpdates.push({ id: target.id, patch });
+              const qty = importCellNumber(row.opening_qty);
+              if (qty !== null && qty >= 0) {
+                const prev = stockByVariant.get(target.id);
+                stockByVariant.set(target.id, { variant: target, qty: (prev?.qty ?? 0) + qty });
+              }
+              if (size) existingSizes.add(size.toLowerCase());
+              continue;
+            }
             if (!size || existingSizes.has(size.toLowerCase())) {
               if (existingSizes.has(size?.toLowerCase())) variantsSkipped++;
               continue;
@@ -2060,7 +2188,7 @@ const ProductEntry = () => {
               size: size,
               barcode: barcode,
               pur_price: parseLocalizedNumber(row.default_pur_price) || 0,
-              sale_price: parseLocalizedNumber(row.default_sale_price) || 0,
+              sale_price: parseLocalizedNumber(row.default_sale_price) || parseLocalizedNumber(row.mrp) || 0,
               mrp: row.mrp ? parseLocalizedNumber(row.mrp) : null,
               stock_qty: openingQty,
               opening_qty: openingQty,
@@ -2170,8 +2298,60 @@ const ProductEntry = () => {
       }
     }
 
+    // Update mode: size prices, then stock set to the file's quantity. The stock change runs in
+    // the database on the stock as it is now and records a movement (adjust_variant_stock).
+    let variantsUpdated = 0;
+    let stockUpdated = 0;
+    const stockJobs = Array.from(stockByVariant.values()).filter(
+      ({ variant, qty }) => Number(variant.stock_qty ?? 0) !== qty,
+    );
+    const writeTotal = variantUpdates.length + stockJobs.length;
+    let writesDone = 0;
+    const reportWrites = () =>
+      onProgress?.({
+        current: writesDone,
+        total: writeTotal,
+        successCount: variantsUpdated + stockUpdated,
+        errorCount,
+        skippedCount: 0,
+        isImporting: true,
+      });
+    const WRITE_CHUNK = 20;
+    for (let i = 0; i < variantUpdates.length; i += WRITE_CHUNK) {
+      await Promise.all(variantUpdates.slice(i, i + WRITE_CHUNK).map(async ({ id, patch }) => {
+        const { error } = await supabase
+          .from('product_variants')
+          .update(patch as never)
+          .eq('id', id)
+          .eq('organization_id', orgId);
+        if (error) errorCount++;
+        else variantsUpdated++;
+        writesDone++;
+      }));
+      reportWrites();
+    }
+    for (let i = 0; i < stockJobs.length; i += WRITE_CHUNK) {
+      await Promise.all(stockJobs.slice(i, i + WRITE_CHUNK).map(async ({ variant, qty }) => {
+        try {
+          await adjustVariantStock({ organizationId: orgId, variantId: variant.id, setTo: qty, notes: 'Stock file import' });
+          stockUpdated++;
+        } catch (err) {
+          console.error('Stock from Excel import failed for', variant.barcode, err);
+          errorCount++;
+        }
+        writesDone++;
+      }));
+      reportWrites();
+    }
+
     const skippedEmptyRows = mappedData.length - validRows.length;
     let description = `${productsCreated} products, ${variantsCreated} variants created`;
+    if (updateExisting) {
+      description += `; ${productsUpdated} products, ${variantsUpdated} sizes updated, stock changed for ${stockUpdated} sizes`;
+    }
+    if (sizeGroupsCreated > 0 || sizeGroupsExtended > 0) {
+      description += `; size groups: ${sizeGroupsCreated} new, ${sizeGroupsExtended} given new sizes`;
+    }
     if (productsSkipped > 0 || variantsSkipped > 0) {
       description += `, ${productsSkipped + variantsSkipped} duplicates skipped`;
     }
@@ -3591,6 +3771,36 @@ const ProductEntry = () => {
           title="Import Products from Excel"
           sampleData={isSupermarketShop ? productEntrySupermarketSampleData : productEntrySampleData}
           sampleFileName={isSupermarketShop ? "Supermarket_Items_Sample.xlsx" : "Product_Entry_Sample.xlsx"}
+          extraOptions={
+            <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 space-y-2 text-sm" data-testid="excel-import-existing-mode">
+              <p className="font-medium">Products already in the software</p>
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input
+                  type="radio"
+                  name="excel-import-existing"
+                  className="mt-1"
+                  checked={!importUpdateExisting}
+                  onChange={() => setImportUpdateExisting(false)}
+                  data-testid="excel-import-skip-existing"
+                />
+                <span>Skip them – only add new products and sizes</span>
+              </label>
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input
+                  type="radio"
+                  name="excel-import-existing"
+                  className="mt-1"
+                  checked={importUpdateExisting}
+                  onChange={() => setImportUpdateExisting(true)}
+                  data-testid="excel-import-update-existing"
+                />
+                <span>
+                  Update them from this file – details, size group, prices, MRP, and stock set to the
+                  file&apos;s Stock Qty. Found by barcode, else by product and size. Blank cells are left as they are.
+                </span>
+              </label>
+            </div>
+          }
         />
 
         {/* Quick Settings Modal */}

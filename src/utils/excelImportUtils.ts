@@ -300,7 +300,9 @@ export const productEntryFields: TargetField[] = [
   { key: 'default_sale_price', label: 'Sale Price', type: 'number' },
   // Supermarket go-live (Nov 2026): MRP was read on import but could not be mapped.
   { key: 'mrp', label: 'MRP', type: 'number' },
-  { key: 'opening_qty', label: 'Opening Qty', type: 'number' },
+  { key: 'opening_qty', label: 'Opening / Stock Qty', type: 'number' },
+  // Dec 2026: the product's size group (matched by name; a new name makes a new group).
+  { key: 'size_group', label: 'Size Group', type: 'text' },
 ];
 
 // Find the actual header row by checking first 15 rows for the one with most non-empty unique text values
@@ -505,7 +507,8 @@ const fieldAliases: Record<string, string[]> = {
   line_total: ['linetotal', 'lineamount', 'amount', 'linenet', 'netamount', 'value', 'linevalue', 'itemamount', 'totalamount', 'linewiseamount', 'grossamount', 'basicamount', 'taxableamount'],
   default_pur_price: ['purprice', 'purchaseprice', 'cost', 'costprice', 'buyingprice', 'pp', 'cp', 'landingcost'],
   default_sale_price: ['saleprice', 'sellingprice', 'mrp', 'sp', 'price', 'retailprice'],
-  opening_qty: ['openingqty', 'openingstock', 'opening', 'initialqty', 'initialstock', 'qty', 'quantity', 'opstock', 'opqty'],
+  opening_qty: ['openingqty', 'openingstock', 'opening', 'initialqty', 'initialstock', 'qty', 'quantity', 'opstock', 'opqty', 'stockqty', 'stock', 'closingstock', 'closingqty', 'currentstock', 'livestock', 'newstockqty', 'balanceqty'],
+  size_group: ['sizegroup', 'sizegroupname', 'sizegrp', 'sizerange', 'sizeset', 'sizeseries'],
   // Customer fields
   customer_name: ['customername', 'customer', 'name', 'partyname', 'buyername', 'clientname', 'client', 'party'],
   // Supplier fields with expanded aliases
@@ -537,6 +540,7 @@ const aliasesForFuzzyMatch = (fieldKey: string, aliases: string[]): string[] => 
 const FUZZY_HEADER_GUARDS: Record<string, RegExp> = {
   bill_date: /date|\bdt\b/i,
   gst_per: /(^|[^a-z])(gst|igst|cgst|sgst|tax)/i,
+  size_group: /size/i,
 };
 
 const passesFuzzyGuard = (fieldKey: string, header: string): boolean => {
@@ -598,10 +602,19 @@ export const autoMapFields = (
   const getAliases = (field: TargetField): string[] =>
     fieldAliases[field.key] || [normalizeImportHeader(field.key)];
 
-  // Pass 1: exact normalized header match only (PRate→pur_price, SRate→sale_price, MRP→mrp, etc.)
+  // Pass 0: a header that is a field's own name (its first alias) goes to that field, so
+  // "MRP" lands on MRP even though Sale Price also accepts "mrp" and is listed first.
   excelHeaders.forEach((header) => {
     const normalizedHeader = normalizeImportHeader(header);
     mappings[header] = null;
+    const own = targetFields.find((field) => !usedSystemFields.has(field.key) && getAliases(field)[0] === normalizedHeader);
+    if (own) tryAssign(header, own.key);
+  });
+
+  // Pass 1: exact normalized header match only (PRate→pur_price, SRate→sale_price, MRP→mrp, etc.)
+  excelHeaders.forEach((header) => {
+    if (mappings[header] !== null) return;
+    const normalizedHeader = normalizeImportHeader(header);
 
     for (const field of targetFields) {
       if (usedSystemFields.has(field.key)) continue;
@@ -993,9 +1006,9 @@ export const productEntrySupermarketSampleData = [
 ];
 
 export const productEntrySampleData = [
-  { product_name: 'Cotton Shirt', category: 'Shirts', brand: 'ABC', style: 'Casual', color: 'Blue', hsn_code: '6206', gst_per: 12, uom: 'NOS', size: 'M', barcode: '', default_pur_price: 495, default_sale_price: 899, opening_qty: 50 },
-  { product_name: 'Cotton Shirt', category: 'Shirts', brand: 'ABC', style: 'Casual', color: 'Blue', hsn_code: '6206', gst_per: 12, uom: 'NOS', size: 'L', barcode: '', default_pur_price: 495, default_sale_price: 899, opening_qty: 45 },
-  { product_name: 'Polo T-Shirt', category: 'T-Shirts', brand: 'DEF', style: 'Polo', color: 'White', hsn_code: '6109', gst_per: 5, uom: 'PCS', size: 'Free', barcode: '', default_pur_price: 350, default_sale_price: 699, opening_qty: 100 },
+  { product_name: 'Cotton Shirt', category: 'Shirts', brand: 'ABC', style: 'Casual', color: 'Blue', hsn_code: '6206', gst_per: 12, uom: 'NOS', size: 'M', barcode: '', default_pur_price: 495, default_sale_price: 899, opening_qty: 50, size_group: 'Shirts S-XXL' },
+  { product_name: 'Cotton Shirt', category: 'Shirts', brand: 'ABC', style: 'Casual', color: 'Blue', hsn_code: '6206', gst_per: 12, uom: 'NOS', size: 'L', barcode: '', default_pur_price: 495, default_sale_price: 899, opening_qty: 45, size_group: 'Shirts S-XXL' },
+  { product_name: 'Polo T-Shirt', category: 'T-Shirts', brand: 'DEF', style: 'Polo', color: 'White', hsn_code: '6109', gst_per: 5, uom: 'PCS', size: 'Free', barcode: '', default_pur_price: 350, default_sale_price: 699, opening_qty: 100, size_group: '' },
 ];
 
 // Customer Master Fields
