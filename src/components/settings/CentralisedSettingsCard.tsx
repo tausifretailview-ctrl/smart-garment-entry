@@ -19,7 +19,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { SettingsSection, SettingsToggle } from "@/components/settings/settingsLayout";
-import { CommonWhatsAppSwitch } from "@/components/settings/CommonWhatsAppSwitch";
+import { CommonWhatsAppSwitch, ORG_GROUP_WHATSAPP_QUERY_HEAD } from "@/components/settings/CommonWhatsAppSwitch";
 import { NoPointsShopsPicker } from "@/components/settings/NoPointsShopsPicker";
 import {
   ORG_GROUP_FEATURES,
@@ -100,6 +100,8 @@ export function CentralisedSettingsCard() {
       void queryClient.invalidateQueries({ queryKey: ["org-group"] });
       void queryClient.invalidateQueries({ queryKey: ["customers"] });
       void queryClient.invalidateQueries({ queryKey: ["suppliers"] });
+      // A shop added or removed changes who sends through the common WhatsApp.
+      void queryClient.invalidateQueries({ queryKey: [ORG_GROUP_WHATSAPP_QUERY_HEAD] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -109,6 +111,9 @@ export function CentralisedSettingsCard() {
     onSuccess: () => {
       toast.success("Shop group deleted. Customers, suppliers and points stay as they are.");
       void queryClient.invalidateQueries({ queryKey: ["org-group"] });
+      // Common WhatsApp ends with the group: the shops' WhatsApp pages change too.
+      void queryClient.invalidateQueries({ queryKey: [ORG_GROUP_WHATSAPP_QUERY_HEAD] });
+      void queryClient.invalidateQueries({ queryKey: ["whatsapp-api-settings"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });

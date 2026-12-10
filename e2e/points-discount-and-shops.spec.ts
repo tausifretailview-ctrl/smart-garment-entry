@@ -166,3 +166,20 @@ test("Centralised settings: the owner ticks the shops that give no points", asyn
   await expect(picker.getByTestId("no-points-shops-status")).toHaveText("Every shop gives points.");
   expect(rowOf(SHOP_B).shop_earns_no_points).toBe(false);
 });
+
+test("Settings → Sale: a shop that gives no points can give points again there (group deleted or shop left)", async ({ page, backend }) => {
+  backend.keepInserts("settings");
+  backend.tables.settings[0].sale_settings = { ...scheme, shop_earns_no_points: true };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/${E2E_ORG_SLUG}/settings`);
+  await page.getByRole("tab", { name: /^Sale$/ }).filter({ visible: true }).first().click({ timeout: 60_000 });
+  const note = page.getByTestId("shop-earns-no-points-note").filter({ visible: true });
+  await note.scrollIntoViewIfNeeded();
+  await expect(note).toContainText("does not give points");
+  await page.getByTestId("shop-earns-points-again").filter({ visible: true }).click();
+  await expect(page.getByTestId("shop-earns-no-points-note")).toHaveCount(0);
+  await page.getByRole("button", { name: /Save Settings/i }).filter({ visible: true }).first().click();
+  await expect
+    .poll(() => (backend.tables.settings[0].sale_settings as Record<string, unknown>).shop_earns_no_points)
+    .toBe(false);
+});
