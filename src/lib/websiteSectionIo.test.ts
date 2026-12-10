@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildSettingsSection, sectionMenuFilter } from "./websiteSectionStore";
 
 const writes: { table: string; op: string; values?: unknown }[] = [];
+const menuRows: { id: string; label: string; category_filter: string | null; parent_id?: string | null }[] = [];
 
 function createQuery(result: { data: unknown; error: { message: string } | null }, table: string) {
   const query = {
@@ -19,6 +20,7 @@ function createQuery(result: { data: unknown; error: { message: string } | null 
       return query;
     },
     eq: () => query,
+    in: () => query,
     order: () => query,
     maybeSingle: () => Promise.resolve(result),
     then: (
@@ -44,7 +46,7 @@ vi.mock("@/integrations/supabase/client", () => ({
         );
       }
       if (table === "website_menus") {
-        return createQuery({ data: [], error: null }, table);
+        return createQuery({ data: menuRows, error: null }, table);
       }
       if (table === "organizations") {
         return createQuery({ data: { settings: { mobile_number: "91" } }, error: null }, table);
@@ -80,5 +82,34 @@ describe("saveWebsiteSections fallback when website_sections is missing", () => 
     expect(filters).toContain(sectionMenuFilter("new-arrival"));
     expect(filters).toContain(sectionMenuFilter("eid-collection"));
     expect(writes.filter((w) => w.table === "website_sections")).toEqual([]);
+  });
+});
+
+describe("saveProductSectionAssignments", () => {
+  beforeEach(() => {
+    writes.length = 0;
+  });
+
+  it("moves many products with one settings write and one batched menu insert", async () => {
+    const { saveProductSectionAssignments } = await import("./websiteSectionIo");
+    menuRows.push({ id: "sec-formal", label: "Formal", category_filter: sectionMenuFilter("formal") });
+    await saveProductSectionAssignments("org-1", ["p1", "p2", "p2", "p3"], "formal");
+    menuRows.length = 0;
+
+    const settingsWrites = writes.filter((w) => w.table === "organizations" && w.op === "update");
+    expect(settingsWrites).toHaveLength(1);
+    const stored = (settingsWrites[0].values as { settings: Record<string, unknown> }).settings;
+    expect(JSON.stringify(stored)).toContain('"p1":"formal"');
+    expect(JSON.stringify(stored)).toContain('"p3":"formal"');
+
+    const menuInserts = writes.filter((w) => w.table === "website_menus" && w.op === "insert");
+    const batched = menuInserts.find((w) => Array.isArray(w.values));
+    expect((batched?.values as unknown[]).length).toBe(3);
+  });
+
+  it("does nothing for an empty selection", async () => {
+    const { saveProductSectionAssignments } = await import("./websiteSectionIo");
+    await saveProductSectionAssignments("org-1", [], "formal");
+    expect(writes).toEqual([]);
   });
 });

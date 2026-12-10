@@ -93,7 +93,7 @@ import { isMissingWebsiteDetailsColumns, type WebsiteProductDetails } from "@/li
 import { useWebsiteSections } from "@/hooks/useWebsiteSections";
 import { activeWebsiteSections, isNewArrivalSlug } from "@/lib/websiteSections";
 import { isMissingWebsiteSectionsSchema, sectionIdForProduct } from "@/lib/websiteSectionStore";
-import { saveProductSectionAssignment } from "@/lib/websiteSectionIo";
+import { saveProductSectionAssignment, saveProductSectionAssignments } from "@/lib/websiteSectionIo";
 import { cn } from "@/lib/utils";
 import type { WebsiteEnquiry, WebsiteEnquiryStatus, WebsiteProduct, WebsiteSettings } from "@/lib/websiteTypes";
 import { coerceActiveUpiId, patchCompanyUpi, resolveCompanyUpiId } from "@/utils/companyUpi";
@@ -1052,8 +1052,14 @@ function PublishedCatalogue({
 }) {
   const productIds = listings.map((l) => l.product_id);
   const sectionsQuery = useWebsiteSections(orgId);
-  const sections = activeWebsiteSections(sectionsQuery.data?.sections ?? []);
-  const productSections = sectionsQuery.data?.productSections ?? {};
+  const sections = useMemo(
+    () => activeWebsiteSections(sectionsQuery.data?.sections ?? []),
+    [sectionsQuery.data?.sections],
+  );
+  const productSections = useMemo(
+    () => sectionsQuery.data?.productSections ?? {},
+    [sectionsQuery.data?.productSections],
+  );
   const productsQuery = useQuery({
     queryKey: ["website_published_products", orgId, productIds.join(",")],
     enabled: !!orgId && productIds.length > 0,
@@ -1108,8 +1114,22 @@ function PublishedCatalogue({
 
   // Stock filter: All / In stock / Out of stock (stock of all the product's variants).
   const [stockFilter, setStockFilter] = useState<CatalogueStockFilter>("all");
-  const filtering = stockFilter !== "all";
+  // Section filter: "" = every section, otherwise one section id.
+  const [sectionFilter, setSectionFilter] = useState("");
+  const filtering = stockFilter !== "all" || sectionFilter !== "";
   const stockByProduct = variantsQuery.data?.stock;
+  const sectionIdOf = useCallback(
+    (l: WebsiteProduct) => sectionIdForProduct(l.product_id, l.section_id, sections, productSections),
+    [sections, productSections],
+  );
+  const sectionCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const l of listings) {
+      const id = sectionIdOf(l);
+      counts[id] = (counts[id] || 0) + 1;
+    }
+    return counts;
+  }, [listings, sectionIdOf]);
   const stockCounts = useMemo(() => {
     if (!stockByProduct) return null;
     let inStock = 0;
@@ -1118,15 +1138,67 @@ function PublishedCatalogue({
   }, [listings, stockByProduct]);
   const visibleOrder = useMemo(() => {
     if (!filtering) return order;
-    if (!stockByProduct) return [];
+    if (stockFilter !== "all" && !stockByProduct) return [];
     return order.filter((id) => {
       const l = listingById[id];
-      return !!l && matchesCatalogueStockFilter(stockByProduct[l.product_id]?.qty, stockFilter);
+      if (!l) return false;
+      if (sectionFilter && sectionIdOf(l) !== sectionFilter) return false;
+      if (stockFilter === "all") return true;
+      return matchesCatalogueStockFilter(stockByProduct?.[l.product_id]?.qty, stockFilter);
     });
-  }, [filtering, order, stockByProduct, listingById, stockFilter]);
+  }, [filtering, order, stockByProduct, listingById, stockFilter, sectionFilter, sectionIdOf]);
   useEffect(() => {
     setPage(0);
-  }, [stockFilter]);
+  }, [stockFilter, sectionFilter]);
+
+  // Bulk "Move to section": tick rows (or every row shown), pick a section, move them in one go.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [bulkSectionId, setBulkSectionId] = useState("");
+  const [movingSection, setMovingSection] = useState(false);
+  useEffect(() => {
+    // Drop ticks for listings that were removed from the store.
+    setPicked((prev) => {
+      const next = new Set([...prev].filter((id) => !!listingById[id]));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [listingById]);
+  const togglePicked = useCallback((id: string, on: boolean) => {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+
+  const moveToSection = async () => {
+    const section = sections.find((s) => s.id === bulkSectionId);
+    if (!orgId || !section || picked.size === 0) return;
+    const chosen = [...picked].map((id) => listingById[id]).filter((l): l is WebsiteProduct => !!l);
+    setMovingSection(true);
+    try {
+      const listingIds = chosen.map((l) => l.id);
+      for (let i = 0; i < listingIds.length; i += 200) {
+        const { error } = await websiteFrom("website_products")
+          .update({ section_id: section.id })
+          .in("id", listingIds.slice(i, i + 200))
+          .eq("organization_id", orgId);
+        if (error && !isMissingWebsiteSectionsSchema(error.message)) throw error;
+      }
+      await saveProductSectionAssignments(
+        orgId,
+        chosen.map((l) => l.product_id),
+        section.slug,
+      );
+      toast.success(`${chosen.length} product${chosen.length === 1 ? "" : "s"} moved to ${section.label}`);
+      setPicked(new Set());
+      onChanged();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not move products");
+    } finally {
+      setMovingSection(false);
+    }
+  };
 
   const pageCount = Math.max(1, Math.ceil(visibleOrder.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
@@ -1186,12 +1258,31 @@ function PublishedCatalogue({
         title="Published catalogue"
         subtitle={
           filtering
-            ? "Filtered by stock: show All to drag rows into a new order"
+            ? "Filtered: show All to drag rows into a new order"
             : "Drag rows to reorder · assign a section · edit name, price and description · add or replace photos · switch on to publish"
         }
         className="flex-1 min-h-0"
         toolbar={
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {sections.length > 0 ? (
+              <>
+                <span className="text-xs text-muted-foreground">Section</span>
+                <select
+                  value={sectionFilter}
+                  onChange={(e) => setSectionFilter(e.target.value)}
+                  className="h-9 rounded-md border border-slate-200 bg-white px-2 text-sm"
+                  aria-label="Section filter"
+                  data-testid="website-catalogue-section-filter"
+                >
+                  <option value="">All sections</option>
+                  {sections.map((section) => (
+                    <option key={section.id} value={section.id}>
+                      {section.label} ({sectionCounts[section.id] || 0})
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : null}
             <span className="text-xs text-muted-foreground">Stock</span>
             <select
               value={stockFilter}
@@ -1245,10 +1336,82 @@ function PublishedCatalogue({
           </div>
         }
       >
+        {sections.length > 0 ? (
+          <div
+            className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm"
+            data-testid="website-catalogue-bulk-bar"
+          >
+            <span className="font-medium text-slate-700 tabular-nums">{picked.size} selected</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              disabled={visibleOrder.length === 0}
+              onClick={() => setPicked(new Set(visibleOrder))}
+            >
+              Select all {visibleOrder.length} shown
+            </Button>
+            {picked.size > 0 ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs"
+                onClick={() => setPicked(new Set())}
+              >
+                Clear
+              </Button>
+            ) : null}
+            <span className="ml-auto text-xs text-muted-foreground">Move to</span>
+            <select
+              value={bulkSectionId}
+              onChange={(e) => setBulkSectionId(e.target.value)}
+              className="h-8 min-w-[10rem] rounded-md border border-slate-200 bg-white px-2 text-sm"
+              aria-label="Move to section"
+            >
+              <option value="">Choose section…</option>
+              {sections.map((section) => (
+                <option key={section.id} value={section.id}>
+                  {section.label}
+                </option>
+              ))}
+            </select>
+            <Button
+              type="button"
+              size="sm"
+              className="h-8"
+              disabled={picked.size === 0 || !bulkSectionId || movingSection}
+              onClick={() => void moveToSection()}
+              data-testid="website-catalogue-move-section"
+            >
+              {movingSection ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : null}
+              Move to section
+            </Button>
+          </div>
+        ) : null}
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext items={pageIds} strategy={verticalListSortingStrategy}>
             <Table className="w-full min-w-max">
               <InsightsTableHeader>
+                <th className="w-8 px-2">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4"
+                    aria-label="Select this page"
+                    checked={pageIds.length > 0 && pageIds.every((id) => picked.has(id))}
+                    onChange={(e) =>
+                      setPicked((prev) => {
+                        const next = new Set(prev);
+                        for (const id of pageIds) {
+                          if (e.target.checked) next.add(id);
+                          else next.delete(id);
+                        }
+                        return next;
+                      })
+                    }
+                  />
+                </th>
                 <InsightsStaticTh label="" className="w-10" />
                 <InsightsStaticTh label="Photo" className="w-16" />
                 <InsightsStaticTh label="Product" />
@@ -1302,13 +1465,17 @@ function PublishedCatalogue({
                       productSections={productSections}
                       onChanged={onChanged}
                       dragDisabled={filtering}
+                      picked={picked.has(id)}
+                      onPickedChange={(on) => togglePicked(id, on)}
                     />
                   );
                 })}
                 {filtering && pageIds.length === 0 ? (
                   <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={15} className="px-3 py-10 text-center text-sm text-muted-foreground">
-                      {variantsQuery.data
+                    <TableCell colSpan={16} className="px-3 py-10 text-center text-sm text-muted-foreground">
+                      {sectionFilter && (stockFilter === "all" || variantsQuery.data)
+                        ? "No published product matches these filters."
+                        : variantsQuery.data
                         ? stockFilter === "in_stock"
                           ? "No published product has stock."
                           : "Every published product has stock."
@@ -1339,6 +1506,8 @@ function SortableListingRow({
   productSections,
   onChanged,
   dragDisabled = false,
+  picked = false,
+  onPickedChange,
 }: {
   listing: WebsiteProduct;
   product?: CatalogProduct;
@@ -1354,6 +1523,9 @@ function SortableListingRow({
   onChanged: () => void;
   /** Rows cannot be dragged while the stock filter hides some of them. */
   dragDisabled?: boolean;
+  /** Ticked for the bulk "Move to section" bar. */
+  picked?: boolean;
+  onPickedChange?: (picked: boolean) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: listing.id, disabled: dragDisabled });
   const style = { transform: CSS.Transform.toString(transform), transition };
@@ -1456,6 +1628,15 @@ function SortableListingRow({
 
   return (
     <TableRow data-testid="website-catalogue-row" ref={setNodeRef} style={style} className={INSIGHTS_BODY_ROW}>
+      <TableCell className={cn(INSIGHTS_BODY_CELL, "w-8 px-2")}>
+        <input
+          type="checkbox"
+          className="h-4 w-4"
+          aria-label="Select product"
+          checked={picked}
+          onChange={(e) => onPickedChange?.(e.target.checked)}
+        />
+      </TableCell>
       <TableCell className={cn(INSIGHTS_BODY_CELL, "w-10")}>
         <button
           type="button"
