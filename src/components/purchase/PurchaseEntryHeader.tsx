@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Loader2, Plus, SkipBack } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, Plus, SkipBack, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { purchaseBillNavDisabled } from "@/utils/purchaseBillNav";
@@ -22,6 +22,10 @@ export type PurchaseEntryHeaderProps = {
   lastBill: { software_bill_no: string; supplier_invoice_no?: string | null } | null;
   /** "Restoring your bill…" strip. */
   showRestoring: boolean;
+  /** Shop the bill is entered for (short name, else full name), so multi-shop users can check it. */
+  shopName?: string;
+  /** Full shop name for the badge's tooltip. */
+  shopFullName?: string;
 };
 
 /**
@@ -43,6 +47,8 @@ export function PurchaseEntryHeader({
   onNext,
   lastBill,
   showRestoring,
+  shopName,
+  shopFullName,
 }: PurchaseEntryHeaderProps) {
   const off = purchaseBillNavDisabled(isLoadingNavBill, navIndex, billCount);
   const navButton = "h-8 text-white hover:text-white hover:bg-white/20 border border-white/30 text-xs gap-1.5 w-8 p-0";
@@ -74,6 +80,16 @@ export function PurchaseEntryHeader({
               title={isEditMode ? "Editing a saved bill. Click New for the next supplier bill." : undefined}
             >
               {isEditMode ? `EDITING ${softwareBillNo}` : softwareBillNo || "NEW"}
+            </span>
+          )}
+          {shopName && (
+            <span
+              data-testid="purchase-shop-badge"
+              className="inline-flex items-center gap-1 text-white text-[11px] font-bold px-2.5 py-1 rounded-md bg-blue-600 border border-blue-300/40 uppercase tracking-wide min-w-0 max-w-[14rem]"
+              title={`Purchase for shop: ${shopFullName || shopName}`}
+            >
+              <Store className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{shopName}</span>
             </span>
           )}
           {navIndex !== null && billCount !== null && (

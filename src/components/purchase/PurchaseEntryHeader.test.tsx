@@ -93,4 +93,15 @@ describe("PurchaseEntryHeader", () => {
     expect(host.textContent).toContain("Sup Inv:INV-9");
     expect(host.textContent).toContain("Restoring your bill…");
   });
+
+  it("shop badge: shows the shop in new and edit mode, hidden when unknown", () => {
+    act(() => root.render(<PurchaseEntryHeader {...props({ shopName: "PRCL", shopFullName: "PATEL R CHOICE LADIES" })} />));
+    const badge = host.querySelector('[data-testid="purchase-shop-badge"]')!;
+    expect(badge.textContent).toBe("PRCL");
+    expect(badge.getAttribute("title")).toBe("Purchase for shop: PATEL R CHOICE LADIES");
+    act(() => root.render(<PurchaseEntryHeader {...props({ isEditMode: true, softwareBillNo: "PB/41", shopName: "PRCL" })} />));
+    expect(host.querySelector('[data-testid="purchase-shop-badge"]')?.textContent).toBe("PRCL");
+    act(() => root.render(<PurchaseEntryHeader {...props()} />));
+    expect(host.querySelector('[data-testid="purchase-shop-badge"]')).toBeNull();
+  });
 });
