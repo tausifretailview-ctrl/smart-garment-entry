@@ -5,6 +5,13 @@
  * Polls for the `data-invoice-loading` attribute to disappear, ensures meaningful content,
  * then waits for all <img> elements to load.
  */
+/** True while an InvoiceWrapper still shows its "Loading..." placeholder (or has nothing yet). */
+export const isInvoiceDomLoading = (el: HTMLElement): boolean => {
+  if (el.hasAttribute('data-invoice-loading') || el.querySelector('[data-invoice-loading]') !== null) return true;
+  const text = (el.textContent || '').trim();
+  return text.length === 0 || /^loading\.?\.?\.?$/i.test(text);
+};
+
 export const waitForPrintReady = (
   containerRef: React.RefObject<HTMLDivElement | null>,
   onReady: () => void,

@@ -1,4 +1,5 @@
 import { captureElementToPdfBlob } from "@/utils/invoiceElementToPdf";
+import { isInvoiceDomLoading } from "@/utils/printReady";
 
 /**
  * Wait until every <img> inside `el` has loaded (or errored / timed out).
@@ -62,6 +63,11 @@ export async function captureElementToPdfBase64(
   }
   await waitForImages(el);
   await nextFrame();
+  // A "Loading..." placeholder (or a node React has already replaced) rasterizes as a blank
+  // page: the customer got an empty WhatsApp PDF. Fail instead so callers retry or fall back.
+  if (!el.isConnected || isInvoiceDomLoading(el)) {
+    throw new Error("Invoice is still loading; PDF not captured.");
+  }
 
   const pageFormat = opts.pageFormat ?? "a4";
   const blob = await captureElementToPdfBlob(el, {

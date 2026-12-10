@@ -338,6 +338,35 @@ export const getGstInclusiveNetBase = (
   return Math.max(0, linesTotal - billLevel - srAdjust);
 };
 
+/**
+ * Sale Invoice exclusive bills save each line as taxable + GST (₹1,000 at 5% → line ₹1,050)
+ * while the discount shown is on the pre-GST basis. Net base (GST-inclusive, excluding round
+ * off) after the bill-level discount: line discounts are judged against each line's taxable
+ * value, and the bill discount is grossed up by GST before it comes off the lines.
+ * ₹1,000 + 5%, 5% bill discount: 1,050 − 52.50 = 997.50 (taxable 950, GST 47.50).
+ */
+export const getGstEmbeddedExclusiveNetBase = (
+  items: Array<InvoiceLineForGst & { gstPercent?: number }>,
+  discountShown: number,
+  saleReturnAdjust = 0
+): number => {
+  let linesTotal = 0;
+  let taxableTotal = 0;
+  let lineDiscounts = 0;
+  for (const item of items) {
+    const total = Number(item.total) || 0;
+    const g = Number(item.gstPercent) || 0;
+    const taxable = g > 0 ? total / (1 + g / 100) : total;
+    linesTotal += total;
+    taxableTotal += taxable;
+    lineDiscounts += Math.max(0, (Number(item.qty) || 0) * (Number(item.rate) || 0) - taxable);
+  }
+  const billLevel = Math.max(0, (discountShown || 0) - lineDiscounts);
+  const grossUp = taxableTotal > 0 ? linesTotal / taxableTotal : 1;
+  const srAdjust = Math.max(0, saleReturnAdjust || 0);
+  return Math.max(0, linesTotal - billLevel * grossUp - srAdjust);
+};
+
 // FIX G10: Calculate GST breakup — accumulate exact values, round only at the end
 export const calculateGSTBreakup = (
   items: Array<{ gst_percent: number; line_total: number; unit_price?: number; quantity?: number }>,

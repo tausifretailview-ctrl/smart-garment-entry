@@ -159,7 +159,7 @@ import { resolveWappConnectPdfInvoiceTemplate } from "@/utils/resolveWappConnect
 import { useReactToPrint } from "@/hooks/useGuardedReactToPrint";
 import { useDirectPrint } from "@/hooks/useDirectPrint";
 import { useDashboardInvalidation } from "@/hooks/useDashboardInvalidation";
-import { waitForPrintReady } from "@/utils/printReady";
+import { isInvoiceDomLoading, waitForPrintReady } from "@/utils/printReady";
 import { deleteJournalEntryByReference, postSaleJournalInBackground } from "@/utils/accounting/journalService";
 import { buildSaleNumberRequest, generateOrgSaleNumber, fetchNextSaleNumberPreview } from "@/utils/saleNumber";
 import type { Tables } from "@/integrations/supabase/types";
@@ -3158,6 +3158,9 @@ export default function SalesInvoice() {
           transport_details: customerMeta?.transport_details || (invoiceData as any).customer_transport_details || "",
         },
         pointsBalance: invoiceData.customer_id ? Number(customerMeta?.points_balance ?? 0) : undefined,
+        // The bill's own GST type and round off: the form's may differ (new bill / reset).
+        taxType: (invoiceData as { tax_type?: string }).tax_type === "exclusive" ? "exclusive" : "inclusive",
+        roundOff: Number((invoiceData as { round_off?: number }).round_off || 0),
       });
     } catch (err: any) {
       console.error('Failed to load invoice:', err);
@@ -4504,6 +4507,8 @@ Thank you for choosing us!`;
           grossAmount,
           totalDiscount,
           notes,
+          taxType,
+          roundOff,
           otherCharges,
           shippingAddress,
           customer: selectedCustomer,
@@ -4791,6 +4796,9 @@ Thank you for choosing us!`;
           grossAmount,
           totalDiscount,
           notes,
+          // Snapshot: the form resets round off to 0 right after save, before the print.
+          taxType,
+          roundOff,
           otherCharges,
           shippingAddress,
           customer: selectedCustomer,
@@ -4880,9 +4888,15 @@ Thank you for choosing us!`;
                     params,
                   ),
                 capturePdfBase64: async () => {
-                  if (!printRef.current) return null;
+                  // The template may still show "Loading..." (Rajhans A4 looks up each
+                  // product's Style first): capturing then sent a blank PDF.
+                  await new Promise<void>((resolve) =>
+                    waitForPrintReady(printRef, resolve, { maxWait: 10000 }),
+                  );
+                  const invoiceEl = printRef.current;
+                  if (!invoiceEl || isInvoiceDomLoading(invoiceEl)) return null;
                   return (
-                    (await captureElementToPdfBase64(printRef.current, {
+                    (await captureElementToPdfBase64(invoiceEl, {
                       extraSettleMs: 500,
                       wappConnectPdf: isWappConnectSendProvider(
                         whatsappSettings.send_provider,
@@ -5899,7 +5913,7 @@ Thank you for choosing us!`;
         <SizeGridDialog open={showSizeGrid} onClose={() => { setShowSizeGrid(false); setSizeGridLoading(false); }} product={sizeGridProduct} variants={sizeGridVariants} onConfirm={handleSizeGridConfirm} showStock validateStock={!allowNegativeStock} title="Enter Size-wise Qty" isLoading={sizeGridLoading} allowMultiColor={noBarcodeMode} />
         <div style={{ position: 'absolute', left: '-9999px', top: 0 }}>
           {savedInvoiceData?.invoiceNumber && (savedInvoiceData?.filledItems?.length ?? 0) > 0 ? (
-            <InvoiceWrapper customerId={savedInvoiceData?.customer?.id || selectedCustomer?.id || null} ref={printRef} template={effectiveInvoicePrintTemplate} billNo={savedInvoiceData.invoiceNumber} date={invoiceDate} dueDate={dueDate} customerName={savedInvoiceData?.customer?.customer_name || selectedCustomer?.customer_name || ""} customerAddress={savedInvoiceData?.customer?.address || selectedCustomer?.address || ""} shippingAddress={savedInvoiceData?.shippingAddress || ""} customerMobile={savedInvoiceData?.customer?.phone || selectedCustomer?.phone || ""} customerGSTIN={savedInvoiceData?.customer?.gst_number || selectedCustomer?.gst_number || ""} customerTransportDetails={savedInvoiceData?.customer?.transport_details || selectedCustomer?.transport_details || ""} b2bDetails={savedInvoiceData?.b2bDetails as SaleB2BDetails | null | undefined} items={(savedInvoiceData.filledItems).map((item: any, index: number) => ({ sr: index + 1, particulars: item.productName, productId: item.productId, size: item.size, barcode: item.barcode || "", hsn: item.hsnCode || "", sp: item.salePrice, mrp: item.mrp, qty: item.quantity, rate: item.salePrice, total: item.lineTotal, color: item.color || "", gstPercent: item.gstPercent || 0, discountPercent: ((item.markdownPercent || 0) > 0 ? persistedLineDiscount(item).discount_percent : item.discountPercent) || 0 }))} subTotal={savedInvoiceData?.grossAmount ?? grossAmount} discount={savedInvoiceData?.totalDiscount ?? totalDiscount} grandTotal={savedInvoiceData?.netAmount ?? netAmount} notes={savedInvoiceData?.notes ?? notes} pointsBalance={savedInvoiceData?.pointsBalance} pointsRedeemed={savedInvoiceData?.pointsRedeemed} otherCharges={savedInvoiceData?.otherCharges ?? otherCharges} roundOff={roundOff} paymentMethod={formatInvoicePaymentModeFallback(savedInvoiceData?.paymentMethod)} taxType={taxType} financerDetails={financerDetails} />
+            <InvoiceWrapper customerId={savedInvoiceData?.customer?.id || selectedCustomer?.id || null} ref={printRef} template={effectiveInvoicePrintTemplate} billNo={savedInvoiceData.invoiceNumber} date={invoiceDate} dueDate={dueDate} customerName={savedInvoiceData?.customer?.customer_name || selectedCustomer?.customer_name || ""} customerAddress={savedInvoiceData?.customer?.address || selectedCustomer?.address || ""} shippingAddress={savedInvoiceData?.shippingAddress || ""} customerMobile={savedInvoiceData?.customer?.phone || selectedCustomer?.phone || ""} customerGSTIN={savedInvoiceData?.customer?.gst_number || selectedCustomer?.gst_number || ""} customerTransportDetails={savedInvoiceData?.customer?.transport_details || selectedCustomer?.transport_details || ""} b2bDetails={savedInvoiceData?.b2bDetails as SaleB2BDetails | null | undefined} items={(savedInvoiceData.filledItems).map((item: any, index: number) => ({ sr: index + 1, particulars: item.productName, productId: item.productId, size: item.size, barcode: item.barcode || "", hsn: item.hsnCode || "", sp: item.salePrice, mrp: item.mrp, qty: item.quantity, rate: item.salePrice, total: item.lineTotal, color: item.color || "", gstPercent: item.gstPercent || 0, discountPercent: ((item.markdownPercent || 0) > 0 ? persistedLineDiscount(item).discount_percent : item.discountPercent) || 0 }))} subTotal={savedInvoiceData?.grossAmount ?? grossAmount} discount={savedInvoiceData?.totalDiscount ?? totalDiscount} grandTotal={savedInvoiceData?.netAmount ?? netAmount} notes={savedInvoiceData?.notes ?? notes} pointsBalance={savedInvoiceData?.pointsBalance} pointsRedeemed={savedInvoiceData?.pointsRedeemed} otherCharges={savedInvoiceData?.otherCharges ?? otherCharges} roundOff={savedInvoiceData?.roundOff ?? roundOff} paymentMethod={formatInvoicePaymentModeFallback(savedInvoiceData?.paymentMethod)} taxType={savedInvoiceData?.taxType ?? taxType} financerDetails={financerDetails} />
           ) : <div ref={printRef} />}
         </div>
         {historyProduct && currentOrganization && <ProductHistoryDialog isOpen={!!historyProduct} onClose={() => setHistoryProduct(null)} productId={historyProduct.id} productName={historyProduct.name} organizationId={currentOrganization.id} />}
@@ -7316,9 +7330,9 @@ Thank you for choosing us!`;
             pointsBalance={printInvoiceData?.pointsBalance}
             pointsRedeemed={printInvoiceData?.pointsRedeemed}
             otherCharges={printInvoiceData?.otherCharges ?? otherCharges}
-            roundOff={roundOff}
+            roundOff={printInvoiceData?.roundOff ?? roundOff}
             paymentMethod={formatInvoicePaymentModeFallback(printInvoiceData?.paymentMethod)}
-            taxType={taxType}
+            taxType={printInvoiceData?.taxType ?? taxType}
             financerDetails={financerDetails}
           />
         ) : <div ref={printRef} />}
