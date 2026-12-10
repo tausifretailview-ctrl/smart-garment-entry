@@ -1,4 +1,5 @@
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
+import { checkBillPointsAvailable, notEnoughPointsMessage, type BillPointsDb } from "@/lib/data/customerPoints";
 import { isNoBarcodeMode } from "@/lib/noBarcodeMode";
 import { SALE_REQUEST_ID_KEY, confirmSameSavedBill, createSaleRequestTracker, saleRequestFingerprint } from "@/lib/saleRequestId";
 import { saveSaleEditWithLines, SaleLinesNotRestoredError } from "@/lib/data/saveSaleEdit";
@@ -4156,6 +4157,20 @@ Thank you for choosing us!`;
         description: "Please add at least one product",
       });
       return;
+    }
+
+    // Points on the invoice may not be more than the customer has now (another bill or shop
+    // may have used them since the customer was picked).
+    if (pointsToRedeem > 0) {
+      const points = await checkBillPointsAvailable(supabase as unknown as BillPointsDb, {
+        customerId: selectedCustomerId,
+        points: pointsToRedeem,
+        saleId: editingInvoiceId,
+      });
+      if (!points.ok) {
+        toast({ variant: "destructive", title: "Not enough points", description: notEnoughPointsMessage(points) });
+        return;
+      }
     }
 
     // Copied bill (Duplicate Invoice): lines whose barcode has no stock now are taken off first,
