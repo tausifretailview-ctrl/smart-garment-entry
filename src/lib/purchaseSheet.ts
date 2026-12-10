@@ -249,11 +249,40 @@ export function sheetDefaultSuggestion(typed: string, names: readonly string[]):
 }
 
 /** Rows the sheet cannot save: no name, or no qty ("Row 2: qty is missing"). */
-export function sheetLineProblems(lines: readonly Pick<SheetLine, "product_name" | "qty">[]): string[] {
+export type SheetCellKey = "product_name" | "qty" | "pur_price" | "hsn_code" | "mrp";
+
+/**
+ * What is wrong with one sheet row, by cell (Dec 2026, Tausif): every row needs a name and a
+ * qty; a NEW item (made in Product Master on save) also needs a Pur rate and, when the shop uses
+ * HSN, an HSN code. MRP may be left at 0, but an MRP that is typed cannot be below the Pur rate.
+ */
+export function sheetLineCellProblems(
+  l: Pick<SheetLine, "product_name" | "qty" | "pur_price" | "hsn_code" | "mrp" | "sku_id" | "sheet_new">,
+  opts: { requireHsn?: boolean } = {},
+): Partial<Record<SheetCellKey, string>> {
+  const out: Partial<Record<SheetCellKey, string>> = {};
+  if (!str(l.product_name)) out.product_name = "product name is missing";
+  if (!(Number(l.qty) > 0)) out.qty = "qty is missing";
+  if (isSheetNewLine(l)) {
+    if (!(Number(l.pur_price) > 0)) out.pur_price = "pur rate is missing";
+    if (opts.requireHsn !== false && !str(l.hsn_code)) out.hsn_code = "HSN is missing";
+  }
+  const mrp = Number(l.mrp) || 0;
+  const pur = Number(l.pur_price) || 0;
+  if (mrp > 0 && pur > 0 && mrp < pur) out.mrp = `MRP ${mrp} is less than pur rate ${pur}`;
+  return out;
+}
+
+export function sheetLineProblems(
+  lines: readonly Pick<SheetLine, "product_name" | "qty" | "pur_price" | "hsn_code" | "mrp" | "sku_id" | "sheet_new">[],
+  opts: { requireHsn?: boolean } = {},
+): string[] {
   const out: string[] = [];
   lines.forEach((l, i) => {
-    if (!str(l.product_name)) out.push(`Row ${i + 1}: product name is missing`);
-    else if (!(Number(l.qty) > 0)) out.push(`Row ${i + 1}: qty is missing`);
+    const p = sheetLineCellProblems(l, opts);
+    // A row with no name: that alone is said (the rest follows once it has one).
+    const msgs = p.product_name ? [p.product_name] : Object.values(p);
+    if (msgs.length > 0) out.push(`Row ${i + 1}: ${msgs.join(", ")}`);
   });
   return out;
 }

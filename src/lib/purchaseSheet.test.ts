@@ -91,6 +91,25 @@ describe("Excel-style purchase sheet", () => {
       "Row 3: product name is missing",
     ]);
   });
+
+  it("a new item also needs Pur rate and HSN; MRP may be 0 but not below Pur rate", () => {
+    const fresh = (p: Partial<SheetLine>) => line({ product_name: "N", sheet_new: true, ...p });
+    expect(sheetLineProblems([fresh({ qty: 0, pur_price: 0, hsn_code: "" })])).toEqual([
+      "Row 1: qty is missing, pur rate is missing, HSN is missing",
+    ]);
+    expect(sheetLineProblems([fresh({ pur_price: 100, hsn_code: "6203", mrp: 0 })])).toEqual([]);
+    expect(sheetLineProblems([fresh({ pur_price: 100, hsn_code: "6203", mrp: 90 })])).toEqual([
+      "Row 1: MRP 90 is less than pur rate 100",
+    ]);
+    expect(sheetLineProblems([fresh({ pur_price: 100, hsn_code: "6203", mrp: 100 })])).toEqual([]);
+    // Shop with HSN turned off: not asked.
+    expect(sheetLineProblems([fresh({ pur_price: 100 })], { requireHsn: false })).toEqual([]);
+    // An item already in Product Master: name + qty, and the MRP check.
+    expect(sheetLineProblems([line({ product_name: "E", sku_id: "s1", pur_price: 0 })])).toEqual([]);
+    expect(sheetLineProblems([line({ product_name: "E", sku_id: "s1", pur_price: 50, mrp: 40 })])).toEqual([
+      "Row 1: MRP 40 is less than pur rate 50",
+    ]);
+  });
 });
 
 describe("Sale Disc % in the sheet (MRP → Sale Disc % → Sale rate)", () => {
