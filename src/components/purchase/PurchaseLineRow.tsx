@@ -24,6 +24,7 @@ import {
   hsnHeading,
   nextInlineSearchIndex,
   purchaseInlineSearchRowSpans,
+  purchaseLineMargin,
   purchaseTotalRowSpans,
 } from "@/utils/purchaseLinesTable";
 import { formatMobileErpSizeCell } from "@/utils/retailErpWhatsAppProductLabel";
@@ -66,6 +67,8 @@ export type PurchaseLineColumns = {
   showHsn?: boolean;
   showGst: boolean;
   showDiscPercent: boolean;
+  /** MARGIN ₹ / MARGIN % after TOTAL (Settings → Purchase). Default off. */
+  showMargin?: boolean;
 };
 
 export type PurchaseLineRowProps<T extends PurchaseLineRowItem> = PurchaseLineColumns & {
@@ -241,6 +244,22 @@ function PackFigureInput({
  */
 const HSN_CELL_PADDING = { paddingLeft: 4, paddingRight: 4 } as const;
 
+/** Per-piece margin: sale rate − (pur rate − line DISC %); % is on the sale rate. Red when below zero. */
+function PurchaseMarginCells({ item }: { item: { pur_price: number; sale_price: number; discount_percent?: number } }) {
+  const { amount, percent } = purchaseLineMargin(item);
+  const tone = amount < 0 ? "text-red-600" : "text-blue-700";
+  return (
+    <>
+      <TableCell className={`pur-col-num w-[5.5rem] text-right text-[14px] font-semibold tabular-nums ${tone}`}>
+        ₹{amount.toFixed(2)}
+      </TableCell>
+      <TableCell className={`pur-col-num w-[5rem] text-right text-[14px] font-semibold tabular-nums ${tone}`}>
+        {percent.toFixed(2)}%
+      </TableCell>
+    </>
+  );
+}
+
 function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
   item,
   index,
@@ -257,6 +276,7 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
   showHsn,
   showGst,
   showDiscPercent,
+  showMargin,
   packUnit,
   onToggleSelect,
   onUpdate,
@@ -437,6 +457,7 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
       <TableCell className="pur-col-num w-[6rem] text-right text-[15px] font-bold tabular-nums text-green-700 bg-green-50/40 font-mono">
         ₹{item.line_total.toFixed(2)}
       </TableCell>
+      {showMargin && <PurchaseMarginCells item={item} />}
       <TableCell className="w-[40px]">
         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onRemove(item.temp_id)} title="Remove line">
           <X className="h-4 w-4 text-destructive" />
@@ -482,6 +503,7 @@ export const PurchaseLinesTableHeader = memo(function PurchaseLinesTableHeader({
   showHsn,
   showGst,
   showDiscPercent,
+  showMargin,
   hsnLabel = "HSN",
 }: PurchaseLineColumns & {
   allSelected: boolean;
@@ -520,6 +542,12 @@ export const PurchaseLinesTableHeader = memo(function PurchaseLinesTableHeader({
         <TableHead className="pur-col-num w-[6rem] text-right">SUB TOTAL</TableHead>
         {showDiscPercent && <TableHead className="pur-col-num w-[5.5rem] text-right">DISC %</TableHead>}
         <TableHead className="pur-col-num w-[6rem] text-right total-col">TOTAL</TableHead>
+        {showMargin && (
+          <>
+            <TableHead className="pur-col-num w-[5.5rem] text-right" title="Sale rate − (pur rate − disc %), per piece">MARGIN ₹</TableHead>
+            <TableHead className="pur-col-num w-[5rem] text-right" title="Margin ₹ as % of sale rate">MARGIN %</TableHead>
+          </>
+        )}
         <TableHead className="w-[40px]"></TableHead>
         <TableHead className="w-[40px]">Action</TableHead>
       </TableRow>

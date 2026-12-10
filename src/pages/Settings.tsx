@@ -286,6 +286,8 @@ interface PurchaseSettings {
   show_mrp?: boolean;
   /** ON: GST on the full amount, then DISC % and bill discount come off after GST. Default off (discount before GST). */
   discount_after_gst?: boolean;
+  /** MARGIN ₹ / MARGIN % columns after TOTAL on Purchase Entry. Default off. */
+  show_margin_columns?: boolean;
   product_entry_discount_enabled?: boolean;
   /** Markdown % field on Add New Product / Product Entry. Default off. */
   product_markdown_enabled?: boolean;
@@ -3066,6 +3068,21 @@ export default function Settings() {
                         purchase_settings: {
                           ...settings.purchase_settings,
                           discount_after_gst: checked !== true,
+                        },
+                      })
+                    }
+                  />
+                  <SettingsToggle
+                    id="show_margin_columns"
+                    label="Margin columns on purchase bill"
+                    description="MARGIN ₹ and MARGIN % after TOTAL for each product: sale rate − (pur rate − disc %), per piece. % is on the sale rate. Hide it from staff in User Rights → Purchase Bill Columns."
+                    checked={settings.purchase_settings?.show_margin_columns === true}
+                    onCheckedChange={(checked) =>
+                      setSettings({
+                        ...settings,
+                        purchase_settings: {
+                          ...settings.purchase_settings,
+                          show_margin_columns: checked === true,
                         },
                       })
                     }

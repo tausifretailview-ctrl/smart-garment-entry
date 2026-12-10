@@ -808,6 +808,7 @@ const PurchaseEntry = () => {
     disc_percent: isColumnVisible('purchase_bill', 'disc_percent'),
     mrp: isColumnVisible('purchase_bill', 'mrp'),
     hsn: isColumnVisible('purchase_bill', 'hsn'),
+    margin: isColumnVisible('purchase_bill', 'margin'),
   };
   const [loading, setLoading] = useState(false);
   const savingRef = useRef(false);
@@ -2419,6 +2420,9 @@ const PurchaseEntry = () => {
   /** Org flag only — drives search grouping MRP splits (independent of column visibility). */
   const purchaseShowMrp = (settings?.purchase_settings as any)?.show_mrp === true;
   /** Settings > Purchase "discount before GST" OFF → GST on full amount, discount after GST. */
+  /** Settings > Purchase "Margin columns" + user column right: MARGIN ₹ / % after TOTAL. */
+  const showMarginCols =
+    (settings?.purchase_settings as any)?.show_margin_columns === true && showPurCol.margin;
   const purchaseDiscountAfterGst = (settings?.purchase_settings as any)?.discount_after_gst === true;
   const trackBatchExpiry = readExpirySettings(settings).trackOnPurchase;
   const showMrp = purchaseShowMrp && showPurCol.mrp;
@@ -9764,6 +9768,7 @@ const PurchaseEntry = () => {
                   hsnLabel={hsnColLabel}
                   showGst={showPurCol.gst}
                   showDiscPercent={showPurCol.disc_percent}
+                  showMargin={showMarginCols}
                 />
                 <TableBody>
                   {lineItems.slice(0, visibleItemCount).map((item, index) => (
@@ -9784,6 +9789,7 @@ const PurchaseEntry = () => {
                       showHsn={showHsnCol}
                       showGst={showPurCol.gst}
                       showDiscPercent={showPurCol.disc_percent}
+                      showMargin={showMarginCols}
                       packUnit={packUnitsByProduct[item.product_id] ?? null}
                       onToggleSelect={toggleItemSelection}
                       onUpdate={updateLineItemStable}
@@ -9813,6 +9819,7 @@ const PurchaseEntry = () => {
                     showHsn={showHsnCol}
                     showGst={showPurCol.gst}
                     showDiscPercent={showPurCol.disc_percent}
+                    showMargin={showMarginCols}
                     menu={
                       showInlineSearch && inlineSearchInputRef.current ? (
                         <PurchaseInlineSearchMenu
@@ -9838,6 +9845,7 @@ const PurchaseEntry = () => {
                       showHsn={showHsnCol}
                       showGst={showPurCol.gst}
                       showDiscPercent={showPurCol.disc_percent}
+                      showMargin={showMarginCols}
                     />
                   )}
                 </TableBody>

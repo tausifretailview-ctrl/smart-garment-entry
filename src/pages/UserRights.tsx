@@ -213,6 +213,7 @@ const columnConfig = [
       { id: "gst", name: "GST%" },
       { id: "disc_percent", name: "Disc%" },
       { id: "mrp", name: "MRP" },
+      { id: "margin", name: "Margin ₹ / %" },
     ],
   },
   {

@@ -13,12 +13,14 @@ export type PurchaseLinesTableColumns = {
   showHsn?: boolean;
   showGst: boolean;
   showDiscPercent: boolean;
+  /** MARGIN ₹ and MARGIN % after TOTAL (Settings → Purchase margin columns). Default off. */
+  showMargin?: boolean;
 };
 
 const barcodeCols = (c: PurchaseLinesTableColumns) => Number(c.showBarcode !== false);
 
 export function purchaseLinesColumnCount(c: PurchaseLinesTableColumns): number {
-  return 10 + barcodeCols(c) + Number(c.showSize) + Number(c.showMrp) + Number(!!c.showHsn) + Number(c.showGst) + Number(c.showDiscPercent);
+  return 10 + barcodeCols(c) + Number(c.showSize) + Number(c.showMrp) + Number(!!c.showHsn) + Number(c.showGst) + Number(c.showDiscPercent) + 2 * Number(!!c.showMargin);
 }
 
 /** Inline search row: tick, SR NO, then the search box over item (+ size) + barcode, then the rest. */
@@ -44,4 +46,19 @@ export function nextInlineSearchIndex(key: "ArrowDown" | "ArrowUp", current: num
 export function hsnHeading(label: string): string {
   const l = label.trim();
   return !l || /^hsn\s*code$/i.test(l) ? "HSN" : l.toUpperCase();
+}
+
+/**
+ * Margin of one purchase line, per unit: sale rate − (pur rate − line DISC %).
+ * Percent is on the sale rate (how a brand's "28% margin" is quoted).
+ */
+export function purchaseLineMargin(item: { pur_price: number; sale_price: number; discount_percent?: number }): {
+  amount: number;
+  percent: number;
+} {
+  const sale = Number(item.sale_price) || 0;
+  const netPur = (Number(item.pur_price) || 0) * (1 - (Number(item.discount_percent) || 0) / 100);
+  const amount = Math.round((sale - netPur) * 100) / 100;
+  const percent = sale > 0 ? Math.round((amount / sale) * 10000) / 100 : 0;
+  return { amount, percent };
 }
