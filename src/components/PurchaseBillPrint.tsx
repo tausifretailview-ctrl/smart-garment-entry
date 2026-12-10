@@ -3,6 +3,8 @@ import { format } from "date-fns";
 import {
   buildPurchaseBillSizeGrid,
   formatPurchaseBillProductSubtitle,
+  purchasePrintMargin,
+  purchasePrintNetRate,
   type PurchaseBillPdfItemLayout,
   type PurchaseBillPrintLine,
 } from "@/utils/purchaseBillPrintLayouts";
@@ -36,6 +38,8 @@ export type PurchaseBillPrintProps = {
   businessDetails?: BusinessDetails;
   logoUrl?: string;
   itemLayout: PurchaseBillPdfItemLayout;
+  /** MARGIN ₹ / MARGIN % after Amount (Settings → Purchase margin columns + user column right). */
+  showMargin?: boolean;
 };
 
 const fmt = (n: number) =>
@@ -58,7 +62,7 @@ const td: React.CSSProperties = {
 };
 
 export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintProps>(
-  ({ bill, items, businessDetails, logoUrl, itemLayout }, ref) => {
+  ({ bill, items, businessDetails, logoUrl, itemLayout, showMargin = false }, ref) => {
     const isDc = !!bill.is_dc_purchase;
     const billNo = bill.software_bill_no || "—";
     const billDate = bill.bill_date
@@ -68,6 +72,24 @@ export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintPro
 
     const sizeGrid =
       itemLayout === "size-grid" ? buildPurchaseBillSizeGrid(items) : null;
+
+    const marginHeads = (
+      <>
+        <th style={{ ...th, width: "9%", textAlign: "right" }}>Margin ₹</th>
+        <th style={{ ...th, width: "7%", textAlign: "right" }}>Margin %</th>
+      </>
+    );
+    // Per piece: sale rate − net purchase rate; % on the sale rate. Red when below zero.
+    const marginCells = (saleRate: number, netRate: number) => {
+      const { amount, percent } = purchasePrintMargin(saleRate, netRate);
+      const color = amount < 0 ? "#dc2626" : undefined;
+      return (
+        <>
+          <td style={{ ...td, textAlign: "right", color }}>{fmt(amount)}</td>
+          <td style={{ ...td, textAlign: "right", color }}>{percent.toFixed(2)}%</td>
+        </>
+      );
+    };
 
     const renderStandardOrBarcodeTable = () => {
       const showBarcode = itemLayout === "barcode";
@@ -95,12 +117,13 @@ export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintPro
               <th style={{ ...th, width: "10%", textAlign: "right" }}>Buy Rate</th>
               {!isDc && <th style={{ ...th, width: "6%" }}>GST%</th>}
               <th style={{ ...th, width: "11%", textAlign: "right" }}>Amount</th>
+              {showMargin && marginHeads}
             </tr>
           </thead>
           <tbody>
             {items.length === 0 ? (
               <tr>
-                <td colSpan={showBarcode ? 9 : isDc ? 8 : 9} style={{ ...td, textAlign: "center" }}>
+                <td colSpan={(showBarcode ? 9 : isDc ? 8 : 9) + (showMargin ? 2 : 0)} style={{ ...td, textAlign: "center" }}>
                   No line items
                 </td>
               </tr>
@@ -141,6 +164,7 @@ export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintPro
                     <td style={{ ...td, textAlign: "right", fontWeight: 600 }}>
                       {fmt(item.lineTotal)}
                     </td>
+                    {showMargin && marginCells(item.salePrice || 0, purchasePrintNetRate(item))}
                   </tr>
                 );
               })
@@ -170,6 +194,7 @@ export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintPro
               <th style={{ ...th, width: "9%", textAlign: "right" }}>Buy Rate</th>
               {!isDc && <th style={{ ...th, width: "5%" }}>GST%</th>}
               <th style={{ ...th, width: "10%", textAlign: "right" }}>Amount</th>
+              {showMargin && marginHeads}
             </tr>
           </thead>
           <tbody>
@@ -190,6 +215,7 @@ export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintPro
                   <td style={{ ...td, textAlign: "center" }}>{row.gstPercent}%</td>
                 )}
                 <td style={{ ...td, textAlign: "right", fontWeight: 600 }}>{fmt(row.amount)}</td>
+                {showMargin && marginCells(row.saleRate, row.netRate)}
               </tr>
             ))}
           </tbody>

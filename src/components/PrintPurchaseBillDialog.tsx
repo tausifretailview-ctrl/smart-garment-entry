@@ -28,6 +28,8 @@ import {
   type PurchaseBillPrintLineInput,
 } from "@/utils/purchaseBillPrintLayouts";
 import { downloadPurchaseBillPDF } from "@/utils/purchaseBillPdfDownload";
+import { useUserPermissions } from "@/hooks/useUserPermissions";
+import { Checkbox } from "@/components/ui/checkbox";
 
 type SettingsLike = {
   business_name?: string;
@@ -37,7 +39,14 @@ type SettingsLike = {
   gst_number?: string;
   // Supabase types this jsonb column as Json, so accept anything and read logo_url defensively.
   bill_barcode_settings?: unknown;
+  /** Settings → Purchase; show_margin_columns turns on the MARGIN ₹ / % columns. */
+  purchase_settings?: unknown;
 };
+
+function marginColumnsOn(raw: unknown): boolean {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+  return (raw as { show_margin_columns?: unknown }).show_margin_columns === true;
+}
 
 function billBarcodeLogoUrl(raw: unknown): string | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
@@ -67,6 +76,11 @@ export function PrintPurchaseBillDialog({
   );
   const [isDownloading, setIsDownloading] = useState(false);
   const [printing, setPrinting] = useState(false);
+  const { isColumnVisible } = useUserPermissions();
+  const marginAllowed =
+    marginColumnsOn(settings?.purchase_settings) && isColumnVisible("purchase_bill", "margin");
+  // Tick to leave margin off a copy that goes to someone else (e.g. the supplier).
+  const [includeMargin, setIncludeMargin] = useState(true);
 
   const printLines = mapPurchaseItemsToPrintLines(items);
   const billLabel = bill?.software_bill_no || bill?.supplier_invoice_no || "Purchase Bill";
@@ -168,6 +182,16 @@ export function PrintPurchaseBillDialog({
               </SelectContent>
             </Select>
           </div>
+          {marginAllowed && (
+            <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <Checkbox
+                checked={includeMargin}
+                onCheckedChange={(v) => setIncludeMargin(v === true)}
+                disabled={loading || !bill}
+              />
+              Show margin ₹ / %
+            </label>
+          )}
           <p className="text-xs text-muted-foreground">
             Layout choice is remembered for this organization on this device.
           </p>
@@ -184,6 +208,7 @@ export function PrintPurchaseBillDialog({
               bill={bill}
               items={printLines}
               itemLayout={itemLayout}
+              showMargin={marginAllowed && includeMargin}
               businessDetails={{
                 business_name: settings?.business_name,
                 address: settings?.address,

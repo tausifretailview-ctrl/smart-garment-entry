@@ -1,6 +1,7 @@
 import {
   collectSizesOnBill,
   pivotSaleItemsBySize,
+  pivotRowKey,
   resolveInvoiceSizeColumns,
   type InvoiceSizePivotLine,
 } from "@/utils/invoiceSizePivot";
@@ -19,6 +20,8 @@ export type PurchaseBillPrintLine = {
   purPrice: number;
   gstPercent: number;
   lineTotal: number;
+  /** Sale rate of the line, for the MARGIN ₹ / % columns. */
+  salePrice?: number;
 };
 
 export type PurchaseBillPrintLineInput = {
@@ -33,6 +36,7 @@ export type PurchaseBillPrintLineInput = {
   hsn_code?: string | null;
   qty?: number | null;
   pur_price?: number | null;
+  sale_price?: number | null;
   gst_per?: number | null;
   line_total?: number | null;
 };
@@ -80,6 +84,7 @@ export function mapPurchaseItemsToPrintLines(
     purPrice: Number(item.pur_price) || 0,
     gstPercent: Number(item.gst_per) || 0,
     lineTotal: Number(item.line_total) || 0,
+    salePrice: Number(item.sale_price) || 0,
   }));
 }
 
@@ -101,7 +106,39 @@ export function buildPurchaseBillSizeGrid(lines: PurchaseBillPrintLine[]) {
   const pivotLines = toPivotLines(lines);
   const columns = resolveInvoiceSizeColumns(pivotLines);
   const pivot = pivotSaleItemsBySize(pivotLines, columns);
-  return { columns, ...pivot };
+  // Sale value per grid row (sizes can have different sale rates) for the margin columns.
+  const saleValueByKey = new Map<string, number>();
+  pivotLines.forEach((pl, i) => {
+    const key = pivotRowKey(pl);
+    saleValueByKey.set(key, (saleValueByKey.get(key) || 0) + (lines[i].salePrice || 0) * pl.qty);
+  });
+  const rows = pivot.rows.map((row) => ({
+    ...row,
+    saleRate: row.totalPairs > 0 ? (saleValueByKey.get(row.key) || 0) / row.totalPairs : 0,
+  }));
+  return { columns, ...pivot, rows };
+}
+
+/**
+ * Per-piece margin on a saved purchase line (same as the Purchase Entry MARGIN columns):
+ * sale rate − net purchase rate (pur rate after line DISC %). The saved line has no DISC %,
+ * so the net rate is line total ÷ qty. % is on the sale rate.
+ */
+export function purchasePrintMargin(salePrice: number, netPurRate: number): { amount: number; percent: number } {
+  const sale = Number(salePrice) || 0;
+  const amount = Math.round((sale - (Number(netPurRate) || 0)) * 100) / 100;
+  const percent = sale > 0 ? Math.round((amount / sale) * 10000) / 100 : 0;
+  return { amount, percent };
+}
+
+/** Net purchase rate per piece of a print line: line total ÷ qty (pur rate when the qty is 0). */
+export function purchasePrintNetRate(line: PurchaseBillPrintLine): number {
+  if (line.qty > 0 && line.lineTotal > 0) {
+    const net = line.lineTotal / line.qty;
+    // Metre lines (line total = metres × rate) come out above the rate: keep the rate there.
+    return net <= line.purPrice + 0.005 ? net : line.purPrice;
+  }
+  return line.purPrice;
 }
 
 export function purchaseBillPrintSizeColumns(lines: PurchaseBillPrintLine[]): string[] {
