@@ -222,7 +222,9 @@ The two apps ask for different permissions (checked in the merged manifests):
 
 - Shared permissions are in `android/app/src/main/AndroidManifest.xml`. `android/app/src/owner/AndroidManifest.xml` takes the location / foreground-service / boot permissions out of the owner app (the plugins add them to every flavor); `android/app/src/fieldsales/AndroidManifest.xml` adds the exact-alarm permission.
 - The owner app has no location permission, so a salesman must share location from the **Field Sales** app.
-- `android:allowBackup="false"`: the login lives in the WebView's storage and must not be copied to another phone by a cloud backup.
+- `android:allowBackup="false"` and `data_extraction_rules.xml` (Android 12+ phone-to-phone transfer): the login and the Field Sales phone id live in the WebView's storage and must not be copied to another phone. App 1.7.0+.
+- The location plugin's service is not exported (`tools:replace`, main manifest), and the owner app removes it and the GPS feature, so Play does not see a location foreground service in the owner app. GPS is optional in the Field Sales app (devices without GPS can install it).
+- `allowNavigation` in `capacitor.config.ts` lists the shop site and this project's Supabase host only (not `*.supabase.co`): a page the app opens gets the phone bridge (camera, files, location).
 - Check a build: `aapt dump permissions <apk>`.
 
 ## Files saved from the app

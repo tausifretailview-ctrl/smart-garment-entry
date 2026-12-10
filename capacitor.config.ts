@@ -10,6 +10,19 @@ const bundledOrgSlug = (process.env.CAPACITOR_ORG_SLUG ?? process.env.VITE_BUNDL
 
 const serverUrl = bundledOrgSlug ? `${PRODUCTION_HOST}/${bundledOrgSlug}` : PRODUCTION_HOST;
 
+/**
+ * The one Supabase project the app talks to (storage links such as a shared PDF open inside the
+ * app). Not every *.supabase.co host: the app's bridge to the phone (camera, files, location) must not be
+ * handed to a page on anyone else's Supabase project.
+ */
+const SUPABASE_HOST = (() => {
+  try {
+    return new URL(process.env.VITE_SUPABASE_URL || "https://lkbbrqcsbhqjvsxiorvp.supabase.co").host;
+  } catch {
+    return "lkbbrqcsbhqjvsxiorvp.supabase.co";
+  }
+})();
+
 const config: CapacitorConfig = {
   appId: "com.ezzyerp.app",
   appName: "EzzyERP",
@@ -24,7 +37,7 @@ const config: CapacitorConfig = {
     androidScheme: "https",
     url: serverUrl,
     cleartext: false,
-    allowNavigation: ["app.inventoryshop.in", "*.supabase.co"],
+    allowNavigation: ["app.inventoryshop.in", SUPABASE_HOST],
     // Local asset shown if remote shell URL fails (no network / DNS).
     errorPath: "native-load-error.html",
   },
