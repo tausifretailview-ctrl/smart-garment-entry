@@ -293,6 +293,8 @@ export type SaleReceiptVoucherSplit = {
  * (same rules as {@link computeCustomerOutstanding}).
  */
 export type SaleReceiptVoucherRow = {
+  /** voucher_entries.id — present on direct table reads; the batch RPC omits it. */
+  id?: string | null;
   reference_id: string | null;
   reference_type?: string | null;
   total_amount?: number | null;
@@ -687,7 +689,7 @@ async function fetchSaleReceiptVoucherRowsForInvoicesInternal(
 }
 
 const RECEIPT_SPLIT_SELECT =
-  "reference_id, reference_type, total_amount, discount_amount, payment_method, description";
+  "id, reference_id, reference_type, total_amount, discount_amount, payment_method, description";
 
 const RECEIPT_VOUCHER_PAGE = 1000;
 const SALE_ID_IN_CHUNK = 80;
@@ -698,13 +700,21 @@ function isMissingReceiptBatchRpcError(error: { code?: string; message?: string 
   return /get_sale_receipt_voucher_rows_batch/i.test(String(error.message || ""));
 }
 
+/**
+ * Drop the same voucher read twice (e.g. a row repeated across pages). Keyed by voucher id only:
+ * two real receipts can share amount, method and description (two UPI ₹8,000 payments on one
+ * invoice), and a content key merged them into one, so the dashboard showed a paid bill as
+ * Partial (ELLA NOOR INV/26-27/4882). Rows without an id (batch RPC, one row per voucher) are kept.
+ */
 function dedupeReceiptRows(rows: SaleReceiptVoucherRow[]): SaleReceiptVoucherRow[] {
   const seen = new Set<string>();
   const merged: SaleReceiptVoucherRow[] = [];
   for (const row of rows) {
-    const key = `${row.reference_type}|${row.reference_id}|${row.description}|${row.total_amount}|${row.discount_amount}|${row.payment_method}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const id = row.id ? String(row.id) : "";
+    if (id) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+    }
     merged.push(row);
   }
   return merged;
