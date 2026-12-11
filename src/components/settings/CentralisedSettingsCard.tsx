@@ -21,6 +21,7 @@ import {
 import { SettingsSection, SettingsToggle } from "@/components/settings/settingsLayout";
 import { CommonWhatsAppSwitch, ORG_GROUP_WHATSAPP_QUERY_HEAD } from "@/components/settings/CommonWhatsAppSwitch";
 import { NoPointsShopsPicker } from "@/components/settings/NoPointsShopsPicker";
+import { CommonBarcodeSeriesSwitch } from "@/components/settings/CommonBarcodeSeriesSwitch";
 import {
   ORG_GROUP_FEATURES,
   OrgGroupSqlMissing,
@@ -246,6 +247,9 @@ export function CentralisedSettingsCard() {
 
             {/* One WhatsApp login for the whole group (SQL 106): saved at once, not with the button below. */}
             {group && org?.id ? <CommonWhatsAppSwitch organizationId={org.id} disabled={busy} /> : null}
+
+            {/* One barcode series for the whole group (SQL 175): saved at once, not with the button below. */}
+            {group && org?.id ? <CommonBarcodeSeriesSwitch organizationId={org.id} disabled={busy} /> : null}
 
             {/* Points: shops of the group whose bills earn nothing. Saved at once, shop by shop. */}
             {group ? <NoPointsShopsPicker shops={group.shops} disabled={busy} /> : null}
