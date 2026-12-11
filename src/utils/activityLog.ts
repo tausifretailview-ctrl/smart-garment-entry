@@ -42,6 +42,7 @@ export type ActivityCategory = {
 /** Edits, deletes and cancels of bills, payments and returns. */
 const IMPORTANT_ACTION_LIST: string[] = [
   "SALE_UPDATED",
+  "SALE_ITEMS_EDITED",
   "SALE_DELETED",
   "SALE_PERMANENTLY_DELETED",
   "SALE_CANCELLED",
@@ -69,7 +70,7 @@ export const ACTIVITY_CATEGORIES: ReadonlyArray<ActivityCategory> = [
   },
   { id: "invoices_created", label: "Invoices created", actions: ["SALE_CREATED"] },
   // Save-time payment writes are SALE_AUTO_UPDATED; older ones are dropped on the client.
-  { id: "invoice_edits", label: "Invoice edits", actions: ["SALE_UPDATED"] },
+  { id: "invoice_edits", label: "Invoice edits", actions: ["SALE_UPDATED", "SALE_ITEMS_EDITED"] },
   {
     id: "invoice_deletes",
     label: "Invoice deletes",
@@ -150,6 +151,7 @@ export type ActivityTone = "create" | "edit" | "delete" | "neutral";
 const ACTION_LABELS: Record<string, { label: string; tone: ActivityTone }> = {
   SALE_CREATED: { label: "Invoice created", tone: "create" },
   SALE_UPDATED: { label: "Invoice edited", tone: "edit" },
+  SALE_ITEMS_EDITED: { label: "Invoice items changed", tone: "edit" },
   SALE_AUTO_UPDATED: { label: "Invoice saved (payment update)", tone: "neutral" },
   SALE_DELETED: { label: "Invoice deleted", tone: "delete" },
   SALE_PERMANENTLY_DELETED: { label: "Invoice permanently deleted", tone: "delete" },
@@ -284,6 +286,9 @@ const FIELD_LABELS: Record<string, string> = {
   original_bill_number: "Original purchase bill",
   sale_date: "Invoice date",
   customer_name: "Customer",
+  customer_phone: "Customer mobile",
+  item_changes: "Item changes",
+  items: "Items",
   gross_amount: "Gross amount",
   net_amount: "Net amount",
   payment_status: "Payment status",
@@ -353,6 +358,16 @@ export function formatActivityValue(key: string, value: unknown): string {
     }
   }
   if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (key === "item_changes" && Array.isArray(value)) return value.map(String).join("\n");
+  if (key === "items" && Array.isArray(value)) {
+    return value
+      .map((it) => {
+        const r = (it || {}) as Record<string, unknown>;
+        const size = r.s ? ` (${String(r.s)})` : "";
+        return `${String(r.n ?? "Item")}${size} x ${String(r.q ?? "")} @ ₹${String(r.p ?? "")}`;
+      })
+      .join("\n");
+  }
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
 }
@@ -399,6 +414,13 @@ export function diffActivityValues(
 
 /** One-line "what changed" text for the report table. */
 export function activityChangeSummary(row: ActivityLogRow, max = 3): string {
+  const itemChanges = row.new_values?.item_changes;
+  if (Array.isArray(itemChanges)) {
+    const lines = itemChanges.map(String);
+    const parts = lines.slice(0, max);
+    if (lines.length > max) parts.push(`+${lines.length - max} more`);
+    return parts.join(" · ");
+  }
   if (!row.old_values || !row.new_values) return "";
   const changed = diffActivityValues(row.old_values, row.new_values).filter(
     (d) => d.changed && d.key !== "deleted_at",

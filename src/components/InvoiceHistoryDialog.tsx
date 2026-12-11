@@ -39,6 +39,7 @@ type TimelineType =
   | "sale_return"
   | "delivery"
   | "einvoice"
+  | "points"
   | "cancelled";
 
 interface TimelineEntry {
@@ -99,6 +100,16 @@ export function InvoiceHistoryDialog({
     staleTime: 0,
     refetchOnMount: "always",
     queryFn: async () => {
+      // Loyalty points on this bill (earned, used, and corrections when the bill was edited).
+      // Never blocks the dialog: a shop without CRM points has no rows.
+      const pointsPromise = supabase
+        .from("customer_points_history")
+        .select("id, transaction_type, points, description, created_at")
+        .eq("organization_id", organizationId!)
+        .eq("sale_id", saleId!)
+        .order("created_at", { ascending: true })
+        .then((r) => (r.error ? [] : r.data || []));
+
       const [saleRes, vouchersRes, returnsRes, deliveryRes, saleItemsRes] = await Promise.all([
         supabase
           .from("sales")
@@ -216,8 +227,11 @@ export function InvoiceHistoryDialog({
           })
         : [];
 
+      const pointsHistory = await pointsPromise;
+
       return {
         sale,
+        pointsHistory,
         vouchers,
         split,
         saleReturns: returnsRes.data || [],
@@ -230,7 +244,7 @@ export function InvoiceHistoryDialog({
 
   const timeline = useMemo((): TimelineEntry[] => {
     if (!data?.sale) return [];
-    const { sale, vouchers, saleReturns, deliveryHistory, editEvents } = data;
+    const { sale, vouchers, saleReturns, deliveryHistory, editEvents, pointsHistory } = data;
     const entries: TimelineEntry[] = [];
 
     const srLines: string[] = [];
@@ -267,6 +281,24 @@ export function InvoiceHistoryDialog({
         icon: "✏️",
         title: "Invoice Edited",
         lines: edit.lines,
+      });
+    }
+
+    for (const p of pointsHistory || []) {
+      const pts = Number(p.points) || 0;
+      const type = String(p.transaction_type || "").toLowerCase();
+      const title =
+        type === "earned" ? "Points Earned" : type === "redeemed" ? "Points Used" : "Points Corrected";
+      entries.push({
+        id: `points-${p.id}`,
+        type: "points",
+        timestamp: p.created_at || sale.created_at,
+        icon: "⭐",
+        title,
+        lines: [
+          `${pts > 0 ? "+" : ""}${pts.toLocaleString("en-IN")} points`,
+          ...(p.description ? [String(p.description)] : []),
+        ],
       });
     }
 
