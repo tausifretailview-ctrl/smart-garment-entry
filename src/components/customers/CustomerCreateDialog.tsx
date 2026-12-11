@@ -300,15 +300,15 @@ export function CustomerCreateDialog({
             </div>
             <div>
               <Label htmlFor="cc-customer_name" className="text-xs">Customer Name</Label>
-              <Input id="cc-customer_name" value={formData.customer_name} onChange={(e) => set("customer_name", e.target.value)} placeholder="Optional" className="h-9" />
+              <Input id="cc-customer_name" value={formData.customer_name} onChange={(e) => set("customer_name", e.target.value)} placeholder="Enter customer name (optional)" className="h-9" />
             </div>
             <div>
               <Label htmlFor="cc-email" className="text-xs">Email</Label>
-              <Input id="cc-email" type="email" value={formData.email} onChange={(e) => set("email", e.target.value)} className="h-9" />
+              <Input id="cc-email" type="email" value={formData.email} onChange={(e) => set("email", e.target.value)} placeholder="Enter email address" className="h-9" />
             </div>
             <div>
               <Label htmlFor="cc-gst_number" className="text-xs">GST Number</Label>
-              <Input id="cc-gst_number" value={formData.gst_number} onChange={(e) => set("gst_number", e.target.value)} className="h-9" />
+              <Input id="cc-gst_number" value={formData.gst_number} onChange={(e) => set("gst_number", e.target.value)} placeholder="Enter GST number" className="h-9" />
             </div>
           </div>
 
