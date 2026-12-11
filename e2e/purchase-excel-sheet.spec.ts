@@ -91,6 +91,8 @@ test("Excel-style purchase: type new items, pick an existing one, save makes the
   await row3.getByTestId("purchase-sheet-qty").fill("10");
   await row3.getByTestId("purchase-sheet-pur_price").fill("200");
   await row3.getByTestId("purchase-sheet-sale_price").fill("399");
+  // A new item needs its HSN (and Qty, Pur rate) before Save.
+  await row3.getByTestId("purchase-sheet-hsn_code").fill("6109");
   await page.getByTestId("purchase-sheet-columns").click();
   await page.getByRole("checkbox", { name: "Brand" }).click();
   await page.keyboard.press("Escape");
@@ -149,9 +151,48 @@ test("Excel-style purchase: a row without qty is not saved and nothing is made",
   await page.getByRole("option", { name: "ACME TEXTILES" }).click();
   await page.locator("#supplier_invoice_no").fill("INV-89");
   await page.locator("footer.entry-page-footer").getByRole("button", { name: /Save Bill/ }).click();
-  await expect(page.getByText("Row 1: qty is missing").first()).toBeVisible();
+  await expect(page.getByText("Row 1: qty is missing, pur rate is missing, HSN is missing").first()).toBeVisible();
+  // The cells that stop Save go red until they are filled.
+  const row1 = sheet.getByTestId("purchase-sheet-row").nth(0);
+  await expect(row1.getByTestId("purchase-sheet-pur_price")).toHaveAttribute("title", "pur rate is missing");
+  await expect(row1.getByTestId("purchase-sheet-hsn_code")).toHaveAttribute("title", "HSN is missing");
+  await row1.getByTestId("purchase-sheet-hsn_code").fill("6109");
+  await expect(row1.getByTestId("purchase-sheet-hsn_code")).not.toHaveAttribute("title", /./);
   expect(backend.tables.products ?? []).toHaveLength(0);
   expect(backend.rpcCalls("save_purchase_bill_with_items_atomic")).toHaveLength(0);
+});
+
+test("Excel-style purchase: MRP may be 0, but a typed MRP below Pur rate stops Save", async ({ page, backend }) => {
+  backend.tables.settings[0].purchase_settings = { excel_style_entry: true };
+  backend.addRows("suppliers", [supplier]);
+  backend.keepInserts("products", "product_variants");
+  backend.onRpc("save_purchase_bill_with_items_atomic", () => ({ id: "x" }));
+
+  await page.goto(`/${E2E_ORG_SLUG}/purchase-entry`);
+  const sheet = page.getByTestId("purchase-excel-sheet");
+  await expect(sheet).toBeVisible({ timeout: 60_000 });
+  if ((await sheet.locator("thead th", { hasText: /^MRP$/i }).count()) === 0) {
+    await page.getByTestId("purchase-sheet-columns").click();
+    await page.getByRole("checkbox", { name: "MRP" }).click();
+    await page.keyboard.press("Escape");
+  }
+  await sheet.getByTestId("purchase-sheet-name").last().fill("Plain Tee");
+  const row1 = sheet.getByTestId("purchase-sheet-row").nth(0);
+  await row1.getByTestId("purchase-sheet-qty").fill("4");
+  await row1.getByTestId("purchase-sheet-pur_price").fill("300");
+  await row1.getByTestId("purchase-sheet-hsn_code").fill("6109");
+  await row1.getByTestId("purchase-sheet-mrp").fill("250");
+  // Red at once, before Save.
+  await expect(row1.getByTestId("purchase-sheet-mrp")).toHaveAttribute("title", "MRP 250 is less than pur rate 300");
+  await page.locator("#supplier_name").click();
+  await page.getByRole("option", { name: "ACME TEXTILES" }).click();
+  await page.locator("#supplier_invoice_no").fill("INV-90");
+  await page.locator("footer.entry-page-footer").getByRole("button", { name: /Save Bill/ }).click();
+  await expect(page.getByText("Row 1: MRP 250 is less than pur rate 300").first()).toBeVisible();
+  expect(backend.rpcCalls("save_purchase_bill_with_items_atomic")).toHaveLength(0);
+  // MRP back to 0 (empty) is fine.
+  await row1.getByTestId("purchase-sheet-mrp").fill("");
+  await expect(row1.getByTestId("purchase-sheet-mrp")).not.toHaveAttribute("title", /./);
 });
 
 test("Setting off: the normal purchase screen, no sheet", async ({ page, backend }) => {
@@ -180,7 +221,7 @@ test("Excel-style purchase: each cell's box fills its column under the heading; 
   await expect(row1.getByTestId("purchase-sheet-pur_price")).toBeFocused();
 
   const heads = await sheet.locator("thead th").evaluateAll((ths) =>
-    ths.map((th) => ({ text: (th.textContent || "").trim().toUpperCase(), ...(({ left, right }) => ({ left, right }))(th.getBoundingClientRect()) })),
+    ths.map((th) => ({ text: (th.textContent || "").trim().replace(/\s*\*$/, "").toUpperCase(), ...(({ left, right }) => ({ left, right }))(th.getBoundingClientRect()) })),
   );
   for (const [key, label] of [["qty", "QTY"], ["pur_price", "PUR RATE"], ["sale_price", "SALE RATE"]] as const) {
     const box = await row1.getByTestId(`purchase-sheet-${key}`).evaluate((el) => {
@@ -213,7 +254,7 @@ test("Excel-style purchase: MRP → Sale Disc % → Sale rate, as on Add Product
     await page.getByRole("checkbox", { name: "MRP" }).click();
     await page.keyboard.press("Escape");
   }
-  const heads = (await sheet.locator("thead th").allTextContents()).map((t) => t.trim().toUpperCase());
+  const heads = (await sheet.locator("thead th").allTextContents()).map((t) => t.trim().replace(/\s*\*$/, "").toUpperCase());
   const at = (label: string) => heads.indexOf(label);
   expect(at("QTY")).toBeLessThan(at("PUR RATE"));
   expect(at("PUR RATE")).toBeLessThan(at("MRP"));

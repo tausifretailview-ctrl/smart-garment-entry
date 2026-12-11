@@ -18,6 +18,7 @@ import {
   readSheetColumns,
   sheetColumnsWithHsnOnce,
   sheetDefaultSuggestion,
+  sheetLineCellProblems,
   sheetLineFromVariant,
   sheetSaleDiscShown,
   sheetSaleFromMrp,
@@ -123,6 +124,22 @@ export function PurchaseExcelSheet<T extends SheetLine>({
   const linesRef = useRef(lines);
   linesRef.current = lines;
 
+  // The mouse wheel over the cell with the cursor scrolls the sheet; it never changes the figure
+  // (a number box's own wheel step did that silently).
+  useEffect(() => {
+    const box = tableRef.current;
+    if (!box) return;
+    const onWheel = (e: WheelEvent) => {
+      const t = e.target as HTMLInputElement | null;
+      if (t && t.tagName === "INPUT" && t.type === "number" && t === document.activeElement) {
+        e.preventDefault();
+        box.scrollBy({ top: e.deltaY, left: e.deltaX });
+      }
+    };
+    box.addEventListener("wheel", onWheel, { passive: false });
+    return () => box.removeEventListener("wheel", onWheel);
+  }, []);
+
   const { data: lists } = useQuery({
     queryKey: ["product-attribute-lists", organizationId],
     queryFn: () => fetchProductAttributeLists(supabase as unknown as AttributeListsDb, organizationId),
@@ -157,12 +174,13 @@ export function PurchaseExcelSheet<T extends SheetLine>({
         : []),
       { key: "sale_price", kind: "num", label: "Sale rate", width: "w-28", accent: "after:bg-emerald-400" },
       // HSN beside GST % (they go together), after the prices, so name → Qty → rates stays quick.
-      ...TEXT_COLS.filter((c) => c.key === "hsn_code" && on.has(c.key)),
+      // HSN is needed for a new item, so it always shows when the shop uses HSN.
+      ...TEXT_COLS.filter((c) => c.key === "hsn_code" && (showHsn || on.has(c.key))),
       ...(on.has("gst_per") ? [{ key: "gst_per", kind: "num", label: "GST %", width: "w-20" } as const] : []),
       ...(on.has("discount_percent") ? [{ key: "discount_percent", kind: "num", label: "Disc %", width: "w-20" } as const] : []),
       { key: "line_total", kind: "amount", label: "Amount" },
     ];
-  }, [optional]);
+  }, [optional, showHsn]);
   /** Cells the cursor visits (Amount is worked out). */
   const editableCount = columns.filter((c) => c.kind !== "amount").length;
 
@@ -364,7 +382,9 @@ export function PurchaseExcelSheet<T extends SheetLine>({
   // (slate-300), dark header with white text. The box fills its cell, so the cursor and the
   // typed figure sit under the column's heading.
   const cellInput =
-    "pes-cell block h-9 w-full min-w-0 bg-transparent px-2 text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:bg-sky-50 focus:ring-2 focus:ring-inset focus:ring-sky-500 disabled:cursor-not-allowed";
+    "pes-cell block h-9 w-full min-w-0 bg-transparent px-2 text-slate-900 outline-none placeholder:text-slate-400 hover:bg-slate-100/70 focus:bg-yellow-100 focus:font-semibold focus:ring-[3px] focus:ring-inset focus:ring-blue-700 focus:hover:bg-yellow-100 disabled:cursor-not-allowed";
+  // A cell that blocks Save (missing on a row Save stopped at, or MRP below Pur rate).
+  const badCell = "bg-rose-100 ring-2 ring-inset ring-rose-500 focus:ring-rose-600";
 
   const columnsButton = (
     <Popover>
@@ -376,16 +396,20 @@ export function PurchaseExcelSheet<T extends SheetLine>({
       <PopoverContent align="end" className="w-60 p-2">
         <p className="px-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">Show columns</p>
         <div className="grid grid-cols-2 gap-1">
-          {SHEET_OPTIONAL_COLUMNS.map((c) => (
-            <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-slate-50">
+          {SHEET_OPTIONAL_COLUMNS.map((c) => {
+            const locked = c.key === "hsn_code" && showHsn;
+            return (
+            <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-slate-50" title={locked ? "Needed for new items" : undefined}>
               <Checkbox
-                checked={optional.includes(c.key)}
+                checked={locked || optional.includes(c.key)}
+                disabled={locked}
                 onCheckedChange={(v) => toggleColumn(c.key, v === true)}
                 aria-label={c.label}
               />
               {c.label}
             </label>
-          ))}
+            );
+          })}
         </div>
       </PopoverContent>
     </Popover>
@@ -448,7 +472,9 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                   )}
                 >
                   {c.label}
-                  {c.kind === "name" && <span className="ml-0.5 text-rose-400">*</span>}
+                  {(c.kind === "name" || c.key === "qty" || c.key === "pur_price" || (c.key === "hsn_code" && showHsn)) && (
+                    <span className="ml-0.5 text-rose-400" title={c.kind === "name" || c.key === "qty" ? "Needed" : "Needed for a new item"}>*</span>
+                  )}
                 </th>
               ))}
               <th className="w-9 bg-slate-900" aria-label="Remove" />
@@ -459,14 +485,22 @@ export function PurchaseExcelSheet<T extends SheetLine>({
               const isGhost = line === null;
               const linked = !!line?.sku_id;
               const error = rowErrors?.[tempId];
+              const cellProblems = line ? sheetLineCellProblems(line, { requireHsn: showHsn }) : {};
+              // Missing cells go red once Save has stopped at this row; a wrong MRP at once.
+              const badKey = (k: string) =>
+                (k === "mrp" && !!cellProblems.mrp) || (!!error && !!cellProblems[k as keyof typeof cellProblems]);
               const zebra = row % 2 === 1 ? "bg-slate-50" : "bg-white";
+              // The row with the cursor is tinted, so the cursor is easy to find.
+              const rowTint = "group-focus-within:bg-blue-50";
               let colIndex = -1;
               return (
-                <tr key={tempId} className={cn("group", zebra)} data-testid={isGhost ? "purchase-sheet-ghost" : "purchase-sheet-row"} title={error}>
+                <tr key={tempId} className={cn("group", zebra, "focus-within:bg-blue-50")} data-testid={isGhost ? "purchase-sheet-ghost" : "purchase-sheet-row"} title={error}>
                   <td
                     className={cn(
                       "sticky left-0 z-10 border-b border-r border-slate-300 px-2 py-0 text-center text-[11px] tabular-nums text-slate-500",
                       zebra,
+                      rowTint,
+                      "group-focus-within:font-bold group-focus-within:text-blue-700",
                       error && "border-l-4 border-l-rose-500 text-rose-600",
                     )}
                   >
@@ -485,7 +519,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                     if (c.kind === "name") {
                       const open = suggest && suggest.tempId === tempId;
                       return (
-                        <td key={c.key} className={cn("sticky left-10 z-10 border-b border-r border-slate-300 p-0 shadow-[4px_0_6px_-5px_rgba(15,23,42,0.25)]", zebra)}>
+                        <td key={c.key} className={cn("sticky left-10 z-10 border-b border-r border-slate-300 p-0 shadow-[4px_0_6px_-5px_rgba(15,23,42,0.25)]", zebra, rowTint)}>
                           <div className="flex items-center">
                             <input
                               data-sheet-row={row}
@@ -497,7 +531,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                               placeholder={isGhost ? "Type a product name…" : ""}
                               aria-label={`Row ${row + 1} product name`}
                               aria-expanded={!!open}
-                              className={cn(cellInput, "min-w-[300px] font-medium uppercase")}
+                              className={cn(cellInput, "min-w-[300px] font-medium uppercase", badKey("product_name") && badCell)}
                               onChange={(e) => onNameChange(tempId, e.target.value, e.currentTarget)}
                               onKeyDown={(e) => onKeyDown(e, row, col, tempId, isGhost)}
                               onBlur={() => window.setTimeout(() => setSuggest((s) => (s?.tempId === tempId ? null : s)), 180)}
@@ -524,7 +558,8 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                             // An existing item's details come from Product Master.
                             disabled={disabled || isGhost || linked}
                             aria-label={`Row ${row + 1} ${c.label}`}
-                            className={cn(cellInput, linked && "text-slate-500")}
+                            className={cn(cellInput, linked && "text-slate-500", badKey(c.key) && badCell)}
+                            title={badKey(c.key) ? cellProblems[c.key as keyof typeof cellProblems] : undefined}
                             onChange={(e) => line && updateLine(tempId, { [c.key]: e.target.value })}
                             onKeyDown={(e) => onKeyDown(e, row, col, tempId, isGhost)}
                           />
@@ -554,7 +589,8 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                           value={shown}
                           disabled={disabled || isGhost}
                           aria-label={`Row ${row + 1} ${c.label}`}
-                          className={cn(cellInput, "text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none")}
+                          className={cn(cellInput, "text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none", badKey(c.key) && badCell)}
+                          title={badKey(c.key) ? cellProblems[c.key as keyof typeof cellProblems] : undefined}
                           onChange={(e) => line && onNumChange(line, c.key, e.target.value)}
                           onKeyDown={(e) => onKeyDown(e, row, col, tempId, isGhost)}
                         />

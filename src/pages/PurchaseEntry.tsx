@@ -2500,9 +2500,17 @@ const PurchaseEntry = () => {
    * Items already made stay made, so saving again uses them.
    */
   const makeSheetItems = async (lines: LineItem[]): Promise<LineItem[] | null> => {
-    const problems = sheetLineProblems(lines);
+    const requireHsn = productFieldSettings.hsn_code?.enabled !== false;
+    const problems = sheetLineProblems(lines, { requireHsn });
     if (problems.length > 0) {
-      toast({ title: "Fill the sheet first", description: problems.slice(0, 4).join(" · "), variant: "destructive" });
+      // Rows with a problem get a red mark, and their empty / wrong cells go red in the sheet.
+      const marked: Record<string, string> = {};
+      lines.forEach((l, i) => {
+        const p = problems.find((m) => m.startsWith(`Row ${i + 1}:`));
+        if (p) marked[l.temp_id] = p;
+      });
+      setSheetRowErrors(marked);
+      toast({ title: "Fill the sheet first", description: problems.slice(0, 4).join(" · "), variant: "destructive", duration: 10000 });
       return null;
     }
     if (!lines.some(isSheetNewLine) || !currentOrganization?.id) return lines;
