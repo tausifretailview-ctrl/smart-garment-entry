@@ -38,3 +38,16 @@ describe("Stock Report → Article sizes", () => {
     expect(formatSizeQty([{ size: "None", qty: 12 }])).toBe("12");
   });
 });
+
+describe("buildArticleSizeStock look-alike names", () => {
+  it("puts names that differ only by case, double spaces or a no-break space in one article", () => {
+    const { articles } = buildArticleSizeStock([
+      { product_name: "BINGO VELCRO 11X1", color: "Black", size: "11", mrp: 647.5, stock_qty: 5 },
+      { product_name: "BINGO VELCRO 11X1 ", color: "White", size: "12", mrp: 682.5, stock_qty: 3 },
+      { product_name: "bingo  velcro 11x1", color: "Black", size: "12", mrp: 647.5, stock_qty: 2 },
+    ]);
+    expect(articles).toHaveLength(1);
+    expect(articles[0].article).toBe("BINGO VELCRO 11X1");
+    expect(articles[0].total).toBe(10);
+  });
+});
