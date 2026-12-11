@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { format, startOfMonth, subDays } from "date-fns";
-import { FileSpreadsheet, PackageCheck, Printer, RefreshCw, Search } from "lucide-react";
+import { FileSpreadsheet, FileText, PackageCheck, Printer, RefreshCw, Search } from "lucide-react";
 import { toast } from "sonner";
 import type * as XLSXType from "xlsx";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -35,6 +35,7 @@ import { printHtmlInFrame } from "@/utils/printHtmlFrame";
 import { shopDisplayName } from "@/lib/shopShortName";
 import { STALE_DASHBOARD_TAB_RETURN } from "@/lib/queryStaleTimes";
 import { cn } from "@/lib/utils";
+import { DayEndReportDialog } from "@/components/reports/DayEndReportDialog";
 
 /** Lazily loaded on export — keeps the xlsx bundle off this page's first chunk. */
 let xlsxModulePromise: Promise<typeof XLSXType> | null = null;
@@ -127,6 +128,7 @@ export default function ProductsSoldReport() {
   const [shopScope, setShopScope] = useState<string>("this");
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState({ from: fromDate, to: toDate });
+  const [dayEndOpen, setDayEndOpen] = useState(false);
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebounced({ from: fromDate, to: toDate }), 300);
@@ -196,6 +198,14 @@ export default function ProductsSoldReport() {
   const periodText = debounced.from === debounced.to ? debounced.from : `${debounced.from} to ${debounced.to}`;
   const loading = query.isLoading;
   const hasRows = sections.some((s) => s.report.groups.length > 0);
+
+  // Day-End Sales Report: one shop, one day (the To date). An owner picks any of the shops.
+  const dayEndShops = useMemo(() => {
+    if (!thisShop) return [];
+    const others = isAdmin ? groupShops.filter((s) => s.id !== thisShop.id).map((s) => ({ id: s.id, name: s.name })) : [];
+    return [thisShop, ...others];
+  }, [thisShop, groupShops, isAdmin]);
+  const dayEndShopId = shops.length === 1 ? shops[0].id : thisShop?.id;
 
   const applyPreset = (p: Preset) => {
     const r = presetRange(p);
@@ -317,6 +327,18 @@ export default function ProductsSoldReport() {
             <Printer className="mr-1.5 h-4 w-4" />
             Print
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9"
+            onClick={() => setDayEndOpen(true)}
+            disabled={!thisShop}
+            data-testid="products-sold-day-end"
+            title="Day-End Sales Report of one day: print or download PDF"
+          >
+            <FileText className="mr-1.5 h-4 w-4" />
+            Day-End Report
+          </Button>
           <Button variant="outline" size="sm" className="h-9" onClick={() => void exportExcel()} disabled={!hasRows} data-testid="products-sold-excel">
             <FileSpreadsheet className="mr-1.5 h-4 w-4" />
             Excel
@@ -324,6 +346,13 @@ export default function ProductsSoldReport() {
         </>
       }
     >
+      <DayEndReportDialog
+        open={dayEndOpen}
+        onOpenChange={setDayEndOpen}
+        date={toDate || dayIso(new Date())}
+        shops={dayEndShops}
+        initialShopId={dayEndShopId}
+      />
       {!rightsLoading && !allowed ? (
         <div className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900" data-testid="products-sold-no-right">
           This report shows purchase cost and margins. Ask the admin to tick <b>Net Profit Analysis</b> for your login in
