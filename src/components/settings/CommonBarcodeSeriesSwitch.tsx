@@ -27,7 +27,7 @@ import {
 
 export const ORG_GROUP_BARCODES_QUERY_HEAD = "org-group-barcodes";
 
-type StartChoice = "after" | "gaps" | "from";
+type StartChoice = "after" | "from";
 
 const fmt = (n: number | null | undefined) => (n == null ? "–" : n.toLocaleString("en-IN"));
 
@@ -74,7 +74,6 @@ export function CommonBarcodeSeriesSwitch({ organizationId, disabled }: { organi
   const busy = mutation.isPending;
   const fromNumber = parseSeriesStart(fromText);
   const startOf = (c: StartChoice): BarcodeSeriesStart | null => {
-    if (c === "gaps") return { kind: "fill_gaps" };
     if (c === "from") return fromNumber ? { kind: "from", next: fromNumber } : null;
     // Switching on: right after the highest number used. Changing the start: stay where it is.
     return dialog === "on" ? { kind: "from", next: (info.highest_used ?? 0) + 1 } : { kind: "keep" };
@@ -104,8 +103,7 @@ export function CommonBarcodeSeriesSwitch({ organizationId, disabled }: { organi
       >
         <div className="space-y-1 pt-1 text-xs text-slate-700" data-testid="common-barcodes-status">
           <p>
-            Highest barcode used: <b>{fmt(info.highest_used)}</b> · Missing numbers: <b>{fmt(info.missing_count)}</b>
-            {info.first_missing ? <> (lowest {fmt(info.first_missing)})</> : null}
+            Highest barcode used: <b>{fmt(info.highest_used)}</b>
           </p>
           {info.share_barcodes ? (
             <p className="flex flex-wrap items-center gap-2">
@@ -164,20 +162,6 @@ export function CommonBarcodeSeriesSwitch({ organizationId, disabled }: { organi
                         {dialog === "start" ? "Keep going" : "Continue after the highest number"} (next: <b>{fmt(dialog === "start" ? info.next_barcode : (info.highest_used ?? 0) + 1)}</b>)
                       </span>
                     </label>
-                    <label className="flex items-start gap-2">
-                      <RadioGroupItem value="gaps" id="barcode-start-gaps" className="mt-0.5" disabled={!info.first_missing} />
-                      <span>
-                        Use missing numbers first
-                        {info.first_missing ? (
-                          <>
-                            {" "}
-                            ({fmt(info.missing_count)} free numbers, starting at <b>{fmt(info.first_missing)}</b>), then continue after the highest
-                          </>
-                        ) : (
-                          " (none missing)"
-                        )}
-                      </span>
-                    </label>
                     <label className="flex items-center gap-2">
                       <RadioGroupItem value="from" id="barcode-start-from" />
                       <span>Start from</span>
@@ -194,7 +178,10 @@ export function CommonBarcodeSeriesSwitch({ organizationId, disabled }: { organi
                       />
                     </label>
                   </RadioGroup>
-                  <p className="text-xs text-slate-500">Numbers already used in any shop are always skipped.</p>
+                  <p className="text-xs text-slate-500">
+                    New barcodes always go up from here; numbers missing in between are not used, and numbers already used in any shop
+                    are skipped. An existing product keeps its barcode when bought again (Settings → Purchase → Same barcode series).
+                  </p>
                 </div>
               )}
             </AlertDialogDescription>
