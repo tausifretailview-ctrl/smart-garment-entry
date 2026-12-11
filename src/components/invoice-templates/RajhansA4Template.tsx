@@ -155,7 +155,7 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
   copyLabels = RAJHANS_A4_COPY_LABELS,
 }) => {
   const isNoGst = normalizeGstTaxType(taxTypeProp) === "no_gst";
-  const { lines, isInterState, taxRows, totals } = computeRajhansInvoice(items, {
+  const { lines, isInterState, inclusive, taxRows, totals } = computeRajhansInvoice(items, {
     taxType: taxTypeProp,
     grandTotal,
     saleReturnAdjust,
@@ -433,7 +433,8 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
       ? [{ label: "Discount", less: true, rate: totals.discountPercent ? `${totals.discountPercent} %` : "", value: `(-)${fmt(totals.discount)}`, testId: "rajhans-discount" }]
       : []),
     ...(otherCharges > 0.005 ? [{ label: "Other Charges", value: fmt(otherCharges) }] : []),
-    ...(isNoGst
+    // Inclusive bills: the amounts already hold GST (shown in the GST table), so it is not added.
+    ...(isNoGst || inclusive
       ? []
       : isInterState
         ? [{ label: "IGST", value: fmt(totals.igst), testId: "rajhans-igst" }]

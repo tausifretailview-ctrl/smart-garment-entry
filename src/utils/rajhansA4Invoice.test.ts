@@ -68,14 +68,42 @@ describe("Rajhans A4 (Krazykat layout) figures", () => {
     expect(inv.taxRows).toEqual([{ rate: 5, taxable: 9939.6, cgst: 248.49, sgst: 248.49, igst: 0 }]);
   });
 
-  it("inclusive bill: Rate and Amount are before GST, so GST is not added twice", () => {
-    // ₹1,050 incl. 5% → rate 1000; 10% off → taxable 900, GST 45, total 945.
+  it("inclusive bill: Rate is the price as entered and Amount holds GST, so GST is not added again", () => {
+    // ₹1,050 incl. 5%, 10% off → amount 945 (taxable 900 + GST 45).
     const inv = computeRajhansInvoice(
       [{ particulars: "SHIRT", qty: 1, rate: 1050, total: 945, gstPercent: 5, discountPercent: 10 }],
       { taxType: "inclusive", grandTotal: 945, sellerGstin: MH, buyerGstin: MH },
     );
-    expect(inv.lines[0]).toMatchObject({ rate: 1000, gross: 1000, discountPercent: 10, amount: 900 });
-    expect(inv.totals).toMatchObject({ amount: 900, discount: 0, taxable: 900, cgst: 22.5, sgst: 22.5 });
+    expect(inv.inclusive).toBe(true);
+    expect(inv.lines[0]).toMatchObject({ rate: 1050, gross: 1050, discountPercent: 10, amount: 945 });
+    expect(inv.totals).toMatchObject({ amount: 945, discount: 0, taxable: 900, cgst: 22.5, sgst: 22.5 });
+  });
+
+  it("RAJHANS INV/26-27/2: 6 + 6 aprons at ₹435 incl. 5% print Rate 435, Amount 2,610 each, total 5,220", () => {
+    const apron = (size: string) => ({ particulars: "APRON WITH MASK & CAP", size, qty: 6, rate: 435, total: 2610, gstPercent: 5 });
+    const inv = computeRajhansInvoice([apron("38"), apron("40")], {
+      taxType: "inclusive",
+      grandTotal: 5220,
+      sellerGstin: MH,
+      buyerGstin: MH2,
+      // The bill's own figures carry a paisa of rounding: no "Discount 0.01" under the items.
+      taxableAmount: 4971.42,
+      cgstAmount: 124.29,
+      sgstAmount: 124.29,
+    });
+    expect(inv.lines.map((l) => [l.rate, l.discountPercent, l.amount])).toEqual([[435, 0, 2610], [435, 0, 2610]]);
+    expect(inv.totals).toMatchObject({ amount: 5220, discount: 0, taxable: 4971.42, cgst: 124.29, sgst: 124.29 });
+    expect(inv.taxRows[0]).toMatchObject({ rate: 5, cgst: 124.29, sgst: 124.29, igst: 0 });
+  });
+
+  it("inclusive bill with a flat bill discount shows it in GST-inclusive terms", () => {
+    // 2 × ₹525 incl. 5% = 1,050; ₹105 off the bill → 945 (taxable 900 + GST 45).
+    const inv = computeRajhansInvoice(
+      [{ particulars: "PANT", qty: 2, rate: 525, total: 1050, gstPercent: 5 }],
+      { taxType: "inclusive", grandTotal: 945, sellerGstin: MH, buyerGstin: MH, taxableAmount: 900, cgstAmount: 22.5, sgstAmount: 22.5 },
+    );
+    expect(inv.lines[0]).toMatchObject({ rate: 525, amount: 1050 });
+    expect(inv.totals).toMatchObject({ amount: 1050, discount: 105, discountPercent: "10", taxable: 900 });
   });
 
   it("a flat bill discount is shown under the items; other state is IGST", () => {
