@@ -27,6 +27,36 @@ describe("resolveBarcodePrintTab", () => {
     ).toBe("standard");
   });
 
+  it("opens Precision when Precision was explicitly chosen, even with an A4 default", () => {
+    expect(
+      resolveBarcodePrintTab({
+        defaultFormat: { sheetType: "a4_12x4" },
+        settingsDefaultBarTab: "precision_1up",
+        settingsDefaultBarTabExplicit: true,
+      }),
+    ).toBe("precision");
+  });
+
+  it("keeps Standard for a seeded (not explicit) Precision tab with an A4 default", () => {
+    expect(
+      resolveBarcodePrintTab({
+        defaultFormat: { sheetType: "a4_12x4" },
+        settingsDefaultBarTab: "precision_1up",
+        precisionProEnabled: true,
+      }),
+    ).toBe("standard");
+  });
+
+  it("explicit Standard choice still opens Standard", () => {
+    expect(
+      resolveBarcodePrintTab({
+        settingsDefaultBarTab: "standard",
+        settingsDefaultBarTabExplicit: true,
+        presets: [{ isDefault: true }],
+      }),
+    ).toBe("standard");
+  });
+
   it("opens Standard for custom multi-up A4 dimensions", () => {
     expect(
       resolveBarcodePrintTab({

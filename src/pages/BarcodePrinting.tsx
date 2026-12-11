@@ -597,6 +597,7 @@ export default function BarcodePrinting() {
     useState<BarcodeDefaultPrintTabSetting>("auto");
   /** From bill_barcode_settings — not overwritten when user toggles tabs */
   const [precisionProEnabledFromSettings, setPrecisionProEnabledFromSettings] = useState(false);
+  const [settingsDefaultBarTabExplicit, setSettingsDefaultBarTabExplicit] = useState(false);
   const [activePrecisionTemplateName, setActivePrecisionTemplateNameRaw] = useState<string | null>(null);
   const activePrecisionTemplateNameRef = useRef<string | null>(activePrecisionTemplateName);
   useEffect(() => {
@@ -1249,6 +1250,7 @@ export default function BarcodePrinting() {
     const resolved = resolveBarcodePrintTab({
       routeRequestedTab,
       settingsDefaultBarTab,
+      settingsDefaultBarTabExplicit,
       precisionProEnabled: precisionProEnabledFromSettings,
       defaultFormat: dbDefaultFormat as ResolveBarcodePrintTabInput["defaultFormat"],
       presets: dbPresets,
@@ -1300,6 +1302,7 @@ export default function BarcodePrinting() {
     dbPresets,
     precisionProEnabledFromSettings,
     settingsDefaultBarTab,
+    settingsDefaultBarTabExplicit,
     purchaseNavKey,
   ]);
 
@@ -1418,6 +1421,7 @@ export default function BarcodePrinting() {
               ? rawTab
               : "auto";
           setSettingsDefaultBarTab(configuredDefaultTab);
+          setSettingsDefaultBarTabExplicit(bbs.barcode_default_print_tab_explicit === true);
           setPrecisionProEnabledFromSettings(bbs.precision_pro_enabled === true);
           if (isValidStandardSheetType(bbs.default_standard_sheet_type)) {
             settingsStandardSheetTypeRef.current = bbs.default_standard_sheet_type;

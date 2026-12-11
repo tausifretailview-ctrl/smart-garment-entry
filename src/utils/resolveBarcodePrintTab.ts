@@ -17,6 +17,13 @@ export type ResolveBarcodePrintTabInput = {
   routeRequestedTab?: BarcodePrintTab | null;
   /** Settings → Barcode → Default Barcode Printing Tab */
   settingsDefaultBarTab?: BarcodeDefaultPrintTabSetting;
+  /**
+   * bill_barcode_settings.barcode_default_print_tab_explicit — true once a person
+   * picked the tab / Precision default design themselves (Settings or "Set as default").
+   * An explicit Precision choice then beats a leftover A4 Standard default.
+   * Seeded values (migration) leave it unset, so the A4 rule still applies to them.
+   */
+  settingsDefaultBarTabExplicit?: boolean;
   /** bill_barcode_settings.precision_pro_enabled */
   precisionProEnabled?: boolean;
   /** Saved standard default format from barcode_label_settings */
@@ -68,6 +75,7 @@ export function resolveBarcodePrintTab(input: ResolveBarcodePrintTabInput): Barc
   const {
     routeRequestedTab = null,
     settingsDefaultBarTab = "auto",
+    settingsDefaultBarTabExplicit = false,
     precisionProEnabled = false,
     defaultFormat = null,
     presets = null,
@@ -87,7 +95,13 @@ export function resolveBarcodePrintTab(input: ResolveBarcodePrintTabInput): Barc
         ? "precision"
         : null;
 
-  // A4 sheet labels always use Standard Printing (purchase bill, dashboard, etc.)
+  // A person explicitly chose a Precision Pro tab / design in Settings: honour it
+  // even when an older A4 sheet is still saved as the Standard-tab default.
+  if (wantsPrecision && settingsDefaultBarTabExplicit) {
+    return "precision";
+  }
+
+  // A4 sheet labels otherwise use Standard Printing (purchase bill, dashboard, etc.)
   if (hasA4Default) {
     return "standard";
   }
