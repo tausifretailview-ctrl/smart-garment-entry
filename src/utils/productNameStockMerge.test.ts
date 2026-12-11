@@ -5,6 +5,7 @@ import {
   canMergeProducts,
   groupProductsByNameKey,
   nameScanErrorMessage,
+  similarBaseKey,
   type NameMergeProduct,
 } from "./productNameStockMerge";
 
@@ -102,5 +103,36 @@ describe("nameScanErrorMessage — the scan error says what went wrong", () => {
   });
   it("falls back to the generic text", () => {
     expect(nameScanErrorMessage(null)).toBe("Failed to scan product names");
+  });
+});
+
+describe("similar names — base name plus a size group (BINGO VELCRO 11X1)", () => {
+  it("lists BINGO VELCRO 11X1 and 2X5 under BINGO VELCRO, unticked", () => {
+    const groups = groupProductsByNameKey([
+      p({ id: "a", productName: "BINGO VELCRO", stock: 1558 }),
+      p({ id: "b", productName: "BINGO VELCRO 11X1", stock: 884 }),
+      p({ id: "c", productName: "BINGO VELCRO 2X5", stock: 273 }),
+      p({ id: "d", productName: "BINGO LACE", stock: 1177 }),
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].canonical).toBe("BINGO VELCRO");
+    expect(groups[0].keepId).toBe("a");
+    expect(groups[0].products.map((x) => x.id)).toEqual(["a", "b", "c"]);
+    expect(groups[0].similarIds).toEqual(["b", "c"]);
+    expect(groups[0].suggestedSourceIds).toEqual([]);
+  });
+  it("keeps the base-name product as keep even when a similar one has more stock", () => {
+    const [g] = groupProductsByNameKey([
+      p({ id: "a", productName: "BINGO VELCRO", stock: 1 }),
+      p({ id: "b", productName: "BINGO VELCRO 11X1", stock: 884 }),
+    ]);
+    expect(g.keepId).toBe("a");
+  });
+  it("needs a digit in the extra words and the base name to exist", () => {
+    const keys = new Set(["bingovelcro"]);
+    expect(similarBaseKey("BINGO VELCRO 11X1", keys)).toBe("bingovelcro");
+    expect(similarBaseKey("BINGO VELCRO PRO", keys)).toBeNull();
+    expect(similarBaseKey("BINGO LACE 11X1", keys)).toBeNull();
+    expect(similarBaseKey("BINGO VELCRO", keys)).toBeNull();
   });
 });

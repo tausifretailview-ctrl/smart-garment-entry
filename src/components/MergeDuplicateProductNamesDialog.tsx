@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import {
   canMergeProducts,
   findNameMergeGroups,
@@ -50,6 +51,7 @@ export function MergeDuplicateProductNamesDialog({
   const [mergingKey, setMergingKey] = useState<string | null>(null);
   const [groups, setGroups] = useState<NameMergeGroup[]>([]);
   const [choices, setChoices] = useState<Record<string, GroupChoice>>({});
+  const [filter, setFilter] = useState("");
 
   const load = () => {
     let cancelled = false;
@@ -125,14 +127,20 @@ export function MergeDuplicateProductNamesDialog({
     }
   };
 
+  const needle = filter.trim().toLowerCase();
+  const shownGroups = needle
+    ? groups.filter((g) => g.products.some((p) => p.productName.toLowerCase().includes(needle)))
+    : groups;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>Merge look-alike product names</DialogTitle>
           <DialogDescription>
-            Products whose names differ only by capitals, spaces or - _ . / (e.g. ELN-DUP and ELN-Dup).
-            Pick the product to keep and tick the ones to merge into it: their sizes, stock and bill
+            Products whose names differ only by capitals, spaces or - _ . / (e.g. ELN-DUP and ELN-Dup),
+            and products named like another plus a size group or number (BINGO VELCRO 11X1 under BINGO
+            VELCRO; these are never ticked for you). Pick the product to keep and tick the ones to merge into it: their sizes, stock and bill
             history move to the kept product, and the merged ones go to the Recycle Bin. Products with a
             different brand or style are not ticked — tick them only if they are really the same item.
           </DialogDescription>
@@ -142,16 +150,23 @@ export function MergeDuplicateProductNamesDialog({
             Only an admin or manager can merge products. You can see the look-alike names here.
           </p>
         )}
+        <Input
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          placeholder="Search product name…"
+          className="h-9"
+          data-testid="name-merge-search"
+        />
         <div className="max-h-[55vh] space-y-3 overflow-y-auto py-2">
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-8 text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" />
               Scanning product names…
             </div>
-          ) : groups.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">No look-alike product names found.</p>
+          ) : shownGroups.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">{needle ? "No look-alike names match this search." : "No look-alike product names found."}</p>
           ) : (
-            groups.map((g) => {
+            shownGroups.map((g) => {
               const choice = choices[g.key];
               const busy = mergingKey === g.key;
               return (
@@ -182,6 +197,11 @@ export function MergeDuplicateProductNamesDialog({
                             aria-label={`Merge ${p.productName}`}
                           />
                           <span className="font-medium">"{p.productName}"</span>
+                          {g.similarIds.includes(p.id) && (
+                            <Badge variant="outline" className="text-[10px]" data-testid="name-merge-similar">
+                              similar name
+                            </Badge>
+                          )}
                           <span className="text-xs text-muted-foreground">{identity(p.brand, p.style)}</span>
                           <span className="ml-auto text-xs tabular-nums">
                             Stock {p.stock} · {p.variantCount} size(s)
