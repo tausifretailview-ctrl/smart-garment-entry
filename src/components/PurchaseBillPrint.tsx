@@ -38,6 +38,11 @@ export type PurchaseBillPrintProps = {
   businessDetails?: BusinessDetails;
   logoUrl?: string;
   itemLayout: PurchaseBillPdfItemLayout;
+  /** Shop short name (Settings → shop short name), shown beside the business name so branches
+   *  that share one name (e.g. PATEL R CHOICE) can be told apart. */
+  shopShortName?: string;
+  /** SALE PRICE column after Buy Rate. */
+  showSalePrice?: boolean;
   /** MARGIN ₹ / MARGIN % after Amount (Settings → Purchase margin columns + user column right). */
   showMargin?: boolean;
 };
@@ -62,7 +67,7 @@ const td: React.CSSProperties = {
 };
 
 export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintProps>(
-  ({ bill, items, businessDetails, logoUrl, itemLayout, showMargin = false }, ref) => {
+  ({ bill, items, businessDetails, logoUrl, itemLayout, shopShortName, showSalePrice = false, showMargin = false }, ref) => {
     const isDc = !!bill.is_dc_purchase;
     const billNo = bill.software_bill_no || "—";
     const billDate = bill.bill_date
@@ -115,6 +120,7 @@ export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintPro
               )}
               <th style={{ ...th, width: "6%" }}>Qty</th>
               <th style={{ ...th, width: "10%", textAlign: "right" }}>Buy Rate</th>
+              {showSalePrice && <th style={{ ...th, width: "10%", textAlign: "right" }}>Sale Price</th>}
               {!isDc && <th style={{ ...th, width: "6%" }}>GST%</th>}
               <th style={{ ...th, width: "11%", textAlign: "right" }}>Amount</th>
               {showMargin && marginHeads}
@@ -123,7 +129,7 @@ export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintPro
           <tbody>
             {items.length === 0 ? (
               <tr>
-                <td colSpan={(showBarcode ? 9 : isDc ? 8 : 9) + (showMargin ? 2 : 0)} style={{ ...td, textAlign: "center" }}>
+                <td colSpan={(showBarcode ? 9 : isDc ? 8 : 9) + (showSalePrice ? 1 : 0) + (showMargin ? 2 : 0)} style={{ ...td, textAlign: "center" }}>
                   No line items
                 </td>
               </tr>
@@ -158,6 +164,9 @@ export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintPro
                     <td style={{ ...td, textAlign: "center" }}>{item.color || "—"}</td>
                     <td style={{ ...td, textAlign: "center", fontWeight: 600 }}>{item.qty}</td>
                     <td style={{ ...td, textAlign: "right" }}>{fmt(item.purPrice)}</td>
+                    {showSalePrice && (
+                      <td style={{ ...td, textAlign: "right" }}>{fmt(item.salePrice || 0)}</td>
+                    )}
                     {!isDc && (
                       <td style={{ ...td, textAlign: "center" }}>{item.gstPercent}%</td>
                     )}
@@ -192,6 +201,7 @@ export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintPro
               ))}
               <th style={{ ...th, width: "6%" }}>Total</th>
               <th style={{ ...th, width: "9%", textAlign: "right" }}>Buy Rate</th>
+              {showSalePrice && <th style={{ ...th, width: "9%", textAlign: "right" }}>Sale Price</th>}
               {!isDc && <th style={{ ...th, width: "5%" }}>GST%</th>}
               <th style={{ ...th, width: "10%", textAlign: "right" }}>Amount</th>
               {showMargin && marginHeads}
@@ -211,6 +221,7 @@ export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintPro
                 ))}
                 <td style={{ ...td, textAlign: "center", fontWeight: 700 }}>{row.totalPairs}</td>
                 <td style={{ ...td, textAlign: "right" }}>{fmt(row.netRate)}</td>
+                {showSalePrice && <td style={{ ...td, textAlign: "right" }}>{fmt(row.saleRate || 0)}</td>}
                 {!isDc && (
                   <td style={{ ...td, textAlign: "center" }}>{row.gstPercent}%</td>
                 )}
@@ -247,6 +258,21 @@ export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintPro
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: "14pt", fontWeight: 800, color: "#0f766e" }}>
               {businessDetails?.business_name || "Business"}
+              {shopShortName ? (
+                <span
+                  style={{
+                    marginLeft: 8,
+                    padding: "1px 6px",
+                    border: "1px solid #0f766e",
+                    borderRadius: 4,
+                    fontSize: "10pt",
+                    fontWeight: 700,
+                    verticalAlign: "middle",
+                  }}
+                >
+                  {shopShortName}
+                </span>
+              ) : null}
             </div>
             <div style={{ fontSize: "8pt", color: "#555", marginTop: 2 }}>{businessDetails?.address}</div>
             <div style={{ fontSize: "8pt", color: "#666", marginTop: 2 }}>
