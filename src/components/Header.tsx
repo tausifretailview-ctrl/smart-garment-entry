@@ -22,7 +22,8 @@ import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { useState, useEffect, useMemo } from "react";
 import { useSettings } from "@/hooks/useSettings";
-import { posCloseDayEnabled, type PosDayCloseSettings } from "@/lib/data/posDayClose";
+import { accountTallyPathForDay, formatBillDay, posCloseDayEnabled, type PosDayCloseSettings } from "@/lib/data/posDayClose";
+import { usePosPendingDayClose } from "@/hooks/usePosBusinessDay";
 import { SizeStockDialog } from "@/components/SizeStockDialog";
 import { FloatingStockReport } from "@/components/FloatingStockReport";
 import { FloatingSaleReport } from "@/components/FloatingSaleReport";
@@ -107,6 +108,7 @@ export const Header = () => {
     posCloseDayEnabled(
       (appSettings as { sale_settings?: PosDayCloseSettings } | null)?.sale_settings,
     );
+  const pendingDayClose = usePosPendingDayClose();
   const canQuickPayments =
     !permissionsLoading &&
     (permissions === null ||
@@ -596,11 +598,25 @@ export const Header = () => {
               onPointerEnter={() => void prefetchTabPage("account-tally")}
               onFocus={() => void prefetchTabPage("account-tally")}
               onPointerDown={() => prefetchTabPage("account-tally", { intent: true })}
-              onClick={() => orgNavigate("/account-tally")}
-              title="Account Tally (Close day)"
+              onClick={() =>
+                orgNavigate(pendingDayClose.length > 0 ? accountTallyPathForDay(pendingDayClose[0]) : "/account-tally")
+              }
+              title={
+                pendingDayClose.length > 0
+                  ? `Account Tally: ${pendingDayClose.map(formatBillDay).join(", ")} not closed`
+                  : "Account Tally (Close day)"
+              }
             >
               <Calculator className="erp-tbtn__icon" />
               Account Tally
+              {pendingDayClose.length > 0 && (
+                <span
+                  className="ml-1 rounded-full bg-red-600 px-1.5 text-[10px] font-bold leading-4 text-white"
+                  data-testid="account-tally-pending-badge"
+                >
+                  {pendingDayClose.length} pending
+                </span>
+              )}
             </button>
           )}
           {canCustomerBalance && (
