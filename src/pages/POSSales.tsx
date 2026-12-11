@@ -195,6 +195,7 @@ import { CameraScanButton } from "@/components/CameraBarcodeScannerDialog";
 import { toast } from "sonner";
 import { expiredStockGate, readExpirySettings, type BatchExpiryDb } from "@/lib/data/batchExpiry";
 import { useSaveSale } from "@/hooks/useSaveSale";
+import { openCartHasUnsavedItems, openCartLeaveMessage } from "@/utils/posOpenCartGuard";
 import { useOfflinePosSync } from "@/hooks/useOfflinePosSync";
 import { useStockValidation, type KnownVariantStock } from "@/hooks/useStockValidation";
 import { useOpenSettlementVariantIds, SETTLEMENT_LOCK_TOAST_DURATION_MS, settlementLockedAddToast, getSettlementLockedCartItems, settlementLockedSaveToast } from "@/hooks/useOpenSettlementVariantIds";
@@ -7426,6 +7427,23 @@ export default function POSSales() {
     }
   };
 
+  // Previous / Next / Last (buttons, Page Up, Page Down, End) replace the cart on screen.
+  // Ask first when it holds items that are not saved, so a customer's scanned items are not lost.
+  // Read through a ref: the Page Up / Page Down / End listener keeps an older render's handlers.
+  const leaveOpenCartGuardRef = useRef<(target: string) => boolean>(() => true);
+  leaveOpenCartGuardRef.current = (target: string) => {
+    if (!openCartHasUnsavedItems({ items, currentSaleId, isHeldSale, originalItemsForEdit })) return true;
+    const qty = items.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
+    return window.confirm(
+      openCartLeaveMessage({
+        billLabel: currentSaleId && currentInvoiceNumber ? `Bill ${currentInvoiceNumber}` : "The open bill",
+        qty,
+        amount: formatINR2(finalAmount),
+        target,
+      }),
+    );
+  };
+
   const handlePreviousInvoice = async () => {
     if (!todaysSales || todaysSales.length === 0) {
       toast.error("No Invoices", { description: "No invoices found for today" });
@@ -7438,6 +7456,7 @@ export default function POSSales() {
       toast.success("First Invoice", { description: "This is the oldest invoice for today" });
       return;
     }
+    if (!leaveOpenCartGuardRef.current(todaysSales[newIndex].sale_number || "the previous bill")) return;
     setCurrentInvoiceIndex(newIndex);
     await loadSaleForEdit(todaysSales[newIndex].id);
   };
@@ -7454,6 +7473,7 @@ export default function POSSales() {
       toast.success("Last Invoice", { description: "This is the latest invoice for today" });
       return;
     }
+    if (!leaveOpenCartGuardRef.current(todaysSales[newIndex].sale_number || "the next bill")) return;
     setCurrentInvoiceIndex(newIndex);
     await loadSaleForEdit(todaysSales[newIndex].id);
   };
@@ -7464,6 +7484,7 @@ export default function POSSales() {
       return;
     }
 
+    if (!leaveOpenCartGuardRef.current(todaysSales[0].sale_number || "the last bill")) return;
     setCurrentInvoiceIndex(0);
     await loadSaleForEdit(todaysSales[0].id);
   };
