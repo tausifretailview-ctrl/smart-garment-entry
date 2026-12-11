@@ -1,4 +1,5 @@
 import type { CellObject, WorkSheet } from 'xlsx';
+import { normalizeInternationalPhone } from '@/utils/mobileNumberValidation';
 
 /**
  * SheetJS is ~430 KB. Importing it statically here pulled it into the first-open
@@ -237,6 +238,9 @@ export const parseLocalizedNumber = (
 // Normalize phone number: strip non-digits, remove Indian country code prefixes, return last 10 digits
 export const normalizePhoneNumber = (phone: string | number | null | undefined): string => {
   if (!phone) return '';
+  // International (non-India) number typed with + / 00 and a country code: keep it whole as "+<digits>"
+  const international = normalizeInternationalPhone(phone);
+  if (international) return international;
   // Remove trailing .0 that Excel adds to numbers before stripping non-digits
   let raw = String(phone).replace(/\.0$/, '');
   let normalized = raw.replace(/\D/g, ''); // Remove all non-digits

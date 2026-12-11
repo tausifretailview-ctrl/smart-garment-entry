@@ -15,6 +15,9 @@ export const useWhatsAppSend = () => {
     
     // Remove all non-digit characters
     const cleaned = phone.replace(/\D/g, "");
+
+    // Saved with "+" and a country code (international customer): already complete
+    if (phone.trim().startsWith("+")) return cleaned;
     
     // Add 91 prefix if not present (for Indian numbers)
     if (cleaned.length === 10) {

@@ -4024,7 +4024,7 @@ Thank you for choosing us!`;
 
       // Format phone number (remove non-digits and ensure country code)
       let formattedPhone = customerPhone.replace(/[^\d]/g, '');
-      if (!formattedPhone.startsWith('91') && formattedPhone.length === 10) {
+      if (!customerPhone.trim().startsWith('+') && !formattedPhone.startsWith('91') && formattedPhone.length === 10) {
         formattedPhone = '91' + formattedPhone;
       }
 
