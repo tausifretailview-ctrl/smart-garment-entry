@@ -10,6 +10,7 @@ import { UOM_OPTIONS } from "@/constants/uom";
 import { cn } from "@/lib/utils";
 import { fetchProductAttributeLists, type AttributeListsDb } from "@/lib/data/productAttributeLists";
 import { searchPurchaseProducts, searchPurchaseVariants, type PurchaseVariantRow } from "@/lib/data/purchaseVariantLookups";
+import { purchaseLineMargin } from "@/utils/purchaseLinesTable";
 import {
   SHEET_COLUMNS_STORAGE_KEY,
   SHEET_HSN_ADDED_KEY,
@@ -42,7 +43,8 @@ type Col =
   | { key: "product_name"; kind: "name"; label: string }
   | { key: TextKey; kind: "text"; label: string; list?: string; width: string }
   | { key: NumKey; kind: "num"; label: string; width: string; accent?: string }
-  | { key: "line_total"; kind: "amount"; label: string };
+  | { key: "line_total"; kind: "amount"; label: string }
+  | { key: "margin_amt" | "margin_pct"; kind: "margin"; label: string };
 
 const TEXT_COLS: Array<Extract<Col, { kind: "text" }>> = [
   { key: "category", kind: "text", label: "Category", list: "category", width: "w-36" },
@@ -91,6 +93,8 @@ export type PurchaseExcelSheetProps<T extends SheetLine> = {
   showMrp: boolean;
   /** HSN in the default columns (off when the shop turned the HSN field off). Default on. */
   showHsn?: boolean;
+  /** Settings → Purchase "Margin columns" (and the user's column right): MARGIN ₹ / % after Amount. */
+  showMargin?: boolean;
   disabled?: boolean;
   /** Why a row could not be saved, by temp_id. */
   rowErrors?: Record<string, string>;
@@ -109,6 +113,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
   recalc,
   showMrp,
   showHsn = true,
+  showMargin = false,
   disabled,
   rowErrors,
   toolbarTarget,
@@ -179,10 +184,17 @@ export function PurchaseExcelSheet<T extends SheetLine>({
       ...(on.has("gst_per") ? [{ key: "gst_per", kind: "num", label: "GST %", width: "w-20" } as const] : []),
       ...(on.has("discount_percent") ? [{ key: "discount_percent", kind: "num", label: "Disc %", width: "w-20" } as const] : []),
       { key: "line_total", kind: "amount", label: "Amount" },
+      // Worked out, as on the normal screen: sale rate − (pur rate − Disc %), per piece; % on sale rate.
+      ...(showMargin
+        ? ([
+            { key: "margin_amt", kind: "margin", label: "Margin ₹" },
+            { key: "margin_pct", kind: "margin", label: "Margin %" },
+          ] as const)
+        : []),
     ];
-  }, [optional, showHsn]);
+  }, [optional, showHsn, showMargin]);
   /** Cells the cursor visits (Amount is worked out). */
-  const editableCount = columns.filter((c) => c.kind !== "amount").length;
+  const editableCount = columns.filter((c) => c.kind !== "amount" && c.kind !== "margin").length;
 
   /**
    * Move the cursor. A cell already on screen gets it at once, so a fast typist's next key lands
@@ -382,7 +394,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
   // (slate-300), dark header with white text. The box fills its cell, so the cursor and the
   // typed figure sit under the column's heading.
   const cellInput =
-    "pes-cell block h-9 w-full min-w-0 bg-transparent px-2 text-slate-900 outline-none placeholder:text-slate-400 hover:bg-slate-100/70 focus:bg-yellow-100 focus:font-semibold focus:ring-[3px] focus:ring-inset focus:ring-blue-700 focus:hover:bg-yellow-100 disabled:cursor-not-allowed";
+    "pes-cell block h-9 w-full min-w-0 bg-transparent px-2 font-semibold text-slate-950 outline-none placeholder:font-normal placeholder:text-slate-400 hover:bg-slate-100/70 focus:bg-yellow-100 focus:font-bold focus:ring-[3px] focus:ring-inset focus:ring-blue-700 focus:hover:bg-yellow-100 disabled:cursor-not-allowed";
   // A cell that blocks Save (missing on a row Save stopped at, or MRP below Pur rate).
   const badCell = "bg-rose-100 ring-2 ring-inset ring-rose-500 focus:ring-rose-600";
 
@@ -466,7 +478,8 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                     "relative whitespace-nowrap border-r border-slate-700 px-2 py-2 text-white",
                     (c.kind === "text" || c.kind === "num") && c.width,
                     c.kind === "name" && "sticky left-10 z-30 min-w-[320px] bg-slate-900 shadow-[4px_0_6px_-4px_rgba(0,0,0,0.5)]",
-                    (c.kind === "num" || c.kind === "amount") && "text-right",
+                    (c.kind === "num" || c.kind === "amount" || c.kind === "margin") && "text-right",
+                    c.kind === "margin" && "min-w-[96px] text-violet-300",
                     c.kind === "num" && c.accent && `after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full ${c.accent}`,
                     c.kind === "amount" && "min-w-[120px] text-emerald-300",
                   )}
@@ -477,7 +490,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                   )}
                 </th>
               ))}
-              <th className="w-9 bg-slate-900" aria-label="Remove" />
+              <th className="w-10 bg-slate-900" aria-label="Remove" />
             </tr>
           </thead>
           <tbody>
@@ -507,6 +520,22 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                     {isGhost ? <Sparkles className="mx-auto h-3.5 w-3.5 text-slate-300" /> : row + 1}
                   </td>
                   {columns.map((c) => {
+                    if (c.kind === "margin") {
+                      const m = line ? purchaseLineMargin(line) : null;
+                      const shownMargin = !m || !(Number(line?.sale_price) > 0) ? "" : c.key === "margin_amt" ? money(m.amount) : `${m.percent.toFixed(2)}%`;
+                      return (
+                        <td
+                          key={c.key}
+                          className={cn(
+                            "border-b border-r border-slate-300 pes-cell px-2 py-0 text-right font-semibold tabular-nums",
+                            m && m.amount < 0 ? "text-rose-600" : "text-violet-700",
+                          )}
+                          data-testid={`purchase-sheet-${c.key}`}
+                        >
+                          {shownMargin}
+                        </td>
+                      );
+                    }
                     if (c.kind === "amount") {
                       return (
                         <td key={c.key} className="border-b border-r border-slate-300 pes-cell px-2 py-0 text-right font-semibold tabular-nums text-slate-900" data-testid="purchase-sheet-amount">
@@ -531,7 +560,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                               placeholder={isGhost ? "Type a product name…" : ""}
                               aria-label={`Row ${row + 1} product name`}
                               aria-expanded={!!open}
-                              className={cn(cellInput, "min-w-[300px] font-medium uppercase", badKey("product_name") && badCell)}
+                              className={cn(cellInput, "min-w-[300px] font-bold uppercase", badKey("product_name") && badCell)}
                               onChange={(e) => onNameChange(tempId, e.target.value, e.currentTarget)}
                               onKeyDown={(e) => onKeyDown(e, row, col, tempId, isGhost)}
                               onBlur={() => window.setTimeout(() => setSuggest((s) => (s?.tempId === tempId ? null : s)), 180)}
@@ -558,7 +587,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                             // An existing item's details come from Product Master.
                             disabled={disabled || isGhost || linked}
                             aria-label={`Row ${row + 1} ${c.label}`}
-                            className={cn(cellInput, linked && "text-slate-500", badKey(c.key) && badCell)}
+                            className={cn(cellInput, linked && "text-slate-600", badKey(c.key) && badCell)}
                             title={badKey(c.key) ? cellProblems[c.key as keyof typeof cellProblems] : undefined}
                             onChange={(e) => line && updateLine(tempId, { [c.key]: e.target.value })}
                             onKeyDown={(e) => onKeyDown(e, row, col, tempId, isGhost)}
@@ -604,11 +633,12 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                         tabIndex={-1}
                         disabled={disabled}
                         onClick={() => removeLine(tempId, row)}
-                        className="rounded-md p-1 text-slate-300 opacity-0 transition hover:bg-rose-50 hover:text-rose-600 group-hover:opacity-100 focus:opacity-100"
+                        title="Remove this row"
+                        className="flex h-7 w-7 items-center justify-center rounded-md border border-rose-200 bg-rose-50 text-rose-600 transition hover:border-rose-500 hover:bg-rose-600 hover:text-white disabled:opacity-40"
                         aria-label={`Remove row ${row + 1}`}
                         data-testid="purchase-sheet-remove"
                       >
-                        <X className="h-3.5 w-3.5" />
+                        <X className="h-4 w-4" strokeWidth={2.5} />
                       </button>
                     )}
                   </td>

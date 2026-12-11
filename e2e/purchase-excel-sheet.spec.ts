@@ -299,3 +299,40 @@ test("Excel-style purchase: MRP → Sale Disc % → Sale rate, as on Add Product
   await expect(row2.getByTestId("purchase-sheet-sale_disc_per")).toHaveValue("30.03");
   await expect(row2.getByTestId("purchase-sheet-sale_price")).toHaveValue("699");
 });
+
+test("Excel-style purchase: Margin ₹ / % after Amount when margin columns are on; a red X removes a row", async ({ page, backend }) => {
+  backend.tables.settings[0].purchase_settings = { excel_style_entry: true, show_margin_columns: true };
+  backend.addRows("suppliers", [supplier]);
+  await page.goto(`/${E2E_ORG_SLUG}/purchase-entry`);
+  const sheet = page.getByTestId("purchase-excel-sheet");
+  await expect(sheet).toBeVisible({ timeout: 60_000 });
+  const heads = (await sheet.locator("thead th").allTextContents()).map((t) => t.trim().replace(/\s*\*$/, "").toUpperCase());
+  expect(heads.indexOf("MARGIN ₹")).toBe(heads.indexOf("AMOUNT") + 1);
+  expect(heads.indexOf("MARGIN %")).toBe(heads.indexOf("AMOUNT") + 2);
+
+  await sheet.getByTestId("purchase-sheet-name").last().fill("Kids Tee");
+  const row1 = sheet.getByTestId("purchase-sheet-row").nth(0);
+  await row1.getByTestId("purchase-sheet-qty").fill("10");
+  await row1.getByTestId("purchase-sheet-pur_price").fill("150");
+  await row1.getByTestId("purchase-sheet-sale_price").fill("200");
+  await expect(row1.getByTestId("purchase-sheet-margin_amt")).toHaveText("50.00");
+  await expect(row1.getByTestId("purchase-sheet-margin_pct")).toHaveText("25.00%");
+  await page.screenshot({ path: test.info().outputPath("purchase-sheet-margin.png") });
+
+  // The X at the row's end is always shown (not only on mouse-over) and removes the row.
+  const remove = row1.getByTestId("purchase-sheet-remove");
+  await page.mouse.move(0, 0);
+  await expect(remove).toBeVisible();
+  expect(await remove.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+  await remove.click();
+  await expect(sheet.getByTestId("purchase-sheet-row")).toHaveCount(0);
+});
+
+test("Excel-style purchase: no margin columns when the setting is off", async ({ page, backend }) => {
+  backend.tables.settings[0].purchase_settings = { excel_style_entry: true };
+  backend.addRows("suppliers", [supplier]);
+  await page.goto(`/${E2E_ORG_SLUG}/purchase-entry`);
+  const sheet = page.getByTestId("purchase-excel-sheet");
+  await expect(sheet).toBeVisible({ timeout: 60_000 });
+  await expect(sheet.locator("thead th", { hasText: /margin/i })).toHaveCount(0);
+});
