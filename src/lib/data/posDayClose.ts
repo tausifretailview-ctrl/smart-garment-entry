@@ -10,6 +10,7 @@
  * No SQL needed.
  */
 import { parseAccountTallyData } from "@/utils/accountTally";
+import { istDayBounds } from "@/lib/localDayBounds";
 
 export type PosDayCloseSettings = {
   pos_close_day_enabled?: boolean;
@@ -89,4 +90,80 @@ export function formatBillDay(ymd: string): string {
 export function dateFromYmd(ymd: string): Date {
   const [y, m, d] = ymd.split("-").map(Number);
   return new Date(y, (m || 1) - 1, d || 1);
+}
+
+/**
+ * "Close day pending" (Dec 2026, Patel R Choice): a past day that was billed on but never closed
+ * in Account Tally. POS and Account Tally show it the next day so it can still be closed.
+ *
+ * Only days after the shop's first close (in the last 30 days) count, so switching the feature
+ * on does not flag every old day, and days without bills (Sunday, holiday) are never pending.
+ */
+export const PENDING_CLOSE_LOOKBACK_DAYS = 7;
+const PENDING_CLOSE_HISTORY_DAYS = 30;
+
+/** Days before today, oldest first, that are not closed and fall on or after the first close. */
+export function pendingCloseCandidates(todayYmd: string, closedDays: ReadonlySet<string>): string[] {
+  if (closedDays.size === 0) return [];
+  const firstClosed = [...closedDays].sort()[0];
+  const out: string[] = [];
+  for (let i = PENDING_CLOSE_LOOKBACK_DAYS; i >= 1; i--) {
+    const day = addDaysYmd(todayYmd, -i);
+    if (day < firstClosed || closedDays.has(day)) continue;
+    out.push(day);
+  }
+  return out;
+}
+
+type PendingCloseQuery = PromiseLike<{ data?: unknown; count?: number | null; error: unknown }> & {
+  eq: (c: string, v: string | boolean) => PendingCloseQuery;
+  is: (c: string, v: null) => PendingCloseQuery;
+  gte: (c: string, v: string) => PendingCloseQuery;
+  lte: (c: string, v: string) => PendingCloseQuery;
+  lt: (c: string, v: string) => PendingCloseQuery;
+};
+export type PendingCloseDb = {
+  from: (t: string) => {
+    select: (cols: string, opts?: { count?: "exact"; head?: boolean }) => PendingCloseQuery;
+  };
+};
+
+/** Account Tally path that opens on a given (pending) day. */
+export const accountTallyPathForDay = (ymd: string) => `/account-tally?date=${ymd}`;
+
+/**
+ * Past days (oldest first) billed on but not closed in Account Tally: at most the last
+ * {@link PENDING_CLOSE_LOOKBACK_DAYS} days. A failed read shows nothing pending.
+ */
+export async function fetchPendingCloseDays(db: PendingCloseDb, orgId: string, todayYmd: string): Promise<string[]> {
+  try {
+    const { data, error } = await db
+      .from("daily_tally_snapshot")
+      .select("tally_date, denomination_data")
+      .eq("organization_id", orgId)
+      .gte("tally_date", addDaysYmd(todayYmd, -PENDING_CLOSE_HISTORY_DAYS))
+      .lt("tally_date", todayYmd);
+    if (error) return [];
+    const candidates = pendingCloseCandidates(todayYmd, closedDaysFromSnapshots(data as SnapshotRow[]));
+    if (candidates.length === 0) return [];
+    const billed = await Promise.all(
+      candidates.map(async (day) => {
+        const bounds = istDayBounds(day);
+        if (!bounds) return false;
+        const { startIso, endIso } = bounds;
+        const { count, error: countError } = await db
+          .from("sales")
+          .select("id", { count: "exact", head: true })
+          .eq("organization_id", orgId)
+          .is("deleted_at", null)
+          .eq("is_cancelled", false)
+          .gte("sale_date", startIso)
+          .lte("sale_date", endIso);
+        return !countError && (count ?? 0) > 0;
+      }),
+    );
+    return candidates.filter((_, i) => billed[i]);
+  } catch {
+    return [];
+  }
 }

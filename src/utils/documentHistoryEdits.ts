@@ -9,9 +9,15 @@ export type DocumentEditEvent = {
 
 const EDIT_ACTION_RE = /UPDATE|EDIT|MODIFY/i;
 const NON_EDIT_ACTION_RE = /CREATE|DELETE|CANCEL|RESTORE|SOFT_DELETE/i;
+/** Settlement writes right after a save (POS payment columns), not a user's edit. */
+const AUTO_ACTION_RE = /_AUTO_UPDATED$/i;
+
+/** Header and line rows of one save land within a moment of each other: show them as one edit. */
+const SAME_SAVE_WINDOW_MS = 10_000;
 
 function isEditAction(action: string): boolean {
   if (!action) return false;
+  if (AUTO_ACTION_RE.test(action)) return false;
   if (NON_EDIT_ACTION_RE.test(action) && !EDIT_ACTION_RE.test(action)) return false;
   return EDIT_ACTION_RE.test(action);
 }
@@ -27,6 +33,10 @@ function fmtMoneyValue(value: unknown): string | null {
 
 /** Audited sale/purchase fields shown in History, in display order. */
 const DELTA_FIELDS: ReadonlyArray<{ key: string; label: string; money: boolean }> = [
+  { key: "customer_name", label: "customer", money: false },
+  { key: "customer_phone", label: "customer mobile", money: false },
+  { key: "sale_date", label: "bill date", money: false },
+  { key: "salesman", label: "salesman", money: false },
   { key: "net_amount", label: "net amount", money: true },
   { key: "gross_amount", label: "gross amount", money: true },
   { key: "flat_discount_amount", label: "invoice discount", money: true },
@@ -38,7 +48,28 @@ const DELTA_FIELDS: ReadonlyArray<{ key: string; label: string; money: boolean }
   { key: "paid_amount", label: "paid amount", money: true },
   { key: "payment_status", label: "payment status", money: false },
   { key: "payment_method", label: "payment method", money: false },
+  { key: "cash_amount", label: "cash", money: true },
+  { key: "upi_amount", label: "UPI", money: true },
+  { key: "card_amount", label: "card", money: true },
 ];
+
+/** Item lines written by the database for SALE_ITEMS_EDITED ("Added: …", "Removed: …", qty / price). */
+export function itemChangeLines(newValues: Record<string, unknown> | null | undefined): string[] {
+  const raw = newValues?.item_changes;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((l): l is string => typeof l === "string" && l.trim() !== "");
+}
+
+function fmtDeltaValue(key: string, v: unknown): string {
+  if (v == null || v === "") return "—";
+  if (key === "sale_date") {
+    const t = Date.parse(String(v));
+    if (Number.isFinite(t)) {
+      return new Date(t).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+    }
+  }
+  return String(v);
+}
 
 export function summarizeValueDelta(
   oldValues: Record<string, unknown> | null | undefined,
@@ -58,10 +89,31 @@ export function summarizeValueDelta(
       else if (to) lines.push(`${label}: ${to}`);
     } else {
       if (String(oldV ?? "") === String(newV ?? "")) continue;
-      lines.push(`${label}: ${oldV == null ? "—" : String(oldV)} → ${newV == null ? "—" : String(newV)}`);
+      const from = fmtDeltaValue(key, oldV);
+      const to = fmtDeltaValue(key, newV);
+      if (from === to) continue;
+      lines.push(`${label}: ${from} → ${to}`);
     }
   }
-  return lines.slice(0, 8);
+  return lines.slice(0, 12);
+}
+
+/**
+ * One save writes a header row (amounts, customer) and a line row (items) a moment apart:
+ * join rows by the same user within a few seconds into one edit. Lines not yet prefixed.
+ */
+export function mergeSameSaveEdits(events: DocumentEditEvent[]): DocumentEditEvent[] {
+  const out: DocumentEditEvent[] = [];
+  for (const ev of events) {
+    const prev = out[out.length - 1];
+    const gap = prev ? Math.abs(new Date(ev.timestamp).getTime() - new Date(prev.timestamp).getTime()) : Infinity;
+    if (prev && (prev.userEmail || "") === (ev.userEmail || "") && gap <= SAME_SAVE_WINDOW_MS) {
+      for (const l of ev.lines) if (!prev.lines.includes(l)) prev.lines.push(l);
+      continue;
+    }
+    out.push({ ...ev, lines: [...ev.lines] });
+  }
+  return out;
 }
 
 /**
@@ -100,22 +152,28 @@ export async function fetchDocumentEditEvents(opts: {
     console.warn("[documentHistoryEdits] audit_logs query failed", error.message);
   }
 
-  const fromAudit: DocumentEditEvent[] = (data || [])
-    .filter((row) => isEditAction(row.action || ""))
-    .map((row) => {
-      const lines = summarizeValueDelta(
-        (row.old_values as Record<string, unknown> | null) || null,
-        (row.new_values as Record<string, unknown> | null) || null,
-      );
-      if (row.user_email) lines.unshift(`By: ${row.user_email}`);
-      if (lines.length === 0) lines.push("Document details were updated");
-      return {
-        id: `audit-edit-${row.id}`,
-        timestamp: row.created_at || createdAt,
-        userEmail: row.user_email,
-        lines,
-      };
-    });
+  const fromAudit = mergeSameSaveEdits(
+    (data || [])
+      .filter((row) => isEditAction(row.action || ""))
+      .map((row) => {
+        const newValues = (row.new_values as Record<string, unknown> | null) || null;
+        return {
+          id: `audit-edit-${row.id}`,
+          timestamp: row.created_at || createdAt,
+          userEmail: row.user_email,
+          lines: [
+            ...summarizeValueDelta((row.old_values as Record<string, unknown> | null) || null, newValues),
+            ...itemChangeLines(newValues),
+          ],
+        };
+      }),
+  ).map((ev) => ({
+    ...ev,
+    lines: [
+      ...(ev.userEmail ? [`By: ${ev.userEmail}`] : []),
+      ...(ev.lines.length > 0 ? ev.lines : ["Document details were updated"]),
+    ],
+  }));
 
   if (fromAudit.length > 0) return fromAudit;
 
