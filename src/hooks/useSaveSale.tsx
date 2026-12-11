@@ -4,6 +4,7 @@ import { ATOMIC_SALE_ID_PLACEHOLDER, isAtomicBillSaveEnabled, saveSaleWithItemsA
 import { notifyOwnersOfNewBill } from "@/lib/ownerPush";
 import { salesFinanceFields, salesHasFinanceColumn } from "@/utils/salesFinanceColumn";
 import { posExchangeVoucherRequestId } from "@/utils/exchangeRefundAfterDelete";
+import { billReceiptsOutsideTender } from "@/utils/customerBalanceUtils";
 import { useState, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -998,6 +999,8 @@ export const useSaveSale = () => {
       existingPaidAmount?: number;
       existingPaymentStatus?: string;
       isUpdate?: boolean;
+      /** Edit only: receipts on the bill that are not counter tender (see billReceiptsOutsideTender). */
+      receiptsOutsideTender?: { laterDay: number; advance: number };
     },
   ) => {
     assertMixPaymentHasBreakdown(paymentMethod, paymentBreakdown);
@@ -1051,14 +1054,19 @@ export const useSaveSale = () => {
         options.existingPaymentStatus === 'completed'
       ) {
         paidAmt = tenderDue;
-        if (paymentMethod === 'cash') cashAmt = paidAmt;
-        else if (paymentMethod === 'card') cardAmt = paidAmt;
-        else if (paymentMethod === 'upi') upiAmt = paidAmt;
+        // Money already taken on a later receipt is not counter cash on the bill's day.
+        const tender = Math.max(0, roundMoney(paidAmt - (options.receiptsOutsideTender?.laterDay || 0)));
+        if (paymentMethod === 'cash') cashAmt = tender;
+        else if (paymentMethod === 'card') cardAmt = tender;
+        else if (paymentMethod === 'upi') upiAmt = tender;
       } else {
         paidAmt = options.existingPaidAmount || 0;
-        if (paymentMethod === 'cash') cashAmt = paidAmt;
-        else if (paymentMethod === 'card') cardAmt = paidAmt;
-        else if (paymentMethod === 'upi') upiAmt = paidAmt;
+        // paid_amount already holds later receipts and advance; only the rest was counter tender.
+        const outside = (options.receiptsOutsideTender?.laterDay || 0) + (options.receiptsOutsideTender?.advance || 0);
+        const tender = Math.max(0, roundMoney(paidAmt - outside));
+        if (paymentMethod === 'cash') cashAmt = tender;
+        else if (paymentMethod === 'card') cardAmt = tender;
+        else if (paymentMethod === 'upi') upiAmt = tender;
       }
     } else {
       paidAmt = paymentMethod === 'pay_later' ? 0 : tenderDue;
@@ -2267,6 +2275,28 @@ export const useSaveSale = () => {
 
   // Update an existing sale (for edit mode)
   // Stock is automatically handled by database triggers when sale_items are deleted/inserted
+  /** Receipts already on a bill that are not its counter tender (edit save). Never blocks. */
+  const fetchReceiptsOutsideTender = async (
+    saleId: string,
+    saleDate: string | null | undefined,
+  ): Promise<{ laterDay: number; advance: number }> => {
+    try {
+      const { data, error } = await supabase
+        .from('voucher_entries')
+        .select('total_amount, discount_amount, payment_method, description, voucher_date')
+        .eq('organization_id', currentOrganization!.id)
+        .eq('reference_id', saleId)
+        .eq('voucher_type', 'receipt')
+        .in('reference_type', ['sale', 'customer'])
+        .is('deleted_at', null);
+      if (error) throw error;
+      return billReceiptsOutsideTender(data || [], saleDate);
+    } catch (err) {
+      console.warn('Could not read receipts for edited bill (tender kept as before):', err);
+      return { laterDay: 0, advance: 0 };
+    }
+  };
+
   const updateSale = async (
     saleId: string,
     saleData: SaleData,
@@ -2512,6 +2542,7 @@ export const useSaveSale = () => {
         existingPaidAmount,
         existingPaymentStatus: existingSale?.payment_status,
         isUpdate: true,
+        receiptsOutsideTender: await fetchReceiptsOutsideTender(saleId, existingSale?.sale_date),
       });
 
       const previousSaleNumber = String(existingSale?.sale_number || "");

@@ -7,7 +7,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 
 import { supabase } from "@/integrations/supabase/client";
-import { fetchDocumentEditEvents, summarizeValueDelta } from "./documentHistoryEdits";
+import { fetchDocumentEditEvents, mergeSameSaveEdits, summarizeValueDelta } from "./documentHistoryEdits";
 
 function mockAuditQuery(rows: unknown[]) {
   const chain = {
@@ -103,5 +103,62 @@ describe("summarizeValueDelta (Sale Bill edits)", () => {
 
   it("ignores numeric formatting differences", () => {
     expect(summarizeValueDelta({ sale_return_adjust: "100.00" }, { sale_return_adjust: 100 })).toEqual([]);
+  });
+});
+
+describe("POS edit history (items, customer, one save = one entry)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("joins the header row and the item row of one save and skips auto updates", async () => {
+    mockAuditQuery([
+      {
+        id: "auto",
+        action: "SALE_AUTO_UPDATED",
+        created_at: "2026-12-11T09:00:05.000Z",
+        user_email: "cashier@demo.com",
+        old_values: { paid_amount: 0 },
+        new_values: { paid_amount: 999 },
+      },
+      {
+        id: "h1",
+        action: "SALE_UPDATED",
+        created_at: "2026-12-11T10:00:00.000Z",
+        user_email: "cashier@demo.com",
+        old_values: { net_amount: 999, customer_name: "Walk-in Customer", customer_phone: null },
+        new_values: { net_amount: 1798, customer_name: "RAVI", customer_phone: "9876543210" },
+      },
+      {
+        id: "i1",
+        action: "SALE_ITEMS_EDITED",
+        created_at: "2026-12-11T10:00:00.400Z",
+        user_email: "cashier@demo.com",
+        old_values: { sale_number: "POS/1" },
+        new_values: { sale_number: "POS/1", item_changes: ["Added: SHIRT (M) x 1 @ ₹799", "JEANS (32): qty 1 → 2"] },
+      },
+    ]);
+
+    const events = await fetchDocumentEditEvents({
+      organizationId: "org-1",
+      entityId: "sale-1",
+      entityTypes: ["sale"],
+      createdAt: "2026-12-11T09:00:00.000Z",
+    });
+
+    expect(events).toHaveLength(1);
+    expect(events[0].lines[0]).toBe("By: cashier@demo.com");
+    expect(events[0].lines).toContain("customer: Walk-in Customer → RAVI");
+    expect(events[0].lines).toContain("customer mobile: — → 9876543210");
+    expect(events[0].lines).toContain("Added: SHIRT (M) x 1 @ ₹799");
+    expect(events[0].lines).toContain("JEANS (32): qty 1 → 2");
+  });
+
+  it("keeps edits by different users apart", () => {
+    const merged = mergeSameSaveEdits([
+      { id: "a", timestamp: "2026-12-11T10:00:00.000Z", userEmail: "a@x.com", lines: ["x"] },
+      { id: "b", timestamp: "2026-12-11T10:00:01.000Z", userEmail: "b@x.com", lines: ["y"] },
+    ]);
+    expect(merged).toHaveLength(2);
   });
 });

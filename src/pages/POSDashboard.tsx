@@ -68,7 +68,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Label } from "@/components/ui/label";
 import { Calendar } from "@/components/ui/calendar";
 import { Textarea } from "@/components/ui/textarea";
-import { Loader2, Receipt, Search, ChevronDown, ChevronRight, Printer, Plus, Edit, Trash2, MessageCircle, Eye, Link2, Settings2, IndianRupee, Send, CheckCircle2, Clock, RefreshCcw, ShoppingCart, Pause, FileText, Lock, FileSpreadsheet, FileCheck, XCircle, Download, FileDown, Ban, Home, Star } from "lucide-react";
+import { Loader2, Receipt, Search, ChevronDown, ChevronRight, Printer, Plus, Edit, Trash2, MessageCircle, Eye, Link2, Settings2, IndianRupee, Send, CheckCircle2, Clock, RefreshCcw, ShoppingCart, Pause, FileText, Lock, FileSpreadsheet, FileCheck, XCircle, Download, FileDown, Ban, Home, Star, History } from "lucide-react";
 import { openReviewLinkOnWhatsApp } from "@/lib/productReviews";
 import { useContextMenu, useIsDesktop } from "@/hooks/useContextMenu";
 import { DesktopContextMenu, ContextMenuItem } from "@/components/DesktopContextMenu";
@@ -86,6 +86,7 @@ import { InvoiceWrapper } from "@/components/InvoiceWrapper";
 import { normalizeGstTaxType, resolvePosDefaultTaxType } from "@/utils/gstRegisterUtils";
 import { SettleCustomerAccountDialog } from "@/components/SettleCustomerAccountDialog";
 import { PrintPreviewDialog } from "@/components/PrintPreviewDialog";
+import { InvoiceHistoryDialog } from "@/components/InvoiceHistoryDialog";
 import { EInvoicePrint } from "@/components/EInvoicePrint";
 import type html2canvasType from "html2canvas";
 import type jsPDFType from "jspdf";
@@ -451,6 +452,7 @@ const POSDashboard = () => {
   const showFinancerOnExpand = mobileERP.enabled && mobileERP.financer_billing;
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [historySaleId, setHistorySaleId] = useState<string | null>(null);
   // Default to today's date
   const today = format(new Date(), 'yyyy-MM-dd');
   const [startDate, setStartDate] = useState(today);
@@ -826,6 +828,12 @@ const POSDashboard = () => {
           sale.einvoice_status === "cancelled" ||
           sale.status === "cancelled",
         disabled: isDownloadingEInvoice === sale.id,
+      },
+      {
+        label: "Edit History",
+        icon: History,
+        onClick: () => setHistorySaleId(sale.id),
+        hidden: sale.payment_status === "hold",
       },
       { label: "", separator: true, onClick: () => {} },
       {
@@ -4708,6 +4716,20 @@ const POSDashboard = () => {
                                     <Printer className="h-3.5 w-3.5" />
                                   </Button>
                                 )}
+                                {sale.payment_status !== 'hold' && (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setHistorySaleId(sale.id);
+                                    }}
+                                    title="Edit History (who changed this bill)"
+                                    data-testid="pos-sale-history"
+                                  >
+                                    <History className="h-3.5 w-3.5 text-slate-600" />
+                                  </Button>
+                                )}
                                 {columnSettings.modify && hasSpecialPermission('modify_records') && !cancelled && (() => {
                                   const own = canModifyEntry((sale as any).created_by, creatorLabel((sale as any).created_by));
                                   return (
@@ -5156,6 +5178,14 @@ const POSDashboard = () => {
       </div>
     </div>
       )}
+
+      {/* Edit history: who changed the bill (items, qty, price, discount, customer), payments, points */}
+      <InvoiceHistoryDialog
+        open={!!historySaleId}
+        onOpenChange={(o) => { if (!o) setHistorySaleId(null); }}
+        saleId={historySaleId}
+        organizationId={currentOrganization?.id}
+      />
 
       {/* Print Preview Dialog */}
       {previewSale && (

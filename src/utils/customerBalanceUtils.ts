@@ -851,6 +851,45 @@ export function splitSaleLinkedReceiptRows(
 }
 
 /**
+ * Receipts against a bill that are not part of its counter tender: later-day receipts (cash +
+ * settlement discount), and advance applications on any day (POS keeps advance out of
+ * cash/card/upi). Credit-note applications are left out (they settle as S/R, not money).
+ * Used when a saved POS bill is edited so the tender columns do not take in money that was
+ * already received on a receipt (that money was counted twice in day close / Account Tally).
+ */
+export function billReceiptsOutsideTender(
+  rows: Array<{
+    total_amount?: number | null;
+    discount_amount?: number | null;
+    payment_method?: string | null;
+    description?: string | null;
+    voucher_date?: string | null;
+  }>,
+  saleDate: string | null | undefined,
+): { laterDay: number; advance: number } {
+  let laterDay = 0;
+  let advance = 0;
+  for (const r of rows || []) {
+    const v: VoucherLedgerRow = {
+      reference_id: null,
+      total_amount: r.total_amount,
+      discount_amount: r.discount_amount,
+      payment_method: r.payment_method,
+      description: r.description,
+    };
+    if (isCnVoucher(v)) continue;
+    if (isAdvVoucher(v)) {
+      advance += Number(r.total_amount || 0);
+      continue;
+    }
+    if (isSaleDayReceipt(r.voucher_date, saleDate)) continue;
+    laterDay += voucherReceiptSettlementAmount(v);
+  }
+  const round = (n: number) => Math.round(n * 100) / 100;
+  return { laterDay: round(laterDay), advance: round(advance) };
+}
+
+/**
  * A receipt dated on the sale's own day (UTC date of sale_date, or its India date) stands for
  * the counter tender already stored in cash/card/upi; later receipts are extra payments.
  * SQL twin: public._is_sale_day_receipt (migration 20261231200000).
