@@ -207,10 +207,6 @@ import {
   softCancelEmptySaleHeader,
 } from "@/utils/saleEmptyHeaderRollback";
 import { useAuth } from "@/contexts/AuthContext";
-import { z } from "zod";
-import { mobileNumberError } from "@/utils/mobileNumberValidation";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useLocation } from "react-router-dom";
 import { useWindowTabs } from "@/contexts/WindowTabsContext";
 import {
@@ -225,14 +221,6 @@ import { recordSaleCommission } from "@/utils/posSalesmanCommission";
 import { entryWindowId, entryWindowInstance, MULTI_WINDOW_PAGES, nextFreeEntryWindow, tabIdOf } from "@/lib/entryWindows";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { DEBIT_NOTE_SALE_TYPE } from "@/utils/debitNote";
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
 import { Textarea } from "@/components/ui/textarea";
 import { isExplicitEntryOpen, useDraftSave, useResumeEntryOnReturn } from "@/hooks/useDraftSave";
 import { useCustomerBrandDiscounts } from "@/hooks/useCustomerBrandDiscounts";
@@ -246,7 +234,8 @@ import { pickLastPurchaseScanPrice, resolveSaleScanPriceSource } from "@/utils/s
 import { QuickServiceProductDialog } from "@/components/QuickServiceProductDialog";
 import { resolveServiceDefaultQty } from "@/utils/serviceDefaultQty";
 import { StockIssueAlertDialog } from "@/components/StockIssueAlertDialog";
-import { CustomerPhoneLookupInput, type CustomerPhoneLookupRow } from "@/components/CustomerPhoneLookupInput";
+import { type CustomerPhoneLookupRow } from "@/components/CustomerPhoneLookupInput";
+import { CustomerCreateDialog } from "@/components/customers/CustomerCreateDialog";
 import {
   buildInsufficientStockIssue,
   buildMultipleStockIssues,
@@ -413,19 +402,6 @@ async function fetchUnavailableInvoiceVariantByProductName(
   if (!row?.products) return null;
   return { product: row.products, variant: row };
 }
-
-const customerSchema = z.object({
-  customer_name: z.string().trim().max(100).optional().or(z.literal("")),
-  phone: z.string().trim().max(20, "Mobile number must be less than 20 characters").optional().or(z.literal("")).superRefine((value, ctx) => {
-    const message = mobileNumberError(value, { required: false });
-    if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, message });
-  }),
-  email: z.string().trim().email("Invalid email").max(255).optional().or(z.literal("")),
-  address: z.string().trim().max(500).optional(),
-  gst_number: z.string().trim().max(15).optional(),
-  transport_details: z.string().trim().max(200).optional().or(z.literal("")),
-  fssai_number: z.string().trim().max(20).optional().or(z.literal("")),
-});
 
 function applyFlatDiscountFromInvoice(
   invoice: Parameters<typeof resolveFlatDiscountFromSale>[0],
@@ -1135,18 +1111,8 @@ export default function SalesInvoice() {
     }
   }, [selectedCustomer, hasBrandDiscounts, isBrandDiscountsLoading, editingInvoiceId]);
 
-  const customerForm = useForm<z.infer<typeof customerSchema>>({
-    resolver: zodResolver(customerSchema),
-    defaultValues: {
-      customer_name: "",
-      phone: "",
-      email: "",
-      address: "",
-      gst_number: "",
-      transport_details: "",
-      fssai_number: "",
-    },
-  });
+  const [newCustomerPrefill, setNewCustomerPrefill] = useState<{ customer_name?: string; phone?: string }>({});
+
 
   // Customer search state
   const [customerSearchInput, setCustomerSearchInput] = useState("");
@@ -3920,51 +3886,12 @@ export default function SalesInvoice() {
     setSelectedCustomer(customer);
     setShippingAddress("");
     setPointsToRedeem(0);
-    customerForm.reset();
     setOpenCustomerDialog(false);
     toast({
       title: "Customer Selected",
       description: `${customer.customer_name} is already registered and has been selected`,
     });
-  }, [customerForm, toast]);
-
-  const handleCreateCustomer = async (values: z.infer<typeof customerSchema>) => {
-    try {
-      if (!currentOrganization?.id) throw new Error("No organization selected");
-      
-      const { createOrGetCustomer } = await import("@/utils/customerUtils");
-      
-      const result = await createOrGetCustomer({
-        customer_name: values.customer_name,
-        phone: values.phone,
-        email: values.email,
-        address: values.address,
-        gst_number: values.gst_number,
-        transport_details: values.transport_details,
-        fssai_number: values.fssai_number,
-        organization_id: currentOrganization.id,
-      });
-
-      toast({
-        title: "Customer Created",
-        description: `${result.customer.customer_name} has been added successfully`,
-      });
-
-      setSelectedCustomerId(result.customer.id);
-      setSelectedCustomer(result.customer);
-      setShippingAddress("");
-      
-      // Reset form and close dialog
-      customerForm.reset();
-      setOpenCustomerDialog(false);
-    } catch (error: any) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: error.message || "Failed to create customer",
-      });
-    }
-  };
+  }, [toast]);
 
   const sendToWhatsApp = async (invoiceNumber: string, customerPhone: string, items: LineItem[], totalAmount: number) => {
     if (!customerPhone) {
@@ -5540,12 +5467,9 @@ Thank you for choosing us!`;
     onCreateFromSearch: (search: string) => {
       const searchVal = search.trim();
       const isPhone = /^\d{10,}$/.test(searchVal.replace(/\D/g, ''));
-      customerForm.reset({
+      setNewCustomerPrefill({
         customer_name: isPhone ? "" : searchVal,
         phone: isPhone ? searchVal : "",
-        email: "",
-        address: "",
-        gst_number: "",
       });
       setOpenCustomerSearch(false);
       setOpenCustomerDialog(true);
@@ -5581,134 +5505,17 @@ Thank you for choosing us!`;
   );
 
   const createCustomerDialog = (
-        <Dialog open={openCustomerDialog} onOpenChange={setOpenCustomerDialog}>
-          <DialogContent className="sm:max-w-[500px]">
-            <DialogHeader>
-              <DialogTitle>Add New Customer</DialogTitle>
-            </DialogHeader>
-            <Form {...customerForm}>
-              <form onSubmit={customerForm.handleSubmit(handleCreateCustomer)} className="space-y-4">
-                <FormField
-                  control={customerForm.control}
-                  name="phone"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Mobile Number<span className="text-destructive">*</span></FormLabel>
-                      <FormControl>
-                        <CustomerPhoneLookupInput
-                          {...field}
-                          autoFocus
-                          onExistingCustomerSelect={handleSelectExistingCustomerFromAddDialog}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={customerForm.control}
-                  name="customer_name"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Customer Name</FormLabel>
-                      <FormControl>
-                        <Input {...field} placeholder="Enter customer name (optional)" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={customerForm.control}
-                  name="email"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Email</FormLabel>
-                      <FormControl>
-                        <Input {...field} type="email" placeholder="Enter email address" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={customerForm.control}
-                  name="address"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Address</FormLabel>
-                      <FormControl>
-                        <Textarea {...field} placeholder="Enter address" rows={3} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={customerForm.control}
-                  name="gst_number"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>GST Number</FormLabel>
-                      <FormControl>
-                        <Input {...field} placeholder="Enter GST number" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={customerForm.control}
-                  name="transport_details"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Transport Details</FormLabel>
-                      <FormControl>
-                        <Input {...field} placeholder="e.g., VRL Logistics, Navi Mumbai" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={customerForm.control}
-                  name="fssai_number"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>FSSAI Number</FormLabel>
-                      <FormControl>
-                        <Input {...field} inputMode="numeric" placeholder="Food shops only (optional)" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <div className="flex justify-end gap-3 pt-4">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => {
-                      customerForm.reset();
-                      setOpenCustomerDialog(false);
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                  <Button type="submit">
-                    Create Customer
-                  </Button>
-                </div>
-              </form>
-            </Form>
-          </DialogContent>
-        </Dialog>
+        <CustomerCreateDialog
+          open={openCustomerDialog}
+          onOpenChange={setOpenCustomerDialog}
+          initialValues={newCustomerPrefill}
+          onExistingCustomerSelect={handleSelectExistingCustomerFromAddDialog}
+          onCreated={(customer) => {
+            setSelectedCustomerId(customer.id);
+            setSelectedCustomer(customer);
+            setShippingAddress("");
+          }}
+        />
   );
 
   if (isMobile) {
