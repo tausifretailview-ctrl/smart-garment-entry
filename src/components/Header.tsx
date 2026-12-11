@@ -1,6 +1,6 @@
 import { DesktopWindowControls } from "@/components/desktop/DesktopWindowControls";
 import { HeaderMenubar } from "@/components/desktop/HeaderMenubar";
-import { Menu, ShoppingCart, Package, Download, LayoutGrid, BoxIcon, Plus, FileText, Banknote, RefreshCw, Settings, Users, Wallet, Headset } from "lucide-react";
+import { Menu, ShoppingCart, Package, Download, LayoutGrid, BoxIcon, Plus, FileText, Banknote, RefreshCw, Settings, Users, Wallet, Headset, Calculator } from "lucide-react";
 import { UIScaleSelector } from "@/components/UIScaleSelector";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -21,6 +21,8 @@ import {
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { useState, useEffect, useMemo } from "react";
+import { useSettings } from "@/hooks/useSettings";
+import { posCloseDayEnabled, type PosDayCloseSettings } from "@/lib/data/posDayClose";
 import { SizeStockDialog } from "@/components/SizeStockDialog";
 import { FloatingStockReport } from "@/components/FloatingStockReport";
 import { FloatingSaleReport } from "@/components/FloatingSaleReport";
@@ -98,6 +100,13 @@ export const Header = () => {
     const fallback = resolveFirstAllowedPath(hasMenuAccess, permissions, organizationRole);
     orgNavigate(fallback ? `/${fallback}` : "/");
   };
+  const { data: appSettings } = useSettings();
+  /** Account Tally shortcut shows only when Settings → POS "Close day" is on. */
+  const showAccountTallyButton =
+    can("daily_tally") &&
+    posCloseDayEnabled(
+      (appSettings as { sale_settings?: PosDayCloseSettings } | null)?.sale_settings,
+    );
   const canQuickPayments =
     !permissionsLoading &&
     (permissions === null ||
@@ -463,7 +472,7 @@ export const Header = () => {
         )}
       >
         <div className="flex items-center gap-1.5 flex-1 min-w-0 flex-nowrap">
-          {/* Order: POS → Purchase → Business Report → Payment → Quick Stock → Quick Sale → Stock → Size Stock → Customer Balance */}
+          {/* Order: POS → Purchase → Business Report → Payment → Quick Stock → Quick Sale → Stock → Size Stock → Account Tally (Close day on) → Customer Balance */}
           {showPrimarySaleButton && (
             <button
               type="button"
@@ -578,6 +587,20 @@ export const Header = () => {
             >
               <LayoutGrid className="erp-tbtn__icon" />
               Size Stock
+            </button>
+          )}
+          {showAccountTallyButton && (
+            <button
+              type="button"
+              className={cn("erp-tbtn", isShortcutPath("account-tally") && "erp-tbtn--primary")}
+              onPointerEnter={() => void prefetchTabPage("account-tally")}
+              onFocus={() => void prefetchTabPage("account-tally")}
+              onPointerDown={() => prefetchTabPage("account-tally", { intent: true })}
+              onClick={() => orgNavigate("/account-tally")}
+              title="Account Tally (Close day)"
+            >
+              <Calculator className="erp-tbtn__icon" />
+              Account Tally
             </button>
           )}
           {canCustomerBalance && (
