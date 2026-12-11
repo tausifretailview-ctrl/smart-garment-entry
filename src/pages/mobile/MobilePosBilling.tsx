@@ -28,7 +28,8 @@ import {
   useOpenSettlementVariantIds,
 } from "@/hooks/useOpenSettlementVariantIds";
 import { discountLimitProblem, readPosDiscountLimit } from "@/lib/data/posShifts";
-import { dateFromYmd } from "@/lib/data/posDayClose";
+import { dateFromYmd, formatBillDay } from "@/lib/data/posDayClose";
+import { PosPendingDayCloseBanner } from "@/components/pos/PosPendingDayCloseBanner";
 import { saleDateIsoIstForDay } from "@/lib/localDayBounds";
 import { posCartItemsForStockCheck } from "@/lib/posBilling/stockCheckItems";
 import { phonePosSaveBlock } from "@/lib/posBilling/phonePosSaveChecks";
@@ -779,6 +780,13 @@ export default function MobilePosBilling() {
             <ChevronRight className="h-5 w-5 shrink-0 text-[var(--ez-shell-muted)]" aria-hidden />
           </button>
         </ShellHeader>
+
+        {posDayClose.billDay && (
+          <p className="mx-3 mt-2 rounded-xl bg-amber-50 px-3 py-1.5 text-[13px] font-semibold text-amber-900" data-testid="pos-day-closed">
+            Day closed · bills dated {formatBillDay(posDayClose.billDay)}
+          </p>
+        )}
+        <PosPendingDayCloseBanner className="mx-3 mt-2" />
 
         <AdaptiveCustomerPicker
           open={customerPickerOpen}

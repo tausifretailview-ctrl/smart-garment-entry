@@ -237,6 +237,7 @@ import { buildPublicInvoiceViewUrl } from "@/utils/publicInvoiceLink";
 import { localDayBounds, todayLocalYmd, saleDateIsoIstForDay, istCalendarYmd } from "@/lib/localDayBounds";
 import { istYmdOfTimestamp, posPickerDayFromSaleDate, samePickerDay } from "@/lib/posInvoiceDate";
 import { usePosBusinessDay } from "@/hooks/usePosBusinessDay";
+import { PosPendingDayCloseBanner } from "@/components/pos/PosPendingDayCloseBanner";
 import { usePineLabsCollect } from "@/hooks/usePineLabsCollect";
 import { linkPineLabsPayment, type PineLabsCollectOutcome } from "@/lib/data/pineLabsTerminal";
 import { dateFromYmd, formatBillDay } from "@/lib/data/posDayClose";
@@ -9229,6 +9230,8 @@ export default function POSSales() {
             </div>
           </div>
         )}
+
+        <PosPendingDayCloseBanner className="px-2 pb-1 md:px-3" />
 
         {/* Items table — only this region scrolls; footer stays viewport-bottom */}
         <div className="pos-sales-body px-2 md:px-3">

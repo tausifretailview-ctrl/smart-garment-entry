@@ -21,7 +21,9 @@ import { useCashTallySlipPrint } from "@/hooks/useCashTallySlipPrint";
 import { CashTallyThermalSlip } from "@/components/CashTallyThermalSlip";
 import { resolveBranchCode, shiftSlipAdjustments, slipReceivedFromFlows, slipSaleAdjustments, type CashTallySlipData } from "@/utils/cashTallySlip";
 import { fetchDayCloseSlipNo } from "@/lib/data/cashTallySlipNo";
-import { POS_BUSINESS_DAY_QUERY_HEAD } from "@/hooks/usePosBusinessDay";
+import { POS_BUSINESS_DAY_QUERY_HEAD, POS_PENDING_CLOSE_QUERY_HEAD, usePosPendingDayClose } from "@/hooks/usePosBusinessDay";
+import { useSearchParams } from "react-router-dom";
+import { dateFromYmd, formatBillDay } from "@/lib/data/posDayClose";
 import { readDeviceCounter } from "@/lib/data/posShifts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -110,6 +112,19 @@ export default function DailyAccountTally() {
 
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const dateStr = format(selectedDate, "yyyy-MM-dd");
+
+  // Settings → POS "Close day": past days billed on but never closed (the user forgot). Anyone
+  // who may close today may also open and close these; other past days stay admin / manager only.
+  const pendingDays = usePosPendingDayClose();
+  const canOpenDay = (d: Date) => canEditAnyDate || isToday(d) || pendingDays.includes(format(d, "yyyy-MM-dd"));
+  // POS "Close … now" and the top-bar button open Account Tally on the pending day (?date=).
+  const [searchParams] = useSearchParams();
+  const dateParam = searchParams.get("date");
+  useEffect(() => {
+    if (!dateParam || !/^\d{4}-\d{2}-\d{2}$/.test(dateParam)) return;
+    const d = dateFromYmd(dateParam);
+    if (d <= new Date()) setSelectedDate(d);
+  }, [dateParam]);
   const { startIso, endIso } = localDayBounds(dateStr, dateStr);
 
   const [counts, setCounts] = useState<DenominationCounts>(emptyDenominationCounts);
@@ -464,6 +479,7 @@ export default function DailyAccountTally() {
             : ""),
       );
       void queryClient.invalidateQueries({ queryKey: [POS_BUSINESS_DAY_QUERY_HEAD] });
+      void queryClient.invalidateQueries({ queryKey: [POS_PENDING_CLOSE_QUERY_HEAD] });
       void snapshotQ.refetch();
       void registerQ.refetch();
       void queryClient.invalidateQueries({ queryKey: ["daily-tally-snapshot", orgId] });
@@ -700,7 +716,7 @@ export default function DailyAccountTally() {
                   mode="single"
                   selected={selectedDate}
                   onSelect={(d) => d && setSelectedDate(d)}
-                  disabled={(d) => d > new Date() || (!canEditAnyDate && !isToday(d))}
+                  disabled={(d) => d > new Date() || !canOpenDay(d)}
                 />
               </PopoverContent>
             </Popover>
@@ -755,6 +771,29 @@ export default function DailyAccountTally() {
           </Button>
         </div>
       </div>
+
+      {pendingDays.length > 0 && (
+        <div
+          className="flex flex-wrap items-center gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800"
+          data-testid="account-tally-pending"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <span className="font-semibold">Close day pending:</span>
+          <span>bills were made on these days but the day was not closed.</span>
+          {pendingDays.map((d) => (
+            <Button
+              key={d}
+              type="button"
+              size="sm"
+              variant={d === dateStr ? "default" : "outline"}
+              className="h-7"
+              onClick={() => setSelectedDate(dateFromYmd(d))}
+            >
+              {formatBillDay(d)}
+            </Button>
+          ))}
+        </div>
+      )}
 
       {/* Money entered for this day after it was closed is not in the close: say so, or the next
           day opens with cash the accounts do not explain (a false short / excess). */}
@@ -1110,7 +1149,7 @@ export default function DailyAccountTally() {
                     <TableRow
                       key={row.id}
                       className={cn("cursor-pointer", row.tally_date === dateStr && "bg-teal-50/70 dark:bg-teal-950/30")}
-                      onClick={() => (canEditAnyDate || isToday(parseISO(row.tally_date))) && setSelectedDate(parseISO(row.tally_date))}
+                      onClick={() => canOpenDay(parseISO(row.tally_date)) && setSelectedDate(parseISO(row.tally_date))}
                     >
                       <TableCell className="whitespace-nowrap font-medium">{format(parseISO(row.tally_date), "dd MMM, EEE")}</TableCell>
                       <TableCell className={cn("text-right tabular-nums", openingMismatch && "text-amber-700")} title={openingMismatch ? "Opening does not match the previous day's closing" : undefined}>
