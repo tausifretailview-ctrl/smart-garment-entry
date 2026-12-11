@@ -4,6 +4,9 @@ export function formatPhoneNumber(phone: string): string {
 
   const cleaned = phone.replace(/\D/g, "");
 
+  // Saved with "+" and a country code (international customer): already complete
+  if (phone.trim().startsWith("+")) return cleaned;
+
   if (cleaned.length === 10) {
     return `91${cleaned}`;
   }

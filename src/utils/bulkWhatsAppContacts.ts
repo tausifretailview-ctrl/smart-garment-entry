@@ -7,7 +7,10 @@ export interface BulkContact {
 
 /** Digits only; 10-digit Indian numbers get 91, a leading trunk 0 is dropped (same rule as bulk-whatsapp). */
 export function normalizeBulkPhone(raw: unknown): string | null {
-  let d = String(raw ?? "").replace(/\D/g, "");
+  const text = String(raw ?? "").trim();
+  let d = text.replace(/\D/g, "");
+  // "+<country code><number>" is already complete (international customer)
+  if (text.startsWith("+")) return d.length >= 8 && d.length <= 15 ? d : null;
   if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
   if (d.length === 10) d = `91${d}`;
   return d.length >= 11 && d.length <= 15 ? d : null;
