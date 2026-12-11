@@ -24,7 +24,13 @@ import {
   useBrandMarkdowns,
 } from "@/lib/data/markdowns";
 import { ToastAction } from "@/components/ui/toast";
-import { findProductNameMatch, productNameMatchKey } from "@/utils/productNameDedupe";
+import {
+  findProductNameMatch,
+  isProductNameTakenError,
+  PRODUCT_NAME_TAKEN_MESSAGE,
+  productNameForEditSave,
+  productNameMatchKey,
+} from "@/utils/productNameDedupe";
 import { useProductProtection } from "@/hooks/useProductProtection";
 import { getNetSoldQtyByVariantIds } from "@/utils/variantNetSoldQty";
 import { invalidateProductDashboardQueries } from "@/utils/invalidateDashboardQueries";
@@ -1494,7 +1500,7 @@ const ProductEntry = () => {
         // Update existing product - explicitly define columns to avoid sending invalid fields like default_mrp
         const productPayload = {
           product_type: formData.product_type,
-          product_name: cleanProductName(formData.product_name),
+          product_name: productNameForEditSave(formData.product_name, loadedProductNameRef.current),
           category: formData.category || null,
           brand: canonicalizeProductBrand(formData.brand) || null,
           style: formData.style || null,
@@ -1903,8 +1909,10 @@ const ProductEntry = () => {
       }
     } catch (error: any) {
       toast({
-        title: "Error",
-        description: error.message || "Failed to save product",
+        title: isProductNameTakenError(error) ? "Product name already used" : "Error",
+        description: isProductNameTakenError(error)
+          ? PRODUCT_NAME_TAKEN_MESSAGE
+          : error.message || "Failed to save product",
         variant: "destructive",
       });
     } finally {

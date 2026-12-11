@@ -1,7 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { warnTransferredPriceGaps } from "@/utils/transferredPriceWarning";
 import { reportIfFails } from "@/lib/reportIfFails";
-import { findProductNameMatch } from "@/utils/productNameDedupe";
+import {
+  findProductNameMatch,
+  isProductNameTakenError,
+  PRODUCT_NAME_TAKEN_MESSAGE,
+} from "@/utils/productNameDedupe";
 import { cleanProductName } from "@/utils/productNameMerge";
 import { useQueryClient } from "@tanstack/react-query";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -379,7 +383,12 @@ const ProductEditPanel = ({
       // Update product master (product-wide fields only — NOT colour)
       // Color is variant-level: see product_variants update below.
       const productPatch = {
-          product_name: form.product_name == null ? undefined : cleanProductName(form.product_name).toUpperCase(),
+          // Only a name the user edited is rewritten: cleaning an untouched name could turn it
+          // into a look-alike twin's exact name and fail the whole Save on the unique name index.
+          product_name:
+            form.product_name == null || !modifiedFields.has("product_name")
+              ? undefined
+              : cleanProductName(form.product_name).toUpperCase(),
           brand: form.brand || null,
           category: form.category || null,
           style: form.style || null,
@@ -474,8 +483,10 @@ const ProductEditPanel = ({
       if (!options?.keepOpen) onClose();
     } catch (err: any) {
       toast({
-        title: "Error",
-        description: err.message || "Failed to update product",
+        title: isProductNameTakenError(err) ? "Product name already used" : "Error",
+        description: isProductNameTakenError(err)
+          ? PRODUCT_NAME_TAKEN_MESSAGE
+          : err.message || "Failed to update product",
         variant: "destructive",
       });
     } finally {

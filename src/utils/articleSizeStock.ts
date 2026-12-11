@@ -4,6 +4,7 @@
  * the shops' old desktop software.
  */
 import { sortSizes } from "@/utils/sizeSort";
+import { cleanProductName, productNameMergeKey } from "@/utils/productNameMerge";
 
 export type ArticleSizeStockRow = {
   product_name: string | null;
@@ -38,17 +39,19 @@ export function buildArticleSizeStock(
   rows: readonly ArticleSizeStockRow[],
   filters: ArticleSizeStockFilters = {},
 ): { articles: ArticleGroup[]; totalQty: number; colourLines: number } {
-  type Acc = Map<string, { brand: string; mrps: Map<number, Map<string, Map<string, number>>> }>;
+  type Acc = Map<string, { name: string; brand: string; mrps: Map<number, Map<string, Map<string, number>>> }>;
   const acc: Acc = new Map();
   for (const r of rows) {
-    const article = clean(r.product_name) || "—";
+    // One article per name whatever the capitals, double spaces or hidden characters
+    // (an imported "BINGO VELCRO 11X1" with a no-break space showed as a second row).
+    const article = productNameMergeKey(r.product_name) || "—";
     const mrp = Math.round((Number(r.mrp) || 0) * 100) / 100;
     const colour = clean(r.color) || "—";
     const size = clean(r.size);
     const qty = Number(r.stock_qty) || 0;
     let a = acc.get(article);
     if (!a) {
-      a = { brand: clean(r.brand), mrps: new Map() };
+      a = { name: cleanProductName(r.product_name) || "—", brand: clean(r.brand), mrps: new Map() };
       acc.set(article, a);
     }
     let m = a.mrps.get(mrp);
@@ -61,8 +64,9 @@ export function buildArticleSizeStock(
   const articles: ArticleGroup[] = [];
   let totalQty = 0;
   let colourLines = 0;
-  for (const article of [...acc.keys()].sort((x, y) => x.localeCompare(y, undefined, { numeric: true }))) {
-    const a = acc.get(article)!;
+  for (const key of [...acc.keys()].sort((x, y) => x.localeCompare(y, undefined, { numeric: true }))) {
+    const a = acc.get(key)!;
+    const article = a.name;
     const mrps: MrpGroup[] = [];
     for (const mrp of [...a.mrps.keys()].sort((x, y) => x - y)) {
       const colours: ColourLine[] = [];

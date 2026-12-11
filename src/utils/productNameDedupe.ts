@@ -266,3 +266,36 @@ export async function findProductNameMatch(
   );
   return pickCanonicalProductName(rows, typedName, excludeId);
 }
+
+/**
+ * Save hit the one-name-per-shop index (idx_unique_active_product_name_per_org): another
+ * live product has this name once spaces, capitals and hidden characters are cleaned.
+ * The raw Postgres text ("duplicate key value violates unique constraint …") told the
+ * user nothing, so a product with such a twin looked like it could not be edited at all.
+ */
+export function isProductNameTakenError(error: unknown): boolean {
+  const e = error as { code?: unknown; message?: unknown; details?: unknown } | null;
+  if (!e) return false;
+  const text = `${String(e.message ?? "")} ${String(e.details ?? "")}`;
+  if (/idx_unique_active_product_name_per_org/i.test(text)) return true;
+  return e.code === "23505" && /product_name/i.test(text);
+}
+
+export const PRODUCT_NAME_TAKEN_MESSAGE =
+  "Another product already has this name (it differs only by spaces, capitals or hidden characters). " +
+  "Use Stock Report > Merge names to combine them into one product, then edit it.";
+
+/**
+ * Name to write on an edit Save. When the user did not touch the name (it cleans to the
+ * same text), the stored spelling is sent back unchanged: cleaning it here could turn it
+ * into the exact name of a look-alike twin and fail the whole Save on the unique name index.
+ */
+export function productNameForEditSave(
+  typedName: string | null | undefined,
+  loadedName: string | null | undefined,
+): string {
+  if (loadedName && cleanProductName(typedName) === cleanProductName(loadedName)) {
+    return loadedName;
+  }
+  return cleanProductName(typedName);
+}

@@ -10,6 +10,8 @@ import {
   productNameIlikePattern,
   productNameMatchKey,
   resetProductNameKeyRpcProbe,
+  isProductNameTakenError,
+  productNameForEditSave,
 } from "./productNameDedupe";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -291,5 +293,26 @@ describe("findProductNameMatch — indexed name-key RPC with fallback", () => {
     expect(await findProductNameMatch("org-1", "SHIRT")).toBeNull();
     await findProductNameMatch("org-1", "SHIRT");
     expect(supabase.rpc).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("edit Save with a look-alike twin", () => {
+  it("sends the stored name back when the user did not change it", () => {
+    expect(productNameForEditSave("BINGO VELCRO 11X1", "BINGO VELCRO 11X1")).toBe("BINGO VELCRO 11X1");
+    expect(productNameForEditSave("BINGO VELCRO 11X1", "BINGO  VELCRO 11X1")).toBe("BINGO  VELCRO 11X1");
+  });
+  it("cleans a name the user did change", () => {
+    expect(productNameForEditSave(" BINGO VELCRO 11X2 ", "BINGO VELCRO 11X1")).toBe("BINGO VELCRO 11X2");
+    expect(productNameForEditSave("Bingo Velcro", "")).toBe("Bingo Velcro");
+  });
+  it("spots the unique product name index error", () => {
+    expect(
+      isProductNameTakenError({
+        code: "23505",
+        message: 'duplicate key value violates unique constraint "idx_unique_active_product_name_per_org"',
+      }),
+    ).toBe(true);
+    expect(isProductNameTakenError({ code: "23505", message: "duplicate key value", details: "Key (barcode)=(1) already exists." })).toBe(false);
+    expect(isProductNameTakenError(null)).toBe(false);
   });
 });
