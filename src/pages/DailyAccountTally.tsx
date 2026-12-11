@@ -667,7 +667,7 @@ export default function DailyAccountTally() {
           value={actual ?? ""}
           onChange={(e) => setActual(e.target.value === "" ? null : amountInput(e.target.value))}
           placeholder="As per app"
-          className="h-9 w-full text-right tabular-nums"
+          className="h-9 w-full text-right font-semibold tabular-nums placeholder:font-normal placeholder:text-slate-500"
         />
         {diff !== null && (
           <p
@@ -1138,7 +1138,7 @@ export default function DailyAccountTally() {
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
-              <TableRow className="bg-slate-50 dark:bg-slate-900">
+              <TableRow className="bg-slate-100 dark:bg-slate-900 [&>th]:font-bold [&>th]:text-slate-800 dark:[&>th]:text-slate-100">
                 <TableHead className="whitespace-nowrap">Date</TableHead>
                 <TableHead className="text-right">Opening</TableHead>
                 <TableHead className="text-right">Cash sale</TableHead>
