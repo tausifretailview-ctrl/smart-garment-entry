@@ -57,6 +57,19 @@ describe("resolveBarcodePrintTab", () => {
     ).toBe("standard");
   });
 
+  it("opens Precision when the Standard default is a narrow 2-up thermal roll (34x25, 2 cols, 1 row)", () => {
+    expect(
+      resolveBarcodePrintTab({
+        defaultFormat: {
+          sheetType: "custom",
+          customDimensions: { width: 34, height: 25, cols: 2, rows: 1, gap: 1 },
+        },
+        settingsDefaultBarTab: "precision_2up",
+        presets: [{ isDefault: true }],
+      }),
+    ).toBe("precision");
+  });
+
   it("opens Standard for custom multi-up A4 dimensions", () => {
     expect(
       resolveBarcodePrintTab({

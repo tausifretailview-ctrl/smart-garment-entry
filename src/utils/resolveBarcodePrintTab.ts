@@ -36,8 +36,25 @@ export type ResolveBarcodePrintTabInput = {
   presets?: Array<{ isDefault?: boolean }> | null;
 };
 
+/**
+ * A custom single-row layout that is narrower than an A4 page (e.g. 2 × 34 mm)
+ * is a thermal multi-up roll, not an A4 sheet — it must not force Standard.
+ */
+function isNarrowSingleRowCustom(defaultFormat: ResolveBarcodePrintTabInput["defaultFormat"]): boolean {
+  if (defaultFormat?.sheetType !== "custom") return false;
+  const d = defaultFormat.customDimensions;
+  const rows = Number(d?.rows ?? 0);
+  const cols = Number(d?.cols ?? 0);
+  const width = Number(d?.width ?? 0);
+  if (rows > 1 || cols < 1 || width <= 0) return false;
+  const gap = Number(d?.gap ?? 0);
+  const totalWidth = width * cols + gap * Math.max(0, cols - 1);
+  return totalWidth < 150;
+}
+
 function hasA4SheetDefault(defaultFormat: ResolveBarcodePrintTabInput["defaultFormat"]): boolean {
   if (!defaultFormat?.sheetType) return false;
+  if (isNarrowSingleRowCustom(defaultFormat)) return false;
   return isStandardA4SheetType(defaultFormat.sheetType, defaultFormat.customDimensions);
 }
 
