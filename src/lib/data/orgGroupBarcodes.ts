@@ -1,0 +1,139 @@
+/**
+ * Common barcode series for a shop group (SQL 175, migration 20271212120000).
+ *
+ * Patel R Choice (Dec 2026): every shop imported the same product codes (1 to 35558: one code per
+ * product, the items under it differ only by price), but each shop then made new barcodes from its
+ * own app series (e.g. 1050001001). With the switch on, a new barcode in any shop of the group is
+ * the next number of ONE group series (continuing the imported numbers, or filling the numbers
+ * missing from them first), and one barcode means one product name in every shop. Off by default:
+ * only groups that switch it on are affected.
+ */
+type DbError = { code?: string; message?: string } | null;
+type Rpc = (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: DbError }>;
+export type OrgGroupBarcodesDb = { rpc: Rpc };
+
+export type BarcodeConflict = { barcode: string; items: Array<{ shop: string; product_name: string }> };
+
+export type OrgGroupBarcodes = {
+  /** The switch. */
+  share_barcodes: boolean;
+  /** Highest series barcode (plain number below 10,000,000) on a live item of the group. */
+  highest_used: number | null;
+  /** The number the next new product gets. */
+  next_barcode: number;
+  /** Numbers from 1 to highest_used that no item of the group carries. */
+  missing_count: number;
+  /** The lowest of them. */
+  first_missing: number | null;
+  /** Barcodes already used for different product names (made before the switch). */
+  conflicts: { count: number; list: BarcodeConflict[] };
+  main_organization_id: string;
+  main_name: string;
+  /** The login is an admin of the main shop. */
+  can_switch: boolean;
+  shops: number;
+};
+
+/** SQL 175 has not been run yet. */
+export function isMissingOrgGroupBarcodesSql(err: DbError): boolean {
+  if (!err) return false;
+  if (err.code === "PGRST202" || err.code === "42883") return true;
+  const msg = String(err.message || "");
+  return /(get|set)_org_group_barcodes/i.test(msg) && /schema cache|does not exist|not find/i.test(msg);
+}
+
+export class OrgGroupBarcodesSqlMissing extends Error {
+  constructor() {
+    super("Run SQL 175 (common barcode series) in Supabase first.");
+  }
+}
+
+const num = (v: unknown): number | null => {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : null;
+};
+
+function toConflicts(raw: unknown): OrgGroupBarcodes["conflicts"] {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const list = Array.isArray(r.list) ? r.list : [];
+  return {
+    count: num(r.count) ?? 0,
+    list: list
+      .filter((c): c is Record<string, unknown> => !!c && typeof c === "object")
+      .map((c) => ({
+        barcode: String(c.barcode ?? ""),
+        items: (Array.isArray(c.items) ? c.items : [])
+          .filter((i): i is Record<string, unknown> => !!i && typeof i === "object")
+          .map((i) => ({ shop: String(i.shop ?? ""), product_name: String(i.product_name ?? "") })),
+      })),
+  };
+}
+
+export function toOrgGroupBarcodes(raw: unknown): OrgGroupBarcodes | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.main_organization_id !== "string" || !r.main_organization_id) return null;
+  const highest = num(r.highest_used);
+  return {
+    share_barcodes: r.share_barcodes === true,
+    highest_used: highest,
+    next_barcode: num(r.next_barcode) ?? (highest ?? 0) + 1,
+    missing_count: Math.max(0, num(r.missing_count) ?? 0),
+    first_missing: (num(r.missing_count) ?? 0) > 0 ? num(r.first_missing) : null,
+    conflicts: toConflicts(r.conflicts),
+    main_organization_id: r.main_organization_id,
+    main_name: typeof r.main_name === "string" && r.main_name.trim() ? r.main_name.trim() : "the main shop",
+    can_switch: r.can_switch === true,
+    shops: num(r.shops) ?? 0,
+  };
+}
+
+/** null when the shop is in no group. */
+export async function fetchOrgGroupBarcodes(db: OrgGroupBarcodesDb, organizationId: string): Promise<OrgGroupBarcodes | null> {
+  const { data, error } = await db.rpc("get_org_group_barcodes", { p_organization_id: organizationId });
+  if (error) {
+    if (isMissingOrgGroupBarcodesSql(error)) throw new OrgGroupBarcodesSqlMissing();
+    throw new Error(error.message || "Could not read the group's barcode series");
+  }
+  return toOrgGroupBarcodes(data);
+}
+
+export type BarcodeSeriesStart =
+  /** Keep where the series is (after the highest number, the first time). */
+  | { kind: "keep" }
+  /** Give out the numbers missing from the imported series first, lowest first. */
+  | { kind: "fill_gaps" }
+  /** Start from this number (numbers in use are skipped). */
+  | { kind: "from"; next: number };
+
+export async function setOrgGroupBarcodes(
+  db: OrgGroupBarcodesDb,
+  organizationId: string,
+  share: boolean,
+  start: BarcodeSeriesStart = { kind: "keep" },
+): Promise<OrgGroupBarcodes | null> {
+  const { data, error } = await db.rpc("set_org_group_barcodes", {
+    p_organization_id: organizationId,
+    p_share: share,
+    p_next: start.kind === "from" ? Math.floor(start.next) : null,
+    p_fill_gaps: start.kind === "fill_gaps",
+  });
+  if (error) {
+    if (isMissingOrgGroupBarcodesSql(error)) throw new OrgGroupBarcodesSqlMissing();
+    throw new Error(error.message || "Could not change Common barcode series");
+  }
+  return toOrgGroupBarcodes(data);
+}
+
+/** A typed start number, or null when it is not a whole number from 1 to 9,999,999. */
+export function parseSeriesStart(text: string): number | null {
+  const t = text.trim();
+  if (!/^\d{1,7}$/.test(t)) return null;
+  const n = Number(t);
+  return n >= 1 ? n : null;
+}
+
+/** "Barcode 1: OCTAVE T-SHIRT 2501 (PRCL), ST KURTIS (PRCW)" */
+export function describeConflict(c: BarcodeConflict): string {
+  return `Barcode ${c.barcode}: ${c.items.map((i) => `${i.product_name} (${i.shop})`).join(", ")}`;
+}
