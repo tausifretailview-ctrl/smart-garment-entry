@@ -97,6 +97,7 @@ describe("printer presets data module", () => {
       args: [{ bill_barcode_settings: {
         logo_url: "x.png",
         barcode_default_print_tab: "precision_2up",
+        barcode_default_print_tab_explicit: true,
         default_thermal_landing: "thermal2up",
         default_precision_preset_id: "p1",
         precision_print_mode: "thermal2up",

@@ -150,6 +150,7 @@ export async function syncDefaultLabelDesignToSettings(
       bill_barcode_settings: {
         ...prevBbs,
         barcode_default_print_tab: tabForMode,
+        barcode_default_print_tab_explicit: true,
         default_thermal_landing: printMode,
         default_precision_preset_id: presetId,
         precision_print_mode: printMode,

@@ -563,6 +563,8 @@ interface BillBarcodeSettings {
     | "precision_2up"
     | "precision_3up"
     | "precision_footwear";
+  /** True once a person picked the default tab themselves (beats a leftover A4 default) */
+  barcode_default_print_tab_explicit?: boolean;
   /** Precision Pro landing mode when opening Barcode Printing */
   default_thermal_landing?: 'thermal' | 'thermal2up' | 'thermal3up' | 'footwear';
   /** Sheet Type auto-selected when Standard Printing opens (sheetPresets key) */
@@ -6261,6 +6263,7 @@ export default function Settings() {
                           bill_barcode_settings: {
                             ...settings.bill_barcode_settings,
                             barcode_default_print_tab: value as BillBarcodeSettings["barcode_default_print_tab"],
+                            barcode_default_print_tab_explicit: true,
                             ...(landing
                               ? {
                                   default_thermal_landing: landing,
@@ -6377,6 +6380,7 @@ export default function Settings() {
                             default_thermal_landing: landing,
                             precision_print_mode: landing,
                             barcode_default_print_tab: tabForMode,
+                            barcode_default_print_tab_explicit: true,
                           },
                         });
                       }}
