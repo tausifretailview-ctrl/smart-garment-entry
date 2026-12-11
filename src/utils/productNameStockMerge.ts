@@ -24,7 +24,29 @@ export type NameMergeGroup = {
   keepId: string;
   /** Suggested to merge into keep: same brand and style (blank = blank). Others start unticked. */
   suggestedSourceIds: string[];
+  /**
+   * Products listed because their name is this name plus a size group or number
+   * ("BINGO VELCRO 11X1", "BINGO VELCRO 2X5" under "BINGO VELCRO"). Never pre-ticked.
+   */
+  similarIds: string[];
 };
+
+/**
+ * Match key of the base name when `name` is another product's name plus extra words
+ * with a digit in them (a size group like 11X1, or a number): "BINGO VELCRO 11X1" →
+ * key of "BINGO VELCRO" when that key is in `knownKeys`. The longest base wins.
+ * Extra words without a digit ("BINGO VELCRO PRO") are a different article: null.
+ */
+export function similarBaseKey(name: string | null | undefined, knownKeys: ReadonlySet<string>): string | null {
+  const words = cleanProductName(name).split(" ").filter(Boolean);
+  for (let n = words.length - 1; n >= 1; n--) {
+    const extra = words.slice(n).join(" ");
+    if (!/\d/.test(extra)) continue;
+    const key = productNameMatchKey(words.slice(0, n).join(" "));
+    if (key && knownKeys.has(key)) return key;
+  }
+  return null;
+}
 
 const part = (v: string | null | undefined) => (v || "").trim().toLowerCase();
 
@@ -42,26 +64,37 @@ export function groupProductsByNameKey(products: NameMergeProduct[]): NameMergeG
     list.push(p);
     byKey.set(key, list);
   }
+  // Name + size group / number under the base name's group ("BINGO VELCRO 11X1" → "BINGO VELCRO").
+  const knownKeys = new Set(byKey.keys());
+  const similarByBase = new Map<string, NameMergeProduct[]>();
+  for (const p of products) {
+    const base = similarBaseKey(p.productName, knownKeys);
+    if (!base) continue;
+    const list = similarByBase.get(base) ?? [];
+    list.push(p);
+    similarByBase.set(base, list);
+  }
+  const byStock = (a: NameMergeProduct, b: NameMergeProduct) =>
+    b.stock - a.stock ||
+    b.variantCount - a.variantCount ||
+    String(a.createdAt || "").localeCompare(String(b.createdAt || "")) ||
+    (a.id < b.id ? -1 : 1);
   const groups: NameMergeGroup[] = [];
   for (const [key, list] of byKey) {
-    if (list.length < 2) continue;
-    const sorted = [...list].sort(
-      (a, b) =>
-        b.stock - a.stock ||
-        b.variantCount - a.variantCount ||
-        String(a.createdAt || "").localeCompare(String(b.createdAt || "")) ||
-        (a.id < b.id ? -1 : 1),
-    );
+    const similar = [...(similarByBase.get(key) ?? [])].sort(byStock);
+    if (list.length + similar.length < 2) continue;
+    const sorted = [...list].sort(byStock);
     const keep = sorted[0];
     groups.push({
       key,
       canonical: cleanProductName(keep.productName),
-      products: sorted,
+      products: [...sorted, ...similar],
       keepId: keep.id,
       suggestedSourceIds: sorted
         .slice(1)
         .filter((p) => part(p.brand) === part(keep.brand) && part(p.style) === part(keep.style))
         .map((p) => p.id),
+      similarIds: similar.map((p) => p.id),
     });
   }
   return groups.sort(
@@ -145,7 +178,20 @@ export async function fetchProductsForNameMerge(organizationId: string): Promise
     const key = productNameMatchKey(r.product_name);
     if (key) keyCount.set(key, (keyCount.get(key) ?? 0) + 1);
   }
-  const candidates = rows.filter((r) => (keyCount.get(productNameMatchKey(r.product_name)) ?? 0) >= 2);
+  const knownKeys = new Set(keyCount.keys());
+  const baseKeys = new Set<string>();
+  const similar = new Set<string>();
+  for (const r of rows) {
+    const base = similarBaseKey(r.product_name, knownKeys);
+    if (base) {
+      baseKeys.add(base);
+      similar.add(r.id);
+    }
+  }
+  const candidates = rows.filter((r) => {
+    const key = productNameMatchKey(r.product_name);
+    return (keyCount.get(key) ?? 0) >= 2 || baseKeys.has(key) || similar.has(r.id);
+  });
   const totals = await fetchVariantTotals(candidates.map((r) => r.id));
   return candidates.map((r) => ({
     id: r.id,
