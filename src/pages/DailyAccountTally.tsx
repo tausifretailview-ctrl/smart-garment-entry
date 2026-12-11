@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { addDays, format, isToday, parseISO, subDays } from "date-fns";
 import {
   ArrowDownLeft, ArrowUpRight, Banknote, CalendarIcon, CheckCircle2, ChevronLeft, ChevronRight,
-  CreditCard, Gift, Landmark, Lock, Pencil, Printer, RefreshCw, Save, Smartphone, UserRound, Wallet,
+  CreditCard, Gift, Landmark, Undo2, Lock, Pencil, Printer, RefreshCw, Save, Smartphone, UserRound, Wallet,
   AlertTriangle, BookOpen,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -19,7 +19,7 @@ import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useReactToPrint } from "@/hooks/useGuardedReactToPrint";
 import { useCashTallySlipPrint } from "@/hooks/useCashTallySlipPrint";
 import { CashTallyThermalSlip } from "@/components/CashTallyThermalSlip";
-import { resolveBranchCode, slipReceivedFromFlows, slipSaleAdjustments, type CashTallySlipData } from "@/utils/cashTallySlip";
+import { resolveBranchCode, shiftSlipAdjustments, slipReceivedFromFlows, slipSaleAdjustments, type CashTallySlipData } from "@/utils/cashTallySlip";
 import { fetchDayCloseSlipNo } from "@/lib/data/cashTallySlipNo";
 import { POS_BUSINESS_DAY_QUERY_HEAD } from "@/hooks/usePosBusinessDay";
 import { readDeviceCounter } from "@/lib/data/posShifts";
@@ -122,6 +122,7 @@ export default function DailyAccountTally() {
   const [actualCard, setActualCard] = useState<number | null>(null);
   const [actualUpi, setActualUpi] = useState<number | null>(null);
   const [actualPoints, setActualPoints] = useState<number | null>(null);
+  const [actualSrAdjust, setActualSrAdjust] = useState<number | null>(null);
   const [shortReason, setShortReason] = useState("");
   const [notes, setNotes] = useState("");
 
@@ -288,6 +289,7 @@ export default function DailyAccountTally() {
       setActualCard(parsed.meta?.actualCard ?? null);
       setActualUpi(parsed.meta?.actualUpi ?? null);
       setActualPoints(parsed.meta?.actualPoints ?? null);
+      setActualSrAdjust(parsed.meta?.actualSrAdjust ?? null);
       setShortReason(parsed.meta?.shortReason || "");
     } else {
       setCounts(emptyDenominationCounts());
@@ -300,6 +302,7 @@ export default function DailyAccountTally() {
       setActualCard(null);
       setActualUpi(null);
       setActualPoints(null);
+      setActualSrAdjust(null);
       setShortReason("");
     }
     setEditOpening(false);
@@ -337,6 +340,11 @@ export default function DailyAccountTally() {
   // Loyalty points used on the day's bills (₹), for the "Points redeemed" check (CRM points on).
   const expectedPoints = useMemo(
     () => slipSaleAdjustments(salesQ.data, []).pointsRedeemed?.amount ?? 0,
+    [salesQ.data],
+  );
+  // Sale returns adjusted against the day's bills (₹), for the "S/R adjust" check.
+  const expectedSrAdjust = useMemo(
+    () => shiftSlipAdjustments(salesQ.data).saleReturn?.amount ?? 0,
     [salesQ.data],
   );
 
@@ -389,6 +397,8 @@ export default function DailyAccountTally() {
         actualCard,
         actualUpi,
         ...(crmPointsOn ? { expectedPoints, actualPoints } : {}),
+        expectedSrAdjust,
+        actualSrAdjust,
         shortReason: shortReason.trim(),
         handoverTo: handoverTo.trim(),
         closedBy: userLabel,
@@ -554,6 +564,7 @@ export default function DailyAccountTally() {
       card: actualCard ?? expectedCard,
       upi: actualUpi ?? expectedUpi,
       pointsCheck: crmPointsOn ? (actualPoints ?? expectedPoints) : null,
+      srAdjustCheck: actualSrAdjust ?? expectedSrAdjust,
       ...slipSaleAdjustments(salesQ.data, refundsQ.data),
       received: slipReceivedFromFlows(flows),
       openingCash,
@@ -563,7 +574,7 @@ export default function DailyAccountTally() {
     flows, openingCash,
     settings, currentOrganization?.name, slipNoQ.data, dateStr, userLabel, orgId, savedMeta, notes, shortReason,
     counts, coins, counted, actualCard, expectedCard, actualUpi, expectedUpi, salesQ.data, refundsQ.data, difference,
-    crmPointsOn, actualPoints, expectedPoints,
+    crmPointsOn, actualPoints, expectedPoints, actualSrAdjust, expectedSrAdjust,
   ]);
 
   const moveDay = (delta: number) => {
@@ -621,10 +632,12 @@ export default function DailyAccountTally() {
     const Icon = icon;
     const diff = actual === null ? null : round2(actual - expected);
     return (
-      <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-2">
-        <div className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
-          <Icon className="h-4 w-4 text-muted-foreground" />
-          {label}
+      <div key={label} className="flex flex-col gap-1 rounded-md border p-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm font-medium text-slate-700 dark:text-slate-200">
+          <span className="flex items-center gap-1.5">
+            <Icon className="h-4 w-4 text-muted-foreground" />
+            {label}
+          </span>
           <span className="text-xs font-normal text-muted-foreground">expected {fmt(expected)}</span>
         </div>
         <Input
@@ -633,12 +646,12 @@ export default function DailyAccountTally() {
           value={actual ?? ""}
           onChange={(e) => setActual(e.target.value === "" ? null : amountInput(e.target.value))}
           placeholder="As per app"
-          className="h-9 w-32 text-right tabular-nums"
+          className="h-9 w-full text-right tabular-nums"
         />
         {diff !== null && (
           <p
             className={cn(
-              "col-span-2 text-xs font-semibold",
+              "text-xs font-semibold",
               Math.abs(diff) < 1 ? "text-emerald-600" : "text-red-600",
             )}
           >
@@ -837,15 +850,6 @@ export default function DailyAccountTally() {
             <span className="text-lg font-bold tabular-nums text-teal-800 dark:text-teal-300">{fmt(expectedCash)}</span>
           </div>
 
-          <h3 className="mb-1 mt-4 text-xs font-bold uppercase tracking-wide text-muted-foreground">Card &amp; UPI check</h3>
-          <p className="text-xs text-muted-foreground">
-            Enter today's total from the card machine settlement and the UPI / bank app to catch missed or wrong-mode bills.
-          </p>
-          <div className="divide-y">
-            {checkLine("Card", expectedCard, actualCard, setActualCard, CreditCard)}
-            {checkLine("UPI", expectedUpi, actualUpi, setActualUpi, Smartphone)}
-            {crmPointsOn && checkLine("Points redeemed", expectedPoints, actualPoints, setActualPoints, Gift)}
-          </div>
         </section>
 
         {/* 2. Count cash */}
@@ -1045,6 +1049,22 @@ export default function DailyAccountTally() {
           </div>
         </section>
       </div>
+
+      {/* Card / UPI / points / S/R adjust check, one row */}
+      <section className="rounded-lg border bg-white p-4 shadow-sm dark:bg-card">
+        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+          <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Card, UPI &amp; adjustments check</h3>
+          <p className="text-xs text-muted-foreground">
+            Enter today's totals from the card machine, the UPI / bank app and your S/R adjust register to catch missed or wrong-mode bills.
+          </p>
+        </div>
+        <div className={cn("grid grid-cols-1 gap-2 sm:grid-cols-2", crmPointsOn ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
+          {checkLine("Card", expectedCard, actualCard, setActualCard, CreditCard)}
+          {checkLine("UPI", expectedUpi, actualUpi, setActualUpi, Smartphone)}
+          {crmPointsOn && checkLine("Points redeemed", expectedPoints, actualPoints, setActualPoints, Gift)}
+          {checkLine("S/R adjust", expectedSrAdjust, actualSrAdjust, setActualSrAdjust, Undo2)}
+        </div>
+      </section>
 
       {/* Day register */}
       <section className="rounded-lg border bg-white shadow-sm dark:bg-card">

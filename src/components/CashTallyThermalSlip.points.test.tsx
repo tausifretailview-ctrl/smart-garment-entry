@@ -20,4 +20,12 @@ describe("thermal slip: Account Tally points check", () => {
   it("leaves it out when CRM points are off", () => {
     expect(renderToStaticMarkup(<CashTallyThermalSlip data={base} />)).not.toContain("POINTS REDEEMED");
   });
+  it("prints the S/R adjust figure when given", () => {
+    const html = renderToStaticMarkup(<CashTallyThermalSlip data={{ ...base, srAdjustCheck: 3717 }} />);
+    expect(html).toContain("S/R ADJUST");
+    expect(html).toContain("3717.00");
+  });
+  it("leaves S/R adjust out when not given", () => {
+    expect(renderToStaticMarkup(<CashTallyThermalSlip data={base} />)).not.toContain("S/R ADJUST");
+  });
 });
