@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import { aggregateCashTallyDrawerFlows } from "@/utils/cashTallyExpectedDrawer";
+import {
+  buildDayEndReport,
+  dayEndReportHtml,
+  dayEndStamp,
+  dayEndTitleDate,
+  financialYearStart,
+  istYmd,
+  type DayEndBill,
+  type DayEndInput,
+} from "@/utils/dayEndSalesReport";
+
+const bill = (over: Partial<DayEndBill>): DayEndBill => ({
+  id: "s1",
+  number: "POS/1",
+  at: "2026-11-29T06:00:00.000Z",
+  cashier: "prcman",
+  counter: "",
+  customer: "Walk-in",
+  saleType: "pos",
+  cash: 0,
+  card: 0,
+  upi: 0,
+  credit: 0,
+  total: 0,
+  srAdjust: 0,
+  ...over,
+});
+
+const flows = (over: Partial<Parameters<typeof aggregateCashTallyDrawerFlows>[0]> = {}) =>
+  aggregateCashTallyDrawerFlows({ sales: [], vouchers: [], advances: [], saleReturns: [], advanceRefunds: [], ...over });
+
+function input(over: Partial<DayEndInput> = {}): DayEndInput {
+  return {
+    shopName: "Patel R Choice",
+    branchCode: "PRCM",
+    gstin: "",
+    date: "2026-11-29",
+    printedAt: new Date("2026-11-30T08:57:00.000Z"),
+    dayBegin: { by: "prcman", at: "2026-11-28T16:17:00.000Z" },
+    dayEnd: { by: "prcman", at: "2026-11-29T16:39:00.000Z" },
+    bills: [
+      bill({ id: "a", cash: 1030, total: 1030 }),
+      bill({ id: "b", card: 6952, total: 6952 }),
+      bill({ id: "c", upi: 14996, total: 14996 }),
+    ],
+    returns: [],
+    flows: flows(),
+    vouchers: [],
+    lines: [
+      { saleId: "a", ymd: "2026-11-29", category: "Cloths/Garments", net: 1030, roundOff: 0, qty: 2 },
+      { saleId: "b", ymd: "2026-11-29", category: "Cloths/Garments", net: 6952, roundOff: 0, qty: 3 },
+      { saleId: "c", ymd: "2026-11-29", category: "Cloths/Garments", net: 14996.2, roundOff: -0.2, qty: 4 },
+      { saleId: "old", ymd: "2026-11-10", category: "", net: 9600, roundOff: 0, qty: 1 },
+      { saleId: "older", ymd: "2026-10-05", category: "Cloths/Garments", net: 5000, roundOff: 0, qty: 1 },
+    ],
+    periodReturns: [{ ymd: "2026-11-12", amount: 500 }],
+    drawer: null,
+    ...over,
+  };
+}
+
+describe("dates", () => {
+  it("financial year starts on 1 April", () => {
+    expect(financialYearStart("2026-11-29")).toBe("2026-04-01");
+    expect(financialYearStart("2027-02-03")).toBe("2026-04-01");
+    expect(financialYearStart("2026-04-01")).toBe("2026-04-01");
+  });
+  it("India day of a time", () => {
+    expect(istYmd("2026-11-28T19:00:00.000Z")).toBe("2026-11-29");
+    expect(istYmd("2026-11-29")).toBe("2026-11-29");
+  });
+  it("prints dates like the old software", () => {
+    expect(dayEndTitleDate("2026-11-29")).toBe("29-Nov-26");
+    expect(dayEndStamp("2026-11-28T16:17:00.000Z")).toBe("28-11-26 09:47 PM");
+  });
+});
+
+describe("buildDayEndReport", () => {
+  it("sums the payment modes by counter / cashier", () => {
+    const r = buildDayEndReport(input());
+    expect(r.cashiers).toHaveLength(1);
+    expect(r.cashiers[0].label).toBe("PRCM: prcman");
+    expect(r.cashierTotal).toMatchObject({ cash: 1030, card: 6952, upi: 14996, total: 22978, bills: 3 });
+    expect(r.paymentNet.total).toBe(22978);
+  });
+
+  it("fills the branch row from bills and returns", () => {
+    const r = buildDayEndReport(
+      input({
+        bills: [bill({ cash: 1000, total: 1000, srAdjust: 200 }), bill({ id: "w", saleType: "invoice", credit: 3000, total: 3000 })],
+        returns: [
+          { number: "SR/1", at: "", customer: "", refundType: "credit_note", mode: "cash", amount: 400 },
+          { number: "SR/2", at: "", customer: "", refundType: "cash_refund", mode: "cash", amount: 150 },
+          { number: "SR/3", at: "", customer: "", refundType: "cash_refund", mode: "upi", amount: 50 },
+        ],
+      }),
+    );
+    expect(r.branch).toMatchObject({
+      crNotePrev: 200,
+      crNoteToday: 400,
+      saleRetCash: 150,
+      saleRetOther: 50,
+      returnTotal: 600,
+      posTotal: 1000,
+      crWSale: 3000,
+      netSales: 3400,
+    });
+  });
+
+  it("builds the category block for the day, month and year", () => {
+    const r = buildDayEndReport(input());
+    const cloth = r.categories.find((c) => c.name === "CLOTHS/GARMENTS")!;
+    expect(cloth.day).toBe(22978.4);
+    expect(cloth.dayPct).toBe(100);
+    expect(cloth.month).toBe(22978.4);
+    expect(cloth.year).toBe(27978.4);
+    const misc = r.categories.find((c) => c.name === "MISC CAT. ITEMS")!;
+    expect(misc.month).toBe(9600);
+    expect(r.roundOff.day).toBe(-0.2);
+    expect(r.categoryTotal.day + r.roundOff.day).toBeCloseTo(22978.2);
+    expect(r.footFalls).toEqual({ day: 3, month: 4 });
+  });
+
+  it("works out month to date and year to date", () => {
+    const [month, year] = buildDayEndReport(input()).periods;
+    expect(month).toMatchObject({ bills: 4, sales: 32578.2, saleReturn: 500, net: 32078.2, days: 20 });
+    expect(month.avgAmtPerBill).toBe(8144.55);
+    expect(year).toMatchObject({ bills: 5, sales: 37578.2, days: 56 });
+  });
+
+  it("prints the old layout, and the bill list only in the detailed one", () => {
+    const r = buildDayEndReport(input());
+    const summary = dayEndReportHtml(r, { detailed: false });
+    for (const text of ["Day-End Sales Report for 29-Nov-26 For Category-Wise", "Mc:Csh/Pmt", "*Bills= 3", "Cr/W.Sale", "Net Total :", "Category Name", "Foot Falls :", "Month to Date", "Clerk / Supervisor", "Branch Manager", "Auditor"]) {
+      expect(summary).toContain(text);
+    }
+    expect(summary).not.toContain("Bills of the day");
+    expect(dayEndReportHtml(r, { detailed: true })).toContain("Bills of the day (3)");
+  });
+});

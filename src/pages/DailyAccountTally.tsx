@@ -5,7 +5,7 @@ import { addDays, format, isToday, parseISO, subDays } from "date-fns";
 import {
   ArrowDownLeft, ArrowUpRight, Banknote, CalendarIcon, CheckCircle2, ChevronLeft, ChevronRight,
   CreditCard, Gift, Landmark, Undo2, Lock, Pencil, Printer, RefreshCw, Save, Smartphone, UserRound, Wallet,
-  AlertTriangle, BookOpen,
+  AlertTriangle, BookOpen, FileText,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -43,6 +43,7 @@ import { toShopDayClose } from "@/lib/data/allShopsDayClose";
 import { fetchGroupShops } from "@/lib/data/groupShops";
 import { autoOwnerDayCloseEnabled, autoOwnerDayCloseNote, sendDayCloseToOwner } from "@/lib/data/autoOwnerDayClose";
 import { shopDisplayName } from "@/lib/shopShortName";
+import { DayEndReportDialog } from "@/components/reports/DayEndReportDialog";
 import { getEdgeFunctionErrorMessage } from "@/utils/edgeFunctionError";
 import {
   aggregateCashTallyDrawerFlows,
@@ -140,6 +141,8 @@ export default function DailyAccountTally() {
   const [actualSrAdjust, setActualSrAdjust] = useState<number | null>(null);
   const [shortReason, setShortReason] = useState("");
   const [notes, setNotes] = useState("");
+  // Day-End Sales Report (Patel R Choice): opens by itself after "Close the day".
+  const [dayEndOpen, setDayEndOpen] = useState(false);
 
   // ─── Day's money (same sources as Daily Tally / POS Cash Tally) ─────────
   const salesQ = useQuery({
@@ -484,6 +487,8 @@ export default function DailyAccountTally() {
       void registerQ.refetch();
       void queryClient.invalidateQueries({ queryKey: ["daily-tally-snapshot", orgId] });
       void queryClient.invalidateQueries({ queryKey: ["account-tally-previous", orgId] });
+      void queryClient.invalidateQueries({ queryKey: ["day-end-sales-report", orgId] });
+      setDayEndOpen(true);
       if (saved && autoOwnerDayCloseEnabled((settings as { sale_settings?: unknown } | null)?.sale_settings)) {
         void sendOwnerDayClose(saved);
       }
@@ -766,12 +771,31 @@ export default function DailyAccountTally() {
             <Printer className="mr-1.5 h-4 w-4" />
             Thermal slip
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9"
+            onClick={() => setDayEndOpen(true)}
+            data-testid="account-tally-day-end-report"
+            title="Day-End Sales Report: print or download PDF"
+          >
+            <FileText className="mr-1.5 h-4 w-4" />
+            Day-End Report
+          </Button>
           <Button variant="outline" size="sm" className="h-9" onClick={() => orgNavigate("/daily-tally")}>
             Full day book
           </Button>
         </div>
       </div>
 
+      {orgId ? (
+        <DayEndReportDialog
+          open={dayEndOpen}
+          onOpenChange={setDayEndOpen}
+          date={dateStr}
+          shops={[{ id: orgId, name: currentOrganization ? shopDisplayName(currentOrganization, currentOrganization.name) : "" }]}
+        />
+      ) : null}
       {pendingDays.length > 0 && (
         <div
           className="flex flex-wrap items-center gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800"
