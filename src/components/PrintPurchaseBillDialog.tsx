@@ -59,6 +59,7 @@ export function PrintPurchaseBillDialog({
   items,
   settings,
   organizationId,
+  shopShortName,
   loading = false,
   onClose,
 }: {
@@ -66,6 +67,8 @@ export function PrintPurchaseBillDialog({
   items: PurchaseBillPrintLineInput[];
   settings?: SettingsLike | null;
   organizationId?: string | null;
+  /** Current shop's short name (organizations.settings.short_name); "" when none. */
+  shopShortName?: string;
   loading?: boolean;
   onClose: () => void;
 }) {
@@ -81,6 +84,8 @@ export function PrintPurchaseBillDialog({
     marginColumnsOn(settings?.purchase_settings) && isColumnVisible("purchase_bill", "margin");
   // Tick to leave margin off a copy that goes to someone else (e.g. the supplier).
   const [includeMargin, setIncludeMargin] = useState(true);
+  // Sale price column is on by default; untick to leave it off a copy for the supplier.
+  const [includeSalePrice, setIncludeSalePrice] = useState(true);
 
   const printLines = mapPurchaseItemsToPrintLines(items);
   const billLabel = bill?.software_bill_no || bill?.supplier_invoice_no || "Purchase Bill";
@@ -182,6 +187,14 @@ export function PrintPurchaseBillDialog({
               </SelectContent>
             </Select>
           </div>
+          <label className="flex items-center gap-2 text-sm cursor-pointer">
+            <Checkbox
+              checked={includeSalePrice}
+              onCheckedChange={(v) => setIncludeSalePrice(v === true)}
+              disabled={loading || !bill}
+            />
+            Show sale price
+          </label>
           {marginAllowed && (
             <label className="flex items-center gap-2 text-sm cursor-pointer">
               <Checkbox
@@ -209,6 +222,8 @@ export function PrintPurchaseBillDialog({
               items={printLines}
               itemLayout={itemLayout}
               showMargin={marginAllowed && includeMargin}
+              showSalePrice={includeSalePrice}
+              shopShortName={shopShortName}
               businessDetails={{
                 business_name: settings?.business_name,
                 address: settings?.address,

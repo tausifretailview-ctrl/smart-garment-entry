@@ -31,6 +31,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Loader2, Receipt, Search, ChevronDown, ChevronRight, Printer, Plus, Home, Edit, Trash2, Database, ArrowUpDown, Wallet, Settings2, CheckCircle2, Clock, ShoppingCart, FileText, X, RefreshCw, Barcode, Eye, CreditCard, Camera, Lock, LockOpen, ZoomIn, FileSpreadsheet, Ban, Building2, FileDown } from "lucide-react";
 import { PrintPurchaseBillDialog } from "@/components/PrintPurchaseBillDialog";
+import { readShopShortName } from "@/lib/shopShortName";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { format, formatDistanceToNow } from "date-fns";
 import { formatPurchaseBillEntryAt, getPurchaseBillEntryAt } from "@/lib/purchaseBillEntryAt";
@@ -3468,6 +3469,7 @@ const PurchaseBillDashboard = () => {
         items={pdfItems}
         loading={pdfLoading}
         settings={purchaseSettings ?? undefined}
+        shopShortName={readShopShortName(currentOrganization?.settings)}
         organizationId={currentOrganization?.id}
         onClose={() => {
           setPdfBill(null);
