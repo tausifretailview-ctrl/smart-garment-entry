@@ -242,6 +242,47 @@ export function sheetLineFromVariant(v: {
   };
 }
 
+type SuggestionLike = { size?: string | null; color?: string | null; products?: { product_name?: string | null; color?: string | null } | null };
+
+/** One name in the suggestion list, with its different size / colour rows (newest first). */
+export type SheetSuggestionGroup<V> = { item: V; options: V[] };
+
+const nameKey = (v: SuggestionLike) => str(v.products?.product_name).toLowerCase().replace(/\s+/g, " ");
+const optionKey = (v: SuggestionLike) => `${str(v.size).toLowerCase() || "none"}|${str(v.color || v.products?.color).toLowerCase()}`;
+
+/**
+ * The shop's items for the name cell, each name once (Dec 2026, Tausif): a product with several
+ * barcodes (two rows of the same item saved, or a size bought again at a new rate) showed once per
+ * barcode. Rows of one name are grouped; the same size + colour twice is one option (the first,
+ * i.e. the newest, is kept). A name with more than one option asks for the size next.
+ */
+export function sheetGroupSuggestions<V extends SuggestionLike>(items: readonly V[]): SheetSuggestionGroup<V>[] {
+  const groups = new Map<string, { options: V[]; seen: Set<string> }>();
+  for (const v of items) {
+    const k = nameKey(v);
+    let g = groups.get(k);
+    if (!g) {
+      g = { options: [], seen: new Set() };
+      groups.set(k, g);
+    }
+    const o = optionKey(v);
+    if (g.seen.has(o)) continue;
+    g.seen.add(o);
+    g.options.push(v);
+  }
+  return [...groups.values()].map((g) => ({ item: g.options[0], options: g.options }));
+}
+
+/** "3 sizes: S, M, L" / "2 colours: RED, BLUE" for a grouped name ("" when it has one option). */
+export function sheetSuggestionOptionsLabel(options: readonly SuggestionLike[]): string {
+  if (options.length < 2) return "";
+  const sizes = [...new Set(options.map((o) => str(o.size)).filter((s) => s && s.toLowerCase() !== "none"))];
+  if (sizes.length > 1) return `${sizes.length} sizes: ${sizes.join(", ")}`;
+  const colours = [...new Set(options.map((o) => str(o.color || o.products?.color)).filter(Boolean))];
+  if (colours.length > 1) return `${colours.length} colours: ${colours.join(", ")}`;
+  return `${options.length} options`;
+}
+
 /** The suggestion to pre-select: the first one only when its name is exactly what was typed. */
 export function sheetDefaultSuggestion(typed: string, names: readonly string[]): number {
   const k = typed.trim().toLowerCase();

@@ -19,6 +19,9 @@ import {
   readSheetColumns,
   sheetColumnsWithHsnOnce,
   sheetDefaultSuggestion,
+  sheetGroupSuggestions,
+  sheetSuggestionOptionsLabel,
+  type SheetSuggestionGroup,
   sheetLineCellProblems,
   sheetLineFromVariant,
   sheetSaleDiscShown,
@@ -80,7 +83,14 @@ function readStoredColumns(showMrp: boolean, showHsn: boolean): SheetColumnKey[]
   }
 }
 
-type Suggest = { tempId: string; items: PurchaseVariantRow[]; highlight: number; rect: { left: number; top: number; width: number } };
+/** The list under the name cell: each name once; `sizesOf` = picking a size of that name. */
+type Suggest = {
+  tempId: string;
+  items: SheetSuggestionGroup<PurchaseVariantRow>[];
+  highlight: number;
+  rect: { left: number; top: number; width: number };
+  sizesOf?: string;
+};
 
 export type PurchaseExcelSheetProps<T extends SheetLine> = {
   organizationId: string;
@@ -273,10 +283,11 @@ export function PurchaseExcelSheet<T extends SheetLine>({
             return;
           }
           const r = input.getBoundingClientRect();
+          const groups = sheetGroupSuggestions<PurchaseVariantRow>(items);
           setSuggest({
             tempId,
-            items,
-            highlight: sheetDefaultSuggestion(q, items.map((i: PurchaseVariantRow) => String(i.products?.product_name ?? ""))),
+            items: groups,
+            highlight: sheetDefaultSuggestion(q, groups.map((g) => String(g.item.products?.product_name ?? ""))),
             rect: { left: r.left, top: r.bottom + 2, width: Math.max(r.width, 420) },
           });
         } catch {
@@ -301,6 +312,21 @@ export function PurchaseExcelSheet<T extends SheetLine>({
       updateLine(tempId, { product_name: text });
     }
     runSearch(tempId, text, input);
+  };
+
+  /** A name picked: one size = that item; several = the list now shows its sizes to pick. */
+  const pickGroup = (group: SheetSuggestionGroup<PurchaseVariantRow>, row: number) => {
+    if (!suggest) return;
+    if (group.options.length > 1 && !suggest.sizesOf) {
+      setSuggest({
+        ...suggest,
+        items: group.options.map((o) => ({ item: o, options: [o] })),
+        highlight: 0,
+        sizesOf: String(group.item.products?.product_name ?? ""),
+      });
+      return;
+    }
+    pick(suggest.tempId, group.item, row);
   };
 
   const pick = (tempId: string, item: PurchaseVariantRow, row: number) => {
@@ -344,7 +370,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
     if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) {
       if (open && suggest.highlight >= 0 && e.key === "Enter") {
         e.preventDefault();
-        pick(tempId, suggest.items[suggest.highlight], row);
+        pickGroup(suggest.items[suggest.highlight], row);
         return;
       }
       if (isGhost) {
@@ -669,10 +695,18 @@ export function PurchaseExcelSheet<T extends SheetLine>({
           className="fixed z-[80] max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-xl ring-1 ring-black/5"
           style={{ left: suggest.rect.left, top: suggest.rect.top, width: suggest.rect.width }}
         >
-          <p className="px-3 pb-1 pt-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Items in the shop · Enter picks</p>
-          {suggest.items.map((item: PurchaseVariantRow, i: number) => {
+          <p className="px-3 pb-1 pt-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            {suggest.sizesOf ? `${suggest.sizesOf} · pick the size · Enter picks` : "Items in the shop · Enter picks"}
+          </p>
+          {suggest.items.map((group, i: number) => {
+            const item: PurchaseVariantRow = group.item;
             const p = item.products ?? {};
-            const details = [p.brand, item.size && item.size !== "None" ? `Size ${item.size}` : "", item.color || p.color, item.barcode]
+            const many = sheetSuggestionOptionsLabel(group.options);
+            const details = (
+              many
+                ? [p.brand, many]
+                : [p.brand, item.size && item.size !== "None" ? `Size ${item.size}` : "", item.color || p.color, item.barcode]
+            )
               .filter(Boolean)
               .join(" · ");
             return (
@@ -684,7 +718,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                 onMouseDown={(e) => {
                   e.preventDefault();
                   const row = rows.findIndex((r) => r.tempId === suggest.tempId);
-                  pick(suggest.tempId, item, row);
+                  pickGroup(group, row);
                 }}
                 className={cn(
                   "flex w-full items-center gap-3 px-3 py-1.5 text-left",
@@ -692,7 +726,10 @@ export function PurchaseExcelSheet<T extends SheetLine>({
                 )}
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-semibold text-slate-800">{p.product_name}</span>
+                  <span className="block truncate text-[13px] font-semibold text-slate-800">
+                    {suggest.sizesOf ? (item.size && item.size !== "None" ? `Size ${item.size}` : item.color || p.color || p.product_name) : p.product_name}
+                    {many && <span className="ml-1 text-slate-400">›</span>}
+                  </span>
                   {details && <span className="block truncate text-[11px] text-slate-500">{details}</span>}
                 </span>
                 <span className="shrink-0 text-right text-[11px] tabular-nums text-slate-500">

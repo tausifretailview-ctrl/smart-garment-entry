@@ -8,6 +8,8 @@ import {
   isSheetNewLine,
   readSheetColumns,
   sheetDefaultSuggestion,
+  sheetGroupSuggestions,
+  sheetSuggestionOptionsLabel,
   sheetLineFromVariant,
   sheetColumnsWithHsnOnce,
   sheetLineProblems,
@@ -83,6 +85,26 @@ describe("Excel-style purchase sheet", () => {
     expect(sheetDefaultSuggestion("denim", ["DENIM", "DENIM SHIRT"])).toBe(0);
     expect(sheetDefaultSuggestion("den", ["DENIM"])).toBe(-1);
     expect(sheetDefaultSuggestion("", ["DENIM"])).toBe(-1);
+  });
+
+  it("shows each name once in the suggestions", () => {
+    const v = (id: string, name: string, size = "None", color = "") => ({ id, size, color, products: { product_name: name } });
+    const groups = sheetGroupSuggestions([
+      v("a", "KIDZELLO 1788(12-30)"),
+      v("b", "KIDZELLO 1788(12-30)"),
+      v("c", "KIDZELLO 1788", "None", "RED"),
+      v("d", "kidzello  1788", "None", "RED"),
+      v("e", "SHIRT", "M"),
+      v("f", "SHIRT", "L"),
+      v("g", "SHIRT", "M"),
+    ]);
+    expect(groups.map((g) => [g.item.id, g.options.map((o) => o.id)])).toEqual([
+      ["a", ["a"]],
+      ["c", ["c"]],
+      ["e", ["e", "f"]],
+    ]);
+    expect(sheetSuggestionOptionsLabel(groups[2].options)).toBe("2 sizes: M, L");
+    expect(sheetSuggestionOptionsLabel(groups[0].options)).toBe("");
   });
 
   it("a row needs a name and a qty", () => {
