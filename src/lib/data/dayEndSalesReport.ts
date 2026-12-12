@@ -64,7 +64,8 @@ export async function loadDayEndReportInput(o: DayEndLoadOptions): Promise<DayEn
     (async () => {
       const { data, error } = await db
         .from("customer_advances")
-        .select("id, amount, payment_method, advance_date, customer_name")
+        // customer_advances has no customer_name: asking for it failed the whole report (Dec 2026).
+        .select("id, advance_number, amount, payment_method, advance_date, description")
         .eq("organization_id", orgId)
         .eq("advance_date", date);
       if (error) throw error;
@@ -209,8 +210,8 @@ export async function loadDayEndReportInput(o: DayEndLoadOptions): Promise<DayEn
   for (const a of advances) {
     voucherList.push({
       kind: "receipt",
-      number: "",
-      label: `Advance${a.customer_name ? ` · ${a.customer_name}` : ""}`,
+      number: String(a.advance_number || ""),
+      label: `Advance${a.description ? ` · ${a.description}` : ""}`,
       mode: resolveCashTallyPaymentMode(a.payment_method as string, ""),
       amount: num(a.amount),
     });
