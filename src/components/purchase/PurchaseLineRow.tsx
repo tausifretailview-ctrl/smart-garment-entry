@@ -364,7 +364,7 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
       </TableCell>
     ),
     pur_rate: (
-      <TableCell className="pur-col-num w-[6.5rem]">
+      <TableCell className="pur-col-num pur-col-rate w-[6.5rem]">
         <CalculatorInput
           value={item.pur_price}
           onChange={(val) => onUpdate(item.temp_id, "pur_price", val)}
@@ -381,7 +381,7 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
       </TableCell>
     ),
     sale_rate: (
-      <TableCell className="pur-col-num w-[6.5rem]">
+      <TableCell className="pur-col-num pur-col-rate w-[6.5rem]">
         <CalculatorInput
           value={item.sale_price}
           onChange={(val) => onUpdate(item.temp_id, "sale_price", val)}
@@ -390,7 +390,7 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
       </TableCell>
     ),
     mrp: showMrp ? (
-        <TableCell className="pur-col-num w-[6.5rem]">
+        <TableCell className="pur-col-num pur-col-rate w-[6.5rem]">
           <CalculatorInput
             value={item.mrp || 0}
             onChange={(val) => onUpdate(item.temp_id, "mrp", val)}
@@ -426,7 +426,7 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
         </TableCell>
     ) : null,
     sub_total: (
-      <TableCell className="pur-col-num w-[6rem] text-right text-[15px] font-semibold tabular-nums">
+      <TableCell className="pur-col-num pur-col-amt w-[6rem] text-right text-[15px] font-semibold tabular-nums">
         ₹{subTotal.toFixed(2)}
       </TableCell>
     ),
@@ -445,7 +445,7 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
         </TableCell>
     ) : null,
     total: (
-      <TableCell className="pur-col-num w-[6rem] text-right text-[15px] font-bold tabular-nums text-green-700 bg-green-50/40 font-mono">
+      <TableCell className="pur-col-num pur-col-amt w-[6rem] text-right text-[15px] font-bold tabular-nums text-green-700 bg-green-50/40 font-mono">
         ₹{item.line_total.toFixed(2)}
       </TableCell>
     ),
@@ -559,18 +559,18 @@ export const PurchaseLinesTableHeader = memo(function PurchaseLinesTableHeader({
             size: showSize ? <TableHead className="pur-col-size w-[4.5rem] text-center">SIZE</TableHead> : null,
             barcode: showBarcode ? <TableHead className="pur-col-barcode w-[9rem]">{isMobileERPMode ? "IMEI / BARCODE" : "BARCODE"}</TableHead> : null,
             qty: <TableHead className="pur-col-num w-[5.5rem] text-right pur-qty-col">QTY</TableHead>,
-            pur_rate: <TableHead className="pur-col-num w-[6.5rem] text-right pur-rate-col">PUR.RATE</TableHead>,
-            sale_rate: <TableHead className="pur-col-num w-[6.5rem] text-right sale-rate-col">SALE.RATE</TableHead>,
-            mrp: showMrp ? <TableHead className="pur-col-num w-[6.5rem] text-right">MRP</TableHead> : null,
+            pur_rate: <TableHead className="pur-col-num pur-col-rate w-[6.5rem] text-right pur-rate-col">PUR.RATE</TableHead>,
+            sale_rate: <TableHead className="pur-col-num pur-col-rate w-[6.5rem] text-right sale-rate-col">SALE.RATE</TableHead>,
+            mrp: showMrp ? <TableHead className="pur-col-num pur-col-rate w-[6.5rem] text-right">MRP</TableHead> : null,
             hsn: showHsn ? (
               <TableHead className="pur-col-hsn w-[4.75rem] text-center" style={HSN_CELL_PADDING} title={hsnLabel}>
                 {hsnHeading(hsnLabel)}
               </TableHead>
             ) : null,
             gst: showGst ? <TableHead className="pur-col-num w-[5.5rem] text-right">GST %</TableHead> : null,
-            sub_total: <TableHead className="pur-col-num w-[6rem] text-right">SUB TOTAL</TableHead>,
+            sub_total: <TableHead className="pur-col-num pur-col-amt w-[6rem] text-right">SUB TOTAL</TableHead>,
             disc_percent: showDiscPercent ? <TableHead className="pur-col-num w-[5.5rem] text-right">DISC %</TableHead> : null,
-            total: <TableHead className="pur-col-num w-[6rem] text-right total-col">TOTAL</TableHead>,
+            total: <TableHead className="pur-col-num pur-col-amt w-[6rem] text-right total-col">TOTAL</TableHead>,
             margin: null,
           };
           return colOrder.map((k) => {

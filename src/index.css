@@ -3190,14 +3190,14 @@ main:has(.supplier-party-balances-workspace) {
   }
   .sale-bill-readable .erp-entry-lines-table .sale-col-price,
   .sale-bill-readable .erp-entry-lines-table .sale-col-mrp {
-    width: 6rem;
-    min-width: 6rem;
-    max-width: 6rem;
+    width: 6.5rem;
+    min-width: 6.5rem;
+    max-width: 6.5rem;
   }
   .sale-bill-readable .erp-entry-lines-table .sale-col-total {
-    width: 7rem;
-    min-width: 7rem;
-    max-width: 7rem;
+    width: 7.5rem;
+    min-width: 7.5rem;
+    max-width: 7.5rem;
   }
   .sale-bill-readable .erp-entry-lines-table .sale-qty-box,
   .sale-bill-readable .erp-entry-lines-table .sale-num-box {
@@ -4251,6 +4251,33 @@ body.entry-bill-screen [data-entry-form].sale-bill-workspace {
 }
 .purchase-entry-page .erp-entry-lines-table.purchase-lines-no-barcode .pur-col-num {
   width: 5.25rem !important;
+}
+/* Sale Bill: price / MRP / total figures in full (Dec 2026: decimals were cut). The cells and
+   number boxes had 10px + 12px padding a side, leaving little room for "1534.55". */
+.erp-entry-lines-table td.sale-col-price,
+.erp-entry-lines-table td.sale-col-mrp,
+.erp-entry-lines-table td.sale-col-total {
+  padding-left: 4px !important;
+  padding-right: 6px !important;
+}
+.erp-entry-lines-table .sale-num-box {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+/* Rates and amounts must show in full (Dec 2026: sale rate 153.55 showed as "153.5", 468.x and
+   ₹3600.00 were cut). The rate boxes lose most of their inner padding (it was 16px a side,
+   leaving ~30px for the figure in a 5.25rem column) and these columns get a little more room. */
+.purchase-entry-page .erp-entry-lines-table td.pur-col-num {
+  padding-left: 4px !important;
+  padding-right: 4px !important;
+}
+.purchase-entry-page .erp-entry-lines-table td.pur-col-num input {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.purchase-entry-page .erp-entry-lines-table.purchase-lines-no-barcode .pur-col-rate,
+.purchase-entry-page .erp-entry-lines-table.purchase-lines-no-barcode .pur-col-amt {
+  width: 6.25rem !important;
 }
 /* Purchase Return: the item name gives up width so Disc%, Disc ₹, GST% and Total all fit a
    1366px screen with readable boxes (Dec 2026: GST% and Total ran off the right edge). */
