@@ -1,23 +1,7 @@
--- Manufacturing demo data for ONE shop (run AFTER SQL 177).
---
--- Set to the "Demo" shop. To use another shop, change the line marked  <<< SHOP SLUG  and run the whole file once in the
--- Supabase SQL editor. Everything is done in one go: if any step fails, nothing is saved.
---
--- What it adds to that shop only:
---   * turns on Manufacturer ERP (Platform Admin feature + Settings switch)
---   * stages: Cutting, Stitching, Embroidery, Ironing & Finishing, Quality Check
---   * 1 fabric supplier, 2 job workers (suppliers), 3 staff (employees)
---   * fabrics in metres (MTR) + buttons, bought on a real purchase bill (stock goes in the usual way)
---   * 3 finished products with sizes, colours, barcodes and photos
---   * 2 design cards (fabric per piece, stage rates, overhead)
---   * 3 production lots, one at each point of the flow:
---       LOT A  Navy kurti      : fabric -> cutting -> stitching (job work) -> ironing -> in stock -> packed & dispatched
---       LOT B  Maroon anarkali : cut, stitched, part of embroidery still with the job worker (late), part in stock and packed
---       LOT C  Mustard kurti   : fabric issued, cutting not saved yet
---   * photos at every step (pictures served by the app under /demo/mfg/)
---
--- All names start with "DEMO" or are clearly sample names, so they are easy to spot. Running it a
--- second time stops with a message instead of adding everything again.
+-- Manufacturing demo data, part 1 of 3: switch on, stages, workers, fabrics, purchase bill, products, design cards.
+-- Needs SQL 177 first.
+-- Run the files in order: 2a, then 2b, then 2c (each one in full, in the Supabase SQL editor).
+-- Each file is all-or-nothing and refuses to run twice. Shop: line marked <<< SHOP SLUG.
 
 DO $demo$
 DECLARE
@@ -61,7 +45,7 @@ BEGIN
     RAISE EXCEPTION 'Run SQL 177 (manufacturing photos and packing) first.';
   END IF;
   IF EXISTS (SELECT 1 FROM public.mfg_designs WHERE organization_id = v_org AND design_no IN ('DEMO-KRT-101', 'DEMO-ANK-205')) THEN
-    RAISE EXCEPTION 'Demo data is already loaded in this shop (design DEMO-KRT-101 exists).';
+    RAISE EXCEPTION 'Part 1 is already loaded in this shop (design DEMO-KRT-101 exists). Go on with 2b.';
   END IF;
 
   -- 1. Turn Manufacturer ERP on for this shop ------------------------------------------------
@@ -224,141 +208,6 @@ BEGIN
   VALUES (v_org, d_anarkali, s_cut, 10), (v_org, d_anarkali, s_stitch, 85), (v_org, d_anarkali, s_emb, 60),
          (v_org, d_anarkali, s_iron, 8), (v_org, d_anarkali, s_qc, 0);
 
-  -- 8. LOT A: Navy kurti, full flow to packing and dispatch ----------------------------------------
-  SELECT jsonb_agg(jsonb_build_object('variant_id', pv.id, 'planned_qty',
-           CASE pv.size WHEN 'S' THEN 10 WHEN 'M' THEN 12 WHEN 'L' THEN 12 ELSE 6 END))
-    INTO v_sizes
-    FROM public.product_variants pv WHERE pv.product_id = p_kurti AND pv.color = 'Navy Blue';
-  l_a := public.mfg_create_lot(v_org, p_kurti, d_kurti, v_today - 18, ARRAY[s_stitch, s_iron], 'stock', NULL,
-                               'DEMO order for Lakme Fashion Store', v_sizes);
-  v_roll := public.mfg_issue_fabric(l_a, v_cot_navy, 95);
-  INSERT INTO public.mfg_photos (organization_id, lot_id, step, image_url, caption, created_at)
-  VALUES (v_org, l_a, 'fabric', '/demo/mfg/fabric-cotton-navy.svg', '95 m navy cotton issued from the warehouse', now() - interval '18 days');
-
-  SELECT jsonb_agg(jsonb_build_object('lot_size_id', ls.id, 'cut_qty', ls.planned_qty)) INTO v_cut
-    FROM public.mfg_lot_sizes ls WHERE ls.lot_id = l_a;
-  PERFORM public.mfg_save_cutting(l_a, v_cut, jsonb_build_array(jsonb_build_object('lot_roll_id', v_roll, 'leftover_meters', 2.5)),
-                                  'stock', 'employee', emp_cut, NULL, 'DEMO Ramesh (Cutting Master)', 8);
-  UPDATE public.mfg_lots SET cut_at = now() - interval '17 days' WHERE id = l_a;
-  INSERT INTO public.mfg_photos (organization_id, lot_id, step, image_url, caption, created_at)
-  VALUES (v_org, l_a, 'cutting', '/demo/mfg/cutting.svg', '40 pieces cut, 2.5 m end bits back to stock', now() - interval '17 days');
-
-  INSERT INTO public.mfg_job_cards (organization_id, lot_id, stage_id, worker_type, supplier_id, worker_name, sent_qty, rate, sent_date, due_date, notes)
-  VALUES (v_org, l_a, s_stitch, 'supplier', sup_stitch, 'DEMO Shree Ganesh Stitching Unit', 40, 55, v_today - 16, v_today - 11, 'With 240 buttons')
-  RETURNING id INTO v_card;
-  INSERT INTO public.mfg_photos (organization_id, lot_id, step, stage_id, job_card_id, image_url, caption, created_at)
-  VALUES (v_org, l_a, 'stage', s_stitch, v_card, '/demo/mfg/stitching.svg', 'Cut bundles sent to Shree Ganesh', now() - interval '16 days');
-  INSERT INTO public.mfg_job_receipts (organization_id, job_card_id, lot_id, good_qty, rejected_qty, wasted_qty, reason, received_date)
-  VALUES (v_org, v_card, l_a, 39, 1, 0, '1 pc stitching fault on sleeve', v_today - 11);
-
-  INSERT INTO public.mfg_job_cards (organization_id, lot_id, stage_id, worker_type, employee_id, worker_name, sent_qty, rate, sent_date, due_date)
-  VALUES (v_org, l_a, s_iron, 'employee', emp_finish, 'DEMO Sunita (Finishing)', 39, 6, v_today - 10, v_today - 9)
-  RETURNING id INTO v_card;
-  INSERT INTO public.mfg_job_receipts (organization_id, job_card_id, lot_id, good_qty, received_date)
-  VALUES (v_org, v_card, l_a, 39, v_today - 9);
-  INSERT INTO public.mfg_photos (organization_id, lot_id, step, stage_id, job_card_id, image_url, caption, created_at)
-  VALUES (v_org, l_a, 'stage', s_iron, v_card, '/demo/mfg/ironing.svg', 'Ironed, tagged and checked', now() - interval '9 days');
-
-  SELECT jsonb_agg(jsonb_build_object('lot_size_id', ls.id, 'qty', ls.cut_qty - CASE WHEN pv.size = 'XL' THEN 1 ELSE 0 END))
-    INTO v_items
-    FROM public.mfg_lot_sizes ls JOIN public.product_variants pv ON pv.id = ls.variant_id WHERE ls.lot_id = l_a;
-  PERFORM public.mfg_finish_lot(l_a, v_items, 372, true);
-  UPDATE public.mfg_lots SET finished_at = now() - interval '8 days' WHERE id = l_a;
-  INSERT INTO public.mfg_photos (organization_id, lot_id, step, image_url, caption, created_at)
-  VALUES (v_org, l_a, 'finished', '/demo/mfg/kurti-navy.svg', '39 ready kurtis into stock at Rs 372 / pc', now() - interval '8 days');
-
-  SELECT jsonb_agg(jsonb_build_object('variant_id', ls.variant_id,
-           'qty', CASE pv.size WHEN 'S' THEN 10 WHEN 'M' THEN 10 WHEN 'L' THEN 10 ELSE 0 END))
-    INTO v_items
-    FROM public.mfg_lot_sizes ls JOIN public.product_variants pv ON pv.id = ls.variant_id WHERE ls.lot_id = l_a;
-  v_pack := public.mfg_save_packing(l_a, v_today - 7, 'Warehouse A · Rack 2', 3, 'DEMO Imran (Warehouse Packing)',
-                                    '10 pcs per carton', v_items);
-  INSERT INTO public.mfg_photos (organization_id, lot_id, step, packing_id, image_url, caption, created_at)
-  VALUES (v_org, l_a, 'packing', v_pack, '/demo/mfg/carton.svg', '3 cartons sealed and labelled', now() - interval '7 days');
-  PERFORM public.mfg_set_packing_status(v_pack, 'dispatched', 'Sent to Lakme Fashion Store by VRL transport');
-  UPDATE public.mfg_packings SET dispatched_at = now() - interval '6 days' WHERE id = v_pack;
-  INSERT INTO public.mfg_photos (organization_id, lot_id, step, packing_id, image_url, caption, created_at)
-  VALUES (v_org, l_a, 'packing', v_pack, '/demo/mfg/dispatch.svg', 'Loaded for dispatch', now() - interval '6 days');
-
-  SELECT jsonb_agg(jsonb_build_object('variant_id', ls.variant_id,
-           'qty', CASE pv.size WHEN 'M' THEN 2 WHEN 'L' THEN 2 WHEN 'XL' THEN 5 ELSE 0 END))
-    INTO v_items
-    FROM public.mfg_lot_sizes ls JOIN public.product_variants pv ON pv.id = ls.variant_id WHERE ls.lot_id = l_a;
-  v_pack := public.mfg_save_packing(l_a, v_today - 7, 'Warehouse A · Rack 2', 1, 'DEMO Imran (Warehouse Packing)',
-                                    'Mixed sizes carton', v_items);
-
-  -- 9. LOT B: Maroon anarkali, part still with the embroidery job worker --------------------------
-  SELECT jsonb_agg(jsonb_build_object('variant_id', pv.id, 'planned_qty',
-           CASE pv.size WHEN 'M' THEN 8 WHEN 'L' THEN 10 WHEN 'XL' THEN 8 ELSE 4 END))
-    INTO v_sizes
-    FROM public.product_variants pv WHERE pv.product_id = p_anarkali;
-  l_b := public.mfg_create_lot(v_org, p_anarkali, d_anarkali, v_today - 12, ARRAY[s_stitch, s_emb, s_iron], 'wastage', NULL,
-                               'DEMO festive stock', v_sizes);
-  v_roll := public.mfg_issue_fabric(l_b, v_rayon, 96);
-  INSERT INTO public.mfg_photos (organization_id, lot_id, step, image_url, caption, created_at)
-  VALUES (v_org, l_b, 'fabric', '/demo/mfg/fabric-rayon-maroon.svg', '96 m rayon floral issued', now() - interval '12 days');
-  SELECT jsonb_agg(jsonb_build_object('lot_size_id', ls.id, 'cut_qty', ls.planned_qty)) INTO v_cut
-    FROM public.mfg_lot_sizes ls WHERE ls.lot_id = l_b;
-  PERFORM public.mfg_save_cutting(l_b, v_cut, jsonb_build_array(jsonb_build_object('lot_roll_id', v_roll, 'leftover_meters', 1.2)),
-                                  'wastage', 'employee', emp_cut, NULL, 'DEMO Ramesh (Cutting Master)', 10);
-  UPDATE public.mfg_lots SET cut_at = now() - interval '11 days' WHERE id = l_b;
-  INSERT INTO public.mfg_photos (organization_id, lot_id, step, image_url, caption, created_at)
-  VALUES (v_org, l_b, 'cutting', '/demo/mfg/cutting.svg', '30 anarkali panels cut', now() - interval '11 days');
-
-  INSERT INTO public.mfg_job_cards (organization_id, lot_id, stage_id, worker_type, supplier_id, worker_name, sent_qty, rate, sent_date, due_date)
-  VALUES (v_org, l_b, s_stitch, 'supplier', sup_stitch, 'DEMO Shree Ganesh Stitching Unit', 30, 85, v_today - 10, v_today - 5)
-  RETURNING id INTO v_card;
-  INSERT INTO public.mfg_job_receipts (organization_id, job_card_id, lot_id, good_qty, received_date)
-  VALUES (v_org, v_card, l_b, 30, v_today - 6);
-  INSERT INTO public.mfg_photos (organization_id, lot_id, step, stage_id, job_card_id, image_url, caption, created_at)
-  VALUES (v_org, l_b, 'stage', s_stitch, v_card, '/demo/mfg/stitching.svg', 'All 30 stitched and back', now() - interval '6 days');
-
-  INSERT INTO public.mfg_job_cards (organization_id, lot_id, stage_id, worker_type, supplier_id, worker_name, sent_qty, rate, sent_date, due_date, notes)
-  VALUES (v_org, l_b, s_emb, 'supplier', sup_emb, 'DEMO Noor Embroidery Works', 30, 60, v_today - 6, v_today - 2, 'Gold zari yoke')
-  RETURNING id INTO v_card2;
-  INSERT INTO public.mfg_photos (organization_id, lot_id, step, stage_id, job_card_id, image_url, caption, created_at)
-  VALUES (v_org, l_b, 'stage', s_emb, v_card2, '/demo/mfg/embroidery.svg', 'Yoke embroidery in progress', now() - interval '3 days');
-  INSERT INTO public.mfg_job_receipts (organization_id, job_card_id, lot_id, good_qty, received_date)
-  VALUES (v_org, v_card2, l_b, 18, v_today - 2);
-
-  INSERT INTO public.mfg_job_cards (organization_id, lot_id, stage_id, worker_type, employee_id, worker_name, sent_qty, rate, sent_date, due_date)
-  VALUES (v_org, l_b, s_iron, 'employee', emp_finish, 'DEMO Sunita (Finishing)', 18, 8, v_today - 2, v_today - 1)
-  RETURNING id INTO v_card;
-  INSERT INTO public.mfg_job_receipts (organization_id, job_card_id, lot_id, good_qty, received_date)
-  VALUES (v_org, v_card, l_b, 18, v_today - 1);
-
-  SELECT jsonb_agg(jsonb_build_object('lot_size_id', ls.id,
-           'qty', CASE pv.size WHEN 'M' THEN 6 WHEN 'L' THEN 6 WHEN 'XL' THEN 4 ELSE 2 END))
-    INTO v_items
-    FROM public.mfg_lot_sizes ls JOIN public.product_variants pv ON pv.id = ls.variant_id WHERE ls.lot_id = l_b;
-  PERFORM public.mfg_finish_lot(l_b, v_items, 646, false);
-  INSERT INTO public.mfg_photos (organization_id, lot_id, step, image_url, caption, created_at)
-  VALUES (v_org, l_b, 'finished', '/demo/mfg/anarkali-maroon.svg', 'First 18 pieces ready', now() - interval '1 day');
-
-  SELECT jsonb_agg(jsonb_build_object('variant_id', ls.variant_id,
-           'qty', CASE pv.size WHEN 'M' THEN 6 WHEN 'L' THEN 6 WHEN 'XL' THEN 4 ELSE 2 END))
-    INTO v_items
-    FROM public.mfg_lot_sizes ls JOIN public.product_variants pv ON pv.id = ls.variant_id WHERE ls.lot_id = l_b;
-  v_pack := public.mfg_save_packing(l_b, v_today, 'Warehouse A · Rack 5', 2, 'DEMO Imran (Warehouse Packing)',
-                                    'Festive boxes, 9 pcs each', v_items);
-  INSERT INTO public.mfg_photos (organization_id, lot_id, step, packing_id, image_url, caption, created_at)
-  VALUES (v_org, l_b, 'packing', v_pack, '/demo/mfg/carton.svg', '2 festive cartons on Rack 5', now());
-
-  -- 10. LOT C: Mustard kurti, fabric issued, cutting not saved yet ---------------------------------
-  SELECT jsonb_agg(jsonb_build_object('variant_id', pv.id, 'planned_qty',
-           CASE pv.size WHEN 'S' THEN 8 WHEN 'M' THEN 10 WHEN 'L' THEN 10 ELSE 8 END))
-    INTO v_sizes
-    FROM public.product_variants pv WHERE pv.product_id = p_kurti AND pv.color = 'Mustard';
-  l_c := public.mfg_create_lot(v_org, p_kurti, d_kurti, v_today, ARRAY[s_stitch, s_iron], 'stock', NULL,
-                               'DEMO repeat order', v_sizes);
-  PERFORM public.mfg_issue_fabric(l_c, v_cot_mustard, 84);
-  INSERT INTO public.mfg_photos (organization_id, lot_id, step, image_url, caption, created_at)
-  VALUES (v_org, l_c, 'fabric', '/demo/mfg/fabric-cotton-mustard.svg', 'Mustard cotton on the cutting table', now());
-
-  RAISE NOTICE 'Manufacturing demo loaded for %: lots %, %, %. Log out and in again (or refresh) to see the Manufacturing menu.',
-    v_slug,
-    (SELECT lot_no FROM public.mfg_lots WHERE id = l_a),
-    (SELECT lot_no FROM public.mfg_lots WHERE id = l_b),
-    (SELECT lot_no FROM public.mfg_lots WHERE id = l_c);
+  RAISE NOTICE 'Part 1 done. Now run 2b_demo_lot_navy.sql';
 END;
 $demo$;
