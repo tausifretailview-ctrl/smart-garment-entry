@@ -1,4 +1,4 @@
-import { memo, type RefObject } from "react";
+import { Fragment, memo, type ReactNode, type RefObject } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import type { SaleLineGridColKey, SaleLineGridShowCol } from "@/hooks/useSalesIn
 import { GST_SLABS } from "@/utils/gstRegisterUtils";
 import { allowsDecimalQty } from "@/utils/qtyInput";
 import { saleOrderQtyHint } from "@/lib/saleOrderInvoiceLink";
+import { SALE_BILL_MOVABLE_COLS, type SaleBillMovableCol } from "@/lib/saleBillViewPrefs";
 
 /** What a Sale Bill line row reads from the line. */
 export type SaleBillLine = {
@@ -119,6 +120,11 @@ export type SaleBillLineRowProps = {
   ) => Record<string, unknown>;
   editInputRef: RefObject<HTMLInputElement | null>;
   actions: SaleBillRowActions;
+  /**
+   * Order of the columns after Product (Settings → Sale "Drag to reorder bill columns"). Pass
+   * the same array while it does not change (the row is a memo). Default: the app's order.
+   */
+  colOrder?: readonly SaleBillMovableCol[];
 };
 
 const NO_OLDER_STOCK: OlderStockOption[] = [];
@@ -165,6 +171,7 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
   buildCellProps,
   editInputRef,
   actions,
+  colOrder = SALE_BILL_MOVABLE_COLS,
 }: SaleBillLineRowProps) {
   const cellProps = (colKey: SaleLineGridColKey, opts?: CellOptions) =>
     buildCellProps(displayIndex, colKey, focusCol === colKey, editing && focusCol === colKey, opts);
@@ -190,42 +197,8 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
         : saleOrderQtyHint(orderRequired, orderBilled).tone
       : null;
 
-  return (
-    <tr
-      key={item.id}
-      role="row"
-      className={cn(
-        `group border-b border-border/40 transition-colors ${displayIndex % 2 === 0 ? 'bg-white' : 'bg-slate-50/60'} hover:bg-blue-50/50`,
-        focusCol !== null && "bg-primary/5",
-        shortOfStock && "!bg-red-50 text-red-700 [&_td:first-child]:border-l-4 [&_td:first-child]:border-l-red-500",
-      )}
-      data-short-of-stock={shortOfStock ? "true" : undefined}
-      data-line-barcode={item.barcode || undefined}
-      title={shortOfStock ? "Not enough stock for this line" : undefined}
-    >
-      <td {...cellProps("index", { baseClassName: "text-center text-[15px] text-muted-foreground px-3 py-2.5" })}>
-        {srNo}
-      </td>
-      <td {...cellProps("product", { baseClassName: "col-product px-3 py-2" })}>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            actions.showHistory({ id: item.productId, name: item.productName });
-          }}
-          className="text-primary hover:underline text-left font-semibold break-words whitespace-normal leading-snug text-[17px]"
-          data-testid="sale-line-product-name"
-        >
-          {item.productName}
-        </button>
-        {/* Colour has its own column when enabled; only repeat it here when that column is hidden. */}
-        {item.color && !showCol.color && (
-          <div className="text-xs text-muted-foreground mt-0.5">{item.color}</div>
-        )}
-        {/* Size column hidden (Columns button) means hidden: the size is not repeated under the
-            name (shop request, Dec 2026). */}
-      </td>
-      {showCol.stock && (
+  const cells: Record<SaleBillMovableCol, ReactNode> = {
+    stock: showCol.stock ? (
         <td className="sale-col-stock text-center px-1 py-2 align-middle">
           {item.productId ? (
             <span className="inline-flex items-center justify-center gap-1">
@@ -239,8 +212,8 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
             </span>
           ) : null}
         </td>
-      )}
-      {showCol.size && (
+    ) : null,
+    size: showCol.size ? (
         <td {...cellProps("size", { baseClassName: "text-center px-3 py-2" })}>
           {item.size ? (
             <span className={`inline-block text-[15px] font-bold px-2 py-0.5 rounded ${
@@ -254,8 +227,8 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
             </span>
           ) : <span className="text-slate-300">—</span>}
         </td>
-      )}
-      {showCol.color && (
+    ) : null,
+    color: showCol.color ? (
         <td {...cellProps("color", { baseClassName: "text-center text-[15px] font-semibold text-slate-900 dark:text-slate-100 px-2 py-2.5" })}>
           {item.color ? (
             <span className="block line-clamp-2 break-words leading-tight text-[13px]" title={item.color}>
@@ -263,13 +236,13 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
             </span>
           ) : <span className="text-slate-300">—</span>}
         </td>
-      )}
-      {showCol.barcode && (
+    ) : null,
+    barcode: showCol.barcode ? (
         <td {...cellProps("barcode", { baseClassName: "text-center px-3 py-2" })}>
           <span className="font-mono text-[15px] font-semibold text-blue-600">{item.barcode || <span className="text-slate-300 font-normal">—</span>}</span>
         </td>
-      )}
-      {showCol.hsn && (
+    ) : null,
+    hsn: showCol.hsn ? (
         <td
           {...cellProps("hsn", {
             baseClassName: "text-center text-[15px] font-semibold text-slate-900 dark:text-slate-100 px-1.5 py-1",
@@ -293,7 +266,8 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
             </span>
           )}
         </td>
-      )}
+    ) : null,
+    qty: (
       <td
         {...cellProps("qty", {
           baseClassName: "sale-col-qty text-center px-1.5 py-1 align-middle overflow-hidden",
@@ -330,7 +304,8 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
           )}
         </div>
       </td>
-      {showOrderQtyCol && (
+    ),
+    order_qty: showOrderQtyCol ? (
         <td
           className="sale-col-orderqty text-center px-1.5 py-1 align-middle overflow-hidden"
           data-testid="sale-line-order-qty"
@@ -367,8 +342,8 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
             })()
           )}
         </td>
-      )}
-      {showCol.box && (
+    ) : null,
+    box: showCol.box ? (
         <td
           {...cellProps("box", {
             baseClassName: "text-center px-1.5 py-1",
@@ -389,8 +364,8 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
             </span>
           )}
         </td>
-      )}
-      {showCol.mrp && (
+    ) : null,
+    mrp: showCol.mrp ? (
         <td
           {...cellProps("mrp", {
             baseClassName: "sale-col-mrp text-right px-1.5 py-1 align-middle overflow-hidden",
@@ -414,7 +389,8 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
             </span>
           )}
         </td>
-      )}
+    ) : null,
+    price: (
       <td
         {...cellProps("price", {
           baseClassName: "sale-col-price relative text-right px-1.5 py-1 align-middle overflow-hidden",
@@ -443,7 +419,8 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
           className="sale-num-box w-full max-w-full h-9 text-right text-[15px] font-semibold bg-white border border-slate-200 shadow-none focus-visible:ring-1 tabular-nums rounded-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
         />
       </td>
-      {showMarkdownCol && (
+    ),
+    markdown: showMarkdownCol ? (
         <td className="text-right px-1.5 py-1" data-testid="sale-line-markdown">
           <div className="flex flex-col items-end gap-0.5">
             <Input
@@ -468,8 +445,8 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
             )}
           </div>
         </td>
-      )}
-      {showCol.disc_percent && (
+    ) : null,
+    disc_percent: showCol.disc_percent ? (
         <td
           {...cellProps("disc_percent", {
             baseClassName: "text-right px-1.5 py-1",
@@ -508,8 +485,8 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
             )}
           </div>
         </td>
-      )}
-      {showCol.disc_amount && (
+    ) : null,
+    disc_amount: showCol.disc_amount ? (
         <td
           {...cellProps("disc_amount", {
             baseClassName: "text-right px-1.5 py-1",
@@ -530,8 +507,8 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
             className="w-full h-9 text-right text-[15px] bg-white border border-slate-200 shadow-none focus-visible:ring-1 ml-auto tabular-nums text-destructive rounded-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
           />
         </td>
-      )}
-      {showCol.gst && (
+    ) : null,
+    gst: showCol.gst ? (
         <td {...cellProps("gst", { baseClassName: "text-center px-1 py-1 align-middle" })}>
           <Select
             value={String(Number(item.gstPercent) || 0)}
@@ -554,13 +531,15 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
             </SelectContent>
           </Select>
         </td>
-      )}
+    ) : null,
+    total: (
       <td {...cellProps("total", { baseClassName: "sale-col-total text-right px-2 py-2 bg-blue-50/40 align-middle overflow-hidden" })}>
         <span className="block w-full max-w-full text-[17px] font-bold text-blue-700 font-mono tabular-nums truncate">
           ₹{item.lineTotal.toFixed(2)}
         </span>
       </td>
-      {showMarginCol && (
+    ),
+    margin: showMarginCol ? (
         <td
           className="text-right px-2 py-1 align-middle overflow-hidden bg-emerald-50/40 leading-tight"
           data-testid="sale-line-margin"
@@ -587,7 +566,45 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
             <span className="text-slate-400">{marginLoading ? "…" : "—"}</span>
           )}
         </td>
+    ) : null,
+  };
+
+  return (
+    <tr
+      key={item.id}
+      role="row"
+      className={cn(
+        `group border-b border-border/40 transition-colors ${displayIndex % 2 === 0 ? 'bg-white' : 'bg-slate-50/60'} hover:bg-blue-50/50`,
+        focusCol !== null && "bg-primary/5",
+        shortOfStock && "!bg-red-50 text-red-700 [&_td:first-child]:border-l-4 [&_td:first-child]:border-l-red-500",
       )}
+      data-short-of-stock={shortOfStock ? "true" : undefined}
+      data-line-barcode={item.barcode || undefined}
+      title={shortOfStock ? "Not enough stock for this line" : undefined}
+    >
+      <td {...cellProps("index", { baseClassName: "text-center text-[15px] text-muted-foreground px-3 py-2.5" })}>
+        {srNo}
+      </td>
+      <td {...cellProps("product", { baseClassName: "col-product px-3 py-2" })}>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            actions.showHistory({ id: item.productId, name: item.productName });
+          }}
+          className="text-primary hover:underline text-left font-semibold break-words whitespace-normal leading-snug text-[17px]"
+          data-testid="sale-line-product-name"
+        >
+          {item.productName}
+        </button>
+        {/* Colour has its own column when enabled; only repeat it here when that column is hidden. */}
+        {item.color && !showCol.color && (
+          <div className="text-xs text-muted-foreground mt-0.5">{item.color}</div>
+        )}
+        {/* Size column hidden (Columns button) means hidden: the size is not repeated under the
+            name (shop request, Dec 2026). */}
+      </td>
+      {colOrder.map((k) => (cells[k] ? <Fragment key={k}>{cells[k]}</Fragment> : null))}
       <td className="col-action px-0 py-1.5 text-center">
         <Button variant="ghost" size="icon" className="h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => actions.removeItem(item.id)}>
           <X className="h-3.5 w-3.5" />

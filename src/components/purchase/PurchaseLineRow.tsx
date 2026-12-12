@@ -1,4 +1,4 @@
-import { memo, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { Fragment, cloneElement, memo, useState, type ReactElement, type ReactNode, type Ref, type RefObject } from "react";
 import { AlertTriangle, ChevronDown, Pencil, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,8 +25,11 @@ import {
   nextInlineSearchIndex,
   purchaseInlineSearchRowSpans,
   purchaseLineMargin,
-  purchaseTotalRowSpans,
+  purchaseMovableColShown,
+  PURCHASE_MOVABLE_COLS,
+  type PurchaseMovableCol,
 } from "@/utils/purchaseLinesTable";
+import { BILL_COL_DRAG_CLASS, type BillColumnDragProps } from "@/hooks/useBillColumnOrder";
 import { formatMobileErpSizeCell } from "@/utils/retailErpWhatsAppProductLabel";
 
 /** The Purchase Entry line fields the row shows and edits. */
@@ -69,6 +72,11 @@ export type PurchaseLineColumns = {
   showDiscPercent: boolean;
   /** MARGIN ₹ / MARGIN % after TOTAL (Settings → Purchase). Default off. */
   showMargin?: boolean;
+  /**
+   * Order of the columns after ITEM NAME (Settings → Purchase "Drag to reorder bill columns").
+   * Pass the same array while it does not change (rows are memo). Default: the app's order.
+   */
+  colOrder?: readonly PurchaseMovableCol[];
 };
 
 export type PurchaseLineRowProps<T extends PurchaseLineRowItem> = PurchaseLineColumns & {
@@ -285,45 +293,19 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
   onImeiCorrection,
   showBatchExpiry,
   onUpdateText,
+  colOrder = PURCHASE_MOVABLE_COLS,
 }: PurchaseLineRowProps<T>) {
   const subTotal = computePurchaseLineSubTotal(item);
   const description = formatProductDescription(item);
   const warningInBill = !!barcodeWarning && barcodeWarning.includes("Duplicate barcode in this bill");
 
-  return (
-    <TableRow
-      className={`purchase-bill-line-row hover:bg-green-50/40 transition-colors ${index % 2 === 0 ? "bg-white" : "bg-slate-50/60"}`}
-    >
-      <TableCell className="w-[40px]">
-        <Checkbox
-          checked={selected}
-          onCheckedChange={() => onToggleSelect(item.temp_id)}
-          aria-label={`Select ${item.product_name} for printing`}
-        />
-      </TableCell>
-      <TableCell className="w-[60px] text-center font-medium">{index + 1}</TableCell>
-      <TableCell
-        className="col-product w-[20rem] max-w-[20rem] font-medium cursor-pointer"
-        title={description}
-        onDoubleClick={() => onOpenEdit(index, "product_name")}
-      >
-        <div className="entry-line-product-desc text-[15px] leading-snug font-semibold">{description}</div>
-        {showBatchExpiry && onUpdateText ? (
-          <BatchExpiryToggle
-            tempId={item.temp_id}
-            productName={item.product_name}
-            batchNo={item.batch_no ?? ""}
-            expiryDate={item.expiry_date ?? ""}
-            onUpdateText={onUpdateText}
-          />
-        ) : null}
-      </TableCell>
-      {showSize && (
+  const cells: Record<PurchaseMovableCol, ReactNode> = {
+    size: showSize ? (
         <TableCell className="pur-col-size w-[4.5rem] text-center text-[15px] font-bold">
           {(isMobileERPMode ? formatMobileErpSizeCell(item.size) : item.size) || "—"}
         </TableCell>
-      )}
-      {showBarcode && (
+    ) : null,
+    barcode: showBarcode ? (
       <TableCell className="pur-col-barcode w-[9rem]">
         {isMobileERPMode && imeiEditable ? (
           <Input
@@ -353,7 +335,8 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
           </div>
         )}
       </TableCell>
-      )}
+    ) : null,
+    qty: (
       <TableCell className="pur-col-num w-[5.5rem]">
         <div className="flex items-center gap-0.5">
           <QtyInput
@@ -379,6 +362,8 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
           />
         ) : null}
       </TableCell>
+    ),
+    pur_rate: (
       <TableCell className="pur-col-num w-[6.5rem]">
         <CalculatorInput
           value={item.pur_price}
@@ -394,6 +379,8 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
           />
         ) : null}
       </TableCell>
+    ),
+    sale_rate: (
       <TableCell className="pur-col-num w-[6.5rem]">
         <CalculatorInput
           value={item.sale_price}
@@ -401,7 +388,8 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
           className="w-full text-right text-[16px] bg-blue-50 border-blue-200 text-blue-800 font-bold h-10"
         />
       </TableCell>
-      {showMrp && (
+    ),
+    mrp: showMrp ? (
         <TableCell className="pur-col-num w-[6.5rem]">
           <CalculatorInput
             value={item.mrp || 0}
@@ -409,8 +397,8 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
             className="w-full text-right text-[15px] font-semibold"
           />
         </TableCell>
-      )}
-      {showHsn && (
+    ) : null,
+    hsn: showHsn ? (
         <TableCell
           className="pur-col-hsn w-[4.75rem] cursor-pointer text-center font-mono text-[13px] font-semibold tabular-nums"
           style={HSN_CELL_PADDING}
@@ -419,8 +407,8 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
         >
           {item.hsn_code?.trim() || <span className="text-muted-foreground">—</span>}
         </TableCell>
-      )}
-      {showGst && (
+    ) : null,
+    gst: showGst ? (
         <TableCell className="pur-col-num w-[5.5rem]">
           <Select value={String(item.gst_per)} onValueChange={(value) => onUpdate(item.temp_id, "gst_per", Number(value))}>
             <SelectTrigger className="w-full h-10 text-[15px] font-semibold">
@@ -436,11 +424,13 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
             </SelectContent>
           </Select>
         </TableCell>
-      )}
+    ) : null,
+    sub_total: (
       <TableCell className="pur-col-num w-[6rem] text-right text-[15px] font-semibold tabular-nums">
         ₹{subTotal.toFixed(2)}
       </TableCell>
-      {showDiscPercent && (
+    ),
+    disc_percent: showDiscPercent ? (
         <TableCell className="pur-col-num w-[5.5rem]">
           <Input
             type="number"
@@ -453,11 +443,44 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
             className="w-full text-right text-[14px] font-semibold"
           />
         </TableCell>
-      )}
+    ) : null,
+    total: (
       <TableCell className="pur-col-num w-[6rem] text-right text-[15px] font-bold tabular-nums text-green-700 bg-green-50/40 font-mono">
         ₹{item.line_total.toFixed(2)}
       </TableCell>
-      {showMargin && <PurchaseMarginCells item={item} />}
+    ),
+    margin: showMargin ? <PurchaseMarginCells item={item} /> : null,
+  };
+
+  return (
+    <TableRow
+      className={`purchase-bill-line-row hover:bg-green-50/40 transition-colors ${index % 2 === 0 ? "bg-white" : "bg-slate-50/60"}`}
+    >
+      <TableCell className="w-[40px]">
+        <Checkbox
+          checked={selected}
+          onCheckedChange={() => onToggleSelect(item.temp_id)}
+          aria-label={`Select ${item.product_name} for printing`}
+        />
+      </TableCell>
+      <TableCell className="w-[60px] text-center font-medium">{index + 1}</TableCell>
+      <TableCell
+        className="col-product w-[20rem] max-w-[20rem] font-medium cursor-pointer"
+        title={description}
+        onDoubleClick={() => onOpenEdit(index, "product_name")}
+      >
+        <div className="entry-line-product-desc text-[15px] leading-snug font-semibold">{description}</div>
+        {showBatchExpiry && onUpdateText ? (
+          <BatchExpiryToggle
+            tempId={item.temp_id}
+            productName={item.product_name}
+            batchNo={item.batch_no ?? ""}
+            expiryDate={item.expiry_date ?? ""}
+            onUpdateText={onUpdateText}
+          />
+        ) : null}
+      </TableCell>
+      {colOrder.map((k) => (cells[k] ? <Fragment key={k}>{cells[k]}</Fragment> : null))}
       <TableCell className="w-[40px]">
         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onRemove(item.temp_id)} title="Remove line">
           <X className="h-4 w-4 text-destructive" />
@@ -505,7 +528,11 @@ export const PurchaseLinesTableHeader = memo(function PurchaseLinesTableHeader({
   showDiscPercent,
   showMargin,
   hsnLabel = "HSN",
+  colOrder = PURCHASE_MOVABLE_COLS,
+  dragProps,
 }: PurchaseLineColumns & {
+  /** Settings → Purchase "Drag to reorder bill columns": drag handlers per heading; unset = no dragging. */
+  dragProps?: (key: PurchaseMovableCol) => BillColumnDragProps;
   allSelected: boolean;
   onToggleAll: () => void;
   isMobileERPMode: boolean;
@@ -527,27 +554,47 @@ export const PurchaseLinesTableHeader = memo(function PurchaseLinesTableHeader({
         </TableHead>
         <TableHead className="w-[60px]">SR.NO</TableHead>
         <TableHead className="col-product w-[20rem] max-w-[20rem]">ITEM NAME</TableHead>
-        {showSize && <TableHead className="pur-col-size w-[4.5rem] text-center">SIZE</TableHead>}
-        {showBarcode && <TableHead className="pur-col-barcode w-[9rem]">{isMobileERPMode ? "IMEI / BARCODE" : "BARCODE"}</TableHead>}
-        <TableHead className="pur-col-num w-[5.5rem] text-right pur-qty-col">QTY</TableHead>
-        <TableHead className="pur-col-num w-[6.5rem] text-right pur-rate-col">PUR.RATE</TableHead>
-        <TableHead className="pur-col-num w-[6.5rem] text-right sale-rate-col">SALE.RATE</TableHead>
-        {showMrp && <TableHead className="pur-col-num w-[6.5rem] text-right">MRP</TableHead>}
-        {showHsn && (
-          <TableHead className="pur-col-hsn w-[4.75rem] text-center" style={HSN_CELL_PADDING} title={hsnLabel}>
-            {hsnHeading(hsnLabel)}
-          </TableHead>
-        )}
-        {showGst && <TableHead className="pur-col-num w-[5.5rem] text-right">GST %</TableHead>}
-        <TableHead className="pur-col-num w-[6rem] text-right">SUB TOTAL</TableHead>
-        {showDiscPercent && <TableHead className="pur-col-num w-[5.5rem] text-right">DISC %</TableHead>}
-        <TableHead className="pur-col-num w-[6rem] text-right total-col">TOTAL</TableHead>
-        {showMargin && (
-          <>
-            <TableHead className="pur-col-num w-[5.5rem] text-right" title="Sale rate − (pur rate − disc %), per piece">MARGIN ₹</TableHead>
-            <TableHead className="pur-col-num w-[5rem] text-right" title="Margin ₹ as % of sale rate">MARGIN %</TableHead>
-          </>
-        )}
+        {(() => {
+          const heads: Record<PurchaseMovableCol, ReactNode> = {
+            size: showSize ? <TableHead className="pur-col-size w-[4.5rem] text-center">SIZE</TableHead> : null,
+            barcode: showBarcode ? <TableHead className="pur-col-barcode w-[9rem]">{isMobileERPMode ? "IMEI / BARCODE" : "BARCODE"}</TableHead> : null,
+            qty: <TableHead className="pur-col-num w-[5.5rem] text-right pur-qty-col">QTY</TableHead>,
+            pur_rate: <TableHead className="pur-col-num w-[6.5rem] text-right pur-rate-col">PUR.RATE</TableHead>,
+            sale_rate: <TableHead className="pur-col-num w-[6.5rem] text-right sale-rate-col">SALE.RATE</TableHead>,
+            mrp: showMrp ? <TableHead className="pur-col-num w-[6.5rem] text-right">MRP</TableHead> : null,
+            hsn: showHsn ? (
+              <TableHead className="pur-col-hsn w-[4.75rem] text-center" style={HSN_CELL_PADDING} title={hsnLabel}>
+                {hsnHeading(hsnLabel)}
+              </TableHead>
+            ) : null,
+            gst: showGst ? <TableHead className="pur-col-num w-[5.5rem] text-right">GST %</TableHead> : null,
+            sub_total: <TableHead className="pur-col-num w-[6rem] text-right">SUB TOTAL</TableHead>,
+            disc_percent: showDiscPercent ? <TableHead className="pur-col-num w-[5.5rem] text-right">DISC %</TableHead> : null,
+            total: <TableHead className="pur-col-num w-[6rem] text-right total-col">TOTAL</TableHead>,
+            margin: null,
+          };
+          return colOrder.map((k) => {
+            const drag = dragProps ? dragProps(k) : {};
+            if (k === "margin") {
+              if (!showMargin) return null;
+              // MARGIN ₹ and MARGIN % move together; either heading drags the pair.
+              return (
+                <Fragment key={k}>
+                  <TableHead {...drag} className={cn("pur-col-num w-[5.5rem] text-right", dragProps && BILL_COL_DRAG_CLASS)} title="Sale rate − (pur rate − disc %), per piece">MARGIN ₹</TableHead>
+                  <TableHead {...drag} className={cn("pur-col-num w-[5rem] text-right", dragProps && BILL_COL_DRAG_CLASS)} title="Margin ₹ as % of sale rate">MARGIN %</TableHead>
+                </Fragment>
+              );
+            }
+            const el = heads[k] as ReactElement<{ className?: string; title?: string }> | null;
+            if (!el) return null;
+            return cloneElement(el, {
+              key: k,
+              ...drag,
+              title: el.props.title ?? drag.title,
+              className: cn(el.props.className, dragProps && BILL_COL_DRAG_CLASS),
+            });
+          });
+        })()}
         <TableHead className="w-[40px]"></TableHead>
         <TableHead className="w-[40px]">Action</TableHead>
       </TableRow>
@@ -632,18 +679,27 @@ export function PurchaseInlineSearchRow({
   );
 }
 
-/** Total row under the lines: the bill's total QTY under the QTY column. */
-export function PurchaseLinesTotalRow({ totalQty, ...cols }: PurchaseLineColumns & { totalQty: number }) {
-  const spans = purchaseTotalRowSpans(cols);
+/** Total row under the lines: the bill's total QTY under the QTY column (wherever it was dragged). */
+export function PurchaseLinesTotalRow({ totalQty, colOrder = PURCHASE_MOVABLE_COLS, ...cols }: PurchaseLineColumns & { totalQty: number }) {
+  const shown = purchaseMovableColShown(cols);
   return (
     <TableRow className="bg-muted/50 font-semibold">
-      <TableCell colSpan={spans.label} className="text-right font-semibold">
+      {/* Over tick, SR NO and ITEM NAME. */}
+      <TableCell colSpan={3} className="text-right font-semibold">
         Total:
       </TableCell>
-      {/* Under BARCODE; none when that column is off (an extra cell made an empty column). */}
-      {cols.showBarcode !== false ? <TableCell></TableCell> : null}
-      <TableCell className="text-right font-semibold tabular-nums">{totalQty}</TableCell>
-      <TableCell colSpan={spans.rest}></TableCell>
+      {colOrder
+        .filter((k) => shown[k])
+        .map((k) =>
+          k === "qty" ? (
+            <TableCell key={k} className="text-right font-semibold tabular-nums">
+              {totalQty}
+            </TableCell>
+          ) : (
+            <TableCell key={k} colSpan={k === "margin" ? 2 : undefined}></TableCell>
+          ),
+        )}
+      <TableCell colSpan={2}></TableCell>
     </TableRow>
   );
 }

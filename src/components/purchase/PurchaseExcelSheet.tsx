@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 import { fetchProductAttributeLists, type AttributeListsDb } from "@/lib/data/productAttributeLists";
 import { searchPurchaseProducts, searchPurchaseVariants, type PurchaseVariantRow } from "@/lib/data/purchaseVariantLookups";
 import { purchaseLineMargin } from "@/utils/purchaseLinesTable";
+import { BILL_COL_DRAG_CLASS, useBillColumnOrder } from "@/hooks/useBillColumnOrder";
+import { BillColumnOrderReset } from "@/components/BillColumnOrderReset";
 import {
   SHEET_COLUMNS_STORAGE_KEY,
   SHEET_HSN_ADDED_KEY,
@@ -59,6 +61,29 @@ const TEXT_COLS: Array<Extract<Col, { kind: "text" }>> = [
   { key: "color", kind: "text", label: "Colour", list: "color", width: "w-28" },
   { key: "size", kind: "text", label: "Size", width: "w-20" },
   { key: "barcode", kind: "text", label: "Barcode", width: "w-36" },
+];
+
+/** Sheet columns after Product name, in the app's own order (drag & drop reorders them). */
+type SheetMovableKey = TextKey | NumKey | "line_total" | "margin_amt" | "margin_pct";
+const SHEET_MOVABLE_KEYS: readonly SheetMovableKey[] = [
+  "category",
+  "brand",
+  "style",
+  "uom",
+  "color",
+  "size",
+  "barcode",
+  "qty",
+  "pur_price",
+  "mrp",
+  "sale_disc_per",
+  "sale_price",
+  "hsn_code",
+  "gst_per",
+  "discount_percent",
+  "line_total",
+  "margin_amt",
+  "margin_pct",
 ];
 
 const money = (n: number) =>
@@ -114,6 +139,10 @@ export type PurchaseExcelSheetProps<T extends SheetLine> = {
    * and Total Qty), so the sheet gets the height. Unset: a bar above the sheet.
    */
   toolbarTarget?: HTMLElement | null;
+  /** Settings → Purchase "Drag to reorder bill columns": headings after Product name can be dragged. */
+  columnDragOn?: boolean;
+  /** Login, for the saved column order (per user, this computer). */
+  userId?: string;
 };
 
 export function PurchaseExcelSheet<T extends SheetLine>({
@@ -128,6 +157,8 @@ export function PurchaseExcelSheet<T extends SheetLine>({
   disabled,
   rowErrors,
   toolbarTarget,
+  columnDragOn = false,
+  userId,
 }: PurchaseExcelSheetProps<T>) {
   const [optional, setOptional] = useState<SheetColumnKey[]>(() => readStoredColumns(showMrp, showHsn));
   const [ghostId, setGhostId] = useState(newTempId);
@@ -174,36 +205,39 @@ export function PurchaseExcelSheet<T extends SheetLine>({
     });
   };
 
+  // Settings → Purchase "Drag to reorder bill columns": this user's order after Product name.
+  const sheetCols = useBillColumnOrder<SheetMovableKey>("purchase-sheet", SHEET_MOVABLE_KEYS, organizationId, userId, columnDragOn);
+
   const columns = useMemo<Col[]>(() => {
     const on = new Set(optional);
+    const byKey: Partial<Record<SheetMovableKey, Col>> = {};
+    for (const c of TEXT_COLS) {
+      // HSN is needed for a new item, so it always shows when the shop uses HSN.
+      if (c.key === "hsn_code" ? showHsn || on.has(c.key) : on.has(c.key)) byKey[c.key] = c;
+    }
+    byKey.qty = { key: "qty", kind: "num", label: "Qty", width: "w-20", accent: "after:bg-orange-400" };
+    byKey.pur_price = { key: "pur_price", kind: "num", label: "Pur rate", width: "w-28", accent: "after:bg-amber-400" };
+    // MRP → Sale Disc % → Sale rate, as on Add Product.
+    if (on.has("mrp")) {
+      byKey.mrp = { key: "mrp", kind: "num", label: "MRP", width: "w-24", accent: "after:bg-sky-400" };
+      byKey.sale_disc_per = { key: "sale_disc_per", kind: "num", label: "Sale disc %", width: "w-24" };
+    }
+    byKey.sale_price = { key: "sale_price", kind: "num", label: "Sale rate", width: "w-28", accent: "after:bg-emerald-400" };
+    if (on.has("gst_per")) byKey.gst_per = { key: "gst_per", kind: "num", label: "GST %", width: "w-20" };
+    if (on.has("discount_percent")) byKey.discount_percent = { key: "discount_percent", kind: "num", label: "Disc %", width: "w-20" };
+    byKey.line_total = { key: "line_total", kind: "amount", label: "Amount" };
+    // Worked out, as on the normal screen: sale rate − (pur rate − Disc %), per piece; % on sale rate.
+    if (showMargin) {
+      byKey.margin_amt = { key: "margin_amt", kind: "margin", label: "Margin ₹" };
+      byKey.margin_pct = { key: "margin_pct", kind: "margin", label: "Margin %" };
+    }
+    // Default order (SHEET_MOVABLE_KEYS): name → text columns → Qty → rates → HSN beside GST % →
+    // Disc % → Amount → Margin, so name → Qty → rates stays quick. A user may drag another order.
     return [
       { key: "product_name", kind: "name", label: "Product name" },
-      ...TEXT_COLS.filter((c) => c.key !== "hsn_code" && on.has(c.key)),
-      { key: "qty", kind: "num", label: "Qty", width: "w-20", accent: "after:bg-orange-400" },
-      { key: "pur_price", kind: "num", label: "Pur rate", width: "w-28", accent: "after:bg-amber-400" },
-      // MRP → Sale Disc % → Sale rate, as on Add Product.
-      ...(on.has("mrp")
-        ? ([
-            { key: "mrp", kind: "num", label: "MRP", width: "w-24", accent: "after:bg-sky-400" },
-            { key: "sale_disc_per", kind: "num", label: "Sale disc %", width: "w-24" },
-          ] as const)
-        : []),
-      { key: "sale_price", kind: "num", label: "Sale rate", width: "w-28", accent: "after:bg-emerald-400" },
-      // HSN beside GST % (they go together), after the prices, so name → Qty → rates stays quick.
-      // HSN is needed for a new item, so it always shows when the shop uses HSN.
-      ...TEXT_COLS.filter((c) => c.key === "hsn_code" && (showHsn || on.has(c.key))),
-      ...(on.has("gst_per") ? [{ key: "gst_per", kind: "num", label: "GST %", width: "w-20" } as const] : []),
-      ...(on.has("discount_percent") ? [{ key: "discount_percent", kind: "num", label: "Disc %", width: "w-20" } as const] : []),
-      { key: "line_total", kind: "amount", label: "Amount" },
-      // Worked out, as on the normal screen: sale rate − (pur rate − Disc %), per piece; % on sale rate.
-      ...(showMargin
-        ? ([
-            { key: "margin_amt", kind: "margin", label: "Margin ₹" },
-            { key: "margin_pct", kind: "margin", label: "Margin %" },
-          ] as const)
-        : []),
+      ...sheetCols.order.map((k) => byKey[k]).filter((c): c is Col => !!c),
     ];
-  }, [optional, showHsn, showMargin]);
+  }, [optional, showHsn, showMargin, sheetCols.order]);
   /** Cells the cursor visits (Amount is worked out). */
   const editableCount = columns.filter((c) => c.kind !== "amount" && c.kind !== "margin").length;
 
@@ -341,7 +375,9 @@ export function PurchaseExcelSheet<T extends SheetLine>({
       setGhostId(newTempId());
     }
     setSuggest(null);
-    const qtyCol = columns.findIndex((c) => c.key === "qty");
+    // The cursor index counts only the cells it visits (Amount / Margin are skipped), so Qty's
+    // place is counted among those: a dragged-in Amount before Qty must not shift it.
+    const qtyCol = columns.filter((c) => c.kind !== "amount" && c.kind !== "margin").findIndex((c) => c.key === "qty");
     focusCell(row, qtyCol);
   };
 
@@ -492,14 +528,20 @@ export function PurchaseExcelSheet<T extends SheetLine>({
         createPortal(
           <div className="flex min-w-0 flex-1 items-center gap-3" data-testid="purchase-sheet-bar">
             {sheetTitle}
-            <div className="ml-auto shrink-0">{columnsButton}</div>
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              {sheetCols.enabled ? <BillColumnOrderReset isCustom={sheetCols.isCustom} onReset={sheetCols.reset} testId="purchase-sheet-col-order-reset" /> : null}
+              {columnsButton}
+            </div>
           </div>,
           toolbarTarget,
         )
       ) : (
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 bg-gradient-to-r from-slate-50 via-white to-emerald-50/40 px-3 py-2" data-testid="purchase-sheet-bar">
           {sheetTitle}
-          <div className="ml-auto flex items-center gap-2">{columnsButton}</div>
+          <div className="ml-auto flex items-center gap-2">
+            {sheetCols.enabled ? <BillColumnOrderReset isCustom={sheetCols.isCustom} onReset={sheetCols.reset} testId="purchase-sheet-col-order-reset" /> : null}
+            {columnsButton}
+          </div>
         </div>
       )}
 
@@ -512,7 +554,9 @@ export function PurchaseExcelSheet<T extends SheetLine>({
               {columns.map((c) => (
                 <th
                   key={c.key}
+                  {...(c.kind === "name" ? {} : sheetCols.dragProps(c.key))}
                   className={cn(
+                    c.kind !== "name" && sheetCols.enabled && BILL_COL_DRAG_CLASS,
                     // The app's table style greys every header cell; the sheet's header is white on dark.
                     "relative whitespace-nowrap border-r border-slate-700 px-2 py-2 text-white",
                     (c.kind === "text" || c.kind === "num") && c.width,

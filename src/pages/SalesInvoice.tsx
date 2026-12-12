@@ -13,7 +13,10 @@ import { isSaleNumberActiveUniqueViolation } from "@/utils/saleRestoreNumber";
 import { useSaleBillViewPrefs } from "@/hooks/useSaleBillViewPrefs";
 import { useSaleLinesCost } from "@/hooks/useSaleLinesCost";
 import { saleLineMargin, type SaleLineMargin } from "@/lib/saleLineLandingCost";
-import { applySaleBillViewPrefs, orderSaleBillLines, type SaleBillChoosableCol } from "@/lib/saleBillViewPrefs";
+import { applySaleBillViewPrefs, orderSaleBillLines, SALE_BILL_MOVABLE_COLS, type SaleBillChoosableCol, type SaleBillMovableCol } from "@/lib/saleBillViewPrefs";
+import { isBillColumnDragOn } from "@/lib/billColumnOrder";
+import { BILL_COL_DRAG_CLASS, useBillColumnOrder } from "@/hooks/useBillColumnOrder";
+import { BillColumnOrderReset } from "@/components/BillColumnOrderReset";
 import { SALE_BILL_LINES_VIEWS, readSaleBillLinesView, type SaleBillLinesView } from "@/lib/saleBillSizeGrid";
 import { LIVE_STOCK_REFRESH_MS, fetchVariantStock, qtyByVariant, saleLineLiveStock } from "@/lib/saleLineLiveStock";
 import {
@@ -22,7 +25,7 @@ import {
   scaleItemBarcodeCandidates,
   scaleQuantity,
 } from "@/lib/scaleBarcode";
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, Fragment, cloneElement, type ReactElement, type ReactNode } from "react";
 import { describeLines, duplicableSaleItems, linesWithNoStock } from "@/lib/saleDuplicateInvoice";
 import {
   isSaleFocusQtyAfterAddEnabled,
@@ -490,16 +493,6 @@ export default function SalesInvoice() {
   const showCol = useMemo(() => applySaleBillViewPrefs(allowedCol, saleViewPrefs), [allowedCol, saleViewPrefs]);
   const hsnColLabel = (productFieldSettings.hsn_code?.label?.trim() || "HSN").toUpperCase();
   const colorColLabel = (productFieldSettings.color?.label?.trim() || "Color").toUpperCase();
-  /** Total-row colSpans must match visible header columns (table-layout: fixed breaks when wrong). */
-  const saleLineLeadColSpan =
-    2 + (showCol.stock ? 1 : 0) + (showCol.size ? 1 : 0) + (showCol.color ? 1 : 0) + (showCol.barcode ? 1 : 0) + (showCol.hsn ? 1 : 0); // #, product, then the optional ones
-  const saleLineMidColSpan =
-    (showCol.box ? 1 : 0) +
-    (showCol.mrp ? 1 : 0) +
-    1 +
-    (showCol.disc_percent ? 1 : 0) +
-    (showCol.disc_amount ? 1 : 0) +
-    (showCol.gst ? 1 : 0);
   const location = useLocation();
   // Several Sale Bill windows (Sale Bill 2 = ?w=2): each keeps its own unsaved bill.
   const saleWindowInstance = entryWindowInstance("sales-invoice", location.search);
@@ -1140,6 +1133,9 @@ export default function SalesInvoice() {
   // Fetch settings (centralized, cached 5min)
   const { data: settingsData, isFetched: settingsFetched } = useSettings();
   const serviceDefaultQty = useMemo(() => resolveServiceDefaultQty(settingsData as Record<string, any> | null), [settingsData]);
+  // Settings → Sale "Drag to reorder bill columns": this user's order of the columns after PRODUCT.
+  const saleColDragOn = isBillColumnDragOn((settingsData as { sale_settings?: unknown } | null)?.sale_settings);
+  const saleCols = useBillColumnOrder<SaleBillMovableCol>("sale", SALE_BILL_MOVABLE_COLS, currentOrganization?.id, user?.id, saleColDragOn);
   // Settings → Sale "Cursor to Qty after adding a product" (the Qty window, when also on,
   // already took the quantity).
   const saleEditQtyOnAdd =
@@ -3756,6 +3752,7 @@ export default function SalesInvoice() {
 
   const lineGrid = useSalesInvoiceLineGridKeyboard({
     showCol,
+    colOrder: saleCols.order,
     displayRowCount: displayLineItems.length,
     getItemIdForRow: getDisplayItemIdForRow,
     scrollContainerRef: tableContainerRef,
@@ -6455,6 +6452,10 @@ Thank you for choosing us!`;
               }}
             />
 
+            {saleCols.enabled && linesView === "barcode" ? (
+              <BillColumnOrderReset isCustom={saleCols.isCustom} onReset={saleCols.reset} testId="sale-col-order-reset" />
+            ) : null}
+
             {/* Lines view: barcode wise / size wise (default from Settings → Sale). */}
             <div
               className="ml-auto flex items-center rounded-lg bg-slate-100 p-1 ring-1 ring-slate-200"
@@ -6523,37 +6524,53 @@ Thank you for choosing us!`;
               <tr ref={lineTableHeadRowRef} className="bg-slate-800 border-b-2 border-blue-600">
                 <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-10 rounded-tl-lg">#</th>
                 <th className="col-product text-left text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3">PRODUCT</th>
-                {showCol.stock && <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-1 w-[9.5rem]" title="Live stock of the barcode (screen only, not printed). The clock icon: older stock of the same item.">STOCK</th>}
-                {showCol.size && <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-20">SIZE</th>}
-                {showCol.color && <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-36">{colorColLabel}</th>}
-                {showCol.barcode && <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-24">BARCODE</th>}
-                {showCol.hsn && <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-20">{hsnColLabel}</th>}
-                <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-2 sale-col-qty">QTY</th>
-                {showOrderQtyCol && (
-                  <th
-                    className="text-center text-[13px] uppercase tracking-[.04em] font-bold h-12 text-white px-1 w-[5.25rem] leading-tight"
-                    title="Quantity the selected sale order asks for (still to deliver)"
-                  >
-                    ORDER<br />QTY
-                  </th>
-                )}
-                {showCol.box && <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-2 w-16">BOX</th>}
-                {showCol.mrp && <th className="text-right text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-2 sale-col-mrp">MRP</th>}
-                <th className="text-right text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-2 sale-col-price">PRICE</th>
-                {showMarkdownCol && <th className="text-right text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-2 w-24" title="Markdown % off the price, before Disc %">MKDN%</th>}
-                {showCol.disc_percent && <th className="text-right text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-2 w-20">DISC%</th>}
-                {showCol.disc_amount && <th className="text-right text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-2 w-24">DISC ₹</th>}
-                {showCol.gst && <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-2 w-[5.5rem]">GST%</th>}
-                <th className={cn("text-right text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-2 sale-col-total bg-blue-700", !showCol.margin && "rounded-tr-lg")}>TOTAL</th>
-                {showCol.margin && (
-                  <th
-                    className="text-right text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-2 w-[7.5rem] bg-emerald-700 rounded-tr-lg"
-                    title="Line total less the purchase cost with GST (landing cost of the latest purchase bill). Screen only, not printed."
-                    data-testid="sale-col-margin-head"
-                  >
-                    MARGIN
-                  </th>
-                )}
+                {(() => {
+                  const th = "text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white";
+                  const heads: Record<SaleBillMovableCol, ReactNode> = {
+                    stock: showCol.stock ? <th className={`text-center ${th} px-1 w-[9.5rem]`} title="Live stock of the barcode (screen only, not printed). The clock icon: older stock of the same item.">STOCK</th> : null,
+                    size: showCol.size ? <th className={`text-center ${th} px-3 w-20`}>SIZE</th> : null,
+                    color: showCol.color ? <th className={`text-center ${th} px-3 w-36`}>{colorColLabel}</th> : null,
+                    barcode: showCol.barcode ? <th className={`text-center ${th} px-3 w-24`}>BARCODE</th> : null,
+                    hsn: showCol.hsn ? <th className={`text-center ${th} px-3 w-20`}>{hsnColLabel}</th> : null,
+                    qty: <th className={`text-center ${th} px-2 sale-col-qty`}>QTY</th>,
+                    order_qty: showOrderQtyCol ? (
+                      <th
+                        className="text-center text-[13px] uppercase tracking-[.04em] font-bold h-12 text-white px-1 w-[5.25rem] leading-tight"
+                        title="Quantity the selected sale order asks for (still to deliver)"
+                      >
+                        ORDER<br />QTY
+                      </th>
+                    ) : null,
+                    box: showCol.box ? <th className={`text-center ${th} px-2 w-16`}>BOX</th> : null,
+                    mrp: showCol.mrp ? <th className={`text-right ${th} px-2 sale-col-mrp`}>MRP</th> : null,
+                    price: <th className={`text-right ${th} px-2 sale-col-price`}>PRICE</th>,
+                    markdown: showMarkdownCol ? <th className={`text-right ${th} px-2 w-24`} title="Markdown % off the price, before Disc %">MKDN%</th> : null,
+                    disc_percent: showCol.disc_percent ? <th className={`text-right ${th} px-2 w-20`}>DISC%</th> : null,
+                    disc_amount: showCol.disc_amount ? <th className={`text-right ${th} px-2 w-24`}>DISC ₹</th> : null,
+                    gst: showCol.gst ? <th className={`text-center ${th} px-2 w-[5.5rem]`}>GST%</th> : null,
+                    total: <th className={`text-right ${th} px-2 sale-col-total bg-blue-700`}>TOTAL</th>,
+                    margin: showCol.margin ? (
+                      <th
+                        className={`text-right ${th} px-2 w-[7.5rem] bg-emerald-700`}
+                        title="Line total less the purchase cost with GST (landing cost of the latest purchase bill). Screen only, not printed."
+                        data-testid="sale-col-margin-head"
+                      >
+                        MARGIN
+                      </th>
+                    ) : null,
+                  };
+                  const shown = saleCols.order.filter((k) => heads[k]);
+                  return shown.map((k, i) => {
+                    const el = heads[k] as ReactElement<{ className?: string; title?: string }>;
+                    const drag = saleCols.dragProps(k);
+                    return cloneElement(el, {
+                      key: k,
+                      ...drag,
+                      title: el.props.title ?? drag.title,
+                      className: cn(el.props.className, saleCols.enabled && BILL_COL_DRAG_CLASS, i === shown.length - 1 && "rounded-tr-lg"),
+                    });
+                  });
+                })()}
                 <th className="col-action h-10 bg-slate-800" aria-hidden="true" />
               </tr>
             </thead>
@@ -6618,6 +6635,7 @@ Thank you for choosing us!`;
                       buildCellProps={lineGrid.buildCellProps}
                       editInputRef={lineGrid.editInputRef}
                       actions={saleRowActions}
+                      colOrder={saleCols.order}
                     />
                   );
                 });
@@ -6639,23 +6657,28 @@ Thank you for choosing us!`;
               {/* Total Row */}
               {lineItems.some(item => item.productId) && (
                 <tr className="bg-muted/50 font-medium">
-                  <td className="px-3 py-2" colSpan={saleLineLeadColSpan} />
-                  <td className="sale-col-qty text-center font-bold text-primary text-sm tabular-nums px-1.5 py-2">
+                  <td className="px-3 py-2" colSpan={2} />
+                  {(() => {
+                    const cellsOf: Partial<Record<SaleBillMovableCol, ReactNode>> = {
+                      qty: (
+                        <td className="sale-col-qty text-center font-bold text-primary text-sm tabular-nums px-1.5 py-2">
                     {lineItems.reduce((sum, item) => sum + (item.productId ? item.quantity : 0), 0)}
                   </td>
-                  {showOrderQtyCol && (
-                    <td
+                      ),
+                      order_qty: showOrderQtyCol ? (
+                        <td
                       className="text-center font-bold text-slate-700 text-sm tabular-nums px-1.5 py-2"
                       data-testid="sale-order-qty-total"
                       title="Total the selected sale order asks for"
                     >
                       {orderRequiredTotal}
                     </td>
-                  )}
-                  <td className="px-3 py-2" colSpan={saleLineMidColSpan + (showMarkdownCol ? 1 : 0)} />
-                  <td className="sale-col-total text-right font-bold text-sm tabular-nums px-2 py-2">₹{grossAmount.toFixed(2)}</td>
-                  {showCol.margin && (
-                    <td
+                      ) : null,
+                      total: (
+                        <td className="sale-col-total text-right font-bold text-sm tabular-nums px-2 py-2">₹{grossAmount.toFixed(2)}</td>
+                      ),
+                      margin: showCol.margin ? (
+                        <td
                       className={cn(
                         "text-right font-bold text-sm tabular-nums px-2 py-2 leading-tight",
                         marginTotal.amount < 0 ? "text-red-600" : "text-emerald-700",
@@ -6676,7 +6699,17 @@ Thank you for choosing us!`;
                         "—"
                       )}
                     </td>
-                  )}
+                      ) : null,
+                    };
+                    const shownCol: Record<SaleBillMovableCol, boolean> = {
+                      stock: !!showCol.stock, size: !!showCol.size, color: !!showCol.color, barcode: !!showCol.barcode, hsn: !!showCol.hsn,
+                      qty: true, order_qty: showOrderQtyCol, box: !!showCol.box, mrp: !!showCol.mrp, price: true, markdown: showMarkdownCol,
+                      disc_percent: !!showCol.disc_percent, disc_amount: !!showCol.disc_amount, gst: !!showCol.gst, total: true, margin: !!showCol.margin,
+                    };
+                    return saleCols.order
+                      .filter((k) => shownCol[k])
+                      .map((k) => <Fragment key={k}>{cellsOf[k] ?? <td className="px-3 py-2" />}</Fragment>);
+                  })()}
                   <td className="px-1 py-2" />
                 </tr>
               )}
