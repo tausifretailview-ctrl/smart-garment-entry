@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600"><rect width="600" height="600" fill="#eef2f7"/><defs><pattern id="p" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#1e3a6e"/><path d="M0 4h8M4 0v8" stroke="#2c4f8f" stroke-width="0.6" opacity="0.35"/></pattern><linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0.25"/><stop offset="0.35" stop-color="#fff" stop-opacity="0.18"/><stop offset="0.6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.35"/></linearGradient></defs>
+<ellipse cx="300" cy="470" rx="250" ry="28" fill="#000" opacity="0.12"/>
+<path d="M120 300 L120 300 L560 470 L560 520 L120 360 Z" fill="url(#p)"/>
+<path d="M120 360 L560 520 L560 530 L120 368Z" fill="#000" opacity="0.15"/>
+<rect x="60" y="150" width="420" height="210" rx="10" fill="url(#p)"/>
+<rect x="60" y="150" width="420" height="210" rx="10" fill="url(#sh)"/>
+<ellipse cx="480" cy="255" rx="45" ry="105" fill="url(#p)"/>
+<ellipse cx="480" cy="255" rx="45" ry="105" fill="#000" opacity="0.12"/>
+<g fill="none" stroke="#000" opacity="0.18" stroke-width="2"><ellipse cx="480" cy="255" rx="9" ry="20"/><ellipse cx="480" cy="255" rx="14" ry="32"/><ellipse cx="480" cy="255" rx="19" ry="44"/><ellipse cx="480" cy="255" rx="24" ry="56"/><ellipse cx="480" cy="255" rx="29" ry="68"/><ellipse cx="480" cy="255" rx="34" ry="80"/><ellipse cx="480" cy="255" rx="40" ry="92"/></g>
+<ellipse cx="480" cy="255" rx="9" ry="20" fill="#d6c3a0" stroke="#8b6f47" stroke-width="3"/>
+<rect x="250" y="185" width="120" height="60" rx="6" fill="#fff" opacity="0.95"/>
+<text x="310" y="210" font-family="Arial" font-size="15" font-weight="700" text-anchor="middle" fill="#333">FABRIC ROLL</text>
+<text x="310" y="232" font-family="Arial" font-size="13" text-anchor="middle" fill="#555">MTR</text><rect x="0" y="540" width="600" height="60" fill="#1f2937" opacity="0.85"/><text x="300" y="579" font-family="Segoe UI,Arial,sans-serif" font-size="26" font-weight="600" fill="#fff" text-anchor="middle">Cotton Cambric · Navy Blue</text></svg>

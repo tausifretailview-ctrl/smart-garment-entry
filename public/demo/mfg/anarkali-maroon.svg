@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600"><rect width="600" height="600" fill="#f7eef0"/><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity="0.18"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.12"/><stop offset="1" stop-color="#000" stop-opacity="0.18"/></linearGradient></defs>
+<path d="M300 40 Q300 70 300 95" stroke="#888" stroke-width="3" fill="none"/>
+<path d="M200 110 Q300 70 400 110" stroke="#777" stroke-width="5" fill="none" stroke-linecap="round"/>
+<path d="M230 120 Q300 150 370 120 L400 135 L470 230 L440 255 L395 200 L395 250 Q470 420 500 500 Q300 530 100 500 Q130 420 205 250 L205 200 L160 255 L130 230 L200 135 Z" fill="#7b1e2b"/>
+<path d="M230 120 Q300 150 370 120 L400 135 L470 230 L440 255 L395 200 L395 250 Q470 420 500 500 Q300 530 100 500 Q130 420 205 250 L205 200 L160 255 L130 230 L200 135 Z" fill="url(#g)"/>
+<path d="M265 118 Q300 175 335 118" fill="none" stroke="#f2c14e" stroke-width="5"/>
+<line x1="300" y1="150" x2="300" y2="245" stroke="#f2c14e" stroke-width="3"/>
+<circle cx="300" cy="170" r="5" fill="#c8a165" stroke="#7a5a2a"/><circle cx="300" cy="194" r="5" fill="#c8a165" stroke="#7a5a2a"/><circle cx="300" cy="218" r="5" fill="#c8a165" stroke="#7a5a2a"/><circle cx="300" cy="242" r="5" fill="#c8a165" stroke="#7a5a2a"/>
+<path d="M205 250 Q300 275 395 250" fill="none" stroke="#f2c14e" stroke-width="10" stroke-dasharray="4 6"/><rect x="0" y="540" width="600" height="60" fill="#1f2937" opacity="0.85"/><text x="300" y="579" font-family="Segoe UI,Arial,sans-serif" font-size="26" font-weight="600" fill="#fff" text-anchor="middle">Rayon Anarkali · Maroon</text></svg>

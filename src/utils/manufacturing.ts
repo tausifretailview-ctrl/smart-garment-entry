@@ -288,3 +288,64 @@ export function computeLotCost(input: LotCostInput): LotCost {
     per_piece: goodPieces > 0 ? round2(total / goodPieces) : 0,
   };
 }
+
+// ─────────────── Lot journey (fabric → cutting → stages → stock → packing) ───────────────
+
+export type LotJourneyState = "done" | "active" | "todo";
+
+export interface LotJourneyStep {
+  key: string;
+  kind: "fabric" | "cutting" | "stage" | "finished" | "packing";
+  stage_id?: string;
+  state: LotJourneyState;
+  /** Main number of the step (metres for fabric, pieces otherwise). */
+  value: number;
+  /** What the value is out of (pieces that reached the step), when it helps. */
+  of?: number;
+}
+
+/**
+ * One line per step of a lot for the journey strip. A step is done when nothing more is waiting
+ * at it, active when work has started (or is waiting there), to do when nothing reached it yet.
+ */
+export function computeLotJourney(input: {
+  status: MfgLotStatus;
+  issuedMeters: number;
+  cutTotal: number;
+  flow: LotFlow;
+  finishedTotal: number;
+  packedTotal: number;
+}): LotJourneyStep[] {
+  const { status, flow } = input;
+  const issued = Math.max(n0(input.issuedMeters), 0);
+  const cut = Math.max(n0(input.cutTotal), 0);
+  const finished = Math.max(n0(input.finishedTotal), 0);
+  const packed = Math.max(n0(input.packedTotal), 0);
+  const cutSaved = status === "cut" || status === "finished";
+  const steps: LotJourneyStep[] = [
+    { key: "fabric", kind: "fabric", value: round3(issued), state: issued > 0 ? (cutSaved ? "done" : "active") : "todo" },
+    { key: "cutting", kind: "cutting", value: round3(cut), state: cutSaved ? "done" : issued > 0 ? "active" : "todo" },
+  ];
+  for (const s of flow.stages) {
+    const touched = s.sent > 0 || s.good > 0;
+    const waiting = s.available > 0.0005 || s.pending > 0.0005;
+    const state: LotJourneyState =
+      !cutSaved || s.input <= 0 ? "todo" : !touched ? "active" : waiting ? "active" : "done";
+    steps.push({ key: `stage:${s.stage_id}`, kind: "stage", stage_id: s.stage_id, value: s.good, of: s.input, state });
+  }
+  steps.push({
+    key: "finished",
+    kind: "finished",
+    value: round3(finished),
+    of: flow.output,
+    state: status === "finished" ? "done" : finished > 0 || (cutSaved && flow.readyForStock > 0) ? "active" : "todo",
+  });
+  steps.push({
+    key: "packing",
+    kind: "packing",
+    value: round3(packed),
+    of: round3(finished),
+    state: finished <= 0 ? "todo" : packed + 0.0005 >= finished && status === "finished" ? "done" : packed > 0 || finished > 0 ? "active" : "todo",
+  });
+  return steps;
+}

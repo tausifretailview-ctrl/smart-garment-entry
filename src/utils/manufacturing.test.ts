@@ -3,6 +3,7 @@ import {
   computeDesignStandardCost,
   computeLotCost,
   computeLotFlow,
+  computeLotJourney,
   DEFAULT_MANUFACTURER_ERP,
   DEFAULT_MFG_STAGES,
   jobCardRemaining,
@@ -160,5 +161,46 @@ describe("computeLotCost", () => {
 
   it("returns 0 per piece when nothing is good yet", () => {
     expect(computeLotCost({ rolls: [], trimsPerPiece: 0, cutTotal: 0, cuttingRate: 0, cards: [], overheadPerPiece: 0, goodPieces: 0 }).per_piece).toBe(0);
+  });
+});
+
+describe("computeLotJourney", () => {
+  const card = (stage_id: string, sent: number, good: number, status: "open" | "closed") => ({
+    stage_id,
+    sent_qty: sent,
+    rate: 0,
+    status,
+    closed_short_qty: 0,
+    receipts: good ? [{ good_qty: good, rejected_qty: 0, wasted_qty: 0 }] : [],
+  });
+
+  it("shows a lot with fabric issued but cutting not saved", () => {
+    const flow = computeLotFlow(["st"], 0, [], 0);
+    const steps = computeLotJourney({ status: "open", issuedMeters: 84, cutTotal: 0, flow, finishedTotal: 0, packedTotal: 0 });
+    expect(steps.map((s) => [s.key, s.state])).toEqual([
+      ["fabric", "active"],
+      ["cutting", "active"],
+      ["stage:st", "todo"],
+      ["finished", "todo"],
+      ["packing", "todo"],
+    ]);
+  });
+
+  it("marks every step done for a finished, fully packed lot", () => {
+    const cards = [card("a", 40, 39, "closed"), card("b", 39, 39, "closed")];
+    const flow = computeLotFlow(["a", "b"], 40, cards, 39);
+    const steps = computeLotJourney({ status: "finished", issuedMeters: 95, cutTotal: 40, flow, finishedTotal: 39, packedTotal: 39 });
+    expect(steps.every((s) => s.state === "done")).toBe(true);
+    expect(steps.find((s) => s.key === "stage:a")).toMatchObject({ value: 39, of: 40 });
+  });
+
+  it("keeps a stage active while pieces are still with the worker", () => {
+    const cards = [card("a", 30, 30, "closed"), card("b", 30, 18, "open")];
+    const flow = computeLotFlow(["a", "b"], 30, cards, 18);
+    const steps = computeLotJourney({ status: "cut", issuedMeters: 96, cutTotal: 30, flow, finishedTotal: 18, packedTotal: 18 });
+    expect(steps.find((s) => s.key === "stage:a")?.state).toBe("done");
+    expect(steps.find((s) => s.key === "stage:b")?.state).toBe("active");
+    expect(steps.find((s) => s.key === "finished")?.state).toBe("active");
+    expect(steps.find((s) => s.key === "packing")?.state).toBe("active");
   });
 });

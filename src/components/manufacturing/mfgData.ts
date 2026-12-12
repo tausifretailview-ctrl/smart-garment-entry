@@ -23,6 +23,7 @@ export interface MfgProduct {
   product_name: string;
   uom: string;
   default_pur_price: number | null;
+  image_url?: string | null;
 }
 
 export interface MfgDesignMaterial {
@@ -85,7 +86,7 @@ export interface MfgLot {
   finished_at: string | null;
   notes: string | null;
   created_at: string;
-  product: { product_name: string } | null;
+  product: { product_name: string; image_url?: string | null } | null;
   design: { design_no: string; design_name: string | null } | null;
   sizes: MfgLotSize[];
 }
@@ -109,7 +110,12 @@ export interface MfgLotRoll {
   pur_price: number;
   cancelled_at: string | null;
   created_at: string;
-  variant: { size: string | null; color: string | null; barcode: string | null; product: { product_name: string } | null } | null;
+  variant: {
+    size: string | null;
+    color: string | null;
+    barcode: string | null;
+    product: { product_name: string; image_url?: string | null } | null;
+  } | null;
 }
 
 export interface MfgJobReceipt {
@@ -187,7 +193,7 @@ export function useMfgProducts(orgId?: string, enabled = true) {
       for (let page = 0; page < 10; page++) {
         const { data, error } = await supabase
           .from("products")
-          .select("id, product_name, uom, default_pur_price")
+          .select("id, product_name, uom, default_pur_price, image_url")
           .eq("organization_id", orgId as string)
           .is("deleted_at", null)
           .order("product_name", { ascending: true })
@@ -276,7 +282,7 @@ export function useMfgWorkers(orgId?: string) {
 const LOT_SELECT =
   "id, lot_no, lot_date, design_id, finished_product_id, stage_ids, status, end_bits_action, " +
   "cutting_worker_type, cutting_employee_id, cutting_supplier_id, cutting_worker_name, cutting_rate, cut_at, finished_at, notes, created_at, " +
-  "product:products(product_name), design:mfg_designs(design_no, design_name), " +
+  "product:products(product_name, image_url), design:mfg_designs(design_no, design_name), " +
   "sizes:mfg_lot_sizes(id, variant_id, planned_qty, cut_qty, finished_qty, sort_order, variant:product_variants(size, color, barcode))";
 
 const sortSizes = (lot: MfgLot): MfgLot => ({
@@ -319,7 +325,7 @@ export function useMfgLotDetail(lotId?: string) {
           .from("mfg_lot_rolls")
           .select(
             "id, variant_id, issued_meters, leftover_meters, leftover_action, pur_price, cancelled_at, created_at, " +
-              "variant:product_variants(size, color, barcode, product:products(product_name))",
+              "variant:product_variants(size, color, barcode, product:products(product_name, image_url))",
           )
           .eq("lot_id", lotId)
           .order("created_at", { ascending: true }),
@@ -369,3 +375,129 @@ export function useOpenJobCards(orgId?: string) {
     },
   });
 }
+
+// ─────────────────────── Photos and packing (SQL 177) ───────────────────────
+
+export type MfgPhotoStep = "fabric" | "cutting" | "stage" | "finished" | "packing";
+
+export interface MfgPhoto {
+  id: string;
+  lot_id: string | null;
+  step: MfgPhotoStep;
+  stage_id: string | null;
+  job_card_id: string | null;
+  packing_id: string | null;
+  image_url: string;
+  caption: string | null;
+  created_at: string;
+}
+
+export interface MfgPackingItem {
+  id: string;
+  variant_id: string;
+  qty: number;
+  variant: { size: string | null; color: string | null; barcode: string | null } | null;
+}
+
+export interface MfgPacking {
+  id: string;
+  lot_id: string;
+  packing_no: string;
+  packed_date: string;
+  warehouse_location: string | null;
+  cartons: number;
+  packed_by: string | null;
+  status: "packed" | "dispatched";
+  dispatched_at: string | null;
+  dispatch_note: string | null;
+  notes: string | null;
+  created_at: string;
+  items: MfgPackingItem[];
+}
+
+export interface MfgPackingRow extends MfgPacking {
+  lot: { lot_no: string; product: { product_name: string; image_url?: string | null } | null } | null;
+}
+
+export const lotPhotosKey = (lotId?: string) => ["mfg-lot-photos", lotId];
+export const lotPackingsKey = (lotId?: string) => ["mfg-lot-packings", lotId];
+export const packingsKey = (orgId?: string) => ["mfg-packings", orgId];
+
+/** True when the error says SQL 177 (photos / packing tables) has not been run yet. */
+export function isMissingMfgTable(e: unknown): boolean {
+  const err = e as { code?: string; message?: string } | null;
+  if (!err) return false;
+  if (err.code === "42P01" || err.code === "PGRST205" || err.code === "PGRST202") return true;
+  return /mfg_(photos|packings|packing_items|save_packing|set_packing_status)/i.test(err.message || "")
+    && /does not exist|could not find|schema cache/i.test(err.message || "");
+}
+
+export const SQL177_HINT = "Run SQL 177 (manufacturing photos and packing) in the database to use this.";
+
+const PACKING_SELECT =
+  "id, lot_id, packing_no, packed_date, warehouse_location, cartons, packed_by, status, dispatched_at, dispatch_note, notes, created_at, " +
+  "items:mfg_packing_items(id, variant_id, qty, variant:product_variants(size, color, barcode))";
+
+/** Photos of one lot. `missing` = SQL 177 not run yet (the rest of the lot still works). */
+export function useMfgLotPhotos(lotId?: string) {
+  return useQuery({
+    queryKey: lotPhotosKey(lotId),
+    enabled: !!lotId,
+    queryFn: async (): Promise<{ photos: MfgPhoto[]; missing: boolean }> => {
+      const { data, error } = await db
+        .from("mfg_photos")
+        .select("id, lot_id, step, stage_id, job_card_id, packing_id, image_url, caption, created_at")
+        .eq("lot_id", lotId)
+        .order("created_at", { ascending: true })
+        .limit(500);
+      if (error) {
+        if (isMissingMfgTable(error)) return { photos: [], missing: true };
+        throw error;
+      }
+      return { photos: (data || []) as MfgPhoto[], missing: false };
+    },
+  });
+}
+
+export function useMfgLotPackings(lotId?: string) {
+  return useQuery({
+    queryKey: lotPackingsKey(lotId),
+    enabled: !!lotId,
+    queryFn: async (): Promise<{ packings: MfgPacking[]; missing: boolean }> => {
+      const { data, error } = await db
+        .from("mfg_packings")
+        .select(PACKING_SELECT)
+        .eq("lot_id", lotId)
+        .order("created_at", { ascending: true });
+      if (error) {
+        if (isMissingMfgTable(error)) return { packings: [], missing: true };
+        throw error;
+      }
+      return { packings: ((data || []) as MfgPacking[]).map((p) => ({ ...p, items: p.items || [] })), missing: false };
+    },
+  });
+}
+
+/** Every packing of the shop (warehouse view), newest first. */
+export function useMfgPackings(orgId?: string) {
+  return useQuery({
+    queryKey: packingsKey(orgId),
+    enabled: !!orgId,
+    queryFn: async (): Promise<{ packings: MfgPackingRow[]; missing: boolean }> => {
+      const { data, error } = await db
+        .from("mfg_packings")
+        .select(PACKING_SELECT + ", lot:mfg_lots(lot_no, product:products(product_name, image_url))")
+        .eq("organization_id", orgId)
+        .order("packed_date", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(500);
+      if (error) {
+        if (isMissingMfgTable(error)) return { packings: [], missing: true };
+        throw error;
+      }
+      return { packings: ((data || []) as MfgPackingRow[]).map((p) => ({ ...p, items: p.items || [] })), missing: false };
+    },
+  });
+}
+
+export const packingPieces = (p: Pick<MfgPacking, "items">) => p.items.reduce((s, i) => s + (Number(i.qty) || 0), 0);
