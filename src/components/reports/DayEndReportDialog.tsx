@@ -226,8 +226,13 @@ export function DayEndReportDialog({ open, onOpenChange, date: initialDate, shop
               Loading the day's bills…
             </div>
           ) : query.isError ? (
-            <div className="flex h-full items-center justify-center text-sm text-red-600">
-              Could not load the report. Press Refresh to try again.
+            <div className="flex h-full flex-col items-center justify-center gap-1 text-sm text-red-600">
+              <span>Could not load the report. Press Refresh to try again.</span>
+              {query.error ? (
+                <span className="text-xs text-slate-500" data-testid="day-end-report-error">
+                  {query.error instanceof Error ? query.error.message : String((query.error as { message?: string }).message ?? query.error)}
+                </span>
+              ) : null}
             </div>
           ) : html ? (
             <iframe title="Day-End Sales Report" srcDoc={html} className="h-full w-full bg-white" data-testid="day-end-report-preview" />
