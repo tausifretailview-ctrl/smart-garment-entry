@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import { istCalendarYmd } from "@/lib/localDayBounds";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -30,7 +30,9 @@ import {
   computeDesignStandardCost,
   computeLotCost,
   computeLotFlow,
+  computeLotJourney,
   jobCardRemaining,
+  type LotJourneyStep,
   MFG_LOT_STATUS_LABEL,
   type MfgEndBitsDefault,
   type MfgLotStatus,
@@ -44,6 +46,8 @@ import {
   inr,
   isMtr,
   lotDetailKey,
+  lotPackingsKey,
+  lotPhotosKey,
   lotsKey,
   MFG_CARD,
   MFG_CARD_TITLE,
@@ -54,10 +58,14 @@ import {
   MFG_THEAD,
   mtr,
   openJobCardsKey,
+  packingPieces,
+  packingsKey,
   pcs,
   useFabricStock,
   useMfgDesigns,
   useMfgLotDetail,
+  useMfgLotPackings,
+  useMfgLotPhotos,
   useMfgProducts,
   useMfgStages,
   useMfgWorkers,
@@ -69,6 +77,9 @@ import {
   type MfgStage,
   type MfgWorker,
 } from "./mfgData";
+import { MfgPhotoStrip, MfgThumb, MfgPhotoViewer, type MfgExtraPhoto } from "./MfgPhotos";
+import { LotJourney } from "./LotJourney";
+import { LotPackingSection } from "./Packing";
 
 const STATUS_VARIANT: Record<MfgLotStatus, "default" | "secondary" | "outline" | "destructive"> = {
   open: "outline",
@@ -171,7 +182,9 @@ function CuttingSection({
   allowedWastage,
   overIssueAction,
   refresh,
+  photoSlot,
 }: {
+  photoSlot?: ReactNode;
   orgId: string;
   lot: MfgLot;
   rolls: MfgLotRoll[];
@@ -458,6 +471,7 @@ function CuttingSection({
             </div>
           </>
         )}
+        {photoSlot}
       </CardContent>
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
@@ -760,7 +774,9 @@ function FinishSection({
   pendingWithWorkers,
   cost,
   refresh,
+  photoSlot,
 }: {
+  photoSlot?: ReactNode;
   lot: MfgLot;
   readyForStock: number;
   pendingWithWorkers: number;
@@ -846,6 +862,7 @@ function FinishSection({
             <PackageCheck className="h-4 w-4 mr-1" /> {total > 0 ? `Put ${pcs(total)} pcs into stock` : "Close lot"}
           </Button>
         </div>
+        {photoSlot}
       </CardContent>
     </Card>
   );
@@ -872,6 +889,9 @@ export function LotDetail({
   const { data: designs = [] } = useMfgDesigns(orgId);
   const { data: products = [] } = useMfgProducts(orgId);
   const { data: workers = [] } = useMfgWorkers(orgId);
+  const { data: photoData } = useMfgLotPhotos(lotId);
+  const { data: packingData } = useMfgLotPackings(lotId);
+  const [viewPhoto, setViewPhoto] = useState<{ url: string; caption: string } | null>(null);
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const stageById = useMemo(() => new Map(stages.map((s) => [s.id, s])), [stages]);
 
@@ -885,6 +905,9 @@ export function LotDetail({
     void queryClient.invalidateQueries({ queryKey: lotsKey(orgId) });
     void queryClient.invalidateQueries({ queryKey: fabricStockKey(orgId) });
     void queryClient.invalidateQueries({ queryKey: openJobCardsKey(orgId) });
+    void queryClient.invalidateQueries({ queryKey: lotPhotosKey(lotId) });
+    void queryClient.invalidateQueries({ queryKey: lotPackingsKey(lotId) });
+    void queryClient.invalidateQueries({ queryKey: packingsKey(orgId) });
   };
 
   const cancelLot = useMutation({
@@ -933,12 +956,46 @@ export function LotDetail({
   const sendStage = sendStageId ? stageById.get(sendStageId) || null : null;
   const sendFlow = flow.stages.find((x) => x.stage_id === sendStageId);
   const canWork = lot.status === "cut";
+  const photos = photoData?.photos || [];
+  const photosMissing = !!photoData?.missing;
+  const packings = packingData?.packings || [];
+  const packedTotal = packings.reduce((s, p) => s + packingPieces(p), 0);
+  const dispatchedTotal = packings.filter((p) => p.status === "dispatched").reduce((s, p) => s + packingPieces(p), 0);
+  const cartonsTotal = packings.reduce((s, p) => s + num(p.cartons), 0);
+  const activeRolls = rolls.filter((r) => !r.cancelled_at);
+  const productPhoto = lot.product?.image_url || null;
+  // Fabric photos from Product Master, one per fabric issued to this lot.
+  const fabricExtras: MfgExtraPhoto[] = [];
+  for (const r of activeRolls) {
+    const url = r.variant?.product?.image_url;
+    if (url && !fabricExtras.some((x) => x.url === url)) {
+      fabricExtras.push({ key: `fabric:${r.id}`, url, caption: rollLabel(r) });
+    }
+  }
+  const productExtras: MfgExtraPhoto[] = productPhoto
+    ? [{ key: "product", url: productPhoto, caption: lot.product?.product_name || "Product" }]
+    : [];
+  const journey = computeLotJourney({
+    status: lot.status,
+    issuedMeters: activeRolls.reduce((s, r) => s + num(r.issued_meters), 0),
+    cutTotal,
+    flow,
+    finishedTotal,
+    packedTotal,
+  });
+  const journeyPhotos = (st: LotJourneyStep) =>
+    photos.filter((p) => (st.kind === "stage" ? p.step === "stage" && p.stage_id === st.stage_id : p.step === st.kind));
+  const journeyExtras = (st: LotJourneyStep) =>
+    st.kind === "fabric" ? fabricExtras : st.kind === "finished" ? productExtras : [];
+  const workerNames = workers.map((w) => w.name);
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="outline" onClick={onBack}><ArrowLeft className="h-4 w-4 mr-1" /> All lots</Button>
+          <MfgThumb url={productPhoto} caption={lot.product?.product_name}
+            onClick={productPhoto ? () => setViewPhoto({ url: productPhoto, caption: lot.product?.product_name || "" }) : undefined} />
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-xl font-bold">{lot.lot_no}</h2>
@@ -955,6 +1012,7 @@ export function LotDetail({
           <Badge variant="outline" className="tabular-nums">Planned {pcs(plannedTotal)}</Badge>
           <Badge variant="outline" className="tabular-nums">Cut {pcs(cutTotal)}</Badge>
           <Badge variant="outline" className="tabular-nums">In stock {pcs(finishedTotal)}</Badge>
+          {packedTotal > 0 && <Badge variant="outline" className="tabular-nums">Packed {pcs(packedTotal)}</Badge>}
           {lot.status === "open" && (
             <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setCancelOpen(true)}>
               <Trash2 className="h-4 w-4 mr-1" /> Cancel lot
@@ -964,9 +1022,29 @@ export function LotDetail({
       </div>
 
       {lot.status !== "cancelled" && (
+        <LotJourney steps={journey} stageName={(id) => stageById.get(id)?.name || "Stage"}
+          photosFor={journeyPhotos} extrasFor={journeyExtras}
+          dispatched={dispatchedTotal} cartons={cartonsTotal} />
+      )}
+
+      {lot.status !== "cancelled" && (
         <CuttingSection orgId={orgId} lot={lot} rolls={rolls} design={design} productById={productById}
           cuttingStage={cuttingStage} workers={workers} allowedWastage={allowedWastage}
-          overIssueAction={mfg.over_issue_action} refresh={refresh} />
+          overIssueAction={mfg.over_issue_action} refresh={refresh}
+          photoSlot={
+            <div className="grid gap-3 sm:grid-cols-2 border-t pt-3">
+              <div className="space-y-1.5">
+                <div className="text-xs font-semibold uppercase tracking-wide text-slate-600">Fabric photos</div>
+                <MfgPhotoStrip orgId={orgId} lotId={lot.id} step="fabric" photos={photos.filter((p) => p.step === "fabric")}
+                  extras={fabricExtras} missing={photosMissing} defaultCaption="Fabric for this lot" />
+              </div>
+              <div className="space-y-1.5">
+                <div className="text-xs font-semibold uppercase tracking-wide text-slate-600">Cutting photos</div>
+                <MfgPhotoStrip orgId={orgId} lotId={lot.id} step="cutting" photos={photos.filter((p) => p.step === "cutting")}
+                  missing={photosMissing} defaultCaption="Cut pieces" />
+              </div>
+            </div>
+          } />
       )}
 
       {lot.status !== "open" && lot.status !== "cancelled" && lot.stage_ids.length > 0 && (
@@ -1048,6 +1126,12 @@ export function LotDetail({
                       </Table>
                     </div>
                   )}
+                  <div className="px-3 py-2 border-t">
+                    <MfgPhotoStrip orgId={orgId} lotId={lot.id} step="stage" stageId={f.stage_id}
+                      photos={photos.filter((p) => p.step === "stage" && p.stage_id === f.stage_id)}
+                      missing={photosMissing} canAdd={lot.status !== "cancelled"}
+                      defaultCaption={stage?.name || "Stage"} emptyText="No photos of this stage yet." />
+                  </div>
                 </div>
               );
             })}
@@ -1056,7 +1140,14 @@ export function LotDetail({
       )}
 
       {lot.status === "cut" && (
-        <FinishSection lot={lot} readyForStock={flow.readyForStock} pendingWithWorkers={pendingWithWorkers} cost={cost} refresh={refresh} />
+        <FinishSection lot={lot} readyForStock={flow.readyForStock} pendingWithWorkers={pendingWithWorkers} cost={cost} refresh={refresh}
+          photoSlot={<>
+            <div className="space-y-1.5 border-t pt-3">
+              <div className="text-xs font-semibold uppercase tracking-wide text-slate-600">Ready product photos</div>
+              <MfgPhotoStrip orgId={orgId} lotId={lot.id} step="finished" photos={photos.filter((p) => p.step === "finished")}
+                extras={productExtras} missing={photosMissing} defaultCaption="Ready pieces" />
+            </div>
+          </>} />
       )}
 
       {lot.status === "finished" && (
@@ -1066,9 +1157,23 @@ export function LotDetail({
             <div><div className="text-xs text-muted-foreground">Lost on the way</div><b className="tabular-nums">{pcs(Math.max(cutTotal - finishedTotal, 0))}</b></div>
             <div><div className="text-xs text-muted-foreground">Total cost</div><b className="tabular-nums">{inr(cost.total)}</b></div>
             <div><div className="text-xs text-muted-foreground">Cost per piece</div><b className="tabular-nums">{inr(cost.per_piece)}</b></div>
+            <div className="col-span-2 sm:col-span-4">
+            <div className="space-y-1.5 border-t pt-3">
+              <div className="text-xs font-semibold uppercase tracking-wide text-slate-600">Ready product photos</div>
+              <MfgPhotoStrip orgId={orgId} lotId={lot.id} step="finished" photos={photos.filter((p) => p.step === "finished")}
+                extras={productExtras} missing={photosMissing} defaultCaption="Ready pieces" />
+            </div>
+            </div>
           </CardContent>
         </Card>
       )}
+
+      {(lot.status === "cut" || lot.status === "finished") && finishedTotal > 0 && (
+        <LotPackingSection orgId={orgId} lot={lot} packings={packings} photos={photos}
+          missing={!!packingData?.missing} workers={workerNames} refresh={refresh} />
+      )}
+
+      <MfgPhotoViewer photo={viewPhoto} onClose={() => setViewPhoto(null)} />
 
       <SendDialog orgId={orgId} lot={lot} stage={sendStage} available={sendFlow?.available ?? 0}
         defaultRate={stageRate(design, sendStage || undefined)} workers={workers}

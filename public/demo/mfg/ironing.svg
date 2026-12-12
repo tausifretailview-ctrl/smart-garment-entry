@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600"><rect width="600" height="600" fill="#eef1f4"/><rect x="60" y="400" width="480" height="24" rx="12" fill="#5d6d7e"/><path d="M120 424 l-30 120 M480 424 l30 120" stroke="#5d6d7e" stroke-width="10"/>
+<path d="M150 400 V330 h300 v70" fill="#1e3a6e"/><path d="M150 330 h300" stroke="#e8d9b0" stroke-width="4"/>
+<path d="M260 300 Q260 230 340 220 H470 Q490 220 490 245 V300 Z" fill="#ecf0f1" stroke="#7f8c8d" stroke-width="4"/>
+<path d="M330 220 Q330 170 400 170 H450 Q470 170 470 190 V220" fill="none" stroke="#c0392b" stroke-width="16" stroke-linecap="round"/>
+<g stroke="#bdc3c7" stroke-width="4" fill="none" opacity="0.8"><path d="M290 200 q-15 -25 0 -50 q15 -25 0 -50"/><path d="M320 190 q-15 -25 0 -50 q15 -25 0 -50"/></g>
+<rect x="420" y="345" width="50" height="30" rx="4" fill="#fff" stroke="#999"/><text x="445" y="366" font-family="Arial" font-size="14" text-anchor="middle" fill="#333">TAG</text><rect x="0" y="540" width="600" height="60" fill="#1f2937" opacity="0.85"/><text x="300" y="579" font-family="Segoe UI,Arial,sans-serif" font-size="26" font-weight="600" fill="#fff" text-anchor="middle">Ironing, tags &amp; quality check</text></svg>

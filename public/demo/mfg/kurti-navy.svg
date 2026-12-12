@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600"><rect width="600" height="600" fill="#eef2f7"/><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity="0.18"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.12"/><stop offset="1" stop-color="#000" stop-opacity="0.18"/></linearGradient></defs>
+<path d="M300 40 Q300 70 300 95" stroke="#888" stroke-width="3" fill="none"/>
+<path d="M200 110 Q300 70 400 110" stroke="#777" stroke-width="5" fill="none" stroke-linecap="round"/>
+<path d="M230 110 Q300 140 370 110 L405 125 L470 240 L438 262 L395 195 L405 500 Q300 515 195 500 L205 195 L162 262 L130 240 L195 125 Z" fill="#1e3a6e"/>
+<path d="M230 110 Q300 140 370 110 L405 125 L470 240 L438 262 L395 195 L405 500 Q300 515 195 500 L205 195 L162 262 L130 240 L195 125 Z" fill="url(#g)"/>
+<path d="M265 118 Q300 175 335 118" fill="none" stroke="#e8d9b0" stroke-width="5"/>
+<line x1="300" y1="150" x2="300" y2="300" stroke="#e8d9b0" stroke-width="3"/>
+<circle cx="300" cy="170" r="5" fill="#c8a165" stroke="#7a5a2a"/><circle cx="300" cy="194" r="5" fill="#c8a165" stroke="#7a5a2a"/><circle cx="300" cy="218" r="5" fill="#c8a165" stroke="#7a5a2a"/><circle cx="300" cy="242" r="5" fill="#c8a165" stroke="#7a5a2a"/><circle cx="300" cy="266" r="5" fill="#c8a165" stroke="#7a5a2a"/><circle cx="300" cy="290" r="5" fill="#c8a165" stroke="#7a5a2a"/>
+<path d="M197 470 Q300 485 403 470" fill="none" stroke="#e8d9b0" stroke-width="6"/><rect x="0" y="540" width="600" height="60" fill="#1f2937" opacity="0.85"/><text x="300" y="579" font-family="Segoe UI,Arial,sans-serif" font-size="26" font-weight="600" fill="#fff" text-anchor="middle">Cotton A-Line Kurti · Navy</text></svg>

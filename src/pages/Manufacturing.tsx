@@ -18,7 +18,7 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowDown, ArrowLeft, ArrowUp, Factory, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Factory, Pencil, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import {
   computeDesignStandardCost,
   DEFAULT_MFG_STAGES,
@@ -53,6 +53,8 @@ import {
 } from "@/components/manufacturing/mfgData";
 import { LotsTab } from "@/components/manufacturing/LotsTab";
 import { PendingWorkTab } from "@/components/manufacturing/PendingWorkTab";
+import { PackingTab } from "@/components/manufacturing/Packing";
+import { MfgPhotoViewer, MfgThumb } from "@/components/manufacturing/MfgPhotos";
 
 // ─────────────────────────────── Stages ───────────────────────────────
 
@@ -758,8 +760,11 @@ function DesignsTab({ orgId, allowedWastage }: { orgId: string; allowedWastage: 
 
 // ───────────────────────────── Fabric stock ─────────────────────────────
 
-function FabricStockTab({ orgId }: { orgId: string }) {
+function FabricStockTab({ orgId, onBuyFabric }: { orgId: string; onBuyFabric: () => void }) {
   const { data: rows = [], isLoading, error } = useFabricStock(orgId);
+  const { data: products = [] } = useMfgProducts(orgId);
+  const photoByProduct = useMemo(() => new Map(products.map((p) => [p.id, p.image_url || null])), [products]);
+  const [view, setView] = useState<{ url: string; caption: string } | null>(null);
   const [search, setSearch] = useState("");
 
   const filtered = useMemo(() => {
@@ -788,8 +793,13 @@ function FabricStockTab({ orgId }: { orgId: string }) {
             Every roll bought in MTR, with metres left after fabric issued to production.
           </CardDescription>
         </div>
-        <Input className="w-full sm:w-64" placeholder="Search fabric, colour, barcode" value={search}
-          onChange={(e) => setSearch(e.target.value)} aria-label="Search fabric stock" />
+        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+          <Input className="w-full sm:w-64" placeholder="Search fabric, colour, barcode" value={search}
+            onChange={(e) => setSearch(e.target.value)} aria-label="Search fabric stock" />
+          <Button variant="outline" onClick={onBuyFabric}>
+            <ShoppingCart className="h-4 w-4 mr-1" /> Buy fabric
+          </Button>
+        </div>
       </CardHeader>
       <CardContent className="space-y-3 p-4">
         <div className="flex flex-wrap gap-2 text-sm">
@@ -812,6 +822,7 @@ function FabricStockTab({ orgId }: { orgId: string }) {
             <Table className={MFG_TABLE}>
               <TableHeader className={MFG_THEAD}>
                 <TableRow className={MFG_HEAD_ROW}>
+                  <TableHead className={MFG_TH} />
                   <TableHead className={MFG_TH}>Fabric</TableHead>
                   <TableHead className={MFG_TH}>Colour</TableHead>
                   <TableHead className={MFG_TH}>Barcode</TableHead>
@@ -826,6 +837,15 @@ function FabricStockTab({ orgId }: { orgId: string }) {
               <TableBody>
                 {filtered.map((r) => (
                   <TableRow key={r.variant_id} className={MFG_ROW}>
+                    <TableCell>
+                      {(() => {
+                        const url = photoByProduct.get(r.product_id) || null;
+                        return (
+                          <MfgThumb url={url} size="sm" caption={r.product_name}
+                            onClick={url ? () => setView({ url, caption: `${r.product_name}${r.color ? ` · ${r.color}` : ""}` }) : undefined} />
+                        );
+                      })()}
+                    </TableCell>
                     <TableCell className="font-medium">{r.product_name}</TableCell>
                     <TableCell>{r.color || "—"}</TableCell>
                     <TableCell className="font-mono text-xs">{r.barcode || "—"}</TableCell>
@@ -846,6 +866,7 @@ function FabricStockTab({ orgId }: { orgId: string }) {
           </div>
         )}
       </CardContent>
+      <MfgPhotoViewer photo={view} onClose={() => setView(null)} />
     </Card>
   );
 }
@@ -916,6 +937,7 @@ function ManufacturingKpis({ orgId }: { orgId: string }) {
 const TAB_ITEMS = [
   { id: "lots", label: "Lots" },
   { id: "pending", label: "Pending with workers" },
+  { id: "packing", label: "Packing & warehouse" },
   { id: "stages", label: "Stages" },
   { id: "designs", label: "Design cards" },
   { id: "fabric", label: "Fabric stock (MTR)" },
@@ -988,6 +1010,9 @@ const Manufacturing = () => {
               <TabsContent value="pending" className={TAB_PANEL}>
                 <PendingWorkTab orgId={orgId} onOpenLot={openLot} />
               </TabsContent>
+              <TabsContent value="packing" className={TAB_PANEL}>
+                <PackingTab orgId={orgId} onOpenLot={openLot} />
+              </TabsContent>
               <TabsContent value="stages" className={TAB_PANEL}>
                 <StagesTab orgId={orgId} />
               </TabsContent>
@@ -995,7 +1020,7 @@ const Manufacturing = () => {
                 <DesignsTab orgId={orgId} allowedWastage={mfg.allowed_wastage_percent} />
               </TabsContent>
               <TabsContent value="fabric" className={TAB_PANEL}>
-                <FabricStockTab orgId={orgId} />
+                <FabricStockTab orgId={orgId} onBuyFabric={() => orgNavigate("/purchase-entry")} />
               </TabsContent>
             </Tabs>
           </>

@@ -34,6 +34,7 @@ import {
   useMfgStages,
 } from "./mfgData";
 import { LotDetail, LotStatusBadge } from "./LotDetail";
+import { MfgThumb } from "./MfgPhotos";
 
 interface VariantRow {
   id: string;
@@ -347,6 +348,7 @@ export function LotsTab({
             <Table className={MFG_TABLE}>
               <TableHeader className={MFG_THEAD}>
                 <TableRow className={MFG_HEAD_ROW}>
+                  <TableHead className={MFG_TH} />
                   <TableHead className={MFG_TH}>Lot</TableHead>
                   <TableHead className={MFG_TH}>Date</TableHead>
                   <TableHead className={MFG_TH}>Product</TableHead>
@@ -360,6 +362,7 @@ export function LotsTab({
               <TableBody>
                 {filtered.map((l) => (
                   <TableRow key={l.id} className={cn(MFG_ROW, "cursor-pointer")} onClick={() => onSelectLot(l.id)}>
+                    <TableCell className="w-12"><MfgThumb url={l.product?.image_url} size="sm" caption={l.product?.product_name} /></TableCell>
                     <TableCell className="font-medium text-blue-700">{l.lot_no}</TableCell>
                     <TableCell className="whitespace-nowrap">{new Date(l.lot_date).toLocaleDateString("en-IN")}</TableCell>
                     <TableCell>{l.product?.product_name || "—"}</TableCell>
