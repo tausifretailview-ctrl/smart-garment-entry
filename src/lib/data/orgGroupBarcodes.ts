@@ -137,3 +137,56 @@ export function parseSeriesStart(text: string): number | null {
 export function describeConflict(c: BarcodeConflict): string {
   return `Barcode ${c.barcode}: ${c.items.map((i) => `${i.product_name} (${i.shop})`).join(", ")}`;
 }
+
+/** SQL 176 (org_group_barcode_for_name) has not been run yet. */
+function isMissingBarcodeForNameSql(err: DbError): boolean {
+  if (!err) return false;
+  if (err.code === "PGRST202" || err.code === "42883") return true;
+  const msg = String(err.message || "");
+  return /org_group_barcode_for_name/i.test(msg) && /schema cache|does not exist|not find/i.test(msg);
+}
+
+/**
+ * Common barcode series (SQL 176): the barcode the shop group already uses for this product name,
+ * so a new price of the product (Purchase → Add New Product) keeps the product's barcode instead
+ * of the next number. Null when the group's switch is off, the shop is in no group, the name has
+ * no barcode yet, or SQL 176 is not run (the next number is used then, as before).
+ */
+export async function fetchGroupBarcodeForProductName(
+  db: OrgGroupBarcodesDb,
+  organizationId: string,
+  productName: string,
+): Promise<string | null> {
+  const name = productName.trim();
+  if (!organizationId || !name) return null;
+  const { data, error } = await db.rpc("org_group_barcode_for_name", {
+    p_organization_id: organizationId,
+    p_product_name: name,
+  });
+  if (error) {
+    if (isMissingBarcodeForNameSql(error)) return null;
+    throw new Error(error.message || "Could not read the product's barcode");
+  }
+  const code = typeof data === "string" ? data.trim() : "";
+  return code || null;
+}
+
+/**
+ * Fill blank barcodes with the product's group barcode. Rows that already have a barcode (typed,
+ * scanned, generated) keep it. Returns the indexes that were filled.
+ */
+export function fillBlankBarcodesWithGroupBarcode<T extends { barcode?: string | null }>(
+  rows: T[],
+  groupBarcode: string | null,
+  fill: (row: T, barcode: string) => T,
+): number[] {
+  const code = (groupBarcode || "").trim();
+  if (!code) return [];
+  const filled: number[] = [];
+  rows.forEach((row, i) => {
+    if (String(row.barcode || "").trim()) return;
+    rows[i] = fill(row, code);
+    filled.push(i);
+  });
+  return filled;
+}
