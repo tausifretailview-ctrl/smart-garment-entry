@@ -106,3 +106,45 @@ export function applySaleBillViewPrefs<T extends Record<SaleBillChoosableCol, bo
 export function orderSaleBillLines<L>(lines: readonly L[], newestFirst: boolean): L[] {
   return newestFirst ? lines.slice().reverse() : lines.slice();
 }
+
+/**
+ * Sale Bill line columns after PRODUCT, in the app's own order. With Settings → Sale "Drag to
+ * reorder bill columns" on, a user drags the headings into another order (billColumnOrder.ts);
+ * the rows, the total row and the Enter / Tab order follow it.
+ */
+export type SaleBillMovableCol =
+  | "stock"
+  | "size"
+  | "color"
+  | "barcode"
+  | "hsn"
+  | "qty"
+  | "order_qty"
+  | "box"
+  | "mrp"
+  | "price"
+  | "markdown"
+  | "disc_percent"
+  | "disc_amount"
+  | "gst"
+  | "total"
+  | "margin";
+
+export const SALE_BILL_MOVABLE_COLS: readonly SaleBillMovableCol[] = [
+  "stock",
+  "size",
+  "color",
+  "barcode",
+  "hsn",
+  "qty",
+  "order_qty",
+  "box",
+  "mrp",
+  "price",
+  "markdown",
+  "disc_percent",
+  "disc_amount",
+  "gst",
+  "total",
+  "margin",
+];

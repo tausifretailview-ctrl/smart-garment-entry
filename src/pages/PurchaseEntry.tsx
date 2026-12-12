@@ -159,6 +159,10 @@ import { useDraftSave } from "@/hooks/useDraftSave";
 import { useDashboardInvalidation } from "@/hooks/useDashboardInvalidation";
 import { invalidateProductDashboardQueries, invalidateStatusBarSummary } from "@/utils/invalidateDashboardQueries";
 import { PurchaseExcelSheet } from "@/components/purchase/PurchaseExcelSheet";
+import { BillColumnOrderReset } from "@/components/BillColumnOrderReset";
+import { isBillColumnDragOn } from "@/lib/billColumnOrder";
+import { useBillColumnOrder } from "@/hooks/useBillColumnOrder";
+import { PURCHASE_MOVABLE_COLS, type PurchaseMovableCol } from "@/utils/purchaseLinesTable";
 import {
   SHEET_VIEW_STORAGE_KEY,
   applySheetProductResults,
@@ -2430,6 +2434,16 @@ const PurchaseEntry = () => {
   // HSN column (as Sale Bill): user column right, and off when Settings → product fields hides HSN.
   const showHsnCol = showPurCol.hsn && productFieldSettings.hsn_code?.enabled !== false;
   const hsnColLabel = productFieldSettings.hsn_code?.label?.trim() || "HSN";
+  // Settings → Purchase "Drag to reorder bill columns": this user's order of the columns after
+  // ITEM NAME (normal lines table) and after Product name (Excel-style sheet).
+  const purchaseColDragOn = isBillColumnDragOn((settings as { purchase_settings?: unknown } | null)?.purchase_settings);
+  const purchaseCols = useBillColumnOrder<PurchaseMovableCol>(
+    "purchase",
+    PURCHASE_MOVABLE_COLS,
+    currentOrganization?.id,
+    user?.id,
+    purchaseColDragOn,
+  );
   const accountingEngineOn = isAccountingEngineEnabled(settings as { accounting_engine_enabled?: boolean } | null);
   
   // Barcode mode: 'auto' (default) or 'scan' (manual/manufacturer barcode)
@@ -9714,6 +9728,10 @@ const PurchaseEntry = () => {
                 </div>
               </div>
 
+              {purchaseCols.enabled ? (
+                <BillColumnOrderReset isCustom={purchaseCols.isCustom} onReset={purchaseCols.reset} testId="purchase-col-order-reset" />
+              ) : null}
+
               <PurchaseToolbarButtons
                 importing={excelImportLoading !== null}
                 isBillLocked={isBillLocked}
@@ -9752,6 +9770,8 @@ const PurchaseEntry = () => {
               disabled={isBillLocked || loading}
               rowErrors={sheetRowErrors}
               toolbarTarget={sheetToolbarEl}
+              columnDragOn={purchaseColDragOn}
+              userId={user?.id}
             />
           ) : (
           <div className="h-full flex flex-col overflow-hidden rounded-lg border border-slate-200 shadow-sm bg-white">
@@ -9781,6 +9801,8 @@ const PurchaseEntry = () => {
                   showGst={showPurCol.gst}
                   showDiscPercent={showPurCol.disc_percent}
                   showMargin={showMarginCols}
+                  colOrder={purchaseCols.order}
+                  dragProps={purchaseCols.enabled ? purchaseCols.dragProps : undefined}
                 />
                 <TableBody>
                   {lineItems.slice(0, visibleItemCount).map((item, index) => (
@@ -9802,6 +9824,7 @@ const PurchaseEntry = () => {
                       showGst={showPurCol.gst}
                       showDiscPercent={showPurCol.disc_percent}
                       showMargin={showMarginCols}
+                      colOrder={purchaseCols.order}
                       packUnit={packUnitsByProduct[item.product_id] ?? null}
                       onToggleSelect={toggleItemSelection}
                       onUpdate={updateLineItemStable}
@@ -9832,6 +9855,7 @@ const PurchaseEntry = () => {
                     showGst={showPurCol.gst}
                     showDiscPercent={showPurCol.disc_percent}
                     showMargin={showMarginCols}
+                    colOrder={purchaseCols.order}
                     menu={
                       showInlineSearch && inlineSearchInputRef.current ? (
                         <PurchaseInlineSearchMenu
@@ -9858,6 +9882,7 @@ const PurchaseEntry = () => {
                       showGst={showPurCol.gst}
                       showDiscPercent={showPurCol.disc_percent}
                       showMargin={showMarginCols}
+                      colOrder={purchaseCols.order}
                     />
                   )}
                 </TableBody>

@@ -297,6 +297,27 @@ describe("PurchaseInlineSearchRow / PurchaseLinesTotalRow", () => {
     expect(host.querySelector('[data-testid="menu"]')).not.toBeNull();
   });
 
+  it("dragged column order: the QTY total follows QTY; width stays the same", () => {
+    act(() =>
+      root.render(
+        <Table>
+          <TableBody>
+            <PurchaseLinesTotalRow
+              totalQty={9}
+              {...cols}
+              showMargin
+              colOrder={["size", "barcode", "pur_rate", "sale_rate", "mrp", "qty", "hsn", "gst", "sub_total", "disc_percent", "total", "margin"]}
+            />
+          </TableBody>
+        </Table>,
+      ),
+    );
+    const tds = [...host.querySelectorAll("td")] as HTMLTableCellElement[];
+    expect(tds.reduce((n, td) => n + (td.colSpan || 1), 0)).toBe(15);
+    // Total: (3) · barcode · pur · sale · mrp · QTY
+    expect(tds[5].textContent).toBe("9");
+  });
+
   it("arrows wrap through results, Enter picks, Add New Product works", () => {
     const p = searchRow();
     const input = host.querySelector("input")!;

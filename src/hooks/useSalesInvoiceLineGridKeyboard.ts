@@ -58,7 +58,30 @@ const NUMERIC_EDIT_COLS = new Set<SaleLineGridColKey>([
   "disc_amount",
 ]);
 
-function buildAllColumnKeys(showCol: SaleLineGridShowCol): SaleLineGridColKey[] {
+/**
+ * Settings → Sale "Drag to reorder bill columns": the user's column order (keys after Product).
+ * The grid's columns and its Tab / Enter order follow it, so the cursor moves left to right as
+ * the columns are on screen. Keys that are not grid columns (Stock, Margin …) are skipped.
+ */
+function applyGridColOrder(cols: SaleLineGridColKey[], colOrder?: readonly string[]): SaleLineGridColKey[] {
+  if (!colOrder || colOrder.length === 0) return cols;
+  const rank = new Map<string, number>();
+  colOrder.forEach((k, i) => rank.set(k, i));
+  const fixed = cols.filter((c) => c === "index" || c === "product");
+  const movable = cols.filter((c) => c !== "index" && c !== "product");
+  // Stable: a column missing from the order keeps its place relative to the others.
+  const sorted = movable
+    .map((c, i) => ({ c, i, r: rank.has(c) ? (rank.get(c) as number) : Number.POSITIVE_INFINITY }))
+    .sort((a, b) => (a.r === b.r ? a.i - b.i : a.r - b.r))
+    .map((x) => x.c);
+  return [...fixed, ...sorted];
+}
+
+export function buildAllColumnKeys(showCol: SaleLineGridShowCol, colOrder?: readonly string[]): SaleLineGridColKey[] {
+  return applyGridColOrder(buildDefaultColumnKeys(showCol), colOrder);
+}
+
+function buildDefaultColumnKeys(showCol: SaleLineGridShowCol): SaleLineGridColKey[] {
   const cols: SaleLineGridColKey[] = ["index", "product"];
   if (showCol.size) cols.push("size");
   if (showCol.color) cols.push("color");
@@ -75,8 +98,8 @@ function buildAllColumnKeys(showCol: SaleLineGridShowCol): SaleLineGridColKey[] 
   return cols;
 }
 
-function buildEditableColumnKeys(showCol: SaleLineGridShowCol): SaleLineGridColKey[] {
-  return EDITABLE_COLS.filter((col) => {
+export function buildEditableColumnKeys(showCol: SaleLineGridShowCol, colOrder?: readonly string[]): SaleLineGridColKey[] {
+  return applyGridColOrder(EDITABLE_COLS, colOrder).filter((col) => {
     if (col === "box") return showCol.box;
     if (col === "mrp") return showCol.mrp;
     if (col === "disc_percent") return showCol.disc_percent;
@@ -139,6 +162,8 @@ export interface UseSalesInvoiceLineGridKeyboardOptions {
   requireQtyOnAdd?: boolean;
   /** Whether the line has a qty (typed counts, even while its stock check runs). */
   isQtyEntered?: (itemId: string) => boolean;
+  /** User's column order (Settings → Sale "Drag to reorder bill columns"); unset = default. */
+  colOrder?: readonly string[];
   onReturnToSearch?: () => void;
 }
 
@@ -157,9 +182,10 @@ export function useSalesInvoiceLineGridKeyboard({
   requireQtyOnAdd = false,
   isQtyEntered,
   onReturnToSearch,
+  colOrder,
 }: UseSalesInvoiceLineGridKeyboardOptions) {
-  const allColumns = useMemo(() => buildAllColumnKeys(showCol), [showCol]);
-  const editableColumns = useMemo(() => buildEditableColumnKeys(showCol), [showCol]);
+  const allColumns = useMemo(() => buildAllColumnKeys(showCol, colOrder), [showCol, colOrder]);
+  const editableColumns = useMemo(() => buildEditableColumnKeys(showCol, colOrder), [showCol, colOrder]);
 
   const [focus, setFocus] = useState<GridCellFocus | null>(null);
   const [isEditing, setIsEditing] = useState(false);

@@ -288,6 +288,8 @@ interface PurchaseSettings {
   discount_after_gst?: boolean;
   /** MARGIN ₹ / MARGIN % columns after TOTAL on Purchase Entry. Default off. */
   show_margin_columns?: boolean;
+  /** Drag & drop column order on Purchase Bill / item sheet (per user, this computer). Default off. */
+  column_drag_reorder?: boolean;
   product_entry_discount_enabled?: boolean;
   /** Markdown % field on Add New Product / Product Entry. Default off. */
   product_markdown_enabled?: boolean;
@@ -3075,6 +3077,21 @@ export default function Settings() {
                     }
                   />
                   <SettingsToggle
+                    id="purchase_column_drag_reorder"
+                    label="Drag to reorder bill columns"
+                    description="Purchase Bill and the Excel-style item sheet: each user can drag the column headings (Qty, Pur rate, Sale rate, MRP, GST …) into the order they type in. Item name stays first. Saved for that user on that computer."
+                    checked={(settings.purchase_settings as { column_drag_reorder?: boolean } | undefined)?.column_drag_reorder === true}
+                    onCheckedChange={(checked) =>
+                      setSettings({
+                        ...settings,
+                        purchase_settings: {
+                          ...settings.purchase_settings,
+                          column_drag_reorder: checked === true,
+                        },
+                      })
+                    }
+                  />
+                  <SettingsToggle
                     id="show_margin_columns"
                     label="Margin columns on purchase bill"
                     description="MARGIN ₹ and MARGIN % after TOTAL for each product: sale rate − (pur rate − disc %), per piece. % is on the sale rate. Hide it from staff in User Rights → Purchase Bill Columns."
@@ -3441,6 +3458,22 @@ export default function Settings() {
                           sale_settings: {
                             ...settings.sale_settings,
                             enable_size_grid_sales: checked,
+                          } as any,
+                        })
+                      }
+                    />
+
+                    <SettingsToggle
+                      label="Drag to reorder bill columns"
+                      description="Sale Bill: each user can drag the column headings (Qty, MRP, Price, GST, Disc, Total …) into the order they type in. Item name stays first. Saved for that user on that computer."
+                      id="sale_column_drag_reorder"
+                      checked={(settings.sale_settings as any)?.column_drag_reorder === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            column_drag_reorder: checked === true,
                           } as any,
                         })
                       }

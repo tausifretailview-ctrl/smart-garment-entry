@@ -62,3 +62,56 @@ export function purchaseLineMargin(item: { pur_price: number; sale_price: number
   const percent = sale > 0 ? Math.round((amount / sale) * 10000) / 100 : 0;
   return { amount, percent };
 }
+
+/**
+ * Purchase Bill line columns after ITEM NAME, in the app's own order. With Settings → Purchase
+ * "Drag to reorder bill columns" on, a user drags the headings into another order
+ * (src/lib/billColumnOrder.ts); the rows, the Total row and the Tab / Enter order follow it.
+ * MARGIN is MARGIN ₹ + MARGIN % moving together.
+ */
+export type PurchaseMovableCol =
+  | "size"
+  | "barcode"
+  | "qty"
+  | "pur_rate"
+  | "sale_rate"
+  | "mrp"
+  | "hsn"
+  | "gst"
+  | "sub_total"
+  | "disc_percent"
+  | "total"
+  | "margin";
+
+export const PURCHASE_MOVABLE_COLS: readonly PurchaseMovableCol[] = [
+  "size",
+  "barcode",
+  "qty",
+  "pur_rate",
+  "sale_rate",
+  "mrp",
+  "hsn",
+  "gst",
+  "sub_total",
+  "disc_percent",
+  "total",
+  "margin",
+];
+
+/** Which movable columns are on screen for these column settings. */
+export function purchaseMovableColShown(c: PurchaseLinesTableColumns): Record<PurchaseMovableCol, boolean> {
+  return {
+    size: !!c.showSize,
+    barcode: c.showBarcode !== false,
+    qty: true,
+    pur_rate: true,
+    sale_rate: true,
+    mrp: !!c.showMrp,
+    hsn: !!c.showHsn,
+    gst: !!c.showGst,
+    sub_total: true,
+    disc_percent: !!c.showDiscPercent,
+    total: true,
+    margin: !!c.showMargin,
+  };
+}
