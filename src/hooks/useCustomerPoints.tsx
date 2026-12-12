@@ -108,10 +108,13 @@ export function useCustomerPoints() {
   // cache time; the save uses that row until this screen re-renders with it.
   const queryClient = useQueryClient();
   const parsedRef = useRef<{ row: unknown; settings: PointsSettings } | undefined>(undefined);
-  /** The newest copy of the shop's row in the cache (a save's fresh read lands there before this screen re-renders). */
+  // The row a save read itself: joining a read already under way resolves before the cache is
+  // written, so the cache can still be empty right after `ensurePointsSettings`.
+  const readAtSaveRef = useRef<unknown>(undefined);
+  /** The newest copy of the shop's row (cache, else what the save read; the screen re-renders later). */
   const currentSettings = (): PointsSettings | undefined => {
     const orgId = currentOrganization?.id;
-    const latest = orgId ? queryClient.getQueryData(orgSettingsQueryKey(orgId)) : undefined;
+    const latest = (orgId ? queryClient.getQueryData(orgSettingsQueryKey(orgId)) : undefined) ?? readAtSaveRef.current;
     if (!latest) return pointsSettings;
     if (latest === settingsRow && pointsSettings) return pointsSettings;
     if (parsedRef.current?.row !== latest) parsedRef.current = { row: latest, settings: pointsSettingsFromRow(latest) };
@@ -121,10 +124,11 @@ export function useCustomerPoints() {
     if (!currentOrganization?.id) return currentSettings() ?? defaultPointsSettings;
     try {
       // Served from the cache when fresh (no wait), else read again; a save never waits more than 8 s.
-      await Promise.race([
+      const row = await Promise.race([
         getOrgSettingsRow(queryClient, currentOrganization.id),
         new Promise<null>((resolve) => setTimeout(() => resolve(null), 8_000)),
       ]);
+      if (row) readAtSaveRef.current = row;
     } catch {
       // Keep the copy the screen has.
     }
