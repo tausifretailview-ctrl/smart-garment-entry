@@ -302,6 +302,7 @@ const SalesmanOrderEntry = () => {
   const customerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const customerSearchSeqRef = useRef(0);
   const productSearchSeqRef = useRef(0);
+  const productSearchAbortRef = useRef<AbortController | null>(null);
   const sizeGridLoadRef = useRef(0);
   const [showDraftDialog, setShowDraftDialog] = useState(false);
 
@@ -707,8 +708,13 @@ const SalesmanOrderEntry = () => {
     [currentOrganization?.id],
   );
 
-  const searchProducts = useCallback(async (term: string) => {
-    if (!term || term.length < 1) {
+  const searchProducts = useCallback(async (rawTerm: string) => {
+    const term = rawTerm.trim();
+    // One letter matched nearly every item (a slow full read over mobile data); two at least,
+    // same as the Sale Bill search.
+    if (!term || term.length < 2) {
+      productSearchAbortRef.current?.abort();
+      ++productSearchSeqRef.current;
       setProducts([]);
       return;
     }
@@ -716,6 +722,10 @@ const SalesmanOrderEntry = () => {
     if (!currentOrganization?.id) return;
     const seq = ++productSearchSeqRef.current;
     const stale = () => seq !== productSearchSeqRef.current;
+    // The search for the text typed before is cancelled, not left to finish on a slow line.
+    productSearchAbortRef.current?.abort();
+    const abort = new AbortController();
+    productSearchAbortRef.current = abort;
 
     try {
       // Products by name / style / brand / category, and variants by barcode / colour, at the same
@@ -729,7 +739,8 @@ const SalesmanOrderEntry = () => {
           .eq("status", "active")
           .is("deleted_at", null)
           .or(`product_name.ilike.${pgFilterValue(`%${term}%`)},style.ilike.${pgFilterValue(`%${term}%`)},brand.ilike.${pgFilterValue(`%${term}%`)},category.ilike.${pgFilterValue(`%${term}%`)}`)
-          .limit(50),
+          .limit(50)
+          .abortSignal(abort.signal),
         supabase
           .from("product_variants")
           .select(`
@@ -744,7 +755,8 @@ const SalesmanOrderEntry = () => {
           .or(`barcode.ilike.${pgFilterValue(`%${term}%`)},color.ilike.${pgFilterValue(`%${term}%`)}`)
           .eq("active", true)
           .order("stock_qty", { ascending: false })
-          .limit(50),
+          .limit(50)
+          .abortSignal(abort.signal),
       ]);
       if (stale()) return;
 
@@ -772,7 +784,8 @@ const SalesmanOrderEntry = () => {
           .in("product_id", productIds)
           .eq("active", true)
           .order("stock_qty", { ascending: false })
-          .limit(300);
+          .limit(300)
+          .abortSignal(abort.signal);
 
         if (!variantsError && variants) {
           productVariants = variants;

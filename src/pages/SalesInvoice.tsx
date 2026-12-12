@@ -198,7 +198,7 @@ import { istCalendarYmd } from "@/lib/localDayBounds";
 import { fetchOlderStockData, boughtOnByVariant, isOlderStockHintOn, olderStockForLine, type OlderStockOption } from "@/lib/data/olderStockSameItem";
 import { useGodownsEnabled } from "@/hooks/useIndustrialMode";
 import { useOpenSettlementVariantIds, SETTLEMENT_LOCK_TOAST_DURATION_MS, settlementLockedAddToast, getSettlementLockedCartItems, settlementLockedSaveToast } from "@/hooks/useOpenSettlementVariantIds";
-import { useStockValidation } from "@/hooks/useStockValidation";
+import { useStockValidation, type KnownVariantStock } from "@/hooks/useStockValidation";
 import {
   insertSaleItemsInChunks,
   isStatementTimeoutError,
@@ -365,6 +365,23 @@ function resolveServiceVariantDefaultMrp(variant: {
   const salePrice = parseFloat(String(variant.sale_price || 0)) || 0;
   const rawMrp = variant.mrp ? parseFloat(String(variant.mrp)) : 0;
   return rawMrp > 0 ? rawMrp : salePrice;
+}
+
+/**
+ * Stock of an item a barcode scan has just read (its lookup returns stock with the row), so the
+ * add does not read the same row from the server a second time.
+ */
+function knownStockOfScan(
+  product: { product_name?: string | null; product_type?: string | null } | null | undefined,
+  variant: { stock_qty?: unknown; size?: string | null } | null | undefined,
+): KnownVariantStock | null {
+  if (!product || !variant || variant.stock_qty === undefined) return null;
+  return {
+    stockQty: Number(variant.stock_qty) || 0,
+    productName: product.product_name || "Product",
+    size: String(variant.size ?? ""),
+    productType: product.product_type,
+  };
 }
 
 async function fetchUnavailableInvoiceVariantByProductName(
@@ -657,6 +674,10 @@ export default function SalesInvoice() {
 
   const [openProductSearch, setOpenProductSearch] = useState(false);
   const [searchInput, setSearchInput] = useState("");
+  // Phone layout: one box for scan and search, results listed under it.
+  const isMobile = useIsMobile();
+  /** Barcode shared by several products: its picker list is shown, not a fresh search of it. */
+  const barcodePickerTermRef = useRef<string | null>(null);
   const [productSearchResults, setProductSearchResults] = useState<any[]>([]);
   const [productDisplayLimit, setProductDisplayLimit] = useState(100);
   const [isSearching, setIsSearching] = useState(false);
@@ -1804,6 +1825,22 @@ export default function SalesInvoice() {
   useEffect(() => {
     // A slower earlier search must not overwrite the results of the text typed since.
     let stale = false;
+    // A newer keystroke cancels the request still on its way (it no longer holds up the next one).
+    const abort = new AbortController();
+    // The picker list of a shared barcode stays as it is.
+    if (barcodePickerTermRef.current !== null) {
+      if (barcodePickerTermRef.current === searchInput) return;
+      barcodePickerTermRef.current = null;
+    }
+    // Desktop: the scan box and the "Browse products" list share this text. The list is only
+    // searched while it is open; a scan used to run the full product search too (300 ms after the
+    // last digit, while the scan's own lookup was running), and nobody saw those results.
+    if (!isMobile && !openProductSearch) {
+      setIsSearching(false);
+      return () => {
+        abort.abort();
+      };
+    }
     const searchProducts = async () => {
       if (!searchInput || searchInput.length < 2 || !currentOrganization?.id) {
         setProductSearchResults([]);
@@ -1837,7 +1874,9 @@ export default function SalesInvoice() {
             .eq("status", "active")
             .is("deleted_at", null)
             .or(productOrFilter)
-            .limit(250);
+            .limit(250)
+            .abortSignal(abort.signal);
+          if (stale) return;
           const rows = data || [];
           for (const p of rows) {
             if (matchesProductTokenBoundary(p, query)) {
@@ -1904,7 +1943,7 @@ export default function SalesInvoice() {
           }
         }
 
-        const { data, error } = await variantsQuery.limit(200);
+        const { data, error } = await variantsQuery.limit(200).abortSignal(abort.signal);
         if (stale) return;
 
         if (error) throw error;
@@ -2027,8 +2066,9 @@ export default function SalesInvoice() {
     return () => {
       stale = true;
       clearTimeout(debounceTimer);
+      abort.abort();
     };
-  }, [searchInput, currentOrganization?.id, sizeGroupSizesById, allowNegativeStock]);
+  }, [searchInput, currentOrganization?.id, sizeGroupSizesById, allowNegativeStock, isMobile, openProductSearch]);
   // Open size grid modal for a product - fetch ALL variants fresh from DB
   const openSizeGridForProduct = async (product: any, selectedSalePrice?: number) => {
     if (!currentOrganization) return;
@@ -2278,7 +2318,9 @@ export default function SalesInvoice() {
       }
       cancelAutoSubmit();
       markSubmitted(rawValue);
-      
+      // Box empty at once: ready for the next scan, and the typed code is not searched again.
+      setSearchInput("");
+
       searchAndAddProductRef.current(rawValue);
       resetScannerDetection();
     }
@@ -2335,6 +2377,7 @@ export default function SalesInvoice() {
               skipSizeGrid: true,
               skipQtyDialog: true,
               quantity: qty,
+              knownStock: knownStockOfScan(scaleRow.products as { product_name?: string | null; product_type?: string | null }, scaleRow as { stock_qty?: unknown; size?: string | null }),
             });
             setSearchInput("");
             return;
@@ -2392,6 +2435,7 @@ export default function SalesInvoice() {
               variant: m.variant,
             })),
           );
+          barcodePickerTermRef.current = searchTerm.trim();
           setOpenProductSearch(true);
           setSearchInput(searchTerm.trim());
           toast({
@@ -2490,7 +2534,10 @@ export default function SalesInvoice() {
 
       // Barcode uniquely identifies a specific variant (size+color) — always add directly, skip size grid
       playSuccessBeep();
-      await addProductToInvoice(foundProduct, foundVariant, undefined, { skipSizeGrid: true });
+      await addProductToInvoice(foundProduct, foundVariant, undefined, {
+        skipSizeGrid: true,
+        knownStock: knownStockOfScan(foundProduct, foundVariant),
+      });
       setSearchInput("");
       return;
     }
@@ -2554,11 +2601,14 @@ export default function SalesInvoice() {
       skipQtyDialog?: boolean;
       /** Runs once the line is on the bill (not when a check stops the add). */
       afterAdded?: () => void;
+      /** Stock the scan just read with the item: no second read of the same row. */
+      knownStock?: KnownVariantStock | null;
     },
   ) => {
     if (editingInvoiceId && recordedReceiptAmount > 0.005 && !paidLineEditAcknowledgedRef.current) {
       pendingPaidLineEditRef.current = () => {
-        void addProductToInvoice(product, variant, overridePrice, options);
+        // Stock is read again: the scan's copy is old by the time the dialog is answered.
+        void addProductToInvoice(product, variant, overridePrice, options ? { ...options, knownStock: null } : options);
       };
       setShowPaidLineEditDialog(true);
       return;
@@ -2684,7 +2734,7 @@ export default function SalesInvoice() {
       const requestedQty = alreadyStaged + addingQty;
       stagedQtyByVariantRef.current.set(variant.id, requestedQty);
       stockReservation = { variantId: variant.id, previousQty: alreadyStaged };
-      const stockCheck = await checkStock(variant.id, requestedQty, freedQty);
+      const stockCheck = await checkStock(variant.id, requestedQty, freedQty, options?.knownStock);
       if (!stockCheck.isAvailable) {
         stagedQtyByVariantRef.current.set(variant.id, alreadyStaged);
         playErrorBeep();
@@ -5355,8 +5405,6 @@ Thank you for choosing us!`;
     taxType === "exclusive" && totalGST > 0.005
       ? Math.round((grossAmount + totalGST) * 100) / 100
       : grossAmount;
-
-  const isMobile = useIsMobile();
 
   const creditLimitDialog = (
     <AlertDialog
