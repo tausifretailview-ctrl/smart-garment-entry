@@ -2442,8 +2442,8 @@ const PurchaseEntry = () => {
 
   // Settings → Purchase → Excel-style purchase entry (Dec 2026, wholesale distributors): a new
   // bill's items are typed in a sheet (src/components/purchase/PurchaseExcelSheet.tsx); typed
-  // items are made in Product Master when the bill saves. Off: this screen is unchanged. An
-  // existing bill is always edited in the normal screen.
+  // items are made in Product Master when the bill saves. Off: this screen is unchanged. A saved
+  // bill opened again (Edit, Last, Previous / Next) shows in the sheet too (Tausif, Dec 2026).
   const sheetSettingOn = isPurchaseSheetEnabled(settings);
   const [sheetView, setSheetViewState] = useState<boolean>(() => {
     try {
@@ -2452,7 +2452,7 @@ const PurchaseEntry = () => {
       return true;
     }
   });
-  const sheetActive = sheetSettingOn && sheetView && !isEditMode;
+  const sheetActive = sheetSettingOn && sheetView;
   // The toolbar row cell where the item sheet shows its title and Columns button.
   const [sheetToolbarEl, setSheetToolbarEl] = useState<HTMLDivElement | null>(null);
   const [sheetRowErrors, setSheetRowErrors] = useState<Record<string, string>>({});
@@ -9580,7 +9580,7 @@ const PurchaseEntry = () => {
 
         <section className={cn("purchase-bill-toolbar bg-slate-50 border-b border-slate-200 py-2 shrink-0", entryPageSectionX)}>
           <div className="flex items-center gap-3 flex-wrap">
-            {sheetSettingOn && !isEditMode && (
+            {sheetSettingOn && (
               <div
                 role="radiogroup"
                 aria-label="Entry screen"
