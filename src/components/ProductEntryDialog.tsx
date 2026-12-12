@@ -124,6 +124,11 @@ import {
 } from "@/utils/productEntryUnsavedDraft";
 import { expandRowsIntoPieces, isPerPieceBarcodeEnabled, isPerPieceMeasuredUom } from "@/utils/purchasePerPieceBarcode";
 import { generateNextBarcodes } from "@/lib/data/barcodeSeries";
+import {
+  fetchGroupBarcodeForProductName,
+  fillBlankBarcodesWithGroupBarcode,
+  type OrgGroupBarcodesDb,
+} from "@/lib/data/orgGroupBarcodes";
 import { colorSuggestEnterOrTab } from "@/utils/colorSuggestKeys";
 import { getOrgSettingsRow } from "@/hooks/useSettings";
 import { readSizeGroups, refreshSizeGroupsCache } from "@/lib/data/sizeGroups";
@@ -2724,11 +2729,35 @@ export const ProductEntryDialog = ({
       ).rows;
     }
 
+    /** Rows given the product's existing group barcode (SQL 176): already in use on purpose. */
+    const groupBarcodeVariants = new Set<ProductVariant>();
     if (variantsToCreate.length > 0) {
       // Sale Order master create has no barcode column on the size chips.
       // Fill any blank barcode here so the checked sizes are real variants.
       // Mobile ERP "Normal product" always gets a generated barcode when none was typed.
       if (!noBarcode && ((hideOpeningQty && isAutoBarcode) || masterOnly || (mobileERPMode?.enabled && mobileLocalItem))) {
+        // Common barcode series (SQL 176, Patel R Choice): this product name already has a
+        // barcode in this shop or another shop of the group → the new price keeps that barcode
+        // (POS then asks which price). Off / no group / SQL not run → null, next number as before.
+        if (!masterOnly && !(mobileERPMode?.enabled && formData.requires_imei)) {
+          try {
+            const groupBarcode = await fetchGroupBarcodeForProductName(
+              supabase as unknown as OrgGroupBarcodesDb,
+              currentOrganization.id,
+              productName,
+            );
+            // One product cannot hold two rows with the same size, colour and barcode
+            // (e.g. per-piece barcodes): then every row takes the next number, as before.
+            const sizeColourKeys = variantsToCreate.map((v) => `${v.color || ""}\u0000${v.size || ""}`);
+            const filled =
+              new Set(sizeColourKeys).size === sizeColourKeys.length
+                ? fillBlankBarcodesWithGroupBarcode(variantsToCreate, groupBarcode, variantWithGeneratedBarcode)
+                : [];
+            filled.forEach((at) => groupBarcodeVariants.add(variantsToCreate[at]));
+          } catch (e) {
+            console.warn("Group barcode lookup failed; using the next number", e);
+          }
+        }
         // All blank barcodes in one request (65 pieces = 1 request, not 65 one after another).
         const blankAt = variantsToCreate.flatMap((v, i) => (v.barcode ? [] : [i]));
         if (blankAt.length > 0) {
@@ -2902,7 +2931,9 @@ export const ProductEntryDialog = ({
         // unsaved-draft restore, or the variants-created effect) while another
         // tab saved. Re-check immediately before insert; skip external EANs.
         // All sizes are checked in one lookup instead of one round trip per size.
-        const generatedVariants = variantsToCreate.filter((v) => v.barcode_source === "generated");
+        const generatedVariants = variantsToCreate.filter(
+          (v) => v.barcode_source === "generated" && !groupBarcodeVariants.has(v),
+        );
         const freshGenerated = await ensureFreshGeneratedBarcodes(
           currentOrganization.id,
           generatedVariants.map((v) => v.barcode.trim()),
@@ -2915,7 +2946,7 @@ export const ProductEntryDialog = ({
         for (const v of variantsToCreate) {
           const isGenerated = v.barcode_source === "generated";
           let barcode = v.barcode.trim();
-          if (isGenerated) {
+          if (isGenerated && !groupBarcodeVariants.has(v)) {
             barcode = freshBarcodeByVariant.get(v) ?? barcode;
             v.barcode = barcode;
           }
@@ -2947,8 +2978,9 @@ export const ProductEntryDialog = ({
           isBarcodeCollisionError(variantsError)
         ) {
           const retryClaimed = new Set<string>();
+          const groupCodes = new Set([...groupBarcodeVariants].map((v) => v.barcode.trim()));
           for (const row of variantsToInsert) {
-            if (row.barcode_source !== "generated") continue;
+            if (row.barcode_source !== "generated" || groupCodes.has(row.barcode)) continue;
             row.barcode = await ensureFreshGeneratedBarcode(
               currentOrganization.id,
               row.barcode,

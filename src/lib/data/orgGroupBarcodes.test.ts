@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   OrgGroupBarcodesSqlMissing,
   describeConflict,
+  fetchGroupBarcodeForProductName,
+  fillBlankBarcodesWithGroupBarcode,
   fetchOrgGroupBarcodes,
   isMissingOrgGroupBarcodesSql,
   parseSeriesStart,
@@ -90,5 +92,45 @@ describe("common barcode series: the switch", () => {
 
   it("describes a barcode used for two products", () => {
     expect(describeConflict(raw.conflicts.list[0])).toBe("Barcode 1: OCTAVE T-SHIRT 2501 (PRCL), ST KURTIS (PRCW)");
+  });
+});
+
+describe("common barcode series: a new price keeps the product's barcode (SQL 176)", () => {
+  const db = (result: { data: unknown; error: { code?: string; message?: string } | null }) => {
+    const rpc = vi.fn(async () => result);
+    return { db: { rpc }, rpc };
+  };
+
+  it("asks for the trimmed name in this shop and returns the barcode", async () => {
+    const { db: d, rpc } = db({ data: "95", error: null });
+    await expect(fetchGroupBarcodeForProductName(d, "shop-1", "  KURTI 95 ")).resolves.toBe("95");
+    expect(rpc).toHaveBeenCalledWith("org_group_barcode_for_name", {
+      p_organization_id: "shop-1",
+      p_product_name: "KURTI 95",
+    });
+  });
+
+  it("null when there is no barcode yet, the name is empty, or SQL 176 is not run", async () => {
+    await expect(fetchGroupBarcodeForProductName(db({ data: null, error: null }).db, "s", "X")).resolves.toBeNull();
+    const { db: d, rpc } = db({ data: "1", error: null });
+    await expect(fetchGroupBarcodeForProductName(d, "s", "   ")).resolves.toBeNull();
+    expect(rpc).not.toHaveBeenCalled();
+    await expect(
+      fetchGroupBarcodeForProductName(db({ data: null, error: { code: "PGRST202", message: "not found" } }).db, "s", "X"),
+    ).resolves.toBeNull();
+  });
+
+  it("other errors are not hidden", async () => {
+    await expect(
+      fetchGroupBarcodeForProductName(db({ data: null, error: { code: "42501", message: "Not a member of this shop" } }).db, "s", "X"),
+    ).rejects.toThrow("Not a member of this shop");
+  });
+
+  it("fills only blank barcodes", () => {
+    const rows = [{ barcode: "" }, { barcode: "8901234567890" }, { barcode: null }];
+    const filled = fillBlankBarcodesWithGroupBarcode(rows, "95", (r, b) => ({ ...r, barcode: b, src: "group" }));
+    expect(filled).toEqual([0, 2]);
+    expect(rows.map((r) => r.barcode)).toEqual(["95", "8901234567890", "95"]);
+    expect(fillBlankBarcodesWithGroupBarcode([{ barcode: "" }], null, (r) => r)).toEqual([]);
   });
 });
