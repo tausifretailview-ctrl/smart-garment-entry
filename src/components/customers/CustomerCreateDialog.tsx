@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
+import { Plus, X } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CustomerPhoneLookupInput, type CustomerPhoneLookupRow } from "@/components/CustomerPhoneLookupInput";
 import { CustomerPrintDetailsFields } from "@/components/customers/CustomerPrintDetailsFields";
@@ -42,6 +43,12 @@ import {
   isMissingShippingAddressesColumnError,
   saveCustomerShippingAddresses,
 } from "@/utils/customerShippingAddresses";
+import {
+  type CustomerFormOptionalField,
+  customerFormHiddenFieldLabels,
+  readCustomerFormHiddenFields,
+  writeCustomerFormHiddenFields,
+} from "@/lib/customerFormHiddenFields";
 import { invalidateCustomerPointsRelatedQueries } from "@/utils/customerPointsQueryInvalidation";
 
 const EMPTY_FORM = {
@@ -69,9 +76,45 @@ function parsePointsInput(raw: string): number {
   return n;
 }
 
+function HideButton({ onHide }: { onHide: () => void }) {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      onClick={onHide}
+      className="rounded p-0.5 text-muted-foreground/60 hover:bg-muted hover:text-destructive"
+      title="Hide this field (bring it back from Hidden fields below)"
+      aria-label="Hide this field"
+    >
+      <X className="h-3 w-3" />
+    </button>
+  );
+}
+
+function FieldLabel({ onHide, htmlFor, children }: { onHide: () => void; htmlFor: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-1">
+      <Label htmlFor={htmlFor} className="text-xs">{children}</Label>
+      <HideButton onHide={onHide} />
+    </div>
+  );
+}
+
+function HideableSection({ onHide, children }: { onHide: () => void; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start gap-1">
+      <div className="min-w-0 flex-1">{children}</div>
+      <div className="pt-2">
+        <HideButton onHide={onHide} />
+      </div>
+    </div>
+  );
+}
+
 /**
  * "Add New Customer" from a bill: the same fields and save rules as Masters → Customer Master's
- * create form, laid out in columns so it fits on one screen.
+ * create form, laid out in columns so it fits on one screen. Customer Name comes first and wide;
+ * the shop hides optional fields it never uses with their × (customerFormHiddenFields.ts).
  */
 export function CustomerCreateDialog({
   open,
@@ -108,6 +151,24 @@ export function CustomerCreateDialog({
   const [salesmanId, setSalesmanId] = useState("");
   const [saving, setSaving] = useState(false);
   const [formKey, setFormKey] = useState(0);
+  const orgId = currentOrganization?.id;
+  const [hiddenFields, setHiddenFields] = useState<CustomerFormOptionalField[]>(() => readCustomerFormHiddenFields(orgId));
+  useEffect(() => {
+    if (open) setHiddenFields(readCustomerFormHiddenFields(orgId));
+  }, [open, orgId]);
+  const shown = (field: CustomerFormOptionalField) => !hiddenFields.includes(field);
+  const setFieldHidden = (field: CustomerFormOptionalField, hide: boolean) => {
+    setHiddenFields((prev) => {
+      const next = hide ? [...new Set([...prev, field])] : prev.filter((f) => f !== field);
+      writeCustomerFormHiddenFields(orgId, next);
+      return next;
+    });
+  };
+  const showAllFields = () => {
+    writeCustomerFormHiddenFields(orgId, []);
+    setHiddenFields([]);
+  };
+
 
   const reset = () => {
     setFormData(EMPTY_FORM);
@@ -284,13 +345,23 @@ export function CustomerCreateDialog({
         </DialogHeader>
         <form key={formKey} onSubmit={handleSubmit} className="space-y-3">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="col-span-2">
+              <Label htmlFor="cc-customer_name" className="text-xs">Customer Name</Label>
+              <Input
+                id="cc-customer_name"
+                value={formData.customer_name}
+                onChange={(e) => set("customer_name", e.target.value)}
+                placeholder="Enter customer name (optional)"
+                className="h-9"
+                autoFocus
+              />
+            </div>
             <div>
               <Label htmlFor="cc-phone" className="text-xs">Mobile Number</Label>
               <CustomerPhoneLookupInput
                 name="phone"
                 value={formData.phone}
                 onChange={(v) => set("phone", v)}
-                autoFocus
                 className="h-9"
                 onExistingCustomerSelect={(customer) => {
                   reset();
@@ -298,63 +369,75 @@ export function CustomerCreateDialog({
                 }}
               />
             </div>
-            <div>
-              <Label htmlFor="cc-customer_name" className="text-xs">Customer Name</Label>
-              <Input id="cc-customer_name" value={formData.customer_name} onChange={(e) => set("customer_name", e.target.value)} placeholder="Enter customer name (optional)" className="h-9" />
-            </div>
-            <div>
-              <Label htmlFor="cc-email" className="text-xs">Email</Label>
-              <Input id="cc-email" type="email" value={formData.email} onChange={(e) => set("email", e.target.value)} placeholder="Enter email address" className="h-9" />
-            </div>
-            <div>
-              <Label htmlFor="cc-gst_number" className="text-xs">GST Number</Label>
-              <Input id="cc-gst_number" value={formData.gst_number} onChange={(e) => set("gst_number", e.target.value)} placeholder="Enter GST number" className="h-9" />
-            </div>
-          </div>
-
-          <div>
-            <Label htmlFor="cc-address" className="text-xs">Address</Label>
-            <Textarea id="cc-address" value={formData.address} onChange={(e) => set("address", e.target.value)} className="min-h-[56px]" />
-          </div>
-
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div>
-              <Label htmlFor="cc-birthday" className="text-xs">Birthday</Label>
-              <Input id="cc-birthday" type="date" value={formData.birthday} onChange={(e) => set("birthday", e.target.value)} className="h-9" />
-            </div>
-            <div>
-              <Label htmlFor="cc-anniversary" className="text-xs">Anniversary</Label>
-              <Input id="cc-anniversary" type="date" value={formData.anniversary} onChange={(e) => set("anniversary", e.target.value)} className="h-9" />
-            </div>
-            <div>
-              <Label htmlFor="cc-opening_balance" className="text-xs">Opening Balance (₹)</Label>
-              <Input id="cc-opening_balance" type="number" step="0.01" value={formData.opening_balance} onChange={(e) => set("opening_balance", e.target.value)} placeholder="Positive = Receivable" className="h-9" />
-            </div>
-            <div>
-              <Label htmlFor="cc-discount_percent" className="text-xs">Discount %</Label>
-              <Input id="cc-discount_percent" type="number" step="0.01" min="0" max="100" value={formData.discount_percent} onChange={(e) => set("discount_percent", e.target.value)} placeholder="Fixed, auto-applied" className="h-9" />
-            </div>
-            <div>
-              <Label htmlFor="cc-transporter_id" className="text-xs">Transporter</Label>
-              <TransporterSelect id="cc-transporter_id" orgId={currentOrganization?.id} value={formData.transporter_id} onChange={pickTransporter} />
-            </div>
-            <div>
-              <Label htmlFor="cc-transport_details" className="text-xs">Transport (printed on bill)</Label>
-              <Input id="cc-transport_details" value={formData.transport_details} onChange={(e) => set("transport_details", e.target.value)} placeholder="e.g., VRL" className="h-9" />
-            </div>
-            <div>
-              <Label htmlFor="cc-fssai_number" className="text-xs">FSSAI Number</Label>
-              <Input id="cc-fssai_number" inputMode="numeric" value={formData.fssai_number} onChange={(e) => set("fssai_number", e.target.value)} placeholder="Food shops (optional)" className="h-9" />
-            </div>
+            {shown("email") && (
+              <div>
+                <FieldLabel onHide={() => setFieldHidden("email", true)} htmlFor="cc-email">Email</FieldLabel>
+                <Input id="cc-email" type="email" value={formData.email} onChange={(e) => set("email", e.target.value)} placeholder="Enter email address" className="h-9" />
+              </div>
+            )}
+            {shown("gst_number") && (
+              <div>
+                <FieldLabel onHide={() => setFieldHidden("gst_number", true)} htmlFor="cc-gst_number">GST Number</FieldLabel>
+                <Input id="cc-gst_number" value={formData.gst_number} onChange={(e) => set("gst_number", e.target.value)} placeholder="Enter GST number" className="h-9" />
+              </div>
+            )}
+            {shown("address") && (
+              <div className="col-span-2 lg:col-span-3">
+                <FieldLabel onHide={() => setFieldHidden("address", true)} htmlFor="cc-address">Address</FieldLabel>
+                <Textarea id="cc-address" value={formData.address} onChange={(e) => set("address", e.target.value)} className="min-h-[36px] h-9 py-1.5" rows={1} />
+              </div>
+            )}
+            {shown("birthday") && (
+              <div>
+                <FieldLabel onHide={() => setFieldHidden("birthday", true)} htmlFor="cc-birthday">Birthday</FieldLabel>
+                <Input id="cc-birthday" type="date" value={formData.birthday} onChange={(e) => set("birthday", e.target.value)} className="h-9" />
+              </div>
+            )}
+            {shown("anniversary") && (
+              <div>
+                <FieldLabel onHide={() => setFieldHidden("anniversary", true)} htmlFor="cc-anniversary">Anniversary</FieldLabel>
+                <Input id="cc-anniversary" type="date" value={formData.anniversary} onChange={(e) => set("anniversary", e.target.value)} className="h-9" />
+              </div>
+            )}
+            {shown("opening_balance") && (
+              <div>
+                <FieldLabel onHide={() => setFieldHidden("opening_balance", true)} htmlFor="cc-opening_balance">Opening Balance (₹)</FieldLabel>
+                <Input id="cc-opening_balance" type="number" step="0.01" value={formData.opening_balance} onChange={(e) => set("opening_balance", e.target.value)} placeholder="Positive = Receivable" className="h-9" />
+              </div>
+            )}
+            {shown("discount_percent") && (
+              <div>
+                <FieldLabel onHide={() => setFieldHidden("discount_percent", true)} htmlFor="cc-discount_percent">Discount %</FieldLabel>
+                <Input id="cc-discount_percent" type="number" step="0.01" min="0" max="100" value={formData.discount_percent} onChange={(e) => set("discount_percent", e.target.value)} placeholder="Fixed, auto-applied" className="h-9" />
+              </div>
+            )}
+            {shown("transporter") && (
+              <div>
+                <FieldLabel onHide={() => setFieldHidden("transporter", true)} htmlFor="cc-transporter_id">Transporter</FieldLabel>
+                <TransporterSelect id="cc-transporter_id" orgId={currentOrganization?.id} value={formData.transporter_id} onChange={pickTransporter} />
+              </div>
+            )}
+            {shown("transport_details") && (
+              <div>
+                <FieldLabel onHide={() => setFieldHidden("transport_details", true)} htmlFor="cc-transport_details">Transport (printed on bill)</FieldLabel>
+                <Input id="cc-transport_details" value={formData.transport_details} onChange={(e) => set("transport_details", e.target.value)} placeholder="e.g., VRL" className="h-9" />
+              </div>
+            )}
+            {shown("fssai_number") && (
+              <div>
+                <FieldLabel onHide={() => setFieldHidden("fssai_number", true)} htmlFor="cc-fssai_number">FSSAI Number</FieldLabel>
+                <Input id="cc-fssai_number" inputMode="numeric" value={formData.fssai_number} onChange={(e) => set("fssai_number", e.target.value)} placeholder="Food shops (optional)" className="h-9" />
+              </div>
+            )}
             {ownCustomersRule && (
               <div>
                 <Label htmlFor="cc-salesman" className="text-xs">Salesman (Field Sales)</Label>
                 <CustomerSalesmanSelect id="cc-salesman" orgId={currentOrganization?.id} value={salesmanId} onChange={setSalesmanId} />
               </div>
             )}
-            {enablePointsSystem && (
+            {enablePointsSystem && shown("points_balance") && (
               <div>
-                <Label htmlFor="cc-points_balance" className="text-xs">Reward Points</Label>
+                <FieldLabel onHide={() => setFieldHidden("points_balance", true)} htmlFor="cc-points_balance">Reward Points</FieldLabel>
                 <Input
                   id="cc-points_balance"
                   type="number"
@@ -371,25 +454,58 @@ export function CustomerCreateDialog({
             )}
           </div>
 
-          <CustomerPrintDetailsFields
-            idPrefix="cc-print"
-            value={printDetails}
-            onChange={setPrintDetails}
-            customerName={formData.customer_name}
-            customerAddress={formData.address}
-          />
-          <CustomerShippingAddressesEditor value={shippingAddresses} onChange={setShippingAddresses} compact />
+          {shown("print_details") && (
+            <HideableSection onHide={() => setFieldHidden("print_details", true)}>
+              <CustomerPrintDetailsFields
+                idPrefix="cc-print"
+                value={printDetails}
+                onChange={setPrintDetails}
+                customerName={formData.customer_name}
+                customerAddress={formData.address}
+              />
+            </HideableSection>
+          )}
+          {shown("shipping_addresses") && (
+            <HideableSection onHide={() => setFieldHidden("shipping_addresses", true)}>
+              <CustomerShippingAddressesEditor value={shippingAddresses} onChange={setShippingAddresses} compact />
+            </HideableSection>
+          )}
           {industrialMode.enabled && (
             <CustomerCreditTermsFields value={creditTermsForm} onChange={setCreditTermsForm} compact idPrefix="cc-ct" />
           )}
 
-          <div className="flex items-center justify-between rounded-lg border p-2.5">
-            <div>
-              <Label className="text-xs font-medium">Buyer Portal Access</Label>
-              <p className="text-[10px] text-muted-foreground">Customer can login to portal and place orders</p>
+          {shown("portal") && (
+            <HideableSection onHide={() => setFieldHidden("portal", true)}>
+              <div className="flex items-center justify-between rounded-lg border p-2.5">
+                <div>
+                  <Label className="text-xs font-medium">Buyer Portal Access</Label>
+                  <p className="text-[10px] text-muted-foreground">Customer can login to portal and place orders</p>
+                </div>
+                <Switch checked={formData.portal_enabled} onCheckedChange={(checked) => set("portal_enabled", !!checked)} />
+              </div>
+            </HideableSection>
+          )}
+
+          {hiddenFields.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-dashed px-2.5 py-1.5 text-xs text-muted-foreground">
+              <span>Hidden fields:</span>
+              {customerFormHiddenFieldLabels(hiddenFields).map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setFieldHidden(f.key, false)}
+                  className="inline-flex items-center gap-1 rounded-full border bg-muted/40 px-2 py-0.5 hover:bg-muted hover:text-foreground"
+                  title={`Show ${f.label} again`}
+                >
+                  <Plus className="h-3 w-3" />
+                  {f.label}
+                </button>
+              ))}
+              <button type="button" onClick={showAllFields} className="ml-auto text-primary hover:underline">
+                Show all
+              </button>
             </div>
-            <Switch checked={formData.portal_enabled} onCheckedChange={(checked) => set("portal_enabled", !!checked)} />
-          </div>
+          )}
 
           <div className="flex justify-end gap-3 pt-1">
             <Button
