@@ -2746,7 +2746,13 @@ export const ProductEntryDialog = ({
               currentOrganization.id,
               productName,
             );
-            const filled = fillBlankBarcodesWithGroupBarcode(variantsToCreate, groupBarcode, variantWithGeneratedBarcode);
+            // One product cannot hold two rows with the same size, colour and barcode
+            // (e.g. per-piece barcodes): then every row takes the next number, as before.
+            const sizeColourKeys = variantsToCreate.map((v) => `${v.color || ""}\u0000${v.size || ""}`);
+            const filled =
+              new Set(sizeColourKeys).size === sizeColourKeys.length
+                ? fillBlankBarcodesWithGroupBarcode(variantsToCreate, groupBarcode, variantWithGeneratedBarcode)
+                : [];
             filled.forEach((at) => groupBarcodeVariants.add(variantsToCreate[at]));
           } catch (e) {
             console.warn("Group barcode lookup failed; using the next number", e);
