@@ -5,7 +5,7 @@ import { bestEffortWrite } from "@/lib/rollbackStep";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useOrgQuery } from "@/hooks/useOrgQuery";
 import { useAuth } from "@/contexts/AuthContext";
-import { getOrgSettingsRow, useSettings } from "@/hooks/useSettings";
+import { getOrgSettingsRow, orgSettingsQueryKey, useSettings } from "@/hooks/useSettings";
 import { useMemo, useRef } from "react";
 import { applyCustomerPoints, type PointsDb } from "@/lib/data/customerPoints";
 import { expireCustomerPoints, pointsExpiryConfigured } from "@/lib/data/customerPointsExpiry";
@@ -102,27 +102,33 @@ export function useCustomerPoints() {
   );
   // A bill saved before the settings row arrived (POS opened and billed at once on a slow line)
   // was saved as if points were off: a walk-in mobile stayed walk-in and nothing was earned.
-  // `ensurePointsSettings` reads the row then; the save uses it until this screen re-renders.
+  // A POS left open all day kept the rule it opened with: the shop changed ₹300 → ₹150 per point
+  // on another device and bills kept the old rule until the page was reloaded (Patel R Choice,
+  // Dec 2026). So each save reads the shop's row again when the copy is older than the settings
+  // cache time; the save uses that row until this screen re-renders with it.
   const queryClient = useQueryClient();
-  const loadedAtSaveRef = useRef<PointsSettings | undefined>(undefined);
-  const currentSettings = (): PointsSettings | undefined => pointsSettings ?? loadedAtSaveRef.current;
+  const parsedRef = useRef<{ row: unknown; settings: PointsSettings } | undefined>(undefined);
+  /** The newest copy of the shop's row in the cache (a save's fresh read lands there before this screen re-renders). */
+  const currentSettings = (): PointsSettings | undefined => {
+    const orgId = currentOrganization?.id;
+    const latest = orgId ? queryClient.getQueryData(orgSettingsQueryKey(orgId)) : undefined;
+    if (!latest) return pointsSettings;
+    if (latest === settingsRow && pointsSettings) return pointsSettings;
+    if (parsedRef.current?.row !== latest) parsedRef.current = { row: latest, settings: pointsSettingsFromRow(latest) };
+    return parsedRef.current.settings;
+  };
   const ensurePointsSettings = async (): Promise<PointsSettings> => {
-    const known = currentSettings();
-    if (known) return known;
-    if (!currentOrganization?.id) return defaultPointsSettings;
+    if (!currentOrganization?.id) return currentSettings() ?? defaultPointsSettings;
     try {
-      // The same read the screen is waiting for; a save never waits more than 8 s for it.
-      const row = await Promise.race([
+      // Served from the cache when fresh (no wait), else read again; a save never waits more than 8 s.
+      await Promise.race([
         getOrgSettingsRow(queryClient, currentOrganization.id),
         new Promise<null>((resolve) => setTimeout(() => resolve(null), 8_000)),
       ]);
-      if (!row) return defaultPointsSettings;
-      const loaded = pointsSettingsFromRow(row);
-      loadedAtSaveRef.current = loaded;
-      return loaded;
     } catch {
-      return defaultPointsSettings;
+      // Keep the copy the screen has.
     }
+    return currentSettings() ?? defaultPointsSettings;
   };
 
   // Calculate points for a given amount (one rule for billing, the Settings examples and WhatsApp).
@@ -138,7 +144,8 @@ export function useCustomerPoints() {
     saleNumber: string,
     discount?: PointsBillDiscount | null,
   ): Promise<{ success: boolean; pointsAwarded: number; error?: string }> => {
-    const settings = currentSettings() || defaultPointsSettings;
+    // The shop's rule as saved now, not as it was when this screen opened.
+    const settings = await ensurePointsSettings();
     
     if (!settings.enable_points_system || !customerId || !currentOrganization?.id) {
       return { success: true, pointsAwarded: 0 };
