@@ -5,11 +5,13 @@
  * articles not on the bill at all are listed under the grid.
  *
  * Matching is the barcode view's (ORDER QTY column): the item id, else the barcode, else
- * product + size + colour; the bill's lines of one order item are added up.
+ * product + size + colour, else article name + size + colour (one article kept as several price
+ * lots, each its own product); the bill's lines of one order item are added up.
  */
 import { buildSaleOrderQtyLookup, type SaleOrderLineQty } from "@/lib/saleOrderInvoiceLink";
 import { sizeKeyOf, type SizeGrid, type SizeGridLine } from "@/lib/saleBillSizeGrid";
 import { sortSizes } from "@/utils/sizeSort";
+import { articleNameOf, sameProductName } from "@/utils/salesmanArticle";
 
 export type OrderTone = "match" | "short" | "extra";
 
@@ -39,6 +41,14 @@ export type SizeGridOrderView = {
   totals: { required: number; billed: number; tone: OrderTone };
 };
 
+/** A row's article, tried as the whole shown name and each shorter "-" prefix (name-style-brand-category). */
+function rowArticles(r: { productName: string; color: string }): string[] {
+  const parts = String(r.productName ?? "").split("-");
+  const out: string[] = [];
+  for (let n = parts.length; n >= 1; n--) out.push(sameProductName(articleNameOf(parts.slice(0, n).join("-"), [], [r.color])));
+  return out.filter(Boolean);
+}
+
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 const norm = (v: unknown) => String(v ?? "").trim().toLowerCase();
 
@@ -55,7 +65,7 @@ export function buildSizeGridOrderView(
   const lookup = buildSaleOrderQtyLookup(orderLines);
   const lineById = new Map(lines.map((l) => [l.id, l]));
   const match = (l: SizeGridLine) =>
-    l.productId ? lookup({ variantId: l.variantId, barcode: l.barcode, productId: l.productId, size: l.size, color: l.color }) : null;
+    l.productId ? lookup({ variantId: l.variantId, barcode: l.barcode, productId: l.productId, productName: l.productName, size: l.size, color: l.color }) : null;
 
   // The bill's quantity per order item.
   const billedByKey = new Map<string, number>();
@@ -87,14 +97,17 @@ export function buildSizeGridOrderView(
   const missing = new Map<string, SizeGridOrderView["notOnBill"][number]>();
   const seen = new Set<string>();
   for (const o of orderLines) {
-    const need = lookup({ variantId: o.variant_id, barcode: o.barcode, productId: o.product_id, size: o.size, color: o.color });
+    const need = lookup({ variantId: o.variant_id, barcode: o.barcode, productId: o.product_id, productName: o.product_name, size: o.size, color: o.color });
     if (!need || seen.has(need.key)) continue;
     seen.add(need.key);
     if (billedByKey.has(need.key) || need.required <= 0) continue;
     const sizeKey = sizeKeyOf(String(o.size ?? ""));
-    const row = grid.rows.find(
-      (r) => r.productId === o.product_id && (!norm(o.color) || norm(o.color) === norm(r.color)) && !r.cells[sizeKey],
-    );
+    const sameColour = (r: SizeGrid["rows"][number]) => (!norm(o.color) || norm(o.color) === norm(r.color)) && !r.cells[sizeKey];
+    // Its own product's row, else a row of the same article (another price lot of it).
+    const article = sameProductName(articleNameOf(String(o.product_name ?? ""), [o.size], [o.color]));
+    const row =
+      grid.rows.find((r) => r.productId === o.product_id && sameColour(r)) ??
+      (article ? grid.rows.find((r) => sameColour(r) && rowArticles(r).includes(article)) : undefined);
     if (row) {
       cells[row.key][sizeKey] = { required: need.required, billed: 0, ordered: need.ordered, delivered: need.delivered, tone: "short", orderOnly: true };
       if (!known.has(sizeKey) && !extraColumns.has(sizeKey)) extraColumns.set(sizeKey, String(o.size ?? "").trim() || sizeKey);

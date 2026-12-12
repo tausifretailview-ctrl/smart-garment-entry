@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { articleNameOf, sameProductName } from "@/utils/salesmanArticle";
 
 /**
  * Sale Bill → "Sale Order No.": a bill made by hand for a booked order (some items not
@@ -195,24 +196,56 @@ export async function fetchSaleOrderLineQtys(client: SupabaseClient, orderId: st
   return (data ?? []) as SaleOrderLineQty[];
 }
 
-/** What a bill line is matched on: the item id, else the barcode, else product + size + colour. */
+/**
+ * What a bill line is matched on: the item id, else the barcode, else product + size + colour,
+ * else article name + size + colour.
+ */
 export type SaleOrderMatchLine = {
   variantId?: string | null;
   barcode?: string | null;
   productId?: string | null;
+  /** Bill side: the line's shown name ("7510-GENTS-RED CHIEF-..." = name-style-brand-category). */
+  productName?: string | null;
   size?: string | null;
   color?: string | null;
 };
 
 const norm = (v: unknown) => String(v ?? "").trim().toLowerCase();
 
-/** Every key a line can be matched by, most exact first. */
-function matchKeys(line: SaleOrderMatchLine): string[] {
+/** Article of a product name: without its size / colour words and bracketed MRP, case and spaces ignored. */
+function articleOf(name: string, size: string | null | undefined, color: string | null | undefined): string {
+  return sameProductName(articleNameOf(name, [size], [color]));
+}
+
+const nameKey = (article: string, line: SaleOrderMatchLine) => `n:${article}|${norm(line.size)}|${norm(line.color)}`;
+
+/**
+ * Every key a line can be matched by, most exact first.
+ *
+ * The name key is for one article kept as several products (a price lot or an MRP lot is its
+ * own product): Field Sales orders one lot ("7510 (1022.95)" size 10) and the shop scans
+ * another lot's barcode ("7510" MRP 1945). Ids differ, the article, size and colour do not
+ * (SO/26-27/15, Dec 2026: such sizes showed "no order").
+ */
+function matchKeys(line: SaleOrderMatchLine, side: "order" | "bill"): string[] {
   const keys: string[] = [];
   if (line.variantId) keys.push(`v:${line.variantId}`);
   if (norm(line.barcode)) keys.push(`b:${norm(line.barcode)}`);
   if (line.productId) keys.push(`p:${line.productId}|${norm(line.size)}|${norm(line.color)}`);
-  return keys;
+  const name = String(line.productName ?? "").trim();
+  if (name && norm(line.size)) {
+    if (side === "order") {
+      keys.push(nameKey(articleOf(name, line.size, line.color), line));
+    } else {
+      // The bill shows name-style-brand-category: try the whole text, then each shorter "-" prefix.
+      const parts = name.split("-");
+      for (let n = parts.length; n >= 1; n--) {
+        const article = articleOf(parts.slice(0, n).join("-"), line.size, line.color);
+        if (article) keys.push(nameKey(article, line));
+      }
+    }
+  }
+  return [...new Set(keys)];
 }
 
 export type SaleOrderQtyNeed = {
@@ -234,7 +267,10 @@ export function buildSaleOrderQtyLookup(
   const needs = new Map<string, SaleOrderQtyNeed>();
   const alias = new Map<string, string>();
   for (const r of rows) {
-    const keys = matchKeys({ variantId: r.variant_id, barcode: r.barcode, productId: r.product_id, size: r.size, color: r.color });
+    const keys = matchKeys(
+      { variantId: r.variant_id, barcode: r.barcode, productId: r.product_id, productName: r.product_name, size: r.size, color: r.color },
+      "order",
+    );
     if (keys.length === 0) continue;
     // One order item is stored under its most exact key; its other keys point to it.
     const main = keys.find((k) => alias.has(k)) ? alias.get(keys.find((k) => alias.has(k))!)! : keys[0];
@@ -252,7 +288,7 @@ export function buildSaleOrderQtyLookup(
     for (const k of keys) if (!alias.has(k)) alias.set(k, main);
   }
   return (line) => {
-    for (const k of matchKeys(line)) {
+    for (const k of matchKeys(line, "bill")) {
       const main = alias.get(k);
       if (main) return needs.get(main) ?? null;
     }

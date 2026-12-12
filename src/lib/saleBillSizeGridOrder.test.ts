@@ -77,4 +77,43 @@ describe("Sale Bill size grid with a sale order", () => {
   it("tone", () => {
     expect([orderTone(2, 2), orderTone(3, 1), orderTone(1, 3)]).toEqual(["match", "short", "extra"]);
   });
+
+  it("one article kept as several price lots: a size scanned from another lot still matches (SO/26-27/15)", () => {
+    // Field Sales ordered 7510 BLACK 7-9 from lot p1 and size 10 from lot p2; 7511 6,7 from lot q1, 10 from q2.
+    const o = (id: string, pid: string, name: string, size: string, qty = 1): SaleOrderLineQty => ({
+      variant_id: `${pid}-${size}`, product_id: pid, product_name: name, barcode: `${pid}${size}`, size, color: "BLACK",
+      order_qty: qty, fulfilled_qty: 0, pending_qty: qty,
+    });
+    const orderLines = [
+      o("a", "p1", "7510", "8"), o("b", "p1", "7510", "9"), o("c", "p2", "7510 (1945)", "10"),
+      o("d", "q1", "7511", "6"), o("e", "q1", "7511", "7"), o("f", "q2", "7511", "10"),
+    ];
+    // The bill shows name-style-brand-category and the scanned barcodes are of other lots.
+    const b = (id: string, pid: string, name: string, size: string, rate: number): SizeGridLine =>
+      line(id, size, 1, { productId: pid, variantId: `${pid}-${size}`, barcode: `${pid}${size}`, productName: name, color: "BLACK", salePrice: rate });
+    const lines = [
+      b("l8", "p1", "7510-GENTS-RED CHIEF-GENT'S SHOE LACE", "8", 1178.55),
+      b("l9", "p1", "7510-GENTS-RED CHIEF-GENT'S SHOE LACE", "9", 1178.55),
+      b("l10", "p3", "7510-GENTS-RED CHIEF-GENT'S SHOE LACE", "10", 1120.9),
+      b("m6", "q3", "7511-GENTS-RED CHIEF-GENT'S SHOE MOC", "6", 1178.55),
+      b("m10", "q3", "7511-GENTS-RED CHIEF-GENT'S SHOE MOC", "10", 1178.55),
+    ];
+    const grid = buildSizeGrid(lines);
+    const view = buildSizeGridOrderView(grid, lines, orderLines);
+    const all = Object.values(view.cells).flatMap((r) => Object.entries(r));
+    expect(all.filter(([, c]) => c.notInOrder)).toEqual([]);
+    const moc = grid.rows.find((r) => r.productId === "q3")!;
+    expect(view.cells[moc.key]["6"]).toMatchObject({ required: 1, billed: 1, tone: "match" });
+    expect(view.cells[moc.key]["10"]).toMatchObject({ required: 1, billed: 1, tone: "match" });
+    // 7511 size 7 is ordered, not billed: "0 of 1" in the 7511 row.
+    expect(view.cells[moc.key]["7"]).toMatchObject({ required: 1, billed: 0, orderOnly: true });
+    expect(view.notOnBill).toEqual([]);
+    expect(view.totals).toMatchObject({ required: 6, billed: 5, tone: "short" });
+  });
+
+  it("another article with the same size and colour is still not in the order", () => {
+    const lines = [line("x", "8", 1, { productId: "z", variantId: "z8", barcode: "Z8", productName: "7599-GENTS-RED CHIEF", color: "BK" })];
+    const view = buildSizeGridOrderView(buildSizeGrid(lines), lines, [order("8", 1, { product_name: "7510" })]);
+    expect(Object.values(view.cells)[0]["8"]).toMatchObject({ notInOrder: true });
+  });
 });
