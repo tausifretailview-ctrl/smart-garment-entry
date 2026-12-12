@@ -198,15 +198,6 @@ function mrpCount(variants: ReadonlyArray<{ mrp?: number | null }>): number {
   return new Set(variants.map((v) => Number(v.mrp) || 0).filter((m) => m > 0)).size;
 }
 
-/** "₹123–₹143" when the result's sizes sell at more than one price, else null. */
-function priceRangeLabel(variants: ReadonlyArray<{ sale_price?: number | null; mrp?: number | null }>): string | null {
-  const prices = variants.map((v) => Number(v.sale_price || v.mrp) || 0).filter((p) => p > 0);
-  if (prices.length === 0) return null;
-  const min = Math.min(...prices);
-  const max = Math.max(...prices);
-  return min === max ? null : `₹${min}–₹${max}`;
-}
-
 function groupOrderItems(items: OrderItem[], sizeGroupName?: (id: string) => string | undefined): OrderGroup[] {
   const groups = new Map<string, OrderGroup>();
   for (const item of items) {
@@ -1549,7 +1540,6 @@ const SalesmanOrderEntry = () => {
             <div className="max-h-[52dvh] divide-y divide-slate-100 overflow-y-auto overscroll-contain">
               {products.map(({ product, variants }) => {
                 const stock = variants.reduce((sum, v) => sum + v.stock_qty, 0);
-                const first = variants[0];
                 return (
                   <button
                     key={`${product.articleKey ?? product.id}|${product.groupBySizeGroup ? product.size_group_id ?? "" : ""}`}
@@ -1587,14 +1577,7 @@ const SalesmanOrderEntry = () => {
                         {stock > 0 ? `${stock} in stock` : "No stock"}
                       </span>
                     </span>
-                    <span className="shrink-0 text-right">
-                      <span className="block text-[15px] font-bold leading-tight text-slate-900">
-                        {priceRangeLabel(variants) ?? `₹${first?.sale_price || first?.mrp || 0}`}
-                      </span>
-                      {!priceRangeLabel(variants) && first?.mrp && first.mrp !== first.sale_price ? (
-                        <span className="block text-[11px] leading-tight text-slate-400 line-through">₹{first.mrp}</span>
-                      ) : null}
-                    </span>
+                    {/* No price in the search list: the salesman sees prices on the size sheet and order lines. */}
                     <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
                   </button>
                 );
