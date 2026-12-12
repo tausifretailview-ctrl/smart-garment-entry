@@ -6,6 +6,7 @@ DO $demo$
 DECLARE
   v_slug text := 'Demo';                 -- <<< SHOP SLUG or exact shop name
   v_org uuid;
+  v_user uuid;
   v_today date := CURRENT_DATE;
 
   -- stages
@@ -40,6 +41,16 @@ BEGIN
   IF v_org IS NULL THEN
     RAISE EXCEPTION 'No shop with slug or name "%". Put the shop slug on the line marked <<< SHOP SLUG.', v_slug;
   END IF;
+  -- The SQL editor has no logged-in user, and the bill/barcode number functions need one:
+  -- act as this shop's admin for this run only (ends with the transaction).
+  SELECT om.user_id INTO v_user FROM public.organization_members om
+   WHERE om.organization_id = v_org AND om.user_id IS NOT NULL
+   ORDER BY (om.role::text = 'admin') DESC, om.created_at LIMIT 1;
+  IF v_user IS NULL THEN
+    RAISE EXCEPTION 'This shop has no users yet. Add its admin login first.';
+  END IF;
+  PERFORM set_config('request.jwt.claim.sub', v_user::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_user, 'role', 'authenticated')::text, true);
   IF to_regclass('public.mfg_packings') IS NULL THEN
     RAISE EXCEPTION 'Run SQL 177 (manufacturing photos and packing) first.';
   END IF;
