@@ -223,6 +223,7 @@ export const KrunalA4Template: React.FC<KrunalA4TemplateProps> = ({
     textAlign: "center",
     verticalAlign: "middle",
     lineHeight: 1.15,
+    textTransform: "uppercase",
     color: INK,
   };
   const td: React.CSSProperties = {
@@ -234,9 +235,13 @@ export const KrunalA4Template: React.FC<KrunalA4TemplateProps> = ({
     verticalAlign: "top",
     color: INK,
   };
+  const tdBase = td;
   const num: React.CSSProperties = { ...td, textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" };
+  const numBase = num;
   const label: React.CSSProperties = { fontSize: "10.5px", fontWeight: 700, whiteSpace: "nowrap", paddingRight: "6px", verticalAlign: "top" };
   const value: React.CSSProperties = { fontSize: "10.5px", verticalAlign: "top" };
+  const headLabel: React.CSSProperties = { fontSize: "11px", fontWeight: 700, whiteSpace: "nowrap", padding: "1px 0", verticalAlign: "top" };
+  const headValue: React.CSSProperties = { fontSize: "11px", fontWeight: 600, padding: "1px 6px 1px 0", verticalAlign: "top" };
 
   // ---- header (repeats on every page) -------------------------------------------------------
   const partyRows = (rows: Array<[string, string]>) => (
@@ -270,20 +275,27 @@ export const KrunalA4Template: React.FC<KrunalA4TemplateProps> = ({
                 {address}
               </div>
             ) : null}
-            <table style={{ borderCollapse: "collapse", marginTop: "2px", width: "100%" }}>
+            <table style={{ borderCollapse: "collapse", marginTop: "3px", width: "100%", tableLayout: "fixed" }} data-testid="krunal-company-details">
+              <colgroup>
+                <col style={{ width: "14mm" }} />
+                <col style={{ width: "40mm" }} />
+                <col style={{ width: "15mm" }} />
+                <col />
+              </colgroup>
               <tbody>
-                <tr>
-                  <td style={{ ...label, width: "13mm" }}>GSTIN</td>
-                  <td style={{ ...value, fontSize: "12px" }}>: {gstNumber || "—"}</td>
-                  <td style={{ ...label, width: "15mm" }}>Email Id</td>
-                  <td style={{ ...value }}>{email ? `: ${email}` : ""}</td>
-                </tr>
-                <tr>
-                  <td style={label}>State</td>
-                  <td style={{ ...value, fontSize: "12px" }}>{sellerState ? `: ${sellerState}` : ""}</td>
-                  <td style={label}>Phone</td>
-                  <td style={value}>{mobile ? `: ${mobile}` : ""}</td>
-                </tr>
+                {(
+                  [
+                    ["GSTIN", gstNumber || "—", "Email Id", clean(email)],
+                    ["State", sellerState, "Phone", clean(mobile)],
+                  ] as Array<[string, string, string, string]>
+                ).map(([k1, v1, k2, v2]) => (
+                  <tr key={k1}>
+                    <td style={headLabel}>{k1}</td>
+                    <td style={headValue}>{v1 ? `: ${v1}` : ""}</td>
+                    <td style={headLabel}>{v2 ? k2 : ""}</td>
+                    <td style={{ ...headValue, wordBreak: "break-all" }}>{v2 ? `: ${v2}` : ""}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -375,6 +387,8 @@ export const KrunalA4Template: React.FC<KrunalA4TemplateProps> = ({
 
   const renderRow = (l: KrunalLine) => {
     const n = 12;
+    const td: React.CSSProperties = { ...tdBase, fontSize: "11px", fontWeight: 600, paddingTop: "3px", paddingBottom: "3px" };
+    const num: React.CSSProperties = { ...numBase, fontSize: "11px", fontWeight: 600, paddingTop: "3px", paddingBottom: "3px" };
     return (
       <tr key={l.sr}>
         <td style={{ ...td, textAlign: "center", ...edge(0, n) }}>{l.sr}</td>
@@ -394,12 +408,15 @@ export const KrunalA4Template: React.FC<KrunalA4TemplateProps> = ({
   };
 
   // ---- closing (last page) ------------------------------------------------------------------
-  const sumRows: Array<[string, string, boolean?]> = [
+  // Only rows that carry a value: zero Discount / Cess / Post Tax / TCS / Round Off lines are left out.
+  const nonZero = (n: number) => Math.abs(Number(n) || 0) > 0.005;
+  const sumRows: Array<[string, string]> = [
     ["Total Amount", fmt(totals.gross)],
-    ["Discount Amount", fmt(discountShown)],
-    ["Pre Tax", fmt(0)],
+    ...(nonZero(discountShown) ? ([["Discount Amount", fmt(discountShown)]] as Array<[string, string]>) : []),
     ["Taxable Amount", fmt(taxableShown)],
-    ...(isInterState
+    ...(isNoGst
+      ? []
+      : isInterState
       ? ([
           ["IGST Rate", singleRate != null ? `${plain(singleRate)}%` : "—"],
           ["IGST Amt", fmt(igstShown)],
@@ -408,12 +425,10 @@ export const KrunalA4Template: React.FC<KrunalA4TemplateProps> = ({
           ["CGST Amt", fmt(cgstShown)],
           ["SGST Amt", fmt(sgstShown)],
         ] as Array<[string, string]>)),
-    ["Cess Amount", fmt(0)],
-    ["Post Tax", fmt(otherCharges || 0)],
-    ["TCS", fmt(0)],
+    ...(nonZero(otherCharges) ? ([["Other Charges", fmt(otherCharges)]] as Array<[string, string]>) : []),
     ...(saleReturnAdjust > 0.005 ? ([["Less: Sale Return", `-${fmt(saleReturnAdjust)}`]] as Array<[string, string]>) : []),
     ...(pointsValue > 0.005 ? ([["Less: Points", `-${fmt(pointsValue)}`]] as Array<[string, string]>) : []),
-    ["Round Off Amount", fmt(Number(roundOff) || 0)],
+    ...(nonZero(roundOff) ? ([["Round Off", fmt(Number(roundOff))]] as Array<[string, string]>) : []),
   ];
 
   const taxCell: React.CSSProperties = { border: LINE, padding: "1px 3px", fontSize: "9px", textAlign: "right", fontVariantNumeric: "tabular-nums" };
@@ -451,11 +466,12 @@ export const KrunalA4Template: React.FC<KrunalA4TemplateProps> = ({
 
       <div style={{ display: "flex", borderBottom: LINE }}>
         {/* Bank and terms */}
-        <div style={{ width: "40%", flexShrink: 0, borderRight: LINE, display: "flex", flexDirection: "column" }}>
-          {hasBank ? (
-            <div style={{ padding: "3px 6px", borderBottom: LINE }}>
+        <div style={{ width: "48%", flexShrink: 0, borderRight: LINE, display: "flex", flexDirection: "column" }}>
+          {hasBank || qrCodeUrl ? (
+            <div style={{ display: "flex", borderBottom: LINE }} data-testid="krunal-bank">
+              <div style={{ flex: 1, minWidth: 0, padding: "3px 6px" }}>
               <div style={{ fontSize: "10.5px", fontWeight: 800, marginBottom: "2px" }}>Bank Details:</div>
-              <table style={{ borderCollapse: "collapse" }}>
+              <table style={{ borderCollapse: "collapse", width: "100%" }}>
                 <tbody>
                   {(
                     [
@@ -469,12 +485,28 @@ export const KrunalA4Template: React.FC<KrunalA4TemplateProps> = ({
                     .filter(([, v]) => v)
                     .map(([k, v]) => (
                       <tr key={k}>
-                        <td style={{ ...label, fontSize: "10px" }}>{k}</td>
-                        <td style={{ fontSize: "10px" }}>: {v}</td>
+                        <td style={{ fontSize: "10px", fontWeight: 700, whiteSpace: "nowrap", width: "19mm", padding: "1px 0", verticalAlign: "top" }}>{k}</td>
+                        <td style={{ fontSize: "10px", fontWeight: 600, padding: "1px 0", verticalAlign: "top", wordBreak: "break-word" }}>: {v}</td>
                       </tr>
                     ))}
                 </tbody>
               </table>
+              </div>
+              {/* Payment QR beside the bank details; the square stays free when no UPI ID is set. */}
+              <div
+                style={{ width: "27mm", flexShrink: 0, borderLeft: LINE, padding: "2px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", boxSizing: "border-box" }}
+                data-testid="krunal-qr"
+              >
+                {qrCodeUrl ? (
+                  <>
+                    <div style={{ fontSize: "8px", fontWeight: 700 }}>Scan &amp; Pay</div>
+                    <img src={qrCodeUrl} alt="UPI QR" style={{ width: "23mm", height: "23mm" }} />
+                    {upiId ? <div style={{ fontSize: "7px", wordBreak: "break-all", textAlign: "center", lineHeight: 1.1 }}>{upiId}</div> : null}
+                  </>
+                ) : (
+                  <div style={{ width: "23mm", height: "23mm" }} />
+                )}
+              </div>
             </div>
           ) : null}
           <div style={{ padding: "3px 6px", flex: 1 }}>
@@ -495,24 +527,20 @@ export const KrunalA4Template: React.FC<KrunalA4TemplateProps> = ({
 
         {/* QR | totals; amount in words and tax summary below */}
         <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
-          <div style={{ display: "flex", borderBottom: LINE }}>
-            <div style={{ width: "30mm", padding: "3px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", borderRight: LINE }}>
-              {qrCodeUrl ? <img src={qrCodeUrl} alt="UPI QR" style={{ width: "27mm", height: "27mm" }} /> : null}
-              {upiId ? <div style={{ fontSize: "8px", marginTop: "1px", wordBreak: "break-all", textAlign: "center" }}>{upiId}</div> : null}
-            </div>
+          <div style={{ display: "flex", borderBottom: LINE, flex: 1 }}>
             <table style={{ flex: 1, borderCollapse: "collapse" }} data-testid="krunal-totals">
               <tbody>
                 {sumRows.map(([k, v]) => (
                   <tr key={k}>
-                    <td style={{ fontSize: "10px", padding: "0.5px 5px" }}>{k}</td>
-                    <td style={{ fontSize: "10px", padding: "0.5px 2px", width: "3mm", textAlign: "center" }}>:</td>
-                    <td style={{ fontSize: "10px", padding: "0.5px 5px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{v}</td>
+                    <td style={{ fontSize: "10.5px", padding: "1.5px 6px" }}>{k}</td>
+                    <td style={{ fontSize: "10.5px", padding: "1.5px 2px", width: "3mm", textAlign: "center" }}>:</td>
+                    <td style={{ fontSize: "10.5px", fontWeight: 600, padding: "1.5px 6px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{v}</td>
                   </tr>
                 ))}
                 <tr>
-                  <td style={{ fontSize: "12px", fontWeight: 800, padding: "2px 5px", borderTop: LINE }}>Grand Total ₹</td>
-                  <td style={{ fontSize: "12px", fontWeight: 800, borderTop: LINE, textAlign: "center" }}>:</td>
-                  <td style={{ fontSize: "12px", fontWeight: 800, padding: "2px 5px", textAlign: "right", borderTop: LINE }} data-testid="krunal-grand-total">
+                  <td style={{ fontSize: "13px", fontWeight: 800, padding: "3px 6px", borderTop: LINE }}>Grand Total ₹</td>
+                  <td style={{ fontSize: "13px", fontWeight: 800, borderTop: LINE, textAlign: "center" }}>:</td>
+                  <td style={{ fontSize: "13px", fontWeight: 800, padding: "3px 6px", textAlign: "right", borderTop: LINE }} data-testid="krunal-grand-total">
                     {fmt(grandTotal)}
                   </td>
                 </tr>
@@ -563,7 +591,7 @@ export const KrunalA4Template: React.FC<KrunalA4TemplateProps> = ({
 
       {/* Signatures */}
       <div style={{ display: "flex", minHeight: "21mm" }}>
-        <div style={{ width: "40%", flexShrink: 0, boxSizing: "border-box", borderRight: LINE, padding: "4px 6px", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+        <div style={{ width: "48%", flexShrink: 0, boxSizing: "border-box", borderRight: LINE, padding: "4px 6px", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
           <div style={{ fontSize: "10px" }}>RECEIVED THE MATERIAL IN GOOD CONDITION</div>
           <div style={{ fontSize: "10px" }}>RECEIVER'S SIGNATURE AND SEAL</div>
         </div>
@@ -653,6 +681,20 @@ export const KrunalA4Template: React.FC<KrunalA4TemplateProps> = ({
   return (
     <div className="krunal-a4-invoice-root" style={{ position: "relative", width: "210mm", background: "#fff", color: INK }}>
       <style>{`
+        /* The app's screen table style (big padding, grey stripes, uppercase grey headers) must not reach this sheet. */
+        .krunal-a4-invoice-root table { border-spacing: 0; }
+        .krunal-a4-invoice-root th,
+        .krunal-a4-invoice-root td {
+          padding: 0;
+          font-size: 10px;
+          border-bottom: none;
+          letter-spacing: normal;
+          text-transform: none;
+          color: #000;
+        }
+        .krunal-a4-invoice-root tbody tr,
+        .krunal-a4-invoice-root tbody tr:nth-child(even),
+        .krunal-a4-invoice-root tbody tr:hover { background: transparent !important; cursor: default; }
         @media print {
           @page { size: A4 portrait; margin: 0; }
           .krunal-a4-invoice-root { width: 210mm !important; margin: 0 !important; padding: 0 !important; }
