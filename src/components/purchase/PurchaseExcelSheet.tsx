@@ -29,6 +29,7 @@ import {
   type SheetColumnKey,
   type SheetLine,
 } from "@/lib/purchaseSheet";
+import { caretAtEdge, keepCellInView } from "@/lib/purchaseSheetKeys";
 
 /**
  * Excel-style purchase entry (Settings → Purchase): the bill's items typed like a spreadsheet.
@@ -214,8 +215,9 @@ export function PurchaseExcelSheet<T extends SheetLine>({
     const tryFocus = () => {
       const el = tableRef.current?.querySelector<HTMLInputElement>(`[data-sheet-row="${row}"][data-sheet-col="${col}"]`);
       if (!el || el.disabled) return false;
-      el.focus();
+      el.focus({ preventScroll: true });
       el.select?.();
+      keepCellInView(tableRef.current, el);
       return true;
     };
     if (!tryFocus()) window.requestAnimationFrame(() => void tryFocus());
@@ -387,6 +389,17 @@ export function PurchaseExcelSheet<T extends SheetLine>({
       e.preventDefault();
       setSuggest(null);
       focusCell(e.key === "ArrowDown" ? row + 1 : Math.max(0, row - 1), col);
+      return;
+    }
+    // Left / Right: to the next cell once the caret is at the edge of the text (a cell just
+    // entered has all its text selected, so the arrow moves at once, as in Excel).
+    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const toLeft = e.key === "ArrowLeft";
+      if (!caretAtEdge(e.currentTarget, toLeft ? "start" : "end")) return;
+      if (toLeft ? col === 0 : col + 1 >= editableCount) return;
+      e.preventDefault();
+      setSuggest(null);
+      focusCell(row, toLeft ? col - 1 : col + 1);
     }
   };
 
