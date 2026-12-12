@@ -169,7 +169,11 @@ BEGIN
     (v_org, p_buttons, '/demo/mfg/buttons.svg', 1);
 
   -- 6. Buy the fabric: one purchase bill (stock goes in through the normal purchase trigger) ----
-  v_bill_no := public.generate_purchase_bill_number_atomic(v_org);
+  BEGIN
+    v_bill_no := public.generate_purchase_bill_number_atomic(v_org);
+  EXCEPTION WHEN OTHERS THEN
+    v_bill_no := 'DEMO-PUR-001';   -- bill number function refused the SQL editor; use a plain demo number
+  END;
   INSERT INTO public.purchase_bills (organization_id, supplier_id, supplier_name, supplier_invoice_no, software_bill_no, bill_date,
                                      gross_amount, gst_amount, net_amount, discount_amount, round_off, paid_amount, payment_status,
                                      total_qty, total_items, notes)
