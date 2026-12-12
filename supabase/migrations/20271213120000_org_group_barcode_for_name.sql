@@ -11,8 +11,8 @@
 --   nothing changes for them.
 -- * A barcode that the group also uses for a DIFFERENT name (made before the switch, e.g.
 --   barcode 1) is never given out.
--- * Several barcodes for the name: this shop's own first, then the one on most items, then the
---   newest.
+-- * Several barcodes for the name (RELAY SHIRT: 23085 and 1050001001..): the product code (a plain
+--   number below 10,000,000) first, then this shop's own, then the one on most items, then newest.
 --
 -- Needs SQL 175. Read only. Safe to run more than once.
 
@@ -63,7 +63,8 @@ BEGIN
       AND lower(btrim(p2.product_name)) <> v_name
   )
   GROUP BY n.barcode
-  ORDER BY bool_or(n.organization_id = p_organization_id) DESC, count(*) DESC, max(n.created_at) DESC
+  ORDER BY (n.barcode ~ '^[1-9][0-9]{0,6}$') DESC,
+           bool_or(n.organization_id = p_organization_id) DESC, count(*) DESC, max(n.created_at) DESC
   LIMIT 1;
 
   RETURN v_barcode;
