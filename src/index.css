@@ -4266,18 +4266,23 @@ body.entry-bill-screen [data-entry-form].sale-bill-workspace {
 }
 /* Rates and amounts must show in full (Dec 2026: sale rate 153.55 showed as "153.5", 468.x and
    ₹3600.00 were cut). The rate boxes lose most of their inner padding (it was 16px a side,
-   leaving ~30px for the figure in a 5.25rem column) and these columns get a little more room. */
+   leaving ~30px for the figure in a 5.25rem column). A wholesale (no-barcode) shop's table fills
+   a 1366px window exactly, so the rates and amounts get their extra room from QTY, GST % and
+   DISC % (short figures), and ITEM NAME keeps its width (e2e/wholesale-no-barcode.spec.ts). */
 .purchase-entry-page .erp-entry-lines-table td.pur-col-num {
   padding-left: 4px !important;
   padding-right: 4px !important;
 }
 .purchase-entry-page .erp-entry-lines-table td.pur-col-num input {
-  padding-left: 6px;
-  padding-right: 6px;
+  padding-left: 4px;
+  padding-right: 4px;
+}
+.purchase-entry-page .erp-entry-lines-table.purchase-lines-no-barcode .pur-col-num:not(.pur-col-rate):not(.pur-col-amt) {
+  width: 4.75rem !important;
 }
 .purchase-entry-page .erp-entry-lines-table.purchase-lines-no-barcode .pur-col-rate,
 .purchase-entry-page .erp-entry-lines-table.purchase-lines-no-barcode .pur-col-amt {
-  width: 6.25rem !important;
+  width: 5.5rem !important;
 }
 /* Purchase Return: the item name gives up width so Disc%, Disc ₹, GST% and Total all fit a
    1366px screen with readable boxes (Dec 2026: GST% and Total ran off the right edge). */
