@@ -18,7 +18,7 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowDown, ArrowLeft, ArrowUp, Factory, Pencil, Plus, ShoppingCart, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Factory, Pencil, Plus, ShoppingCart, Smartphone, Trash2 } from "lucide-react";
 import {
   computeDesignStandardCost,
   DEFAULT_MFG_STAGES,
@@ -54,6 +54,7 @@ import {
 import { LotsTab } from "@/components/manufacturing/LotsTab";
 import { PendingWorkTab } from "@/components/manufacturing/PendingWorkTab";
 import { PackingTab } from "@/components/manufacturing/Packing";
+import { ProcessBoardTab } from "@/components/manufacturing/ProcessBoard";
 import { MfgPhotoViewer, MfgThumb } from "@/components/manufacturing/MfgPhotos";
 
 // ─────────────────────────────── Stages ───────────────────────────────
@@ -936,6 +937,7 @@ function ManufacturingKpis({ orgId }: { orgId: string }) {
 
 const TAB_ITEMS = [
   { id: "lots", label: "Lots" },
+  { id: "board", label: "All lots process" },
   { id: "pending", label: "Pending with workers" },
   { id: "packing", label: "Packing & warehouse" },
   { id: "stages", label: "Stages" },
@@ -976,6 +978,18 @@ const Manufacturing = () => {
               </p>
             </div>
           </div>
+          {mfg.enabled && orgId && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 px-3 text-sm shrink-0"
+              title="The staff page: each login sees only the processes ticked for it in Employee Master"
+              onClick={() => orgNavigate("/production")}
+            >
+              <Smartphone className="h-4 w-4 mr-1" />
+              Staff app
+            </Button>
+          )}
         </div>
 
         {!mfg.enabled || !orgId ? (
@@ -1006,6 +1020,9 @@ const Manufacturing = () => {
               <TabsContent value="lots" className={TAB_PANEL}>
                 <LotsTab orgId={orgId} endBitsDefault={mfg.end_bits_default} allowedWastage={mfg.allowed_wastage_percent}
                   selectedLotId={lotId} onSelectLot={setLotId} />
+              </TabsContent>
+              <TabsContent value="board" className={TAB_PANEL}>
+                {tab === "board" && <ProcessBoardTab orgId={orgId} onOpenLot={openLot} />}
               </TabsContent>
               <TabsContent value="pending" className={TAB_PANEL}>
                 <PendingWorkTab orgId={orgId} onOpenLot={openLot} />

@@ -349,3 +349,244 @@ export function computeLotJourney(input: {
   });
   return steps;
 }
+
+// ───────────────── Process logins (Production app) and the all-lots board ─────────────────
+
+/** The processes one staff login may work on (Employee Master → Production app, SQL 179). */
+export interface MfgProcessAccess {
+  cutting: boolean;
+  /** Stage ids (mfg_stages) this login handles. */
+  stages: string[];
+  /** Product ready: good pieces into stock. */
+  finish: boolean;
+  /** Packing in the warehouse and dispatch. */
+  packing: boolean;
+  /**
+   * The login opens only the Production app: the rest of the software sends it back there.
+   * On unless Employee Master saved `"only": false` (a login that also does office work).
+   */
+  appOnly: boolean;
+}
+
+export const NO_MFG_PROCESS_ACCESS: MfgProcessAccess = { cutting: false, stages: [], finish: false, packing: false, appOnly: true };
+
+/** Reads `employees.mfg_processes` (jsonb); anything unexpected counts as no access. */
+export function parseMfgProcessAccess(raw: unknown): MfgProcessAccess {
+  const o = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const stages = Array.isArray(o.stages) ? o.stages.filter((x): x is string => typeof x === "string" && x.length > 0) : [];
+  return {
+    cutting: o.cutting === true,
+    stages: [...new Set(stages)],
+    finish: o.finish === true,
+    packing: o.packing === true,
+    appOnly: o.only !== false,
+  };
+}
+
+/** What Employee Master saves in `employees.mfg_processes`. */
+export function mfgProcessAccessToJson(a: MfgProcessAccess): Record<string, unknown> {
+  return { cutting: a.cutting, stages: [...new Set(a.stages)], finish: a.finish, packing: a.packing, only: a.appOnly };
+}
+
+export const hasAnyMfgProcess = (a: MfgProcessAccess): boolean =>
+  a.cutting || a.finish || a.packing || a.stages.length > 0;
+
+export type MfgProcessKey = "cutting" | "finish" | "packing" | `stage:${string}`;
+
+export interface MfgProcessOption {
+  key: MfgProcessKey;
+  label: string;
+  stage_id?: string;
+}
+
+/** A shop's processes in working order: cutting, its stages by sequence, product ready, packing. */
+export function mfgProcessOptions(
+  stages: ReadonlyArray<{ id: string; name: string; sequence: number; is_cutting: boolean; active: boolean }>,
+): MfgProcessOption[] {
+  const own = stages.filter((s) => !s.is_cutting && s.active).slice().sort((a, b) => a.sequence - b.sequence);
+  return [
+    { key: "cutting", label: "Cutting" },
+    ...own.map((s) => ({ key: `stage:${s.id}` as MfgProcessKey, label: s.name, stage_id: s.id })),
+    { key: "finish", label: "Product ready" },
+    { key: "packing", label: "Packing & dispatch" },
+  ];
+}
+
+/** The processes of `options` this login has, in the same order. */
+export function allowedMfgProcesses(options: MfgProcessOption[], access: MfgProcessAccess): MfgProcessOption[] {
+  return options.filter((o) =>
+    o.key === "cutting" ? access.cutting
+      : o.key === "finish" ? access.finish
+        : o.key === "packing" ? access.packing
+          : !!o.stage_id && access.stages.includes(o.stage_id));
+}
+
+/**
+ * na = the lot does not use this process; todo = nothing has reached it yet;
+ * waiting = pieces are there and not started; working = pieces are with workers (or part done);
+ * done = nothing left to do here.
+ */
+export type MfgBoardState = "na" | "todo" | "waiting" | "working" | "done";
+
+export interface MfgBoardCell {
+  state: MfgBoardState;
+  /** Pieces that reached the process and are not started. */
+  waiting: number;
+  /** Pieces being worked on (with workers; packed and not dispatched for dispatch). */
+  working: number;
+  /** Pieces finished at this process. */
+  done: number;
+  /** A job card here is past its due date. */
+  late: boolean;
+}
+
+export interface MfgBoardCard extends LotJobCard {
+  due_date?: string | null;
+}
+
+export interface MfgLotBoard {
+  cutting: MfgBoardCell;
+  /** One cell per stage of the lot, keyed by stage id. */
+  stages: Record<string, MfgBoardCell>;
+  finish: MfgBoardCell;
+  packing: MfgBoardCell;
+  dispatch: MfgBoardCell;
+  flow: LotFlow;
+}
+
+const boardCell = (state: MfgBoardState, waiting = 0, working = 0, done = 0, late = false): MfgBoardCell => ({
+  state,
+  waiting: round3(Math.max(waiting, 0)),
+  working: round3(Math.max(working, 0)),
+  done: round3(Math.max(done, 0)),
+  late,
+});
+
+/**
+ * Where one lot stands at every process, for the admin's all-lots board and the staff app's
+ * Waiting / In work / Done lists. `cards` may be empty for a finished lot (its stages are done).
+ */
+export function computeLotBoard(input: {
+  status: MfgLotStatus;
+  stageIds: string[];
+  plannedTotal: number;
+  cutTotal: number;
+  finishedTotal: number;
+  packedTotal: number;
+  dispatchedTotal: number;
+  cards: MfgBoardCard[];
+  /** Today as YYYY-MM-DD (shop's day), to mark late cards. */
+  today: string;
+}): MfgLotBoard {
+  const { status, today } = input;
+  const cut = Math.max(n0(input.cutTotal), 0);
+  const finished = Math.max(n0(input.finishedTotal), 0);
+  const packed = Math.max(n0(input.packedTotal), 0);
+  const dispatched = Math.min(Math.max(n0(input.dispatchedTotal), 0), packed);
+  const flow = computeLotFlow(input.stageIds, cut, input.cards, finished);
+  const cutSaved = status === "cut" || status === "finished";
+  const cancelled = status === "cancelled";
+  const eps = 0.0005;
+
+  const cutting = cancelled
+    ? boardCell("na")
+    : cutSaved ? boardCell("done", 0, 0, cut) : boardCell("waiting", Math.max(n0(input.plannedTotal), 0));
+
+  const stages: Record<string, MfgBoardCell> = {};
+  // More pieces can still arrive from a stage before this one (not sent or still with workers).
+  let moreComing = false;
+  for (const s of flow.stages) {
+    if (cancelled) { stages[s.stage_id] = boardCell("na"); continue; }
+    if (status === "finished") { stages[s.stage_id] = boardCell("done", 0, 0, s.good); continue; }
+    const late = input.cards.some((c) => c.stage_id === s.stage_id && c.status === "open" && !!c.due_date && c.due_date < today);
+    const touched = s.sent > eps || s.good > eps;
+    const state: MfgBoardState = !cutSaved
+      ? "todo"
+      : s.pending > eps ? "working"
+        : s.available > eps ? "waiting"
+          : moreComing ? (touched ? "working" : "todo")
+            : touched ? "done" : "todo";
+    stages[s.stage_id] = boardCell(state, cutSaved ? s.available : 0, s.pending, s.good, late);
+    if (s.pending > eps || s.available > eps) moreComing = true;
+  }
+
+  const ready = flow.readyForStock;
+  const finish = cancelled
+    ? boardCell("na")
+    : status === "finished"
+      ? boardCell("done", 0, 0, finished)
+      : !cutSaved ? boardCell("todo")
+        : ready > eps ? boardCell("waiting", ready, 0, finished)
+          : finished > eps ? boardCell("working", 0, 0, finished) : boardCell("todo");
+
+  const toPack = Math.max(finished - packed, 0);
+  const packing = cancelled
+    ? boardCell("na")
+    : finished <= eps ? boardCell("todo")
+      : toPack > eps ? boardCell("waiting", toPack, 0, packed)
+        : status === "finished" ? boardCell("done", 0, 0, packed) : boardCell("working", 0, 0, packed);
+
+  const inWarehouse = Math.max(packed - dispatched, 0);
+  const dispatch = cancelled
+    ? boardCell("na")
+    : packed <= eps ? boardCell("todo")
+      : inWarehouse > eps ? boardCell("waiting", inWarehouse, 0, dispatched)
+        : status === "finished" && toPack <= eps ? boardCell("done", 0, 0, dispatched) : boardCell("working", 0, 0, dispatched);
+
+  return { cutting, stages, finish, packing, dispatch, flow };
+}
+
+/** The board cell of one process of a lot (a stage the lot does not use is "na"). */
+export function boardCellFor(board: MfgLotBoard, key: MfgProcessKey): MfgBoardCell {
+  if (key === "cutting") return board.cutting;
+  if (key === "finish") return board.finish;
+  if (key === "packing") return board.packing;
+  return board.stages[key.slice("stage:".length)] ?? boardCell("na");
+}
+
+/** What one staff process has to do on a lot (Production app lists). */
+export interface StaffProcessBucket {
+  /** Pieces that reached this process and nobody has started (to pack + to dispatch for packing). */
+  waiting: number;
+  /** Pieces with workers at this stage. */
+  working: number;
+  /** Nothing left for this process on the lot. */
+  done: boolean;
+  late: boolean;
+  /** Packing only: pieces to pack and pieces packed but not dispatched. */
+  toPack: number;
+  toDispatch: number;
+  /** Pieces finished at this process so far. */
+  donePieces: number;
+}
+
+/**
+ * A lot seen from one process: Waiting / In work / Done of the Production app. Packing also
+ * covers dispatch, because the warehouse login does both.
+ */
+export function staffProcessBucket(board: MfgLotBoard, key: MfgProcessKey): StaffProcessBucket {
+  if (key === "packing") {
+    const toPack = board.packing.state === "na" ? 0 : board.packing.waiting;
+    const toDispatch = board.dispatch.state === "na" ? 0 : board.dispatch.waiting;
+    return {
+      waiting: round3(toPack + toDispatch),
+      working: 0,
+      done: board.packing.state === "done" && board.dispatch.state === "done",
+      late: false,
+      toPack,
+      toDispatch,
+      donePieces: board.dispatch.done,
+    };
+  }
+  const cell = boardCellFor(board, key);
+  const live = cell.state === "waiting" || cell.state === "working";
+  return {
+    waiting: live ? cell.waiting : 0,
+    working: live ? cell.working : 0,
+    done: cell.state === "done",
+    late: cell.late,
+    toPack: 0,
+    toDispatch: 0,
+    donePieces: cell.done,
+  };
+}
