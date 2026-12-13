@@ -45,6 +45,8 @@ import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { enquiryKindNote, enquiryKindOf, restockMessage, type EnquiryKind } from "@/lib/storefrontRequests";
 import { storefrontProductUrl } from "@/lib/storefrontPath";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
+import { useWebsiteNewEnquiries } from "@/hooks/useMenuAlertCounts";
+import { badgeText } from "@/lib/data/newSaleOrders";
 import { POS_WEBSITE_ENQUIRY_PARAM } from "@/lib/websiteEnquiryBill";
 import { compressImageFile } from "@/lib/compressImage";
 import { STALE_FREQUENT, STALE_LIVE, STALE_REFERENCE, STALE_SETTINGS } from "@/lib/queryStaleTimes";
@@ -162,6 +164,8 @@ export default function WebsiteSettingsPage() {
     }
   }, []);
 
+  const newEnquiries = useWebsiteNewEnquiries(true);
+
   const shouldMountTab = useCallback((tab: WebsiteTabId) => visitedTabs.has(tab), [visitedTabs]);
 
   const settingsQuery = useQuery({
@@ -262,6 +266,15 @@ export default function WebsiteSettingsPage() {
             </TabsTrigger>
             <TabsTrigger value="enquiries" className={WEBSITE_TAB_TRIGGER}>
               Enquiries
+              {newEnquiries > 0 ? (
+                <span
+                  data-testid="website-enquiries-new-badge"
+                  aria-label={`${newEnquiries} new`}
+                  className="ml-1.5 min-w-[1.25rem] rounded-full bg-red-600 px-1.5 text-center text-[11px] font-bold leading-5 text-white"
+                >
+                  {badgeText(newEnquiries)}
+                </span>
+              ) : null}
             </TabsTrigger>
           </TabsList>
 
