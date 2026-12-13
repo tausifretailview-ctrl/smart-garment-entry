@@ -3,7 +3,7 @@ import { usePlannerDueCount } from "@/hooks/usePlannerDueCount";
 import { useTransfersToAccept } from "@/hooks/useTransfersToAccept";
 import { useGroupShops } from "@/hooks/useGroupShops";
 import { badgeText } from "@/lib/data/newSaleOrders";
-import { useDispatchPending, useWebsiteNewEnquiries, useWhatsAppUnread } from "@/hooks/useMenuAlertCounts";
+import { useDispatchPending, useListBadge, useWebsiteNewEnquiries, useWhatsAppUnread } from "@/hooks/useMenuAlertCounts";
 import { usePosPendingDayClose } from "@/hooks/usePosBusinessDay";
 import { groupBadgeCount } from "@/lib/data/menuAlertCounts";
 import {
@@ -197,7 +197,8 @@ export function AppSidebar() {
   const showAccountTally =
     (isAdminPermissions || hasMainMenuAccess("reports")) && (isAdminPermissions || hasMenuAccess("daily_tally"));
   const pendingDayClose = usePosPendingDayClose();
-  const tallyPending = showAccountTally ? pendingDayClose.length : 0;
+  // Days not closed that this user has not looked at in Account Tally yet.
+  const tallyPending = useListBadge("tally", showAccountTally ? pendingDayClose : undefined);
   const bulkWhatsAppOn = isBulkWhatsAppEnabled((orgSettings as { sale_settings?: unknown } | null)?.sale_settings);
   const enablePointsSystem = !!(orgSettings as { sale_settings?: { enable_points_system?: boolean } } | null)
     ?.sale_settings?.enable_points_system;

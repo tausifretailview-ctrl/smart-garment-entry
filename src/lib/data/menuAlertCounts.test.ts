@@ -8,7 +8,7 @@ describe("menu alert counts", () => {
   });
 
   it("drops pending bills made for a sale order", () => {
-    expect(pendingBillsWithoutOrder(["a", "b", "c"], [{ invoiced_sale_id: "b" }, { invoiced_sale_id: null }])).toBe(2);
-    expect(pendingBillsWithoutOrder([], [])).toBe(0);
+    expect(pendingBillsWithoutOrder(["a", "b", "c"], [{ invoiced_sale_id: "b" }, { invoiced_sale_id: null }])).toEqual(["a", "c"]);
+    expect(pendingBillsWithoutOrder([], [])).toEqual([]);
   });
 });
