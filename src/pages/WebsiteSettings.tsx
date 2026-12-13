@@ -45,7 +45,7 @@ import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { enquiryKindNote, enquiryKindOf, restockMessage, type EnquiryKind } from "@/lib/storefrontRequests";
 import { storefrontProductUrl } from "@/lib/storefrontPath";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
-import { useWebsiteNewEnquiries } from "@/hooks/useMenuAlertCounts";
+import { countNewWebsiteEnquiries } from "@/lib/data/menuAlertCounts";
 import { badgeText } from "@/lib/data/newSaleOrders";
 import { POS_WEBSITE_ENQUIRY_PARAM } from "@/lib/websiteEnquiryBill";
 import { compressImageFile } from "@/lib/compressImage";
@@ -164,7 +164,13 @@ export default function WebsiteSettingsPage() {
     }
   }, []);
 
-  const newEnquiries = useWebsiteNewEnquiries(true);
+  // Enquiries tab: every row still "new" (the menu badge clears on opening; this stays until handled).
+  const { data: newEnquiries = 0 } = useQuery({
+    queryKey: ["website_enquiries", orgId, "new-total"],
+    enabled: !!orgId,
+    staleTime: STALE_LIVE,
+    queryFn: () => countNewWebsiteEnquiries(supabase as never, orgId!),
+  });
 
   const shouldMountTab = useCallback((tab: WebsiteTabId) => visitedTabs.has(tab), [visitedTabs]);
 

@@ -412,6 +412,20 @@ export async function countPlannerDue(orgId: string, today: string, employeeId: 
   return count ?? 0;
 }
 
+/** Ids of the same entries as countPlannerDue (menu badge; at most 500). */
+export async function fetchPlannerDueIds(orgId: string, today: string, employeeId: string | null): Promise<string[]> {
+  let q = table()
+    .select("id")
+    .eq("organization_id", orgId)
+    .eq("status", "pending")
+    .is("deleted_at", null)
+    .lte("entry_date", today);
+  if (employeeId) q = q.contains("assigned_employee_ids", [employeeId]);
+  const { data, error } = await q.order("id").limit(500);
+  if (error) return [];
+  return ((data ?? []) as Array<{ id: string }>).map((r) => String(r.id));
+}
+
 /** The logged-in user's own Employee Master rows (for "Mine"). */
 export async function fetchMyEmployeeIds(orgId: string, userId: string): Promise<string[]> {
   const { data, error } = await supabase

@@ -1,14 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useAuth } from "@/contexts/AuthContext";
-import { countPlannerDue, fetchMyEmployeeIds, todayIso } from "@/lib/data/planner";
+import { fetchMyEmployeeIds, fetchPlannerDueIds, todayIso } from "@/lib/data/planner";
+import { useListBadge } from "@/hooks/useMenuAlertCounts";
 
 const POLL_MS = 2 * 60 * 1000;
 
 /**
  * Calendar - Planner menu badge: pending entries due today or earlier. Owners and managers count
  * everyone's; other staff count the entries they are tagged on (everyone's when their login has
- * no Employee Master row). One small count read every 2 minutes while the tab is in front.
+ * no Employee Master row). One small read (ids only) every 2 minutes while the tab is in front.
+ * Opening Calendar - Planner clears it for today; work still pending shows again the next day.
  */
 export function usePlannerDueCount(enabled: boolean): number {
   const { currentOrganization, organizationRole } = useOrganization();
@@ -29,11 +31,12 @@ export function usePlannerDueCount(enabled: boolean): number {
   const { data } = useQuery({
     queryKey: ["planner-due-count", orgId, today, employeeId],
     enabled: ready,
-    queryFn: () => countPlannerDue(orgId!, today, employeeId),
+    queryFn: () => fetchPlannerDueIds(orgId!, today, employeeId),
     refetchInterval: POLL_MS,
     refetchOnWindowFocus: true,
     staleTime: 60 * 1000,
     retry: false,
   });
-  return enabled ? data ?? 0 : 0;
+  const n = useListBadge("planner", enabled ? data : undefined, today);
+  return enabled ? n : 0;
 }
