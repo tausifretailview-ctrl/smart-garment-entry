@@ -41,6 +41,22 @@ import {
   type StockSettlementZeroRun,
 } from "@/utils/stockSettlementScans";
 
+/** Supabase errors are plain objects, not Error, so String(e) gave "[object Object]". */
+function describeError(e: unknown): string {
+  if (e instanceof Error && e.message) return e.message;
+  if (e && typeof e === "object") {
+    const o = e as { message?: unknown; details?: unknown; hint?: unknown; code?: unknown };
+    const parts = [o.message, o.details, o.hint].filter((x) => typeof x === "string" && x.trim());
+    if (parts.length > 0) return parts.join(" — ") + (o.code ? ` (${String(o.code)})` : "");
+    try {
+      return JSON.stringify(e);
+    } catch {
+      /* fall through */
+    }
+  }
+  return String(e);
+}
+
 export interface WriteOffProductRow {
   variantId: string;
   id: string;
@@ -277,7 +293,7 @@ export default function StockSettlementWriteOffTab({
         description: `${result.variant_count} variants · ${result.total_units} units · ₹${formatInr(Number(result.cost_value))}`,
       });
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = describeError(e);
       toast({ title: "Write-off failed", description: msg, variant: "destructive" });
     } finally {
       setSubmitting(false);
@@ -308,7 +324,7 @@ export default function StockSettlementWriteOffTab({
           : `Restored ${result.restored_count} variants`,
       });
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = describeError(e);
       toast({ title: "Reverse failed", description: msg, variant: "destructive" });
     } finally {
       setReversing(false);
