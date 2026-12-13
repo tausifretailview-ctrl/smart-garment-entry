@@ -155,3 +155,56 @@ test("Product Dashboard → Import Stock: finds sizes that are not on screen and
   await expect.poll(() => backend.rpcCalls("adjust_variant_stock").length, { timeout: 30_000 }).toBe(1);
   expect(backend.rpcCalls("adjust_variant_stock")[0]).toMatchObject({ p_variant_id: "v01040", p_set_to: 9 });
 });
+
+/**
+ * JINDAL TRADING (Dec 2026): a new price lot of an article comes with its own barcode for a
+ * size the product already has (ORTHO H size 6: J20316 in the software, J25856 in the file).
+ * "Skip them – only add new products and sizes" skipped the row because size 6 existed, so
+ * about 100 new barcodes never came in. A row with a barcode the shop does not have is now
+ * added as another size line; a barcode the shop already has is still skipped.
+ */
+test("Product Entry → Import Excel (skip mode): a new barcode for a size the product already has is added", async ({ page, backend }) => {
+  backend.addRows("products", [
+    {
+      id: "p-ortho",
+      organization_id: E2E_ORG_ID,
+      product_name: "ORTHO H",
+      category: "SLIPPER",
+      brand: "DHL",
+      style: "LADIES",
+      color: "BROWN",
+      deleted_at: null,
+    },
+  ]);
+  backend.addRows("product_variants", [
+    { id: "v-o6", organization_id: E2E_ORG_ID, product_id: "p-ortho", size: "6", barcode: "J20316", stock_qty: 0, deleted_at: null },
+  ]);
+
+  const sheet = XLSX.utils.json_to_sheet([
+    { "Product Name": "ORTHO H", Category: "SLIPPER", Brand: "DHL", Style: "LADIES", Colour: "BROWN", Size: "6", Barcode: "J25856", MRP: 330, Stock: 25 },
+    { "Product Name": "ORTHO H", Category: "SLIPPER", Brand: "DHL", Style: "LADIES", Colour: "BROWN", Size: "6", Barcode: "J20316", MRP: 330, Stock: 4 },
+  ]);
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, sheet, "Stock");
+  const buffer = Buffer.from(XLSX.write(book, { type: "buffer", bookType: "xlsx" }));
+
+  await page.goto(`/${E2E_ORG_SLUG}/product-entry`);
+  await page.getByRole("button", { name: "Import Excel" }).filter({ visible: true }).first().click({ timeout: 60_000 });
+  const dialog = page.getByRole("dialog");
+  await dialog.locator("#excel-upload").setInputFiles({
+    name: "jindal-new.xlsx",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer,
+  });
+  await dialog.getByTestId("excel-import-skip-existing").check();
+  await dialog.getByRole("button", { name: /Import \d+ Rows/ }).click();
+
+  const inserts = (table: string) =>
+    backend.calls.filter((c) => c.kind === "insert" && c.name === table).flatMap((c) => (Array.isArray(c.body) ? c.body : [c.body]) as Record<string, unknown>[]);
+  await expect.poll(() => inserts("product_variants").length, { timeout: 30_000 }).toBe(1);
+  expect(inserts("products")).toEqual([]);
+  expect(inserts("product_variants")).toEqual([
+    expect.objectContaining({ product_id: "p-ortho", size: "6", barcode: "J25856", stock_qty: 25, opening_qty: 25 }),
+  ]);
+  expect(backend.calls.filter((c) => c.kind === "update" && c.name === "product_variants")).toEqual([]);
+});
