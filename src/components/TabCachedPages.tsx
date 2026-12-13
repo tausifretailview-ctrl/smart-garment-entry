@@ -135,24 +135,45 @@ function readScrollPositions(root: HTMLElement): number[] {
   return collectTabScrollTargets(root).map((el) => el.scrollTop);
 }
 
-function writeScrollPositions(root: HTMLElement, positions: number[]) {
+/**
+ * Hidden tabs use display:none — on return, force scroll containers to recalc overflow, then
+ * put the saved scroll positions back.
+ *
+ * Batched: every write first, ONE layout read for the whole pane, then the scroll writes. The
+ * old version toggled and measured each scroll box in turn (a forced layout per box), and ran
+ * twice per tab switch, so a big pane (Products, Sales list, ledgers) was laid out 4-8 times.
+ * The pane has to be laid out once anyway because it just went from display:none to visible.
+ */
+function nudgePaneScrollLayout(root: HTMLElement, saved?: number[]): boolean {
   const targets = collectTabScrollTargets(root);
-  targets.forEach((el, i) => {
-    if (positions[i] != null) el.scrollTop = positions[i];
+  if (targets.length === 0) return true;
+  const tops = targets.map((el, i) => saved?.[i] ?? el.scrollTop);
+  targets.forEach((el) => {
+    el.style.overflowY = "hidden";
   });
+  // Chrome logs this as [Violation] Forced reflow. Do not remove without a
+  // replacement — it unsticks tab-return scroll. One read for the whole pane.
+  void root.offsetHeight;
+  targets.forEach((el) => {
+    el.style.overflowY = "";
+  });
+  targets.forEach((el, i) => {
+    if (el.scrollTop !== tops[i]) el.scrollTop = tops[i];
+  });
+  // Layout is clean here, so this read is free. false = the pane was not on screen yet.
+  return root.getClientRects().length > 0;
 }
 
-/** Hidden tabs use display:none — on return, force scroll containers to recalc overflow. */
-function nudgePaneScrollLayout(root: HTMLElement) {
-  collectTabScrollTargets(root).forEach((el) => {
-    const top = el.scrollTop;
-    el.style.overflowY = "hidden";
-    // Chrome logs this as [Violation] Forced reflow. Do not remove without a
-    // replacement — it unsticks tab-return scroll. An expanded shop stack that
-    // lands here should be ~1 frame, not 500ms, unless the pane subtree is huge.
-    void el.offsetHeight;
-    el.style.overflowY = "";
-    el.scrollTop = top;
+/**
+ * Late check after the tab return (rows that loaded after the first frame can clamp the
+ * scroll). Only writes when a position is off, so normally it costs one cheap read.
+ */
+function settlePaneScrollPositions(root: HTMLElement, saved: number[] | undefined) {
+  if (!saved?.length) return;
+  const targets = collectTabScrollTargets(root);
+  const wrong = targets.filter((el, i) => saved[i] != null && Math.abs(el.scrollTop - saved[i]) > 1);
+  wrong.forEach((el) => {
+    el.scrollTop = saved[targets.indexOf(el)];
   });
 }
 
@@ -490,14 +511,18 @@ function CachedTabPane({
     let timer = 0;
     if (!wasActiveRef.current && active) {
       const saved = tabScrollPositions.get(path);
-      const restorePane = () => {
+      let nudged = false;
+      raf = requestAnimationFrame(() => {
+        const current = paneRef.current;
+        if (current) nudged = nudgePaneScrollLayout(current, saved);
+      });
+      timer = window.setTimeout(() => {
         const current = paneRef.current;
         if (!current) return;
-        nudgePaneScrollLayout(current);
-        if (saved?.length) writeScrollPositions(current, saved);
-      };
-      raf = requestAnimationFrame(restorePane);
-      timer = window.setTimeout(restorePane, 80);
+        // The full nudge again only if the first frame ran before the pane was shown.
+        if (nudged) settlePaneScrollPositions(current, saved);
+        else nudgePaneScrollLayout(current, saved);
+      }, 80);
       // Only signal ready when chunk already mounted — premature ready hid <Outlet> before Suspense resolved.
       if (hasPaneMountedRef.current) {
         requestAnimationFrame(() => onActivePaneReady?.(path));

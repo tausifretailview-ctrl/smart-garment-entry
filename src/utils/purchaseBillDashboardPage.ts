@@ -135,11 +135,31 @@ export function isPurchaseBillsPageRpcNotFoundError(
   return /get_purchase_bills_dashboard_page/i.test(msg);
 }
 
+/** After one slow answer, the browser list is used for this long, then the fast function again. */
+export const PURCHASE_BILLS_PAGE_RPC_SLOW_COOLDOWN_MS = 5 * 60_000;
+
 function isPurchaseBillsPageRpcUnavailable(): boolean {
   try {
-    return sessionStorage.getItem(PURCHASE_BILLS_PAGE_RPC_KEY) === "0";
+    const v = sessionStorage.getItem(PURCHASE_BILLS_PAGE_RPC_KEY);
+    if (v === "0") return true;
+    // "slow:<until>" — one timed-out answer. It used to switch the function off for the whole
+    // session ("0"), so a shop PC left open all day stayed on the slower browser list after a
+    // single slow moment.
+    if (v?.startsWith("slow:")) return Date.now() < Number(v.slice(5));
+    return false;
   } catch {
     return false;
+  }
+}
+
+function markPurchaseBillsPageRpcSlow(): void {
+  try {
+    sessionStorage.setItem(
+      PURCHASE_BILLS_PAGE_RPC_KEY,
+      `slow:${Date.now() + PURCHASE_BILLS_PAGE_RPC_SLOW_COOLDOWN_MS}`,
+    );
+  } catch {
+    // ignore
   }
 }
 
@@ -347,7 +367,7 @@ export async function fetchPurchaseBillsDashboardPage(
     }
     // Timeout / hung RPC — use client list so the table can paint (KPIs load separately).
     if (isAbortError(err) && !params.signal?.aborted) {
-      markPurchaseBillsPageRpcUnavailable();
+      markPurchaseBillsPageRpcSlow();
       return fetchPurchaseBillsDashboardPageClient(params);
     }
     throw err;

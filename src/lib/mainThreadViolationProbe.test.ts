@@ -120,9 +120,10 @@ describe("persist volume vs dashboard aggregates", () => {
 describe("known load-time reflow sites still present", () => {
   const here = dirname(fileURLToPath(import.meta.url));
 
-  it("TabCachedPages still forces layout via offsetHeight on tab return", () => {
+  it("TabCachedPages forces layout once per pane (not per scroll box) on tab return", () => {
     const src = readFileSync(join(here, "../components/TabCachedPages.tsx"), "utf8");
-    expect(src).toContain("void el.offsetHeight");
+    expect(src).toContain("void root.offsetHeight");
+    expect(src).not.toContain("void el.offsetHeight");
   });
 
   it("blank-frame watchdog still measures painted panes with getBoundingClientRect", () => {

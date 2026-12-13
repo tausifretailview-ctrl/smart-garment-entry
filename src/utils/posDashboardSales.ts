@@ -36,6 +36,7 @@ import {
 import { getSaleReportGrossAmount, getSaleReportNetAmount } from "@/utils/cashierReportUtils";
 import { saleBillFigures } from "@/utils/saleBillFigures";
 import { withDashboardTimeout } from "@/utils/withDashboardTimeout";
+import { fetchSalesHeaderMatchIds, NO_SALE_ID } from "@/utils/salesHeaderSearch";
 import { totalFromShortPage } from "@/utils/dashboardShortPageCount";
 import { saleRowsForDcView } from "@/utils/dcSaleShare";
 import { filterSalesForDcView, salesSelectForDcView } from "@/utils/dcView";
@@ -1100,10 +1101,25 @@ async function resolvePosSearchUncached(
   if (!searchStr) return null;
 
   const saleTextFilter = buildPosSaleHeaderSearchFilter(searchStr);
+
+  // Every bill whose number / customer / phone matches, through the indexed database search
+  // (search_sales_header_ids). The list ignores dates while a search is active, so this asks
+  // without dates too: the ids are exactly the bills the text filter would list. Under Row Level
+  // Security that text filter cannot use the trigram indexes and reads every bill of the shop
+  // (~0.5 s per search on a big shop). null = too many matches / function missing: old path.
+  const allHeaderIds = await fetchSalesHeaderMatchIds(client, {
+    organizationId: filters.organizationId,
+    search: searchStr,
+    saleTypes: ["pos", "delivery_challan"],
+    withSalesman: false,
+  });
+  const idsInsteadOfText = (ids: string[]) => (ids.length > 0 ? ids : [NO_SALE_ID]);
+
   // Name search uses the same header ILIKE as the KPI cards (dates bypassed
   // while a search is active). Do not prefetch a 12-month id list and do not
   // union line items — that list was a different customer's product hit.
   if (isPosCustomerNameSearch(searchStr)) {
+    if (allHeaderIds) return { saleTextFilter, restrictToIds: idsInsteadOfText(allHeaderIds) };
     return { saleTextFilter, restrictToIds: null };
   }
   // Invoice-serial lookups must reach old bills, so they stay date-unbounded.
@@ -1119,10 +1135,12 @@ async function resolvePosSearchUncached(
     .select("id, sale_number, sale_date, customer_id")
     .eq("organization_id", filters.organizationId)
     .in("sale_type", ["pos", "delivery_challan"])
-    .is("deleted_at", null)
-    .or(saleTextFilter)
-    .order("sale_date", { ascending: false })
-    .limit(POS_HEADER_SEARCH_CAP);
+    .is("deleted_at", null);
+  // Known matches: read just those rows by id instead of filtering every bill by text.
+  headerQuery = allHeaderIds
+    ? headerQuery.in("id", idsInsteadOfText(allHeaderIds))
+    : headerQuery.or(saleTextFilter);
+  headerQuery = headerQuery.order("sale_date", { ascending: false }).limit(POS_HEADER_SEARCH_CAP);
   if (startIso) headerQuery = headerQuery.gte("sale_date", startIso);
   if (endIso) headerQuery = headerQuery.lte("sale_date", endIso);
   const { data: headerMatches, error: headerError } = await headerQuery;
@@ -1177,7 +1195,9 @@ async function resolvePosSearchUncached(
     return { saleTextFilter, restrictToIds: allMatchIds, searchMeta };
   }
 
-  // No line-item hits — apply the same header text filter the list/count queries already scope.
+  // No line-item hits — apply the same header text filter the list/count queries already scope
+  // (or, when the indexed search answered, the same bills by id).
+  if (allHeaderIds) return { saleTextFilter, restrictToIds: idsInsteadOfText(allHeaderIds), searchMeta };
   return { saleTextFilter, restrictToIds: null, searchMeta };
 }
 
