@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HIDDEN_TAB_DIALOG_CHECK_MS, HiddenTabQueryPause, useHiddenTabLiveness } from "./HiddenTabQueryPause";
+import { HIDDEN_TAB_DIALOG_CHECK_MS, TAB_WAKE_DEFER_MS, HiddenTabQueryPause, useHiddenTabLiveness } from "./HiddenTabQueryPause";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -31,7 +31,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
+// A shown tab resumes after TAB_WAKE_DEFER_MS; then let its reloads finish.
+const settle = async () => {
+  await act(async () => { await vi.advanceTimersByTimeAsync(TAB_WAKE_DEFER_MS); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+};
 
 const renders: Record<string, number> = {};
 let salesVersion = 1;
@@ -166,8 +170,12 @@ describe("HiddenTabQueryPause", () => {
     expect(renders.sales).toBe(rendersWhenHidden);
     expect(text("sales-data")).toBe("sales v1");
 
-    // Back to the sales tab: one reload, new rows on screen.
+    // Back to the sales tab: the saved rows show at once, the reload waits until it has painted.
     act(() => root.render(<Tabs shown="sales" />));
+    expect(text("sales-data")).toBe("sales v1");
+    await act(async () => { await vi.advanceTimersByTimeAsync(TAB_WAKE_DEFER_MS - 1); });
+    expect(salesFn).toHaveBeenCalledTimes(1);
+    // Then one reload, new rows on screen.
     await settle();
     expect(salesFn).toHaveBeenCalledTimes(2);
     expect(text("sales-data")).toBe("sales v2");

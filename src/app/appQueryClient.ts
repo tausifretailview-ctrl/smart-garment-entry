@@ -62,8 +62,12 @@ export function createAppQueryClient(): QueryClient {
         // Statement timeouts (57014) are deterministic — retrying just doubles
         // the wait before the same failure. Short-circuit them; everything
         // else keeps the previous single retry.
+        // "Not authorized" (42501) is the same answer on a retry too.
         retry: (failureCount, error) =>
-          !isStatementTimeout(error) && !isMissingQueryFnError(error) && failureCount < 1,
+          !isStatementTimeout(error) &&
+          !isMissingQueryFnError(error) &&
+          (error as { code?: string } | null)?.code !== "42501" &&
+          failureCount < 1,
         // Tally/Vyapar feel: keep showing the previous data while a refetch runs
         // in the background. Combined with the always-mounted window tabs, this
         // makes switching dashboards instant — no skeleton flash, no scroll jump.

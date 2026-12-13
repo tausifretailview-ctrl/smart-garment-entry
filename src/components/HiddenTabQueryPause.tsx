@@ -50,6 +50,14 @@ export function useHiddenTabLiveness(active: boolean): { live: boolean; wake: ()
 }
 
 /**
+ * How long a tab that comes back to the front keeps showing its cached data before its screens
+ * listen to the cache again (and reload what went out of date). A tab switch is a click, so
+ * without this the reloads started in the same task as the switch, before the tab was painted:
+ * the switch felt slow and 4-8 requests went out at once. ~3 frames: the tab paints first.
+ */
+export const TAB_WAKE_DEFER_MS = 50;
+
+/**
  * Wraps one kept-open window tab. While the tab is not `live` its screens stop listening to the
  * data cache, so a bill saved elsewhere no longer reloads and re-renders every background tab;
  * the tab catches up when it is shown again (see src/lib/hiddenTabQueries.ts).
@@ -61,7 +69,16 @@ export function useHiddenTabLiveness(active: boolean): { live: boolean; wake: ()
 export function HiddenTabQueryPause({ live, children }: { live: boolean; children: ReactNode }) {
   const queryClient = useQueryClient();
   const restoring = useIsRestoring();
-  const paused = !live;
+  // Hiding pauses at once; showing resumes a moment later (TAB_WAKE_DEFER_MS). A tab that is
+  // live from its first render (a new tab) starts at once.
+  const [resumed, setResumed] = useState(live);
+  if (!live && resumed) setResumed(false);
+  useEffect(() => {
+    if (!live || resumed) return;
+    const timer = window.setTimeout(() => setResumed(true), TAB_WAKE_DEFER_MS);
+    return () => window.clearTimeout(timer);
+  }, [live, resumed]);
+  const paused = !live || !resumed;
   const snapshotRef = useRef<ReturnType<typeof snapshotScreenQueries> | null>(null);
   const heldRef = useRef<HeldQueries | null>(null);
 

@@ -323,6 +323,9 @@ export async function fetchCustomerSegmentIndex(
   try {
     return await fetchCustomerSegmentIndexViaRpc(organizationId);
   } catch (error) {
+    // "Not authorized for this organization": the browser count would read every sale only to
+    // be refused the same way (often a request for the shop the user just switched away from).
+    if ((error as { code?: string } | null)?.code === "42501") throw error;
     console.error("Customer segments: server index failed, using the slower browser count:", error);
     return fetchCustomerSegmentIndexClient(organizationId);
   }

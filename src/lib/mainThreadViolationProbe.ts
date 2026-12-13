@@ -37,7 +37,7 @@ export type MainThreadLongTask = {
 const MAX = 40;
 const tasks: MainThreadLongTask[] = [];
 const KNOWN_REFLOW_SITES = [
-  "TabCachedPages.nudgePaneScrollLayout (void el.offsetHeight)",
+  "TabCachedPages.nudgePaneScrollLayout (void root.offsetHeight, once per tab return)",
   "tabCacheReadiness.hasPaintedWorkspaceContent (getBoundingClientRect)",
 ] as const;
 
