@@ -3,6 +3,9 @@ import { usePlannerDueCount } from "@/hooks/usePlannerDueCount";
 import { useTransfersToAccept } from "@/hooks/useTransfersToAccept";
 import { useGroupShops } from "@/hooks/useGroupShops";
 import { badgeText } from "@/lib/data/newSaleOrders";
+import { useDispatchPending, useWebsiteNewEnquiries, useWhatsAppUnread } from "@/hooks/useMenuAlertCounts";
+import { usePosPendingDayClose } from "@/hooks/usePosBusinessDay";
+import { groupBadgeCount } from "@/lib/data/menuAlertCounts";
 import {
   CalendarDays,
   LayoutDashboard,
@@ -180,6 +183,21 @@ export function AppSidebar() {
   // All Shops: the owner's other shops (admin in each), side by side.
   const groupShops = useGroupShops(organizationRole === "admin");
   const showAllShops = organizationRole === "admin" && groupShops.length > 1;
+  // Red badges (Dec 2026): new website orders/enquiries, unread WhatsApp replies, dispatch
+  // pending, and Account Tally days not closed (only with Settings → POS "Close day" on).
+  const showWebsite = optionalMenus.website && (isAdmin || isAdminPermissions || hasMenuAccess("website_settings"));
+  const websiteNew = useWebsiteNewEnquiries(showWebsite);
+  const showSettingsInbox = isAdmin || isAdminPermissions || hasMenuAccess("whatsapp_inbox");
+  const showInbox = isAdminPermissions || hasMenuAccess("whatsapp_inbox") || hasSpecialPermission("whatsapp_send");
+  const whatsappUnread = useWhatsAppUnread(showInbox || showSettingsInbox);
+  const showDispatch =
+    (isAdminPermissions || hasMainMenuAccess("sales")) && (isAdminPermissions || hasMenuAccess("sale_order_dashboard"));
+  const showDeliveryStatus = isAdminPermissions || hasMainMenuAccess("delivery");
+  const dispatchPending = useDispatchPending(showDispatch || showDeliveryStatus);
+  const showAccountTally =
+    (isAdminPermissions || hasMainMenuAccess("reports")) && (isAdminPermissions || hasMenuAccess("daily_tally"));
+  const pendingDayClose = usePosPendingDayClose();
+  const tallyPending = showAccountTally ? pendingDayClose.length : 0;
   const bulkWhatsAppOn = isBulkWhatsAppEnabled((orgSettings as { sale_settings?: unknown } | null)?.sale_settings);
   const enablePointsSystem = !!(orgSettings as { sale_settings?: { enable_points_system?: boolean } } | null)
     ?.sale_settings?.enable_points_system;
@@ -818,13 +836,13 @@ export function AppSidebar() {
                   <div className="flex items-center gap-2">
                     <ShoppingCart className="h-4 w-4 sidebar-icon text-primary" />
                     {open && <span className="font-extrabold text-[0.9375rem] uppercase tracking-wider text-sidebar-foreground group-hover:text-primary">Sales</span>}
-                    {newSaleOrders > 0 ? (
+                    {groupBadgeCount(newSaleOrders, showDispatch && dispatchPending) > 0 ? (
                       <span
                         data-testid="new-sale-orders-group-badge"
-                        aria-label={`${newSaleOrders} new sale orders`}
+                        aria-label={`${newSaleOrders} new sale orders, ${showDispatch ? dispatchPending : 0} dispatch pending`}
                         className="sidebar-count-badge min-w-[1.25rem] rounded-full bg-red-600 px-1.5 text-center text-[11px] font-bold leading-5 text-white group-data-[state=open]/collapsible:hidden"
                       >
-                        {badgeText(newSaleOrders)}
+                        {badgeText(groupBadgeCount(newSaleOrders, showDispatch && dispatchPending))}
                       </span>
                     ) : null}
                   </div>
@@ -901,6 +919,7 @@ export function AppSidebar() {
                               <NavLink to="/dispatch" className="flex items-center gap-2 group">
                                 <Truck className="h-4 w-4 sidebar-icon text-primary" />
                                 <span className="text-sidebar-foreground font-semibold group-hover:text-primary">Dispatch</span>
+                                <MenuCountBadge count={dispatchPending} label="dispatch pending" testId="dispatch-pending-badge" />
                               </NavLink>
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>
@@ -1058,6 +1077,7 @@ export function AppSidebar() {
                   <div className="flex items-center gap-2">
                     <BarChart3 className="h-4 w-4 sidebar-icon text-primary" />
                     {open && <span className="font-extrabold text-[0.9375rem] uppercase tracking-wider text-sidebar-foreground group-hover:text-primary">Reports</span>}
+                    <MenuCountBadge group count={tallyPending} label="days not closed in Account Tally" testId="reports-group-badge" />
                   </div>
                   {open && <ChevronDown className="h-4 w-4 transition-all duration-300 group-data-[state=open]/collapsible:rotate-180 text-sidebar-foreground group-hover:text-primary" />}
                 </CollapsibleTrigger>
@@ -1203,6 +1223,7 @@ export function AppSidebar() {
                               <NavLink to="/account-tally" className="flex items-center gap-2 group">
                                 <Wallet className="h-4 w-4 sidebar-icon text-primary" />
                                 <span className="text-sidebar-foreground font-semibold group-hover:text-primary">Account Tally</span>
+                                <MenuCountBadge count={tallyPending} label="days not closed" testId="account-tally-badge" />
                               </NavLink>
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>
@@ -1503,6 +1524,7 @@ export function AppSidebar() {
                   <NavLink to="/delivery-dashboard" className="flex items-center gap-2 group">
                     <PackageCheck className="h-4 w-4 sidebar-icon text-primary" />
                     {open && <span className="font-bold text-sidebar-foreground group-hover:text-primary">Delivery Status</span>}
+                    <MenuCountBadge count={dispatchPending} label="waiting for dispatch" testId="delivery-status-badge" />
                   </NavLink>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -1688,6 +1710,12 @@ export function AppSidebar() {
                 <div className="flex items-center gap-2">
                   <Settings className="h-4 w-4 sidebar-icon text-primary group-hover:animate-icon-spin-slow" />
                   {open && <span className="font-extrabold text-[0.9375rem] uppercase tracking-wider text-sidebar-foreground group-hover:text-primary">Settings</span>}
+                  <MenuCountBadge
+                    group
+                    count={groupBadgeCount(showWebsite && websiteNew, showSettingsInbox && whatsappUnread)}
+                    label="new website orders and unread WhatsApp"
+                    testId="settings-group-badge"
+                  />
                 </div>
                 {open && <ChevronDown className="h-4 w-4 transition-all duration-300 group-data-[state=open]/collapsible:rotate-180 text-sidebar-foreground group-hover:text-primary" />}
               </CollapsibleTrigger>
@@ -1715,12 +1743,13 @@ export function AppSidebar() {
                           </SidebarMenuSubButton>
                         </SidebarMenuSubItem>
                       )}
-                      {optionalMenus.website && (isAdmin || isAdminPermissions || hasMenuAccess("website_settings")) && (
+                      {showWebsite && (
                         <SidebarMenuSubItem>
                           <SidebarMenuSubButton asChild isActive={isActive("/website")} className="text-sidebar-foreground hover:bg-sidebar-accent data-[active=true]:border-l-[3px] data-[active=true]:border-l-primary data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-bold">
                             <NavLink to="/website" className="flex items-center gap-2 group">
                               <Store className="h-4 w-4 sidebar-icon text-primary" />
                               <span className="text-sidebar-foreground font-semibold group-hover:text-primary">Website</span>
+                              <MenuCountBadge count={websiteNew} label="new website orders and enquiries" testId="website-new-badge" />
                             </NavLink>
                           </SidebarMenuSubButton>
                         </SidebarMenuSubItem>
@@ -1781,6 +1810,7 @@ export function AppSidebar() {
                             <NavLink to="/whatsapp-inbox" className="flex items-center gap-2 group">
                               <Inbox className="h-4 w-4 sidebar-icon text-primary" />
                               <span className="text-sidebar-foreground font-semibold group-hover:text-primary">WhatsApp Inbox</span>
+                              <MenuCountBadge count={whatsappUnread} label="unread WhatsApp replies" testId="whatsapp-unread-sub-badge" />
                             </NavLink>
                           </SidebarMenuSubButton>
                         </SidebarMenuSubItem>
@@ -1832,6 +1862,7 @@ export function AppSidebar() {
                   <NavLink to="/whatsapp-inbox" className="flex items-center gap-2 group">
                     <MessageSquare className="h-4 w-4 sidebar-icon text-primary" />
                     {open && <span className="font-bold text-sidebar-foreground group-hover:text-primary">WhatsApp Inbox</span>}
+                    <MenuCountBadge count={whatsappUnread} label="unread WhatsApp replies" testId="whatsapp-unread-badge" />
                   </NavLink>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -1929,5 +1960,26 @@ function AIAssistantMenuItem({ open }: { open: boolean }) {
         </SidebarMenuItem>
       </SidebarMenu>
     </SidebarGroup>
+  );
+}
+
+/**
+ * Red count in the menu (white on red). `group` = on a menu group heading: shown only while the
+ * group is closed (its open items carry their own counts). Nothing when the count is 0.
+ */
+function MenuCountBadge({ count, label, testId, group = false }: { count: number; label: string; testId: string; group?: boolean }) {
+  if (!(count > 0)) return null;
+  return (
+    <span
+      data-testid={testId}
+      aria-label={`${count} ${label}`}
+      title={`${count} ${label}`}
+      className={cn(
+        "sidebar-count-badge min-w-[1.25rem] rounded-full bg-red-600 px-1.5 text-center text-[11px] font-bold leading-5 text-white",
+        group ? "group-data-[state=open]/collapsible:hidden" : "ml-auto",
+      )}
+    >
+      {badgeText(count)}
+    </span>
   );
 }
