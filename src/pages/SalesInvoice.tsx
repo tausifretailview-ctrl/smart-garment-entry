@@ -137,6 +137,7 @@ import {
 import { entryPageMainClass, entryPageSectionX, entryPageShellClass } from "@/lib/entryPageLayout";
 import { useEntryViewportSync } from "@/hooks/useEntryViewportSync";
 import { BackToDashboard } from "@/components/BackToDashboard";
+import { SaleBillShortcutBar } from "@/components/sales/SaleBillShortcutBar";
 import { InvoiceWrapper } from "@/components/InvoiceWrapper";
 import { fetchCustomerShippingAddresses, formatCustomerShippingAddress } from "@/utils/customerShippingAddresses";
 import { captureElementToPdfBase64 } from "@/utils/captureInvoicePdf";
@@ -5827,9 +5828,10 @@ Thank you for choosing us!`;
         <div className={cn("entry-page-header-row h-[52px] flex items-center gap-2", entryPageSectionX)}>
           <div className="entry-page-header-leading flex items-center gap-2 sm:gap-3 min-w-0">
             <Button variant="ghost" size="sm" onClick={() => navigate('/sales-invoice-dashboard', { state: { refreshSalesList: true } })}
+              title="Sales Invoice list"
               className="h-8 shrink-0 text-white/70 hover:text-white hover:bg-white/10 border border-white/15 text-xs gap-1.5">
               <ChevronLeft className="h-4 w-4" />
-              <span className="hidden sm:inline">Dashboard</span>
+              <span className="hidden sm:inline">Sales List</span>
             </Button>
             <div className="w-px h-6 bg-white/15 shrink-0" />
             <span className="text-white font-bold text-[15px] whitespace-nowrap hidden md:inline">
@@ -5858,6 +5860,11 @@ Thank you for choosing us!`;
           </div>
 
           <div className="entry-page-header-actions flex items-center gap-0.5 shrink-0">
+            <SaleBillShortcutBar
+              hasCustomer={!!selectedCustomerId}
+              onOpenLedger={() => setShowCustomerHistory(true)}
+            />
+            <div className="w-px h-6 bg-white/20 mx-1" />
             <Button variant="ghost" size="sm" onClick={handleLastInvoice}
               disabled={isLoadingNavInvoice || (allInvoiceIds !== undefined && allInvoiceIds.length === 0)}
               className="h-8 text-white hover:text-white hover:bg-white/20 border border-white/30 text-xs gap-1.5 w-8 p-0"
@@ -5935,7 +5942,7 @@ Thank you for choosing us!`;
                 ? "Open another Sale Bill window (this bill stays open in the background — switch with Alt+W)"
                 : `All ${MULTI_WINDOW_PAGES["sales-invoice"].max} Sale Bill windows are open — switch with Alt+W`}>
               <CopyPlus className="h-3.5 w-3.5" />
-              <span className="hidden xl:inline">New Window</span>
+              <span className="hidden 2xl:inline">New Window</span>
             </Button>
             {(editingInvoiceId || savedInvoiceData) && (
               <>
