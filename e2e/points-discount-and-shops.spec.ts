@@ -1,5 +1,6 @@
 import { test, expect } from "./support/test";
 import { E2E_ORG_ID, E2E_ORG_SLUG } from "./support/mockBackend";
+import { pickPosCustomer } from "./support/posCustomer";
 
 /**
  * Customer points, Dec 2026 (Patel R Choice):
@@ -20,9 +21,7 @@ const customer = { id: "cust-1", organization_id: E2E_ORG_ID, customer_name: "RA
 
 async function posWithCustomerAndItem(page: import("@playwright/test").Page) {
   await page.goto(`/${E2E_ORG_SLUG}/pos-sales`);
-  const name = page.getByPlaceholder("Enter customer name or phone").filter({ visible: true });
-  await name.fill("RAVI", { timeout: 60_000 });
-  await page.getByRole("option", { name: /RAVI KUMAR/ }).click();
+  await pickPosCustomer(page, "RAVI", /RAVI KUMAR/);
   const scan = page.getByPlaceholder(/^Scan barcode or search/).filter({ visible: true });
   await scan.fill("100001");
   await scan.press("Enter");

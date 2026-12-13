@@ -1,5 +1,6 @@
 import { test, expect } from "./support/test";
 import { E2E_ORG_ID, E2E_ORG_SLUG } from "./support/mockBackend";
+import { pickPosCustomer } from "./support/posCustomer";
 
 /**
  * Patel R Choice points scheme (Nov 2026): ₹3,000–3,999 → 300, ₹4,000–4,999 → 400 … up to
@@ -62,9 +63,7 @@ test("POS: picking a customer expires their old points before the balance is sho
     return { customers: 1, points: 300 };
   });
   await page.goto(`/${E2E_ORG_SLUG}/pos-sales`);
-  const customer = page.getByPlaceholder("Enter customer name or phone").filter({ visible: true });
-  await customer.fill("RAVI", { timeout: 60_000 });
-  await page.getByRole("option", { name: /RAVI KUMAR/ }).click();
+  await pickPosCustomer(page, "RAVI", /RAVI KUMAR/);
   await expect.poll(() => backend.rpcCalls("expire_customer_points").length, { timeout: 15_000 }).toBeGreaterThan(0);
   expect(backend.rpcCalls("expire_customer_points")[0]).toEqual({ p_organization_id: E2E_ORG_ID, p_customer_id: "cust-1" });
   await expect(page.getByText(/400\s*(pts|points)/i).filter({ visible: true }).first()).toBeVisible();
