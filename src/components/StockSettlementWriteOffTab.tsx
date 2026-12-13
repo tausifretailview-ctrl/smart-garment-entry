@@ -32,6 +32,7 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { escapeHtml } from "@/utils/escapeHtml";
 import {
+  fetchAllScansForSession,
   fetchZeroRunForSession,
   reverseUnscannedStockSettlement,
   scannedVariantIdsForSession,
@@ -123,24 +124,45 @@ export default function StockSettlementWriteOffTab({
     };
   }, [organizationId, sessionId]);
 
+  // Load every scan of the chosen session. The shared scan log is capped, so a
+  // big import (thousands of barcodes) would otherwise look mostly "unscanned".
+  const [sessionScans, setSessionScans] = useState<StockSettlementScanRow[] | null>(null);
+  useEffect(() => {
+    if (!organizationId || !sessionId) {
+      setSessionScans(null);
+      return;
+    }
+    let cancelled = false;
+    setSessionScans(null);
+    fetchAllScansForSession(organizationId, sessionId)
+      .then((rows) => {
+        if (!cancelled) setSessionScans(rows);
+      })
+      .catch((e: any) => {
+        if (!cancelled) {
+          setSessionScans(null);
+          toast({ title: "Could not load scans", description: e?.message, variant: "destructive" });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [organizationId, sessionId, scanLogRows, toast]);
+
   const sessionScanIds = useMemo(
-    () => (sessionId ? scannedVariantIdsForSession(scanLogRows, sessionId) : new Set<string>()),
-    [scanLogRows, sessionId],
+    () => (sessionId && sessionScans ? scannedVariantIdsForSession(sessionScans, sessionId) : new Set<string>()),
+    [sessionScans, sessionId],
   );
 
   const sessionHasSettledScans = useMemo(() => {
-    if (!sessionId) return false;
-    return scanLogRows.some(
-      (r) => r.settlement_session_id === sessionId && r.settled,
-    );
-  }, [scanLogRows, sessionId]);
+    if (!sessionId || !sessionScans) return false;
+    return sessionScans.some((r) => r.settled);
+  }, [sessionScans, sessionId]);
 
   const sessionHasOpenScans = useMemo(() => {
-    if (!sessionId) return false;
-    return scanLogRows.some(
-      (r) => r.settlement_session_id === sessionId && !r.settled,
-    );
-  }, [scanLogRows, sessionId]);
+    if (!sessionId || !sessionScans) return false;
+    return sessionScans.some((r) => !r.settled);
+  }, [sessionScans, sessionId]);
 
   const candidates = useMemo(() => {
     if (!sessionId || !sessionHasSettledScans || sessionHasOpenScans) return [];
@@ -450,7 +472,9 @@ export default function StockSettlementWriteOffTab({
           <Card className="min-h-0 flex-1 overflow-hidden border-slate-200 shadow-sm">
             {filtered.length === 0 ? (
               <div className="py-16 text-center text-slate-500">
-                {candidates.length === 0
+                {sessionScans === null
+                  ? "Loading scans for this session…"
+                  : candidates.length === 0
                   ? "No unscanned stock for this session"
                   : "All candidates excluded or filtered out"}
               </div>
