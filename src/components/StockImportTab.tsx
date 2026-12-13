@@ -56,7 +56,7 @@ interface StockImportTabProps {
     actualStock: number | null;
     scanned: boolean;
   }[];
-  onApplyImport: (updates: { productId: string; actualQty: number }[]) => void;
+  onApplyImport: (updates: { productId: string; actualQty: number }[]) => void | Promise<void>;
 }
 
 /* ─── Smart Delimiter Detection ─── */
@@ -190,7 +190,10 @@ const StockImportTab = ({ products, onApplyImport }: StockImportTabProps) => {
     for (const row of rawRows) {
       const barcode = String(row[barcodeCol] || "").trim();
       if (!barcode) continue;
-      const qty = qtyCol >= 0 ? (parseInt(String(row[qtyCol])) || 1) : 1;
+      const rawQty = qtyCol >= 0 ? String(row[qtyCol] ?? "").trim() : "";
+      const parsedQty = Number(rawQty);
+      // Blank qty cell counts as 1 (barcode list); a real 0 stays 0.
+      const qty = qtyCol >= 0 && rawQty !== "" && Number.isFinite(parsedQty) ? parsedQty : 1;
       barcodeMap.set(barcode, (barcodeMap.get(barcode) || 0) + qty);
     }
 
