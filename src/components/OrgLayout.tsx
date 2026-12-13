@@ -3,6 +3,8 @@ import { clearOrgSignInLanding, isOrgSignInLandingReached, useOrgSignInProgress 
 import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, Outlet, useParams, useLocation } from "react-router-dom";
 import { isFieldSalesAppPath, isFieldSalesLoggedOutPath } from "@/lib/fieldSalesPaths";
+import { useProductionOnlyLogin } from "@/hooks/useMfgStaffAccess";
+import { MANUFACTURER_ERP_FEATURE } from "@/utils/manufacturing";
 import { Capacitor } from "@capacitor/core";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -176,7 +178,15 @@ export const OrgLayout = () => {
     hasResolvedOrganizations,
     switchOrganization,
     refetchOrganizations,
+    organizationRole,
+    hasFeature,
   } = useOrganization();
+  // Manufacturing staff login made for the Production app only (Employee Master, SQL 179).
+  const productionLogin = useProductionOnlyLogin({
+    orgId: currentOrganization?.id,
+    role: organizationRole,
+    featureOn: hasFeature(MANUFACTURER_ERP_FEATURE),
+  });
   const queryClient = useQueryClient();
   const [isOrgSynced, setIsOrgSynced] = useState(false);
   const [accessDeniedForSlug, setAccessDeniedForSlug] = useState<string | null>(null);
@@ -787,7 +797,11 @@ export const OrgLayout = () => {
   const isPublicPortalRoute = /^\/[^/]+\/portal(\/|$)/.test(location.pathname);
   const isPublicStoreRoute = /^\/[^/]+\/store(\/|$)/.test(location.pathname);
   const isFieldSalesRoute = /^\/[^/]+\/field-sales\/?$/.test(location.pathname);
-  const isPublicRoute = isPublicInvoiceRoute || isPublicInstallRoute || isPublicPortalRoute || isPublicStoreRoute || isFieldSalesRoute;
+  // Production app (manufacturing staff): its own login page, and its own page after sign-in.
+  const isProductionLoginRoute = /^\/[^/]+\/production-login\/?$/.test(location.pathname);
+  const isProductionRoute = /^\/[^/]+\/production(\/|$)/.test(location.pathname);
+  const isPublicRoute =
+    isPublicInvoiceRoute || isPublicInstallRoute || isPublicPortalRoute || isPublicStoreRoute || isFieldSalesRoute || isProductionLoginRoute;
 
   // Per-page window/tab title (browser + Electron chrome). Skip public routes that
   // own their own title (e.g. PublicInvoiceView).
@@ -906,6 +920,10 @@ export const OrgLayout = () => {
     if (orgSlug && isFieldSalesLoggedOutPath(location.pathname, location.search)) {
       return <Navigate to={`/${orgSlug}/field-sales`} replace />;
     }
+    // Logged out of the Production app: back to its own login (mobile number), not the shop login.
+    if (orgSlug && isProductionRoute && !signingIn) {
+      return <Navigate to={`/${orgSlug}/production-login`} replace />;
+    }
     return <OrgAuthChunk />;
   }
 
@@ -985,6 +1003,22 @@ export const OrgLayout = () => {
 
   if (!isOrgSynced) {
     return <AppBootSplash message="Preparing workspace…" />;
+  }
+
+  // A staff login made for the Production app (Employee Master) sees only that app: any other
+  // screen of the shop sends it there. The Production app draws itself, without the shop's menus.
+  if (isProductionRoute) {
+    return (
+      <Suspense fallback={<AppBootSplash message="Opening Production…" />}>
+        <Outlet />
+      </Suspense>
+    );
+  }
+  if (productionLogin.checking) {
+    return <AppBootSplash message="Preparing workspace…" />;
+  }
+  if (productionLogin.productionOnly && orgSlug) {
+    return <Navigate to={`/${orgSlug}/production`} replace />;
   }
 
   // WhatsApp-only shops have no ERP: send them to the separate Bulk WhatsApp site.

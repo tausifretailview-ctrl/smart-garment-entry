@@ -1,13 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
+  allowedMfgProcesses,
+  boardCellFor,
   computeDesignStandardCost,
+  computeLotBoard,
   computeLotCost,
   computeLotFlow,
   computeLotJourney,
   DEFAULT_MANUFACTURER_ERP,
   DEFAULT_MFG_STAGES,
+  hasAnyMfgProcess,
   jobCardRemaining,
+  mfgProcessAccessToJson,
+  mfgProcessOptions,
+  parseMfgProcessAccess,
   piecesFromMeters,
+  staffProcessBucket,
   resolveManufacturerERP,
   type LotJobCard,
 } from "./manufacturing";
@@ -202,5 +210,123 @@ describe("computeLotJourney", () => {
     expect(steps.find((s) => s.key === "stage:b")?.state).toBe("active");
     expect(steps.find((s) => s.key === "finished")?.state).toBe("active");
     expect(steps.find((s) => s.key === "packing")?.state).toBe("active");
+  });
+});
+
+describe("process logins", () => {
+  const stages = [
+    { id: "cut", name: "Cutting", sequence: 0, is_cutting: true, active: true },
+    { id: "pol", name: "Polishing", sequence: 2, is_cutting: false, active: true },
+    { id: "sti", name: "Stitching", sequence: 1, is_cutting: false, active: true },
+    { id: "old", name: "Old stage", sequence: 3, is_cutting: false, active: false },
+  ];
+
+  it("reads the saved processes and treats anything odd as no access", () => {
+    expect(parseMfgProcessAccess({ cutting: true, stages: ["sti", "sti", 5, ""], packing: "yes" })).toEqual({
+      cutting: true, stages: ["sti"], finish: false, packing: false, appOnly: true,
+    });
+    expect(parseMfgProcessAccess({ packing: true, only: false }).appOnly).toBe(false);
+    const saved = mfgProcessAccessToJson({ cutting: true, stages: ["a", "a"], finish: false, packing: true, appOnly: false });
+    expect(saved).toEqual({ cutting: true, stages: ["a"], finish: false, packing: true, only: false });
+    expect(parseMfgProcessAccess(saved)).toEqual({ cutting: true, stages: ["a"], finish: false, packing: true, appOnly: false });
+    expect(hasAnyMfgProcess(parseMfgProcessAccess(null))).toBe(false);
+    expect(hasAnyMfgProcess(parseMfgProcessAccess(["cutting"]))).toBe(false);
+    expect(hasAnyMfgProcess(parseMfgProcessAccess({ stages: ["pol"] }))).toBe(true);
+  });
+
+  it("lists a shop's processes in working order, without the cutting row or switched-off stages", () => {
+    const options = mfgProcessOptions(stages);
+    expect(options.map((o) => o.key)).toEqual(["cutting", "stage:sti", "stage:pol", "finish", "packing"]);
+    const mine = allowedMfgProcesses(options, { cutting: false, stages: ["pol"], finish: false, packing: true, appOnly: true });
+    expect(mine.map((o) => o.label)).toEqual(["Polishing", "Packing & dispatch"]);
+  });
+});
+
+describe("computeLotBoard", () => {
+  const card = (stage_id: string, sent: number, good: number, status: "open" | "closed", due?: string) => ({
+    stage_id, sent_qty: sent, rate: 0, status, closed_short_qty: 0, due_date: due ?? null,
+    receipts: good ? [{ good_qty: good, rejected_qty: 0, wasted_qty: 0 }] : [],
+  });
+  const base = { stageIds: ["sti", "pol"], plannedTotal: 30, cutTotal: 30, finishedTotal: 0, packedTotal: 0, dispatchedTotal: 0, today: "2026-12-13" };
+
+  it("a new lot waits at cutting and nothing else has started", () => {
+    const b = computeLotBoard({ ...base, status: "open", cutTotal: 0, cards: [] });
+    expect(b.cutting).toMatchObject({ state: "waiting", waiting: 30 });
+    expect(b.stages.sti.state).toBe("todo");
+    expect(b.finish.state).toBe("todo");
+    expect(b.packing.state).toBe("todo");
+  });
+
+  it("cut pieces wait at the first stage; the next stage has nothing yet", () => {
+    const b = computeLotBoard({ ...base, status: "cut", cards: [] });
+    expect(b.cutting).toMatchObject({ state: "done", done: 30 });
+    expect(b.stages.sti).toMatchObject({ state: "waiting", waiting: 30 });
+    expect(b.stages.pol.state).toBe("todo");
+  });
+
+  it("pieces with a worker are in work, late when past the due date, and the good ones wait at the next stage", () => {
+    const b = computeLotBoard({ ...base, status: "cut", cards: [card("sti", 30, 18, "open", "2026-12-10")] });
+    expect(b.stages.sti).toMatchObject({ state: "working", working: 12, done: 18, late: true });
+    expect(b.stages.pol).toMatchObject({ state: "waiting", waiting: 18, late: false });
+    expect(boardCellFor(b, "stage:pol").waiting).toBe(18);
+    expect(boardCellFor(b, "stage:other").state).toBe("na");
+  });
+
+  it("a stage that finished what it got is still in work while more can arrive", () => {
+    const b = computeLotBoard({
+      ...base, status: "cut",
+      cards: [card("sti", 30, 18, "open"), card("pol", 18, 18, "closed")],
+    });
+    expect(b.stages.pol).toMatchObject({ state: "working", waiting: 0, working: 0, done: 18 });
+    expect(b.finish).toMatchObject({ state: "waiting", waiting: 18 });
+  });
+
+  it("ready stock, packing and dispatch follow the pieces", () => {
+    const cards = [card("sti", 30, 30, "closed"), card("pol", 30, 30, "closed")];
+    const b = computeLotBoard({ ...base, status: "cut", cards, finishedTotal: 30, packedTotal: 20, dispatchedTotal: 10 });
+    expect(b.stages.pol.state).toBe("done");
+    expect(b.finish).toMatchObject({ state: "working", done: 30 });
+    expect(b.packing).toMatchObject({ state: "waiting", waiting: 10, done: 20 });
+    expect(b.dispatch).toMatchObject({ state: "waiting", waiting: 10, done: 10 });
+    const done = computeLotBoard({ ...base, status: "finished", cards: [], finishedTotal: 30, packedTotal: 30, dispatchedTotal: 30 });
+    expect([done.cutting.state, done.stages.sti.state, done.finish.state, done.packing.state, done.dispatch.state])
+      .toEqual(["done", "done", "done", "done", "done"]);
+  });
+
+  it("a cancelled lot uses no process", () => {
+    const b = computeLotBoard({ ...base, status: "cancelled", cards: [] });
+    expect([b.cutting.state, b.stages.sti.state, b.finish.state, b.packing.state, b.dispatch.state]).toEqual(["na", "na", "na", "na", "na"]);
+  });
+});
+
+describe("staffProcessBucket", () => {
+  const card = (stage_id: string, sent: number, good: number, status: "open" | "closed") => ({
+    stage_id, sent_qty: sent, rate: 0, status, closed_short_qty: 0, due_date: "2026-12-01",
+    receipts: good ? [{ good_qty: good, rejected_qty: 0, wasted_qty: 0 }] : [],
+  });
+  const base = { stageIds: ["sti", "pol"], plannedTotal: 30, cutTotal: 30, finishedTotal: 0, packedTotal: 0, dispatchedTotal: 0, today: "2026-12-13" };
+
+  it("a stage login sees pieces waiting and pieces with workers, late cards marked", () => {
+    const b = computeLotBoard({ ...base, status: "cut", cards: [card("sti", 20, 8, "open")] });
+    expect(staffProcessBucket(b, "stage:sti")).toMatchObject({ waiting: 10, working: 12, done: false, late: true, donePieces: 8 });
+    expect(staffProcessBucket(b, "stage:pol")).toMatchObject({ waiting: 8, working: 0, done: false });
+    expect(staffProcessBucket(b, "cutting")).toMatchObject({ waiting: 0, done: true });
+    expect(staffProcessBucket(b, "stage:not-in-lot")).toMatchObject({ waiting: 0, working: 0, done: false });
+  });
+
+  it("cutting waits on a new lot; nothing waits before cutting is saved", () => {
+    const b = computeLotBoard({ ...base, status: "open", cutTotal: 0, cards: [] });
+    expect(staffProcessBucket(b, "cutting")).toMatchObject({ waiting: 30, done: false });
+    expect(staffProcessBucket(b, "stage:sti").waiting).toBe(0);
+    expect(staffProcessBucket(b, "finish").waiting).toBe(0);
+  });
+
+  it("the warehouse login gets pieces to pack and packed pieces to dispatch", () => {
+    const cards = [card("sti", 30, 30, "closed"), card("pol", 30, 30, "closed")];
+    const b = computeLotBoard({ ...base, status: "finished", cards, finishedTotal: 30, packedTotal: 20, dispatchedTotal: 5 });
+    expect(staffProcessBucket(b, "packing")).toMatchObject({ waiting: 25, toPack: 10, toDispatch: 15, done: false });
+    const done = computeLotBoard({ ...base, status: "finished", cards, finishedTotal: 30, packedTotal: 30, dispatchedTotal: 30 });
+    expect(staffProcessBucket(done, "packing")).toMatchObject({ waiting: 0, done: true, donePieces: 30 });
+    expect(staffProcessBucket(done, "finish")).toMatchObject({ waiting: 0, done: true });
   });
 });

@@ -109,6 +109,19 @@ const rollLabel = (r: MfgLotRoll) =>
     .filter(Boolean)
     .join(" · ");
 
+/**
+ * Production app (a staff login): the lot screen shows only these processes, without rates or
+ * cost, and without the owner's actions (cancel lot, close a card short).
+ */
+export interface LotDetailScope {
+  cutting: boolean;
+  stageIds: string[];
+  finish: boolean;
+  packing: boolean;
+  /** The staff member's own Employee Master row: picked as the worker to start with. */
+  employeeId?: string | null;
+}
+
 export function workersFor(workers: MfgWorker[], workType: MfgWorkType | undefined) {
   if (workType === "in_house") return workers.filter((w) => w.type === "employee");
   if (workType === "job_work") return workers.filter((w) => w.type === "supplier");
@@ -183,8 +196,13 @@ function CuttingSection({
   overIssueAction,
   refresh,
   photoSlot,
+  hideMoney = false,
+  defaultWorkerKey = "",
 }: {
   photoSlot?: ReactNode;
+  /** Production app: no rate box (the design card / stage rate is saved). */
+  hideMoney?: boolean;
+  defaultWorkerKey?: string;
   orgId: string;
   lot: MfgLot;
   rolls: MfgLotRoll[];
@@ -209,7 +227,9 @@ function CuttingSection({
   const [cut, setCut] = useState<Record<string, string>>({});
   const [leftover, setLeftover] = useState<Record<string, string>>({});
   const [endBits, setEndBits] = useState<MfgEndBitsDefault>(lot.end_bits_action);
-  const [workerKey, setWorkerKey] = useState("");
+  const [workerPick, setWorkerPick] = useState<string | null>(null);
+  const workerKey = workerPick ?? (workersFor(workers, cuttingStage?.work_type).some((w) => w.key === defaultWorkerKey) ? defaultWorkerKey : "");
+  const setWorkerKey = (key: string) => setWorkerPick(key);
   const [rateInput, setRateInput] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const defaultRate = stageRate(design, cuttingStage);
@@ -327,7 +347,7 @@ function CuttingSection({
         <CardDescription className="text-xs">
           {isOpen
             ? "Issue fabric rolls, then enter pieces cut per size and leftover metres, and save."
-            : `Saved${lot.cut_at ? ` on ${new Date(lot.cut_at).toLocaleDateString("en-IN")}` : ""}${lot.cutting_worker_name ? ` · cut by ${lot.cutting_worker_name}` : ""}${num(lot.cutting_rate) ? ` · ${inr(lot.cutting_rate)} / pc` : ""}`}
+            : `Saved${lot.cut_at ? ` on ${new Date(lot.cut_at).toLocaleDateString("en-IN")}` : ""}${lot.cutting_worker_name ? ` · cut by ${lot.cutting_worker_name}` : ""}${num(lot.cutting_rate) && !hideMoney ? ` · ${inr(lot.cutting_rate)} / pc` : ""}`}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 p-4">
@@ -444,15 +464,17 @@ function CuttingSection({
 
         {isOpen && (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className={cn("grid grid-cols-1 gap-3", hideMoney ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
               <div className="space-y-1">
                 <Label>Cutting done by</Label>
                 <WorkerPicker workers={workers} workType={cuttingStage?.work_type} value={workerKey} onChange={setWorkerKey} />
               </div>
-              <div className="space-y-1">
-                <Label htmlFor="mfg_cut_rate">Cutting rate per piece ₹</Label>
-                <Input id="mfg_cut_rate" type="number" min={0} step="0.5" value={rate} onChange={(e) => setRateInput(e.target.value)} />
-              </div>
+              {!hideMoney && (
+                <div className="space-y-1">
+                  <Label htmlFor="mfg_cut_rate">Cutting rate per piece ₹</Label>
+                  <Input id="mfg_cut_rate" type="number" min={0} step="0.5" value={rate} onChange={(e) => setRateInput(e.target.value)} />
+                </div>
+              )}
               <div className="space-y-1">
                 <Label>Leftover fabric</Label>
                 <Select value={endBits} onValueChange={(v) => setEndBits(v as MfgEndBitsDefault)}>
@@ -506,6 +528,8 @@ function SendDialog({
   workers,
   onClose,
   refresh,
+  hideMoney = false,
+  defaultWorkerKey = "",
 }: {
   orgId: string;
   lot: MfgLot;
@@ -515,6 +539,9 @@ function SendDialog({
   workers: MfgWorker[];
   onClose: () => void;
   refresh: () => void;
+  /** Production app: no rate box (the design card / stage rate is saved). */
+  hideMoney?: boolean;
+  defaultWorkerKey?: string;
 }) {
   const { toast } = useToast();
   const [workerKey, setWorkerKey] = useState("");
@@ -526,7 +553,7 @@ function SendDialog({
 
   useEffect(() => {
     if (!stage) return;
-    setWorkerKey("");
+    setWorkerKey(workersFor(workers, stage.work_type).some((w) => w.key === defaultWorkerKey) ? defaultWorkerKey : "");
     setQty(String(available));
     setRate(defaultRate ? String(defaultRate) : "");
     const today = todayIso();
@@ -585,10 +612,12 @@ function SendDialog({
               <Label htmlFor="mfg_send_qty">Pieces (max {pcs(available)})</Label>
               <Input id="mfg_send_qty" type="number" min={0} step="1" value={qty} onChange={(e) => setQty(e.target.value)} />
             </div>
-            <div className="space-y-1">
-              <Label htmlFor="mfg_send_rate">Rate per piece ₹</Label>
-              <Input id="mfg_send_rate" type="number" min={0} step="0.5" value={rate} onChange={(e) => setRate(e.target.value)} />
-            </div>
+            {!hideMoney && (
+              <div className="space-y-1">
+                <Label htmlFor="mfg_send_rate">Rate per piece ₹</Label>
+                <Input id="mfg_send_rate" type="number" min={0} step="0.5" value={rate} onChange={(e) => setRate(e.target.value)} />
+              </div>
+            )}
             <div className="space-y-1">
               <Label htmlFor="mfg_send_date">Sent on</Label>
               <Input id="mfg_send_date" type="date" value={sentDate} onChange={(e) => setSentDate(e.target.value)} />
@@ -775,8 +804,11 @@ function FinishSection({
   cost,
   refresh,
   photoSlot,
+  hideMoney = false,
 }: {
   photoSlot?: ReactNode;
+  /** Production app: the cost is still saved as purchase price, only not shown. */
+  hideMoney?: boolean;
   lot: MfgLot;
   readyForStock: number;
   pendingWithWorkers: number;
@@ -813,7 +845,10 @@ function FinishSection({
       if (error) throw error;
     },
     onSuccess: () => {
-      toast({ title: closeLot ? "Lot finished" : "Pieces added to stock", description: `Cost ${inr(cost.per_piece)} per piece saved as purchase price.` });
+      toast({
+        title: closeLot ? "Lot finished" : "Pieces added to stock",
+        description: hideMoney ? undefined : `Cost ${inr(cost.per_piece)} per piece saved as purchase price.`,
+      });
       refresh();
     },
     onError: (e) => toast({ title: "Could not put into stock", description: errMsg(e), variant: "destructive" }),
@@ -824,11 +859,13 @@ function FinishSection({
       <CardHeader className="space-y-1 border-b border-slate-100 px-4 py-3">
         <CardTitle className={MFG_CARD_TITLE}><PackageCheck className="h-5 w-5" /> Product ready</CardTitle>
         <CardDescription className="text-xs">
-          Good pieces from the last stage go into stock with the lot's cost as purchase price. Print barcodes from Barcode Printing.
+          {hideMoney
+            ? "Good pieces from the last stage go into stock."
+            : "Good pieces from the last stage go into stock with the lot's cost as purchase price. Print barcodes from Barcode Printing."}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 p-4">
-        <div className="rounded-md border bg-muted/40 p-3 grid grid-cols-2 sm:grid-cols-7 gap-2 text-sm">
+        {!hideMoney && <div className="rounded-md border bg-muted/40 p-3 grid grid-cols-2 sm:grid-cols-7 gap-2 text-sm">
           <div><div className="text-xs text-muted-foreground">Fabric ({mtr(cost.fabric_meters)})</div><div className="tabular-nums">{inr(cost.fabric)}</div></div>
           <div><div className="text-xs text-muted-foreground">Trims</div><div className="tabular-nums">{inr(cost.trims)}</div></div>
           <div><div className="text-xs text-muted-foreground">Cutting</div><div className="tabular-nums">{inr(cost.cutting)}</div></div>
@@ -836,7 +873,7 @@ function FinishSection({
           <div><div className="text-xs text-muted-foreground">Other</div><div className="tabular-nums">{inr(cost.overhead)}</div></div>
           <div><div className="text-xs text-muted-foreground">Total</div><div className="tabular-nums">{inr(cost.total)}</div></div>
           <div><div className="text-xs text-muted-foreground">Cost per piece</div><div className="tabular-nums font-bold">{inr(cost.per_piece)}</div></div>
-        </div>
+        </div>}
         <p className="text-sm">
           Ready for stock: <b className="tabular-nums">{pcs(readyForStock)}</b> pcs
           {pendingWithWorkers > 0 && <span className="text-muted-foreground"> · {pcs(pendingWithWorkers)} still with workers</span>}
@@ -875,15 +912,22 @@ export function LotDetail({
   lotId,
   allowedWastage,
   onBack,
+  scope,
+  backLabel = "All lots",
 }: {
   orgId: string;
   lotId: string;
   allowedWastage: number;
   onBack: () => void;
+  /** Production app: show only these processes, no rates or cost, no owner actions. */
+  scope?: LotDetailScope;
+  backLabel?: string;
 }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const mfg = useManufacturerERP();
+  const staff = !!scope;
+  const ownWorkerKey = scope?.employeeId ? `employee:${scope.employeeId}` : "";
   const { data, isLoading, error } = useMfgLotDetail(lotId);
   const { data: stages = [] } = useMfgStages(orgId);
   const { data: designs = [] } = useMfgDesigns(orgId);
@@ -908,6 +952,7 @@ export function LotDetail({
     void queryClient.invalidateQueries({ queryKey: lotPhotosKey(lotId) });
     void queryClient.invalidateQueries({ queryKey: lotPackingsKey(lotId) });
     void queryClient.invalidateQueries({ queryKey: packingsKey(orgId) });
+    void queryClient.invalidateQueries({ queryKey: ["mfg-board-cards", orgId] });
   };
 
   const cancelLot = useMutation({
@@ -930,7 +975,7 @@ export function LotDetail({
   if (error || !data) {
     return (
       <div className="space-y-3">
-        <Button variant="outline" onClick={onBack}><ArrowLeft className="h-4 w-4 mr-1" /> All lots</Button>
+        <Button variant="outline" onClick={onBack}><ArrowLeft className="h-4 w-4 mr-1" /> {backLabel}</Button>
         <p className="text-sm text-destructive">Could not load this lot. {errMsg(error)}</p>
       </div>
     );
@@ -988,12 +1033,22 @@ export function LotDetail({
   const journeyExtras = (st: LotJourneyStep) =>
     st.kind === "fabric" ? fabricExtras : st.kind === "finished" ? productExtras : [];
   const workerNames = workers.map((w) => w.name);
+  // The owner reads the journey first; a staff login gets its own process first, journey last.
+  const journeyStrip = lot.status !== "cancelled" && (
+    <LotJourney steps={journey} stageName={(id) => stageById.get(id)?.name || "Stage"}
+      photosFor={journeyPhotos} extrasFor={journeyExtras}
+      dispatched={dispatchedTotal} cartons={cartonsTotal} />
+  );
+  // The owner sees every stage of the lot; a staff login only its own.
+  const shownStages = flow.stages
+    .map((f, i) => ({ f, i }))
+    .filter(({ f }) => !scope || scope.stageIds.includes(f.stage_id));
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="outline" onClick={onBack}><ArrowLeft className="h-4 w-4 mr-1" /> All lots</Button>
+          <Button variant="outline" onClick={onBack}><ArrowLeft className="h-4 w-4 mr-1" /> {backLabel}</Button>
           <MfgThumb url={productPhoto} caption={lot.product?.product_name}
             onClick={productPhoto ? () => setViewPhoto({ url: productPhoto, caption: lot.product?.product_name || "" }) : undefined} />
           <div>
@@ -1013,7 +1068,7 @@ export function LotDetail({
           <Badge variant="outline" className="tabular-nums">Cut {pcs(cutTotal)}</Badge>
           <Badge variant="outline" className="tabular-nums">In stock {pcs(finishedTotal)}</Badge>
           {packedTotal > 0 && <Badge variant="outline" className="tabular-nums">Packed {pcs(packedTotal)}</Badge>}
-          {lot.status === "open" && (
+          {lot.status === "open" && !staff && (
             <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setCancelOpen(true)}>
               <Trash2 className="h-4 w-4 mr-1" /> Cancel lot
             </Button>
@@ -1021,16 +1076,13 @@ export function LotDetail({
         </div>
       </div>
 
-      {lot.status !== "cancelled" && (
-        <LotJourney steps={journey} stageName={(id) => stageById.get(id)?.name || "Stage"}
-          photosFor={journeyPhotos} extrasFor={journeyExtras}
-          dispatched={dispatchedTotal} cartons={cartonsTotal} />
-      )}
+      {!staff && journeyStrip}
 
-      {lot.status !== "cancelled" && (
+      {lot.status !== "cancelled" && (!scope || scope.cutting) && (
         <CuttingSection orgId={orgId} lot={lot} rolls={rolls} design={design} productById={productById}
           cuttingStage={cuttingStage} workers={workers} allowedWastage={allowedWastage}
           overIssueAction={mfg.over_issue_action} refresh={refresh}
+          hideMoney={staff} defaultWorkerKey={ownWorkerKey}
           photoSlot={
             <div className="grid gap-3 sm:grid-cols-2 border-t pt-3">
               <div className="space-y-1.5">
@@ -1047,14 +1099,14 @@ export function LotDetail({
           } />
       )}
 
-      {lot.status !== "open" && lot.status !== "cancelled" && lot.stage_ids.length > 0 && (
+      {lot.status !== "open" && lot.status !== "cancelled" && shownStages.length > 0 && (
         <Card className={MFG_CARD}>
           <CardHeader className="space-y-1 border-b border-slate-100 px-4 py-3">
             <CardTitle className={MFG_CARD_TITLE}><Send className="h-5 w-5" /> Stages</CardTitle>
             <CardDescription className="text-xs">Send pieces to a worker, then receive good, rejected and wasted pieces back.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 p-4">
-            {flow.stages.map((f, i) => {
+            {shownStages.map(({ f, i }) => {
               const stage = stageById.get(f.stage_id);
               const own = cards.filter((c) => c.stage_id === f.stage_id);
               const unexplained = f.input - f.available - f.good - f.rejected - f.wasted - f.missing - f.pending;
@@ -1076,7 +1128,42 @@ export function LotDetail({
                       )}
                     </div>
                   </div>
-                  {own.length > 0 && (
+                  {own.length > 0 && staff && (
+                    <div className="grid gap-2 p-3 sm:grid-cols-2" data-testid="mfg-staff-cards">
+                      {own.map((c) => {
+                        const good = c.receipts.reduce((s, r) => s + num(r.good_qty), 0);
+                        const bad = c.receipts.reduce((s, r) => s + num(r.rejected_qty) + num(r.wasted_qty), 0);
+                        const rem = jobCardRemaining(c);
+                        return (
+                          <div key={c.id} className="rounded-md border border-slate-200 bg-white p-3 text-sm">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="font-semibold">
+                                {c.worker_name}
+                                <span className="text-xs font-normal text-muted-foreground"> · {c.worker_type === "employee" ? "Staff" : "Job worker"}</span>
+                              </div>
+                              {overdue(c) && <Badge variant="destructive">Late</Badge>}
+                            </div>
+                            <div className="mt-0.5 text-xs text-muted-foreground">
+                              Sent {pcs(c.sent_qty)} pcs on {new Date(c.sent_date).toLocaleDateString("en-IN")}
+                            </div>
+                            <div className="mt-1 flex flex-wrap gap-x-3 font-medium tabular-nums">
+                              <span className="text-green-700">Good {pcs(good)}</span>
+                              {bad > 0 && <span className="text-amber-700">Rejected / wasted {pcs(bad)}</span>}
+                              {c.status === "closed"
+                                ? (num(c.closed_short_qty) > 0
+                                  ? <span className="text-red-700">{pcs(c.closed_short_qty)} missing</span>
+                                  : <span className="text-slate-600">Done</span>)
+                                : <span className="text-sky-700">Pending {pcs(rem)}</span>}
+                            </div>
+                            {c.status === "open" && canWork && (
+                              <Button className="mt-2 h-10 w-full" onClick={() => setReceiveCard(c)}>Receive pieces</Button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {own.length > 0 && !staff && (
                     <div className="overflow-x-auto">
                       <Table className={MFG_TABLE}>
                         <TableHeader className={MFG_THEAD}>
@@ -1087,7 +1174,7 @@ export function LotDetail({
                             <TableHead className={cn(MFG_TH, "text-right")}>Good</TableHead>
                             <TableHead className={cn(MFG_TH, "text-right")}>Rej / Waste</TableHead>
                             <TableHead className={cn(MFG_TH, "text-right")}>Pending</TableHead>
-                            <TableHead className={cn(MFG_TH, "text-right")}>Rate</TableHead>
+                            {!staff && <TableHead className={cn(MFG_TH, "text-right")}>Rate</TableHead>}
                             <TableHead className={MFG_TH} />
                           </TableRow>
                         </TableHeader>
@@ -1110,12 +1197,14 @@ export function LotDetail({
                                 <TableCell className="text-right tabular-nums">
                                   {c.status === "closed" ? (num(c.closed_short_qty) > 0 ? <span className="text-red-700">{pcs(c.closed_short_qty)} missing</span> : "Done") : pcs(rem)}
                                 </TableCell>
-                                <TableCell className="text-right tabular-nums">{inr(c.rate)}</TableCell>
+                                {!staff && <TableCell className="text-right tabular-nums">{inr(c.rate)}</TableCell>}
                                 <TableCell className="text-right whitespace-nowrap">
                                   {c.status === "open" && canWork && (
                                     <>
                                       <Button size="sm" variant="outline" onClick={() => setReceiveCard(c)}>Receive</Button>
-                                      <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setShortCard(c)}>Close short</Button>
+                                      {!staff && (
+                                        <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setShortCard(c)}>Close short</Button>
+                                      )}
                                     </>
                                   )}
                                 </TableCell>
@@ -1139,8 +1228,9 @@ export function LotDetail({
         </Card>
       )}
 
-      {lot.status === "cut" && (
+      {lot.status === "cut" && (!scope || scope.finish) && (
         <FinishSection lot={lot} readyForStock={flow.readyForStock} pendingWithWorkers={pendingWithWorkers} cost={cost} refresh={refresh}
+          hideMoney={staff}
           photoSlot={<>
             <div className="space-y-1.5 border-t pt-3">
               <div className="text-xs font-semibold uppercase tracking-wide text-slate-600">Ready product photos</div>
@@ -1150,13 +1240,13 @@ export function LotDetail({
           </>} />
       )}
 
-      {lot.status === "finished" && (
+      {lot.status === "finished" && (!scope || scope.finish) && (
         <Card className={MFG_CARD}>
           <CardContent className="py-4 text-sm grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div><div className="text-xs text-muted-foreground">Ready pieces in stock</div><b className="tabular-nums">{pcs(finishedTotal)}</b></div>
             <div><div className="text-xs text-muted-foreground">Lost on the way</div><b className="tabular-nums">{pcs(Math.max(cutTotal - finishedTotal, 0))}</b></div>
-            <div><div className="text-xs text-muted-foreground">Total cost</div><b className="tabular-nums">{inr(cost.total)}</b></div>
-            <div><div className="text-xs text-muted-foreground">Cost per piece</div><b className="tabular-nums">{inr(cost.per_piece)}</b></div>
+            {!staff && <div><div className="text-xs text-muted-foreground">Total cost</div><b className="tabular-nums">{inr(cost.total)}</b></div>}
+            {!staff && <div><div className="text-xs text-muted-foreground">Cost per piece</div><b className="tabular-nums">{inr(cost.per_piece)}</b></div>}
             <div className="col-span-2 sm:col-span-4">
             <div className="space-y-1.5 border-t pt-3">
               <div className="text-xs font-semibold uppercase tracking-wide text-slate-600">Ready product photos</div>
@@ -1168,15 +1258,18 @@ export function LotDetail({
         </Card>
       )}
 
-      {(lot.status === "cut" || lot.status === "finished") && finishedTotal > 0 && (
+      {(lot.status === "cut" || lot.status === "finished") && finishedTotal > 0 && (!scope || scope.packing) && (
         <LotPackingSection orgId={orgId} lot={lot} packings={packings} photos={photos}
           missing={!!packingData?.missing} workers={workerNames} refresh={refresh} />
       )}
+
+      {staff && journeyStrip}
 
       <MfgPhotoViewer photo={viewPhoto} onClose={() => setViewPhoto(null)} />
 
       <SendDialog orgId={orgId} lot={lot} stage={sendStage} available={sendFlow?.available ?? 0}
         defaultRate={stageRate(design, sendStage || undefined)} workers={workers}
+        hideMoney={staff} defaultWorkerKey={ownWorkerKey}
         onClose={() => setSendStageId(null)} refresh={refresh} />
       <ReceiveDialog orgId={orgId} card={receiveCard} stageName={receiveCard ? stageById.get(receiveCard.stage_id)?.name || "" : ""}
         onClose={() => setReceiveCard(null)} refresh={refresh} />

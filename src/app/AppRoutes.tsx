@@ -76,6 +76,8 @@ import {
   Auth,
   ResetPassword,
   FieldSalesAuth,
+  ProductionApp,
+  ProductionAuth,
   NotFound,
   PlatformAdmin,
   PlatformDataIntegrity,
@@ -347,6 +349,9 @@ export function AppRoutes() {
       <Route path="/:orgSlug" element={<OrgLayout />}>
         {/* Field Sales dedicated login - public, no auth required */}
         <Route path="field-sales" element={<FieldSalesAuth />} />
+        {/* Production app (manufacturing staff): own login, then the login's own process page */}
+        <Route path="production-login" element={<ProductionAuth />} />
+        <Route path="production" element={<ProductionApp />} />
         {/* Per-organization install landing page - public */}
         <Route path="install" element={<InstallApp />} />
         {/* Public invoice view - org-scoped (no auth required) */}

@@ -27,7 +27,21 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Plus, Pencil, Trash2, Search, Smartphone, Link2, MessageCircle } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, Smartphone, Link2, MessageCircle, Factory } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useManufacturerERP } from "@/hooks/useManufacturerERP";
+import { useMfgStages } from "@/components/manufacturing/mfgData";
+import { isMissingMfgAccessColumn, SQL179_HINT } from "@/hooks/useMfgStaffAccess";
+import { normalizeOrgSlug } from "@/lib/orgSlug";
+import {
+  hasAnyMfgProcess,
+  mfgProcessAccessToJson,
+  mfgProcessOptions,
+  NO_MFG_PROCESS_ACCESS,
+  parseMfgProcessAccess,
+  type MfgProcessAccess,
+  type MfgProcessOption,
+} from "@/utils/manufacturing";
 import { fieldSalesInstallLink } from "@/lib/orgPwaManifest";
 import { whatsappShareUrl } from "@/lib/storefrontShare";
 import { useToast } from "@/hooks/use-toast";
@@ -70,6 +84,9 @@ interface Employee {
   commission_percent: number;
   /** SQL 168: may see every customer's balance and ledger in the Field Sales app. */
   field_sales_all_customers?: boolean;
+  /** SQL 179: Production app (manufacturing) and the processes this login records. */
+  mfg_app_access?: boolean;
+  mfg_processes?: unknown;
 }
 
 interface OrgUser {
@@ -104,6 +121,46 @@ const EmployeeMaster = () => {
     (shopSettings as { sale_settings?: unknown } | null | undefined)?.sale_settings,
   );
   const [allCustomers, setAllCustomers] = useState(false);
+  // Production app (manufacturing staff page): shown only while Manufacturer ERP is on. Kept
+  // out of formData so shops without SQL 179 never send these columns.
+  const mfgOn = useManufacturerERP().enabled;
+  const { data: mfgStages = [] } = useMfgStages(mfgOn ? currentOrganization?.id : undefined);
+  const mfgOptions = useMemo(() => mfgProcessOptions(mfgStages), [mfgStages]);
+  const [mfgAccess, setMfgAccess] = useState(false);
+  const [mfgProc, setMfgProc] = useState<MfgProcessAccess>(NO_MFG_PROCESS_ACCESS);
+  const mfgOptionOn = (o: MfgProcessOption) =>
+    o.key === "cutting" ? mfgProc.cutting
+      : o.key === "finish" ? mfgProc.finish
+        : o.key === "packing" ? mfgProc.packing
+          : !!o.stage_id && mfgProc.stages.includes(o.stage_id);
+  const toggleMfgOption = (o: MfgProcessOption, on: boolean) =>
+    setMfgProc((p) =>
+      o.key === "cutting" ? { ...p, cutting: on }
+        : o.key === "finish" ? { ...p, finish: on }
+          : o.key === "packing" ? { ...p, packing: on }
+            : { ...p, stages: on ? [...new Set([...p.stages, o.stage_id as string])] : p.stages.filter((id) => id !== o.stage_id) });
+  /** A login is needed for the Field Sales app and for the Production app. */
+  const needsLogin = formData.field_sales_access || (mfgOn && mfgAccess);
+  const loginPerson = formData.field_sales_access ? "salesman" : "employee";
+  const productionLink = (origin?: string) => {
+    const base = (origin || (typeof window !== "undefined" ? window.location.origin : "")).replace(/\/$/, "");
+    return `${base}/${normalizeOrgSlug(currentOrganization?.slug || "")}/production`;
+  };
+  const productionInviteText = (employee: { employee_name?: string | null }) =>
+    [
+      `Hi ${employee.employee_name || ""}, your ${currentOrganization?.name || ""} Production page:`.replace(/\s+/g, " "),
+      `1. Open this link in Chrome on your phone: ${productionLink()}`,
+      "2. Log in with your mobile number and the password the owner gave you.",
+      "3. You will see the lots waiting for your process. Open a lot and enter your work.",
+    ].join("\n");
+  const copyProductionLink = async (employee: { employee_name?: string | null }) => {
+    try {
+      await navigator.clipboard.writeText(productionInviteText(employee));
+      toast({ title: "Production app link copied", description: productionLink() });
+    } catch {
+      toast({ title: "Copy this link", description: productionLink() });
+    }
+  };
   // Field Sales login made here from the employee's mobile number (no separate user setup).
   const [loginPassword, setLoginPassword] = useState("");
   const [creatingLogin, setCreatingLogin] = useState(false);
@@ -216,13 +273,21 @@ const EmployeeMaster = () => {
     joining_date: data.joining_date || null,
     user_id: data.user_id || null,
     ...(ownCustomersRule ? { field_sales_all_customers: data.field_sales_access && allCustomers } : {}),
+    // Sent only when there is something to save (turned on, or turned off after it was on),
+    // so a shop that has not run SQL 179 can still save its employees.
+    ...(mfgOn && (mfgAccess || editingEmployee?.mfg_app_access === true)
+      ? { mfg_app_access: mfgAccess, mfg_processes: mfgProcessAccessToJson(mfgAccess ? mfgProc : NO_MFG_PROCESS_ACCESS) }
+      : {}),
   });
+  /** SQL 179 not run yet: say so instead of the raw "column does not exist". */
+  const saveError = (error: { message?: string; code?: string }) =>
+    isMissingMfgAccessColumn(error) ? new Error(SQL179_HINT) : error;
 
   const createEmployee = useMutation({
     mutationFn: async (data: typeof formData) => {
       if (!currentOrganization?.id) throw new Error("No organization selected");
       const { error } = await supabase.from("employees").insert([{ ...employeeRow(data), organization_id: currentOrganization.id }]);
-      if (error) throw error;
+      if (error) throw saveError(error);
     },
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["employees"] }); toast({ title: "Employee created successfully" }); resetForm(); setIsDialogOpen(false); },
     onError: (error) => { toast({ title: "Error creating employee", description: error.message, variant: "destructive" }); },
@@ -231,7 +296,7 @@ const EmployeeMaster = () => {
   const updateEmployee = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: typeof formData }) => {
       const { error } = await supabase.from("employees").update(employeeRow(data)).eq("id", id);
-      if (error) throw error;
+      if (error) throw saveError(error);
     },
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["employees"] }); toast({ title: "Employee updated successfully" }); resetForm(); setIsDialogOpen(false); },
     onError: (error) => { toast({ title: "Error updating employee", description: error.message, variant: "destructive" }); },
@@ -348,7 +413,7 @@ const EmployeeMaster = () => {
       void refreshShopUsersCache(queryClient, currentOrganization.id);
       toast({
         title: result.existed ? "Mobile login linked" : "Mobile login created",
-        description: `${editingEmployee ? "Update" : "Create"} Employee to save. The salesman logs in with mobile ${normalizeLoginMobile(formData.phone)}${result.existed ? " and their existing password" : " and the password you set"}.`,
+        description: `${editingEmployee ? "Update" : "Create"} Employee to save. The ${loginPerson} logs in with mobile ${normalizeLoginMobile(formData.phone)}${result.existed ? " and their existing password" : " and the password you set"}.`,
       });
     } catch (err) {
       toast({
@@ -365,6 +430,8 @@ const EmployeeMaster = () => {
     setLoginPassword("");
     setFormData({ employee_name: "", phone: "", email: "", address: "", designation: "", joining_date: "", status: "active", field_sales_access: false, user_id: "", commission_percent: 1 });
     setAllCustomers(false);
+    setMfgAccess(false);
+    setMfgProc(NO_MFG_PROCESS_ACCESS);
     setEditingEmployee(null);
   };
 
@@ -377,6 +444,24 @@ const EmployeeMaster = () => {
         variant: "destructive",
       });
       return;
+    }
+    if (mfgOn && mfgAccess) {
+      if (!hasAnyMfgProcess(mfgProc)) {
+        toast({
+          title: "Tick at least one process",
+          description: "Production App needs to know which process this employee records: cutting, a stage, product ready or packing.",
+          variant: "destructive",
+        });
+        return;
+      }
+      if (!formData.user_id) {
+        toast({
+          title: "Link a login account",
+          description: "Production App needs a login. Pick one in \"Link User Account\", or create one with the employee's mobile number.",
+          variant: "destructive",
+        });
+        return;
+      }
     }
     if (editingEmployee) { updateEmployee.mutate({ id: editingEmployee.id, data: formData }); }
     else { createEmployee.mutate(formData); }
@@ -391,6 +476,8 @@ const EmployeeMaster = () => {
       commission_percent: employee.commission_percent ?? 1,
     });
     setAllCustomers(employee.field_sales_all_customers === true);
+    setMfgAccess(employee.mfg_app_access === true);
+    setMfgProc(employee.mfg_app_access === true ? parseMfgProcessAccess(employee.mfg_processes) : NO_MFG_PROCESS_ACCESS);
     setIsDialogOpen(true);
   };
 
@@ -514,6 +601,51 @@ const EmployeeMaster = () => {
         ),
       size: 190,
     },
+    ...(mfgOn
+      ? [{
+          id: "production_app",
+          header: "Production",
+          cell: ({ row }) => {
+            if (!row.original.mfg_app_access) {
+              return <Badge variant="outline" className="text-sm text-muted-foreground px-2.5 py-0.5">Disabled</Badge>;
+            }
+            const acc = parseMfgProcessAccess(row.original.mfg_processes);
+            const names = mfgOptions.filter((o) =>
+              o.key === "cutting" ? acc.cutting : o.key === "finish" ? acc.finish : o.key === "packing" ? acc.packing
+                : !!o.stage_id && acc.stages.includes(o.stage_id)).map((o) => o.label);
+            return (
+              <div className="flex items-center gap-1">
+                <Badge
+                  variant="default"
+                  className={cn("text-sm px-2.5 py-0.5", row.original.user_id ? "bg-teal-700" : "bg-amber-600")}
+                  title={row.original.user_id ? names.join(", ") || "No process ticked" : "No login account linked. Edit and pick Link User Account."}
+                >
+                  <Factory className="h-3.5 w-3.5 mr-1" />
+                  {row.original.user_id ? (names.length === 1 ? names[0] : `${names.length} processes`) : "Not linked"}
+                </Badge>
+                {row.original.user_id && currentOrganization?.slug ? (
+                  <>
+                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-teal-700"
+                      title="Copy Production app link" aria-label={`Copy Production app link for ${row.original.employee_name}`}
+                      onClick={(e) => { e.stopPropagation(); void copyProductionLink(row.original); }}>
+                      <Link2 className="h-4 w-4" />
+                    </Button>
+                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-green-600"
+                      title="Send Production app link on WhatsApp" aria-label={`Send Production app link to ${row.original.employee_name} on WhatsApp`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        window.open(whatsappShareUrl(productionInviteText(row.original), row.original.phone), "_blank", "noopener,noreferrer");
+                      }}>
+                      <MessageCircle className="h-4 w-4" />
+                    </Button>
+                  </>
+                ) : null}
+              </div>
+            );
+          },
+          size: 200,
+        } as ColumnDef<Employee, unknown>]
+      : []),
     {
       id: "actions",
       header: "Actions",
@@ -545,7 +677,8 @@ const EmployeeMaster = () => {
       ),
       size: 110,
     },
-  ], [orgUsers]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- link helpers read the shop only
+  ], [orgUsers, mfgOn, mfgOptions, currentOrganization?.slug, currentOrganization?.name]);
 
   return (
     <div className="employee-master-workspace flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-50 px-2 py-2 sm:px-3">
@@ -725,7 +858,58 @@ const EmployeeMaster = () => {
                         }
                       />
                     </div>
-                    {formData.field_sales_access && (
+                    {mfgOn && (
+                      <div className="flex items-center justify-between p-3 border rounded-lg bg-muted/50" data-testid="employee-production-access">
+                        <div className="space-y-0.5">
+                          <Label htmlFor="mfg_app_access" className="text-base font-medium flex items-center gap-2">
+                            <Factory className="h-4 w-4" />
+                            Production App Access
+                          </Label>
+                          <p className="text-sm text-muted-foreground">
+                            Own login and page for this employee&apos;s manufacturing process
+                          </p>
+                        </div>
+                        <Switch id="mfg_app_access" checked={mfgAccess} onCheckedChange={(checked) => setMfgAccess(checked === true)} />
+                      </div>
+                    )}
+                    {mfgOn && mfgAccess && (
+                      <div className="sm:col-span-2 rounded-lg border border-teal-200 bg-teal-50/60 p-3 space-y-3" data-testid="employee-production-processes">
+                        <div>
+                          <p className="text-sm font-semibold text-teal-900">Which process does this employee record?</p>
+                          <p className="text-sm text-teal-900/80">
+                            The login sees and updates only the ticked processes. Rates and cost are not shown to it.
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          {mfgOptions.map((o) => (
+                            <label key={o.key} className="flex items-center gap-2 rounded-md border border-teal-200 bg-white px-3 py-2 text-sm font-medium cursor-pointer">
+                              <Checkbox checked={mfgOptionOn(o)} onCheckedChange={(v) => toggleMfgOption(o, v === true)} />
+                              {o.label}
+                            </label>
+                          ))}
+                        </div>
+                        <label className="flex items-start gap-2 text-sm cursor-pointer">
+                          <Checkbox className="mt-0.5" checked={mfgProc.appOnly} onCheckedChange={(v) => setMfgProc((p) => ({ ...p, appOnly: v === true }))} />
+                          <span>
+                            <span className="font-medium">This login opens only the Production app</span>
+                            <span className="block text-muted-foreground">
+                              Untick only if the same login also works in the office software (billing, stock) as per User Rights.
+                            </span>
+                          </span>
+                        </label>
+                        {formData.user_id && currentOrganization?.slug && (
+                          <div className="flex flex-wrap items-center gap-2 text-sm">
+                            <span className="text-teal-900/80">Staff open:</span>
+                            <span className="font-mono text-teal-900 break-all">{productionLink()}</span>
+                            <Button type="button" variant="outline" size="sm" className="h-8 border-teal-300 text-teal-800"
+                              onClick={() => void copyProductionLink({ employee_name: formData.employee_name })}>
+                              <Link2 className="h-4 w-4 mr-1" /> Copy
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {needsLogin && (
                       <div>
                         <Label htmlFor="user_id">Link User Account *</Label>
                         <Select
@@ -824,7 +1008,7 @@ const EmployeeMaster = () => {
                         )}
                       </div>
                     )}
-                    {formData.field_sales_access && !formData.user_id && (
+                    {needsLogin && !formData.user_id && (
                       <div className="sm:col-span-2 rounded-lg border border-emerald-200 bg-emerald-50/60 p-3" data-testid="employee-mobile-login">
                         <p className="text-sm font-semibold text-emerald-900">Or create a login with the mobile number</p>
                         {existingMobileLogin ? (
@@ -846,7 +1030,7 @@ const EmployeeMaster = () => {
                           <>
                             <p className="text-sm text-emerald-900/80 mt-0.5">
                               Login ID: mobile <span className="font-mono font-semibold">{normalizeLoginMobile(formData.phone)}</span>.
-                              Set a password and share both with the salesman.
+                              Set a password and share both with the {loginPerson}.
                             </p>
                             <div className="mt-2 flex flex-col gap-2 sm:flex-row">
                               <Input
