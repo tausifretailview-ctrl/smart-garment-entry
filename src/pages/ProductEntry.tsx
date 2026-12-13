@@ -1994,6 +1994,27 @@ const ProductEntry = () => {
         )
       : null;
 
+    // Every live barcode of the shop. A row with its own barcode that the shop does not have
+    // yet is a new size line even when that size already exists on the product (a new price
+    // lot of the same article, e.g. JINDAL TRADING J25856 next to J20316 for ORTHO H size 6).
+    // A barcode the shop already has is never inserted a second time.
+    const shopBarcodes = new Set<string>(
+      variantIndex
+        ? Array.from(variantIndex.byBarcode.keys())
+        : (
+            await fetchAllRows<{ barcode: string | null }>(() =>
+              supabase
+                .from('product_variants')
+                .select('barcode')
+                .eq('organization_id', orgId)
+                .is('deleted_at', null)
+                .not('barcode', 'is', null)
+                .order('id') as never,
+            )
+          ).map((v) => String(v.barcode ?? '').trim()),
+    );
+    shopBarcodes.delete('');
+
     // Same product name typed with other case / spaces / - _ . / → existing spelling.
     // Only the name is snapped; category / brand / style / colour still decide the product.
     const nameByKey = new Map<string, string>();
@@ -2172,8 +2193,14 @@ const ProductEntry = () => {
               if (size) existingSizes.add(size.toLowerCase());
               continue;
             }
-            if (!size || existingSizes.has(size.toLowerCase())) {
-              if (existingSizes.has(size?.toLowerCase())) variantsSkipped++;
+            const fileBarcode = row.barcode?.toString().trim() || '';
+            if (fileBarcode && shopBarcodes.has(fileBarcode)) {
+              variantsSkipped++;
+              continue;
+            }
+            if (!size) continue;
+            if (existingSizes.has(size.toLowerCase()) && !fileBarcode) {
+              variantsSkipped++;
               continue;
             }
 
@@ -2211,6 +2238,7 @@ const ProductEntry = () => {
             });
 
             existingSizes.add(size.toLowerCase());
+            if (barcode) shopBarcodes.add(barcode);
           }
 
           // Batch insert variants
