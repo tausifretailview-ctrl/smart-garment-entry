@@ -25,7 +25,7 @@ import {
   scaleItemBarcodeCandidates,
   scaleQuantity,
 } from "@/lib/scaleBarcode";
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, Fragment, cloneElement, type ReactElement, type ReactNode } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, Fragment, cloneElement, lazy, Suspense, type ReactElement, type ReactNode } from "react";
 import { describeLines, duplicableSaleItems, linesWithNoStock } from "@/lib/saleDuplicateInvoice";
 import {
   isSaleFocusQtyAfterAddEnabled,
@@ -230,7 +230,6 @@ import { useCustomerBrandDiscounts } from "@/hooks/useCustomerBrandDiscounts";
 import { fetchCustomerProductPrice } from "@/hooks/useCustomerProductPrice";
 import { ProductHistoryDialog } from "@/components/ProductHistoryDialog";
 import { CustomerHistoryDialog } from "@/components/CustomerHistoryDialog";
-import { CustomerAnalysisDialog } from "@/components/customers/CustomerAnalysisDialog";
 import { PriceSelectionDialog } from "@/components/PriceSelectionDialog";
 import { MrpTierSelectionDialog, toMrpTierSelectionChoices } from "@/components/MrpTierSelectionDialog";
 import { pickLastPurchaseScanPrice, resolveSaleScanPriceSource } from "@/utils/saleScanPricePreference";
@@ -268,6 +267,11 @@ import { applyRecomputedSalePaymentState } from "@/utils/recomputeSalePaymentSta
 import { billDiscountRatio as billDiscountRatioFor, splitOverLines } from "@/utils/billDiscountShares";
 import { allocateMixPaymentToBill } from "@/utils/mixPaymentAllocation";
 import { salesFinanceFields } from "@/utils/salesFinanceColumn";
+
+// Charts library (~110 KB gz): load only when the user opens Customer Analysis, not with the bill.
+const CustomerAnalysisDialog = lazy(() =>
+  import("@/components/customers/CustomerAnalysisDialog").then((m) => ({ default: m.CustomerAnalysisDialog })),
+);
 
 const EMPTY_BRAND_MARKDOWNS: BrandMarkdown[] = [];
 const EMPTY_PRODUCT_MARKDOWNS: ReadonlyMap<string, number> = new Map();
@@ -882,6 +886,9 @@ export default function SalesInvoice() {
   // Selected customer: all transactions / purchase analysis
   const [showCustomerHistory, setShowCustomerHistory] = useState(false);
   const [showCustomerAnalysis, setShowCustomerAnalysis] = useState(false);
+  // Mount the (lazy) analysis dialog from its first open on, so closing still animates.
+  const [customerAnalysisUsed, setCustomerAnalysisUsed] = useState(false);
+  if (showCustomerAnalysis && !customerAnalysisUsed) setCustomerAnalysisUsed(true);
 
   // Invoice navigation state (like POS)
   const [navInvoiceIndex, setNavInvoiceIndex] = useState<number | null>(null);
@@ -7263,6 +7270,8 @@ Thank you for choosing us!`;
               navigate(`/sales-invoice${location.search}`, { state: { editInvoiceId: saleId } });
             }}
           />
+          {customerAnalysisUsed && (
+          <Suspense fallback={null}>
           <CustomerAnalysisDialog
             open={showCustomerAnalysis}
             onOpenChange={setShowCustomerAnalysis}
@@ -7282,6 +7291,8 @@ Thank you for choosing us!`;
               setShowCustomerHistory(true);
             }}
           />
+          </Suspense>
+          )}
         </>
       )}
 
