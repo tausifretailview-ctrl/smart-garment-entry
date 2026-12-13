@@ -117,18 +117,49 @@ export async function fetchSettlementScanLog(
   orgId: string,
   limit = 500,
 ): Promise<StockSettlementScanRow[]> {
-  const { data, error } = await (supabase as any)
-    .from("stock_settlement_scans")
-    .select("*")
-    .eq("organization_id", orgId)
-    .order("scanned_at", { ascending: false })
-    .limit(limit);
+  // Supabase returns at most 1000 rows per request, so read in pages.
+  const PAGE = 1000;
+  const rows: StockSettlementScanRow[] = [];
+  for (let from = 0; from < limit; from += PAGE) {
+    const to = Math.min(from + PAGE, limit) - 1;
+    const { data, error } = await (supabase as any)
+      .from("stock_settlement_scans")
+      .select("*")
+      .eq("organization_id", orgId)
+      .order("scanned_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, to);
 
-  if (error) {
-    console.error("fetchSettlementScanLog:", error);
-    return [];
+    if (error) {
+      console.error("fetchSettlementScanLog:", error);
+      return rows;
+    }
+    rows.push(...((data || []) as StockSettlementScanRow[]));
+    if (!data || data.length < to - from + 1) break;
   }
-  return (data || []) as StockSettlementScanRow[];
+  return rows;
+}
+
+/** Every scan row of one settlement session (all pages, no row cap). */
+export async function fetchAllScansForSession(
+  orgId: string,
+  sessionId: string,
+): Promise<StockSettlementScanRow[]> {
+  const PAGE = 1000;
+  const rows: StockSettlementScanRow[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await (supabase as any)
+      .from("stock_settlement_scans")
+      .select("*")
+      .eq("organization_id", orgId)
+      .eq("settlement_session_id", sessionId)
+      .order("id", { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    rows.push(...((data || []) as StockSettlementScanRow[]));
+    if (!data || data.length < PAGE) break;
+  }
+  return rows;
 }
 
 export async function upsertSettlementScan(params: {

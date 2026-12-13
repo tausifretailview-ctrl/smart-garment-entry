@@ -424,7 +424,7 @@ const StockSettlement = () => {
         setScanSessionSavedAt(savedAt);
       }
 
-      const allScans = await fetchSettlementScanLog(currentOrganization.id, 1000);
+      const allScans = await fetchSettlementScanLog(currentOrganization.id, 20000);
       setScanLogRows(allScans);
       setHistory(buildHistoryFromSettledScans(allScans, variantLookupRef.current));
     } catch (e: any) {
@@ -696,7 +696,7 @@ const StockSettlement = () => {
         settleNote,
       );
 
-      const allScans = await fetchSettlementScanLog(currentOrganization.id, 1000);
+      const allScans = await fetchSettlementScanLog(currentOrganization.id, 20000);
       setScanLogRows(allScans);
       setHistory(buildHistoryFromSettledScans(allScans, variantLookupRef.current));
 
