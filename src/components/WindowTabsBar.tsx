@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { prefetchTabPage } from "@/lib/tabPageRegistry";
-import { isMultiWindowPage, nextFreeEntryWindow, tabIdOf } from "@/lib/entryWindows";
+import { entryWindowLabel, isMultiWindowPage, nextFreeEntryWindow, parseEntryWindowId, tabIdOf } from "@/lib/entryWindows";
 import { toast } from "sonner";
 
 type WindowTabsBarProps = {
@@ -70,6 +70,12 @@ export function WindowTabsBar({ className }: WindowTabsBarProps) {
 
   if (!Array.isArray(openWindows) || openWindows.length === 0) return null;
 
+  // How many windows of each page are open (two Sale Bills → "Sales Invoice 1", "Sales Invoice 2").
+  const openCountByPath = openWindows.reduce((acc, w) => {
+    acc[w.path] = (acc[w.path] || 0) + 1;
+    return acc;
+  }, {} as Record<string, number>);
+
   const groupedPages = QUICK_OPEN_PAGES.reduce((acc, page) => {
     if (!acc[page.category]) acc[page.category] = [];
     acc[page.category].push(page);
@@ -120,6 +126,13 @@ export function WindowTabsBar({ className }: WindowTabsBarProps) {
               const IconComponent = getTabIcon(window.icon);
               const windowId = tabIdOf(window);
               const isActive = windowId === activeWindow;
+              const samePageCount = openCountByPath[window.path] || 1;
+              const instance = parseEntryWindowId(windowId).instance;
+              const baseLabel = instance > 1 && window.label.endsWith(` ${instance}`)
+                ? window.label.slice(0, -` ${instance}`.length)
+                : window.label;
+              // Several windows of one page: the label stays, an amber number marks each window.
+              const tabLabel = samePageCount > 1 ? baseLabel : entryWindowLabel(baseLabel, instance);
               
               return (
                 <div
@@ -136,7 +149,16 @@ export function WindowTabsBar({ className }: WindowTabsBarProps) {
                   )}
                   <span className="erp-tab-dot" aria-hidden />
                   <IconComponent className="h-4 w-4 shrink-0" />
-                  <span className="truncate max-w-[140px]">{window.label}</span>
+                  <span className="truncate max-w-[140px]">{tabLabel}</span>
+                  {samePageCount > 1 && (
+                    <span
+                      data-testid="tab-same-page-count"
+                      className="shrink-0 inline-flex items-center justify-center min-w-[18px] h-[18px] rounded-full bg-amber-400 text-slate-900 text-[11px] font-bold leading-none px-1"
+                      title={`${samePageCount} ${baseLabel} windows open — this is window ${instance}`}
+                    >
+                      {instance}
+                    </span>
+                  )}
                   {openWindows.length > 1 && (
                     <button
                       type="button"
@@ -145,7 +167,7 @@ export function WindowTabsBar({ className }: WindowTabsBarProps) {
                         closeWindow(windowId);
                       }}
                       className="erp-tab-close ml-0.5 rounded-sm hover:bg-white/20 p-0.5"
-                      aria-label={`Close ${window.label}`}
+                      aria-label={`Close ${samePageCount > 1 ? `${baseLabel} ${instance}` : tabLabel}`}
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>

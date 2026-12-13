@@ -101,4 +101,18 @@ test("two Sale Bill windows keep separate bills and switch with Alt+W", async ({
   const left = await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.endsWith(":sale_invoice:w2")));
   expect(left).toEqual([]);
   await expect(page.getByTestId("sale-new-window")).toBeEnabled();
+
+  // × closes this Sale Bill window (3, no items) and goes back to Sale Bill 1.
+  await expect(page).toHaveURL(new RegExp(`/${E2E_ORG_SLUG}/sales-invoice\\?w=3$`));
+  await page.getByTestId("sale-close-window").click();
+  await expect(page).toHaveURL(new RegExp(`/${E2E_ORG_SLUG}/sales-invoice$`));
+  await expect(page.getByTestId("sale-window-badge")).toHaveCount(0);
+
+  // Two Sale Bills open: Sale Bill 1 shows "Window 1"; on the Sales List the blue strip numbers both.
+  await page.getByTestId("sale-new-window").click();
+  await expect(page).toHaveURL(new RegExp(`/${E2E_ORG_SLUG}/sales-invoice\\?w=2$`));
+  await page.getByRole("button", { name: "Sales List" }).click();
+  await expect(page).toHaveURL(new RegExp(`/${E2E_ORG_SLUG}/sales-invoice-dashboard`));
+  await expect(page.getByTestId("tab-same-page-count")).toHaveText(["1", "2"]);
+  await page.screenshot({ path: "test-results/tab-strip-two-sale-bills.png" });
 });

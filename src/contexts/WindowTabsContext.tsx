@@ -48,7 +48,11 @@ interface WindowTabsContextType {
   openWindow: (path: string) => void;
   /** Open one more window of a multi-window page (Sale Bill 2, 3); false when all are open. */
   openNewWindow: (path: string) => boolean;
-  closeWindow: (path: string) => void;
+  /**
+   * Close a window. `fallbackPath` is opened when it was the last window (e.g. the Sale Bill's
+   * × goes to the Sales List), so the user never lands on an empty strip.
+   */
+  closeWindow: (path: string, fallbackPath?: string) => void;
   switchWindow: (path: string) => void;
   /** Any window of this page is open. */
   isWindowOpen: (path: string) => boolean;
@@ -91,7 +95,8 @@ const PAGE_CONFIG = PAGE_TITLE_CONFIG;
 
 const STORAGE_KEY = "smart_inventory_open_windows";
 const VISIBILITY_KEY = "smart_inventory_tabs_visible";
-const MAX_WINDOWS = 8;
+/** Most tabs in the window strip at once. */
+export const MAX_WINDOWS = 8;
 
 function normalizeWindowTab(tab: WindowTab): WindowTab {
   const canonical = resolveTabCachePath(tab.path);
@@ -383,7 +388,7 @@ export function WindowTabsProvider({ children }: { children: React.ReactNode }) 
     return true;
   }, [openWindows, navigateToWindowPath, canAccessPath]);
 
-  const closeWindow = useCallback((ref: string) => {
+  const closeWindow = useCallback((ref: string, fallbackPath?: string) => {
     const { id, path: cleanPath, instance } = cleanWindowRef(ref);
     if (!Array.isArray(openWindows)) {
       setOpenWindows([]);
@@ -397,13 +402,20 @@ export function WindowTabsProvider({ children }: { children: React.ReactNode }) 
       forgetEntryWindowBill(cleanPath, instance);
     }
 
+    // Last window closed with a fallback (Sale Bill × → Sales List): open the fallback page.
+    if (newWindows.length === 0 && fallbackPath !== undefined) {
+      const fb = resolveTabCachePath(fallbackPath.startsWith("/") ? fallbackPath.slice(1) : fallbackPath);
+      navigate(getOrgPath(fb ? `/${fb}` : "/"));
+      return;
+    }
+
     // If closing active window, switch to previous or first window
     if (id === activeWindow && newWindows.length > 0) {
       const closedIndex = openWindows.findIndex(w => tabIdOf(w) === id);
       const nextWindow = newWindows[Math.max(0, closedIndex - 1)];
       navigateToWindowPath(tabIdOf(nextWindow), newWindows);
     }
-  }, [openWindows, activeWindow, navigateToWindowPath]);
+  }, [openWindows, activeWindow, navigateToWindowPath, navigate, getOrgPath]);
 
   const switchWindow = useCallback((ref: string) => {
     const { id, path: cleanPath } = cleanWindowRef(ref);

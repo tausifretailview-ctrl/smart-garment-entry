@@ -212,7 +212,7 @@ import {
 } from "@/utils/saleEmptyHeaderRollback";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocation } from "react-router-dom";
-import { useWindowTabs } from "@/contexts/WindowTabsContext";
+import { MAX_WINDOWS, useWindowTabs } from "@/contexts/WindowTabsContext";
 import {
   clampMarkdownPercent,
   combinedDiscountPercent,
@@ -519,9 +519,14 @@ export default function SalesInvoice() {
   // Several Sale Bill windows (Sale Bill 2 = ?w=2): each keeps its own unsaved bill.
   const saleWindowInstance = entryWindowInstance("sales-invoice", location.search);
   const saleWindowId = entryWindowId("sales-invoice", location.search);
-  const { openWindows: saleOpenWindows, openNewWindow } = useWindowTabs();
-  const canOpenAnotherSaleWindow =
-    nextFreeEntryWindow("sales-invoice", (Array.isArray(saleOpenWindows) ? saleOpenWindows : []).map(tabIdOf)) !== null;
+  const { openWindows: saleOpenWindows, openNewWindow, closeWindow: closeTabWindow } = useWindowTabs();
+  const saleTabs = Array.isArray(saleOpenWindows) ? saleOpenWindows : [];
+  // Sale Bill windows open now (Sale Bill 1, 2, 3) — window 1 shows its number once others are open.
+  const saleWindowsOpenCount = saleTabs.filter((w) => w.path === "sales-invoice").length;
+  const allSaleWindowsOpen = nextFreeEntryWindow("sales-invoice", saleTabs.map(tabIdOf)) === null;
+  // The window strip holds at most MAX_WINDOWS tabs; a new Sale Bill needs a free place.
+  const windowStripFull = saleTabs.length >= MAX_WINDOWS;
+  const canOpenAnotherSaleWindow = !allSaleWindowsOpen && !windowStripFull;
   const { orgNavigate: navigate } = useOrgNavigation();
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>("");
   
@@ -5842,7 +5847,7 @@ Thank you for choosing us!`;
                 ? allInvoiceIds[navInvoiceIndex!].sale_number
                 : (savedInvoiceData?.sale_number || 'NEW')}
             </span>
-            {saleWindowInstance > 1 && (
+            {(saleWindowInstance > 1 || saleWindowsOpenCount > 1) && (
               <span
                 data-testid="sale-window-badge"
                 className="bg-amber-500/90 text-slate-900 text-[11px] font-bold px-2 py-0.5 rounded-md shrink-0 whitespace-nowrap"
@@ -5931,8 +5936,10 @@ Thank you for choosing us!`;
               onClick={() => {
                 if (!openNewWindow("sales-invoice")) {
                   toast({
-                    title: "All Sale Bill windows are open",
-                    description: `Up to ${MULTI_WINDOW_PAGES["sales-invoice"].max} Sale Bills can be open at once. Close one (Ctrl+W) or switch with Alt+W.`,
+                    title: windowStripFull && !allSaleWindowsOpen ? `${MAX_WINDOWS} windows are already open` : "All Sale Bill windows are open",
+                    description: windowStripFull && !allSaleWindowsOpen
+                      ? "Close a window in the blue bar at the top (×) to open another Sale Bill."
+                      : `Up to ${MULTI_WINDOW_PAGES["sales-invoice"].max} Sale Bills can be open at once. Close one (Ctrl+W) or switch with Alt+W.`,
                   });
                 }
               }}
@@ -5940,9 +5947,29 @@ Thank you for choosing us!`;
               className="h-8 text-white hover:text-white hover:bg-white/20 border border-white/30 text-xs gap-1 px-2 sm:px-2.5 disabled:opacity-40"
               title={canOpenAnotherSaleWindow
                 ? "Open another Sale Bill window (this bill stays open in the background — switch with Alt+W)"
-                : `All ${MULTI_WINDOW_PAGES["sales-invoice"].max} Sale Bill windows are open — switch with Alt+W`}>
+                : allSaleWindowsOpen
+                  ? `All ${MULTI_WINDOW_PAGES["sales-invoice"].max} Sale Bill windows are open — switch with Alt+W`
+                  : `${MAX_WINDOWS} windows are open — close one in the blue bar at the top to open another Sale Bill`}>
               <CopyPlus className="h-3.5 w-3.5" />
               <span className="hidden 2xl:inline">New Window</span>
+            </Button>
+            <Button variant="ghost" size="sm"
+              data-testid="sale-close-window"
+              onClick={() => {
+                const hasItems = lineItems.some((item) => item.productId !== "");
+                // Extra windows (2, 3) lose their unsaved bill on close; window 1 keeps its draft.
+                if (hasItems && saleWindowInstance > 1 &&
+                  !window.confirm(`Close Sale Bill window ${saleWindowInstance}? The unsaved bill in this window will be removed.`)) {
+                  return;
+                }
+                closeTabWindow(saleWindowId, "sales-invoice-dashboard");
+              }}
+              className="h-8 w-8 p-0 text-white hover:text-white hover:bg-red-500/80 border border-white/30"
+              title={saleWindowsOpenCount > 1
+                ? `Close Sale Bill window ${saleWindowInstance} (Ctrl+W)`
+                : "Close this Sale Bill window (Ctrl+W)"}
+              aria-label="Close Sale Bill window">
+              <X className="h-4 w-4" />
             </Button>
             {(editingInvoiceId || savedInvoiceData) && (
               <>
