@@ -60,6 +60,7 @@ import {
   settleStockSession,
   settlementSessionStorageKey,
   upsertSettlementScan,
+  upsertSettlementScansBulk,
   deleteSettlementScan,
   deleteAllOpenScansForSession,
   type StockSettlementScanRow,
@@ -753,19 +754,68 @@ const StockSettlement = () => {
     return { label: "Shortage", className: "bg-red-50 text-red-700", icon: <ArrowDownCircle className="h-3.5 w-3.5" /> };
   };
 
-  // Handle import from file
-  const handleImportApply = useCallback((updates: { productId: string; actualQty: number }[]) => {
+  // Handle import from file. Saves scans in batches (thousands of single saves
+  // at once used to fail silently) and only marks rows that were really saved.
+  const [importSaving, setImportSaving] = useState<{ saved: number; total: number } | null>(null);
+  const handleImportApply = useCallback(async (updates: { productId: string; actualQty: number }[]) => {
+    if (!currentOrganization?.id || !user?.id) return;
+    const sessionId = ensureSessionId();
+    if (!sessionId) return;
     setScanSessionSaved(false);
-    setProducts(prev => prev.map(p => {
-      const update = updates.find(u => u.productId === p.id);
-      if (!update) return p;
-      const updated = { ...p, actualStock: update.actualQty, scanned: true, source: "imported" as const, lastScannedAt: Date.now() };
-      void persistScanToDb(updated, update.actualQty);
-      return updated;
-    }));
-    toast({ title: "Import Applied", description: `${updates.length} products updated with imported quantities` });
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const rows = updates
+      .map((u) => {
+        const p = byId.get(u.productId);
+        return p ? { product: p, qty: u.actualQty } : null;
+      })
+      .filter((r): r is { product: Product; qty: number } => r !== null);
+
+    setImportSaving({ saved: 0, total: rows.length });
+    let result: Awaited<ReturnType<typeof upsertSettlementScansBulk>>;
+    try {
+      result = await upsertSettlementScansBulk(
+        {
+          organizationId: currentOrganization.id,
+          sessionId,
+          scannedBy: user.id,
+          rows: rows.map((r) => ({
+            variantId: r.product.variantId,
+            barcode: r.product.barcode,
+            countedQty: r.qty,
+            systemQty: r.product.softwareStock,
+          })),
+        },
+        (saved, total) => setImportSaving({ saved, total }),
+      );
+    } finally {
+      setImportSaving(null);
+    }
+
+    const failed = new Set(result.failedVariantIds);
+    const qtyByVariant = new Map(
+      rows.filter((r) => !failed.has(r.product.variantId)).map((r) => [r.product.variantId, r.qty]),
+    );
+    const now = Date.now();
+    setProducts((prev) =>
+      prev.map((p) => {
+        const qty = qtyByVariant.get(p.variantId);
+        if (qty === undefined) return p;
+        return { ...p, actualStock: qty, scanned: true, source: "imported" as const, lastScannedAt: now };
+      }),
+    );
+    queryClient.invalidateQueries({ queryKey: ["open-settlement-variant-ids", currentOrganization.id] });
+
+    if (failed.size > 0) {
+      toast({
+        title: "Import partly saved",
+        description: `${result.saved} saved, ${failed.size} could not be saved${result.lastError ? ` (${result.lastError})` : ""}. Import the same file again before settling.`,
+        variant: "destructive",
+      });
+    } else {
+      toast({ title: "Import Applied", description: `${result.saved} products saved with imported quantities` });
+    }
     setActiveTab("scan");
-  }, [toast, persistScanToDb]);
+  }, [currentOrganization?.id, user?.id, ensureSessionId, products, queryClient, toast]);
 
   const stockKpis = useMemo(() => {
     const totalQty = filtered.reduce((s, p) => s + p.softwareStock, 0);
@@ -1265,6 +1315,12 @@ const StockSettlement = () => {
           {/* ═══ IMPORT FILE TAB ═══ */}
           {activeTab === "import" && (
             <div className="min-h-0 flex-1 overflow-auto">
+              {importSaving && (
+                <div className="mb-3 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Saving imported counts {importSaving.saved} / {importSaving.total}… don't close this page.
+                </div>
+              )}
               <StockImportTab products={products} onApplyImport={handleImportApply} />
             </div>
           )}
@@ -1449,7 +1505,7 @@ const StockSettlement = () => {
                   size="lg"
                   className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white shadow-md"
                   onClick={() => setShowSettleModal(true)}
-                  disabled={scannedCount === 0}
+                  disabled={scannedCount === 0 || importSaving !== null}
                 >
                   <CheckCircle2 className="h-5 w-5" />
                   Proceed to Settlement

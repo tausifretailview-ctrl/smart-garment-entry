@@ -191,6 +191,53 @@ export async function upsertSettlementScan(params: {
   if (error) throw error;
 }
 
+/**
+ * Save many scans at once (file import). Sends batches of 500 rows, retrying a
+ * failed batch up to 3 times, and returns the variant ids that could not be saved.
+ */
+export async function upsertSettlementScansBulk(
+  params: {
+    organizationId: string;
+    sessionId: string;
+    scannedBy: string;
+    rows: { variantId: string; barcode?: string | null; countedQty: number; systemQty: number }[];
+  },
+  onProgress?: (saved: number, total: number) => void,
+): Promise<{ saved: number; failedVariantIds: string[]; lastError?: string }> {
+  const BATCH = 500;
+  const now = new Date().toISOString();
+  let saved = 0;
+  const failedVariantIds: string[] = [];
+  let lastError: string | undefined;
+  for (let i = 0; i < params.rows.length; i += BATCH) {
+    const chunk = params.rows.slice(i, i + BATCH);
+    const payload = chunk.map((r) => ({
+      organization_id: params.organizationId,
+      settlement_session_id: params.sessionId,
+      variant_id: r.variantId,
+      barcode: r.barcode ?? null,
+      counted_qty: r.countedQty,
+      system_qty: r.systemQty,
+      scanned_by: params.scannedBy,
+      scanned_at: now,
+      settled: false,
+    }));
+    let ok = false;
+    for (let attempt = 0; attempt < 3 && !ok; attempt++) {
+      if (attempt > 0) await new Promise((res) => setTimeout(res, 800 * attempt));
+      const { error } = await (supabase as any)
+        .from("stock_settlement_scans")
+        .upsert(payload, { onConflict: "settlement_session_id,variant_id" });
+      if (!error) ok = true;
+      else lastError = error.message;
+    }
+    if (ok) saved += chunk.length;
+    else failedVariantIds.push(...chunk.map((r) => r.variantId));
+    onProgress?.(saved, params.rows.length);
+  }
+  return { saved, failedVariantIds, lastError };
+}
+
 /** Delete a single OPEN (unsettled) scan for a variant in a session. */
 export async function deleteSettlementScan(params: {
   organizationId: string;
