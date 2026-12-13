@@ -55,6 +55,7 @@ import { LotsTab } from "@/components/manufacturing/LotsTab";
 import { PendingWorkTab } from "@/components/manufacturing/PendingWorkTab";
 import { PackingTab } from "@/components/manufacturing/Packing";
 import { ProcessBoardTab } from "@/components/manufacturing/ProcessBoard";
+import { FabricYieldTab } from "@/components/manufacturing/FabricYield";
 import { MfgPhotoViewer, MfgThumb } from "@/components/manufacturing/MfgPhotos";
 
 // ─────────────────────────────── Stages ───────────────────────────────
@@ -939,6 +940,7 @@ const TAB_ITEMS = [
   { id: "lots", label: "Lots" },
   { id: "board", label: "All lots process" },
   { id: "pending", label: "Pending with workers" },
+  { id: "yield", label: "Fabric yield" },
   { id: "packing", label: "Packing & warehouse" },
   { id: "stages", label: "Stages" },
   { id: "designs", label: "Design cards" },
@@ -1026,6 +1028,9 @@ const Manufacturing = () => {
               </TabsContent>
               <TabsContent value="pending" className={TAB_PANEL}>
                 <PendingWorkTab orgId={orgId} onOpenLot={openLot} />
+              </TabsContent>
+              <TabsContent value="yield" className={TAB_PANEL}>
+                {tab === "yield" && <FabricYieldTab orgId={orgId} allowedPct={mfg.allowed_wastage_percent} onOpenLot={openLot} />}
               </TabsContent>
               <TabsContent value="packing" className={TAB_PANEL}>
                 <PackingTab orgId={orgId} onOpenLot={openLot} />

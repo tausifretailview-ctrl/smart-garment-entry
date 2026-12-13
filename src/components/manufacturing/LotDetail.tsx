@@ -25,6 +25,9 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import { useManufacturerERP } from "@/hooks/useManufacturerERP";
+import { computeFabricYield, needsShortReason, shortReasonComplete } from "@/utils/mfgFabricYield";
+import { FabricAnalysis, FabricForecast, ShortReasonFields } from "./FabricYield";
+import { designFabricPerPiece, likelyPerPiece, lotYieldsKey, saveLotYield, useFabricYieldLots, useMfgLotYields, yieldRollsKey } from "./mfgYield";
 import { ArrowLeft, PackageCheck, Scissors, Send, Trash2, Undo2 } from "lucide-react";
 import {
   computeDesignStandardCost,
@@ -152,14 +155,6 @@ export function WorkerPicker({
   );
 }
 
-/** Fabric metres one piece needs on the design card (wastage allowance included). */
-function designFabricPerPiece(design: MfgDesign | undefined, productById: Map<string, MfgProduct>) {
-  if (!design) return 0;
-  return design.materials
-    .filter((m) => isMtr(productById.get(m.material_product_id)))
-    .reduce((s, m) => s + num(m.qty_per_piece) * (1 + num(m.wastage_percent) / 100), 0);
-}
-
 function designTrimsPerPiece(design: MfgDesign | undefined, productById: Map<string, MfgProduct>) {
   if (!design) return 0;
   return computeDesignStandardCost(
@@ -198,11 +193,14 @@ function CuttingSection({
   photoSlot,
   hideMoney = false,
   defaultWorkerKey = "",
+  reasonByName = null,
 }: {
   photoSlot?: ReactNode;
   /** Production app: no rate box (the design card / stage rate is saved). */
   hideMoney?: boolean;
   defaultWorkerKey?: string;
+  /** Production app: the staff name saved with the reason for short pieces. */
+  reasonByName?: string | null;
   orgId: string;
   lot: MfgLot;
   rolls: MfgLotRoll[];
@@ -232,6 +230,13 @@ function CuttingSection({
   const setWorkerKey = (key: string) => setWorkerPick(key);
   const [rateInput, setRateInput] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [shortReason, setShortReason] = useState("");
+  const [shortNote, setShortNote] = useState("");
+  // Fabric forecast: the reason saved with the lot (SQL 180) and what the last lots really took.
+  const yields = useMfgLotYields(orgId);
+  const savedYield = yields.byLot.get(lot.id);
+  const history = useFabricYieldLots(isOpen ? orgId : undefined, allowedWastage);
+  const likely = useMemo(() => likelyPerPiece(history.rows, lot), [history.rows, lot]);
   const defaultRate = stageRate(design, cuttingStage);
   const rate = rateInput ?? (defaultRate ? String(defaultRate) : "");
   const cutValue = (s: MfgLot["sizes"][number]) => cut[s.id] ?? String(num(s.planned_qty));
@@ -306,6 +311,17 @@ function CuttingSection({
   const save = useMutation({
     mutationFn: async () => {
       const worker = workers.find((w) => w.key === workerKey);
+      // The design card rate the lot is judged by, and the reason when pieces are short.
+      if (perPiece > 0 && yields.ready) {
+        await saveLotYield({
+          lot_id: lot.id,
+          organization_id: orgId,
+          std_per_piece: perPiece,
+          short_reason: askReason ? shortReason : null,
+          short_note: askReason ? shortNote.trim() || null : null,
+          reason_by_name: askReason ? reasonByName : null,
+        });
+      }
       const { error } = await db.rpc("mfg_save_cutting", {
         p_lot_id: lot.id,
         p_cut: lot.sizes.map((s) => ({ lot_size_id: s.id, cut_qty: Math.max(num(cutValue(s)), 0) })),
@@ -334,11 +350,20 @@ function CuttingSection({
     ? lot.sizes.reduce((s, x) => s + Math.max(num(cutValue(x)), 0), 0)
     : lot.sizes.reduce((s, x) => s + num(x.cut_qty), 0);
 
-  // Actual fabric in pieces vs the design card.
-  const returned = activeRolls.reduce((s, r) => s + (r.leftover_action === "stock" ? num(r.leftover_meters) : 0), 0);
-  const wastedEnds = activeRolls.reduce((s, r) => s + (r.leftover_action === "wastage" ? num(r.leftover_meters) : 0), 0);
-  const actualPerPiece = !isOpen && cutTotal > 0 ? (issuedTotal - returned) / cutTotal : 0;
-  const overPct = perPiece > 0 && actualPerPiece > 0 ? ((actualPerPiece - perPiece) / perPiece) * 100 : 0;
+  // Expected pieces against pieces cut. Before saving: from the leftover metres typed so far.
+  // After saving: by the design card rate saved with the lot (else today's design card).
+  const fabricYield = isOpen
+    ? computeFabricYield(
+        activeRolls.map((r) => {
+          const left = Math.max(num(leftover[r.id]), 0);
+          return { issued_meters: num(r.issued_meters), leftover_meters: left, leftover_action: left > 0 ? endBits : null, pur_price: num(r.pur_price) };
+        }),
+        perPiece,
+        cutTotal,
+      )
+    : computeFabricYield(activeRolls, num(savedYield?.std_per_piece) > 0 ? num(savedYield?.std_per_piece) : perPiece, cutTotal);
+  const shortAboveLimit = needsShortReason(fabricYield, allowedWastage);
+  const askReason = isOpen && yields.ready && shortAboveLimit;
 
   return (
     <Card className={MFG_CARD}>
@@ -351,12 +376,7 @@ function CuttingSection({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 p-4">
-        {perPiece > 0 && (
-          <p className="text-sm text-muted-foreground">
-            Design card: {mtr(perPiece)} per piece → about <b>{mtr(perPiece * plannedTotal)}</b> for {pcs(plannedTotal)} pcs.
-            Issued so far: <b>{mtr(issuedTotal)}</b>.
-          </p>
-        )}
+        {isOpen && <FabricForecast issued={issuedTotal} perPiece={perPiece} planned={plannedTotal} likely={likely} />}
 
         {isOpen && (
           <div className="grid grid-cols-12 gap-2 items-end">
@@ -448,18 +468,21 @@ function CuttingSection({
             ))}
           </div>
           <p className="text-sm tabular-nums">Total cut: <b>{pcs(cutTotal)}</b> of {pcs(plannedTotal)} planned</p>
+          {isOpen && fabricYield.stdPerPiece > 0 && issuedTotal > 0 && cutTotal > 0 && (
+            <p className={cn("text-sm tabular-nums", shortAboveLimit ? "font-semibold text-red-700" : "text-muted-foreground")} data-testid="mfg-cut-forecast-line">
+              The fabric should give {pcs(fabricYield.expected)} pcs.{" "}
+              {fabricYield.short > 0
+                ? `${pcs(fabricYield.short)} short (${fabricYield.shortPct.toFixed(1)}%)${shortAboveLimit ? (yields.ready ? ". The reason is asked on save." : ".") : `, within the allowed ${allowedWastage}%.`}`
+                : fabricYield.extra > 0
+                  ? `${pcs(fabricYield.extra)} more than the forecast.`
+                  : "Cut matches the forecast."}
+            </p>
+          )}
         </div>
 
         {!isOpen && cutTotal > 0 && issuedTotal > 0 && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
-            <div className="border rounded-md p-2"><div className="text-xs text-muted-foreground">Fabric in pieces</div><b className="tabular-nums">{mtr(issuedTotal - returned - wastedEnds)}</b></div>
-            <div className="border rounded-md p-2"><div className="text-xs text-muted-foreground">End bits wasted</div><b className="tabular-nums">{mtr(wastedEnds)}</b></div>
-            <div className="border rounded-md p-2"><div className="text-xs text-muted-foreground">Used per piece</div><b className="tabular-nums">{mtr(actualPerPiece)}</b></div>
-            <div className={`border rounded-md p-2 ${overPct > allowedWastage ? "border-red-300 bg-red-50 text-red-800" : ""}`}>
-              <div className="text-xs opacity-80">Against design card</div>
-              <b className="tabular-nums">{perPiece > 0 ? `${overPct >= 0 ? "+" : ""}${overPct.toFixed(1)}%` : "No design card"}</b>
-            </div>
-          </div>
+          <FabricAnalysis orgId={orgId} lotId={lot.id} lotNo={lot.lot_no} y={fabricYield} saved={savedYield} ready={yields.ready}
+            allowedPct={allowedWastage} hideMoney={hideMoney} reasonByName={reasonByName} />
         )}
 
         {isOpen && (
@@ -499,15 +522,23 @@ function CuttingSection({
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Save cutting for {lot.lot_no}?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {askReason ? `${pcs(fabricYield.short)} pieces short. Why?` : `Save cutting for ${lot.lot_no}?`}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              {pcs(cutTotal)} pieces cut from {mtr(issuedTotal)} of fabric. After saving, fabric and piece counts cannot be changed
+              {pcs(cutTotal)} pieces cut from {mtr(issuedTotal)} of fabric.
+              {fabricYield.stdPerPiece > 0
+                ? ` This fabric should give ${pcs(fabricYield.expected)} pieces${fabricYield.short > 0 ? ` (${fabricYield.shortPct.toFixed(1)}% short)` : ""}.`
+                : ""}{" "}
+              After saving, fabric and piece counts cannot be changed
               {endBits === "stock" ? ", and leftover metres go back to stock." : ", and leftover metres are counted as wastage."}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {askReason && <ShortReasonFields reason={shortReason} note={shortNote} onReason={setShortReason} onNote={setShortNote} />}
           <AlertDialogFooter>
             <AlertDialogCancel>Go back</AlertDialogCancel>
-            <AlertDialogAction onClick={(e) => { e.preventDefault(); save.mutate(); }} disabled={save.isPending}>
+            <AlertDialogAction onClick={(e) => { e.preventDefault(); save.mutate(); }}
+              disabled={save.isPending || (askReason && !shortReasonComplete(shortReason, shortNote))}>
               Save cutting
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -953,6 +984,8 @@ export function LotDetail({
     void queryClient.invalidateQueries({ queryKey: lotPackingsKey(lotId) });
     void queryClient.invalidateQueries({ queryKey: packingsKey(orgId) });
     void queryClient.invalidateQueries({ queryKey: ["mfg-board-cards", orgId] });
+    void queryClient.invalidateQueries({ queryKey: lotYieldsKey(orgId) });
+    void queryClient.invalidateQueries({ queryKey: yieldRollsKey(orgId) });
   };
 
   const cancelLot = useMutation({
@@ -1083,6 +1116,7 @@ export function LotDetail({
           cuttingStage={cuttingStage} workers={workers} allowedWastage={allowedWastage}
           overIssueAction={mfg.over_issue_action} refresh={refresh}
           hideMoney={staff} defaultWorkerKey={ownWorkerKey}
+          reasonByName={staff ? workers.find((w) => w.key === ownWorkerKey)?.name ?? null : null}
           photoSlot={
             <div className="grid gap-3 sm:grid-cols-2 border-t pt-3">
               <div className="space-y-1.5">
