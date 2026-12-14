@@ -944,10 +944,18 @@ export async function resolveVariantsForIncomingPriceTiers(
         )
       : new Set<string>();
 
+  // One unused SKU can take ONE new price in place (a typo fixed before anything was sold). When
+  // other lines of this save use the same SKU at another price (Patel R Choice PUR/26-27/11:
+  // ST KURTIS 35560 bought at four sale prices on one bill), updating it in place made every line
+  // land on one row with the last price: the SKU keeps its own price and each other price forks
+  // (Same barcode series keeps the barcode, so POS asks which price).
+  const inPlaceAllowed = inPlaceSourceClaims(prelim);
+
   const stillFork: ForkRequest[] = [];
   const inPlaceByCacheKey = new Map<string, ResolveVariantForIncomingPriceTierResult>();
   for (const req of forkRequests) {
     if (
+      inPlaceAllowed.has(req.cacheKey) &&
       canUpdateGeneratedSkuPriceInPlace({
         callerVariantId: req.callerVariantId,
         sourceVariant: req.sourceVariant,
@@ -989,6 +997,27 @@ export async function resolveVariantsForIncomingPriceTiers(
     if (!p.organizationId || p.incomingPurPrice <= 0 || p.incomingSalePrice <= 0) return null;
     return resolvedEligible[eligibleIdx++] ?? null;
   });
+}
+
+/**
+ * Which fork requests may update their SKU in place instead of forking: per SKU, only when no
+ * line of the save stays at the SKU's own price, and then only the first new price.
+ */
+function inPlaceSourceClaims(
+  prelim: Array<ResolveVariantForIncomingPriceTierResult | Pick<ForkRequest, "cacheKey" | "sourceVariant"> | null>,
+): Set<string> {
+  const keptOwnPrice = new Set<string>();
+  for (const outcome of prelim) {
+    if (outcome && !("cacheKey" in outcome)) keptOwnPrice.add(outcome.variantId);
+  }
+  const claimed = new Map<string, string>();
+  for (const outcome of prelim) {
+    if (!outcome || !("cacheKey" in outcome)) continue;
+    const sourceId = outcome.sourceVariant.id;
+    if (keptOwnPrice.has(sourceId) || claimed.has(sourceId)) continue;
+    claimed.set(sourceId, outcome.cacheKey);
+  }
+  return new Set(claimed.values());
 }
 
 /**
