@@ -104,9 +104,17 @@ import {
   fetchOrderForConversion,
   planSaleOrderConversion,
   releaseSaleOrderLines,
+  convertedFromNote,
+  mergeOrdersProblem,
+  overStockLine,
+  shareStockAcrossLines,
+  type ConversionPlan,
   type OrderLineClaim,
 } from "@/lib/data/saleOrderConversion";
 import { PrintSaleOrderDialog, type ConversionItem } from "@/components/sale-order/PrintSaleOrderDialog";
+
+/** A Convert dialog line: which order it is from, and the key its stock is shared under. */
+type OrderConversionItem = ConversionItem & { order_id: string; order_number: string; stockKey: string };
 
 
 export default function SaleOrderDashboard() {
@@ -156,7 +164,7 @@ export default function SaleOrderDashboard() {
     {
       label: "Convert to Sale Bill",
       icon: ArrowRight,
-      onClick: () => handleOpenConversion(order),
+      onClick: () => void handleOpenConversion([order]),
       hidden: order.status === "confirmed" || order.status === "invoiced",
     },
     { label: "", separator: true, onClick: () => {} },
@@ -189,8 +197,12 @@ export default function SaleOrderDashboard() {
   // Conversion dialog state
   const [showConversionDialog, setShowConversionDialog] = useState(false);
   const [conversionLoading, setConversionLoading] = useState(false);
-  const [selectedOrder, setSelectedOrder] = useState<any>(null);
-  const [conversionItems, setConversionItems] = useState<ConversionItem[]>([]);
+  // One order, or several of one customer merged into one bill (Dec 2026). Oldest first.
+  const [conversionOrders, setConversionOrders] = useState<any[]>([]);
+  const selectedOrder = conversionOrders[0] ?? null;
+  const [conversionItems, setConversionItems] = useState<OrderConversionItem[]>([]);
+  const [mergeIds, setMergeIds] = useState<Set<string>>(new Set());
+  const [mergeOrdersById, setMergeOrdersById] = useState<Record<string, any>>({});
   const [isConverting, setIsConverting] = useState(false);
   const [orderToPrint, setOrderToPrint] = useState<{
     order: any;
@@ -636,18 +648,39 @@ export default function SaleOrderDashboard() {
     return items;
   };
 
-  const handleOpenConversion = async (order: any) => {
-    setRowActionLoadingId(order.id);
-    setSelectedOrder(order);
+  const handleOpenConversion = async (orders: any[]) => {
+    if (orders.length === 0) return;
+    setRowActionLoadingId(orders.length === 1 ? orders[0].id : null);
+    setConversionOrders(orders);
     setConversionItems([]);
     setConversionLoading(true);
     setShowConversionDialog(true);
     try {
-      const fullOrder = await fetchSaleOrderWithItems(order.id);
-      if (!fullOrder) throw new Error("Order not found");
-      const items = await fetchStockForConversion(fullOrder);
-      setConversionItems(items);
-      setSelectedOrder(fullOrder);
+      const fullOrders = await Promise.all(orders.map((o) => fetchSaleOrderWithItems(o.id)));
+      if (fullOrders.some((o) => !o)) throw new Error("Order not found");
+      // Oldest order first: it gets the stock first when two orders ask for the same item.
+      const sorted = [...(fullOrders as any[])].sort(
+        (a, b) => String(a.order_date ?? "").localeCompare(String(b.order_date ?? "")) || String(a.order_number ?? "").localeCompare(String(b.order_number ?? ""), undefined, { numeric: true }),
+      );
+      const problem = sorted.length > 1 ? mergeOrdersProblem(sorted) : null;
+      if (problem) throw new Error(problem);
+      const orderOfLine = new Map<string, any>();
+      for (const o of sorted) for (const it of o.sale_order_items || []) orderOfLine.set(it.id, o);
+      const items = await fetchStockForConversion({
+        ...sorted[0],
+        sale_order_items: sorted.flatMap((o) => o.sale_order_items || []),
+      });
+      const tagged = items.map((it) => {
+        const o = orderOfLine.get(it.id);
+        return {
+          ...it,
+          order_id: o?.id ?? "",
+          order_number: o?.order_number ?? "",
+          stockKey: `${it.product_id}|${String(it.color ?? "").trim().toLowerCase()}|${sizeMatrixKey(it.size)}`,
+        };
+      });
+      setConversionItems(sorted.length > 1 ? shareStockAcrossLines(tagged) : tagged);
+      setConversionOrders(sorted);
     } catch (error: any) {
       setShowConversionDialog(false);
       toast({ title: "Error", description: error.message || "Could not load order", variant: "destructive" });
@@ -657,12 +690,39 @@ export default function SaleOrderDashboard() {
     }
   };
 
+  const canMergeOrder = (order: any) => (CONVERTIBLE_SALE_ORDER_STATUSES as readonly string[]).includes(String(order.status ?? ""));
+  const toggleMergeOrder = (order: any, on: boolean) => {
+    setMergeIds((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(order.id);
+      else next.delete(order.id);
+      return next;
+    });
+    setMergeOrdersById((prev) => {
+      const next = { ...prev };
+      if (on) next[order.id] = order;
+      else delete next[order.id];
+      return next;
+    });
+  };
+  const mergeOrdersPicked = Object.values(mergeOrdersById).filter((o: any) => mergeIds.has(o.id));
+  const mergePickedProblem = mergeOrdersPicked.length >= 2 ? mergeOrdersProblem(mergeOrdersPicked) : null;
+
   const handleConvertToSaleBill = async () => {
     if (!selectedOrder) return;
 
     const itemsToConvert = conversionItems.filter(item => item.selected && item.convert_qty > 0);
     if (itemsToConvert.length === 0) {
       toast({ title: "Error", description: "No items selected for conversion", variant: "destructive" });
+      return;
+    }
+    const overStock = conversionOrders.length > 1 ? overStockLine(itemsToConvert) : null;
+    if (overStock) {
+      toast({
+        title: "More than stock",
+        description: `${overStock.product_name} size ${overStock.size}: the orders together take more than the ${overStock.stock_qty} in stock. Lower one of them.`,
+        variant: "destructive",
+      });
       return;
     }
 
@@ -673,16 +733,26 @@ export default function SaleOrderDashboard() {
     let billSaved = false;
     try {
       if (!orgId) throw new Error("No shop selected");
-      // The order as it is now: another screen may have converted it since this dialog opened.
-      const fresh = await fetchOrderForConversion(supabase, orgId, selectedOrder.id);
-      const plan = planSaleOrderConversion(
-        fresh.order,
-        fresh.lines,
-        itemsToConvert.map((item) => ({ id: item.id, convert_qty: item.convert_qty })),
-      );
-      if (plan.ok === false) throw new Error(plan.message);
-      await claimSaleOrderLines(supabase, plan.claims);
-      claims = plan.claims;
+      // Each order as it is now: another screen may have converted it since this dialog opened.
+      const plans: Array<{ order: any; plan: Extract<ConversionPlan, { ok: true }> }> = [];
+      for (const order of conversionOrders) {
+        const fresh = await fetchOrderForConversion(supabase, orgId, order.id);
+        const plan = planSaleOrderConversion(
+          fresh.order,
+          fresh.lines,
+          itemsToConvert
+            .filter((item) => item.order_id === order.id)
+            .map((item) => ({ id: item.id, convert_qty: item.convert_qty })),
+        );
+        if (plan.ok === false) {
+          throw new Error(conversionOrders.length > 1 ? `${order.order_number}: ${plan.message}` : plan.message);
+        }
+        plans.push({ order, plan });
+      }
+      for (const { plan } of plans) {
+        await claimSaleOrderLines(supabase, plan.claims);
+        claims = [...claims, ...plan.claims];
+      }
 
       // Generate sale number
       const { data: saleNumber, error: numberError } = await supabase.rpc('generate_sale_number_atomic', {
@@ -728,18 +798,22 @@ export default function SaleOrderDashboard() {
           tax_type: selectedOrder.tax_type === "exclusive" ? "exclusive" : "inclusive",
           payment_method: 'pay_later',
           payment_status: 'pending',
-          notes: `Converted from Sale Order ${selectedOrder.order_number}`,
+          notes: convertedFromNote(conversionOrders.map((o) => String(o.order_number ?? ""))),
           terms_conditions: selectedOrder.terms_conditions,
           shipping_address: selectedOrder.shipping_address,
           // Industrial mode: the buyer's PO from the order goes on the bill's Order & dispatch details.
-          ...(industrialMode.enabled && String(selectedOrder.customer_po_no ?? "").trim()
-            ? {
-                b2b_details: {
-                  customer_po_no: String(selectedOrder.customer_po_no).trim(),
-                  ...(selectedOrder.customer_po_date ? { customer_po_date: String(selectedOrder.customer_po_date).slice(0, 10) } : {}),
-                },
-              }
-            : {}),
+          ...(() => {
+            if (!industrialMode.enabled) return {};
+            const pos = [...new Set(conversionOrders.map((o) => String(o.customer_po_no ?? "").trim()).filter(Boolean))];
+            if (pos.length === 0) return {};
+            const withPo = conversionOrders.find((o) => String(o.customer_po_no ?? "").trim());
+            return {
+              b2b_details: {
+                customer_po_no: pos.join(", "),
+                ...(pos.length === 1 && withPo?.customer_po_date ? { customer_po_date: String(withPo.customer_po_date).slice(0, 10) } : {}),
+              },
+            };
+          })(),
         },
         lines: (saleId) => itemsToConvert.map(item => ({
           organization_id: orgId,
@@ -773,22 +847,33 @@ export default function SaleOrderDashboard() {
         );
       }
 
-      // Order status, only while nobody else changed it.
-      const { data: statusRows, error: statusError } = await supabase
-        .from('sale_orders')
-        .update({ status: plan.newStatus })
-        .eq('id', selectedOrder.id)
-        .in('status', [...CONVERTIBLE_SALE_ORDER_STATUSES])
-        .select('id');
-      if (statusError || (statusRows ?? []).length === 0) {
+      // Each order's status, only while nobody else changed it.
+      const statusFailed: string[] = [];
+      for (const { order, plan } of plans) {
+        const { data: statusRows, error: statusError } = await supabase
+          .from('sale_orders')
+          .update({ status: plan.newStatus })
+          .eq('id', order.id)
+          .in('status', [...CONVERTIBLE_SALE_ORDER_STATUSES])
+          .select('id');
+        if (statusError || (statusRows ?? []).length === 0) statusFailed.push(String(order.order_number ?? ""));
+      }
+      if (statusFailed.length > 0) {
         toast({
           title: `Sale Bill ${saleNumber} created`,
-          description: "The order's quantities are updated, but its status could not be changed. Check it on this list; do not convert it again.",
+          description: `The order quantities are updated, but the status of ${statusFailed.join(", ")} could not be changed. Check it on this list; do not convert it again.`,
         });
       } else {
-        toast({ title: "Success", description: `Sale Bill ${saleNumber} created from order` });
+        toast({
+          title: "Success",
+          description: plans.length > 1
+            ? `Sale Bill ${saleNumber} created from ${plans.length} orders`
+            : `Sale Bill ${saleNumber} created from order`,
+        });
       }
       setShowConversionDialog(false);
+      setMergeIds(new Set());
+      setMergeOrdersById({});
       invalidateSaleOrderQueries();
     } catch (error: any) {
       let message = error?.message || "Could not convert the order";
@@ -1282,6 +1367,37 @@ export default function SaleOrderDashboard() {
           </Select>
         </div>
 
+        {mergeIds.size > 0 && (
+          <div
+            data-testid="sale-order-merge-bar"
+            className="flex shrink-0 flex-wrap items-center gap-2 border-b border-blue-100 bg-blue-50 px-3 py-2 text-sm"
+          >
+            <span className="font-semibold text-blue-900">
+              {mergeIds.size} order{mergeIds.size > 1 ? "s" : ""} ticked
+              {mergeOrdersPicked[0]?.customer_name ? ` · ${mergeOrdersPicked[0].customer_name}` : ""}
+            </span>
+            {mergeIds.size < 2 ? (
+              <span className="text-blue-800">Tick one more order of the same customer to make one bill.</span>
+            ) : mergePickedProblem ? (
+              <span className="text-red-700">{mergePickedProblem}</span>
+            ) : null}
+            <div className="ml-auto flex gap-2">
+              <Button variant="ghost" size="sm" onClick={() => { setMergeIds(new Set()); setMergeOrdersById({}); }}>
+                Clear
+              </Button>
+              <Button
+                size="sm"
+                data-testid="sale-order-merge-convert"
+                disabled={mergeIds.size < 2 || !!mergePickedProblem || conversionLoading}
+                onClick={() => void handleOpenConversion(mergeOrdersPicked)}
+              >
+                <ArrowRight className="h-4 w-4 mr-2" />
+                Merge into one Sale Bill
+              </Button>
+            </div>
+          </div>
+        )}
+
         <div className="flex min-h-0 flex-1 flex-col">
         {isLoading ? (
           <ListTableSkeleton rows={8} columns={7} className="py-2" />
@@ -1298,6 +1414,9 @@ export default function SaleOrderDashboard() {
               <TableHeader>
                 <TableRow className="bg-black hover:bg-black">
                   <TableHead className="w-10 text-white"></TableHead>
+                  <TableHead className="w-8 text-white" title="Tick 2 or more pending orders of one customer to make one bill">
+                    <span className="sr-only">Merge</span>
+                  </TableHead>
                   <TableHead className="text-white font-bold uppercase text-[13px]">Order No</TableHead>
                   <TableHead className="text-white font-bold uppercase text-[13px]">Date</TableHead>
                   <TableHead className="text-white font-bold uppercase text-[13px]">Customer</TableHead>
@@ -1323,6 +1442,16 @@ export default function SaleOrderDashboard() {
                           <Button variant="ghost" size="icon" onClick={() => void toggleExpanded(order.id)}>
                             {expandedRows.has(order.id) ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                           </Button>
+                        </TableCell>
+                        <TableCell className="w-8 px-1">
+                          {canMergeOrder(order) ? (
+                            <Checkbox
+                              aria-label={`Merge ${order.order_number}`}
+                              data-testid="sale-order-merge-tick"
+                              checked={mergeIds.has(order.id)}
+                              onCheckedChange={(v) => toggleMergeOrder(order, !!v)}
+                            />
+                          ) : null}
                         </TableCell>
                         <TableCell className="font-medium text-[15px]">{order.order_number}</TableCell>
                         <TableCell className="text-[15px]">{format(new Date(order.order_date), 'dd/MM/yyyy')}</TableCell>
@@ -1425,7 +1554,7 @@ export default function SaleOrderDashboard() {
                               <Button 
                                 variant="ghost" 
                                 size="icon" 
-                                onClick={() => handleOpenConversion(order)}
+                                onClick={() => void handleOpenConversion([order])}
                                 title="Convert to Sale Bill"
                               >
                                 <ArrowRight className="h-4 w-4" />
@@ -1439,7 +1568,7 @@ export default function SaleOrderDashboard() {
                       </TableRow>
                       {expandedRows.has(order.id) && (
                         <TableRow>
-                          <TableCell colSpan={8} className="bg-muted/50">
+                          <TableCell colSpan={9} className="bg-muted/50">
                             <div className="p-4">
                               <h4 className="font-medium mb-2">Order Items</h4>
                               {expandedLoadingIds.has(order.id) ? (
@@ -1534,11 +1663,15 @@ export default function SaleOrderDashboard() {
           setShowConversionDialog(open);
         }}
       >
-        <DialogContent className="max-w-3xl">
+        <DialogContent className={conversionOrders.length > 1 ? "max-w-4xl" : "max-w-3xl"}>
           <DialogHeader>
-            <DialogTitle>Convert to Sale Bill</DialogTitle>
+            <DialogTitle>
+              {conversionOrders.length > 1 ? `Merge ${conversionOrders.length} orders into one Sale Bill` : "Convert to Sale Bill"}
+            </DialogTitle>
             <DialogDescription>
-              Select items and quantities to convert to a sale bill. Only items with available stock can be converted.
+              {conversionOrders.length > 1
+                ? `${conversionOrders.map((o) => o.order_number).join(", ")} for ${selectedOrder?.customer_name ?? ""}. Each order keeps its own pending quantity; when two orders ask for the same item, the older order gets the stock first.`
+                : "Select items and quantities to convert to a sale bill. Only items with available stock can be converted."}
             </DialogDescription>
           </DialogHeader>
           
@@ -1553,6 +1686,7 @@ export default function SaleOrderDashboard() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-10"></TableHead>
+                  {conversionOrders.length > 1 && <TableHead>Order</TableHead>}
                   <TableHead>Product</TableHead>
                   <TableHead>Size</TableHead>
                   <TableHead>Pending</TableHead>
@@ -1577,6 +1711,9 @@ export default function SaleOrderDashboard() {
                           }}
                         />
                       </TableCell>
+                      {conversionOrders.length > 1 && (
+                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{item.order_number}</TableCell>
+                      )}
                       <TableCell>{item.product_name}</TableCell>
                       <TableCell>{item.size}</TableCell>
                       <TableCell>{item.pending_qty}</TableCell>
