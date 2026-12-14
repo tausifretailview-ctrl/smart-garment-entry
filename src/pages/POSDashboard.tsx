@@ -341,9 +341,11 @@ const DEFAULT_POS_COLUMNS = {
   refundStatus: false,
   creditNoteAmt: false,
   creditNoteStatus: false,
-  whatsapp: true,
-  copyLink: true,
-  preview: true,
+  // Extra row icons are hidden by default; turn on from the Column Settings (sliders) button.
+  // New keys (…Icon) so older saved "on" values don't bring them back.
+  whatsappIcon: false,
+  copyLinkIcon: false,
+  previewIcon: false,
   print: true,
   modify: true,
 };
@@ -783,7 +785,6 @@ const POSDashboard = () => {
         onClick: () => {
           void handleCopyLink(sale, noopEvent);
         },
-        hidden: !columnSettings.copyLink,
       },
       {
         // Website reviews: WhatsApp opens with the "rate your products" link ready to send.
@@ -804,7 +805,6 @@ const POSDashboard = () => {
         onClick: () => {
           void handlePreviewClick(sale, noopEvent);
         },
-        hidden: !columnSettings.preview,
       },
       {
         label: "Generate E-Invoice",
@@ -4241,24 +4241,24 @@ const POSDashboard = () => {
                         <Label htmlFor="col-whatsapp" className="text-sm">WhatsApp</Label>
                         <Checkbox
                           id="col-whatsapp"
-                          checked={columnSettings.whatsapp}
-                          onCheckedChange={(checked) => updateColumnSetting('whatsapp', !!checked)}
+                          checked={columnSettings.whatsappIcon}
+                          onCheckedChange={(checked) => updateColumnSetting('whatsappIcon', !!checked)}
                         />
                       </div>
                       <div className="flex items-center justify-between">
                         <Label htmlFor="col-link" className="text-sm">Copy Link</Label>
                         <Checkbox
                           id="col-link"
-                          checked={columnSettings.copyLink}
-                          onCheckedChange={(checked) => updateColumnSetting('copyLink', !!checked)}
+                          checked={columnSettings.copyLinkIcon}
+                          onCheckedChange={(checked) => updateColumnSetting('copyLinkIcon', !!checked)}
                         />
                       </div>
                       <div className="flex items-center justify-between">
                         <Label htmlFor="col-preview" className="text-sm">Preview</Label>
                         <Checkbox
                           id="col-preview"
-                          checked={columnSettings.preview}
-                          onCheckedChange={(checked) => updateColumnSetting('preview', !!checked)}
+                          checked={columnSettings.previewIcon}
+                          onCheckedChange={(checked) => updateColumnSetting('previewIcon', !!checked)}
                         />
                       </div>
                       <div className="flex items-center justify-between">
@@ -4757,7 +4757,7 @@ const POSDashboard = () => {
                                     <IndianRupee className="h-3.5 w-3.5 text-purple-600" />
                                   </Button>
                                 )}
-                                {columnSettings.copyLink && (
+                                {columnSettings.copyLinkIcon && (
                                   <Button
                                     variant="ghost"
                                     size="icon"
@@ -4767,7 +4767,7 @@ const POSDashboard = () => {
                                     <Link2 className="h-3.5 w-3.5 text-blue-600" />
                                   </Button>
                                 )}
-                                {columnSettings.preview && (
+                                {columnSettings.previewIcon && (
                                   <Button
                                     variant="ghost"
                                     size="icon"
@@ -4777,7 +4777,7 @@ const POSDashboard = () => {
                                     <Eye className="h-3.5 w-3.5 text-primary" />
                                   </Button>
                                 )}
-                                {columnSettings.whatsapp && (
+                                {columnSettings.whatsappIcon && (
                                   <Button
                                     variant="ghost"
                                     size="icon"
