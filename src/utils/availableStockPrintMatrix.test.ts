@@ -201,7 +201,9 @@ describe("pick-list pages sized by row height (KS FOOTWEAR SO/26-27/2017)", () =
     // 18+ sizes squeeze the Article column too: the same name takes more lines.
     expect(estimatePickListRowHeightMm("SHOES – BLACK (BATA)", 11.7, 8)).toBe(11.7);
     expect(estimatePickListRowHeightMm("FORMAL LEATHER SHOE WITH LONG NAME – BROWN (RED CHIEF)", 11.7, 8)).toBeCloseTo(14.8, 1);
-    expect(estimatePickListRowHeightMm("FORMAL LEATHER SHOE WITH LONG NAME – BROWN (RED CHIEF)", 11.7, 18)).toBeCloseTo(18.8, 1);
+    // No Total column (Dec 2026): 18 sizes leave the Article column about as wide as 8 sizes did.
+    expect(estimatePickListRowHeightMm("FORMAL LEATHER SHOE WITH LONG NAME – BROWN (RED CHIEF)", 11.7, 18)).toBeCloseTo(14.8, 1);
+    expect(estimatePickListRowHeightMm("FORMAL LEATHER SHOE WITH LONG NAME – BROWN (RED CHIEF)", 11.7, 30)).toBeCloseTo(22.8, 1);
     expect(pickListArticleText({ productName: "MR50", color: "BK", brand: "A WALK - IN,BLUE" })).toBe("MR50 – BK (A WALK - IN,BLUE)");
   });
 
@@ -254,9 +256,10 @@ describe("pick-list size cell: STOCK over ORDER, as big as the column allows (De
 
   it("shorter labels, then smaller figures, as sizes or digits grow", () => {
     expect(pickListCellLayout({ sizeCount: 13, maxDigits: 2, isA4: true })).toMatchObject({ labels: ["STK", "ORD"], numPt: 12.5 });
-    expect(pickListCellLayout({ sizeCount: 13, maxDigits: 3, isA4: true })).toMatchObject({ labels: ["S", "O"], numPt: 11, oneLetter: true });
-    expect(pickListCellLayout({ sizeCount: 18, maxDigits: 2, isA4: true })).toMatchObject({ labels: ["S", "O"], numPt: 11 });
-    expect(pickListCellLayout({ sizeCount: 18, maxDigits: 3, isA4: true })).toMatchObject({ labels: ["S", "O"], numPt: 9.5 });
+    expect(pickListCellLayout({ sizeCount: 13, maxDigits: 3, isA4: true })).toMatchObject({ labels: ["STK", "ORD"], numPt: 12.5 });
+    expect(pickListCellLayout({ sizeCount: 18, maxDigits: 2, isA4: true })).toMatchObject({ labels: ["S", "O"], numPt: 11, oneLetter: true });
+    expect(pickListCellLayout({ sizeCount: 18, maxDigits: 3, isA4: true })).toMatchObject({ labels: ["S", "O"], numPt: 11 });
+    expect(pickListCellLayout({ sizeCount: 30, maxDigits: 3, isA4: true }).numPt).toBeLessThan(11);
     // Past what fits: the smallest setting, never an empty result.
     expect(pickListCellLayout({ sizeCount: 40, maxDigits: 4, isA4: true })).toMatchObject({ labels: ["S", "O"], numPt: 8 });
     // A one-letter label is printed bigger than a word label.
@@ -267,7 +270,7 @@ describe("pick-list size cell: STOCK over ORDER, as big as the column allows (De
 
   it("the A5 setting uses its own smaller figures", () => {
     expect(pickListCellLayout({ sizeCount: 8, maxDigits: 2, isA4: false })).toMatchObject({ labels: ["STOCK", "ORDER"], numPt: 11 });
-    expect(pickListCellLayout({ sizeCount: 16, maxDigits: 3, isA4: false })).toMatchObject({ labels: ["S", "O"], numPt: 9 });
+    expect(pickListCellLayout({ sizeCount: 16, maxDigits: 3, isA4: false })).toMatchObject({ labels: ["STK", "ORD"], numPt: 10 });
   });
 
   it("never picks a cell wider than its column", () => {
@@ -283,14 +286,14 @@ describe("pick-list size cell: STOCK over ORDER, as big as the column allows (De
     }
   });
 
-  it("column widths as the browser lays them out (measured: 8 sizes 23.9 mm, 13 → 15.1, 18 → 11.7)", () => {
-    expect(pickListSizeColPercent(8)).toBe(8);
+  it("column widths as the browser lays them out (no Total column, Dec 2026)", () => {
+    expect(pickListSizeColPercent(8)).toBe(10);
     expect(pickListSizeColPercent(30)).toBe(4.5);
-    expect(pickListColumnWidthsMm(8).sizeMm).toBeCloseTo(23.75, 1);
-    expect(pickListColumnWidthsMm(13).sizeMm).toBeCloseTo(14.7, 1);
-    expect(pickListColumnWidthsMm(18).sizeMm).toBeCloseTo(11.35, 1);
-    expect(pickListColumnWidthsMm(8).articleMm).toBeCloseTo(47.5, 1);
-    expect(pickListColumnWidthsMm(18).articleMm).toBeCloseTo(40.4, 1);
+    expect(pickListColumnWidthsMm(8).sizeMm).toBeCloseTo(28.5, 1);
+    expect(pickListColumnWidthsMm(13).sizeMm).toBeCloseTo(17.45, 1);
+    expect(pickListColumnWidthsMm(18).sizeMm).toBeCloseTo(12.7, 1);
+    expect(pickListColumnWidthsMm(8).articleMm).toBeCloseTo(45.6, 1);
+    expect(pickListColumnWidthsMm(18).articleMm).toBeCloseTo(45.15, 1);
   });
 
   it("counts the digits of the longest figure", () => {
