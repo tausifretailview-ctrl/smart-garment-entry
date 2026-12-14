@@ -432,9 +432,9 @@ export function dayEndReportHtml(report: DayEndReport, opts: { detailed: boolean
 
   // Month to date / year to date
   const periodRows = report.periods
-    .map((p) => `<tr><td>${esc(p.label)}</td><td class="n">${p.bills}</td><td class="n">${m(p.sales)}</td><td class="n">${m(p.saleReturn)}</td><td class="n">${m(p.net)}</td><td class="n">${m(p.avgNetPerDay)}</td><td class="n">${m(p.avgBillsPerDay)}</td><td class="n">${m(p.avgQtyPerBill)}</td><td class="n">${m(p.avgAmtPerBill)}</td><td class="n">${p.days}</td></tr>`)
+    .map((p) => `<tr><td class="nw">${esc(p.label)}</td><td class="n">${p.bills}</td><td class="n">${m(p.sales)}</td><td class="n">${m(p.saleReturn)}</td><td class="n">${m(p.net)}</td><td class="n">${m(p.avgNetPerDay)}</td><td class="n">${m(p.avgBillsPerDay)}</td><td class="n">${m(p.avgQtyPerBill)}</td><td class="n">${m(p.avgAmtPerBill)}</td><td class="n">${p.days}</td></tr>`)
     .join("");
-  parts.push(`<table class="blk"><thead><tr><th></th><th class="n">POS<br>Bills</th><th class="n">Sales (POS)</th><th class="n">Sale Return</th><th class="n">Net Sales</th><th class="n">Avg Net<br>per Day</th><th class="n">Avg Bill<br>per Day</th><th class="n">Avg Qty<br>per Bill</th><th class="n">Avg POS<br>Amt/Bill</th><th class="n">Days</th></tr></thead><tbody>${periodRows}</tbody></table>`);
+  parts.push(`<table class="blk pd"><thead><tr><th></th><th class="n">POS<br>Bills</th><th class="n">Sales (POS)</th><th class="n">Sale Return</th><th class="n">Net Sales</th><th class="n">Avg Net<br>per Day</th><th class="n">Avg Bill<br>per Day</th><th class="n">Avg Qty<br>per Bill</th><th class="n">Avg POS<br>Amt/Bill</th><th class="n">Days</th></tr></thead><tbody>${periodRows}</tbody></table>`);
 
   if (opts.detailed) parts.push(detailedHtml(report));
 
@@ -443,25 +443,25 @@ export function dayEndReportHtml(report: DayEndReport, opts: { detailed: boolean
 
   return `<!doctype html><html><head><meta charset="utf-8"><title>Day-End Sales Report ${esc(inp.branchCode)} ${esc(inp.date)}</title><style>
 @page{size:A4 portrait;margin:10mm}
-body{font-family:"Courier New",Courier,monospace;font-size:10.5px;color:#000;margin:0}
-.hd{position:relative;margin-bottom:8px}.pg{position:absolute;right:0;top:0;font-family:Arial,sans-serif}
-h1{font-family:Arial,sans-serif;font-size:15px;margin:0}
-.sub{font-family:Arial,sans-serif;font-size:10.5px;margin-top:2px}
-h2{font-family:Arial,sans-serif;font-size:12px;margin:12px 0 4px;page-break-after:avoid}
+body{font-family:"Courier New",Courier,monospace;font-size:13.5px;line-height:1.3;color:#000;margin:0}
+.hd{position:relative;margin-bottom:8px}.pg{position:absolute;right:0;top:0;font-family:Arial,sans-serif;font-size:12px}
+h1{font-family:Arial,sans-serif;font-size:20px;margin:0}
+.sub{font-family:Arial,sans-serif;font-size:13px;margin-top:3px}
+h2{font-family:Arial,sans-serif;font-size:15px;margin:12px 0 4px;page-break-after:avoid}
 table{width:100%;border-collapse:collapse}
 table.blk{margin:6px 0 10px}table.half{width:75%}
-table.sm{font-size:9.5px}
-th{font-weight:normal;text-align:left;vertical-align:bottom;border-bottom:1px dashed #000;padding:2px 3px}
-td{padding:2px 3px;vertical-align:top}
-.n{text-align:right;white-space:nowrap}.r{text-align:right}
+table.sm{font-family:Arial,sans-serif;font-size:12px}table.pd{font-family:Arial,sans-serif;font-size:12.5px}
+th{font-weight:normal;text-align:left;vertical-align:bottom;border-bottom:1px dashed #000;padding:2px}
+td{padding:2px;vertical-align:top}
+.n{text-align:right;white-space:nowrap}.nw{white-space:nowrap}.r{text-align:right}
 tr.t td{border-top:1px dashed #000;font-weight:bold}
 tr.sep td{border-top:1px dashed #000}
-table.d th{border:1px solid #888;background:#eee;font-weight:bold}
+table.d{font-family:Arial,sans-serif;font-size:12.5px}table.d th,table.d td{padding:2px 3px}table.d th{border:1px solid #888;background:#eee;font-weight:bold}
 table.d td{border:1px solid #bbb}
 hr{border:0;border-top:1px dashed #000;margin:6px 0}
-.sig{display:flex;justify-content:space-between;margin-top:56px;font-family:Arial,sans-serif}
+.sig{display:flex;justify-content:space-between;margin-top:56px;font-family:Arial,sans-serif;font-size:13px}
 .sig div{width:28%;border-top:1px dashed #000;padding-top:3px;text-align:center}
-.foot{margin-top:14px;font-family:Arial,sans-serif;font-size:8.5px;color:#555}
+.foot{margin-top:14px;font-family:Arial,sans-serif;font-size:11px;color:#333}
 thead{display:table-header-group}tr{page-break-inside:avoid}
 @media screen{body{padding:16px}}
 </style></head><body>${parts.join("\n")}</body></html>`;
