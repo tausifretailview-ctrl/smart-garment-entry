@@ -206,6 +206,11 @@ function voucherCredit(v: { total_amount?: number | null; discount_amount?: numb
   return Math.max(0, Number(v.total_amount || 0) + Number(v.discount_amount || 0));
 }
 
+/** Bills that count toward the balance (not cancelled / hold). */
+export function filterBalanceValidSales(sales: CustomerBalanceCoreSale[]): CustomerBalanceCoreSale[] {
+  return filterValidSales(sales);
+}
+
 function filterValidSales(sales: CustomerBalanceCoreSale[]): CustomerBalanceCoreSale[] {
   return sales.filter(
     (s) =>
@@ -315,11 +320,24 @@ export function computePendingStandaloneSaleReturns(
   saleReturns: CustomerBalanceCoreSaleReturn[] | undefined,
   sales?: CustomerBalanceCoreSale[],
 ): number {
-  if (!saleReturns?.length) return 0;
+  return computePendingSaleReturnCreditByIndex(saleReturns, sales).reduce((s, v) => s + v, 0);
+}
+
+/**
+ * Per-return unclaimed credit, same order as `saleReturns` (0 for refunded / used up).
+ * Sums to {@link computePendingStandaloneSaleReturns}, so a list of pending credit notes
+ * built from it always matches the "Pending CN / return" figure on the balance strip.
+ * Pass sales filtered the same way the balance does ({@link filterBalanceValidSales}).
+ */
+export function computePendingSaleReturnCreditByIndex(
+  saleReturns: CustomerBalanceCoreSaleReturn[] | undefined,
+  sales?: CustomerBalanceCoreSale[],
+): number[] {
+  if (!saleReturns?.length) return [];
   const saleReturnAdjustById = saleReturnAdjustBySaleId(sales);
   const usedOnLinkedSale = linkedSaleReturnUseBySrIndex(saleReturns, saleReturnAdjustById);
 
-  let sum = 0;
+  const out = saleReturns.map(() => 0);
   for (let i = 0; i < saleReturns.length; i++) {
     const sr = saleReturns[i];
     if (isRefundedOrCashRefundSaleReturn(sr)) continue;
@@ -333,10 +351,10 @@ export function computePendingStandaloneSaleReturns(
       const net = Math.max(0, Number(sr.net_amount || 0));
       remaining = Math.min(remaining, Math.max(0, net - usedOnLinkedSale[i]));
     }
-    if (remaining > 0.005) sum += remaining;
+    if (remaining > 0.005) out[i] = remaining;
   }
 
-  return sum;
+  return out;
 }
 
 /**
