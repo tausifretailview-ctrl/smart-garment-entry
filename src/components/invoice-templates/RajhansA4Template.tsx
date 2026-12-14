@@ -96,7 +96,10 @@ export interface RajhansA4TemplateProps {
 const RAJHANS_FRAME_MM = 283;
 
 const INK = "#000";
-const LINE = "1px solid #000";
+/** Colour look for the WhatsApp PDF (Rajhans, Dec 2026): navy frame and bands, light blue fills. */
+const NAVY = "#0b3a5b";
+const TINT = "#e3edf7";
+const LINE = `1px solid ${NAVY}`;
 
 const fmt = (n: number) =>
   roundInvoiceMoney(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -232,20 +235,20 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
   const td: React.CSSProperties = {
     borderLeft: LINE,
     borderRight: LINE,
-    padding: "1.5px 4px",
-    fontSize: "11px",
-    lineHeight: 1.25,
+    padding: "2px 5px",
+    fontSize: "12px",
+    lineHeight: 1.3,
     verticalAlign: "top",
     color: INK,
   };
   const num: React.CSSProperties = { ...td, textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" };
-  const small: React.CSSProperties = { fontSize: "9.5px", lineHeight: 1.2 };
+  const small: React.CSSProperties = { fontSize: "10px", lineHeight: 1.2, color: NAVY, fontWeight: 600 };
 
   // ---- header (repeats on every page) -------------------------------------------------------
   const detailCell = (labelText: string, valueText: string, testId?: string, last = false) => (
     <div style={{ flex: 1, minWidth: 0, padding: "2px 5px", borderRight: last ? "none" : LINE, minHeight: "9mm", boxSizing: "border-box" }}>
       <div style={small}>{labelText}</div>
-      <div style={{ fontSize: "11px", fontWeight: 700, lineHeight: 1.25, wordBreak: "break-word" }} data-testid={testId}>
+      <div style={{ fontSize: "12px", fontWeight: 700, lineHeight: 1.3, wordBreak: "break-word" }} data-testid={testId}>
         {valueText}
       </div>
     </div>
@@ -260,8 +263,8 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
   const party = (heading: string, address: string, testId: string) => (
     <div style={{ padding: "2px 6px" }} data-testid={testId}>
       <div style={small}>{heading}</div>
-      <div style={{ fontSize: "12px", fontWeight: 800, textTransform: "uppercase", lineHeight: 1.25 }}>{customerName || "Walk-in Customer"}</div>
-      {address ? <div style={{ fontSize: "11px", lineHeight: 1.3, whiteSpace: "pre-line", textTransform: "uppercase" }}>{address}</div> : null}
+      <div style={{ fontSize: "13.5px", fontWeight: 800, textTransform: "uppercase", lineHeight: 1.3 }}>{customerName || "Walk-in Customer"}</div>
+      {address ? <div style={{ fontSize: "12px", lineHeight: 1.35, whiteSpace: "pre-line", textTransform: "uppercase" }}>{address}</div> : null}
       <table style={{ borderCollapse: "collapse", marginTop: "1px" }}>
         <tbody>
           {(
@@ -274,8 +277,8 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
             .filter(([, v]) => v)
             .map(([k, v]) => (
               <tr key={k}>
-                <td style={{ fontSize: "11px", paddingRight: "8px", whiteSpace: "nowrap" }}>{k}</td>
-                <td style={{ fontSize: "11px", fontWeight: k === "GSTIN/UIN" ? 700 : 400 }}>: {v}</td>
+                <td style={{ fontSize: "12px", paddingRight: "8px", whiteSpace: "nowrap" }}>{k}</td>
+                <td style={{ fontSize: "12px", fontWeight: k === "GSTIN/UIN" || k === "Mobile" ? 700 : 400 }}>: {v}</td>
               </tr>
             ))}
         </tbody>
@@ -286,7 +289,7 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
   const header = (
     <div className="rajhans-a4-header">
       {/* Shop: logo at both sides, name and address centred */}
-      <div style={{ position: "relative", borderBottom: LINE, padding: "5px 8px 4px", minHeight: "26mm", boxSizing: "border-box" }}>
+      <div style={{ position: "relative", borderBottom: LINE, padding: "5px 8px 5px", minHeight: "27mm", boxSizing: "border-box", background: "linear-gradient(#ffffff, #f3f8fc)" }}>
         {logoUrl
           ? (["left", "right"] as const).map((side) => (
               <img
@@ -299,23 +302,26 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
             ))
           : null}
         <div style={{ textAlign: "center", padding: logoUrl ? "0 33mm" : "0 4mm" }}>
-          <div style={{ fontSize: "24px", fontWeight: 800, lineHeight: 1.15, textTransform: "uppercase", letterSpacing: "0.3px" }} data-testid="rajhans-shop-name">
+          <div style={{ fontSize: "30px", fontWeight: 900, lineHeight: 1.1, textTransform: "uppercase", letterSpacing: "1.5px", color: NAVY }} data-testid="rajhans-shop-name">
             {businessName}
           </div>
           {shopAddress ? (
-            <div style={{ fontSize: "11px", fontWeight: 600, lineHeight: 1.3, whiteSpace: "pre-line", textTransform: "uppercase" }} data-testid="rajhans-shop-address">
+            <div style={{ fontSize: "12px", fontWeight: 600, lineHeight: 1.35, whiteSpace: "pre-line", textTransform: "uppercase", marginTop: "2px" }} data-testid="rajhans-shop-address">
               {shopAddress}
             </div>
           ) : null}
           {mobile || email ? (
-            <div style={{ fontSize: "11px", lineHeight: 1.3 }}>
-              {mobile ? `Mob : ${mobile}` : ""}
+            <div style={{ fontSize: "12px", lineHeight: 1.35 }}>
+              {mobile ? <><b>Mob :</b> {mobile}</> : ""}
               {mobile && email ? ", " : ""}
-              {email ? `E-Mail : ${email}` : ""}
+              {email ? <><b>E-Mail :</b> {email}</> : ""}
             </div>
           ) : null}
           {gstNumber || udyam ? (
-            <div style={{ fontSize: "11px", fontWeight: 700, lineHeight: 1.3 }} data-testid="rajhans-shop-gstin">
+            <div
+              style={{ display: "inline-block", marginTop: "3px", padding: "2px 10px", borderRadius: "3px", background: TINT, color: NAVY, fontSize: "12px", fontWeight: 800, lineHeight: 1.35 }}
+              data-testid="rajhans-shop-gstin"
+            >
               {[
                 gstNumber ? `GSTIN No : ${gstNumber}` : "",
                 udyam ? `UDYAM NO : ${udyam}` : "",
@@ -367,13 +373,14 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
               borderLeft: LINE,
               borderRight: LINE,
               borderBottom: LINE,
-              padding: "2px 2px",
-              fontSize: "10.5px",
-              fontWeight: 600,
+              padding: "4px 3px",
+              fontSize: "12px",
+              fontWeight: 800,
               textAlign: "center",
               verticalAlign: "middle",
               lineHeight: 1.15,
-              color: INK,
+              color: "#000",
+              background: TINT,
               ...edge(i),
             }}
           >
@@ -488,8 +495,8 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
   );
 
   // ---- closing (last page): Total row, words, GST table + QR, bank, signature --------------
-  const taxCell: React.CSSProperties = { border: LINE, padding: "1px 4px", fontSize: "10px", textAlign: "right", fontVariantNumeric: "tabular-nums" };
-  const taxHead: React.CSSProperties = { ...taxCell, textAlign: "center", fontWeight: 600 };
+  const taxCell: React.CSSProperties = { border: LINE, padding: "2px 4px", fontSize: "11px", textAlign: "right", fontVariantNumeric: "tabular-nums" };
+  const taxHead: React.CSSProperties = { ...taxCell, textAlign: "center", fontWeight: 800, background: TINT };
   const taxTotal = taxRows.reduce(
     (s, r) => ({ taxable: s.taxable + r.taxable, cgst: s.cgst + r.cgst, sgst: s.sgst + r.sgst, igst: s.igst + r.igst }),
     { taxable: 0, cgst: 0, sgst: 0, igst: 0 },
@@ -561,18 +568,18 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
         <tbody>
           <tr>
             {cols.map((c, i) => {
-              const base: React.CSSProperties = { ...td, ...edge(i), borderTop: LINE, borderBottom: LINE, paddingTop: "3px", paddingBottom: "3px" };
-              if (c.key === "desc") return <td key={c.key} style={{ ...base, textAlign: "right", fontWeight: 600 }}>Total</td>;
+              const base: React.CSSProperties = { ...td, ...edge(i), borderTop: LINE, borderBottom: LINE, paddingTop: "4px", paddingBottom: "4px", background: TINT };
+              if (c.key === "desc") return <td key={c.key} style={{ ...base, textAlign: "right", fontWeight: 800, fontSize: "13px" }}>Total</td>;
               if (c.key === "qty") {
                 return (
-                  <td key={c.key} style={{ ...base, ...num, ...edge(i), borderTop: LINE, borderBottom: LINE, fontWeight: 800 }} data-testid="rajhans-total-qty">
+                  <td key={c.key} style={{ ...base, ...num, ...edge(i), borderTop: LINE, borderBottom: LINE, fontWeight: 800, fontSize: "13px" }} data-testid="rajhans-total-qty">
                     {qtyText(totals.qty)} {totalUnit}
                   </td>
                 );
               }
               if (c.key === "amt") {
                 return (
-                  <td key={c.key} style={{ ...base, ...num, ...edge(i), borderTop: LINE, borderBottom: LINE, fontWeight: 800, fontSize: "12.5px" }} data-testid="rajhans-grand-total">
+                  <td key={c.key} style={{ ...base, ...num, ...edge(i), borderTop: LINE, borderBottom: LINE, fontWeight: 900, fontSize: "14px" }} data-testid="rajhans-grand-total">
                     ₹ {fmt(grandTotal)}
                   </td>
                 );
@@ -583,14 +590,24 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
         </tbody>
       </table>
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", padding: "2px 6px", borderBottom: LINE }}>
-        <div>
-          <div style={small}>Amount Chargeable (in words)</div>
-          <div style={{ fontSize: "11.5px", fontWeight: 800 }} data-testid="rajhans-words">
+      {/* Amount in words beside the navy NET AMOUNT band */}
+      <div style={{ display: "flex", alignItems: "stretch", borderBottom: LINE }}>
+        <div style={{ flex: 1, minWidth: 0, padding: "4px 6px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: "6px" }}>
+            <div style={small}>Amount Chargeable (in words)</div>
+            <div style={{ fontSize: "10px", fontStyle: "italic", whiteSpace: "nowrap" }}>E. &amp; O.E</div>
+          </div>
+          <div style={{ fontSize: "12.5px", fontWeight: 800 }} data-testid="rajhans-words">
             {rajhansAmountInWords(grandTotal)}
           </div>
         </div>
-        <div style={{ fontSize: "10px", fontStyle: "italic", whiteSpace: "nowrap" }}>E. &amp; O.E</div>
+        <div
+          style={{ width: "48%", flexShrink: 0, background: NAVY, color: "#fff", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 10px", boxSizing: "border-box" }}
+          data-testid="rajhans-net-amount"
+        >
+          <span style={{ fontSize: "14px", fontWeight: 800, letterSpacing: "1.5px" }}>NET AMOUNT</span>
+          <span style={{ fontSize: "22px", fontWeight: 900, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>₹ {fmt(grandTotal)}</span>
+        </div>
       </div>
 
       <div style={{ display: "flex" }}>
@@ -607,10 +624,10 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
           ) : null}
           {taxTable}
           {terms.length > 0 || clean(notes) ? (
-            <div style={{ fontSize: "9.5px", lineHeight: 1.3 }}>
+            <div style={{ fontSize: "10.5px", lineHeight: 1.35 }}>
               {terms.length > 0 ? (
                 <>
-                  <div style={{ fontWeight: 700, textDecoration: "underline" }}>Declaration</div>
+                  <div style={{ fontWeight: 800, color: NAVY, textDecoration: "underline" }}>Declaration</div>
                   {terms.map((t, i) => (
                     <div key={i}>
                       {terms.length > 1 ? `${i + 1}. ` : ""}
@@ -633,7 +650,7 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
           <div style={{ padding: "4px 6px", flex: 1 }}>
             {hasBank ? (
               <>
-                <div style={{ fontSize: "10.5px" }}>Company&apos;s Bank Details</div>
+                <div style={{ fontSize: "11.5px", fontWeight: 800, color: NAVY, marginBottom: "2px" }}>Company&apos;s Bank Details</div>
                 <table style={{ borderCollapse: "collapse" }} data-testid="rajhans-bank">
                   <tbody>
                     {(
@@ -647,8 +664,8 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
                       .filter(([, v]) => v)
                       .map(([k, v]) => (
                         <tr key={k}>
-                          <td style={{ fontSize: "10.5px", paddingRight: "6px", whiteSpace: "nowrap" }}>{k}</td>
-                          <td style={{ fontSize: "10.5px", fontWeight: 700 }}>: {v}</td>
+                          <td style={{ fontSize: "11.5px", paddingRight: "6px", whiteSpace: "nowrap", lineHeight: 1.4 }}>{k}</td>
+                          <td style={{ fontSize: "11.5px", fontWeight: 700, lineHeight: 1.4 }}>: {v}</td>
                         </tr>
                       ))}
                   </tbody>
@@ -668,9 +685,9 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
               justifyContent: "space-between",
             }}
           >
-            <div style={{ fontSize: "11px", fontWeight: 800 }}>for {businessName}</div>
+            <div style={{ fontSize: "12.5px", fontWeight: 800, color: NAVY }}>for {businessName}</div>
             {stampImageBase64 ? <img src={stampImageBase64} alt="" style={{ width: stampW, maxHeight: "15mm", objectFit: "contain" }} /> : null}
-            <div style={{ fontSize: "10.5px" }}>Authorised Signatory</div>
+            <div style={{ fontSize: "11.5px", fontWeight: 600 }}>Authorised Signatory</div>
           </div>
         </div>
       </div>
@@ -742,10 +759,13 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
   const pageCount = pages.length;
 
   const titleBar = (copyLabel: string) => (
-    <div className="rajhans-a4-titlebar" style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "end", padding: "0 2px 2px" }}>
+    <div
+      className="rajhans-a4-titlebar"
+      style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", padding: "3px 6px", background: NAVY, color: "#fff", border: LINE, borderBottom: "none" }}
+    >
       <span />
-      <span style={{ fontSize: "14px", fontWeight: 700 }} data-testid="rajhans-title">{titleText}</span>
-      <span style={{ fontSize: "9.5px", fontStyle: "italic", textAlign: "right" }} data-testid="rajhans-copy-label">
+      <span style={{ fontSize: "15px", fontWeight: 800, letterSpacing: "2px", textTransform: "uppercase" }} data-testid="rajhans-title">{titleText}</span>
+      <span style={{ fontSize: "10px", fontStyle: "italic", textAlign: "right" }} data-testid="rajhans-copy-label">
         ({copyLabel})
       </span>
     </div>
@@ -858,8 +878,8 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
                     {isLast ? closing : null}
                   </div>
                 </div>
-                <div style={{ textAlign: "center", fontSize: "10px", lineHeight: 1.35, paddingTop: "2px" }}>
-                  {jurisdiction ? <div style={{ fontWeight: 600, textTransform: "uppercase" }} data-testid="rajhans-jurisdiction">{jurisdiction}</div> : null}
+                <div style={{ textAlign: "center", fontSize: "10.5px", lineHeight: 1.35, paddingTop: "2px" }}>
+                  {jurisdiction ? <div style={{ fontWeight: 700, color: NAVY, textTransform: "uppercase" }} data-testid="rajhans-jurisdiction">{jurisdiction}</div> : null}
                   <div style={{ position: "relative" }}>
                     {clean(customFooterText) || "This is a Computer Generated Invoice"}
                     {pageCount > 1 ? (
