@@ -1671,7 +1671,7 @@ export default function SalesInvoiceDashboard() {
       const { data, error } = await supabase
         .from("sales")
         .select(
-          "id, sale_number, sale_date, customer_id, customer_name, customer_phone, customer_address, total_qty, gross_amount, discount_amount, flat_discount_amount, net_amount, paid_amount, sale_return_adjust, credit_applied, payment_status, payment_method, delivery_status, salesman, due_date, is_cancelled, cash_amount, card_amount, upi_amount, notes, other_charges, round_off",
+          "id, sale_number, sale_date, customer_id, customer_name, customer_phone, customer_address, total_qty, gross_amount, discount_amount, flat_discount_amount, net_amount, paid_amount, sale_return_adjust, credit_applied, payment_status, payment_method, delivery_status, salesman, due_date, is_cancelled, cash_amount, card_amount, upi_amount, notes, other_charges, round_off, tax_type",
         )
         .eq("organization_id", orgId)
         .eq("sale_type", "invoice")
@@ -2123,8 +2123,11 @@ export default function SalesInvoiceDashboard() {
     const needsCustomerPoints = invoice.customer_id && invoice.customers?.points_balance == null;
     const needsCnAdjustDate =
       Number(invoice.sale_return_adjust || 0) > 0.005 && !invoice.cn_adjust_date;
+    // The bill's own GST type: without it the print falls back to the shop's default (RAJHANS
+    // INV/26-27/2, Inclusive, printed as Exclusive with a made-up Disc 4.76 %).
+    const needsTaxType = invoice.tax_type === undefined;
     
-    if (!needsItems && !needsCustomerGst && !needsCustomerPoints && !needsCnAdjustDate && invoice.financerDetails) {
+    if (!needsItems && !needsCustomerGst && !needsCustomerPoints && !needsCnAdjustDate && !needsTaxType && invoice.financerDetails) {
       return invoice;
     }
     
@@ -2163,6 +2166,11 @@ export default function SalesInvoiceDashboard() {
         updatedInvoice.sale_items = saleItems;
       }
       
+      if (needsTaxType) {
+        const { data: sale } = await supabase.from('sales').select('tax_type').eq('id', invoice.id).maybeSingle();
+        updatedInvoice.tax_type = (sale as { tax_type?: string | null } | null)?.tax_type ?? null;
+      }
+
       // Fetch customer GST number if not already loaded via join
       if (needsCustomerGst || needsCustomerPoints) {
         const { data: customer } = await supabase

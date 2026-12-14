@@ -8,6 +8,7 @@ import {
   rajhansDescription,
   rajhansDiscText,
   rajhansDiscountPercent,
+  rajhansPrintTaxType,
   rajhansSplitNote,
   rajhansSplitUdyam,
   rajhansTotalQtyUnit,
@@ -94,6 +95,42 @@ describe("Rajhans A4 (Krazykat layout) figures", () => {
     expect(inv.lines.map((l) => [l.rate, l.discountPercent, l.amount])).toEqual([[435, 0, 2610], [435, 0, 2610]]);
     expect(inv.totals).toMatchObject({ amount: 5220, discount: 0, taxable: 4971.42, cgst: 124.29, sgst: 124.29 });
     expect(inv.taxRows[0]).toMatchObject({ rate: 5, cgst: 124.29, sgst: 124.29, igst: 0 });
+  });
+
+  it("INV/26-27/2 handed Exclusive with GST-inclusive service lines: no made-up Disc 4.76 %", () => {
+    const apron = (size: string) => ({ particulars: "APRON WITH MASK & CAP", size, qty: 6, rate: 435, total: 2610, gstPercent: 5 });
+    const inv = computeRajhansInvoice([apron("38"), apron("40")], {
+      taxType: "exclusive",
+      grandTotal: 5220,
+      sellerGstin: MH,
+      buyerGstin: MH2,
+      taxableAmount: 4971.42,
+      cgstAmount: 124.29,
+      sgstAmount: 124.29,
+    });
+    expect(inv.inclusive).toBe(true);
+    expect(inv.lines.map((l) => [l.rate, l.discountPercent, l.amount])).toEqual([[435, 0, 2610], [435, 0, 2610]]);
+    expect(inv.totals).toMatchObject({ amount: 5220, discount: 0, taxable: 4971.42, cgst: 124.29, sgst: 124.29 });
+  });
+
+  it("rajhansPrintTaxType: real Exclusive lines stay Exclusive; inclusive-priced lines read Inclusive", () => {
+    // 6 × ₹435 + 5% = 2,740.50: a true exclusive line.
+    expect(rajhansPrintTaxType([{ qty: 6, rate: 435, total: 2740.5, gstPercent: 5 }], "exclusive")).toBe("exclusive");
+    // 10 % line discount, rate incl. GST: 2 × 500 − 10 % = 900 = line total.
+    expect(rajhansPrintTaxType([{ qty: 2, rate: 500, total: 900, gstPercent: 5, discountPercent: 10 }], "exclusive")).toBe("inclusive");
+    // One exclusive line keeps the whole bill exclusive.
+    expect(
+      rajhansPrintTaxType(
+        [
+          { qty: 6, rate: 435, total: 2610, gstPercent: 5 },
+          { qty: 1, rate: 100, total: 105, gstPercent: 5 },
+        ],
+        "exclusive",
+      ),
+    ).toBe("exclusive");
+    // No GST on any line: unchanged.
+    expect(rajhansPrintTaxType([{ qty: 1, rate: 100, total: 100, gstPercent: 0 }], "exclusive")).toBe("exclusive");
+    expect(rajhansPrintTaxType([{ qty: 1, rate: 100, total: 100, gstPercent: 5 }], "no_gst")).toBe("no_gst");
   });
 
   it("inclusive bill with a flat bill discount shows it in GST-inclusive terms", () => {
