@@ -72,3 +72,21 @@ export const compareSizes = (a: string, b: string): number => {
 /** Sort an array of size strings in-place (or return new array). */
 export const sortSizes = (sizes: string[]): string[] =>
   [...sizes].sort(compareSizes);
+
+/**
+ * Comparator for sizes in a size group's order. A size the group does not list (e.g. 6 on an
+ * article whose group is 7-10) goes where it belongs among the group's sizes by the standard
+ * order (6 before 7), not to the end. Matching ignores case, spaces and leading zeros.
+ */
+export const sizeGroupOrderComparator = (order: readonly string[]) => {
+  const keys = order.map((s) => sizeMatrixKey(s));
+  const rank = (size: string): number => {
+    const key = sizeMatrixKey(size);
+    const idx = keys.indexOf(key);
+    if (idx !== -1) return idx;
+    // Not in the group: just before the first group size that sorts after it.
+    const after = order.findIndex((s) => compareSizes(size, s) < 0);
+    return (after === -1 ? order.length : after) - 0.5;
+  };
+  return (a: string, b: string): number => rank(a) - rank(b) || compareSizes(a, b);
+};
