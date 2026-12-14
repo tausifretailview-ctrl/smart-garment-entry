@@ -124,6 +124,7 @@ import {
 } from "@/utils/productEntryUnsavedDraft";
 import { expandRowsIntoPieces, isPerPieceBarcodeEnabled, isPerPieceMeasuredUom } from "@/utils/purchasePerPieceBarcode";
 import { generateNextBarcodes } from "@/lib/data/barcodeSeries";
+import { nextServiceBarcode } from "@/lib/data/serviceBarcodeSeries";
 import {
   fetchGroupBarcodeForProductName,
   fillBlankBarcodesWithGroupBarcode,
@@ -865,6 +866,38 @@ export const ProductEntryDialog = ({
   const [imeiScanOpen, setImeiScanOpen] = useState(false);
   const [imeiScanColor, setImeiScanColor] = useState<string>("");
   
+  // Service products: show the next number of the shop's own service series (1, 2, 3 ...) in the
+  // barcode box right away; the user can overwrite it. Goods keep the normal series.
+  const serviceBarcodeReqRef = useRef(0);
+  const prefillServiceBarcode = () => {
+    if (noBarcode || !currentOrganization?.id) {
+      if (isAutoBarcode) autoBarcodePending.current = true;
+      return;
+    }
+    const req = ++serviceBarcodeReqRef.current;
+    void nextServiceBarcode(currentOrganization.id)
+      .catch((e) => {
+        console.error("Service barcode lookup failed:", e);
+        return "";
+      })
+      .then((code) => {
+        if (req !== serviceBarcodeReqRef.current) return;
+        if (!code) {
+          // No service number: fall back to the normal series (now, or on save in purchase).
+          if (isAutoBarcode) {
+            autoBarcodePending.current = true;
+            setVariants((prev) => [...prev]);
+          }
+          return;
+        }
+        setVariants((prev) =>
+          prev.length === 1 && prev[0].size === "None" && !String(prev[0].barcode || "").trim()
+            ? [variantWithGeneratedBarcode(prev[0], code)]
+            : prev,
+        );
+      });
+  };
+
   // Auto-generate barcodes when variants are created with empty barcodes (only in auto mode)
   // In purchase context (hideOpeningQty), defer barcode generation to save time — only for sizes with qty > 0
   useEffect(() => {
@@ -1477,7 +1510,7 @@ export const ProductEntryDialog = ({
         purchase_qty: 1,
       }]);
       setShowVariants(true);
-      if (isAutoBarcode) autoBarcodePending.current = true;
+      prefillServiceBarcode();
     }
   }, [formData.product_type]);
 
@@ -2194,14 +2227,14 @@ export const ProductEntryDialog = ({
         pur_price: formData.default_pur_price ?? 1,
         sale_price: formData.default_sale_price ?? 1,
         mrp: null,
-        barcode: "",   // User can type 501, 502, or leave blank for auto
+        barcode: "",   // Filled with the next service number; user can type their own
         active: true,
         opening_qty: 0,
         purchase_qty: 1,  // Service needs qty=1 to pass purchase_qty>0 filters
       };
-      // Only auto-generate if in auto mode AND barcode is blank
-      if (isAutoBarcode) autoBarcodePending.current = true;
       setVariants([newVariant]);
+      // Next number of the shop's service series; blank → normal series as before
+      prefillServiceBarcode();
       setShowVariants(true);
       return;
     }
