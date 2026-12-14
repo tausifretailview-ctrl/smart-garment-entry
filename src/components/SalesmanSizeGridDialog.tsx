@@ -8,7 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, Minus, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { FIELD_SALES_SAFE_BOTTOM, FIELD_SALES_SAFE_TOP } from "@/hooks/useFieldSalesShell";
-import { compareSizes } from "@/utils/sizeSort";
+import { compareSizes, sizeGroupOrderComparator } from "@/utils/sizeSort";
 import {
   shareBoxQty,
   sizeGroupSheetSections,
@@ -188,14 +188,8 @@ export function SalesmanSizeGridDialog({
     // Sort each color's variants by size order from DB, falling back to standard garment order
     Object.keys(grouped).forEach(color => {
       if (sizeOrder.length > 0) {
-        grouped[color] = [...grouped[color]].sort((a, b) => {
-          const aIndex = sizeOrder.indexOf(a.size);
-          const bIndex = sizeOrder.indexOf(b.size);
-          if (aIndex === -1 && bIndex === -1) return compareSizes(a.size, b.size);
-          if (aIndex === -1) return 1;
-          if (bIndex === -1) return -1;
-          return aIndex - bIndex;
-        });
+        const cmp = sizeGroupOrderComparator(sizeOrder);
+        grouped[color] = [...grouped[color]].sort((a, b) => cmp(a.size, b.size));
       } else {
         grouped[color] = [...grouped[color]].sort((a, b) => compareSizes(a.size, b.size));
       }
@@ -220,14 +214,7 @@ export function SalesmanSizeGridDialog({
           sections.length > 1 && !(group && group.sizes.length > 0)
             ? [...section.cells].sort((a, b) => compareSizes(a.size, b.size))
             : group && group.sizes.length > 0
-            ? [...section.cells].sort((a, b) => {
-                const ai = group.sizes.indexOf(a.size);
-                const bi = group.sizes.indexOf(b.size);
-                if (ai === -1 && bi === -1) return compareSizes(a.size, b.size);
-                if (ai === -1) return 1;
-                if (bi === -1) return -1;
-                return ai - bi;
-              })
+            ? [...section.cells].sort((a, b) => sizeGroupOrderComparator(group.sizes)(a.size, b.size))
             : section.cells;
         const range = sizeRangeLabel(cells.map((c) => c.size));
         return { ...section, cells, label: group?.name || range };
@@ -245,14 +232,8 @@ export function SalesmanSizeGridDialog({
         .map((section) => {
           const group = section.sizeGroupId ? groupsById.get(section.sizeGroupId) : undefined;
           const order = group?.sizes ?? [];
-          const boxes = [...section.boxes].sort((a, b) => {
-            const ai = order.indexOf(a.size);
-            const bi = order.indexOf(b.size);
-            if (ai === -1 && bi === -1) return compareSizes(a.size, b.size);
-            if (ai === -1) return 1;
-            if (bi === -1) return -1;
-            return ai - bi;
-          });
+          const cmp = sizeGroupOrderComparator(order);
+          const boxes = [...section.boxes].sort((a, b) => cmp(a.size, b.size));
           const first = Math.min(...boxes.map((b) => parseFloat(b.size)).filter((n) => Number.isFinite(n)), Infinity);
           return {
             key: section.key,
