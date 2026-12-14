@@ -174,12 +174,13 @@ export function computeRajhansInvoice(
 }
 
 /**
- * The GST mode the bill is printed in. A bill saved as Exclusive whose lines were priced
- * GST-inclusive (Qty × Rate less the line's discount = the line total, GST already inside;
- * RAJHANS INV/26-27/2: service APRON WITH MASK & CAP 6 × ₹435 = ₹2,610 at 5%, bill ₹5,220)
- * prints as an Inclusive bill. Read as Exclusive it showed Rate 435, a made-up Disc 4.76 %
- * (the 5 % GST taken back out, 1 − 1/1.05) and Amount 2,485.71 with SGST/CGST added under it.
- * A real Exclusive line (rate before GST, line total = Qty × Rate + GST) is left as it is.
+ * The GST mode the bill is printed in. Safety net for a print that is handed the wrong GST type
+ * (RAJHANS INV/26-27/2, Dec 2026: an Inclusive bill printed from the Sales dashboard, whose rows
+ * had no tax_type, so the shop's Exclusive default was used). Its lines are priced GST-inclusive
+ * (6 × ₹435 = ₹2,610 at 5%, Qty × Rate less the line's discount = the line total), so it prints
+ * as Inclusive; read as Exclusive it showed a made-up Disc 4.76 % (1 − 1/1.05) and Amount
+ * 2,485.71 with SGST/CGST added under it. A real Exclusive line (line total = Qty × Rate + GST)
+ * keeps the bill Exclusive.
  */
 export function rajhansPrintTaxType(
   items: readonly Pick<RajhansItemInput, "qty" | "rate" | "total" | "gstPercent" | "discountPercent">[],

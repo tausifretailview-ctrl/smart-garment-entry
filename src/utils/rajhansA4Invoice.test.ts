@@ -97,7 +97,7 @@ describe("Rajhans A4 (Krazykat layout) figures", () => {
     expect(inv.taxRows[0]).toMatchObject({ rate: 5, cgst: 124.29, sgst: 124.29, igst: 0 });
   });
 
-  it("INV/26-27/2 saved as Exclusive with GST-inclusive service lines: no made-up Disc 4.76 %", () => {
+  it("INV/26-27/2 handed Exclusive with GST-inclusive service lines: no made-up Disc 4.76 %", () => {
     const apron = (size: string) => ({ particulars: "APRON WITH MASK & CAP", size, qty: 6, rate: 435, total: 2610, gstPercent: 5 });
     const inv = computeRajhansInvoice([apron("38"), apron("40")], {
       taxType: "exclusive",
