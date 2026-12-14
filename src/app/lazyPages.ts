@@ -3,6 +3,7 @@
  * (Plan Phase 4, S3) so the shell file only wires providers.
  */
 import { lazyWithRetry } from "@/lib/chunkLoadRetry";
+import { lazyEntryRoute } from "@/lib/entryRouteChunk";
 
 export const OAuthConsent = lazyWithRetry(() => import("@/pages/OAuthConsent"));
 export const OrganizationManagement = lazyWithRetry(() => import("@/pages/OrganizationManagement"));
@@ -12,7 +13,8 @@ export const ProductEntry = lazyWithRetry(() => import("@/pages/ProductEntry"));
 export const PurchaseEntry = lazyWithRetry(() => import("@/pages/PurchaseEntry"));
 export const PurchaseBillDashboard = lazyWithRetry(() => import("@/pages/PurchaseBillDashboard"));
 export const PurchaseReturnDashboard = lazyWithRetry(() => import("@/pages/PurchaseReturnDashboard"));
-export const PurchaseReturnEntry = lazyWithRetry(() => import("@/pages/PurchaseReturnEntry"));
+// Bill screen outside the tab cache: draws in the same frame once warmed (no splash flash).
+export const PurchaseReturnEntry = lazyEntryRoute("purchase-return-entry", () => import("@/pages/PurchaseReturnEntry"));
 export const BarcodePrinting = lazyWithRetry(() => import("@/pages/BarcodePrinting"));
 export const StockReport = lazyWithRetry(() => import("@/pages/StockReport"));
 export const StockSummary = lazyWithRetry(() => import("@/pages/StockSummary"));
@@ -25,13 +27,17 @@ export const Profile = lazyWithRetry(() => import("@/pages/Profile"));
 export const POSSales = lazyWithRetry(() => import("@/pages/POSSales"));
 export const PosDeliveryChallan = lazyWithRetry(() => import("@/pages/PosDeliveryChallan"));
 export const POSDashboard = lazyWithRetry(() => import("@/pages/POSDashboard"));
-export const SalesInvoice = lazyWithRetry(() => import("@/pages/SalesInvoice"));
+// Bill screen outside the tab cache: draws in the same frame once warmed (no splash flash).
+export const SalesInvoice = lazyEntryRoute("sales-invoice", () => import("@/pages/SalesInvoice"));
 export const SalesInvoiceDashboard = lazyWithRetry(() => import("@/pages/SalesInvoiceDashboard"));
-export const SaleReturnEntry = lazyWithRetry(() => import("@/pages/SaleReturnEntry"));
+// Bill screen outside the tab cache: draws in the same frame once warmed (no splash flash).
+export const SaleReturnEntry = lazyEntryRoute("sale-return-entry", () => import("@/pages/SaleReturnEntry"));
 export const SaleReturnDashboard = lazyWithRetry(() => import("@/pages/SaleReturnDashboard"));
-export const QuotationEntry = lazyWithRetry(() => import("@/pages/QuotationEntry"));
+// Bill screen outside the tab cache: draws in the same frame once warmed (no splash flash).
+export const QuotationEntry = lazyEntryRoute("quotation-entry", () => import("@/pages/QuotationEntry"));
 export const QuotationDashboard = lazyWithRetry(() => import("@/pages/QuotationDashboard"));
-export const SaleOrderEntry = lazyWithRetry(() => import("@/pages/SaleOrderEntry"));
+// Bill screen outside the tab cache: draws in the same frame once warmed (no splash flash).
+export const SaleOrderEntry = lazyEntryRoute("sale-order-entry", () => import("@/pages/SaleOrderEntry"));
 export const SaleOrderDashboard = lazyWithRetry(() => import("@/pages/SaleOrderDashboard"));
 export const DispatchDashboard = lazyWithRetry(() => import("@/pages/DispatchDashboard"));
 export const PurchaseOrderEntry = lazyWithRetry(() => import("@/pages/PurchaseOrderEntry"));

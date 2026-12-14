@@ -457,10 +457,17 @@ const prefetchCache = new Map<string, Promise<TabPageModule>>();
 const prefetchStartedAt = new Map<string, number>();
 /** Tab paths whose lazy chunk module is already resolved in memory. */
 const loadedChunkPaths = new Set<string>();
+/** The resolved page modules, so a route can draw an already-downloaded page in the same frame. */
+const loadedModules = new Map<string, TabPageModule>();
 
 /** True when the page chunk is already downloaded — it can mount synchronously. */
 export function isTabPageChunkLoaded(path: string): boolean {
   return loadedChunkPaths.has(resolveTabCachePath(path));
+}
+
+/** The page component when its chunk is already downloaded (warmed after login), else null. */
+export function getLoadedTabPageComponent(path: string): ComponentType<unknown> | null {
+  return loadedModules.get(resolveTabCachePath(path))?.default ?? null;
 }
 
 /** True when loadTabPageModule has started and has not yet resolved or failed. */
@@ -487,6 +494,7 @@ function loadTabPageModule(path: string): Promise<TabPageModule> | null {
   const promise = importWithRetry(def.loader, { recoverStaleChunk: false })
     .then((mod) => {
       loadedChunkPaths.add(resolved);
+      loadedModules.set(resolved, mod);
       recordTabChunkLoadEvent(resolved, "resolved");
       return mod;
     })
@@ -580,6 +588,7 @@ export function resetTabPageChunk(path: string): void {
   prefetchStartedAt.delete(resolved);
   lazyCache.delete(resolved);
   loadedChunkPaths.delete(resolved);
+  loadedModules.delete(resolved);
 }
 
 /**

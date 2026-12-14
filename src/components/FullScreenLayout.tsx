@@ -56,12 +56,14 @@ export const FullScreenLayout = ({ children }: FullScreenLayoutProps) => {
     if (isEntryFullscreenPage) initUIScale();
   }, [isEntryFullscreenPage]);
 
+  // Bill screens (Sale Bill, …) draw without the fade + 10px slide-up: on a heavy bill it read
+  // as the whole page flickering and jumping on open (Dec 2026). Other pages keep it.
   if (sharedShell) {
     return (
       <main
         className={cn(
           isEntryFullscreenPage
-            ? `${entryPageLayoutMainClass}${inTabCachePane ? "" : " animate-fade-in"}`
+            ? entryPageLayoutMainClass
             : isFillHeightWorkspace
               ? cn(
                   "flex flex-1 flex-col min-h-0 min-w-0 overflow-hidden",
@@ -130,7 +132,7 @@ export const FullScreenLayout = ({ children }: FullScreenLayoutProps) => {
                 <main
                   className={
                     isEntryFullscreenPage
-                      ? `${entryPageLayoutMainClass} animate-fade-in`
+                      ? entryPageLayoutMainClass
                       : isFillHeightWorkspace
                         ? cn(
                             "flex flex-1 flex-col min-h-0 min-w-0",
