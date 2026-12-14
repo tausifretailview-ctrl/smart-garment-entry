@@ -137,3 +137,59 @@ export async function claimSaleOrderLines(
     done.push(c);
   }
 }
+
+/**
+ * Merge (Dec 2026): a customer's 2-3 pending orders from different days billed as one Sale Bill.
+ * Each order keeps its own lines and quantities; only the bill is shared.
+ */
+export type MergeableOrder = {
+  id: string;
+  order_number?: string | null;
+  customer_id?: string | null;
+  customer_name?: string | null;
+  status?: string | null;
+  tax_type?: string | null;
+};
+
+/** Why these orders cannot go on one bill, or null when they can. */
+export function mergeOrdersProblem(orders: readonly MergeableOrder[]): string | null {
+  if (orders.length < 2) return "Tick two or more orders of the same customer.";
+  const notOpen = orders.find((o) => !(CONVERTIBLE_SALE_ORDER_STATUSES as readonly string[]).includes(String(o.status ?? "")));
+  if (notOpen) return `${notOpen.order_number || "An order"} is not pending. Only pending or partial orders can be merged.`;
+  const customerKey = (o: MergeableOrder) => String(o.customer_id || o.customer_name || "").trim().toLowerCase();
+  if (new Set(orders.map(customerKey)).size > 1) return "The ticked orders are for different customers. Merge only one customer's orders.";
+  const taxKey = (o: MergeableOrder) => (o.tax_type === "exclusive" ? "exclusive" : "inclusive");
+  if (new Set(orders.map(taxKey)).size > 1) return "Some ticked orders are GST inclusive and some exclusive. Convert them separately.";
+  return null;
+}
+
+/** "SO/1" or "SO/1, SO/2" for the bill's note. */
+export function convertedFromNote(orderNumbers: readonly string[]): string {
+  const list = orderNumbers.filter(Boolean);
+  return list.length > 1 ? `Converted from Sale Orders ${list.join(", ")}` : `Converted from Sale Order ${list[0] ?? ""}`;
+}
+
+/**
+ * Default convert quantities when several orders ask for the same item: stock is shared, so
+ * the older order's line gets it first and later lines get what is left.
+ */
+export function shareStockAcrossLines<T extends { stockKey: string; pending_qty: number; stock_qty: number }>(
+  lines: readonly T[],
+): Array<T & { convert_qty: number; selected: boolean }> {
+  const used = new Map<string, number>();
+  return lines.map((l) => {
+    const left = Math.max(0, l.stock_qty - (used.get(l.stockKey) ?? 0));
+    const qty = Math.max(0, Math.min(l.pending_qty, left));
+    used.set(l.stockKey, (used.get(l.stockKey) ?? 0) + qty);
+    return { ...l, convert_qty: qty, selected: qty > 0 };
+  });
+}
+
+/** Item (by stock key) whose ticked quantities add up to more than its stock, or null. */
+export function overStockLine<T extends { stockKey: string; stock_qty: number; convert_qty: number; product_name?: string; size?: string }>(
+  lines: readonly T[],
+): T | null {
+  const total = new Map<string, number>();
+  for (const l of lines) total.set(l.stockKey, (total.get(l.stockKey) ?? 0) + (Number(l.convert_qty) || 0));
+  return lines.find((l) => (total.get(l.stockKey) ?? 0) > l.stock_qty + 1e-9) ?? null;
+}
