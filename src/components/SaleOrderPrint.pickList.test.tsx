@@ -47,12 +47,11 @@ describe("Available Stock Pick List: which figure is stock and which is the orde
   it("prints STOCK and ORDER beside the two figures, not 22/1", () => {
     const { doc, html } = render(shoes);
     const cells = [...doc.querySelectorAll("tbody tr")][0].querySelectorAll("[data-pick-cell]");
-    // Size 5, size 6, then the row total.
-    expect(cells.length).toBe(3);
+    // Size 5 and size 6 only: no Total column (Jindal, Dec 2026).
+    expect(cells.length).toBe(2);
     expect(cells[0].textContent).toBe("STOCK22ORDER1");
     expect(cells[0].querySelector("[data-pick-stock]")?.textContent).toBe("22");
     expect(cells[0].querySelector("[data-pick-order]")?.textContent).toBe("1");
-    expect(cells[2].textContent).toBe("STOCK31ORDER13");
     expect(html).not.toContain("Avl / Ord");
     expect(doc.body.textContent).not.toContain("22/1");
   });
@@ -95,14 +94,33 @@ describe("Available Stock Pick List: which figure is stock and which is the orde
     expect(first.textContent).toBe("S100O105");
     expect(doc.querySelector("[data-pick-legend]")!.textContent).toContain("S = pieces in stock now");
     expect(doc.querySelector("[data-pick-legend]")!.textContent).toContain("O = pieces ordered");
-    // 18 sizes + the row total, then the totals row.
-    expect([...doc.querySelectorAll("tbody tr")][0].querySelectorAll("[data-pick-cell]").length).toBe(19);
+    // 18 sizes, no row total.
+    expect([...doc.querySelectorAll("tbody tr")][0].querySelectorAll("[data-pick-cell]").length).toBe(18);
   });
 
   it("a size that is not on the order stays a dash", () => {
     const { doc } = render([line("SHOES", "5", 1, 22, shoeSizes)]);
     const row = [...doc.querySelectorAll("tbody tr")][0];
-    expect(row.querySelectorAll("[data-pick-cell]").length).toBe(2);
-    expect(doc.querySelectorAll("thead th").length).toBe(4);
+    expect(row.querySelectorAll("[data-pick-cell]").length).toBe(1);
+    // Sr, Article / Colour, size 5: no Total header.
+    expect(doc.querySelectorAll("thead th").length).toBe(3);
+  });
+
+  it("no Total column; the bottom Total row still totals each size", () => {
+    const { doc } = render(shoes);
+    const heads = [...doc.querySelectorAll("thead th")].map((th) => th.textContent);
+    expect(heads).toEqual(["Sr", "Article / Colour", "5", "6"]);
+    const rows = [...doc.querySelectorAll("tbody tr")];
+    const totals = rows[rows.length - 1];
+    expect(totals.textContent).toContain("Total");
+    expect(totals.querySelectorAll("[data-pick-cell]").length).toBe(2);
+  });
+
+  it("each cell fills its column so labels and figures line up", () => {
+    const { doc } = render(shoes);
+    const cell = doc.querySelector<HTMLElement>("[data-pick-cell]")!;
+    expect(cell.style.display).toBe("grid");
+    expect(cell.style.width).toBe("100%");
+    expect(cell.style.gridTemplateColumns).toBe("auto 1fr");
   });
 });

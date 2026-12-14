@@ -615,8 +615,10 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
         <span
           data-pick-cell
           style={{
-            display: 'inline-grid', gridTemplateColumns: 'auto auto', columnGap: `${pickCellLayout.gapMm}mm`,
-            alignItems: 'baseline', lineHeight: 1.12,
+            // Fills the cell: labels on the left edge, figures on the right edge, so STOCK / ORDER
+            // and their numbers line up in every column (Jindal, Dec 2026: were cramped and uneven).
+            display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: `${pickCellLayout.gapMm}mm`,
+            alignItems: 'baseline', lineHeight: 1.12, width: '100%', boxSizing: 'border-box',
           }}
         >
           {/* One-letter labels stay grey: a coloured "S" / "O" beside a number reads as a digit. */}
@@ -677,15 +679,11 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
                     {sz}
                   </th>
                 ))}
-                <th style={thStyle({ width: '12%', textAlign: 'center', fontSize: isA4 ? '11pt' : '9pt' })}>
-                  Total
-                </th>
               </tr>
             </thead>
             <tbody>
               {pageRows.map((row, idx) => {
                 const details = [row.brand, row.style].filter(Boolean).join(' · ');
-                const rowShort = row.totalAvailable < row.totalOrdered;
                 return (
                   <tr key={row.key}>
                     <td style={tdStyle({ textAlign: 'center', color: '#333', fontWeight: 700 })}>
@@ -725,14 +723,6 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
                         </td>
                       );
                     })}
-                    <td
-                      style={tdStyle({
-                        textAlign: 'center',
-                        background: rowShort ? '#fff5f5' : '#f2fbf4',
-                      })}
-                    >
-                      {renderAvlOrd(row.totalAvailable, row.totalOrdered)}
-                    </td>
                   </tr>
                 );
               })}
@@ -755,9 +745,6 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
                       {renderAvlOrd(matrixColTotals[i].available, matrixColTotals[i].ordered)}
                     </td>
                   ))}
-                  <td style={{ border: `1px solid ${BORDER}`, padding: '4px 3px', textAlign: 'center' }}>
-                    {renderAvlOrd(matrixGrandAvailable, matrixGrandOrdered)}
-                  </td>
                 </tr>
               )}
             </tbody>

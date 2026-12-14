@@ -143,14 +143,14 @@ export function pickListArticleText(row: Pick<AvailableStockMatrixRow, "productN
 
 /** Width inside the page padding (297 − 2 × 6 mm). */
 const PICK_LIST_INNER_WIDTH_MM = 285;
-/** Sr 4% + Article / Colour 16% + Total 12%. */
-const PICK_LIST_FIXED_COLS_PERCENT = 32;
+/** Sr 4% + Article / Colour 16%. No Total column (Jindal, Dec 2026: not wanted on the print). */
+const PICK_LIST_FIXED_COLS_PERCENT = 20;
 const PICK_LIST_ARTICLE_COL_PERCENT = 16;
 const PT_TO_MM = 25.4 / 72;
 
 /** Width asked for each size column, in % of the table. */
 export function pickListSizeColPercent(sizeCount: number): number {
-  return Math.max(4.5, Math.floor(68 / Math.max(1, sizeCount)));
+  return Math.max(4.5, Math.floor(80 / Math.max(1, sizeCount)));
 }
 
 /**
