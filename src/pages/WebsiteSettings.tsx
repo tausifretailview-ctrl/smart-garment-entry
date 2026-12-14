@@ -22,6 +22,16 @@ import { toast } from "sonner";
 import { DndContext, type DragEndEvent, PointerSensor, closestCenter, useSensor, useSensors } from "@dnd-kit/core";
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -1808,6 +1818,8 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
   const { orgNavigate } = useOrgNavigation();
   const [statusFilter, setStatusFilter] = useState<WebsiteEnquiryStatus | "all">("all");
   const [kindFilter, setKindFilter] = useState<EnquiryKind | "all">("all");
+  const [toDelete, setToDelete] = useState<WebsiteEnquiry | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const enquiriesQuery = useQuery({
     queryKey: ["website_enquiries", orgId, statusFilter],
@@ -1923,6 +1935,29 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
     }
   };
 
+  const deleteEnquiry = async (row: WebsiteEnquiry) => {
+    setDeleting(true);
+    const { data, error } = await websiteFrom("website_enquiries")
+      .delete()
+      .eq("id", row.id)
+      .eq("organization_id", orgId!)
+      .select("id");
+    setDeleting(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    if (!data || (data as unknown[]).length === 0) {
+      // RLS hides the row from delete: no SQL yet, or this login is not admin/manager.
+      toast.error("Could not delete. Only admin or manager logins can delete enquiries.");
+      return;
+    }
+    toast.success("Enquiry deleted");
+    setToDelete(null);
+    // Same key head as the Enquiries tab count and the side menu badge, so both refresh.
+    void queryClient.invalidateQueries({ queryKey: ["website_enquiries", orgId] });
+  };
+
   const statusTabs = (["all", ...ENQUIRY_STATUSES] as const).map((s) => ({
     id: s,
     label: s === "all" ? "All" : s[0].toUpperCase() + s.slice(1),
@@ -1978,6 +2013,7 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
                 <InsightsStaticTh label="Message" />
                 <InsightsStaticTh label="Status" />
                 <InsightsStaticTh label="When" />
+                <InsightsStaticTh label="" className="w-10" />
               </InsightsTableHeader>
               <TableBody>
                 {rows.map((row) => {
@@ -2080,12 +2116,26 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
                     <TableCell className={cn(INSIGHTS_BODY_CELL, "text-xs text-muted-foreground whitespace-nowrap")}>
                       {formatDateTimeDMY(row.created_at)}
                     </TableCell>
+                    <TableCell className={INSIGHTS_BODY_CELL}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        title="Delete this enquiry"
+                        aria-label={`Delete enquiry from ${row.customer_name}`}
+                        data-testid="website-enquiry-delete"
+                        onClick={() => setToDelete(row)}
+                      >
+                        <Trash2 className="h-4 w-4 text-destructive" />
+                      </Button>
+                    </TableCell>
                   </TableRow>
                   );
                 })}
                 {rows.length === 0 ? (
                   <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={7} className="px-3 py-10 text-center text-sm text-muted-foreground">
+                    <TableCell colSpan={8} className="px-3 py-10 text-center text-sm text-muted-foreground">
                       {enquiriesQuery.isLoading ? "Loading…" : "No enquiries yet."}
                     </TableCell>
                   </TableRow>
@@ -2095,6 +2145,31 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
           </InsightsPanel>
         </TabsContent>
       </Tabs>
+      <AlertDialog open={!!toDelete} onOpenChange={(open) => (!open && !deleting ? setToDelete(null) : undefined)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this enquiry?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {toDelete
+                ? `${toDelete.customer_name} (${toDelete.customer_phone}) will be removed from the list. This cannot be undone.`
+                : null}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={deleting}
+              onClick={(e) => {
+                e.preventDefault();
+                if (toDelete) void deleteEnquiry(toDelete);
+              }}
+            >
+              {deleting ? "Deleting…" : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
