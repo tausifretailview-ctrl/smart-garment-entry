@@ -93,8 +93,9 @@ export function computeRajhansInvoice(
     igstAmount?: number;
   },
 ) {
-  const { lines: base, slabs, isInterState: interByGstin, totals } = computeKrunalLines(items, opts);
-  const inclusive = normalizeGstTaxType(opts.taxType) === "inclusive";
+  const taxType = rajhansPrintTaxType(items, opts.taxType);
+  const { lines: base, slabs, isInterState: interByGstin, totals } = computeKrunalLines(items, { ...opts, taxType });
+  const inclusive = taxType === "inclusive";
   const lines: RajhansLine[] = base.map((l, i) => {
     let rate = l.basicRate;
     let gross = l.gross;
@@ -170,6 +171,36 @@ export function computeRajhansInvoice(
       sgst: isInterState ? 0 : sgst > 0.005 ? money(sgst) : money(tax / 2),
     },
   };
+}
+
+/**
+ * The GST mode the bill is printed in. A bill saved as Exclusive whose lines were priced
+ * GST-inclusive (Qty × Rate less the line's discount = the line total, GST already inside;
+ * RAJHANS INV/26-27/2: service APRON WITH MASK & CAP 6 × ₹435 = ₹2,610 at 5%, bill ₹5,220)
+ * prints as an Inclusive bill. Read as Exclusive it showed Rate 435, a made-up Disc 4.76 %
+ * (the 5 % GST taken back out, 1 − 1/1.05) and Amount 2,485.71 with SGST/CGST added under it.
+ * A real Exclusive line (rate before GST, line total = Qty × Rate + GST) is left as it is.
+ */
+export function rajhansPrintTaxType(
+  items: readonly Pick<RajhansItemInput, "qty" | "rate" | "total" | "gstPercent" | "discountPercent">[],
+  taxType?: string | null,
+): "inclusive" | "exclusive" | "no_gst" {
+  const mode = normalizeGstTaxType(taxType);
+  if (mode !== "exclusive") return mode;
+  let gstLines = 0;
+  for (const item of items) {
+    const g = Number(item.gstPercent) || 0;
+    const total = Number(item.total) || 0;
+    if (!(g > 0) || !(total > 0.005)) continue;
+    const disc = Math.min(100, Math.max(0, Number(item.discountPercent) || 0));
+    const entered = (Number(item.rate) || 0) * (Number(item.qty) || 0) * (1 - disc / 100);
+    if (!(entered > 0.005)) return mode;
+    // Within a rupee (or 0.5 %) of Qty × Rate, and clearly not Qty × Rate + GST.
+    const close = Math.abs(entered - total) <= Math.max(1, total * 0.005);
+    if (!close || Math.abs(entered - total) >= Math.abs(entered * (1 + g / 100) - total)) return mode;
+    gstLines += 1;
+  }
+  return gstLines > 0 ? "inclusive" : mode;
 }
 
 /** "12" for a 12 % trade discount, "12.5" for 12.5 %; null when there is no discount. */
