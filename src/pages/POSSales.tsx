@@ -5821,6 +5821,14 @@ export default function POSSales() {
    * cashier's limit. Shows its own message; false = do not save.
    */
   const passesShiftAndDiscountChecks = (): boolean => {
+    // Saving changes to a saved bill (loaded by Previous/Next/search) needs User Rights > Modify
+    // Records, the same tick the POS Dashboard Edit button uses.
+    if (currentSaleId && !isHeldSale && !hasSpecialPermission("modify_records")) {
+      toast.error("No right to edit bills", {
+        description: "Your login cannot change a saved bill. Ask the owner (User Rights > Modify Records).",
+      });
+      return false;
+    }
     // Editing a saved bill needs no shift; a new or held bill does.
     if (posShift.blocksBilling && !(currentSaleId && !isHeldSale)) {
       // The Open shift window says why; an error box on top would hide it.
@@ -7376,6 +7384,12 @@ export default function POSSales() {
   const handleDeleteInvoice = async () => {
     if (!currentSaleId) {
       toast.error("No Invoice Selected", { description: "Please load an invoice to delete." });
+      return;
+    }
+    if (!hasSpecialPermission("delete_records")) {
+      toast.error("No right to delete bills", {
+        description: "Your login cannot delete bills. Ask the owner (User Rights > Delete Records).",
+      });
       return;
     }
 
