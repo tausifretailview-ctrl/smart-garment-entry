@@ -719,7 +719,13 @@ export class SessionManager {
           const linked = Boolean(state.creds.account);
           if (linked && !s.stopped && code !== DisconnectReason.restartRequired) {
             s.lastClose = { code: code ?? null, reason: closeReason(code), at: new Date().toISOString() };
-            logger.warn({ orgId, code, error: lastDisconnect?.error?.message }, "WhatsApp connection closed");
+            // `detail`: what WhatsApp sent with the close (a <failure> node's attrs such as reason / location /
+            // type, or the stream error), so a "Connection Failure" 500 says why WhatsApp refused.
+            const detail = (lastDisconnect?.error as { data?: unknown } | undefined)?.data;
+            logger.warn(
+              { orgId, code, error: lastDisconnect?.error?.message, detail: detail === undefined ? undefined : JSON.stringify(detail).slice(0, 500) },
+              "WhatsApp connection closed",
+            );
           }
           if (code === DisconnectReason.loggedOut) {
             logger.error(
