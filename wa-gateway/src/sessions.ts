@@ -111,9 +111,14 @@ function closeReason(code: number | undefined): string {
       return "This number was opened on another WhatsApp Web or server, which pushed this link off. Reconnecting.";
     case WA_VERSION_REFUSED:
       return "WhatsApp refused the server's WhatsApp Web version (too old). The server is looking up the current version and reconnects by itself.";
-    case DisconnectReason.badSession:
     case DisconnectReason.multideviceMismatch:
       return "WhatsApp rejected the saved link. Unlink and link the number again.";
+    // 500 is Baileys' catch-all for any stream error or refused connect WhatsApp sends without its own
+    // code, not proof the link is bad. 14 Dec 2026: every number got "Stream Errored (ack)" every ~50 min
+    // (Baileys 7.0.0-rc14 never acked WhatsApp's new <status> stanza), then from 09:36 IST every reconnect
+    // got "Connection Failure" 500. The link itself was fine; relinking does not help. The server retries.
+    case DisconnectReason.badSession:
+      return "WhatsApp refused the connection (code 500). The server keeps retrying by itself; no need to unlink.";
     default:
       return "The connection to WhatsApp dropped (network or WhatsApp restart). Reconnecting by itself.";
   }

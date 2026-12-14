@@ -10,7 +10,7 @@
     "dev": "tsx watch src/server.ts"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "7.0.0-rc14",
+    "@whiskeysockets/baileys": "7.2.1",
     "express": "^4.19.2",
     "jimp": "^1.6.1",
     "pino": "^9.3.2",
