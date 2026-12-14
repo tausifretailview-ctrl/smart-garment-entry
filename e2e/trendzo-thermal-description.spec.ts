@@ -101,6 +101,8 @@ test("POS Trendzo bill: the shop keeps the brand and drops the rest", async ({ p
 
 test("POS Dashboard reprint of a saved bill follows the option too (product looked up once)", async ({ page, backend }) => {
   backend.tables.settings[0].sale_settings = { ...trendzo, ...nameOnly };
+  // The Preview icon is hidden by default; this shop has turned it on from Column Settings.
+  backend.tables.settings[0].dashboard_settings = { pos_dashboard: { previewIcon: true } };
   const item = {
     id: "si-1", sale_id: "sale-7", product_id: "p1", variant_id: "v1",
     product_name: "SPYKAR SHIRT 2501-CLOTHS/GARMENTS-MENS CASUAL SHIRT-SPYKAR", size: "M", color: "", barcode: "15672",
