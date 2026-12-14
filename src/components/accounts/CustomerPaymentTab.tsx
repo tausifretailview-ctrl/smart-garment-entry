@@ -121,10 +121,21 @@ import { customerReceiptReversedAmount } from "@/utils/customerReceiptDeletePlan
 import { fetchItemsGrossBySaleId } from "@/utils/fetchItemsGrossBySaleId";
 import { deleteCustomerReceipt } from "@/utils/deleteCustomerReceipt";
 import { rollbackStep } from "@/lib/rollbackStep";
+import {
+  fetchCustomerPendingCreditNotes,
+  planCreditNoteAllocations,
+  type CustomerPendingCreditNote,
+} from "@/utils/customerPendingCreditNotes";
+import {
+  applySaleReturnCnToInvoices,
+  prepareSaleReturnCnForApply,
+} from "@/utils/applySaleReturnCnToInvoices";
+import { formatCnApplyError } from "@/utils/saleReturnCnBalance";
 // Sentinel ID used to represent the customer's remaining Opening Balance
 // as a selectable row inside the invoice picker.
 const OPENING_BALANCE_ID = "__opening_balance__";
 const EMPTY_INVOICE_VOUCHER_SPLITS = new Map<string, SaleReceiptVoucherSplit>();
+const EMPTY_PENDING_CNS: CustomerPendingCreditNote[] = [];
 
 /** Stable primitive for memo deps — avoids Map / persisted plain-object identity churn. */
 function voucherSplitsDepKey(value: unknown): string {
@@ -288,6 +299,8 @@ export function CustomerPaymentTab({
   const [referenceId, setReferenceId] = useState("");
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<string[]>([]);
   const [allocatedAmounts, setAllocatedAmounts] = useState<Record<string, string>>({});
+  /** Sale return ids of pending credit notes ticked to adjust against the picked invoices. */
+  const [selectedCnIds, setSelectedCnIds] = useState<string[]>([]);
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("cash");
@@ -579,6 +592,40 @@ export function CustomerPaymentTab({
     isLoading: customerBalanceLoading,
   } = useCustomerBalance(referenceId || null, organizationId);
 
+  // Pending (unadjusted) credit notes — listed under the invoices so they can be adjusted here.
+  const { data: pendingCreditNotes = EMPTY_PENDING_CNS } = useQuery({
+    queryKey: ["customer-pending-credit-notes", organizationId, referenceId],
+    queryFn: () => fetchCustomerPendingCreditNotes(supabase, organizationId, referenceId),
+    enabled: !!organizationId && !!referenceId && tabActive,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+  });
+
+  /** CN amount each picked invoice gets from the ticked credit notes (oldest bill / oldest CN first). */
+  const planCnFor = useCallback(
+    (invoiceIds: string[], allocations: Record<string, string>, cnIds: string[]) => {
+      const cns = pendingCreditNotes.filter((c) => cnIds.includes(c.saleReturnId));
+      const invoices = (customerInvoices || [])
+        .filter((inv: any) => invoiceIds.includes(inv.id))
+        .slice()
+        .sort(
+          (a: any, b: any) =>
+            String(a.sale_date || "").localeCompare(String(b.sale_date || "")) ||
+            String(a.created_at || "").localeCompare(String(b.created_at || "")),
+        )
+        .map((inv: any) => {
+          const outstanding = getInvoiceOutstanding(inv, safeMapGet(invoiceVoucherSplits, inv.id));
+          return {
+            id: inv.id as string,
+            sale_number: inv.sale_number as string | null,
+            due: Math.min(roundToRupee(outstanding), allocatedAmountForInvoice(allocations, inv.id, outstanding)),
+          };
+        });
+      return planCreditNoteAllocations(invoices, cns);
+    },
+    [pendingCreditNotes, customerInvoices, invoiceVoucherSplits],
+  );
+
   /** Lifetime Dr — SQL snapshot (same as POS picker / Customer Balances list). */
   const lifetimeOutstanding = useMemo(() => {
     if (!referenceId) return undefined;
@@ -661,7 +708,7 @@ export function CustomerPaymentTab({
   }, [amount, discountPercent, discountAmount]);
 
   const applyAmountFromSelection = useCallback(
-    (invoiceIds: string[], allocations: Record<string, string>) => {
+    (invoiceIds: string[], allocations: Record<string, string>, cnIds: string[] = selectedCnIds) => {
       if (invoiceIds.length === 0 || !customerInvoices) {
         setAmount("");
         return;
@@ -673,11 +720,27 @@ export function CustomerPaymentTab({
         invoiceVoucherSplits,
         openingBalanceRemaining,
       });
-      const nextAmount = roundToRupee(total).toFixed(2);
+      const cnTotal = cnIds.length > 0 ? planCnFor(invoiceIds, allocations, cnIds).total : 0;
+      const nextAmount = roundToRupee(total - cnTotal).toFixed(2);
       setAmount((prev) => (prev === nextAmount ? prev : nextAmount));
     },
-    [customerInvoicesKey, invoiceVoucherSplitsKey, openingBalanceRemaining, customerInvoices, invoiceVoucherSplits],
+    [customerInvoicesKey, invoiceVoucherSplitsKey, openingBalanceRemaining, customerInvoices, invoiceVoucherSplits, selectedCnIds, planCnFor],
   );
+
+  const cnPlan = useMemo(
+    () => planCnFor(selectedInvoiceIds, allocatedAmounts, selectedCnIds),
+    [planCnFor, selectedInvoiceIdsKey, allocatedAmountsKey, selectedCnIds, selectedInvoiceIds, allocatedAmounts],
+  );
+  /** What is left to collect in cash / bank after the ticked credit notes. */
+  const payableAfterCn = Math.max(0, roundToRupee(selectedPayableTotal) - cnPlan.total);
+
+  const toggleCreditNoteSelection = (saleReturnId: string) => {
+    const nextCn = selectedCnIds.includes(saleReturnId)
+      ? selectedCnIds.filter((id) => id !== saleReturnId)
+      : [...selectedCnIds, saleReturnId];
+    setSelectedCnIds(nextCn);
+    applyAmountFromSelection(selectedInvoiceIds, allocatedAmounts, nextCn);
+  };
 
   const toggleInvoiceSelection = (invoiceId: string, roundedBalance: number) => {
     const isSelected = selectedInvoiceIds.includes(invoiceId);
@@ -710,6 +773,7 @@ export function CustomerPaymentTab({
     setReferenceId("");
     setSelectedInvoiceIds([]);
     setAllocatedAmounts({});
+    setSelectedCnIds([]);
     setDescription("");
     setAmount("");
     setPaymentMethod("cash");
@@ -885,6 +949,7 @@ export function CustomerPaymentTab({
       invalidateCustomerFinancialSnapshot(queryClient, organizationId, referenceId);
       setSelectedInvoiceIds([]);
       setAllocatedAmounts({});
+      setSelectedCnIds([]);
     },
     onError: (error: Error) => toast.error(`Failed to apply advance: ${error.message}`),
   });
@@ -929,11 +994,38 @@ export function CustomerPaymentTab({
       );
       const settlementTotal = roundToRupee(paymentAmount + discountValue);
       let mixLegs: MixReceiptLeg[] = [];
-      if (isMix) {
+      if (isMix && settlementTotal > 0) {
         const mixCheck = validateMixReceipt(mixAmounts, paymentAmount);
         if (!mixCheck.ok) throw new Error("message" in mixCheck ? mixCheck.message : "Invalid mix split");
         mixLegs = mixCheck.legs;
       }
+
+      // Ticked credit notes: plan per invoice, then re-check each one live before anything is
+      // written (a CN used meanwhile on another screen is refused here, never applied twice).
+      const plan = planCnFor(invoicesToProcess, allocatedAmounts, selectedCnIds);
+      const cnBySale = plan.bySale;
+      const cnTotal = plan.total;
+      const preparedCns: Array<{ cn: CustomerPendingCreditNote; creditNoteId: string; available: number }> = [];
+      for (const cn of pendingCreditNotes) {
+        const use = plan.byCreditNote.get(cn.saleReturnId);
+        if (!use || use.length === 0) continue;
+        const need = use.reduce((s, u) => s + u.amount, 0);
+        const prepared = await prepareSaleReturnCnForApply(supabase, {
+          organizationId,
+          saleReturnId: cn.saleReturnId,
+          creditNoteIdHint: cn.creditNoteId,
+          returnNumber: cn.label,
+          customerName: customersWithBalance?.find((c) => c.id === referenceId)?.customer_name,
+          creditAmountFallback: cn.available,
+        });
+        if (need > prepared.available + 0.01) {
+          throw new Error(
+            `${cn.label} now has only ₹${prepared.available} left (₹${need} picked). Refresh and try again.`,
+          );
+        }
+        preparedCns.push({ cn, ...prepared });
+      }
+      if (settlementTotal <= 0 && cnTotal <= 0) throw new Error("Please enter a valid amount");
 
       // Fresh outstanding cap — blocks stale-cache overpayments before any voucher write.
       await assertCustomerPaymentWithinOutstandingCap(supabase, {
@@ -941,7 +1033,7 @@ export function CustomerPaymentTab({
         saleIds: invoicesToProcess,
         customerId: referenceId,
         includeOpeningBalance: includesOpeningBalance,
-        proposedSettlement: settlementTotal,
+        proposedSettlement: settlementTotal + cnTotal,
         queryClient,
       });
 
@@ -990,8 +1082,14 @@ export function CustomerPaymentTab({
           const invoice = customerInvoices?.find(inv => inv.id === invoiceId);
           if (!invoice) continue;
           const currentPaid = invoice.paid_amount || 0;
-          const outstanding = getInvoiceOutstanding(invoice, safeMapGet(invoiceVoucherSplits, invoiceId));
-          const allocatedForInvoice = allocatedAmountForInvoice(allocatedAmounts, invoiceId, outstanding);
+          const outstandingBeforeCn = getInvoiceOutstanding(invoice, safeMapGet(invoiceVoucherSplits, invoiceId));
+          const cnForInvoice = cnBySale.get(invoiceId) || 0;
+          // Cash covers only what the credit notes leave on this bill.
+          const outstanding = Math.max(0, outstandingBeforeCn - cnForInvoice);
+          const allocatedForInvoice = Math.max(
+            0,
+            allocatedAmountForInvoice(allocatedAmounts, invoiceId, outstandingBeforeCn) - cnForInvoice,
+          );
           const amountToApply = Math.min(pool, outstanding, allocatedForInvoice);
           if (amountToApply <= 0) continue;
           const { cash: cashApplied, discount: discountApplied } = takeFromPool(amountToApply);
@@ -1018,8 +1116,14 @@ export function CustomerPaymentTab({
         }
       }
 
-      const { data: voucherNumber, error: numberError } = await supabase.rpc("generate_voucher_number", { p_type: "receipt", p_date: format(voucherDate, "yyyy-MM-dd") });
-      if (numberError) throw numberError;
+      // Credit note only (nothing left to collect): no cash receipt, just the CN adjustment.
+      const hasCashPart = settlementTotal > 0;
+      let voucherNumber: string | null = null;
+      if (hasCashPart) {
+        const { data: vn, error: numberError } = await supabase.rpc("generate_voucher_number", { p_type: "receipt", p_date: format(voucherDate, "yyyy-MM-dd") });
+        if (numberError) throw numberError;
+        voucherNumber = vn as string;
+      }
 
       const invoiceNumbers = processedInvoices.map(p => p.invoice.sale_number).join(', ');
       let paymentDetails = '';
@@ -1195,8 +1299,10 @@ export function CustomerPaymentTab({
       const lineLegs = isMix
         ? allocateMixLegsToLines(mixLegs, lines.map((l) => l.cash))
         : lines.map((l) => [{ method: paymentMethod, amount: l.cash }]);
-      for (let li = 0; li < lines.length; li++) {
-        await writeReceiptLine(lines[li], lineLegs[li]);
+      if (hasCashPart) {
+        for (let li = 0; li < lines.length; li++) {
+          await writeReceiptLine(lines[li], lineLegs[li]);
+        }
       }
 
       // Sync paid_amount from vouchers only — do not add allocatedAmount on top (double-counts cash/UPI).
@@ -1224,9 +1330,42 @@ export function CustomerPaymentTab({
         }
       }
 
+      // Credit notes go on after the cash receipt is safely saved. If one fails the cash
+      // receipt stays (correct on its own) and the CN stays pending to adjust again.
+      let cnApplied = 0;
+      let cnError: string | null = null;
+      const cnLabels: string[] = [];
+      for (const { cn, creditNoteId, available } of preparedCns) {
+        try {
+          const res = await applySaleReturnCnToInvoices(supabase, {
+            organizationId,
+            saleReturnId: cn.saleReturnId,
+            creditNoteId,
+            maxCredit: available,
+            returnNumber: cn.label,
+            allocations: plan.byCreditNote.get(cn.saleReturnId) || [],
+          });
+          cnApplied += res.appliedTotal;
+          cnLabels.push(cn.label);
+        } catch (err) {
+          cnError = `${cn.label}: ${formatCnApplyError(err)}`;
+          break;
+        }
+      }
+      if (!cnError && cnApplied > 0) {
+        // Receipt "balance after" — the sync above ran before the CN went on.
+        for (const p of processedInvoices) {
+          const cnOnBill = cnBySale.get(p.invoice.id) || 0;
+          if (cnOnBill > 0) p.currentBalance = Math.max(0, Number(p.currentBalance || 0) - cnOnBill);
+        }
+      }
+
       return {
         voucherNumber,
         processedInvoices,
+        cnApplied,
+        cnError,
+        cnLabels,
         isOpeningBalancePayment,
         paymentMethod: isMix ? formatMixReceiptLabel(mixLegs) : paymentMethod,
         paidAmount: paymentAmount,
@@ -1238,7 +1377,24 @@ export function CustomerPaymentTab({
       }
     },
     onSuccess: (data) => {
-      toast.success("Payment recorded successfully");
+      const cnText =
+        data.cnApplied > 0
+          ? `Credit note ₹${Math.round(data.cnApplied).toLocaleString("en-IN")} adjusted (${data.cnLabels.join(", ")})`
+          : "";
+      if (data.voucherNumber) {
+        toast.success(cnText ? `Payment recorded. ${cnText}` : "Payment recorded successfully");
+      } else if (cnText) {
+        toast.success(cnText);
+      }
+      if (data.cnError) {
+        toast.error(
+          `${data.voucherNumber ? "Payment was saved, but a" : "A"} credit note was not adjusted — ${data.cnError}. It is still pending; adjust it again.`,
+          { duration: 12000 },
+        );
+      }
+      queryClient.invalidateQueries({ queryKey: ["customer-pending-credit-notes"] });
+      queryClient.invalidateQueries({ queryKey: ["sale-returns"] });
+      queryClient.invalidateQueries({ queryKey: ["sale-returns-summary"] });
       queryClient.invalidateQueries({ queryKey: ["voucher-entries"] });
       queryClient.invalidateQueries({ queryKey: ["customer-receipt-vouchers", organizationId] });
       queryClient.invalidateQueries({ queryKey: ["customer-invoices"] });
@@ -1387,13 +1543,19 @@ export function CustomerPaymentTab({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const breakdown = resolvePaymentBreakdown(amount, discountPercent, discountAmount);
-    if (breakdown.cash <= 0 && breakdown.settlement <= 0) {
+    const cnOnly = cnPlan.total > 0 && selectedInvoiceIds.length > 0;
+    if (breakdown.cash <= 0 && breakdown.settlement <= 0 && !cnOnly) {
       toast.error("Please enter a valid amount");
       return;
     }
     if (!referenceId) { toast.error("Please select a customer"); return; }
+    if (selectedCnIds.length > 0 && cnPlan.total <= 0) {
+      toast.error("Select invoice(s) to adjust the ticked credit note against");
+      return;
+    }
     if (selectedInvoiceIds.length > 0) {
-      const selectedPayable = selectedPayableTotal;
+      // Ticked credit notes already cover part of the picked bills.
+      const selectedPayable = payableAfterCn;
       const { settlement, discount, cash } = breakdown;
       if (settlement > roundToRupee(selectedPayable)) {
         toast.error(`Settlement amount cannot exceed pending total of ₹${selectedPayable.toFixed(2)}`);
@@ -1572,6 +1734,7 @@ export function CustomerPaymentTab({
                   setReferenceId(customer.id);
                   setSelectedInvoiceIds([]);
                   setAllocatedAmounts({});
+                  setSelectedCnIds([]);
                   setAmount("");
                 }}
                 isLoading={
@@ -1813,6 +1976,74 @@ export function CustomerPaymentTab({
                                       }}
                                     />
                                   )}
+                                  {isSelected && (cnPlan.bySale.get(invoice.id) || 0) > 0 && (
+                                    <div className="mt-0.5 text-[11px] leading-tight text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                                      CN −₹{cnPlan.bySale.get(invoice.id)} · cash ₹
+                                      {Math.max(
+                                        0,
+                                        Math.min(
+                                          roundedBalance,
+                                          allocatedAmountForInvoice(allocatedAmounts, invoice.id, roundedBalance),
+                                        ) - (cnPlan.bySale.get(invoice.id) || 0),
+                                      )}
+                                    </div>
+                                  )}
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                          {pendingCreditNotes.length > 0 && (
+                            <TableRow className="hover:bg-transparent bg-emerald-50/70 dark:bg-emerald-950/30">
+                              <TableCell colSpan={6} className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
+                                Pending credit notes — tick to adjust against the selected invoice(s)
+                              </TableCell>
+                            </TableRow>
+                          )}
+                          {pendingCreditNotes.map((note) => {
+                            const isSelected = selectedCnIds.includes(note.saleReturnId);
+                            const used = (cnPlan.byCreditNote.get(note.saleReturnId) || []).reduce((sum, u) => sum + u.amount, 0);
+                            const cnDate = note.returnDate ? new Date(note.returnDate) : null;
+                            const cnDateText = cnDate && !Number.isNaN(cnDate.getTime()) ? format(cnDate, "dd/MM/yy") : "-";
+                            return (
+                              <TableRow
+                                key={`cn-${note.saleReturnId}`}
+                                data-testid="cp-pending-cn-row"
+                                className={cn(
+                                  "cursor-pointer transition-colors",
+                                  isSelected ? "bg-emerald-100/70 dark:bg-emerald-900/30" : "hover:bg-muted",
+                                )}
+                                onClick={() => toggleCreditNoteSelection(note.saleReturnId)}
+                              >
+                                <TableCell>
+                                  <span
+                                    aria-hidden="true"
+                                    className={cn(
+                                      "flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border border-emerald-600",
+                                      isSelected && "bg-emerald-600 text-white",
+                                    )}
+                                  >
+                                    {isSelected ? <Check className="h-3.5 w-3.5" /> : null}
+                                  </span>
+                                </TableCell>
+                                <TableCell className={cn(shell ? "text-sm font-semibold" : paymentPickerRefClass, "text-emerald-800 dark:text-emerald-300")}>
+                                  {note.label}
+                                  {note.label !== note.returnNumber && (
+                                    <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">({note.returnNumber})</span>
+                                  )}
+                                </TableCell>
+                                <TableCell className="font-mono tabular-nums text-muted-foreground">{cnDateText}</TableCell>
+                                <TableCell className={cn(paymentPickerDaysClass, "text-muted-foreground")}>CN</TableCell>
+                                <TableCell className="text-right">
+                                  <Badge className={cn(paymentPickerAmountBadgeClass, "bg-emerald-600 hover:bg-emerald-600 text-white")}>
+                                    −₹{note.available.toFixed(2)}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell className="text-right text-xs tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                                  {isSelected
+                                    ? used > 0
+                                      ? `−₹${used}${used < note.available ? ` (₹${note.available - used} left)` : ""}`
+                                      : "pick invoice"
+                                    : ""}
                                 </TableCell>
                               </TableRow>
                             );
@@ -1833,10 +2064,26 @@ export function CustomerPaymentTab({
                         const grandTotal = roundToRupee(selectedPayableTotal);
                         return (
                           <div className="space-y-0.5">
-                            <div className="font-semibold text-foreground">
-                              Total to collect: ₹{grandTotal.toFixed(2)}
-                            </div>
-                            {adjustedOutstandingCreditTotal > 0 && (
+                            {cnPlan.total > 0 ? (
+                              <>
+                                <div className="text-xs">
+                                  Bills ₹{grandTotal.toFixed(2)} − Credit note ₹{cnPlan.total.toFixed(2)}
+                                </div>
+                                <div className="font-semibold text-foreground" data-testid="cp-total-after-cn">
+                                  Total to collect: ₹{payableAfterCn.toFixed(2)}
+                                </div>
+                              </>
+                            ) : (
+                              <div className="font-semibold text-foreground">
+                                Total to collect: ₹{grandTotal.toFixed(2)}
+                              </div>
+                            )}
+                            {selectedCnIds.length > 0 && cnPlan.total <= 0 && (
+                              <div className="text-xs text-amber-700 dark:text-amber-400">
+                                Ticked credit note is not used — pick an invoice (not only Opening Balance).
+                              </div>
+                            )}
+                            {pendingCreditNotes.length === 0 && adjustedOutstandingCreditTotal > 0 && (
                               <div className="text-xs text-emerald-700 dark:text-emerald-400">
                                 Credit notes available (apply separately): ₹
                                 {Number(adjustedOutstandingCreditTotal).toLocaleString("en-IN")}
@@ -1846,7 +2093,7 @@ export function CustomerPaymentTab({
                         );
                       })()}
                     </div>
-                    <Button type="button" variant="ghost" size="sm" onClick={() => { setSelectedInvoiceIds([]); setAllocatedAmounts({}); setAmount(""); }}>Clear</Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => { setSelectedInvoiceIds([]); setAllocatedAmounts({}); setSelectedCnIds([]); setAmount(""); }}>Clear</Button>
                   </div>
                 )}
               </div>
@@ -1892,7 +2139,7 @@ export function CustomerPaymentTab({
                     const entered = roundToRupee(raw);
                     const maxAllowed =
                       selectedInvoiceIds.length > 0
-                        ? roundToRupee(selectedPayableTotal)
+                        ? payableAfterCn
                         : Infinity;
                     setAmount(Math.min(entered, maxAllowed).toFixed(2));
                   }}
@@ -2086,7 +2333,7 @@ export function CustomerPaymentTab({
                       </div>
                       {selectedInvoiceIds.length > 0 &&
                         roundToRupee(selectedPayableTotal) > 0 &&
-                        paymentBreakdown.settlement >= roundToRupee(selectedPayableTotal) - SETTLEMENT_TOLERANCE_RUPEE && (
+                        paymentBreakdown.settlement >= payableAfterCn - SETTLEMENT_TOLERANCE_RUPEE && (
                           <p className="text-xs text-green-600 dark:text-green-400">
                             ✓ Selected invoice(s) will be fully settled
                           </p>
@@ -2121,10 +2368,12 @@ export function CustomerPaymentTab({
               );
               const totalSettled = paymentAmount + discountValue;
               // Cap against selected invoices (+ OB row), not lifetime party balance.
-              const outstandingCap = selectedPayableTotal;
+              // Ticked credit notes take their share first; cash is capped at what is left.
+              const outstandingCap = payableAfterCn;
               const isExcessPayment =
                 totalSettled > 0 && paymentExceedsOutstandingCap(totalSettled, outstandingCap);
-              const isZeroBalance = outstandingCap <= 0;
+              const isZeroBalance = selectedPayableTotal <= 0;
+              const cnOnlySave = cnPlan.total > 0 && totalSettled <= 0;
               const isDisabled = isZeroBalance || isExcessPayment;
               return (
                 <div className={cn("space-y-2", compact && "space-y-1 pt-0.5", paymentSubmitFooterClass(fullPage))}>
@@ -2135,7 +2384,11 @@ export function CustomerPaymentTab({
                   )}
                   <Button type="submit" className={cn(compact ? "w-full h-9" : fullPage ? "w-full md:w-auto h-10 px-6" : "w-full md:w-auto")} disabled={isDisabled || createVoucher.isPending || savingRef.current}>
                     <Plus className="mr-2 h-4 w-4" />
-                    {createVoucher.isPending ? "Recording..." : "Record Payment"}
+                    {createVoucher.isPending
+                      ? "Recording..."
+                      : cnOnlySave
+                        ? `Adjust credit note ₹${cnPlan.total.toLocaleString("en-IN")}`
+                        : "Record Payment"}
                   </Button>
                 </div>
               );

@@ -1,5 +1,4 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { getAccountingEngineSettingsRow } from "@/lib/data/orgSettings";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -19,19 +18,16 @@ import { ListSkeleton } from "@/components/ui/skeletons";
 import { useOpenCustomerAccount } from "@/hooks/useOpenCustomerAccount";
 import {
   postCustomerRefundVoucherJournal,
-  recordCustomerCreditNoteApplicationJournalEntry,
 } from "@/utils/accounting/journalService";
-import { isAccountingEngineEnabled } from "@/utils/accounting/isAccountingEngineEnabled";
 import { cn } from "@/lib/utils";
 import { ensureCreditNoteForSaleReturn } from "@/utils/ensureCreditNoteForSaleReturn";
 import { invalidateMoneyViewsAfterMutation } from "@/utils/moneyViewFreshnessInvalidation";
 import {
-  ensureCreditNoteHeadroom,
   formatCnApplyError,
   isSaleReturnConsumedAtBilling,
   resolveSaleReturnCnAvailable,
 } from "@/utils/saleReturnCnBalance";
-import { applyRecomputedSalePaymentState } from "@/utils/recomputeSalePaymentState";
+import { applySaleReturnCnToInvoices } from "@/utils/applySaleReturnCnToInvoices";
 
 interface AdjustCustomerCreditNoteDialogProps {
   open: boolean;
@@ -232,123 +228,18 @@ export function AdjustCustomerCreditNoteDialog({
     }
 
     try {
-      const sb = supabase as any;
-      let appliedTotal = 0;
-
-      const acctOut = await getAccountingEngineSettingsRow(currentOrganization!.id, supabase);
-      const glOn = isAccountingEngineEnabled(acctOut as { accounting_engine_enabled?: boolean } | null);
-      const today = format(new Date(), "yyyy-MM-dd");
-
-      const voucherIdFromRpcPayload = (rpcData: unknown): string => {
-        if (rpcData == null) return "";
-        if (typeof rpcData === "string") return rpcData;
-        if (Array.isArray(rpcData) && rpcData.length > 0 && typeof rpcData[0] === "object" && rpcData[0] !== null) {
-          const o = rpcData[0] as Record<string, unknown>;
-          return String(o.voucher_entry_id ?? o.voucher_id ?? o.id ?? "");
-        }
-        if (typeof rpcData === "object") {
-          const o = rpcData as Record<string, unknown>;
-          return String(o.voucher_entry_id ?? o.voucher_id ?? o.id ?? "");
-        }
-        return "";
-      };
-
-      for (const { saleId, amount } of entries) {
-        const applyAmt = Number(amount);
-        await ensureCreditNoteHeadroom(supabase, {
-          organizationId: currentOrganization!.id,
-          creditNoteId: effectiveCreditNoteId,
-          amountNeeded: applyAmt,
-          maxPoolFromReturn: maxCredit,
-          saleReturnId,
-        });
-        const { data: rpcData, error } = await sb.rpc("adjust_invoice_balance", {
-          p_organization_id: currentOrganization!.id,
-          p_invoice_id: saleId,
-          p_adjustment_type: "CREDIT_NOTE",
-          p_source_document_id: effectiveCreditNoteId,
-          p_amount_applied: applyAmt,
-        });
-
-        if (error) throw error;
-        appliedTotal += applyAmt || 0;
-
-        // Persist status from compute_sale_settlement (paid + SRA vs net). Safe no-op when
-        // already correct; repairs rows if normalize had previously forced "pending".
-        try {
-          await applyRecomputedSalePaymentState(
-            saleId,
-            currentOrganization!.id,
-            supabase,
-          );
-        } catch (recomputeErr) {
-          console.warn("CN adjust: sale payment recompute failed", saleId, recomputeErr);
-        }
-
-        try {
-          const { releaseExcessAdvanceOnSale } = await import(
-            "@/utils/releaseExcessAdvanceSettlement"
-          );
-          await releaseExcessAdvanceOnSale(
-            currentOrganization!.id,
-            saleId,
-            supabase,
-          );
-        } catch (releaseErr) {
-          console.warn("CN adjust: excess advance release failed", saleId, releaseErr);
-        }
-
-        if (glOn) {
-          let voucherEntryId = voucherIdFromRpcPayload(rpcData);
-
-          if (!voucherEntryId) {
-            const { data: vRows, error: vErr } = await supabase
-              .from("voucher_entries")
-              .select("id")
-              .eq("organization_id", currentOrganization!.id)
-              .eq("reference_type", "sale")
-              .eq("reference_id", saleId)
-              .eq("voucher_type", "receipt")
-              .eq("payment_method", "credit_note_adjustment")
-              .order("created_at", { ascending: false })
-              .limit(1);
-            if (vErr) throw vErr;
-            voucherEntryId = (vRows?.[0] as { id?: string } | undefined)?.id || "";
-          }
-
-          if (!voucherEntryId) {
-            // adjust_invoice_balance now writes the voucher inline; absence means RPC failed silently.
-            throw new Error("Receipt voucher missing for credit-note adjustment.");
-          }
-
-          const saleNumber = (unpaidSales.find((s: any) => s.id === saleId) as any)?.sale_number || saleId;
-          const cnApplyDesc = `Credit note ${returnNumber} → ${saleNumber}`;
-
-          await recordCustomerCreditNoteApplicationJournalEntry(
-            voucherEntryId,
-            currentOrganization!.id,
-            applyAmt,
-            today,
-            cnApplyDesc,
-            supabase
-          );
-        }
-      }
-
-      const remainingCredit = Math.max(0, Math.round((maxCredit - appliedTotal) * 100) / 100);
-      const nextCreditStatus = remainingCredit <= 0.01 ? "adjusted" : "partially_adjusted";
-      const linkedSaleForStatus = entries.length === 1 ? entries[0].saleId : null;
-
-      const { error: returnUpdateError } = await supabase
-        .from("sale_returns")
-        .update({
-          credit_available_balance: remainingCredit,
-          credit_status: nextCreditStatus,
-          linked_sale_id: linkedSaleForStatus,
-        })
-        .eq("id", saleReturnId)
-        .eq("organization_id", currentOrganization!.id);
-      if (returnUpdateError) throw returnUpdateError;
+      const { appliedTotal } = await applySaleReturnCnToInvoices(supabase, {
+        organizationId: currentOrganization!.id,
+        saleReturnId,
+        creditNoteId: effectiveCreditNoteId,
+        maxCredit,
+        returnNumber,
+        allocations: entries.map((e) => ({
+          saleId: e.saleId,
+          saleNumber: (unpaidSales.find((s: any) => s.id === e.saleId) as any)?.sale_number || e.saleId,
+          amount: e.amount,
+        })),
+      });
 
       toast({
         title: "Adjustment applied successfully",
