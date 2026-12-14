@@ -62,7 +62,10 @@ export const Layout = ({ children }: LayoutProps) => {
     return (
       <main
         className={cn(
-          "flex flex-1 flex-col min-h-0 min-w-0 relative z-[1] animate-fade-in",
+          "flex flex-1 flex-col min-h-0 min-w-0 relative z-[1]",
+          // A kept tab pane is shown again with display:none → block, which restarts a CSS
+          // animation: the page faded and slid up 10px on every switch back (Dec 2026 flicker).
+          !inTabCachePane && "animate-fade-in",
           isFullHeightWorkspace
             ? "overflow-hidden p-0"
             : "overflow-y-auto tab-scroll-stable p-3 sm:p-4 pb-14",
@@ -120,14 +123,16 @@ export const Layout = ({ children }: LayoutProps) => {
                       ? mobileFullscreenMainClass
                       : isFullHeightWorkspace
                         ? cn(
-                            "flex-1 min-h-0 relative z-[1] min-w-0 p-0 animate-fade-in",
+                            "flex-1 min-h-0 relative z-[1] min-w-0 p-0",
+                            !inTabCachePane && "animate-fade-in",
                             // Phone: a page with no scroll box of its own scrolls here.
                             showDesktopChrome ? "overflow-hidden" : mobileMainOverflowClass,
                             inTabCachePane && "data-tab-scroll",
                           )
                         : showDesktopChrome
                           ? cn(
-                              "flex-1 min-h-0 overflow-y-auto tab-scroll-stable relative z-[1] min-w-0 p-3 sm:p-4 animate-fade-in",
+                              "flex-1 min-h-0 overflow-y-auto tab-scroll-stable relative z-[1] min-w-0 p-3 sm:p-4",
+                              !inTabCachePane && "animate-fade-in",
                               inTabCachePane && "data-tab-scroll",
                             )
                           : `${mobileMainContentScrollClass} mobile-page-enter`
