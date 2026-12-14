@@ -237,7 +237,7 @@ interface ColumnSettings {
   status: boolean;
   delivery: boolean;
   whatsappActions: boolean;
-  copyLink: boolean;
+  copyLinkIcon: boolean;
   print: boolean;
   download: boolean;
   modify: boolean;
@@ -249,7 +249,8 @@ const defaultColumnSettings: ColumnSettings = {
   status: true,
   delivery: true,
   whatsappActions: false,
-  copyLink: true,
+  // Hidden by default; turn on from Column Settings. New key so older saved "on" values don't apply.
+  copyLinkIcon: false,
   print: true,
   download: true,
   modify: true,
@@ -4426,8 +4427,8 @@ export default function SalesInvoiceDashboard() {
                         <Label htmlFor="inv-col-copy-link" className="text-sm">Copy Link</Label>
                         <Checkbox
                           id="inv-col-copy-link"
-                          checked={columnSettings.copyLink}
-                          onCheckedChange={(checked) => updateColumnSetting("copyLink", !!checked)}
+                          checked={columnSettings.copyLinkIcon}
+                          onCheckedChange={(checked) => updateColumnSetting("copyLinkIcon", !!checked)}
                         />
                       </div>
                       <div className="flex items-center justify-between">
@@ -4706,7 +4707,7 @@ export default function SalesInvoiceDashboard() {
                                     <IndianRupee className="h-4 w-4 text-purple-600" />
                                   </Button>
                                 )}
-                                {columnSettings.copyLink && (
+                                {columnSettings.copyLinkIcon && (
                                   <Button variant="ghost" size="icon" onClick={() => handleCopyLink(invoice)} title="Copy Invoice Link">
                                     <Link2 className="h-4 w-4 text-blue-600" />
                                   </Button>
@@ -4809,7 +4810,7 @@ export default function SalesInvoiceDashboard() {
                                         <Send className="h-4 w-4 mr-2 text-teal-600" /> Resend WhatsApp API
                                       </DropdownMenuItem>
                                     )}
-                                    {columnSettings.copyLink && (
+                                    {columnSettings.copyLinkIcon && (
                                       <DropdownMenuItem onClick={() => handleCopyLink(invoice)}>
                                         <Link2 className="h-4 w-4 mr-2 text-blue-600" /> Copy Invoice Link
                                       </DropdownMenuItem>
