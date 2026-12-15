@@ -95,6 +95,10 @@ export const STOCK_WRITE_RPCS: ReadonlySet<string> = new Set([
   "mfg_issue_fabric",
   "mfg_cancel_fabric_issue",
   "mfg_save_cutting",
+  "mfg_workshop_issue",
+  "mfg_workshop_receive",
+  "mfg_workshop_fabric_back",
+  "mfg_workshop_cancel",
 ]);
 
 /** Tables whose insert / update / delete changes a payment, a balance or a bill's payment status. */

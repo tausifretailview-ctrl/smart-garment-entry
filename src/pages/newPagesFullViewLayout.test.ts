@@ -22,6 +22,9 @@ const FULL_VIEW_PAGES = [
   "stock-wastage",
   "pos-shift-report",
   "all-shops",
+  // Dec 2026: Manufacturer ERP workshops
+  "workshops",
+  "fabric-to-workshop",
 ];
 
 describe("new pages: full view like Customer Balances", () => {

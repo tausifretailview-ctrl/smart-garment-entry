@@ -32,6 +32,8 @@ import {
   ProductCatalogue,
   Settings,
   Manufacturing,
+  WorkshopMaster,
+  FabricToWorkshop,
   Profile,
   POSSales,
   PosDeliveryChallan,
@@ -770,6 +772,30 @@ export function AppRoutes() {
               <RoleProtectedRoute allowedRoles={["admin", "manager"]}>
                 <Layout>
                   <Manufacturing />
+                </Layout>
+              </RoleProtectedRoute>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="workshops"
+          element={
+            <ProtectedRoute>
+              <RoleProtectedRoute allowedRoles={["admin", "manager"]}>
+                <Layout>
+                  <WorkshopMaster />
+                </Layout>
+              </RoleProtectedRoute>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="fabric-to-workshop"
+          element={
+            <ProtectedRoute>
+              <RoleProtectedRoute allowedRoles={["admin", "manager"]}>
+                <Layout>
+                  <FabricToWorkshop />
                 </Layout>
               </RoleProtectedRoute>
             </ProtectedRoute>

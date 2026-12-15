@@ -5116,7 +5116,7 @@ table[data-keynav="cells"] td[data-keynav-active]:focus {
 :is(.sidebar-icon, .erp-tbtn__icon):is(.lucide-trending-down, .lucide-trash2, .lucide-package-x, .lucide-copy-x, .lucide-calendar-x2) { --ic: #e11d48; }
 :is(.sidebar-icon, .erp-tbtn__icon):is(.lucide-wallet, .lucide-banknote, .lucide-coins, .lucide-dollar-sign, .lucide-hand-coins, .lucide-credit-card, .lucide-landmark, .lucide-calculator) { --ic: #16a34a; }
 :is(.sidebar-icon, .erp-tbtn__icon):is(.lucide-truck, .lucide-map-pin, .lucide-arrow-left-right, .lucide-workflow, .lucide-arrow-right) { --ic: #d97706; }
-:is(.sidebar-icon, .erp-tbtn__icon):is(.lucide-package, .lucide-package-check, .lucide-box, .lucide-warehouse, .lucide-factory, .lucide-archive, .lucide-barcode) { --ic: #0d9488; }
+:is(.sidebar-icon, .erp-tbtn__icon):is(.lucide-package, .lucide-package-check, .lucide-box, .lucide-warehouse, .lucide-factory, .lucide-scissors, .lucide-shirt, .lucide-archive, .lucide-barcode) { --ic: #0d9488; }
 :is(.sidebar-icon, .erp-tbtn__icon):is(.lucide-message-square, .lucide-inbox, .lucide-bot, .lucide-smartphone) { --ic: #22a755; }
 :is(.sidebar-icon, .erp-tbtn__icon):is(.lucide-file-text, .lucide-file-spreadsheet, .lucide-clipboard-list, .lucide-book-open, .lucide-pencil, .lucide-scale) { --ic: #0284c7; }
 :is(.sidebar-icon, .erp-tbtn__icon):is(.lucide-users, .lucide-user, .lucide-circle-user, .lucide-user-check, .lucide-graduation-cap) { --ic: #db2777; }
