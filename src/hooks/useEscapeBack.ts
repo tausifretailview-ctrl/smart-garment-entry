@@ -91,6 +91,8 @@ export const BACK_MAP: Record<string, string> = {
   "customers":                "/",
   "suppliers":                "/",
   "transporters":             "/",
+  "workshops":                "/",
+  "fabric-to-workshop":       "/",
   "product-master":           "/",
   "planner":                  "/",
   "leads":                    "/",
