@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applySupermarketSetup, isSupermarket, readBusinessType } from "./businessType";
+import { applySupermarketSetup, applyWholesaleSetup, changeBusinessType, isSupermarket, readBusinessType } from "./businessType";
 import { importRowSize, normalizeImportUom, productEntryFields, productEntrySupermarketSampleData } from "@/utils/excelImportUtils";
 import { classifyBarcodeSource } from "@/utils/barcodeChecksum";
 
@@ -56,5 +56,24 @@ describe("item import for supermarkets", () => {
     for (const row of productEntrySupermarketSampleData.filter((r) => r.barcode)) {
       expect(classifyBarcodeSource(row.barcode).source).toBe("external");
     }
+  });
+});
+
+describe("changing business type", () => {
+  it("leaving wholesale turns barcodes back on (Wholesale → Garment kept No barcode, Dec 2026)", () => {
+    const wholesale = applyWholesaleSetup({ purchase_settings: { show_mrp: true } });
+    const garment = changeBusinessType(wholesale, "garment");
+    expect(readBusinessType(garment)).toBe("garment");
+    expect(garment.purchase_settings?.barcode_mode).toBe("auto");
+    expect(garment.purchase_settings?.show_mrp).toBe(true);
+    expect(garment.bill_barcode_settings?.enable_barcode_prompt).toBe(true);
+    expect(changeBusinessType(wholesale, "supermarket").purchase_settings?.barcode_mode).toBe("scan");
+  });
+
+  it("keeps the barcode mode when it was not No barcode, or when choosing wholesale", () => {
+    const scan = { purchase_settings: { barcode_mode: "scan" as const } };
+    expect(changeBusinessType(scan, "general").purchase_settings?.barcode_mode).toBe("scan");
+    const none = { purchase_settings: { barcode_mode: "none" as const } };
+    expect(changeBusinessType(none, "wholesale").purchase_settings?.barcode_mode).toBe("none");
   });
 });
