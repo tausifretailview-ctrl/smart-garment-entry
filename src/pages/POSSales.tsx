@@ -2,6 +2,8 @@ import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { takeEscBackTarget } from "@/lib/escapeHistory";
 import { posSaveBegin, posSaveMark } from "@/lib/posSaveTiming";
 import { PosMobileRequiredDialog } from "@/components/pos/PosMobileRequiredDialog";
+import { PosAmountReceivedDialog } from "@/components/pos/PosAmountReceivedDialog";
+import { isPosAskAmountReceived, type PosAmountReceivedMethod } from "@/components/pos/posAmountReceived";
 import { isPosMobileRequired, isValidPosMobile } from "@/utils/posRequiredMobile";
 import { reportIfFails } from "@/lib/reportIfFails";
 import { PosActionBar } from "@/components/pos/PosActionBar";
@@ -952,8 +954,11 @@ async function resolvePosInvoiceAccountFacets(opts: {
 const PERF_PATH = "pos-sales";
 
 /** What to run again once the required mobile is entered. */
+/** creditConfirmed: F4 confirm answered. amountReceivedConfirmed: "Ask amount received" window answered. */
+type PosPayOpts = { creditConfirmed?: boolean; amountReceivedConfirmed?: boolean };
+
 type PosMobileIntent =
-  | { kind: "pay"; method: "cash" | "card" | "upi" | "pay_later"; opts?: { creditConfirmed?: boolean } }
+  | { kind: "pay"; method: "cash" | "card" | "upi" | "pay_later"; opts?: PosPayOpts }
   | { kind: "save"; forcePaymentMethod?: "cash" | "card" | "upi" | "multiple" | "pay_later" }
   | { kind: "mix" };
 
@@ -2177,6 +2182,13 @@ export default function POSSales() {
   // Settings → POS "Mobile number compulsory" (default off): ask for the customer's mobile
   // after a payment mode is chosen, then save the bill with it.
   const posMobileRequired = isPosMobileRequired((settingsData as any)?.sale_settings);
+  /** Settings → POS "Ask amount received": F1 / F2 / F3 first open a window for the amount given. */
+  const posAskAmountReceived = isPosAskAmountReceived((settingsData as any)?.sale_settings);
+  const [amountReceivedPrompt, setAmountReceivedPrompt] = useState<{
+    method: PosAmountReceivedMethod;
+    due: number;
+    opts?: PosPayOpts;
+  } | null>(null);
   const [mobilePromptIntent, setMobilePromptIntent] = useState<PosMobileIntent | null>(null);
   const [mobileRetryIntent, setMobileRetryIntent] = useState<PosMobileIntent | null>(null);
   /** False (and opens the mobile box) when the setting is on and the bill has no valid mobile. */
@@ -6152,7 +6164,7 @@ export default function POSSales() {
 
   const handlePaymentAndPrint = async (
     method: 'cash' | 'card' | 'upi' | 'pay_later',
-    opts?: { creditConfirmed?: boolean },
+    opts?: PosPayOpts,
   ) => {
     // Credit (F4) sits beside Sale Return (F5) on the keyboard and every POS layout; a mis-press
     // used to save the bill on credit at once. Ask first; the dialog calls back with creditConfirmed.
@@ -6177,6 +6189,23 @@ export default function POSSales() {
       !isSaving &&
       !ensurePosMobile({ kind: "pay", method, opts })
     ) {
+      return;
+    }
+    // "Ask amount received" (Settings → POS): type what the customer gave; Cash shows the return
+    // amount, then OK saves and prints. Not for exchange refunds (they go to Mix / cash refund),
+    // a bill with nothing to collect, or Card / UPI on a Pine Labs machine (the machine takes the amount).
+    if (
+      posAskAmountReceived &&
+      method !== 'pay_later' &&
+      opts?.amountReceivedConfirmed !== true &&
+      items.length > 0 &&
+      !paymentLockRef.current &&
+      !isSaving &&
+      posTenderDue > 0.005 &&
+      !refundDue &&
+      !(method !== 'cash' && pineLabs.ready && (!currentSaleId || isHeldSale))
+    ) {
+      setAmountReceivedPrompt({ method, due: posTenderDue, opts });
       return;
     }
     // Ref-based lock prevents duplicate saves from rapid keyboard + click combos
@@ -8170,6 +8199,26 @@ export default function POSSales() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs the save once with the new phone
   }, [mobileRetryIntent, customerPhone]);
 
+  const amountReceivedDialog = (
+    <PosAmountReceivedDialog
+      method={amountReceivedPrompt?.method ?? null}
+      due={amountReceivedPrompt?.due ?? 0}
+      onCancel={() => {
+        setAmountReceivedPrompt(null);
+        setTimeout(() => barcodeInputRef.current?.focus(), 50);
+      }}
+      onConfirm={() => {
+        const prompt = amountReceivedPrompt;
+        setAmountReceivedPrompt(null);
+        if (!prompt) return;
+        reportIfFails(
+          handlePaymentAndPrint(prompt.method, { ...prompt.opts, amountReceivedConfirmed: true }),
+          "save the bill",
+        );
+      }}
+    />
+  );
+
   const mobileRequiredDialog = (
     <PosMobileRequiredDialog
       open={mobilePromptIntent != null}
@@ -8394,6 +8443,7 @@ export default function POSSales() {
         {creditCustomerRequiredDialog}
         {creditConfirmDialog}
         {mobileRequiredDialog}
+        {amountReceivedDialog}
         {manualSrDialog}
         {holdConfirmDialog}
         {unitPriceConfirmDialog}
@@ -8563,6 +8613,7 @@ export default function POSSales() {
         {creditCustomerRequiredDialog}
         {creditConfirmDialog}
         {mobileRequiredDialog}
+        {amountReceivedDialog}
         {manualSrDialog}
         {holdConfirmDialog}
         {unitPriceConfirmDialog}
@@ -9814,6 +9865,7 @@ export default function POSSales() {
         {creditCustomerRequiredDialog}
         {creditConfirmDialog}
         {mobileRequiredDialog}
+        {amountReceivedDialog}
         {manualSrDialog}
         {holdConfirmDialog}
         {unitPriceConfirmDialog}
