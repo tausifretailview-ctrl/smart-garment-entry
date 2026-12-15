@@ -43,7 +43,9 @@ test("Wholesale Size-wise: description keeps only the parts ticked in Settings; 
   await expect(preview).toBeVisible({ timeout: 30_000 });
 
   const line = preview.locator('[data-testid="wsa4-row"]').first();
-  await expect(line).toContainText("RC 5001 – BROWN");
+  // Colour prints in its own column, right after the description (Dec 2026).
+  await expect(line.locator('[data-testid="wsa4-desc-cell"]')).toHaveText("RC 5001");
+  await expect(line.locator('[data-testid="wsa4-color"]')).toHaveText("BROWN");
   await expect(line).not.toContainText("LEATHER");
   await expect(line).not.toContainText("CHAPPAL");
   await expect(line.locator('[data-testid="wsa4-rate-cell"]')).toHaveText("1,168.30");
