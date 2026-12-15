@@ -869,6 +869,8 @@ export const ProductEntryDialog = ({
   // Service products: show the next number of the shop's own service series (1, 2, 3 ...) in the
   // barcode box right away; the user can overwrite it. Goods keep the normal series.
   const serviceBarcodeReqRef = useRef(0);
+  /** Bumped when Service → Goods, so the size grid rows are made again for the picked size group. */
+  const [variantRebuildTick, setVariantRebuildTick] = useState(0);
   const prefillServiceBarcode = () => {
     if (noBarcode || !currentOrganization?.id) {
       if (isAutoBarcode) autoBarcodePending.current = true;
@@ -1478,7 +1480,7 @@ export const ProductEntryDialog = ({
         }
       }
     }
-  }, [formData.size_group_id, sizeGroups, formData.colors, customSizes]);
+  }, [formData.size_group_id, sizeGroups, formData.colors, customSizes, variantRebuildTick]);
 
   // Sync default prices to existing variants when user edits price fields
   useEffect(() => {
@@ -3326,6 +3328,16 @@ export const ProductEntryDialog = ({
                         const isService = pt.value === 'service';
                         const leavingLocalItem = mobileLocalItem;
                         setMobileLocalItem(false);
+                        // Type changed on a new product: drop the rows the other type made. A size
+                        // group picked first (or the shop's default size group) had already made a
+                        // "None" row with qty 0, so Service kept it: no service barcode, no qty, and
+                        // "Enter qty per size above" with the size grid hidden (Dec 2026). Back to
+                        // Goods, the service row (with its service number) stayed instead of the size grid.
+                        if (pt.value !== formData.product_type && !variants.some((v) => v.id)) {
+                          serviceBarcodeReqRef.current++;
+                          setVariants([]);
+                          if (!isService) setVariantRebuildTick((n) => n + 1);
+                        }
                         setFormData({
                           ...formData,
                           product_type: pt.value as ProductType,

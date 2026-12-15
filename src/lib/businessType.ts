@@ -107,3 +107,22 @@ export function applyWholesaleSetup<T extends BusinessTypeSettings>(settings: T)
     bill_barcode_settings: { ...(settings.bill_barcode_settings ?? {}), enable_barcode_prompt: false },
   };
 }
+
+/**
+ * The settings with the business type changed. Leaving "Wholesale (no barcode)" also undoes the
+ * barcode part of the wholesale setup: Barcode Mode "No barcode" goes back to "Auto Generate" and
+ * the barcode print prompt after a purchase comes back. A shop that switched Wholesale → Garment
+ * kept Barcode Mode "No barcode", so Add Product showed no barcode (Dec 2026). Pure.
+ */
+export function changeBusinessType<T extends BusinessTypeSettings>(settings: T, value: BusinessType): T {
+  const next: T = {
+    ...settings,
+    product_settings: { ...(settings.product_settings ?? {}), business_type: value },
+  };
+  if (value === "wholesale" || settings.purchase_settings?.barcode_mode !== "none") return next;
+  return {
+    ...next,
+    purchase_settings: { ...(settings.purchase_settings ?? {}), barcode_mode: value === "supermarket" ? "scan" : "auto" },
+    bill_barcode_settings: { ...(settings.bill_barcode_settings ?? {}), enable_barcode_prompt: true },
+  };
+}

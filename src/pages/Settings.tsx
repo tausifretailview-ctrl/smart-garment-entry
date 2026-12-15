@@ -10,6 +10,7 @@ import {
   WHOLESALE_SETUP_ITEMS,
   applySupermarketSetup,
   applyWholesaleSetup,
+  changeBusinessType,
   readBusinessType,
   type BusinessType,
 } from "@/lib/businessType";
@@ -2085,12 +2086,16 @@ export default function Settings() {
                   >
                     <Select
                       value={readBusinessType(settings)}
-                      onValueChange={(value: BusinessType) =>
-                        setSettings({
-                          ...settings,
-                          product_settings: { ...settings.product_settings, business_type: value },
-                        })
-                      }
+                      onValueChange={(value: BusinessType) => {
+                        const next = changeBusinessType(settings, value);
+                        if (next.purchase_settings?.barcode_mode !== settings.purchase_settings?.barcode_mode) {
+                          toast({
+                            title: "Barcodes switched back on",
+                            description: "Barcode Mode is set back from No barcode. Press Save Settings to keep it.",
+                          });
+                        }
+                        setSettings(next);
+                      }}
                     >
                       <SelectTrigger id="business_type" data-testid="business-type">
                         <SelectValue />
