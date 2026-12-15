@@ -28,6 +28,7 @@ import { format } from "date-fns";
 import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
+import { FIELD_ORDER_STAGE, fieldOrderStage } from "@/lib/fieldOrderStatusAlerts";
 
 interface SaleOrder {
   id: string;
@@ -39,7 +40,13 @@ interface SaleOrder {
   status: string;
   created_at: string;
   customer_accepted: boolean | null;
+  acceptance_status?: string | null;
+  dispatch_status?: string | null;
 }
+
+const ORDER_COLS = "id, order_number, order_date, customer_name, customer_phone, net_amount, status, created_at, customer_accepted";
+/** With the shop's Accept / Hold / Reject and dispatch (SQL 75 and later). */
+const ORDER_COLS_FULL = `${ORDER_COLS}, acceptance_status, dispatch_status`;
 
 const SalesmanOrders = () => {
   const { navigate } = useOrgNavigation();
@@ -57,9 +64,18 @@ const SalesmanOrders = () => {
   const orgId = currentOrganization?.id;
   const userId = user?.id;
   const fetchOrders = async (tab: string): Promise<SaleOrder[]> => {
+    const rows = await fetchOrdersWith(tab, ORDER_COLS_FULL).catch((e: { code?: string; message?: string }) => {
+      if (e?.code === "42703" || e?.code === "PGRST204" || /column/i.test(String(e?.message || ""))) {
+        return fetchOrdersWith(tab, ORDER_COLS);
+      }
+      throw e;
+    });
+    return rows;
+  };
+  const fetchOrdersWith = async (tab: string, cols: string): Promise<SaleOrder[]> => {
     let query = supabase
       .from("sale_orders")
-      .select("id, order_number, order_date, customer_name, customer_phone, net_amount, status, created_at, customer_accepted")
+      .select(cols)
       .eq("organization_id", orgId!)
       .eq("created_by", userId!)
       .is("deleted_at", null)
@@ -75,7 +91,7 @@ const SalesmanOrders = () => {
 
     const { data, error } = await query;
     if (error) throw error;
-    return (data || []) as SaleOrder[];
+    return (data || []) as unknown as SaleOrder[];
   };
   // One query per tab (an older answer can no longer land under another tab); the key head is in
   // LIVE_MONEY_QUERY_HEADS, so a bill made from an order at the shop reloads the list.
@@ -104,23 +120,6 @@ const SalesmanOrders = () => {
   };
 
   const handleRefresh = () => refetchAll();
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "pending":
-        return "bg-amber-100 text-amber-700";
-      case "confirmed":
-        return "bg-sky-100 text-sky-700";
-      case "fulfilled":
-        return "bg-emerald-100 text-emerald-700";
-      case "invoiced":
-        return "bg-green-600 text-white";
-      case "cancelled":
-        return "bg-red-100 text-red-700";
-      default:
-        return "bg-slate-100 text-slate-600";
-    }
-  };
 
   const handleAcceptOrder = async () => {
     if (!orderToAccept) return;
@@ -302,8 +301,11 @@ const SalesmanOrders = () => {
                   <span className="block text-[15px] font-bold leading-tight tabular-nums text-slate-900">
                     ₹{order.net_amount.toLocaleString("en-IN")}
                   </span>
-                  <span className={cn("mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide", getStatusColor(order.status))}>
-                    {order.status}
+                  <span
+                    className={cn("mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide", FIELD_ORDER_STAGE[fieldOrderStage(order)].chip)}
+                    data-testid="fs-order-status"
+                  >
+                    {FIELD_ORDER_STAGE[fieldOrderStage(order)].label}
                   </span>
                 </span>
               </button>
@@ -326,7 +328,9 @@ const SalesmanOrders = () => {
                   <Share2 className="h-4 w-4 shrink-0" />
                   <span className="truncate">Share</span>
                 </button>
-                {order.status !== "pending" && order.status !== "confirmed" && !order.customer_accepted ? null : order.customer_accepted ? (
+                {(order.status !== "pending" && order.status !== "confirmed" && !order.customer_accepted) ||
+                order.acceptance_status === "hold" ||
+                order.acceptance_status === "rejected" ? null : order.customer_accepted ? (
                   <span className="flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-50 text-sm font-semibold text-emerald-700">
                     <Check className="h-4 w-4 shrink-0" />
                     <span className="truncate">Accepted</span>
