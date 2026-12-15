@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSaleNumberRequest, minSequenceFromSeriesStart, trailingSaleSequence } from "./saleNumber";
+import { buildSaleNumberRequest, minSequenceFromSeriesStart, trailingSaleSequence, widenSequencePlaceholder } from "./saleNumber";
 
 describe("trailingSaleSequence", () => {
   it("reads only the trailing invoice sequence", () => {
@@ -51,5 +51,26 @@ describe("buildSaleNumberRequest", () => {
     const settings = { pos_numbering_format: "P/{###}", invoice_numbering_format: "I/{###}" };
     expect(buildSaleNumberRequest(settings, "pos", now).format).toBe("P/{###}");
     expect(buildSaleNumberRequest(settings, "sale", now).format).toBe("I/{###}");
+  });
+});
+
+describe("4-digit series start (JINDAL: INV/26-27/1914 saved as 191)", () => {
+  const now = new Date(2026, 11, 15);
+
+  it("widens {###} so the database does not cut 1915 to 191", () => {
+    const req = buildSaleNumberRequest({ invoice_series_start: "INV/26-27/1914" }, "sale", now);
+    expect(req.min_sequence).toBe(1915);
+    expect(req.format).toBe("INV/26-27/{####}");
+  });
+
+  it("keeps {###} for short series (INV/26-27/18 stays 3-wide)", () => {
+    expect(buildSaleNumberRequest({ invoice_series_start: "INV/26-27/18" }, "sale", now).format).toBe("INV/26-27/{###}");
+  });
+
+  it("widens a custom format too, never past {#####}", () => {
+    expect(widenSequencePlaceholder("I/{###}", 1914)).toBe("I/{####}");
+    expect(widenSequencePlaceholder("I/{####}", 25)).toBe("I/{####}");
+    expect(widenSequencePlaceholder("I/{###}", 1234567)).toBe("I/{#####}");
+    expect(widenSequencePlaceholder("I/{###}", 120)).toBe("I/{###}");
   });
 });
