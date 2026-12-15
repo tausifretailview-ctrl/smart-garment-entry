@@ -127,7 +127,7 @@ test("Sale Order dashboard: an invoiced order shows Invoiced in green with the b
   await page.goto(`/${E2E_ORG_SLUG}/sale-order-dashboard`);
   const row = page.locator("tr", { hasText: "SO/26-27/2017" }).filter({ visible: true });
   await expect(row).toBeVisible({ timeout: 60_000 });
-  await expect(row.getByText("Invoiced", { exact: true })).toHaveClass(/bg-green-600/);
+  await expect(row.getByText("Invoiced", { exact: true })).toHaveClass(/bg-emerald-100/);
   await expect(row.getByTestId("sale-order-invoiced-bill")).toHaveText("INV/26-27/88");
   await expect(row.getByTitle("Convert to Sale Bill")).toHaveCount(0);
   await expect(row.getByTitle("Print Available Stock")).toHaveCount(0);
