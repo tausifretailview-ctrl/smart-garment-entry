@@ -48,6 +48,8 @@ type SaleSlice = {
   day_close_owner_whatsapp?: boolean;
   /** Ask for the customer's mobile after the payment mode is chosen. Default false. */
   pos_require_customer_mobile?: boolean;
+  /** F1 / F2 / F3 open a window for the amount received; Cash shows the return amount. Default off. */
+  pos_ask_amount_received?: boolean;
   allow_pos_edit_unit_price?: boolean;
   pos_unit_price_override_confirm_pct?: number;
   pos_quick_price_code?: boolean;
@@ -271,6 +273,20 @@ export function PosSettingsForm<T extends PosSettingsFormState>({
               active={sale.pos_allow_date_change === true ? "on" : "off"}
               on="Cashiers can backdate the POS invoice date."
               off="Invoice date stays today; no date picker on POS."
+            />
+          </SettingsToggle>
+
+          <SettingsToggle
+            id="pos_ask_amount_received"
+            label="Ask amount received (show return)"
+            checked={sale.pos_ask_amount_received === true}
+            onCheckedChange={(checked) => patchSale({ pos_ask_amount_received: checked })}
+          >
+            <SettingOnOffHint
+              compact
+              active={sale.pos_ask_amount_received === true ? "on" : "off"}
+              on="F1 Cash / F2 UPI / F3 Card open a window: type the amount given. Cash shows the return amount (bill 4300, given 4500 → return 200). Enter saves and prints."
+              off="F1 / F2 / F3 save and print at once."
             />
           </SettingsToggle>
 
