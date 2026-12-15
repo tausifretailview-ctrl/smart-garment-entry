@@ -441,6 +441,12 @@ export function HeaderMenubar({
                 Manufacturing
               </MenubarItem>
             )}
+            {showManufacturing && (
+              <MenubarItem onClick={() => orgNavigate("/fabric-to-workshop")}>Fabric to Workshop</MenubarItem>
+            )}
+            {showManufacturing && (
+              <MenubarItem onClick={() => orgNavigate("/workshops")}>Workshop Master</MenubarItem>
+            )}
           </MenubarContent>
         </MenubarMenu>
       )}

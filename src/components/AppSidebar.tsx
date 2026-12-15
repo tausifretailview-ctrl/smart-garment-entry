@@ -70,6 +70,8 @@ import {
   Database,
   ArrowLeftRight,
   Factory,
+  Scissors,
+  Shirt,
   Warehouse,
   Landmark,
   HandCoins,
@@ -241,8 +243,8 @@ export function AppSidebar() {
   const isGroupActive = (paths: string[]) => paths.some(path => isActive(path));
 
   // Menu structure
-  const masterPaths = ["/customers", "/suppliers", "/product-master", "/transporters", "/employees", "/salesman-commission"];
-  const inventoryPaths = ["/purchase-bills", "/purchase-returns", "/purchase-entry", "/purchase-orders", "/purchase-order-entry", "/product-entry", "/products", "/orphaned-products", "/bulk-product-update", "/stock-settlement", "/stock-adjustment", "/stock-wastage", "/reorder", "/expiry-report", "/duplicate-purchase-bills", "/customer-reconciliation", "/stock-transfer", "/stock-transfer-entry", "/godowns", "/godown-transfers", "/godown-transfer-entry", "/manufacturing"];
+  const masterPaths = ["/customers", "/suppliers", "/product-master", "/transporters", "/workshops", "/employees", "/salesman-commission"];
+  const inventoryPaths = ["/purchase-bills", "/purchase-returns", "/purchase-entry", "/purchase-orders", "/purchase-order-entry", "/product-entry", "/products", "/orphaned-products", "/bulk-product-update", "/stock-settlement", "/stock-adjustment", "/stock-wastage", "/reorder", "/expiry-report", "/duplicate-purchase-bills", "/customer-reconciliation", "/stock-transfer", "/stock-transfer-entry", "/godowns", "/godown-transfers", "/godown-transfer-entry", "/manufacturing", "/fabric-to-workshop"];
   const salesPaths = ["/leads", "/quotation-entry", "/quotation-dashboard", "/sale-order-entry", "/sale-order-dashboard", "/dispatch", "/pos-sales", "/pos-dashboard", "/sales-invoice", "/sales-invoice-dashboard", "/sale-return-entry", "/sale-returns", "/delivery-challan-entry", "/delivery-challan-dashboard", "/debit-notes", "/eway-bills", "/advance-booking-dashboard", "/discount-scheme-dashboard", "/spin-and-win"];
   const reportsPaths = ["/reports", "/insights", "/stock-report", "/stock-summary", "/product-catalogue", "/stock-analysis", "/stock-ageing", "/sales-report", "/purchase-report", "/product-tracking", "/daily-cashier-report", "/pos-shift-report", "/daily-tally", "/account-tally", "/item-wise-sales", "/products-sold", "/item-wise-stock", "/price-history", "/gst-reports", "/gst-analysis", "/gst-readiness", "/gst-register", "/tally-export", "/sales-analytics", "/accounting-reports", "/expense-salary-report", "/cn-sr-adjustment-register", "/customer-reviews", "/customer-notifications", "/customer-ledger-report", "/customer-points-report", "/customer-party-balances", "/supplier-party-balances", "/payment-flow", "/customer-account-statement", "/customer-account-statement-audit", "/customer-balance-activity", "/customer-audit-report", "/daily-sale-analysis", "/einvoice-report"];
   const accountsPaths = [
@@ -543,6 +545,17 @@ export function AppSidebar() {
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>
                         )}
+                        {/* Outside units that take fabric and give ready-made pieces (Manufacturer ERP) */}
+                        {manufacturerErpOn && (organizationRole === "admin" || organizationRole === "manager") && (
+                          <SidebarMenuSubItem>
+                            <SidebarMenuSubButton asChild isActive={isActive("/workshops")} className="text-sidebar-foreground hover:bg-sidebar-accent data-[active=true]:border-l-[3px] data-[active=true]:border-l-primary data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-bold">
+                              <NavLink to="/workshops" className="flex items-center gap-2 group">
+                                <Scissors className="h-4 w-4 sidebar-icon text-primary" />
+                                <span className="text-sidebar-foreground font-semibold group-hover:text-primary">Workshop Master</span>
+                              </NavLink>
+                            </SidebarMenuSubButton>
+                          </SidebarMenuSubItem>
+                        )}
                         {optionalMenus.employees && (isAdminPermissions || hasMenuAccess("employee_master")) && (
                           <SidebarMenuSubItem>
                             <SidebarMenuSubButton asChild isActive={isActive("/employees")} className="text-sidebar-foreground hover:bg-sidebar-accent data-[active=true]:border-l-[3px] data-[active=true]:border-l-primary data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-bold">
@@ -815,6 +828,16 @@ export function AppSidebar() {
                               <NavLink to="/manufacturing" className="flex items-center gap-2 group">
                                 <Factory className="h-4 w-4 sidebar-icon text-primary" />
                                 <span className="text-sidebar-foreground font-semibold group-hover:text-primary">Manufacturing</span>
+                              </NavLink>
+                            </SidebarMenuSubButton>
+                          </SidebarMenuSubItem>
+                        )}
+                        {manufacturerErpOn && (organizationRole === "admin" || organizationRole === "manager") && (
+                          <SidebarMenuSubItem>
+                            <SidebarMenuSubButton asChild isActive={isActive("/fabric-to-workshop")} className="text-sidebar-foreground hover:bg-sidebar-accent data-[active=true]:border-l-[3px] data-[active=true]:border-l-primary data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-bold">
+                              <NavLink to="/fabric-to-workshop" className="flex items-center gap-2 group">
+                                <Shirt className="h-4 w-4 sidebar-icon text-primary" />
+                                <span className="text-sidebar-foreground font-semibold group-hover:text-primary">Fabric to Workshop</span>
                               </NavLink>
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>

@@ -21,6 +21,8 @@ export const StockSummary = lazyWithRetry(() => import("@/pages/StockSummary"));
 export const ProductCatalogue = lazyWithRetry(() => import("@/pages/ProductCatalogue"));
 export const Settings = lazyWithRetry(() => import("@/pages/Settings"));
 export const Manufacturing = lazyWithRetry(() => import("@/pages/Manufacturing"));
+export const WorkshopMaster = lazyWithRetry(() => import("@/pages/WorkshopMaster"));
+export const FabricToWorkshop = lazyWithRetry(() => import("@/pages/FabricToWorkshop"));
 export const ProductionApp = lazyWithRetry(() => import("@/pages/ProductionApp"));
 export const ProductionAuth = lazyWithRetry(() => import("@/pages/ProductionAuth"));
 export const Profile = lazyWithRetry(() => import("@/pages/Profile"));
