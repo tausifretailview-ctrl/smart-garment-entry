@@ -10,6 +10,7 @@ import { ClassicTemplate } from './invoice-templates/ClassicTemplate';
 import { ModernTemplate } from './invoice-templates/ModernTemplate';
 import { ModernWholesaleTemplate } from './invoice-templates/ModernWholesaleTemplate';
 import { WholesaleSizeA4Template } from './invoice-templates/WholesaleSizeA4Template';
+import { fetchInvoiceOrderExtras } from '@/lib/data/saleDispatchDetails';
 import { MinimalTemplate } from './invoice-templates/MinimalTemplate';
 import { CompactTemplate } from './invoice-templates/CompactTemplate';
 import { DetailedTemplate } from './invoice-templates/DetailedTemplate';
@@ -452,8 +453,25 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
     const customerAddress = billParty.customerAddress;
     const printedCustomerName = billParty.customerName;
 
+    // Wholesale Size-wise A4: sale order no. and Sales → Dispatch details (cartons, rolls,
+    // vehicle) are read from the saved bill, so every print of it shows them.
+    const extrasTemplate = props.template || settings?.sale_settings?.invoice_template || '';
+    const orderExtrasEnabled =
+      !!settings &&
+      !!orgId &&
+      extrasTemplate === 'wholesale-size-a4' &&
+      (props.documentType ?? 'invoice') === 'invoice' &&
+      !!(props.billNo || '').trim();
+    const { data: orderExtras, isLoading: orderExtrasLoading } = useQuery({
+      queryKey: ['invoice-order-extras', orgId, (props.billNo || '').trim()],
+      enabled: orderExtrasEnabled,
+      staleTime: 30_000,
+      queryFn: () => fetchInvoiceOrderExtras(supabase, orgId!, (props.billNo || '').trim()),
+    });
+
     if (
       !settings ||
+      (orderExtrasEnabled && orderExtrasLoading) ||
       (descriptionQueryEnabled && descriptionPartsLoading) ||
       (addressLookupEnabled && masterAddressLoading) ||
       (printDetailsEnabled && printDetailsLoading)
@@ -724,6 +742,13 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
         ? formatSaleTransportLine(props.b2bDetails, props.customerTransportDetails || "")
         : props.customerTransportDetails,
       b2bDetails: props.b2bDetails ?? null,
+      ...(templateForFormat === 'wholesale-size-a4'
+        ? {
+            saleOrderNumber: orderExtras?.saleOrderNumbers.join(', ') || '',
+            dispatchDetails: orderExtras?.dispatch ?? props.b2bDetails ?? null,
+            orderSalesman: orderExtras?.salesman || '',
+          }
+        : {}),
       
       items: props.items.map((item) => {
         if (templateForFormat === "wholesale-size-a4") {

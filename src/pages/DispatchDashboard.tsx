@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { CheckCircle2, ChevronDown, ChevronUp, FileDown, Loader2, Play, Search, Truck, Undo2 } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, FileDown, Loader2, Package, Play, Search, Truck, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -47,6 +47,15 @@ import {
   startBillDispatch,
   undoBillDispatchStep,
 } from "@/lib/data/saleBillDispatch";
+import {
+  EMPTY_DISPATCH_FORM,
+  dispatchDetailsToForm,
+  loadDispatchTarget,
+  parseDispatchForm,
+  saveDispatchDetails,
+  type DispatchDetailsForm,
+  type DispatchTarget,
+} from "@/lib/data/saleDispatchDetails";
 
 /**
  * Sales → Dispatch (Nov 2026): accepted sale orders waiting to go out. Check the items,
@@ -89,6 +98,10 @@ const DispatchDashboard = () => {
   const [startFor, setStartFor] = useState<DispatchOrderRow | null>(null);
   const [staffName, setStaffName] = useState("");
   const [printOrder, setPrintOrder] = useState<Record<string, unknown> | null>(null);
+  // Dispatch details (cartons, rolls, transport, vehicle, LR) printed on the wholesale invoice.
+  const [detailsFor, setDetailsFor] = useState<{ row: DispatchOrderRow; target: DispatchTarget } | null>(null);
+  const [detailsForm, setDetailsForm] = useState<DispatchDetailsForm>(EMPTY_DISPATCH_FORM);
+  const [detailsSaving, setDetailsSaving] = useState(false);
 
   const { data: orderRows, isLoading: ordersLoading, error } = useQuery({
     queryKey: ["dispatch-orders", orgId, tab],
@@ -213,6 +226,41 @@ const DispatchDashboard = () => {
       toast.error("Could not open the order", { description: e instanceof Error ? e.message : undefined });
     } finally {
       setBusy(null);
+    }
+  };
+
+  const openDetails = async (r: DispatchOrderRow) => {
+    setBusy(r.id);
+    try {
+      const target = await loadDispatchTarget(supabase, r);
+      setDetailsForm(dispatchDetailsToForm(target.current));
+      setDetailsFor({ row: r, target });
+    } catch (e) {
+      toast.error("Could not open dispatch details", { description: e instanceof Error ? e.message : undefined });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const saveDetails = async () => {
+    if (!detailsFor || !orgId) return;
+    let details;
+    try {
+      details = parseDispatchForm(detailsForm);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Check the details");
+      return;
+    }
+    setDetailsSaving(true);
+    try {
+      await saveDispatchDetails(supabase, orgId, detailsFor.target, details);
+      toast.success(`${detailsFor.row.order_number}: dispatch details saved`);
+      void queryClient.invalidateQueries({ queryKey: ["invoice-order-extras", orgId] });
+      setDetailsFor(null);
+    } catch (e) {
+      toast.error("Not saved", { description: e instanceof Error ? e.message : undefined });
+    } finally {
+      setDetailsSaving(false);
     }
   };
 
@@ -413,6 +461,18 @@ const DispatchDashboard = () => {
                           >
                             <FileDown className="h-4 w-4 mr-1" /> Download
                           </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={busy === r.id}
+                            onClick={() => void openDetails(r)}
+                            title="Cartons, rolls, transport and vehicle (printed on the invoice)"
+                            aria-label={`Dispatch details ${r.order_number}`}
+                            data-testid="dispatch-details-btn"
+                          >
+                            <Package className="h-4 w-4 mr-1" /> Details
+                          </Button>
                           {r.dispatch_status === "pending" ? (
                             <Button
                               type="button"
@@ -549,6 +609,55 @@ const DispatchDashboard = () => {
             </Button>
             <Button type="button" disabled={!staffName.trim()} onClick={() => void confirmStart()}>
               <Play className="h-4 w-4 mr-1" /> Start
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!detailsFor} onOpenChange={(o) => (!o ? setDetailsFor(null) : null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Dispatch details</DialogTitle>
+            <DialogDescription>
+              {detailsFor
+                ? `${detailsFor.row.order_number} · ${detailsFor.row.customer_name} · saved on ${detailsFor.target.label}. Printed on the wholesale invoice.`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-3">
+            {(
+              [
+                ["cartons", "No. of cartons", "numeric", "e.g. 3"],
+                ["rolls", "No. of rolls", "numeric", "e.g. 2"],
+                ["transporter_name", "Transport", "text", "Transport name"],
+                ["vehicle_no", "Vehicle no", "text", "MH12AB1234"],
+                ["lr_no", "L.R. no", "text", "LR / docket no"],
+                ["lr_date", "L.R. date", "date", ""],
+              ] as const
+            ).map(([key, text, mode, ph]) => (
+              <div key={key} className="space-y-1">
+                <Label htmlFor={`dispatch-${key}`}>{text}</Label>
+                <Input
+                  id={`dispatch-${key}`}
+                  type={mode === "date" ? "date" : "text"}
+                  inputMode={mode === "numeric" ? "numeric" : undefined}
+                  value={detailsForm[key]}
+                  placeholder={ph}
+                  onChange={(e) => setDetailsForm((f) => ({ ...f, [key]: e.target.value }))}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void saveDetails();
+                  }}
+                  autoFocus={key === "cartons"}
+                />
+              </div>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setDetailsFor(null)}>
+              Cancel
+            </Button>
+            <Button type="button" disabled={detailsSaving} onClick={() => void saveDetails()}>
+              {detailsSaving ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Package className="h-4 w-4 mr-1" />} Save
             </Button>
           </DialogFooter>
         </DialogContent>
