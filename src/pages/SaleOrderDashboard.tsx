@@ -111,6 +111,7 @@ import {
   type ConversionPlan,
   type OrderLineClaim,
 } from "@/lib/data/saleOrderConversion";
+import { mergeSaleOrders } from "@/lib/data/saleOrderMergeOrders";
 import { PrintSaleOrderDialog, type ConversionItem } from "@/components/sale-order/PrintSaleOrderDialog";
 
 /** A Convert dialog line: which order it is from, and the key its stock is shared under. */
@@ -707,6 +708,34 @@ export default function SaleOrderDashboard() {
   };
   const mergeOrdersPicked = Object.values(mergeOrdersById).filter((o: any) => mergeIds.has(o.id));
   const mergePickedProblem = mergeOrdersPicked.length >= 2 ? mergeOrdersProblem(mergeOrdersPicked) : null;
+  const mergePickedOldestFirst = [...mergeOrdersPicked].sort(
+    (a: any, b: any) =>
+      String(a.order_date ?? "").localeCompare(String(b.order_date ?? "")) ||
+      String(a.order_number ?? "").localeCompare(String(b.order_number ?? ""), undefined, { numeric: true }),
+  );
+  const [confirmMergeOrders, setConfirmMergeOrders] = useState(false);
+  const [mergingOrders, setMergingOrders] = useState(false);
+  const handleMergeIntoOneOrder = async () => {
+    if (!currentOrganization?.id) return;
+    setMergingOrders(true);
+    try {
+      const { keptOrderNumber, mergedCount } = await mergeSaleOrders(
+        supabase,
+        currentOrganization.id,
+        mergeOrdersPicked.map((o: any) => o.id),
+      );
+      toast({ title: "Orders merged", description: `${mergedCount} orders are now one order: ${keptOrderNumber}` });
+      setMergeIds(new Set());
+      setMergeOrdersById({});
+      setExpandedLineItems({});
+      setConfirmMergeOrders(false);
+    } catch (error: any) {
+      toast({ title: "Not merged", description: error.message || "Could not merge the orders", variant: "destructive" });
+    } finally {
+      setMergingOrders(false);
+      invalidateSaleOrderQueries();
+    }
+  };
 
   const handleConvertToSaleBill = async () => {
     if (!selectedOrder) return;
@@ -1377,13 +1406,23 @@ export default function SaleOrderDashboard() {
               {mergeOrdersPicked[0]?.customer_name ? ` · ${mergeOrdersPicked[0].customer_name}` : ""}
             </span>
             {mergeIds.size < 2 ? (
-              <span className="text-blue-800">Tick one more order of the same customer to make one bill.</span>
+              <span className="text-blue-800">Tick one more order of the same customer to merge them.</span>
             ) : mergePickedProblem ? (
               <span className="text-red-700">{mergePickedProblem}</span>
             ) : null}
             <div className="ml-auto flex gap-2">
               <Button variant="ghost" size="sm" onClick={() => { setMergeIds(new Set()); setMergeOrdersById({}); }}>
                 Clear
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                data-testid="sale-order-merge-order"
+                disabled={mergeIds.size < 2 || !!mergePickedProblem || mergingOrders}
+                onClick={() => setConfirmMergeOrders(true)}
+              >
+                <ClipboardList className="h-4 w-4 mr-2" />
+                Merge into one Sale Order
               </Button>
               <Button
                 size="sm"
@@ -1636,6 +1675,33 @@ export default function SaleOrderDashboard() {
       </div>
 
       {/* Delete Dialog */}
+      <AlertDialog open={confirmMergeOrders} onOpenChange={(open) => { if (!mergingOrders) setConfirmMergeOrders(open); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Merge {mergePickedOldestFirst.length} orders into one Sale Order?</AlertDialogTitle>
+            <AlertDialogDescription>
+              All items go into the oldest order, {mergePickedOldestFirst[0]?.order_number}, and its amount becomes the total of all.{" "}
+              {mergePickedOldestFirst.slice(1).map((o: any) => o.order_number).join(", ")} will show as Cancelled with
+              "Merged into {mergePickedOldestFirst[0]?.order_number}". This cannot be split back.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={mergingOrders}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              data-testid="sale-order-merge-order-confirm"
+              disabled={mergingOrders}
+              onClick={(e) => {
+                e.preventDefault();
+                void handleMergeIntoOneOrder();
+              }}
+            >
+              {mergingOrders ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+              Merge
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <AlertDialog open={!!orderToDelete} onOpenChange={() => setOrderToDelete(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
