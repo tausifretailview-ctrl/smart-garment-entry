@@ -252,6 +252,7 @@ export default function PublicInvoiceView() {
     customerMobile: sale.customer_phone || "",
     customerGSTIN,
     customerTransportDetails: customerExtra?.transport_details || "",
+    b2bDetails: sale.b2b_details ?? null,
     salesman: sale.salesman || "",
     taxType: invoiceTaxType,
     notes: sale.notes || "",

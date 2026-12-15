@@ -71,16 +71,18 @@ describe("WholesaleSizeA4Template", () => {
     // Size-group order, first to last size sold: 34 … 42, XL (not 28–32).
     for (const sz of ["34", "36", "38", "40", "42", "XL"]) expect(html).toContain(`>${sz}</th>`);
     expect(html).not.toContain(">28</th>");
-    // HSN in its own column (no "HSN …" group rows); brand rows stay; colour sits in the description.
+    // HSN and Color in their own columns (Color right after the description, before HSN).
     expect(html).toContain(">HSN</th>");
-    expect(html).not.toContain(">Color</th>");
+    expect(html).toContain(">Color</th>");
+    expect(html.indexOf(">Description of Goods</th>")).toBeLessThan(html.indexOf(">Color</th>"));
+    expect(html.indexOf(">Color</th>")).toBeLessThan(html.indexOf(">HSN</th>"));
     expect(html).not.toContain("HSN 62121000");
     expect((html.match(/data-testid="wsa4-hsn-cell">62121000</g) || []).length).toBe(2);
     expect(html).toContain('data-testid="wsa4-hsn-cell">62082100<');
     expect(html).toMatch(/data-testid="wsa4-group"[^>]*>SONARI</);
     expect(html).toMatch(/data-testid="wsa4-group"[^>]*>KYANDO</);
-    expect(html).toContain("KIRTIKA (D)<span");
-    expect(html).toContain('data-testid="wsa4-color" style="font-weight:600;color:#374151"> – WHITE</span>');
+    expect(html).toMatch(/>KIRTIKA \(D\)<\/td>/);
+    expect(html).toMatch(/data-testid="wsa4-color">WHITE</);
     expect((html.match(/data-testid="wsa4-row"/g) || []).length).toBe(3);
     expect(html).toContain('data-testid="wsa4-hsn"');
     expect(html).toContain("ICICI BANK");
@@ -115,7 +117,7 @@ describe("WholesaleSizeA4Template", () => {
     expect(html).not.toContain('data-testid="wsa4-group"');
     expect(html).toContain('data-testid="wsa4-hsn-cell">64039990<');
     expect(html).toContain('data-testid="wsa4-hsn-cell">64051000<');
-    expect(html).toContain("> – OGREEN</span>");
+    expect(html).toMatch(/data-testid="wsa4-color">OGREEN</);
   });
 
   it("size columns follow the shop's size group, first to last size sold", () => {
@@ -198,5 +200,96 @@ describe("WholesaleSizeA4Template", () => {
     expect(lineAmountBeforeGst(6133.58, 5, true)).toBe(5841.5);
     expect(lineAmountBeforeGst(6133.58, 5, false)).toBe(6133.58);
     expect(lineAmountBeforeGst(500, 0, true)).toBe(500);
+  });
+
+  it("sale order no, salesman and dispatch details (cartons, rolls, vehicle) in place of due date", () => {
+    const html = renderToStaticMarkup(
+      createElement(WholesaleSizeA4Template, {
+        businessName: "JINDAL TRADING COMPANY",
+        address: "PUNE",
+        mobile: "1",
+        invoiceNumber: "INV/26-27/1915",
+        invoiceDate: new Date(2026, 11, 15),
+        dueDate: new Date(2026, 11, 30),
+        customerName: "SHOE WORLD",
+        taxType: "exclusive",
+        saleOrderNumber: "SO/26-27/41",
+        orderSalesman: "RAHUL",
+        dispatchDetails: { cartons: 3, rolls: 2, transporter_name: "VRL", vehicle_no: "MH12AB1234", lr_no: "778", lr_date: "2026-12-15" },
+        items: [line(1, "DHL HEEL SOFT 4", "BLACK", "5", 2, 318.5, { brand: "DHL", hsn: "640220" })],
+        grandTotal: 669,
+      }),
+    );
+    expect(html).not.toContain("Due Date");
+    expect(html).not.toContain("30/12/2026");
+    expect(html).toContain('data-testid="wsa4-order-no">SO/26-27/41<');
+    expect(html).toContain('data-testid="wsa4-salesman">RAHUL<');
+    const strip = html.slice(html.indexOf('data-testid="wsa4-dispatch"'), html.indexOf("<table", html.indexOf('data-testid="wsa4-dispatch"')));
+    for (const v of ["Cartons", ">3<", "Rolls", ">2<", "VRL", "MH12AB1234", "778 dt 15/12/2026"]) expect(strip).toContain(v);
+    // MRP column always there; compact signatory box.
+    expect(html).toContain(">MRP</th>");
+    expect(html).toContain('data-testid="wsa4-sign"');
+    expect((html.match(/data-testid="wsa4-page"/g) || []).length).toBe(1);
+  });
+
+  it("GST summary lists nil-rated HSNs so it adds up to the taxable value", () => {
+    const html = renderToStaticMarkup(
+      createElement(WholesaleSizeA4Template, {
+        businessName: "S",
+        address: "",
+        mobile: "",
+        invoiceNumber: "1",
+        invoiceDate: new Date(2026, 11, 15),
+        customerName: "B",
+        taxType: "exclusive",
+        items: [
+          line(1, "HEEL", "BLACK", "5", 16, 318.5, { brand: "DHL", hsn: "640220", total: 318.5 * 16 * 1.05 }),
+          line(2, "ORTHO", "BROWN", "7", 4, 325, { brand: "DHL", hsn: "640399", gstPercent: 0, total: 1300 }),
+        ],
+        taxableAmount: 5096 + 1300,
+        cgstAmount: 127.4,
+        sgstAmount: 127.4,
+        grandTotal: 6650.8,
+      }),
+    );
+    expect(html).toContain('data-testid="wsa4-hsn-nil"');
+    const gst = html.slice(html.indexOf('data-testid="wsa4-hsn"'));
+    expect(gst).toContain("640399");
+    expect(gst).toContain("6,396.00");
+    expect(gst).toContain("254.80");
+    expect(html).toContain('data-testid="wsa4-tax-words"');
+  });
+
+  it("long bill: every page has the header and page no, earlier pages carry forward, last page the totals", () => {
+    const many = Array.from({ length: 60 }, (_, i) =>
+      line(i + 1, `ARTICLE ${1000 + i}`, i % 2 ? "BLACK" : "BROWN", String(6 + (i % 5)), 2, 300 + i, { brand: i < 30 ? "DHL" : "RED CHIEF", hsn: "640220" }),
+    );
+    const html = renderToStaticMarkup(
+      createElement(WholesaleSizeA4Template, {
+        businessName: "JINDAL TRADING COMPANY",
+        address: "PUNE",
+        mobile: "1",
+        invoiceNumber: "INV/9",
+        invoiceDate: new Date(2026, 11, 15),
+        customerName: "SHOE WORLD",
+        taxType: "inclusive",
+        items: many,
+        grandTotal: many.reduce((s, it) => s + it.total, 0),
+      }),
+    );
+    const pages = html.split('data-testid="wsa4-page"').slice(1);
+    expect(pages.length).toBeGreaterThan(1);
+    pages.forEach((p, i) => {
+      expect(p).toContain("JINDAL TRADING COMPANY");
+      expect(p).toContain("SHOE WORLD");
+      expect(p).toContain(">Description of Goods</th>");
+      expect(p).toContain(`Page ${i + 1} of ${pages.length}`);
+      const last = i === pages.length - 1;
+      expect(p.includes('data-testid="wsa4-cf-row"')).toBe(!last);
+      expect(p.includes('data-testid="wsa4-totals"')).toBe(last);
+    });
+    // Every product printed once; a page that starts inside a brand repeats it (contd.).
+    expect((html.match(/data-testid="wsa4-row"/g) || []).length).toBe(60);
+    expect(html).toContain("(contd.)");
   });
 });
