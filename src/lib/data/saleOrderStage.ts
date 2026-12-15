@@ -54,40 +54,40 @@ export function saleOrderStage(row: SaleOrderStageRow): SaleOrderStage {
 }
 
 export const SALE_ORDER_STAGE_BADGE: Record<SaleOrderStage, { label: string; className: string; hint: string }> = {
-  pending: { label: "Pending", className: "bg-pink-400 hover:bg-pink-500 text-white", hint: "New order, not accepted yet." },
+  pending: { label: "Pending", className: "border-amber-300 bg-amber-100 text-amber-800 hover:bg-amber-100", hint: "New order, not accepted yet." },
   confirmed: {
     label: "Confirmed",
-    className: "bg-green-500 hover:bg-green-600 text-white",
+    className: "border-green-300 bg-green-100 text-green-800 hover:bg-green-100",
     hint: "Accepted by the shop. No Sale Bill made yet.",
   },
-  on_hold: { label: "On Hold", className: "bg-slate-500 hover:bg-slate-600 text-white", hint: "Put on hold from Accept." },
-  rejected: { label: "Rejected", className: "bg-red-400 hover:bg-red-500 text-white", hint: "Rejected from Accept." },
+  on_hold: { label: "On Hold", className: "border-slate-300 bg-slate-200 text-slate-700 hover:bg-slate-200", hint: "Put on hold from Accept." },
+  rejected: { label: "Rejected", className: "border-red-300 bg-red-100 text-red-700 hover:bg-red-100", hint: "Rejected from Accept." },
   partial: {
     label: "Partial",
-    className: "bg-amber-500 hover:bg-amber-600 text-white",
+    className: "border-orange-300 bg-orange-100 text-orange-800 hover:bg-orange-100",
     hint: "Some items billed in a Sale Bill, the rest still pending.",
   },
   completed: {
     label: "Completed",
-    className: "bg-teal-600 hover:bg-teal-700 text-white",
+    className: "border-teal-300 bg-teal-100 text-teal-800 hover:bg-teal-100",
     hint: "Every item of the order is billed (one or more Sale Bills).",
   },
   invoiced: {
     label: "Invoiced",
-    className: "bg-green-600 hover:bg-green-700 text-white",
+    className: "border-emerald-300 bg-emerald-100 text-emerald-800 hover:bg-emerald-100",
     hint: "Picked in a Sale Bill's Sale Order No. and billed. Next: Sales → Dispatch.",
   },
   dispatching: {
     label: "Dispatched",
-    className: "bg-blue-600 hover:bg-blue-700 text-white",
+    className: "border-blue-300 bg-blue-100 text-blue-800 hover:bg-blue-100",
     hint: "Packed and sent out from Sales → Dispatch, not delivered yet.",
   },
   delivered: {
     label: "Delivered",
-    className: "bg-emerald-700 hover:bg-emerald-800 text-white",
+    className: "border-emerald-700 bg-emerald-700 text-white hover:bg-emerald-700",
     hint: "Marked Delivered on Sales → Dispatch.",
   },
-  cancelled: { label: "Cancelled", className: "bg-red-500 hover:bg-red-600 text-white", hint: "Order cancelled." },
+  cancelled: { label: "Cancelled", className: "border-red-400 bg-white text-red-700 hover:bg-white", hint: "Order cancelled." },
 };
 
 /** The order the stages are explained in (Status column help). */
