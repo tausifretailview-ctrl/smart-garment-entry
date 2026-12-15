@@ -44,6 +44,20 @@ export function saleFormatToLikePattern(format: string): string {
 }
 
 /**
+ * Make the {###} placeholder wide enough for the series. The database pads with lpad(), and
+ * Postgres lpad() also CUTS a longer number to the width: {###} with 1915 saved INV/26-27/191.
+ * A "Series Start From" such as INV/26-27/1914 becomes {###} below, so widen it to the number of
+ * digits of the first number (the database knows {###}, {####} and {#####}).
+ */
+export function widenSequencePlaceholder(format: string, minSequence: number): string {
+  const m = format.match(/\{(#+)\}/);
+  if (!m) return format;
+  const digits = String(Math.max(1, Math.floor(minSequence))).length;
+  if (digits <= m[1].length) return format;
+  return format.replace(/\{#+\}/, `{${"#".repeat(Math.min(5, digits))}}`);
+}
+
+/**
  * What the database needs to take the next bill number: a custom format from Settings, or
  * null for the default POS/YY-YY/N or INV/YY-YY/N series. Shared by generateOrgSaleNumber
  * (number first, then save) and the one-step save (number taken inside the save).
@@ -93,6 +107,7 @@ export function buildSaleNumberRequest(
       safeFormat = `${safeFormat}{###}`;
     }
   }
+  safeFormat = widenSequencePlaceholder(safeFormat, minSequence);
 
   return { kind, format: safeFormat, year, month, min_sequence: minSequence };
 }
@@ -154,6 +169,7 @@ export function planSaleNumberPreview(
     if (!/\{#+\}/.test(safeFormat)) {
       safeFormat = /\d+$/.test(safeFormat) ? safeFormat.replace(/\d+$/, "{###}") : `${safeFormat}{###}`;
     }
+    safeFormat = widenSequencePlaceholder(safeFormat, minSequenceFromSeriesStart(seriesStart));
     const basePattern = safeFormat.replace(/\{#+\}/, "");
     const padLen = safeFormat.match(/\{(#+)\}/)?.[1]?.length ?? 0;
     return {

@@ -3046,6 +3046,14 @@ main:has(.supplier-party-balances-workspace) {
   font-weight: 600;
 }
 
+/* Sale Bill header field names on smaller screens: bold, medium size (bigger rule above 1024px). */
+.sale-bill-readable .entry-vasy-key-fields .entry-key-label,
+.sale-bill-readable .entry-vasy-key-fields label {
+  font-size: 14px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
 /* Purchase Bill — Add New Product dialog (compact Vasy layout) */
 .purchase-add-product-dialog {
   font-size: 16px;
@@ -3124,10 +3132,14 @@ main:has(.supplier-party-balances-workspace) {
     height: 2.5rem !important;
     font-size: 15px !important;
   }
+  /* Sale Bill header field names (Customer, Invoice No, Date, Tax Type, Salesman, Sale Order No.):
+     bold and a medium size so they read clearly next to the 16px values. */
   .sale-bill-readable .entry-vasy-key-fields .entry-key-label,
   .sale-bill-readable .entry-vasy-key-fields label {
-    font-size: 13px !important;
-    color: #334155 !important;
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    color: #1e293b !important;
+    letter-spacing: 0.01em !important;
   }
   .sale-bill-readable .entry-vasy-key-fields .entry-key-field input,
   .sale-bill-readable .entry-vasy-key-fields .entry-key-field button[role="combobox"] {
