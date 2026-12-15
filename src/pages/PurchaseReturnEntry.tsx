@@ -1793,7 +1793,7 @@ const PurchaseReturnEntry = () => {
         <section className={cn("purchase-bill-details-section bg-white border-b border-slate-200 py-2 shrink-0 shadow-sm", entryPageSectionX)}>
           <div className="purchase-entry-meta-grid flex flex-wrap lg:flex-nowrap items-end gap-3">
             <div className="space-y-1 flex-1 min-w-[120px]">
-              <Label htmlFor="return_number" className="text-[14px] font-bold text-slate-800">Return No.</Label>
+              <Label htmlFor="return_number" className="text-[14px] font-bold text-black">Return No.</Label>
               <Input
                 id="return_number"
                 data-testid="purchase-return-number"
@@ -1810,7 +1810,7 @@ const PurchaseReturnEntry = () => {
             </div>
 
             <div className="space-y-1 flex-[1.5] min-w-[160px]">
-              <Label className="text-[14px] font-bold text-slate-800">
+              <Label className="text-[14px] font-bold text-black">
                 Supplier <span className="text-red-600">*</span>
               </Label>
               <Select value={returnData.supplier_id} onValueChange={handleSupplierChange}>
@@ -1828,7 +1828,7 @@ const PurchaseReturnEntry = () => {
             </div>
 
             <div className="space-y-1 flex-1 min-w-[140px]">
-              <Label className="text-[14px] font-bold text-slate-800">Return Date</Label>
+              <Label className="text-[14px] font-bold text-black">Return Date</Label>
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
@@ -1854,7 +1854,7 @@ const PurchaseReturnEntry = () => {
             </div>
 
             <div className="space-y-1 flex-1 min-w-[140px]">
-              <Label className="text-[14px] font-bold text-slate-800">GST Type</Label>
+              <Label className="text-[14px] font-bold text-black">GST Type</Label>
               <Select value={taxType} onValueChange={(value: "exclusive" | "inclusive" | "dc") => setTaxType(value)}>
                 <SelectTrigger className="h-11 border-slate-300 text-[15px]">
                   <SelectValue />
@@ -1871,7 +1871,7 @@ const PurchaseReturnEntry = () => {
               <DocGodownField
                 label="Return from"
                 className="flex-1 min-w-[150px]"
-                labelClassName="text-[14px] font-bold text-slate-800"
+                labelClassName="text-[14px] font-bold text-black"
                 triggerClassName="h-11 border-slate-300 text-[15px]"
                 choices={returnGodown.choices}
                 value={returnGodown.value}
@@ -1887,7 +1887,7 @@ const PurchaseReturnEntry = () => {
 
           <div className="mt-3 flex flex-wrap lg:flex-nowrap items-end gap-3">
             <div className="space-y-1 flex-[2] min-w-[220px]">
-              <Label className="text-[14px] font-bold text-slate-800">Supplier Invoice No. (original purchase)</Label>
+              <Label className="text-[14px] font-bold text-black">Supplier Invoice No. (original purchase)</Label>
               <p className="text-[12px] text-slate-600 leading-snug">
                 Load Items: each line qty = min(qty on purchase, current stock). Lines with no stock are omitted.
               </p>
@@ -1935,7 +1935,7 @@ const PurchaseReturnEntry = () => {
             </div>
 
             <div className="space-y-1 flex-1 min-w-[160px]">
-              <Label className="text-[14px] font-bold text-slate-800">Refund Settlement (GL)</Label>
+              <Label className="text-[14px] font-bold text-black">Refund Settlement (GL)</Label>
               <Select
                 value={refundSettlement}
                 onValueChange={(v) => setRefundSettlement(v as PurchaseReturnRefundSettlement)}
@@ -1952,7 +1952,7 @@ const PurchaseReturnEntry = () => {
 
             {refundSettlement === "immediate_refund" && (
               <div className="space-y-1 flex-1 min-w-[120px]">
-                <Label className="text-[14px] font-bold text-slate-800">Received via</Label>
+                <Label className="text-[14px] font-bold text-black">Received via</Label>
                 <Select
                   value={refundPaymentMethod}
                   onValueChange={(v) => setRefundPaymentMethod(v as PurchaseReturnRefundPm)}
@@ -1971,7 +1971,7 @@ const PurchaseReturnEntry = () => {
             )}
 
             <div className="space-y-1 flex-[1.5] min-w-[180px]">
-              <Label className="text-[14px] font-bold text-slate-800">Notes</Label>
+              <Label className="text-[14px] font-bold text-black">Notes</Label>
               <Textarea
                 placeholder="Enter notes or reason for return"
                 value={returnData.notes}
