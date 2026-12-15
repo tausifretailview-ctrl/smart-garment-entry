@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -29,6 +29,7 @@ import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { FIELD_ORDER_STAGE, fieldOrderStage } from "@/lib/fieldOrderStatusAlerts";
+import { HELD_ORDERS_CHANGED_EVENT, readHeldOrders } from "@/utils/salesmanHeldOrders";
 
 interface SaleOrder {
   id: string;
@@ -102,6 +103,20 @@ const SalesmanOrders = () => {
     notifyOnChangeProps: ["data", "error", "isFetching"],
     queryFn: () => fetchOrders(activeTab),
   });
+  // Orders put on Hold while booking (kept on this phone, not sent to the shop yet).
+  const [heldCount, setHeldCount] = useState(0);
+  useEffect(() => {
+    const read = () => setHeldCount(readHeldOrders(orgId, userId).length);
+    read();
+    window.addEventListener(HELD_ORDERS_CHANGED_EVENT, read);
+    window.addEventListener("storage", read);
+    window.addEventListener("focus", read);
+    return () => {
+      window.removeEventListener(HELD_ORDERS_CHANGED_EVENT, read);
+      window.removeEventListener("storage", read);
+      window.removeEventListener("focus", read);
+    };
+  }, [orgId, userId]);
   // The "Today" card always counts today's orders, whichever tab is open.
   const todayQuery = useQuery({
     queryKey: ["fs-my-orders", orgId, userId, "today", dayKey],
@@ -217,6 +232,20 @@ const SalesmanOrders = () => {
             <RefreshCw className={cn("h-4 w-4", refreshing && "animate-spin")} />
           </button>
         </div>
+
+        {heldCount > 0 && (
+          <button
+            type="button"
+            onClick={() => navigate("/salesman/order/new?held=1")}
+            className="flex w-full items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-left text-amber-950 shadow-sm active:bg-amber-100"
+            data-testid="fs-my-orders-held"
+          >
+            <span className="text-sm font-semibold">
+              {heldCount} {heldCount === 1 ? "order" : "orders"} on hold (not sent to shop)
+            </span>
+            <span className="shrink-0 text-xs font-bold text-orange-700">Start again ›</span>
+          </button>
+        )}
 
         <div className="relative">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
