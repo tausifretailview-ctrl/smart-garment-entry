@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { reorderState, type ReorderState } from "./industrialMode";
 
 /**
@@ -89,23 +90,56 @@ export function filterReorderItems(items: ReorderLevelItem[], search: string): R
 const PAGE = 1000;
 const MAX_PAGES = 10;
 
+type ReorderProductBase = Omit<ReorderProductRow, "product_variants">;
+
+/** Product ids per group of variant reads (5 requests of 200 ids at a time). */
+const VARIANT_ID_GROUP = 1000;
+
 export async function fetchReorderLevelItems(organizationId: string): Promise<ReorderLevelSummary & { truncated: boolean }> {
-  const rows: ReorderProductRow[] = [];
+  // Two flat reads instead of a product_variants(...) embed. PostgREST turns the embed into a
+  // LEFT JOIN LATERAL json_agg run once per product: the same embed on product name checks
+  // averaged 1.4 s and reached 6.7 s on live (pg_stat_statements).
+  const products: ReorderProductBase[] = [];
   let truncated = false;
   for (let page = 0; page < MAX_PAGES; page++) {
     const { data, error } = await supabase
       .from("products")
-      .select("id, product_name, brand, category, uom, alt_uom, alt_uom_factor, reorder_level, product_variants(stock_qty, deleted_at)")
+      .select("id, product_name, brand, category, uom, alt_uom, alt_uom_factor, reorder_level")
       .eq("organization_id", organizationId)
       .is("deleted_at", null)
       .not("reorder_level", "is", null)
       .order("id", { ascending: true })
       .range(page * PAGE, page * PAGE + PAGE - 1);
     if (error) throw error;
-    const batch = (data ?? []) as unknown as ReorderProductRow[];
-    rows.push(...batch);
+    const batch = (data ?? []) as unknown as ReorderProductBase[];
+    products.push(...batch);
     if (batch.length < PAGE) break;
     if (page === MAX_PAGES - 1) truncated = true;
   }
+
+  const stockByProduct = new Map<string, Array<{ stock_qty: number | null; deleted_at: string | null }>>();
+  const ids = products.map((p) => p.id);
+  for (let i = 0; i < ids.length; i += VARIANT_ID_GROUP) {
+    const variants = await fetchInIdBatches<{ id: string; product_id: string; stock_qty: number | null }>(
+      ids.slice(i, i + VARIANT_ID_GROUP),
+      (batch) =>
+        supabase
+          .from("product_variants")
+          .select("id, product_id, stock_qty")
+          .in("product_id", batch)
+          .is("deleted_at", null)
+          .order("id", { ascending: true }) as any,
+    );
+    for (const v of variants) {
+      const list = stockByProduct.get(v.product_id) ?? [];
+      list.push({ stock_qty: v.stock_qty, deleted_at: null });
+      stockByProduct.set(v.product_id, list);
+    }
+  }
+
+  const rows: ReorderProductRow[] = products.map((p) => ({
+    ...p,
+    product_variants: stockByProduct.get(p.id) ?? [],
+  }));
   return { ...summarizeReorderLevels(rows), truncated };
 }
