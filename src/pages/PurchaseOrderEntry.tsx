@@ -619,7 +619,7 @@ export default function PurchaseOrderEntry() {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
           {/* Order Date */}
           <div>
-            <Label>Order Date</Label>
+            <Label className="text-[14px] font-bold text-black">Order Date</Label>
             <Popover>
               <PopoverTrigger asChild>
                 <Button variant="outline" className="w-full justify-start text-left font-normal">
@@ -635,7 +635,7 @@ export default function PurchaseOrderEntry() {
 
           {/* Expected Delivery */}
           <div>
-            <Label>Expected Delivery</Label>
+            <Label className="text-[14px] font-bold text-black">Expected Delivery</Label>
             <Popover>
               <PopoverTrigger asChild>
                 <Button variant="outline" className="w-full justify-start text-left font-normal">
@@ -651,7 +651,7 @@ export default function PurchaseOrderEntry() {
 
           {/* Supplier */}
           <div>
-            <Label>Supplier</Label>
+            <Label className="text-[14px] font-bold text-black">Supplier</Label>
             <div className="flex gap-2">
               <Select value={selectedSupplierId} onValueChange={handleSupplierChange}>
                 <SelectTrigger className="flex-1">
@@ -673,7 +673,7 @@ export default function PurchaseOrderEntry() {
 
           {/* Tax Type */}
           <div>
-            <Label>Tax Type</Label>
+            <Label className="text-[14px] font-bold text-black">Tax Type</Label>
             <Select value={taxType} onValueChange={(v) => setTaxType(v as "exclusive" | "inclusive")}>
               <SelectTrigger>
                 <SelectValue />
@@ -690,19 +690,19 @@ export default function PurchaseOrderEntry() {
         {selectedSupplier && (
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4 p-3 bg-muted rounded-md">
             <div>
-              <Label className="text-xs text-muted-foreground">Supplier Name</Label>
+              <Label className="text-[13px] font-semibold text-slate-700">Supplier Name</Label>
               <p className="font-medium">{selectedSupplier.supplier_name}</p>
             </div>
             <div>
-              <Label className="text-xs text-muted-foreground">Phone</Label>
+              <Label className="text-[13px] font-semibold text-slate-700">Phone</Label>
               <p>{selectedSupplier.phone || '-'}</p>
             </div>
             <div>
-              <Label className="text-xs text-muted-foreground">GST Number</Label>
+              <Label className="text-[13px] font-semibold text-slate-700">GST Number</Label>
               <p>{selectedSupplier.gst_number || '-'}</p>
             </div>
             <div>
-              <Label className="text-xs text-muted-foreground">Address</Label>
+              <Label className="text-[13px] font-semibold text-slate-700">Address</Label>
               <p className="truncate">{selectedSupplier.address || '-'}</p>
             </div>
           </div>
@@ -710,7 +710,7 @@ export default function PurchaseOrderEntry() {
 
         {/* Product Search */}
         <div className="mb-4">
-          <Label>Search Products</Label>
+          <Label className="text-[14px] font-bold text-black">Search Products</Label>
           <div className="relative">
             <Popover open={openProductSearch} onOpenChange={setOpenProductSearch}>
               <PopoverTrigger asChild>
@@ -876,7 +876,7 @@ export default function PurchaseOrderEntry() {
         {/* Notes */}
         <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <Label>Notes</Label>
+            <Label className="text-[14px] font-bold text-black">Notes</Label>
             <Textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
@@ -885,7 +885,7 @@ export default function PurchaseOrderEntry() {
             />
           </div>
           <div>
-            <Label>Terms & Conditions</Label>
+            <Label className="text-[14px] font-bold text-black">Terms & Conditions</Label>
             <Textarea
               value={termsConditions}
               onChange={(e) => setTermsConditions(e.target.value)}

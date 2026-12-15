@@ -237,7 +237,7 @@ const StockTransferEntry = () => {
           <section className={cn("bg-white border-b border-black/10 py-2 shrink-0 shadow-sm", entryPageSectionX)}>
             <div className="flex flex-wrap lg:flex-nowrap items-end gap-3">
               <div className="space-y-1 flex-1 min-w-[160px]">
-                <Label className="text-[13px] font-bold text-black">From shop</Label>
+                <Label className="text-[14px] font-bold text-black">From shop</Label>
                 <Input
                   value={currentOrganization?.name ?? ""}
                   readOnly
@@ -245,7 +245,7 @@ const StockTransferEntry = () => {
                 />
               </div>
               <div className="space-y-1 flex-[1.5] min-w-[180px]">
-                <Label className="text-[13px] font-bold text-black">To shop</Label>
+                <Label className="text-[14px] font-bold text-black">To shop</Label>
                 <Select value={toOrgId} onValueChange={setToOrgId}>
                   <SelectTrigger className="h-10 border-black/20 text-sm font-semibold">
                     <SelectValue placeholder={siblingsLoading ? "Loading…" : "Choose shop"} />
@@ -260,7 +260,7 @@ const StockTransferEntry = () => {
                 </Select>
               </div>
               <div className="space-y-1 flex-1 min-w-[140px]">
-                <Label className="text-[13px] font-bold text-black">Transfer Date</Label>
+                <Label className="text-[14px] font-bold text-black">Transfer Date</Label>
                 <Input
                   value={format(new Date(), "dd MMM yyyy")}
                   readOnly
@@ -268,7 +268,7 @@ const StockTransferEntry = () => {
                 />
               </div>
               <div className="space-y-1 flex-[1.5] min-w-[180px]">
-                <Label className="text-[13px] font-bold text-black">Notes</Label>
+                <Label className="text-[14px] font-bold text-black">Notes</Label>
                 <Textarea
                   placeholder="Notes (optional)"
                   value={notes}
@@ -449,7 +449,7 @@ const StockTransferEntry = () => {
       <footer className="entry-page-footer sale-order-footer shrink-0 relative z-40">
         <div className="bg-white text-black border-t-2 border-black w-full">
           <div className="flex items-center justify-between px-4 py-3 gap-4 w-full min-w-0 flex-wrap">
-            <div className="flex items-center gap-3 shrink-0 text-[13px] font-bold text-black/70">
+            <div className="flex items-center gap-3 shrink-0 text-[14px] font-bold text-black/70">
               {lines.length === 0 ? (
                 <span>No items added yet</span>
               ) : (

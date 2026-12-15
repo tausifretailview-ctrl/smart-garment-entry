@@ -3046,9 +3046,11 @@ main:has(.supplier-party-balances-workspace) {
   font-weight: 600;
 }
 
-/* Sale Bill header field names on smaller screens: bold, medium size (bigger rule above 1024px). */
+/* Sale / Purchase Bill header field names on smaller screens: bold, medium size (bigger rule above 1024px). */
 .sale-bill-readable .entry-vasy-key-fields .entry-key-label,
-.sale-bill-readable .entry-vasy-key-fields label {
+.sale-bill-readable .entry-vasy-key-fields label,
+.purchase-bill-readable .entry-vasy-key-fields .entry-key-label,
+.purchase-bill-readable .entry-vasy-key-fields label {
   font-size: 14px;
   font-weight: 700;
   color: #1e293b;
@@ -3272,10 +3274,14 @@ main:has(.supplier-party-balances-workspace) {
     min-height: 2.5rem !important;
     font-size: 15px !important;
   }
+  /* Purchase Bill header field names (Software Bill No, Supplier, Supplier Invoice No, dates):
+     bold and a medium size like Sale Bill, so they read clearly next to the 16px values. */
   .purchase-bill-readable .entry-vasy-key-fields .entry-key-label,
   .purchase-bill-readable .entry-vasy-key-fields label {
-    font-size: 13px !important;
-    color: #334155 !important;
+    font-size: 15px !important;
+    font-weight: 700 !important;
+    color: #1e293b !important;
+    letter-spacing: 0.01em !important;
   }
   .purchase-bill-readable .entry-vasy-key-fields .entry-key-field input,
   .purchase-bill-readable .entry-vasy-key-fields .entry-key-field button[role="combobox"],

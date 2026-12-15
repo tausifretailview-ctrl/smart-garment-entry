@@ -1469,7 +1469,7 @@ export default function SaleReturnEntry() {
         <section className={cn("bg-white border-b border-black/10 py-2 shrink-0 shadow-sm", entryPageSectionX)}>
           <div className="flex flex-wrap lg:flex-nowrap items-end gap-3">
             <div className="space-y-1 flex-1 min-w-[120px]">
-              <Label htmlFor="return_number" className="text-[13px] font-bold text-black">Return No.</Label>
+              <Label htmlFor="return_number" className="text-[14px] font-bold text-black">Return No.</Label>
               <Input
                 id="return_number"
                 data-testid="sale-return-number"
@@ -1486,7 +1486,7 @@ export default function SaleReturnEntry() {
             </div>
 
             <div className="space-y-1 flex-[1.5] min-w-[160px]">
-              <Label className="text-[13px] font-bold text-black">Customer (Optional)</Label>
+              <Label className="text-[14px] font-bold text-black">Customer (Optional)</Label>
               <Popover open={customerSearchOpen} onOpenChange={setCustomerSearchOpen}>
                 <PopoverTrigger asChild>
                   <Button
@@ -1555,7 +1555,7 @@ export default function SaleReturnEntry() {
             </div>
 
             <div className="space-y-1 flex-1 min-w-[140px]">
-              <Label className="text-[13px] font-bold text-black">Return Date</Label>
+              <Label className="text-[14px] font-bold text-black">Return Date</Label>
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
@@ -1581,7 +1581,7 @@ export default function SaleReturnEntry() {
             </div>
 
             <div className="space-y-1 flex-1 min-w-[140px]">
-              <Label className="text-[13px] font-bold text-black">Tax Type</Label>
+              <Label className="text-[14px] font-bold text-black">Tax Type</Label>
               <Select value={taxType} onValueChange={(value: "exclusive" | "inclusive") => setTaxType(value)}>
                 <SelectTrigger className="h-10 border-black/20">
                   <SelectValue />
@@ -1613,7 +1613,7 @@ export default function SaleReturnEntry() {
 
           <div className="mt-3 flex flex-wrap lg:flex-nowrap items-end gap-3">
             <div className="space-y-1 flex-[2] min-w-[220px]">
-              <Label className="text-[13px] font-bold text-black">Original Sale Number (Optional)</Label>
+              <Label className="text-[14px] font-bold text-black">Original Sale Number (Optional)</Label>
               <p className="text-[11px] text-black/55 leading-snug">
                 Enter sale number and click Load Items to auto-populate products for return selection.
               </p>
@@ -1665,7 +1665,7 @@ export default function SaleReturnEntry() {
             </div>
 
             <div className="space-y-1 flex-[1.5] min-w-[180px]">
-              <Label className="text-[13px] font-bold text-black">Notes</Label>
+              <Label className="text-[14px] font-bold text-black">Notes</Label>
               <Textarea
                 placeholder="Reason for return, notes..."
                 value={notes}
@@ -2066,7 +2066,7 @@ export default function SaleReturnEntry() {
       <footer className="entry-page-footer sale-order-footer shrink-0 relative z-40">
         <div className="bg-white text-black border-t-2 border-black w-full">
           <div className="flex items-center justify-between px-4 py-3 gap-4 w-full min-w-0 flex-wrap">
-            <div className="flex items-center gap-3 shrink-0 text-[13px] font-bold text-black/70">
+            <div className="flex items-center gap-3 shrink-0 text-[14px] font-bold text-black/70">
               {returnItems.length === 0 ? (
                 <span>No items added yet</span>
               ) : (

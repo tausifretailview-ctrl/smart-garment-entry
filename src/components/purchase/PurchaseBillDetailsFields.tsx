@@ -78,7 +78,7 @@ export const PurchaseBillDetailsFields = memo(function PurchaseBillDetailsFields
       )}
     >
       <div className="space-y-1.5 min-w-0 entry-key-field entry-key-field--doc-no">
-        <Label htmlFor="software_bill_no" className="entry-key-label text-[13px] font-semibold text-slate-500 leading-none">
+        <Label htmlFor="software_bill_no" className="entry-key-label text-[14px] font-bold text-slate-800 leading-none">
           Software Bill No
         </Label>
         <Input
@@ -91,7 +91,7 @@ export const PurchaseBillDetailsFields = memo(function PurchaseBillDetailsFields
       </div>
 
       <div className="col-span-2 space-y-1.5 min-w-0 entry-key-field entry-key-field--party">
-        <Label htmlFor="supplier_name" className="entry-key-label text-[13px] font-semibold text-slate-500 leading-none">
+        <Label htmlFor="supplier_name" className="entry-key-label text-[14px] font-bold text-slate-800 leading-none">
           Supplier <span className="text-red-500">*</span>
         </Label>
         <div className="flex gap-1.5 min-w-0">
@@ -127,7 +127,7 @@ export const PurchaseBillDetailsFields = memo(function PurchaseBillDetailsFields
       </div>
 
       <div className="space-y-1.5 min-w-0 entry-key-field entry-key-field--doc-no">
-        <Label htmlFor="supplier_invoice_no" className="entry-key-label text-[13px] font-semibold text-slate-500 leading-none">
+        <Label htmlFor="supplier_invoice_no" className="entry-key-label text-[14px] font-bold text-slate-800 leading-none">
           Supplier Invoice No <span className="text-red-500">*</span>
         </Label>
         <Input
@@ -144,7 +144,7 @@ export const PurchaseBillDetailsFields = memo(function PurchaseBillDetailsFields
       {godownField ? <div className="min-w-0 self-end">{godownField}</div> : null}
 
       <div className="space-y-1.5 min-w-0 entry-key-field entry-key-field--date">
-        <Label htmlFor="bill_date" className="entry-key-label text-[13px] font-semibold text-slate-500 leading-none">
+        <Label htmlFor="bill_date" className="entry-key-label text-[14px] font-bold text-slate-800 leading-none">
           Supplier bill date
         </Label>
         <Popover open={billDateOpen} onOpenChange={setBillDateOpen}>
@@ -174,7 +174,7 @@ export const PurchaseBillDetailsFields = memo(function PurchaseBillDetailsFields
       </div>
 
       <div className="space-y-1.5 min-w-0 entry-key-field entry-key-field--date">
-        <Label className="entry-key-label text-[13px] font-semibold text-slate-500 leading-none">
+        <Label className="entry-key-label text-[14px] font-bold text-slate-800 leading-none">
           Bill entry date &amp; time
         </Label>
         <div

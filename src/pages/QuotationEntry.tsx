@@ -1093,7 +1093,7 @@ export default function QuotationEntry() {
         <section className={cn("bg-white border-b border-black/10 py-2 shrink-0 shadow-sm", entryPageSectionX)}>
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 items-start">
             <div>
-              <Label className="text-[13px] font-bold text-black mb-1 block">Quotation Date</Label>
+              <Label className="text-[14px] font-bold text-black mb-1 block">Quotation Date</Label>
               <Popover>
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="w-full justify-start text-left font-normal h-10 text-sm border-black/20">
@@ -1108,7 +1108,7 @@ export default function QuotationEntry() {
             </div>
 
             <div>
-              <Label className="text-[13px] font-bold text-black mb-1 block">Valid Until</Label>
+              <Label className="text-[14px] font-bold text-black mb-1 block">Valid Until</Label>
               <Popover>
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="w-full justify-start text-left font-normal h-10 text-sm border-black/20">
@@ -1123,7 +1123,7 @@ export default function QuotationEntry() {
             </div>
 
             <div className="col-span-2 md:col-span-1 lg:col-span-2">
-              <Label className="text-[13px] font-bold text-black mb-1 block">Customer</Label>
+              <Label className="text-[14px] font-bold text-black mb-1 block">Customer</Label>
               <div className="flex gap-2">
                 <Popover open={openCustomerSearch} onOpenChange={setOpenCustomerSearch}>
                   <PopoverTrigger asChild>
@@ -1173,7 +1173,7 @@ export default function QuotationEntry() {
             </div>
 
             <div>
-              <Label className="text-[13px] font-bold text-black mb-1 block">Tax Type</Label>
+              <Label className="text-[14px] font-bold text-black mb-1 block">Tax Type</Label>
               <Select value={taxType} onValueChange={(v: "exclusive" | "inclusive") => setTaxType(v)}>
                 <SelectTrigger className="h-10 text-sm border-black/20">
                   <SelectValue />
@@ -1186,7 +1186,7 @@ export default function QuotationEntry() {
             </div>
 
             <div>
-              <Label className="text-[13px] font-bold text-black mb-1 block">Salesman</Label>
+              <Label className="text-[14px] font-bold text-black mb-1 block">Salesman</Label>
               <Select value={salesman || "none"} onValueChange={(v) => setSalesman(v === "none" ? "" : v)}>
                 <SelectTrigger className="h-10 text-sm border-black/20">
                   <SelectValue placeholder="Select Salesman" />
@@ -1203,7 +1203,7 @@ export default function QuotationEntry() {
             </div>
 
             <div className="col-span-2 md:col-span-1">
-              <Label className="text-[13px] font-bold text-black mb-1 block">Invoice Format</Label>
+              <Label className="text-[14px] font-bold text-black mb-1 block">Invoice Format</Label>
               <Select
                 value={invoiceFormat}
                 onValueChange={(v: "standard" | "wholesale-size-grouping") => setInvoiceFormat(v)}
@@ -1220,7 +1220,7 @@ export default function QuotationEntry() {
 
             {industrialMode.enabled && (
               <div>
-                <Label className="text-[13px] font-bold text-black mb-1 block">Follow-up</Label>
+                <Label className="text-[14px] font-bold text-black mb-1 block">Follow-up</Label>
                 <Popover open={followUpOpen} onOpenChange={setFollowUpOpen}>
                   <PopoverTrigger asChild>
                     <Button
@@ -1288,7 +1288,7 @@ export default function QuotationEntry() {
 
             {industrialMode.enabled && editingQuotationId && loadedHasFollowUpColumns && (
               <div>
-                <Label htmlFor="quotation-new-revision" className="text-[13px] font-bold text-black mb-1 block">
+                <Label htmlFor="quotation-new-revision" className="text-[14px] font-bold text-black mb-1 block">
                   New revision
                 </Label>
                 <div className="flex h-10 items-center gap-2 rounded-md border border-black/20 px-3">
@@ -1467,7 +1467,7 @@ export default function QuotationEntry() {
           <div className={cn("shrink-0 py-3 bg-white border-t border-black/10 max-h-[30vh] overflow-y-auto", entryPageSectionX)}>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
-                <Label className="text-[12px] font-bold text-black">Terms & Conditions</Label>
+                <Label className="text-[14px] font-bold text-black">Terms & Conditions</Label>
                 <Textarea
                   value={termsConditions}
                   onChange={(e) => setTermsConditions(e.target.value)}
@@ -1476,7 +1476,7 @@ export default function QuotationEntry() {
                 />
               </div>
               <div>
-                <Label className="text-[12px] font-bold text-black">Notes</Label>
+                <Label className="text-[14px] font-bold text-black">Notes</Label>
                 <Textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
@@ -1578,7 +1578,7 @@ export default function QuotationEntry() {
               variant="ghost"
               size="sm"
               onClick={() => setShowNotesSection((prev) => !prev)}
-              className="h-9 px-3 text-[13px] font-bold text-black hover:bg-black/5 gap-1.5 border border-black/15"
+              className="h-9 px-3 text-[14px] font-bold text-black hover:bg-black/5 gap-1.5 border border-black/15"
             >
               <FileText className="h-4 w-4" />
               Notes
