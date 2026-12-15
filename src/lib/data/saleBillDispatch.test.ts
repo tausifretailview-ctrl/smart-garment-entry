@@ -196,6 +196,7 @@ describe("sale bill dispatch: counts and merge", () => {
 
   it("counts each step", () => {
     expect(countDispatchRows([row("a", "", "pending"), row("b", "", "pending"), row("c", "", "delivered")])).toEqual({
+      packing: 0,
       pending: 2,
       in_process: 0,
       delivered: 1,

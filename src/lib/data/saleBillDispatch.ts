@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchAllRows, fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
-import type { DispatchOrderRow, DispatchStatus } from "@/lib/data/saleOrderDispatch";
+import { dispatchStepOf, type DispatchOrderRow, type DispatchStatus, type DispatchStep } from "@/lib/data/saleOrderDispatch";
+import { packingOf } from "@/lib/data/dispatchPacking";
 
 /**
  * Sales → Dispatch also lists Sale Bills made directly, with no sale order (Dec 2026).
@@ -49,7 +50,7 @@ export function isMissingBillDispatchColumns(err: DbError): boolean {
 }
 
 const BASE_COLUMNS =
-  "id, sale_number, sale_date, customer_name, customer_phone, net_amount, salesman, total_qty, delivery_status";
+  "id, sale_number, sale_date, customer_name, customer_phone, net_amount, salesman, total_qty, delivery_status, b2b_details";
 const DISPATCH_COLUMNS = `${BASE_COLUMNS}, dispatch_staff, dispatch_started_at, delivered_at`;
 
 type BillRow = Record<string, unknown>;
@@ -112,6 +113,7 @@ export async function fetchDispatchSaleBills(
       status: "invoiced",
       salesman: (b.salesman as string | null) ?? null,
       dispatch_status: step,
+      packed_at: packingOf(b.b2b_details).packed_at ?? null,
       dispatch_staff: (b.dispatch_staff as string | null) ?? null,
       dispatch_started_at: (b.dispatch_started_at as string | null) ?? null,
       delivered_at: (b.delivered_at as string | null) ?? null,
@@ -121,9 +123,9 @@ export async function fetchDispatchSaleBills(
   return { rows, staffSaved };
 }
 
-export function countDispatchRows(rows: readonly DispatchOrderRow[]): Record<DispatchStatus, number> {
-  const out: Record<DispatchStatus, number> = { pending: 0, in_process: 0, delivered: 0 };
-  for (const r of rows) out[r.dispatch_status] += 1;
+export function countDispatchRows(rows: readonly DispatchOrderRow[]): Record<DispatchStep, number> {
+  const out: Record<DispatchStep, number> = { pending: 0, packing: 0, in_process: 0, delivered: 0 };
+  for (const r of rows) out[dispatchStepOf(r)] += 1;
   return out;
 }
 
