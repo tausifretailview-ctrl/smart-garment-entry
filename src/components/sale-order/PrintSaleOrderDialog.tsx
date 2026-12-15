@@ -27,6 +27,7 @@ import { buildOrderDetails } from "@/utils/orderDetailsPrint";
 import { fetchProductSizeGroups } from "@/lib/data/orderSizeGroups";
 import { downloadJsPdf } from "@/utils/mobileDocumentDelivery";
 import { useOrganization } from "@/contexts/OrganizationContext";
+import { SendPickListWhatsApp } from "@/components/sale-order/SendPickListWhatsApp";
 
 /**
  * Sale order print / PDF dialog (order, or the available-stock pick list). Shared by the Sale
@@ -99,16 +100,15 @@ function saleOrderDialogPaper(
   return "a4";
 }
 
-async function downloadSaleOrderPDF(
+async function buildSaleOrderPDF(
   printRef: React.RefObject<HTMLDivElement>,
-  orderNumber: string,
   paper: SaleOrderPrintPaper,
 ) {
   const { default: html2canvas } = await import("html2canvas");
   const { default: jsPDF } = await import("jspdf");
 
   const element = printRef.current;
-  if (!element) return;
+  if (!element) throw new Error("Print preview is not ready yet");
 
   const canvas = await html2canvas(element, {
     scale: 2,
@@ -162,6 +162,15 @@ async function downloadSaleOrderPDF(
     }
   }
 
+  return pdf;
+}
+
+async function downloadSaleOrderPDF(
+  printRef: React.RefObject<HTMLDivElement>,
+  orderNumber: string,
+  paper: SaleOrderPrintPaper,
+) {
+  const pdf = await buildSaleOrderPDF(printRef, paper);
   // jsPDF save() is ignored inside the Android and Windows apps: hand the file over as a blob.
   await downloadJsPdf(pdf, `SaleOrder-${String(orderNumber).replace(/[^\w-]+/g, "_")}.pdf`);
 }
@@ -290,6 +299,16 @@ export function PrintSaleOrderDialog({
     } finally {
       setIsDownloading(false);
     }
+  };
+
+  /** Pick list PDF as base64, for "Send on WhatsApp". */
+  const buildPickListPdfBase64 = async (): Promise<string> => {
+    await new Promise<void>((resolve) => {
+      waitForPrintReady(printRef, resolve, { maxWait: 8000 });
+    });
+    const pdf = await buildSaleOrderPDF(printRef as React.RefObject<HTMLDivElement>, "a4");
+    const uri = pdf.output("datauristring");
+    return uri.slice(uri.indexOf(",") + 1);
   };
 
   // Fetch brand/style from products (and map available-stock rows from conversion)
@@ -516,7 +535,20 @@ export function PrintSaleOrderDialog({
           )}
         </div>
 
-        <AlertDialogFooter>
+        <AlertDialogFooter className="flex-wrap gap-2 sm:space-x-0">
+          {isAvailableStock && (
+            <SendPickListWhatsApp
+              organizationId={order?.organization_id || orgContext?.currentOrganization?.id}
+              businessName={settings?.business_name || orgContext?.currentOrganization?.name || ""}
+              orderNumber={order.order_number}
+              orderId={order.id}
+              customerName={order.customer_name}
+              orderedPcs={(conversionItems || []).reduce((s, i) => s + (Number(i.order_qty) || 0), 0)}
+              disabled={loading || printItems.length === 0}
+              buildPdfBase64={buildPickListPdfBase64}
+              downloadPdf={handleDownloadPDF}
+            />
+          )}
           <AlertDialogCancel>Close</AlertDialogCancel>
           <Button variant="outline" onClick={() => void handleDownloadPDF()} disabled={loading || isDownloading || printItems.length === 0}>
             {isDownloading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}
