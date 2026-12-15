@@ -22,7 +22,7 @@ describe("Field Sales order status alerts", () => {
     expect(FIELD_ORDER_STAGE[fieldOrderStage({ status: "pending", acceptance_status: "hold" })].label).toBe("On hold");
     expect(FIELD_ORDER_STAGE[fieldOrderStage({ status: "pending", acceptance_status: "rejected" })].label).toBe("Rejected");
     expect(FIELD_ORDER_STAGE[fieldOrderStage({ status: "cancelled", acceptance_status: "accepted" })].label).toBe("Cancelled");
-    expect(FIELD_ORDER_STAGE[fieldOrderStage({ status: "invoiced" })].label).toBe("Billed");
+    expect(FIELD_ORDER_STAGE[fieldOrderStage({ status: "invoiced" })].label).toBe("Invoiced");
     expect(FIELD_ORDER_STAGE[fieldOrderStage({ status: "pending" })].label).toBe("Pending");
   });
 

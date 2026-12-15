@@ -1,6 +1,6 @@
 /**
  * Field Sales (Dec 2026): the salesman sees where each of his sale orders stands and gets an
- * alert when the shop changes it (Accepted / On hold / Rejected / Cancelled / Billed / Delivered).
+ * alert when the shop changes it (Accepted / On hold / Rejected / Cancelled / Invoiced / Delivered).
  *
  * The stage is the same one the Sale Order dashboard shows (saleOrderStage); only "Confirmed"
  * reads "Accepted" here, the word the salesman uses. The app remembers the last stage it showed
@@ -23,7 +23,7 @@ export const FIELD_ORDER_STAGE: Record<SaleOrderStage, { label: string; chip: st
   partial: { label: "Part billed", chip: "bg-sky-100 text-sky-700", emoji: "🧾" },
   completed: { label: "Completed", chip: "bg-teal-100 text-teal-700", emoji: "🧾" },
   delivered: { label: "Delivered", chip: "bg-emerald-600 text-white", emoji: "🚚" },
-  invoiced: { label: "Billed", chip: "bg-green-600 text-white", emoji: "🧾" },
+  invoiced: { label: "Invoiced", chip: "bg-green-600 text-white", emoji: "🧾" },
   cancelled: { label: "Cancelled", chip: "bg-red-500 text-white", emoji: "🚫" },
 };
 
