@@ -11,6 +11,7 @@ import { ArrowLeft, Download, FileDown, Loader2, Share2, Printer, Pencil } from 
 import { isNativeApp } from "@/lib/nativeFiles";
 import { useAuth } from "@/contexts/AuthContext";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
+import { FIELD_ORDER_STAGE, fieldOrderStage } from "@/lib/fieldOrderStatusAlerts";
 import { SALESMAN_EDIT_ORDER_RIGHT, salesmanOrderEditBlock } from "@/lib/data/salesmanOrderEdit";
 import { format } from "date-fns";
 import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
@@ -217,16 +218,17 @@ const SalesmanOrderView = () => {
     }
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "pending": return "bg-amber-100 text-amber-800";
-      case "confirmed": return "bg-sky-100 text-sky-800";
-      case "fulfilled": return "bg-emerald-100 text-emerald-800";
-      case "invoiced": return "bg-green-600 text-white";
-      case "cancelled": return "bg-red-100 text-red-800";
-      default: return "bg-white/90 text-slate-700";
-    }
-  };
+  const stage = order ? fieldOrderStage(order) : "pending";
+  const stageNote =
+    stage === "on_hold"
+      ? "The shop has put this order on hold."
+      : stage === "rejected"
+        ? "The shop has rejected this order."
+        : stage === "cancelled"
+          ? "This order was cancelled by the shop."
+          : stage === "confirmed"
+            ? "The shop has accepted this order."
+            : null;
 
   const totalQty = items.reduce((sum, item) => sum + item.order_qty, 0);
   const editBlock = salesmanOrderEditBlock(order, items, {
@@ -299,14 +301,28 @@ const SalesmanOrderView = () => {
                 : ""}
             </p>
           </div>
-          <span className={cn("mr-2 shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide", getStatusColor(order.status))}>
-            {order.status}
+          <span
+            className={cn("mr-2 shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide", FIELD_ORDER_STAGE[stage].chip)}
+            data-testid="fs-order-view-status"
+          >
+            {FIELD_ORDER_STAGE[stage].label}
           </span>
         </div>
       </div>
 
       {/* Order details (by article / colour / sizes) or the bill-style list; Print and PDF use the one on show. */}
       <div className="flex-1 p-3">
+        {stageNote && (
+          <div
+            className={cn(
+              "mb-2 rounded-xl px-3 py-2 text-[13px] font-semibold",
+              stage === "confirmed" ? "bg-emerald-50 text-emerald-800" : stage === "on_hold" ? "bg-slate-100 text-slate-800" : "bg-red-50 text-red-700",
+            )}
+            data-testid="fs-order-stage-note"
+          >
+            {FIELD_ORDER_STAGE[stage].emoji} {stageNote}
+          </div>
+        )}
         <div className="mb-2 grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 p-1 text-[13px] font-semibold" role="tablist">
           {([
             ["details", "Order details"],

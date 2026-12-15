@@ -140,7 +140,8 @@ test("Field Sales: My Orders shows the order as Invoiced", async ({ page, backen
     .addRows("sale_orders", [{ ...order, status: "invoiced", created_by: E2E_USER_ID, invoiced_sale_number: "INV/26-27/88" }]);
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto(`/${E2E_ORG_SLUG}/salesman/orders`);
-  const badge = page.getByText("invoiced", { exact: true }).first();
+  const badge = page.getByTestId("fs-order-status").first();
   await expect(badge).toBeVisible({ timeout: 60_000 });
+  await expect(badge).toHaveText("Invoiced");
   await expect(badge).toHaveClass(/bg-green-600/);
 });

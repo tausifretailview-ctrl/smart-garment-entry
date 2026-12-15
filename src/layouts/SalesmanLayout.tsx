@@ -41,6 +41,7 @@ import { useSalesmanLocationTracker } from "@/hooks/useSalesmanLocationTracker";
 import { formatHhmm, resolveTrackingWindow, DEFAULT_TRACKING_END, DEFAULT_TRACKING_START } from "@/lib/salesmanTracking";
 import { PlannerMorningAlert } from "@/components/planner/PlannerMorningAlert";
 import { FieldTaskReminders } from "@/components/salesman/FieldTaskReminders";
+import { FieldOrderStatusAlerts } from "@/components/salesman/FieldOrderStatusAlerts";
 import { shopDisplayName } from "@/lib/shopShortName";
 import { FieldSalesLoading } from "@/components/OutletLoadFallback";
 import { warmFieldSalesPages } from "@/lib/fieldSalesWarm";
@@ -624,6 +625,8 @@ const SalesmanLayout = () => {
       {/* Calendar - Planner: the salesman's work for today, once a day. */}
       <PlannerMorningAlert variant="field" employeeId={employeeId} />
       <FieldTaskReminders employeeId={employeeId} />
+      {/* A toast / phone alert when the shop accepts, holds, rejects, cancels or bills his order. */}
+      <FieldOrderStatusAlerts />
 
       <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {/* A screen whose file is still downloading loads here: the header and the bottom bar
