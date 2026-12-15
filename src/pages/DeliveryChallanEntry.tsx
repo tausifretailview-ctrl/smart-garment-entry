@@ -1072,7 +1072,7 @@ export default function DeliveryChallanEntry() {
         <section className={cn("bg-white border-b border-black/10 py-2 shrink-0 shadow-sm", entryPageSectionX)}>
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 items-start">
             <div>
-              <Label className="text-[13px] font-bold text-black mb-1 block">Date</Label>
+              <Label className="text-[14px] font-bold text-black mb-1 block">Date</Label>
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
@@ -1090,7 +1090,7 @@ export default function DeliveryChallanEntry() {
             </div>
 
             <div>
-              <Label className="text-[13px] font-bold text-black mb-1 block">Salesman</Label>
+              <Label className="text-[14px] font-bold text-black mb-1 block">Salesman</Label>
               <Select value={salesman || "none"} onValueChange={(v) => setSalesman(v === "none" ? "" : v)}>
                 <SelectTrigger className="h-10 text-sm border-black/20">
                   <SelectValue placeholder="Select" />
@@ -1107,7 +1107,7 @@ export default function DeliveryChallanEntry() {
             </div>
 
             <div className="col-span-2 md:col-span-1 lg:col-span-2">
-              <Label className="text-[13px] font-bold text-black">
+              <Label className="text-[14px] font-bold text-black">
                 Customer <span className="text-red-600">*</span>
               </Label>
               <div className="flex gap-2">
@@ -1154,7 +1154,7 @@ export default function DeliveryChallanEntry() {
             </div>
 
             <div>
-              <Label className="text-[13px] font-bold text-black mb-1 block">From Sale Order</Label>
+              <Label className="text-[14px] font-bold text-black mb-1 block">From Sale Order</Label>
               <Select
                 value={selectedSaleOrderId || "none"}
                 onValueChange={(v) => {
@@ -1181,7 +1181,7 @@ export default function DeliveryChallanEntry() {
             </div>
 
             <div>
-              <Label className="text-[13px] font-bold text-black mb-1 block">Invoice Format</Label>
+              <Label className="text-[14px] font-bold text-black mb-1 block">Invoice Format</Label>
               <Select
                 value={invoiceFormat}
                 onValueChange={(v: "standard" | "wholesale-size-grouping") => setInvoiceFormat(v)}
@@ -1412,7 +1412,7 @@ export default function DeliveryChallanEntry() {
           <div className={cn("shrink-0 py-3 bg-white border-t border-black/10 max-h-[30vh] overflow-y-auto", entryPageSectionX)}>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
-                <Label className="text-[12px] font-bold text-black">Notes</Label>
+                <Label className="text-[14px] font-bold text-black">Notes</Label>
                 <Textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
@@ -1422,7 +1422,7 @@ export default function DeliveryChallanEntry() {
                 />
               </div>
               <div>
-                <Label className="text-[12px] font-bold text-black">Shipping Address</Label>
+                <Label className="text-[14px] font-bold text-black">Shipping Address</Label>
                 <Textarea
                   value={shippingAddress}
                   onChange={(e) => setShippingAddress(e.target.value)}
@@ -1529,7 +1529,7 @@ export default function DeliveryChallanEntry() {
               variant="ghost"
               size="sm"
               onClick={() => navigate("/sale-order-dashboard")}
-              className="h-9 px-3 text-[13px] font-bold text-black hover:bg-black/5 gap-1.5 border border-black/15"
+              className="h-9 px-3 text-[14px] font-bold text-black hover:bg-black/5 gap-1.5 border border-black/15"
             >
               <FileText className="h-4 w-4" />
               Orders
@@ -1538,7 +1538,7 @@ export default function DeliveryChallanEntry() {
               variant="ghost"
               size="sm"
               onClick={() => setShowNotesSection((prev) => !prev)}
-              className="h-9 px-3 text-[13px] font-bold text-black hover:bg-black/5 gap-1.5 border border-black/15"
+              className="h-9 px-3 text-[14px] font-bold text-black hover:bg-black/5 gap-1.5 border border-black/15"
             >
               <FileText className="h-4 w-4" />
               Notes

@@ -1634,7 +1634,7 @@ export default function SaleOrderEntry() {
       <section className={cn("bg-white border-b border-black/10 py-2 shrink-0 shadow-sm", entryPageSectionX)}>
         <div className="grid grid-cols-2 gap-x-2 gap-y-2 items-end md:grid-cols-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,0.85fr)_minmax(0,0.95fr)_minmax(0,0.95fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_minmax(0,1.15fr)]">
           <div className="col-span-2 min-w-0 md:col-span-2 lg:col-span-1">
-            <Label className="text-[13px] font-bold text-black">
+            <Label className="text-[14px] font-bold text-black">
               Customer <span className="text-red-600">*</span>
             </Label>
             <div className="flex gap-1 min-w-0">
@@ -1684,12 +1684,12 @@ export default function SaleOrderEntry() {
           </div>
 
           <div className="min-w-0">
-            <Label className="text-[13px] font-bold text-black mb-1 block">Order No</Label>
+            <Label className="text-[14px] font-bold text-black mb-1 block">Order No</Label>
             <Input value={orderNumber} readOnly className="h-9 bg-neutral-50 font-mono font-bold text-sm border-black/20 px-2" />
           </div>
 
           <div className="min-w-0">
-            <Label className="text-[13px] font-bold text-black mb-1 block">Order Date</Label>
+            <Label className="text-[14px] font-bold text-black mb-1 block">Order Date</Label>
             <Popover>
               <PopoverTrigger asChild>
                 <Button variant="outline" className="h-9 w-full justify-start px-2 text-left text-sm font-normal border-black/20">
@@ -1704,7 +1704,7 @@ export default function SaleOrderEntry() {
           </div>
 
           <div className="min-w-0">
-            <Label className="text-[13px] font-bold text-black mb-1 block">Expected Delivery</Label>
+            <Label className="text-[14px] font-bold text-black mb-1 block">Expected Delivery</Label>
             <Popover>
               <PopoverTrigger asChild>
                 <Button variant="outline" className="h-9 w-full justify-start px-2 text-left text-sm font-normal border-black/20">
@@ -1719,7 +1719,7 @@ export default function SaleOrderEntry() {
           </div>
 
           <div className="min-w-0">
-            <Label className="text-[13px] font-bold text-black mb-1 block">Tax Type</Label>
+            <Label className="text-[14px] font-bold text-black mb-1 block">Tax Type</Label>
             <Select value={taxType} onValueChange={(v: "exclusive" | "inclusive") => setTaxType(v)}>
               <SelectTrigger className="h-9 text-sm border-black/20 px-2 [&>span]:truncate">
                 <SelectValue />
@@ -1732,7 +1732,7 @@ export default function SaleOrderEntry() {
           </div>
 
           <div className="min-w-0">
-            <Label className="text-[13px] font-bold text-black mb-1 block">Salesman</Label>
+            <Label className="text-[14px] font-bold text-black mb-1 block">Salesman</Label>
             <Select value={salesman || "none"} onValueChange={(v) => setSalesman(v === "none" ? "" : v)}>
               <SelectTrigger className="h-9 text-sm border-black/20 px-2 [&>span]:truncate">
                 <SelectValue placeholder="Select Salesman" />
@@ -1749,7 +1749,7 @@ export default function SaleOrderEntry() {
           </div>
 
           <div className="col-span-2 min-w-0 md:col-span-1 lg:col-span-1">
-            <Label className="text-[13px] font-bold text-black mb-1 block">Invoice Format</Label>
+            <Label className="text-[14px] font-bold text-black mb-1 block">Invoice Format</Label>
             <Select value={invoiceFormat} onValueChange={(v: "standard" | "wholesale-size-grouping") => setInvoiceFormat(v)}>
               <SelectTrigger className="h-9 text-sm border-black/20 px-2 [&>span]:truncate">
                 <SelectValue />
@@ -1768,7 +1768,7 @@ export default function SaleOrderEntry() {
               Customer PO
             </div>
             <div className="w-44">
-              <Label htmlFor="so-customer-po-no" className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              <Label htmlFor="so-customer-po-no" className="mb-1 block text-[14px] font-bold text-black">
                 PO no
               </Label>
               <Input
@@ -1781,7 +1781,7 @@ export default function SaleOrderEntry() {
               />
             </div>
             <div className="w-40">
-              <Label htmlFor="so-customer-po-date" className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              <Label htmlFor="so-customer-po-date" className="mb-1 block text-[14px] font-bold text-black">
                 PO date
               </Label>
               <Input
@@ -2043,11 +2043,11 @@ export default function SaleOrderEntry() {
         <div className={cn("shrink-0 py-3 bg-white border-t border-black/10 max-h-[30vh] overflow-y-auto", entryPageSectionX)}>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
-              <Label className="text-[12px] font-bold text-black">Terms & Conditions</Label>
+              <Label className="text-[14px] font-bold text-black">Terms & Conditions</Label>
               <Textarea value={termsConditions} onChange={(e) => setTermsConditions(e.target.value)} rows={3} className="text-[13px] bg-white border-black/20 mt-1" />
             </div>
             <div>
-              <Label className="text-[12px] font-bold text-black">Notes</Label>
+              <Label className="text-[14px] font-bold text-black">Notes</Label>
               <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className="text-[13px] bg-white border-black/20 mt-1" />
             </div>
           </div>
@@ -2145,7 +2145,7 @@ export default function SaleOrderEntry() {
               variant="ghost"
               size="sm"
               onClick={() => setShowNotesSection((prev) => !prev)}
-              className="h-9 px-3 text-[13px] font-bold text-black hover:bg-black/5 gap-1.5 border border-black/15"
+              className="h-9 px-3 text-[14px] font-bold text-black hover:bg-black/5 gap-1.5 border border-black/15"
             >
               <FileText className="h-4 w-4" />
               Notes
