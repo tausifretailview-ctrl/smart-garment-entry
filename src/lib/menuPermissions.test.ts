@@ -184,4 +184,16 @@ describe("menuPermissions", () => {
     expect(getMenuPermissionForPath("/product-master")).toBe("product_master");
     expect(applyMenuFallbacksWhenUnset({ product_dashboard: true }).product_master).toBe(true);
   });
+
+  it("Product Catalogue (desktop and phone app) follows Stock Report until User Rights saves its own box", () => {
+    const main = { inventory: true, reports: true };
+    const can = (menu: Record<string, boolean>) => isMenuPermissionGranted({ menu, mainMenu: main }, "product_catalogue");
+    expect(can({ stock_report: true })).toBe(true);
+    expect(can({ pos_sales: true })).toBe(false);
+    expect(can({ pos_sales: true, product_catalogue: true })).toBe(true);
+    expect(can({ stock_report: true, product_catalogue: false })).toBe(false);
+    expect(getMenuPermissionForPath("/product-catalogue")).toBe("product_catalogue");
+    expect(getMenuPermissionForPath("/owner-catalogue")).toBe("product_catalogue");
+    expect(applyMenuFallbacksWhenUnset({ stock_report: true }).product_catalogue).toBe(true);
+  });
 });

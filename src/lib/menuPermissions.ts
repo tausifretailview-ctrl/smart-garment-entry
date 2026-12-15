@@ -52,7 +52,8 @@ const MENU_PERMISSION_BY_PATH: Record<string, string> = {
   "purchase-return-entry": "purchase_return",
   "stock-report": "stock_report",
   "stock-summary": "stock_report",
-  "product-catalogue": "stock_report",
+  "product-catalogue": "product_catalogue",
+  "owner-catalogue": "product_catalogue",
   "item-wise-sales": "item_wise_sales",
   "item-wise-stock": "item_wise_stock",
   "stock-ageing": "stock_ageing",
@@ -170,6 +171,8 @@ export const MENU_FALLBACK_WHEN_UNSET: Record<string, string[]> = {
   stock_transfer: ["stock_adjustment"],
   // Older saved rights have no Product Master tick: anyone who could see or add products gets it.
   product_master: ["product_entry", "product_dashboard"],
+  // Product Catalogue had no box of its own before Dec 2026: it followed Stock Report.
+  product_catalogue: ["stock_report"],
 };
 
 function isGrantedInMenu(menu: Record<string, boolean>, id: string, depth = 0): boolean {

@@ -521,7 +521,7 @@ export function HeaderMenubar({
                 Stock Summary
               </MenubarItem>
             )}
-            {can("stock_report") && (
+            {can("product_catalogue") && (
               <MenubarItem
                 {...tabPrefetchProps("product-catalogue")}
                 onClick={() => orgNavigate("/product-catalogue")}
