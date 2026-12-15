@@ -295,6 +295,8 @@ export const LIVE_STOCK_QUERY_HEADS = [
   "size-stock-grid",
   // Product Catalogue (desktop + Field Sales app): stock per size on each card.
   "catalogue-products",
+  // Manufacturing lot: Product ready details ("Stock now" per size).
+  "mfg-ready-variants",
 ] as const;
 
 const HEADS: ReadonlySet<unknown> = new Set(LIVE_STOCK_QUERY_HEADS);

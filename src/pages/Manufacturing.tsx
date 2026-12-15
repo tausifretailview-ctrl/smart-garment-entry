@@ -54,6 +54,7 @@ import {
 import { LotsTab } from "@/components/manufacturing/LotsTab";
 import { PendingWorkTab } from "@/components/manufacturing/PendingWorkTab";
 import { PackingTab } from "@/components/manufacturing/Packing";
+import { NewFinishedProductButton } from "@/components/manufacturing/ReadyProduct";
 import { ProcessBoardTab } from "@/components/manufacturing/ProcessBoard";
 import { FabricYieldTab } from "@/components/manufacturing/FabricYield";
 import { MfgPhotoViewer, MfgThumb } from "@/components/manufacturing/MfgPhotos";
@@ -642,7 +643,11 @@ function DesignsTab({ orgId, allowedWastage }: { orgId: string; allowedWastage: 
                     onChange={(e) => setForm({ ...form, design_name: e.target.value })} placeholder="e.g. Cotton shirt full sleeve" />
                 </div>
                 <div className="space-y-1">
-                  <Label>Finished product</Label>
+                  <div className="relative">
+                    <Label>Finished product</Label>
+                    <NewFinishedProductButton orgId={orgId} className="absolute inset-y-0 right-0"
+                      onCreated={(id) => setForm((f) => (f ? { ...f, finished_product_id: id } : f))} />
+                  </div>
                   <SearchableSelect
                     value={form.finished_product_id}
                     onValueChange={(v) => setForm({ ...form, finished_product_id: v })}

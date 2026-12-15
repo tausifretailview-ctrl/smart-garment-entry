@@ -264,6 +264,34 @@ test("issue and receive details: every entry, filters, and cancelling a wrong on
   await expect.poll(() => backend.rpcCalls("mfg_workshop_cancel")).toEqual([{ p_entry_id: "e-1" }]);
 });
 
+test("a ready stock receipt prints its barcodes, and the receive form can add a new product", async ({ page, backend }) => {
+  factory(backend);
+  // The receipt's pieces as Product Master has them: 20 pcs of Kurti Navy M.
+  backend.honourInFilters("product_variants");
+  Object.assign(backend.tables.mfg_workshop_entries.find((e) => e.id === "e-3")!, { variant_id: "v-km" });
+  Object.assign(backend.tables.product_variants.find((v) => v.id === "v-km")!, {
+    mrp: 999, sale_price: 799, pur_price: 250, stock_qty: 20,
+    products: { product_name: "Kurti", brand: "EZZY", category: "Ladies", style: "K-101", color: null, hsn_code: "6204", gst_per: 5 },
+  });
+  await openPage(page);
+
+  // New product sits beside the ready product picker: the product form, without a purchase bill.
+  await page.getByRole("button", { name: "Receive ready stock" }).first().click();
+  const receive = page.getByRole("dialog", { name: "Receive ready stock from workshop" });
+  await receive.getByRole("button", { name: "New product" }).click();
+  await expect(page.getByText("Manufacturing — Add New Product")).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Cancel" }).last().click();
+  await expect(page.getByText("Manufacturing — Add New Product")).toHaveCount(0);
+  await receive.getByRole("button", { name: "Cancel" }).click();
+
+  await page.getByRole("tab", { name: "Issue & receive details" }).click();
+  const ready = page.getByRole("row").filter({ hasText: "Ready pieces received" });
+  await ready.getByRole("button", { name: /Print barcodes/ }).click();
+  await expect(page).toHaveURL(/\/barcode-printing/, { timeout: 60_000 });
+  await expect(page.getByText("1 products · 20 labels")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("K-M", { exact: true })).toBeVisible();
+});
+
 test("before the database update is run the pages say which SQL to run", async ({ page, backend }) => {
   factory(backend);
   await page.route("**/rest/v1/mfg_workshops*", (route) =>

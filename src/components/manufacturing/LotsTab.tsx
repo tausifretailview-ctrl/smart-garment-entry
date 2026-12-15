@@ -35,6 +35,7 @@ import {
 } from "./mfgData";
 import { LotDetail, LotStatusBadge } from "./LotDetail";
 import { MfgThumb } from "./MfgPhotos";
+import { NewFinishedProductButton } from "./ReadyProduct";
 
 interface VariantRow {
   id: string;
@@ -181,7 +182,10 @@ function NewLotDialog({
                 allValue="" allLabel="No design card" triggerClassName="h-10" />
             </div>
             <div className="space-y-1">
-              <Label>Finished product</Label>
+              <div className="relative">
+                <Label>Finished product</Label>
+                <NewFinishedProductButton orgId={orgId} className="absolute inset-y-0 right-0" onCreated={(id) => { setProductId(id); setQty({}); }} />
+              </div>
               <SearchableSelect value={productId} onValueChange={(v) => { setProductId(v); setQty({}); }}
                 options={productOptions} allValue="" allLabel="Pick product" triggerClassName="h-10" />
             </div>
@@ -194,7 +198,7 @@ function NewLotDialog({
           <div className="space-y-2">
             <Label className="text-base">Pieces to make</Label>
             {!productId ? (
-              <p className="text-sm text-muted-foreground">Pick the finished product to see its sizes and colours.</p>
+              <p className="text-sm text-muted-foreground">Pick the finished product to see its sizes and colours. For a new design click New product: it adds the product with its sizes and barcodes, without a purchase bill.</p>
             ) : variantsLoading ? (
               <p className="text-sm text-muted-foreground">Loading sizes…</p>
             ) : variants.length === 0 ? (

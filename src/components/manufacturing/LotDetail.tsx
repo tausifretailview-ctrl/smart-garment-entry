@@ -83,6 +83,7 @@ import {
 import { MfgPhotoStrip, MfgThumb, MfgPhotoViewer, type MfgExtraPhoto } from "./MfgPhotos";
 import { LotJourney } from "./LotJourney";
 import { LotPackingSection } from "./Packing";
+import { ReadyProductCard } from "./ReadyProduct";
 
 const STATUS_VARIANT: Record<MfgLotStatus, "default" | "secondary" | "outline" | "destructive"> = {
   open: "outline",
@@ -892,7 +893,7 @@ function FinishSection({
         <CardDescription className="text-xs">
           {hideMoney
             ? "Good pieces from the last stage go into stock."
-            : "Good pieces from the last stage go into stock with the lot's cost as purchase price. Print barcodes from Barcode Printing."}
+            : "Good pieces from the last stage go into stock with the lot's cost as purchase price. No purchase bill is needed for them. Print their barcodes from Product ready details below."}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 p-4">
@@ -1290,6 +1291,10 @@ export function LotDetail({
             </div>
           </CardContent>
         </Card>
+      )}
+
+      {(lot.status === "cut" || lot.status === "finished") && finishedTotal > 0 && (!scope || scope.finish || scope.packing) && (
+        <ReadyProductCard lot={lot} packings={packings} hideMoney={staff} canPrint={!staff} />
       )}
 
       {(lot.status === "cut" || lot.status === "finished") && finishedTotal > 0 && (!scope || scope.packing) && (
