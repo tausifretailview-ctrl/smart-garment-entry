@@ -57,6 +57,7 @@ const menuStructure = [
       { id: "purchase_return", name: "Purchase Return" },
       { id: "purchase_return_dashboard", name: "Purchase Returns Dashboard" },
       { id: "stock_report", name: "Stock Report" },
+      { id: "product_catalogue", name: "Product Catalogue (PDF on WhatsApp, also in the mobile app)" },
       { id: "barcode_printing", name: "Barcode Printing" },
     ],
   },

@@ -182,6 +182,7 @@ import {
   OwnerReportsHub,
   OwnerAllShopsScreen,
   OwnerPhotosScreen,
+  OwnerCatalogueScreen,
   StudentMaster,
   StudentEntry,
   AcademicYearSetup,
@@ -2134,6 +2135,20 @@ export function AppRoutes() {
                   <OwnerPhotosScreen />
                 </Suspense>
               </FullScreenLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="owner-catalogue"
+          element={
+            <ProtectedRoute>
+              <MenuPermissionRoute permission="product_catalogue" allowOrgAdmin>
+                <FullScreenLayout>
+                  <Suspense fallback={<LazyFallback />}>
+                    <OwnerCatalogueScreen />
+                  </Suspense>
+                </FullScreenLayout>
+              </MenuPermissionRoute>
             </ProtectedRoute>
           }
         />
