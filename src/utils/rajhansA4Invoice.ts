@@ -36,7 +36,7 @@ export type RajhansLine = {
   gross: number;
   /** The line's discount (0 = none). */
   discountPercent: number;
-  /** Qty × Rate less the line's discount (before GST; GST-inclusive on inclusive bills). */
+  /** Qty × Rate less the line's discount, before GST (inclusive bills: the GST inside is part of the discount). */
   amount: number;
 };
 
@@ -99,16 +99,18 @@ export function computeRajhansInvoice(
   const lines: RajhansLine[] = base.map((l, i) => {
     let rate = l.basicRate;
     let gross = l.gross;
-    let amount = l.taxable;
+    let discountPercent = l.discAmt > 0.005 ? l.discPct : 0;
     if (inclusive && l.taxPct > 0) {
-      amount = l.amount;
+      // RAJHANS school uniforms (Dec 2026): the GST inside the price is shown as the line's
+      // discount. Rate 435 × 6 = 2,610, Disc 4.76 % (1 − 1/1.05), Amount 2,485.71, then
+      // SGST/CGST are added under the items, so the bill still totals 5,220.
       rate = Number(items[i].rate) || 0;
       gross = money(rate * l.qty);
-      // A line with no rate, or sold above it, shows its own price and no discount.
-      if (!(gross > amount)) {
-        gross = amount;
-        rate = money(l.qty > 0 ? amount / l.qty : amount);
+      if (!(gross > l.taxable)) {
+        gross = l.taxable;
+        rate = money(l.qty > 0 ? l.taxable / l.qty : l.taxable);
       }
+      discountPercent = gross > 0.005 ? Math.round(((gross - l.taxable) / gross) * 10000) / 100 : 0;
     }
     return {
       sr: l.sr,
@@ -121,8 +123,8 @@ export function computeRajhansInvoice(
       unit: l.unit,
       rate,
       gross,
-      discountPercent: l.discAmt > 0.005 ? l.discPct : 0,
-      amount,
+      discountPercent: discountPercent > 0.005 ? discountPercent : 0,
+      amount: l.taxable,
     };
   });
 
@@ -136,9 +138,9 @@ export function computeRajhansInvoice(
   const sumLines = (pick: (l: RajhansLine) => number) => money(lines.reduce((s, l) => s + pick(l), 0));
   const itemsAmount = sumLines((l) => l.amount);
   // Line discounts are in the lines' Amount; only a flat bill discount is left to show under them.
-  // (Inclusive: a paisa or two of GST rounding between the lines and the bill is not a discount.)
-  const leftover = inclusive ? itemsAmount - (taxable + tax) : totals.taxable - taxable;
-  const discount = money(inclusive && leftover < 0.05 ? 0 : Math.max(0, leftover));
+  // (A paisa or two of GST rounding between the lines and the bill is not a discount.)
+  const leftover = totals.taxable - taxable;
+  const discount = money(leftover < 0.05 ? 0 : leftover);
   // GST table per rate, scaled to the bill when a flat bill discount lowered the taxable value.
   const scale = totals.taxable > 0.005 ? taxable / totals.taxable : 1;
   const taxRows = slabs
@@ -154,13 +156,15 @@ export function computeRajhansInvoice(
   return {
     lines,
     isInterState,
-    /** Amounts include GST: the GST is not added again under the items. */
+    /** The bill's prices include GST (shown as the line discount; GST is still added below). */
     inclusive,
     taxRows,
     totals: {
       qty: totals.qty,
       gross: sumLines((l) => l.gross),
       lineDiscount: money(sumLines((l) => l.gross) - itemsAmount),
+      /** Line discounts (GST shown as discount included) + the flat bill discount. */
+      totalDiscount: money(sumLines((l) => l.gross) - itemsAmount + discount),
       amount: itemsAmount,
       discount,
       discountPercent: rajhansDiscountPercent(itemsAmount, discount),
