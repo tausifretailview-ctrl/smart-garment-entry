@@ -252,6 +252,11 @@ interface ProductEntryDialogProps {
    * Purchase Bill, which picks this same product from search.
    */
   masterOnly?: boolean;
+  /**
+   * Heading of the master-only form when it is not opened from a Sale Order (Manufacturing:
+   * stock arrives from the lot's ready pieces, never from a purchase bill).
+   */
+  masterOnlyNote?: { title: string; description: string; saveLabel?: string };
 }
 
 export type { UseExistingProductPayload, UseExistingProductSizesPayload };
@@ -758,6 +763,7 @@ export const ProductEntryDialog = ({
   onUseExistingProductSizes,
   createdInPurchase = false,
   masterOnly = false,
+  masterOnlyNote,
 }: ProductEntryDialogProps) => {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -3272,11 +3278,11 @@ export const ProductEntryDialog = ({
               </div>
               <div className="flex-1 min-w-0">
                 <h3 className="font-bold text-success text-sm">
-                  {masterOnly ? "Sale Order — Add New Product" : "Purchase Bill — Add New Product"}
+                  {masterOnly ? masterOnlyNote?.title ?? "Sale Order — Add New Product" : "Purchase Bill — Add New Product"}
                 </h3>
                 <p className="text-muted-foreground text-[11px]">
                   {masterOnly
-                    ? "Creates the product master only (0 stock). Stock is added later when you select this product in the Purchase Bill."
+                    ? masterOnlyNote?.description ?? "Creates the product master only (0 stock). Stock is added later when you select this product in the Purchase Bill."
                     : "Fill product details to add directly to purchase bill"}
                 </p>
               </div>
@@ -5307,7 +5313,7 @@ export const ProductEntryDialog = ({
                         }
                         return `Add ${active.length || ''} Sizes to Bill`;
                       })()
-                    : 'Add to Bill'
+                    : (masterOnly && masterOnlyNote?.saveLabel) || 'Add to Bill'
                   }
                 </>
               )}

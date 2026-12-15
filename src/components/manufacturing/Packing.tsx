@@ -33,6 +33,7 @@ import {
   type MfgPhoto,
 } from "./mfgData";
 import { MfgPhotoStrip, MfgPhotoViewer, MfgThumb } from "./MfgPhotos";
+import { ReadyToPackCard } from "./ReadyProduct";
 
 const num = (v: string | number | null | undefined) => {
   const x = Number(v);
@@ -46,7 +47,7 @@ const itemsLabel = (p: Pick<MfgPacking, "items">) =>
 export function PackingStatusBadge({ status }: { status: MfgPacking["status"] }) {
   return status === "dispatched"
     ? <Badge className="bg-emerald-600 hover:bg-emerald-600">Dispatched</Badge>
-    : <Badge variant="outline" className="border-sky-300 text-sky-800 bg-sky-50">In warehouse</Badge>;
+    : <Badge variant="outline" className="border-sky-300 text-sky-800 bg-sky-50 whitespace-nowrap">In warehouse</Badge>;
 }
 
 function useSetPackingStatus(orgId: string, lotId?: string) {
@@ -338,6 +339,8 @@ export function PackingTab({ orgId, onOpenLot }: { orgId: string; onOpenLot: (lo
   const cartonsIn = inWarehouse.reduce((s, p) => s + num(p.cartons), 0);
 
   return (
+    <div className="space-y-3">
+    {!data?.missing && <ReadyToPackCard orgId={orgId} onOpenLot={onOpenLot} />}
     <Card className={MFG_CARD}>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 space-y-0 border-b border-slate-100 px-4 py-3">
         <div className="space-y-1">
@@ -430,5 +433,6 @@ export function PackingTab({ orgId, onOpenLot }: { orgId: string; onOpenLot: (lo
         }} />
       <MfgPhotoViewer photo={view} onClose={() => setView(null)} />
     </Card>
+    </div>
   );
 }

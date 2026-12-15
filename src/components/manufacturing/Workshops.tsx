@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { PackageCheck, Plus, Send, Trash2, Undo2 } from "lucide-react";
+import { Barcode, PackageCheck, Plus, Send, Trash2, Undo2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { istCalendarYmd } from "@/lib/localDayBounds";
 import { cn } from "@/lib/utils";
@@ -38,6 +38,8 @@ import {
   type MfgWorkshop,
   type WorkshopEntry,
 } from "@/components/manufacturing/mfgWorkshops";
+import { usePrintReadyBarcodes } from "@/components/manufacturing/mfgReady";
+import { NewFinishedProductButton } from "@/components/manufacturing/ReadyProduct";
 import {
   cleanQtyLines,
   suggestFabricUsed,
@@ -340,7 +342,10 @@ export function ReceiveReadyDialog({
         </div>
         <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
           <div className="min-w-0 space-y-1">
-            <Label>Ready product</Label>
+            <div className="relative">
+              <Label>Ready product</Label>
+              <NewFinishedProductButton orgId={orgId} className="absolute inset-y-0 right-0" onCreated={(id) => { setProductId(id); setQty({}); }} />
+            </div>
             <SearchableSelect value={productId} onValueChange={(v) => { setProductId(v); setQty({}); }}
               options={productOptions} allValue="" allLabel="Pick product" triggerClassName="h-10" />
           </div>
@@ -701,7 +706,16 @@ export function WorkshopEntriesCard({
   const [search, setSearch] = useState("");
   const [showCancelled, setShowCancelled] = useState(false);
   const [undo, setUndo] = useState<WorkshopEntry | null>(null);
+  const barcodes = usePrintReadyBarcodes();
   const nameById = useMemo(() => new Map(workshops.map((w) => [w.id, w.name])), [workshops]);
+  /** Labels for every size of the receipt this row belongs to. */
+  const printReceipt = (e: WorkshopEntry) =>
+    void barcodes.print(
+      e.challan_no || nameById.get(e.workshop_id) || "Workshop",
+      entries
+        .filter((x) => x.group_id === e.group_id && x.entry_type === "ready" && !x.cancelled_at)
+        .map((x) => ({ variant_id: x.variant_id, qty: Number(x.qty) || 0 })),
+    );
   const workshopOptions = useMemo(() => workshops.map((w) => ({ value: w.id, label: w.name })), [workshops]);
 
   const rows = useMemo(() => {
@@ -799,7 +813,13 @@ export function WorkshopEntriesCard({
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-right tabular-nums">{Number(e.rate) > 0 ? inr(Number(e.qty) * Number(e.rate)) : "—"}</TableCell>
                       <TableCell className="max-w-[16rem] truncate text-sm text-slate-600">{[e.challan_no, e.notes].filter(Boolean).join(" · ") || "—"}</TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="whitespace-nowrap text-right">
+                        {ready && !e.cancelled_at ? (
+                          <Button size="sm" variant="ghost" className="h-8" disabled={barcodes.loading} onClick={() => printReceipt(e)}
+                            aria-label={`Print barcodes ${entryItem(e)}`}>
+                            <Barcode className="mr-1 h-4 w-4" /> Barcodes
+                          </Button>
+                        ) : null}
                         {!e.cancelled_at && e.entry_type !== "used" ? (
                           <Button size="sm" variant="ghost" className="h-8 text-destructive" onClick={() => setUndo(e)}
                             aria-label={`Cancel ${WORKSHOP_ENTRY_LABEL[e.entry_type]} ${entryItem(e)}`}>
