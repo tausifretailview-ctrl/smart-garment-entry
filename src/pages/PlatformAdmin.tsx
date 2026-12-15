@@ -507,6 +507,10 @@ export default function PlatformAdmin() {
   
   const [orgName, setOrgName] = useState("");
   const [adminEmail, setAdminEmail] = useState("");
+  // Admin login made in the same window as the shop: a new login, an existing one, or none.
+  const [adminMode, setAdminMode] = useState<"new" | "existing" | "none">("new");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [showAdminPassword, setShowAdminPassword] = useState(false);
   const [orgType, setOrgType] = useState<"business" | "school" | "whatsapp">("business");
   const [selectedFeatures, setSelectedFeatures] = useState<string[]>([]);
   const [customSlug, setCustomSlug] = useState("");
@@ -645,10 +649,11 @@ export default function PlatformAdmin() {
   const createOrgMutation = useMutation({
     mutationFn: async () => {
       // If a custom slug was provided, first manually set it after creation
+      // Features start off; they are switched on later from the shop's settings.
       const { data, error } = await supabase.rpc("platform_create_organization", {
         p_name: orgName,
-        p_enabled_features: selectedFeatures,
-        p_admin_email: adminEmail || null,
+        p_enabled_features: [],
+        p_admin_email: adminMode === "existing" && adminEmail ? adminEmail : null,
         p_organization_type: orgType,
       });
 
@@ -665,10 +670,30 @@ export default function PlatformAdmin() {
         if (slugError) throw slugError;
       }
 
-      return data;
+      // New admin login for this shop, created right after the shop itself.
+      let loginError: string | null = null;
+      if (adminMode === "new" && orgData?.id) {
+        const { data: userData, error: userError } = await supabase.functions.invoke("create-user", {
+          body: { email: adminEmail, password: adminPassword, orgId: orgData.id, role: "admin", applyPosPreset: false },
+        });
+        if (userError || userData?.error) {
+          const { getEdgeFunctionErrorMessage } = await import("@/utils/edgeFunctionError");
+          loginError = await getEdgeFunctionErrorMessage(userError, userData, "Failed to create login");
+        }
+      }
+
+      return { data, loginError };
     },
-    onSuccess: () => {
-      toast.success("Organization created successfully!");
+    onSuccess: (result) => {
+      if (result?.loginError) {
+        toast.warning(`Organization created, but the admin login was not: ${result.loginError}. Add it from the Users tab.`);
+      } else {
+        toast.success(adminMode === "new" ? "Organization and admin login created!" : "Organization created successfully!");
+      }
+      setAdminPassword("");
+      setShowAdminPassword(false);
+      setAdminMode("new");
+      queryClient.invalidateQueries({ queryKey: ["platform-members"] });
       setCreateOrgOpen(false);
       setOrgName("");
       setAdminEmail("");
@@ -906,6 +931,14 @@ export default function PlatformAdmin() {
     }
     if (organizations.length >= MAX_ORGANIZATIONS) {
       toast.error(`Maximum ${MAX_ORGANIZATIONS} organizations allowed`);
+      return;
+    }
+    if (adminMode !== "none" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) {
+      toast.error("Enter the admin email, or choose Skip");
+      return;
+    }
+    if (adminMode === "new" && adminPassword.length < 6) {
+      toast.error("Password must be at least 6 characters");
       return;
     }
     if (isSlugAvailable === false) {
@@ -1189,109 +1222,198 @@ export default function PlatformAdmin() {
                 Create Organization
               </Button>
               <Dialog open={createOrgOpen} onOpenChange={setCreateOrgOpen}>
-                <DialogContent className="max-w-md">
-                  <DialogHeader>
-                    <DialogTitle>{orgType === "whatsapp" ? "Create WhatsApp Only Shop" : "Create New Organization"}</DialogTitle>
-                    <DialogDescription>
-                      Add a new organization to the platform (Max 5)
-                    </DialogDescription>
-                  </DialogHeader>
-                  <div className="space-y-4 py-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="orgName">Organization Name *</Label>
-                      <Input
-                        id="orgName"
-                        value={orgName}
-                        onChange={(e) => { setOrgName(e.target.value); setCustomSlug(""); }}
-                        placeholder="Enter organization name"
-                      />
-                      {/* Slug preview + availability */}
-                      {orgName.trim() && (
-                        <div className="flex items-center gap-2 mt-1">
-                          <span className="text-xs text-muted-foreground">Login URL slug:</span>
-                          <span className="text-xs font-mono bg-muted px-2 py-0.5 rounded">/{slugPreview}</span>
-                          {isCheckingSlug && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />}
-                          {!isCheckingSlug && isSlugAvailable === true && (
-                            <span className="flex items-center gap-1 text-xs text-success"><CheckCircle2 className="h-3 w-3" /> Available</span>
-                          )}
-                          {!isCheckingSlug && isSlugAvailable === false && (
-                            <span className="flex items-center gap-1 text-xs text-destructive"><XCircle className="h-3 w-3" /> Already taken</span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="customSlug">Custom Slug (optional)</Label>
-                      <Input
-                        id="customSlug"
-                        value={customSlug}
-                        onChange={(e) => setCustomSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
-                        placeholder="auto-generated from name"
-                        className="font-mono"
-                      />
-                      <p className="text-xs text-muted-foreground">Only lowercase letters, numbers, hyphens. Leave blank to auto-generate.</p>
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="adminEmail">Admin Email (optional)</Label>
-                      <Input
-                        id="adminEmail"
-                        type="email"
-                        value={adminEmail}
-                        onChange={(e) => setAdminEmail(e.target.value)}
-                        placeholder="Assign existing user as admin"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Organization Type *</Label>
-                      <RadioGroup 
-                        value={orgType} 
-                        onValueChange={(value) => setOrgType(value as "business" | "school" | "whatsapp")}
-                        className="flex flex-wrap gap-4"
-                      >
-                        <div className="flex items-center space-x-2">
-                          <RadioGroupItem value="business" id="type-business" />
-                          <Label htmlFor="type-business" className="cursor-pointer font-normal">Business ERP</Label>
-                        </div>
-                        <div className="flex items-center space-x-2">
-                          <RadioGroupItem value="school" id="type-school" />
-                          <Label htmlFor="type-school" className="cursor-pointer font-normal">School ERP</Label>
-                        </div>
-                        <div className="flex items-center space-x-2">
-                          <RadioGroupItem value="whatsapp" id="type-whatsapp" />
-                          <Label htmlFor="type-whatsapp" className="cursor-pointer font-normal">WhatsApp only</Label>
-                        </div>
-                      </RadioGroup>
-                      {orgType === "whatsapp" && (
-                        <p className="text-xs text-muted-foreground">
-                          Bulk WhatsApp site only, no ERP and no barcode series. Add the shop's user as usual; they log in on the WhatsApp site.
-                        </p>
-                      )}
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Enabled Features</Label>
-                      <div className="space-y-2">
-                        {AVAILABLE_FEATURES.map((feature) => (
-                          <div key={feature} className="flex items-center space-x-2">
-                            <Switch
-                              id={feature}
-                              checked={selectedFeatures.includes(feature)}
-                              onCheckedChange={() => toggleFeature(feature)}
-                            />
-                            <Label htmlFor={feature} className="cursor-pointer capitalize">
-                              {feature.replace(/_/g, " ")}
-                            </Label>
-                          </div>
-                        ))}
+                <DialogContent className="max-w-3xl gap-0 overflow-hidden p-0 max-h-[92vh] flex flex-col">
+                  <DialogHeader className="space-y-1 border-b bg-gradient-to-r from-primary/10 via-primary/5 to-transparent px-6 py-5 text-left">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-md">
+                        <Building2 className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <DialogTitle className="text-xl">
+                          {orgType === "whatsapp" ? "Create WhatsApp Only Shop" : "Create New Organization"}
+                        </DialogTitle>
+                        <DialogDescription>
+                          Set up the shop and its admin login in one step.
+                        </DialogDescription>
                       </div>
                     </div>
+                  </DialogHeader>
+
+                  <div className="grid flex-1 gap-5 overflow-y-auto px-6 py-5 md:grid-cols-2">
+                    {/* Step 1: organization */}
+                    <section className="space-y-4 rounded-xl border bg-card p-5 shadow-sm">
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">1</span>
+                        <h3 className="text-sm font-semibold uppercase tracking-wide text-foreground">Organization</h3>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="orgName">Organization name <span className="text-destructive">*</span></Label>
+                        <Input
+                          id="orgName"
+                          value={orgName}
+                          onChange={(e) => { setOrgName(e.target.value); setCustomSlug(""); }}
+                          placeholder="e.g. Patel R Choice"
+                          className="h-10"
+                          autoFocus
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="customSlug">Login URL</Label>
+                        <div className="flex h-10 items-center overflow-hidden rounded-md border bg-background focus-within:ring-2 focus-within:ring-ring">
+                          <span className="flex h-full items-center border-r bg-muted px-3 text-xs text-muted-foreground">/</span>
+                          <input
+                            id="customSlug"
+                            value={customSlug}
+                            onChange={(e) => setCustomSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+                            placeholder={generateSlug(orgName) || "auto from name"}
+                            className="no-uppercase h-full flex-1 bg-transparent px-3 font-mono text-sm outline-none placeholder:text-muted-foreground/70"
+                          />
+                          <span className="flex h-full items-center px-3">
+                            {isCheckingSlug && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+                            {!isCheckingSlug && isSlugAvailable === true && <CheckCircle2 className="h-4 w-4 text-success" />}
+                            {!isCheckingSlug && isSlugAvailable === false && <XCircle className="h-4 w-4 text-destructive" />}
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {isSlugAvailable === false
+                            ? "This URL is already taken. Type a different one."
+                            : "Filled from the name. Type here only to change it."}
+                        </p>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label>Type <span className="text-destructive">*</span></Label>
+                        <div className="grid grid-cols-3 gap-2">
+                          {([
+                            { value: "business", label: "Business ERP", icon: Building2 },
+                            { value: "school", label: "School ERP", icon: FileText },
+                            { value: "whatsapp", label: "WhatsApp only", icon: Activity },
+                          ] as const).map(({ value, label, icon: Icon }) => (
+                            <button
+                              key={value}
+                              type="button"
+                              onClick={() => setOrgType(value)}
+                              className={cn(
+                                "flex flex-col items-center gap-1.5 rounded-lg border px-2 py-3 text-xs font-medium transition-all",
+                                orgType === value
+                                  ? "border-primary bg-primary/10 text-primary shadow-sm ring-1 ring-primary"
+                                  : "border-border text-muted-foreground hover:border-primary/50 hover:bg-muted/50",
+                              )}
+                            >
+                              <Icon className="h-4 w-4" />
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                        {orgType === "whatsapp" && (
+                          <p className="text-xs text-muted-foreground">
+                            Bulk WhatsApp site only, no ERP and no barcode series. The login below signs in on the WhatsApp site.
+                          </p>
+                        )}
+                      </div>
+                    </section>
+
+                    {/* Step 2: admin login */}
+                    <section className="space-y-4 rounded-xl border bg-card p-5 shadow-sm">
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">2</span>
+                        <h3 className="text-sm font-semibold uppercase tracking-wide text-foreground">Admin login</h3>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1">
+                        {([
+                          { value: "new", label: "New user" },
+                          { value: "existing", label: "Existing user" },
+                          { value: "none", label: "Skip" },
+                        ] as const).map(({ value, label }) => (
+                          <button
+                            key={value}
+                            type="button"
+                            onClick={() => setAdminMode(value)}
+                            className={cn(
+                              "rounded-md px-2 py-1.5 text-xs font-medium transition-all",
+                              adminMode === value
+                                ? "bg-background text-foreground shadow-sm"
+                                : "text-muted-foreground hover:text-foreground",
+                            )}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {adminMode !== "none" ? (
+                        <>
+                          <div className="space-y-1.5">
+                            <Label htmlFor="adminEmail">Email <span className="text-destructive">*</span></Label>
+                            <Input
+                              id="adminEmail"
+                              type="email"
+                              value={adminEmail}
+                              onChange={(e) => setAdminEmail(e.target.value.trim().toLowerCase())}
+                              placeholder="owner@example.com"
+                              className="no-uppercase h-10"
+                            />
+                          </div>
+                          {adminMode === "new" ? (
+                            <div className="space-y-1.5">
+                              <Label htmlFor="adminPassword">Password <span className="text-destructive">*</span></Label>
+                              <div className="relative">
+                                <Input
+                                  id="adminPassword"
+                                  type={showAdminPassword ? "text" : "password"}
+                                  value={adminPassword}
+                                  onChange={(e) => setAdminPassword(e.target.value)}
+                                  placeholder="At least 6 characters"
+                                  className="no-uppercase h-10 pr-10"
+                                />
+                                <button
+                                  type="button"
+                                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                  onClick={() => setShowAdminPassword(!showAdminPassword)}
+                                  tabIndex={-1}
+                                >
+                                  {showAdminPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <p className="text-xs text-muted-foreground">
+                              This login already exists. It will be added to the new shop as Admin.
+                            </p>
+                          )}
+                          <div className="flex items-start gap-2 rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground">
+                            <Shield className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                            <span>
+                              Role: <span className="font-semibold text-foreground">Admin</span>. More users can be added later from the Users tab.
+                            </span>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed py-8 text-center text-xs text-muted-foreground">
+                          <Users className="h-6 w-6" />
+                          Only the organization is created. Add its login later from the Users tab.
+                        </div>
+                      )}
+                    </section>
                   </div>
-                  <DialogFooter>
-                    <Button variant="outline" onClick={() => setCreateOrgOpen(false)}>
-                      Cancel
-                    </Button>
-                    <Button onClick={handleCreateOrg} disabled={createOrgMutation.isPending}>
-                      {createOrgMutation.isPending ? "Creating..." : "Create"}
-                    </Button>
+
+                  <DialogFooter className="flex-row items-center justify-between gap-3 border-t bg-muted/30 px-6 py-4 sm:justify-between">
+                    <p className="hidden text-xs text-muted-foreground sm:block">
+                      Features are switched on later from the shop's Settings.
+                    </p>
+                    <div className="flex gap-2">
+                      <Button variant="outline" onClick={() => setCreateOrgOpen(false)}>
+                        Cancel
+                      </Button>
+                      <Button onClick={handleCreateOrg} disabled={createOrgMutation.isPending} className="min-w-[150px]">
+                        {createOrgMutation.isPending ? (
+                          <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Creating...</>
+                        ) : adminMode === "none" ? "Create organization" : "Create shop & login"}
+                      </Button>
+                    </div>
                   </DialogFooter>
                 </DialogContent>
               </Dialog>
