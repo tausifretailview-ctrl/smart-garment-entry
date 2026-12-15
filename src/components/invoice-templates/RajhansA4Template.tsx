@@ -158,7 +158,7 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
   copyLabels = RAJHANS_A4_COPY_LABELS,
 }) => {
   const isNoGst = normalizeGstTaxType(taxTypeProp) === "no_gst";
-  const { lines, isInterState, inclusive, taxRows, totals } = computeRajhansInvoice(items, {
+  const { lines, isInterState, taxRows, totals } = computeRajhansInvoice(items, {
     taxType: taxTypeProp,
     grandTotal,
     saleReturnAdjust,
@@ -440,8 +440,7 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
       ? [{ label: "Discount", less: true, rate: totals.discountPercent ? `${totals.discountPercent} %` : "", value: `(-)${fmt(totals.discount)}`, testId: "rajhans-discount" }]
       : []),
     ...(otherCharges > 0.005 ? [{ label: "Other Charges", value: fmt(otherCharges) }] : []),
-    // Inclusive bills: the amounts already hold GST (shown in the GST table), so it is not added.
-    ...(isNoGst || inclusive
+    ...(isNoGst
       ? []
       : isInterState
         ? [{ label: "IGST", value: fmt(totals.igst), testId: "rajhans-igst" }]
@@ -600,6 +599,11 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
           <div style={{ fontSize: "12.5px", fontWeight: 800 }} data-testid="rajhans-words">
             {rajhansAmountInWords(grandTotal)}
           </div>
+          {totals.totalDiscount > 0.005 ? (
+            <div style={{ fontSize: "12px", fontWeight: 800, marginTop: "2px" }} data-testid="rajhans-total-discount">
+              Total Discount : ₹ {fmt(totals.totalDiscount)}
+            </div>
+          ) : null}
         </div>
         <div
           style={{ width: "48%", flexShrink: 0, background: NAVY, color: "#fff", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 10px", boxSizing: "border-box" }}
