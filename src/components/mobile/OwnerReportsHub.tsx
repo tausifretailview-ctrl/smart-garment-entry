@@ -30,7 +30,7 @@ export type ReportType =
   | "daily-sales" | "daily-purchase" | "profit-loss" | "stock-summary"
   | "customer-outstanding" | "supplier-outstanding" | "gst"
   | "brand-sales" | "size-sales" | "payment-collection"
-  | "daily-cashier" | "item-wise-sales" | "customer-wise-sales" | "salesman-wise-sales" | "top-selling-products" | "item-wise-stock" | "dead-stock" | "net-profit" | "stock-report";
+  | "daily-cashier" | "item-wise-sales" | "customer-wise-sales" | "salesman-wise-sales" | "top-selling-products" | "item-wise-stock" | "dead-stock" | "size-wise-dead-stock" | "net-profit" | "stock-report";
 
 interface ReportCard {
   id: ReportType;
@@ -49,6 +49,7 @@ const REPORTS: ReportCard[] = [
   { id: "top-selling-products", icon: Trophy, label: "Top Selling Products", description: "Top 50 by revenue or quantity", color: "text-amber-600 bg-amber-50 dark:bg-amber-950/40" },
   { id: "item-wise-stock", icon: Wallet, label: "Item-wise Stock", description: "Closing qty and stock value", color: "text-sky-600 bg-sky-50 dark:bg-sky-950/40" },
   { id: "dead-stock", icon: PackageX, label: "Dead Stock Analytics", description: "Slow-moving stock by days idle", color: "text-red-700 bg-red-50 dark:bg-red-950/40" },
+  { id: "size-wise-dead-stock", icon: PackageX, label: "Size-wise Dead Stock", description: "Unsold stock by size, from a date", color: "text-rose-700 bg-rose-50 dark:bg-rose-950/40" },
   { id: "net-profit", icon: PieChart, label: "Net Profit", description: "Product profit, COGS and margin", color: "text-blue-700 bg-blue-50 dark:bg-blue-950/40" },
   { id: "stock-report", icon: Package, label: "Stock Report", description: "Live stock, size, color and rate", color: "text-sky-700 bg-sky-50 dark:bg-sky-950/40" },
   { id: "size-wise-stock", icon: Grid3X3, label: "Size-wise Stock", description: "Search products & qty by size", color: "text-indigo-600 bg-indigo-50 dark:bg-indigo-950/40" },
