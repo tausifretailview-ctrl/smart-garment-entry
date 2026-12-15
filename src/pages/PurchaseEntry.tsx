@@ -353,6 +353,12 @@ import {
   type PartlySavedPurchase,
   type PurchaseBillRow,
 } from "@/lib/data/purchaseSaveInParts";
+import {
+  groupProductByBarcode,
+  type GroupBarcodeProduct,
+  type OrgGroupBarcodesDb,
+} from "@/lib/data/orgGroupBarcodes";
+import { PurchaseGroupBarcodeOffer } from "@/components/purchase/PurchaseGroupBarcodeOffer";
 
 const PURCHASE_LINE_UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -844,6 +850,11 @@ const PurchaseEntry = () => {
   /** Saved lines whose Remove the user already confirmed — Save does not ask again for these. */
   const confirmedSavedLineRemovalsRef = useRef<Set<string>>(new Set());
   const [searchQuery, setSearchQuery] = useState("");
+  /** Common barcode series (SQL 186): typed barcode not in this shop but in another group shop. */
+  const [groupBarcodeOffer, setGroupBarcodeOffer] = useState<GroupBarcodeProduct | null>(null);
+  const [groupBarcodeLoading, setGroupBarcodeLoading] = useState(false);
+  const searchQueryLatestRef = useRef("");
+  searchQueryLatestRef.current = searchQuery;
   const [searchResults, setSearchResults] = useState<ProductVariant[]>([]);
   const [showSearch, setShowSearch] = useState(false);
   const [showSizeGrid, setShowSizeGrid] = useState(false);
@@ -3177,6 +3188,10 @@ const PurchaseEntry = () => {
       barcodeScanResolveTimerRef.current = null;
     }
 
+    setGroupBarcodeOffer((prev) =>
+      prev && prev.barcode === normalizeProductSearchTerm(searchQuery) ? prev : null,
+    );
+
     if (searchQuery.length < 1) {
       setSearchResults([]);
       setShowSearch(false);
@@ -3197,6 +3212,21 @@ const PurchaseEntry = () => {
             return;
           }
           await searchProducts(searchQuery);
+          // Not in this shop: another shop of the group may have it (PRC product codes).
+          const orgId = currentOrganization?.id;
+          if (!orgId) return;
+          const offer = await groupProductByBarcode(
+            supabase as unknown as OrgGroupBarcodesDb,
+            orgId,
+            barcode,
+            false,
+          ).catch(() => null);
+          if (
+            offer?.status === "found" &&
+            normalizeProductSearchTerm(searchQueryLatestRef.current) === barcode
+          ) {
+            setGroupBarcodeOffer(offer);
+          }
         })();
       }, 280);
       return () => {
@@ -3873,6 +3903,45 @@ const PurchaseEntry = () => {
     [toast, createLineItemRow, mobileERPSettings],
   );
 
+  /**
+   * Common barcode series (SQL 186): copy the product another shop of the group has on this
+   * barcode into this shop (same barcode, stock 0). True when the barcode is now in this shop.
+   */
+  const loadGroupBarcodeProduct = useCallback(
+    async (barcode: string): Promise<boolean> => {
+      const orgId = currentOrganization?.id;
+      if (!orgId) return false;
+      setGroupBarcodeLoading(true);
+      try {
+        const res = await groupProductByBarcode(
+          supabase as unknown as OrgGroupBarcodesDb,
+          orgId,
+          barcode,
+          true,
+        );
+        if (!res) return false;
+        if (res.status === "loaded") {
+          toast({
+            title: "Product loaded from " + (res.shop || "the other shop"),
+            description: `${res.product_name || "Barcode " + res.barcode} (barcode ${res.barcode}) is now in this shop.`,
+          });
+        }
+        return res.status === "loaded" || res.status === "in_shop";
+      } catch (e) {
+        toast({
+          title: "Could not load the product",
+          description: e instanceof Error ? e.message : String(e),
+          variant: "destructive",
+        });
+        return false;
+      } finally {
+        setGroupBarcodeLoading(false);
+        setGroupBarcodeOffer(null);
+      }
+    },
+    [currentOrganization?.id, toast],
+  );
+
   const resolvePurchaseBarcodeScan = useCallback(
     async (
       rawQuery: string,
@@ -3884,7 +3953,10 @@ const PurchaseEntry = () => {
       setSearchResults([]);
       setShowSearch(false);
 
-      const variants = await fetchExactBarcodeVariants(barcode);
+      let variants = await fetchExactBarcodeVariants(barcode);
+      if (variants.length === 0 && (await loadGroupBarcodeProduct(barcode))) {
+        variants = await fetchExactBarcodeVariants(barcode);
+      }
       if (variants.length > 0) {
         if (variants.length === 1) {
           setSearchQuery("");
@@ -3952,6 +4024,7 @@ const PurchaseEntry = () => {
     [
       currentOrganization?.id,
       fetchExactBarcodeVariants,
+      loadGroupBarcodeProduct,
       addOrIncrementScannedVariant,
       openAddProductDialog,
       focusSearchBar,
@@ -9450,9 +9523,18 @@ const PurchaseEntry = () => {
             )}
             {!showSearch &&
               searchResults.length === 0 &&
-              searchQuery.length >= 2 && (
+              searchQuery.length >= 2 &&
+              !groupBarcodeOffer && (
               <p className="text-xs text-muted-foreground text-center py-2">No products found</p>
             )}
+            {groupBarcodeOffer &&
+                groupBarcodeOffer.barcode === normalizeProductSearchTerm(searchQuery) && (
+                <PurchaseGroupBarcodeOffer
+                  offer={groupBarcodeOffer}
+                  loading={groupBarcodeLoading}
+                  onLoad={() => void resolvePurchaseBarcodeScan(groupBarcodeOffer.barcode)}
+                />
+              )}
             </div>
           </div>
 
@@ -9726,6 +9808,17 @@ const PurchaseEntry = () => {
                     />
                   )}
                 </div>
+                {groupBarcodeOffer &&
+                  !(showSearch && searchResults.length > 0) &&
+                  groupBarcodeOffer.barcode === normalizeProductSearchTerm(searchQuery) && (
+                  <div className="absolute left-0 right-0 top-full z-50 shadow-md">
+                  <PurchaseGroupBarcodeOffer
+                    offer={groupBarcodeOffer}
+                    loading={groupBarcodeLoading}
+                    onLoad={() => void resolvePurchaseBarcodeScan(groupBarcodeOffer.barcode)}
+                  />
+                  </div>
+                )}
               </div>
 
               {purchaseCols.enabled ? (

@@ -2,7 +2,7 @@
   "generatedBy": "scripts/check-schema-migrations-drift.mjs",
   "generatedAt": "2026-12-15",
   "count": 1050,
-  "fileCount": 1068,
+  "fileCount": 1069,
   "versions": [
     "20251106190718",
     "20251106190735",
@@ -2123,7 +2123,8 @@
     "20271220120000_sale_number_no_lpad_cut.sql",
     "20271221120000_sale_order_dispatch_details.sql",
     "20271222120000_mfg_workshops.sql",
-    "20271223120000_mfg_workshop_stock.sql"
+    "20271223120000_mfg_workshop_stock.sql",
+    "20271223120000_org_group_product_by_barcode.sql"
   ],
   "duplicateVersions": [
     {
@@ -2250,6 +2251,13 @@
       "files": [
         "20261030120000_get_customer_segment_index.sql",
         "20261030120000_public_storefront_phase1.sql"
+      ]
+    },
+    {
+      "version": "20271223120000",
+      "files": [
+        "20271223120000_mfg_workshop_stock.sql",
+        "20271223120000_org_group_product_by_barcode.sql"
       ]
     }
   ],

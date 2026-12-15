@@ -190,3 +190,78 @@ export function fillBlankBarcodesWithGroupBarcode<T extends { barcode?: string |
   });
   return filled;
 }
+
+/** What the group has on a barcode this shop does not have (SQL 186). */
+export type GroupBarcodeProduct = {
+  status: "found" | "loaded" | "in_shop";
+  barcode: string;
+  product_name: string;
+  /** Short name of the shop it comes from. */
+  shop: string;
+  /** Items (one per price) carrying the barcode there, or copied in. */
+  items: number;
+  sale_prices: number[];
+};
+
+/** SQL 186 (org_group_product_by_barcode) has not been run yet. */
+function isMissingProductByBarcodeSql(err: DbError): boolean {
+  if (!err) return false;
+  if (err.code === "PGRST202" || err.code === "42883") return true;
+  const msg = String(err.message || "");
+  return /org_group_product_by_barcode/i.test(msg) && /schema cache|does not exist|not find/i.test(msg);
+}
+
+export function toGroupBarcodeProduct(raw: unknown): GroupBarcodeProduct | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const status = r.status;
+  if (status !== "found" && status !== "loaded" && status !== "in_shop") return null;
+  const barcode = String(r.barcode ?? "").trim();
+  if (!barcode) return null;
+  return {
+    status,
+    barcode,
+    product_name: String(r.product_name ?? "").trim(),
+    shop: String(r.shop ?? "").trim(),
+    items: Math.max(0, num(r.items) ?? 0),
+    sale_prices: (Array.isArray(r.sale_prices) ? r.sale_prices : [])
+      .map((p) => num(p))
+      .filter((p): p is number => p !== null),
+  };
+}
+
+/**
+ * Common barcode series (SQL 186): a barcode another shop of the group has and this shop does not.
+ * `load: false` only looks; `load: true` copies those items into this shop (stock 0, same barcode)
+ * so the purchase bill can add them. Null when the group's switch is off, the shop is in no group,
+ * no other shop has the barcode, or SQL 186 is not run.
+ */
+export async function groupProductByBarcode(
+  db: OrgGroupBarcodesDb,
+  organizationId: string,
+  barcode: string,
+  load: boolean,
+): Promise<GroupBarcodeProduct | null> {
+  const code = barcode.trim();
+  if (!organizationId || !code) return null;
+  const { data, error } = await db.rpc("org_group_product_by_barcode", {
+    p_organization_id: organizationId,
+    p_barcode: code,
+    p_load: load,
+  });
+  if (error) {
+    if (isMissingProductByBarcodeSql(error)) return null;
+    throw new Error(error.message || "Could not read the barcode from the other shops");
+  }
+  return toGroupBarcodeProduct(data);
+}
+
+/** "BLUE OLIVES SHIRTS in PRCW (3 prices: 499, 599, 699)" */
+export function describeGroupBarcodeProduct(p: GroupBarcodeProduct): string {
+  const name = p.product_name || `Barcode ${p.barcode}`;
+  const where = p.shop ? ` in ${p.shop}` : "";
+  if (p.items <= 1) return `${name}${where}`;
+  const prices = p.sale_prices.slice(0, 6).join(", ");
+  const more = p.sale_prices.length > 6 ? ", …" : "";
+  return `${name}${where} (${p.items} prices${prices ? `: ${prices}${more}` : ""})`;
+}
