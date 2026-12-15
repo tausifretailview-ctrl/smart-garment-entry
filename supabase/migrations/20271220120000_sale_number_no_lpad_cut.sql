@@ -23,6 +23,8 @@ DECLARE
   v_exists boolean;
   v_iter integer := 0;
 BEGIN
+  -- Keep the shop check from the security guard pass (only members of this shop).
+  PERFORM public._assert_org_access(p_organization_id);
   PERFORM pg_advisory_xact_lock(hashtext(p_organization_id::text || ':sale'));
 
   IF p_format !~ '\{#+\}' THEN
@@ -100,6 +102,8 @@ DECLARE
   v_exists boolean;
   v_iter integer := 0;
 BEGIN
+  -- Keep the shop check from the security guard pass (only members of this shop).
+  PERFORM public._assert_org_access(p_organization_id);
   PERFORM pg_advisory_xact_lock(hashtext(p_organization_id::text || ':pos'));
 
   IF p_format !~ '\{#+\}' THEN
