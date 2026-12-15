@@ -26,9 +26,9 @@ CREATE TRIGGER mfg_workshops_touch BEFORE INSERT OR UPDATE ON public.mfg_worksho
 
 -- entry_type: issue = fabric sent to the workshop, used = fabric that went into ready pieces,
 -- return = fabric sent back to the shop, wastage = fabric wasted at the workshop,
--- ready = ready-made pieces received. qty is metres (pieces on ready rows); rate is per metre
--- (cost per piece on ready rows, prev_rate = the piece's purchase price before the receipt).
--- Rows are written only by the SQL 185 functions and never deleted; a wrong entry is cancelled.
+-- ready = ready-made pieces received. qty is metres (pieces on ready rows). rate is per metre
+-- (cost per piece on ready rows, prev_rate = purchase price of the piece before the receipt).
+-- Rows are written only by the SQL 185 functions and never deleted. A wrong entry is cancelled.
 CREATE TABLE IF NOT EXISTS public.mfg_workshop_entries (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
@@ -63,24 +63,30 @@ AS $$
                   WHERE m.organization_id = p_org AND m.user_id = auth.uid() AND m.role IN ('admin', 'manager'));
 $$;
 
-ALTER TABLE public.mfg_workshops ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.mfg_workshop_entries ENABLE ROW LEVEL SECURITY;
+-- Row level security: shop members read the workshop list, the owner and managers change it.
+-- Only the owner and managers read the workshop book, and nobody writes it directly.
+DO $$
+BEGIN
+  ALTER TABLE public.mfg_workshops ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE public.mfg_workshop_entries ENABLE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS mfg_workshops_select ON public.mfg_workshops;
-CREATE POLICY mfg_workshops_select ON public.mfg_workshops FOR SELECT TO authenticated USING (
-  EXISTS (SELECT 1 FROM public.organization_members om
-          WHERE om.organization_id = mfg_workshops.organization_id AND om.user_id = auth.uid()));
+  DROP POLICY IF EXISTS mfg_workshops_select ON public.mfg_workshops;
+  CREATE POLICY mfg_workshops_select ON public.mfg_workshops FOR SELECT TO authenticated USING (
+    EXISTS (SELECT 1 FROM public.organization_members om
+            WHERE om.organization_id = mfg_workshops.organization_id AND om.user_id = auth.uid()));
 
-DROP POLICY IF EXISTS mfg_workshops_write ON public.mfg_workshops;
-CREATE POLICY mfg_workshops_write ON public.mfg_workshops FOR ALL TO authenticated
-  USING (public._mfg_ws_owner(organization_id)) WITH CHECK (public._mfg_ws_owner(organization_id));
+  DROP POLICY IF EXISTS mfg_workshops_write ON public.mfg_workshops;
+  CREATE POLICY mfg_workshops_write ON public.mfg_workshops FOR ALL TO authenticated
+    USING (public._mfg_ws_owner(organization_id)) WITH CHECK (public._mfg_ws_owner(organization_id));
 
-DROP POLICY IF EXISTS mfg_workshop_entries_select ON public.mfg_workshop_entries;
-CREATE POLICY mfg_workshop_entries_select ON public.mfg_workshop_entries FOR SELECT TO authenticated
-  USING (public._mfg_ws_owner(organization_id));
+  DROP POLICY IF EXISTS mfg_workshop_entries_select ON public.mfg_workshop_entries;
+  CREATE POLICY mfg_workshop_entries_select ON public.mfg_workshop_entries FOR SELECT TO authenticated
+    USING (public._mfg_ws_owner(organization_id));
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.mfg_workshops TO authenticated;
-GRANT SELECT ON public.mfg_workshop_entries TO authenticated;
+  GRANT SELECT, INSERT, UPDATE, DELETE ON public.mfg_workshops TO authenticated;
+  GRANT SELECT ON public.mfg_workshop_entries TO authenticated;
+END;
+$$;
 
 -- Metres of one fabric still lying with a workshop.
 CREATE OR REPLACE FUNCTION public._mfg_ws_balance(p_workshop_id uuid, p_variant_id uuid)
@@ -109,8 +115,8 @@ AS $$
 $$;
 
 -- Fabric out of the shop (p_meters below 0) or back into it (above 0). Loose fabric moves
--- stock by the metres; a roll leaves stock when no metres are left on it and comes back when
--- metres return. Gives the fabric's rate per metre.
+-- stock by the metres. A roll leaves stock when no metres are left on it and comes back when
+-- metres return. Gives the rate per metre of the fabric.
 CREATE OR REPLACE FUNCTION public._mfg_ws_fabric_move(p_org uuid, p_variant_id uuid, p_meters numeric, p_ref uuid, p_note text)
 RETURNS numeric
 LANGUAGE plpgsql
@@ -183,25 +189,43 @@ STABLE
 SECURITY INVOKER
 SET search_path = public
 AS $$
-  SELECT e.workshop_id, e.variant_id, pv.product_id, p.product_name, pv.color, pv.size, pv.barcode,
-         COALESCE(SUM(e.qty) FILTER (WHERE e.entry_type = 'issue'), 0),
-         COALESCE(SUM(e.qty) FILTER (WHERE e.entry_type = 'used'), 0),
-         COALESCE(SUM(e.qty) FILTER (WHERE e.entry_type = 'return'), 0),
-         COALESCE(SUM(e.qty) FILTER (WHERE e.entry_type = 'wastage'), 0),
-         COALESCE(SUM(CASE e.entry_type WHEN 'issue' THEN e.qty WHEN 'ready' THEN 0 ELSE -e.qty END), 0),
-         ROUND(COALESCE(SUM(CASE e.entry_type WHEN 'issue' THEN e.qty WHEN 'ready' THEN 0 ELSE -e.qty END * e.rate), 0), 2),
-         COALESCE(SUM(e.qty) FILTER (WHERE e.entry_type = 'ready'), 0),
-         ROUND(COALESCE(SUM(e.qty * e.rate) FILTER (WHERE e.entry_type = 'ready'), 0), 2),
-         ROUND(COALESCE(SUM(e.qty * e.job_rate) FILTER (WHERE e.entry_type = 'ready'), 0), 2),
-         MAX(e.entry_date)
-    FROM public.mfg_workshop_entries e
-    JOIN public.product_variants pv ON pv.id = e.variant_id
-    JOIN public.products p ON p.id = pv.product_id
-   WHERE e.organization_id = p_organization_id AND e.cancelled_at IS NULL
-   GROUP BY GROUPING SETS ((e.workshop_id), (e.workshop_id, e.variant_id, pv.product_id, p.product_name, pv.color, pv.size, pv.barcode))
-  HAVING GROUPING(e.variant_id) = 1
-      OR SUM(CASE e.entry_type WHEN 'issue' THEN e.qty WHEN 'ready' THEN 0 ELSE -e.qty END) > 0.0005
-   ORDER BY e.workshop_id, p.product_name NULLS FIRST, pv.color, pv.size;
+  WITH f AS (
+    SELECT e.workshop_id, e.variant_id,
+           SUM(CASE WHEN e.entry_type = 'issue' THEN e.qty ELSE 0 END) AS issued,
+           SUM(CASE WHEN e.entry_type = 'used' THEN e.qty ELSE 0 END) AS used,
+           SUM(CASE WHEN e.entry_type = 'return' THEN e.qty ELSE 0 END) AS returned,
+           SUM(CASE WHEN e.entry_type = 'wastage' THEN e.qty ELSE 0 END) AS wasted,
+           SUM(CASE e.entry_type WHEN 'issue' THEN e.qty WHEN 'ready' THEN 0 ELSE -e.qty END) AS balance,
+           SUM(CASE e.entry_type WHEN 'issue' THEN e.qty WHEN 'ready' THEN 0 ELSE -e.qty END * e.rate) AS balance_value,
+           SUM(CASE WHEN e.entry_type = 'ready' THEN e.qty ELSE 0 END) AS ready,
+           SUM(CASE WHEN e.entry_type = 'ready' THEN e.qty * e.rate ELSE 0 END) AS ready_value,
+           SUM(CASE WHEN e.entry_type = 'ready' THEN e.qty * e.job_rate ELSE 0 END) AS job_amount,
+           MAX(e.entry_date) AS last_date
+      FROM public.mfg_workshop_entries e
+     WHERE e.organization_id = p_organization_id AND e.cancelled_at IS NULL
+     GROUP BY e.workshop_id, e.variant_id
+  )
+  SELECT x.workshop_id, x.variant_id, x.product_id, x.product_name, x.color, x.size, x.barcode,
+         x.issued, x.used, x.returned, x.wasted, x.balance, ROUND(x.balance_value, 2),
+         x.ready, ROUND(x.ready_value, 2), ROUND(x.job_amount, 2), x.last_date
+    FROM (
+      SELECT f.workshop_id, NULL::uuid AS variant_id, NULL::uuid AS product_id, NULL::text AS product_name,
+             NULL::text AS color, NULL::text AS size, NULL::text AS barcode,
+             SUM(f.issued) AS issued, SUM(f.used) AS used, SUM(f.returned) AS returned, SUM(f.wasted) AS wasted,
+             SUM(f.balance) AS balance, SUM(f.balance_value) AS balance_value, SUM(f.ready) AS ready,
+             SUM(f.ready_value) AS ready_value, SUM(f.job_amount) AS job_amount, MAX(f.last_date) AS last_date
+        FROM f
+       GROUP BY f.workshop_id
+      UNION ALL
+      SELECT f.workshop_id, f.variant_id, pv.product_id, p.product_name, pv.color, pv.size, pv.barcode,
+             f.issued, f.used, f.returned, f.wasted, f.balance, f.balance_value, f.ready,
+             f.ready_value, f.job_amount, f.last_date
+        FROM f
+        JOIN public.product_variants pv ON pv.id = f.variant_id
+        JOIN public.products p ON p.id = pv.product_id
+       WHERE f.balance > 0.0005
+    ) x
+   ORDER BY x.workshop_id, CASE WHEN x.variant_id IS NULL THEN 0 ELSE 1 END, x.product_name, x.color, x.size;
 $$;
 
 GRANT EXECUTE ON FUNCTION public.get_mfg_workshop_stock(uuid) TO authenticated;

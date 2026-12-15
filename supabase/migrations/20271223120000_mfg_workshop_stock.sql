@@ -1,10 +1,10 @@
 -- SQL 185: Manufacturing workshops, part 2 of 2 (Dec 2026): issue fabric, receive ready
--- pieces, fabric back or wasted, and undo. Fabric issued to a workshop leaves the shop's fabric
--- stock the same way as fabric issued to a lot; ready pieces received go into stock. Only the
--- owner or a manager can use these. Needs SQL 184. Safe to run more than once.
--- These run with the database's own rights, so each one checks the caller's shop and role itself.
+-- pieces, fabric back or wasted, and undo. Fabric issued to a workshop leaves the fabric stock
+-- of the shop the same way as fabric issued to a lot, and ready pieces received go into stock.
+-- Only the owner or a manager can use these. Needs SQL 184. Safe to run more than once.
+-- These run with the rights of the database, so each one checks the shop and role of the caller.
 
--- Issue fabric to a workshop. p_items = [{"variant_id": "...", "meters": 30}]
+-- Issue fabric to a workshop. p_items is a list of variant_id and meters.
 CREATE OR REPLACE FUNCTION public.mfg_workshop_issue(p_workshop_id uuid, p_date date, p_challan text, p_notes text, p_items jsonb)
 RETURNS uuid
 LANGUAGE plpgsql
@@ -46,9 +46,9 @@ BEGIN
 END;
 $$;
 
--- Ready-made pieces received from a workshop go into stock; the fabric they used comes off the
--- fabric lying with the workshop. Cost per piece = fabric used per piece + job rate.
--- p_items = [{"variant_id": "...", "qty": 20}], p_fabric = [{"variant_id": "...", "meters": 28}]
+-- Ready-made pieces received from a workshop go into stock, and the fabric they used comes off
+-- the fabric lying with the workshop. Cost per piece = fabric used per piece + job rate.
+-- p_items is a list of variant_id and qty, p_fabric is a list of variant_id and meters.
 CREATE OR REPLACE FUNCTION public.mfg_workshop_receive(
   p_workshop_id uuid, p_date date, p_challan text, p_notes text, p_items jsonb, p_fabric jsonb, p_job_rate numeric
 )
@@ -122,7 +122,7 @@ BEGIN
 END;
 $$;
 
--- Fabric the workshop sends back to the shop (p_kind 'return') or wasted there ('wastage').
+-- Fabric the workshop sends back to the shop (p_kind return) or wasted there (p_kind wastage).
 CREATE OR REPLACE FUNCTION public.mfg_workshop_fabric_back(
   p_workshop_id uuid, p_variant_id uuid, p_meters numeric, p_kind text, p_date date, p_notes text
 )
@@ -162,7 +162,7 @@ END;
 $$;
 
 -- Undo a wrong entry. A receipt is undone whole: its ready pieces leave stock, the fabric they
--- used is with the workshop again, and the piece's old purchase price comes back.
+-- used is with the workshop again, and the old purchase price of the piece comes back.
 CREATE OR REPLACE FUNCTION public.mfg_workshop_cancel(p_entry_id uuid)
 RETURNS void
 LANGUAGE plpgsql
