@@ -125,3 +125,130 @@ export function groupWholesaleSizeRows(
   };
 }
 
+
+/** One printed line of the items table: a brand row, or a product row with its serial no. */
+export type WholesalePrintLine =
+  | { kind: "group"; brand: string; continued?: boolean }
+  | { kind: "row"; row: WholesaleSizeRow; sr: number; hsn: string; brand: string };
+
+export type WholesalePage = { lines: WholesalePrintLine[] };
+
+/**
+ * Space on an A4 sheet (283 mm inside a 6 mm print margin) for item lines, in mm. The header
+ * (shop, buyer / ship-to / invoice details, dispatch strip, column headings), the totals band
+ * and the page footer take about 85 mm; the last page also holds the GST summary, bank, terms,
+ * totals and signatory. Kept a little short so a page never spills onto a blank sheet.
+ */
+export const WSA4_BODY_MM = 196;
+/** Body room on a page before its footer: 283 mm less the header and page footer, kept 4 mm short. */
+export const WSA4_PAGE_ITEMS_MM = 198;
+export const WSA4_LAST_BODY_MM = 118;
+const ROW_MM = 5.7;
+const EXTRA_LINE_MM = 3.8;
+const GROUP_MM = 5.4;
+
+const linesFor = (text: string, widthMm: number, charMm: number): number => {
+  const t = (text || "").trim();
+  if (!t || widthMm <= 0) return 1;
+  const perLine = Math.max(4, Math.floor((widthMm - 1.8) / charMm));
+  // Wrap word by word, like the browser.
+  let lines = 1;
+  let used = 0;
+  for (const word of t.split(/\s+/)) {
+    const w = word.length;
+    if (used === 0) {
+      lines += Math.floor(Math.max(0, w - 1) / perLine);
+      used = w % perLine || perLine;
+    } else if (used + 1 + w <= perLine) {
+      used += 1 + w;
+    } else {
+      lines += 1 + Math.floor(Math.max(0, w - 1) / perLine);
+      used = w % perLine || perLine;
+    }
+  }
+  return lines;
+};
+
+/**
+ * Split the item lines into A4 pages. Every page repeats the header; a page that starts in
+ * the middle of a brand repeats the brand row ("contd."). The last page keeps room for the
+ * totals and GST summary (`lastPageExtraMm` more or less than usual, e.g. more HSN rows).
+ */
+export function paginateWholesaleLines(
+  groups: Group[],
+  opts: {
+    showGroupHeaders: boolean;
+    descWidthMm: number;
+    colorWidthMm: number;
+    hsnWidthMm?: number;
+    lastPageExtraMm?: number;
+    bodyMm?: number;
+    lastBodyMm?: number;
+  },
+): WholesalePage[] {
+  const body = opts.bodyMm ?? WSA4_BODY_MM;
+  const last = Math.max(40, (opts.lastBodyMm ?? WSA4_LAST_BODY_MM) - (opts.lastPageExtraMm ?? 0));
+
+  const all: WholesalePrintLine[] = [];
+  let sr = 0;
+  groups.forEach((g, gi) => {
+    if (opts.showGroupHeaders && (gi === 0 || g.brand !== groups[gi - 1].brand)) {
+      all.push({ kind: "group", brand: g.brand });
+    }
+    for (const row of g.rows) {
+      sr += 1;
+      all.push({ kind: "row", row, sr, hsn: g.hsn, brand: g.brand });
+    }
+  });
+
+  const height = (l: WholesalePrintLine): number => {
+    if (l.kind === "group") return GROUP_MM;
+    const n = Math.max(
+      linesFor(l.row.productName, opts.descWidthMm, 1.85),
+      opts.colorWidthMm > 0 ? linesFor(l.row.color || "", opts.colorWidthMm, 1.6) : 1,
+      linesFor(l.hsn, opts.hsnWidthMm ?? 15, 1.45),
+    );
+    return ROW_MM + EXTRA_LINE_MM * (n - 1);
+  };
+  const contd = (l: WholesalePrintLine): WholesalePrintLine[] =>
+    opts.showGroupHeaders && l.kind === "row" ? [{ kind: "group", brand: l.brand, continued: true }] : [];
+  const sum = (ls: WholesalePrintLine[]) => ls.reduce((s, l) => s + height(l), 0);
+
+  if (sum(all) <= last) return [{ lines: all }];
+
+  const pages: WholesalePrintLine[][] = [];
+  let cur: WholesalePrintLine[] = [];
+  let h = 0;
+  all.forEach((l, i) => {
+    const lh = height(l);
+    // A brand row never ends a page: it moves over with its first product.
+    const need = l.kind === "group" && all[i + 1] ? lh + height(all[i + 1]) : lh;
+    if (cur.length > 0 && h + need > body) {
+      pages.push(cur);
+      cur = [...contd(l)];
+      h = sum(cur);
+    }
+    cur.push(l);
+    h += lh;
+  });
+  // The last page also holds the totals and GST summary: its last products go to one more
+  // page (the page before stays full, like a bill book).
+  if (sum(cur) > last) {
+    const tail: WholesalePrintLine[] = [];
+    let rows = 0;
+    for (let i = cur.length - 1; i > 0 && rows < 2; i--) {
+      tail.unshift(cur[i]);
+      if (cur[i].kind === "row") rows += 1;
+    }
+    let head = cur.slice(0, cur.length - tail.length);
+    // Do not leave a brand row alone at the bottom of the page.
+    while (head.length > 1 && head[head.length - 1].kind === "group") {
+      tail.unshift(head[head.length - 1]);
+      head = head.slice(0, -1);
+    }
+    pages.push(head);
+    cur = tail[0]?.kind === "row" ? [...contd(tail[0]), ...tail] : tail;
+  }
+  pages.push(cur);
+  return pages.map((lines) => ({ lines }));
+}

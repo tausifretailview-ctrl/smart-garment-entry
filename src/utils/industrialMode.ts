@@ -182,6 +182,9 @@ export interface SaleB2BDetails {
   /** yyyy-MM-dd */
   lr_date?: string;
   distance_km?: number;
+  /** Number of cartons / rolls sent (Sales → Dispatch; Wholesale Size-wise A4 prints them). */
+  cartons?: number;
+  rolls?: number;
   /** Export / SEZ bill (Phase 2 step 3); absent on a regular bill within India. */
   supply_type?: Exclude<SaleSupplyType, "B2B">;
   /** Export only: shipping bill, port and buyer country, filled when known. */
@@ -275,6 +278,9 @@ export type SaleB2BDetailsForm = {
   lr_no: string;
   lr_date: string;
   distance_km: string;
+  /** Kept on edit (filled on Sales → Dispatch). */
+  cartons?: string;
+  rolls?: string;
   supply_type: SaleSupplyType;
   ship_bill_no: string;
   ship_bill_date: string;
@@ -326,6 +332,9 @@ export function saleB2BToForm(raw: unknown): SaleB2BDetailsForm {
     lr_no: str(r.lr_no),
     lr_date: ISO_DATE_RE.test(str(r.lr_date)) ? str(r.lr_date) : "",
     distance_km: r.distance_km == null || r.distance_km === "" ? "" : str(r.distance_km),
+    // Only when saved (Sales → Dispatch), so the form keeps them on edit.
+    ...(r.cartons == null || r.cartons === "" ? {} : { cartons: str(r.cartons) }),
+    ...(r.rolls == null || r.rolls === "" ? {} : { rolls: str(r.rolls) }),
     supply_type: saleSupplyTypeOf(r),
     ship_bill_no: str(r.ship_bill_no),
     ship_bill_date: ISO_DATE_RE.test(str(r.ship_bill_date)) ? str(r.ship_bill_date) : "",
@@ -368,6 +377,13 @@ export function parseSaleB2BForm(form: SaleB2BDetailsForm): SaleB2BDetails | nul
     const n = Number(t(form.distance_km));
     if (!Number.isInteger(n) || n < 0 || n > 4000) throw new Error("Distance must be whole km from 0 to 4000");
     out.distance_km = n;
+  }
+  for (const key of ["cartons", "rolls"] as const) {
+    const raw = t(form[key] ?? "").replace(/,/g, "");
+    if (!raw) continue;
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < 0 || n > 99999) throw new Error(`${key === "cartons" ? "Cartons" : "Rolls"} must be a whole number`);
+    out[key] = n;
   }
   if (form.supply_type && form.supply_type !== "B2B") {
     if (!isSaleSupplyType(form.supply_type)) throw new Error("Pick a supply type from the list");
