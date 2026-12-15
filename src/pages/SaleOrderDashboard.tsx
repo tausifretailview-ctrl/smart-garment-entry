@@ -21,7 +21,12 @@ import { format } from "date-fns";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
-import { SALE_ORDER_STAGE_BADGE, saleOrderStage, type SaleOrderStageRow } from "@/lib/data/saleOrderStage";
+import {
+  SALE_ORDER_STAGE_BADGE,
+  SALE_ORDER_STAGE_HELP_ORDER,
+  saleOrderStage,
+  type SaleOrderStageRow,
+} from "@/lib/data/saleOrderStage";
 import { useAuth } from "@/contexts/AuthContext";
 import { markSaleOrdersSeen } from "@/lib/data/newSaleOrders";
 import { dispatchStatusLabel } from "@/lib/data/saleOrderDispatch";
@@ -1101,7 +1106,7 @@ export default function SaleOrderDashboard() {
   const getStatusBadge = (order: SaleOrderStageRow) => {
     const config = SALE_ORDER_STAGE_BADGE[saleOrderStage(order)];
     return (
-      <Badge data-testid="sale-order-status" className={cn("min-w-[80px] justify-center", config.className)}>
+      <Badge data-testid="sale-order-status" title={config.hint} className={cn("min-w-[80px] justify-center", config.className)}>
         {config.label}
       </Badge>
     );
@@ -1460,7 +1465,36 @@ export default function SaleOrderDashboard() {
                   <TableHead className="text-white font-bold uppercase text-[13px]">Date</TableHead>
                   <TableHead className="text-white font-bold uppercase text-[13px]">Customer</TableHead>
                   <TableHead className="text-white font-bold uppercase text-[13px]">Amount</TableHead>
-                  <TableHead className="text-white font-bold uppercase text-[13px]">Status</TableHead>
+                  <TableHead className="text-white font-bold uppercase text-[13px]">
+                    <span className="inline-flex items-center gap-1">
+                      Status
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label="What each status means"
+                            data-testid="sale-order-status-help"
+                            className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-white/20 text-[10px] font-bold normal-case hover:bg-white/40"
+                          >
+                            ?
+                          </button>
+                        </PopoverTrigger>
+                        <PopoverContent align="start" className="w-80 p-3 text-xs normal-case">
+                          <p className="mb-2 text-sm font-semibold">What each status means</p>
+                          <ul className="space-y-1.5">
+                            {SALE_ORDER_STAGE_HELP_ORDER.map((st) => (
+                              <li key={st} className="flex items-start gap-2">
+                                <Badge className={cn("min-w-[78px] shrink-0 justify-center text-[10px]", SALE_ORDER_STAGE_BADGE[st].className)}>
+                                  {SALE_ORDER_STAGE_BADGE[st].label}
+                                </Badge>
+                                <span className="text-muted-foreground">{SALE_ORDER_STAGE_BADGE[st].hint}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </PopoverContent>
+                      </Popover>
+                    </span>
+                  </TableHead>
                   <TableHead className="text-white font-bold uppercase text-[13px]">Accept</TableHead>
                   <TableHead className="text-white font-bold uppercase text-[13px]">Actions</TableHead>
                 </TableRow>

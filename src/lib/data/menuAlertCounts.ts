@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { DISPATCH_BILLED_ORDER_STATUSES } from "@/lib/data/saleOrderDispatch";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { WHATSAPP_INBOUND_REPLY_TYPES } from "@/utils/whatsappInboxUnread";
 
@@ -53,8 +54,8 @@ export const NOT_PENDING_DELIVERY = ["in_process", "delivered", "order_cancelled
 const PENDING_ID_LIMIT = 1000;
 
 /**
- * Sales → Dispatch "Pending" tab rows (ids, "o:" orders / "b:" bills): accepted sale orders not
- * dispatched yet, plus (when Settings → Sale → "Dispatch Sale Bills too" is on) Sale Bills from
+ * Sales → Dispatch "Pending" + "Packing" tab rows (ids, "o:" orders / "b:" bills): accepted, billed
+ * sale orders not dispatched yet, plus (when Settings → Sale → "Dispatch Sale Bills too" is on) Sale Bills from
  * that day not dispatched and not made for a sale order. Same rules as the Dispatch page.
  * Empty before the dispatch SQL runs.
  */
@@ -68,7 +69,7 @@ export async function fetchDispatchPendingIds(
     .select("id")
     .eq("organization_id", orgId)
     .eq("customer_accepted", true)
-    .neq("status", "cancelled")
+    .in("status", [...DISPATCH_BILLED_ORDER_STATUSES])
     .eq("dispatch_status", "pending")
     .is("deleted_at", null)
     .order("id")

@@ -19,6 +19,8 @@ describe("Sale Order dashboard status label", () => {
     expect(SALE_ORDER_STAGE_BADGE.completed.label).toBe("Completed");
     expect(saleOrderStage({ status: "invoiced", acceptance_status: "accepted" })).toBe("invoiced");
     expect(saleOrderStage({ status: "invoiced", acceptance_status: "accepted", dispatch_status: "delivered" })).toBe("delivered");
+    expect(saleOrderStage({ status: "invoiced", acceptance_status: "accepted", dispatch_status: "in_process" })).toBe("dispatching");
+    expect(SALE_ORDER_STAGE_BADGE.dispatching.label).toBe("Dispatched");
   });
 
   it("hold / reject read On Hold / Rejected; cancelled always Cancelled", () => {

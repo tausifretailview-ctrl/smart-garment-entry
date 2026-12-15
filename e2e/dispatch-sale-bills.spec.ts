@@ -38,6 +38,7 @@ const billLines = [
 test("Dispatch lists a Sale Bill made without an order: items, Start with staff, Delivered", async ({ page, backend }) => {
   Object.assign(backend.tables.settings[0], { sale_settings: { dispatch_sale_bills_from: "2026-12-01" } });
   backend.keepInserts("sales");
+  backend.honourInFilters("sale_orders");
   backend
     .addRows("sales", sales)
     .addRows("sale_orders", [order])
@@ -66,12 +67,21 @@ test("Dispatch lists a Sale Bill made without an order: items, Start with staff,
   await expect(items.locator("tbody tr")).toHaveCount(2);
   await expect(items).toContainText("200002");
 
-  // Start: the bill becomes In process, with the staff.
+  // Pack, then Next: Dispatch from the Packing tab.
+  await bill.getByRole("button", { name: "Pack INV/26-27/101" }).click();
+  const pack = page.getByRole("dialog", { name: "Pack" });
+  await pack.getByLabel("No. of boxes").fill("2");
+  await pack.getByTestId("dispatch-pack-save").click();
+  await page.getByTestId("dispatch-tab-packing").filter({ visible: true }).click();
+  await expect(bill.getByTestId("dispatch-status")).toHaveText("Packed");
   await bill.getByRole("button", { name: "Start dispatch INV/26-27/101" }).click();
   const dialog = page.getByRole("dialog", { name: "Start dispatch" });
   await dialog.getByLabel("Dispatch staff").fill("ramesh");
   await dialog.getByRole("button", { name: "Start" }).click();
-  const salesUpdates = () => backend.calls.filter((c) => c.kind === "update" && c.name.startsWith("sales"));
+  const salesUpdates = () =>
+    backend.calls.filter((c) => c.kind === "update" && c.name.startsWith("sales") && "delivery_status" in (c.body as object));
+  const packUpdate = backend.calls.filter((c) => c.kind === "update" && c.name.startsWith("sales") && "b2b_details" in (c.body as object)).at(-1);
+  expect((packUpdate?.body as { b2b_details?: Record<string, unknown> })?.b2b_details).toMatchObject({ boxes: 2 });
   await expect.poll(() => salesUpdates().length).toBe(1);
   const start = salesUpdates()[0].body as Record<string, unknown>;
   expect(start).toMatchObject({ delivery_status: "in_process", dispatch_staff: "RAMESH", dispatch_staff_id: "emp-1" });

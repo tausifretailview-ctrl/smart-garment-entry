@@ -22,6 +22,7 @@ export const FIELD_ORDER_STAGE: Record<SaleOrderStage, { label: string; chip: st
   rejected: { label: "Rejected", chip: "bg-red-100 text-red-700", emoji: "❌" },
   partial: { label: "Part billed", chip: "bg-sky-100 text-sky-700", emoji: "🧾" },
   completed: { label: "Completed", chip: "bg-teal-100 text-teal-700", emoji: "🧾" },
+  dispatching: { label: "Dispatched", chip: "bg-blue-100 text-blue-700", emoji: "📦" },
   delivered: { label: "Delivered", chip: "bg-emerald-600 text-white", emoji: "🚚" },
   invoiced: { label: "Invoiced", chip: "bg-green-600 text-white", emoji: "🧾" },
   cancelled: { label: "Cancelled", chip: "bg-red-500 text-white", emoji: "🚫" },

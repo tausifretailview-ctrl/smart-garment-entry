@@ -1,7 +1,7 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { CheckCircle2, ChevronDown, ChevronUp, FileDown, Loader2, Package, Play, Search, Truck, Undo2 } from "lucide-react";
+import { Camera, CheckCircle2, ChevronDown, ChevronUp, FileDown, Loader2, Package, Play, Search, Truck, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -27,6 +27,7 @@ import { fetchInvoicedSaleNumbers } from "@/lib/saleOrderInvoiceLink";
 import {
   DISPATCH_TABS,
   dispatchStatusLabel,
+  dispatchStepOf,
   fetchDispatchCounts,
   fetchDispatchOrders,
   markDelivered,
@@ -35,8 +36,17 @@ import {
   undoDispatchStep,
   type DispatchDb,
   type DispatchOrderRow,
-  type DispatchStatus,
+  type DispatchStep,
 } from "@/lib/data/saleOrderDispatch";
+import {
+  clearPacked,
+  packingHasCount,
+  packingOf,
+  packingPhotoPath,
+  parseBoxes,
+  savePacking,
+} from "@/lib/data/dispatchPacking";
+import { prepareProductPhoto } from "@/lib/data/productColorImages";
 import {
   countDispatchRows,
   dispatchSaleBillsFrom,
@@ -52,7 +62,6 @@ import {
   dispatchDetailsToForm,
   loadDispatchTarget,
   parseDispatchForm,
-  saveDispatchDetails,
   type DispatchDetailsForm,
   type DispatchTarget,
 } from "@/lib/data/saleDispatchDetails";
@@ -60,6 +69,9 @@ import {
 /**
  * Sales → Dispatch (Nov 2026): accepted sale orders waiting to go out. Check the items,
  * download / print them, Start (staff who dispatches), then Delivered.
+ * Dec 2026: only orders already billed (Sale Bill made from them) are listed, and a Packing step
+ * comes first: Pending → Pack (boxes, cartons, rolls, transport, photo) → Packing →
+ * Next: Dispatch (staff) → Dispatching → Delivered (dispatchPacking.ts).
  * With Settings → Sale → "Dispatch Sale Bills too", Sale Bills made with no sale order are
  * listed as well, from the day the option was switched on (saleBillDispatch.ts).
  */
@@ -76,8 +88,9 @@ const dmyHm = (iso: string | null) => {
   return Number.isNaN(d.getTime()) ? "" : format(d, "dd/MM/yyyy hh:mm a");
 };
 
-const STATUS_CLASS: Record<DispatchStatus, string> = {
+const STATUS_CLASS: Record<DispatchStep, string> = {
   pending: "bg-amber-100 text-amber-800 border-amber-300",
+  packing: "bg-violet-100 text-violet-800 border-violet-300",
   in_process: "bg-blue-100 text-blue-800 border-blue-300",
   delivered: "bg-green-100 text-green-800 border-green-300",
 };
@@ -91,17 +104,21 @@ const DispatchDashboard = () => {
   const { data: settings } = useSettings();
   const { orgNavigate } = useOrgNavigation();
   const billsFrom = dispatchSaleBillsFrom((settings as { sale_settings?: unknown } | undefined)?.sale_settings);
-  const [tab, setTab] = useState<DispatchStatus | "all">("pending");
+  const [tab, setTab] = useState<DispatchStep | "all">("pending");
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [startFor, setStartFor] = useState<DispatchOrderRow | null>(null);
   const [staffName, setStaffName] = useState("");
   const [printOrder, setPrintOrder] = useState<Record<string, unknown> | null>(null);
-  // Dispatch details (cartons, rolls, transport, vehicle, LR) printed on the wholesale invoice.
+  // Packing: boxes / cartons / rolls, transport, vehicle, LR (printed on the wholesale invoice),
+  // a note and photos. Saving from Pending moves the row to Packing.
   const [detailsFor, setDetailsFor] = useState<{ row: DispatchOrderRow; target: DispatchTarget } | null>(null);
   const [detailsForm, setDetailsForm] = useState<DispatchDetailsForm>(EMPTY_DISPATCH_FORM);
+  const [packForm, setPackForm] = useState({ boxes: "", note: "", packedBy: "", photos: [] as string[], packedAt: "" });
   const [detailsSaving, setDetailsSaving] = useState(false);
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
 
   const { data: orderRows, isLoading: ordersLoading, error } = useQuery({
     queryKey: ["dispatch-orders", orgId, tab],
@@ -121,7 +138,7 @@ const DispatchDashboard = () => {
   });
   const missingSql = orderRows === null || orderCounts === null;
   const billRows = useMemo(
-    () => (billData?.rows ?? []).filter((r) => tab === "all" || r.dispatch_status === tab),
+    () => (billData?.rows ?? []).filter((r) => tab === "all" || dispatchStepOf(r) === tab),
     [billData, tab],
   );
   const rows = useMemo(
@@ -131,9 +148,10 @@ const DispatchDashboard = () => {
   const counts = useMemo(() => {
     if (orderCounts === null) return null;
     const billCounts = countDispatchRows(billData?.rows ?? []);
-    const o = orderCounts ?? { pending: 0, in_process: 0, delivered: 0 };
+    const o = orderCounts ?? { pending: 0, packing: 0, in_process: 0, delivered: 0 };
     return {
       pending: o.pending + billCounts.pending,
+      packing: o.packing + billCounts.packing,
       in_process: o.in_process + billCounts.in_process,
       delivered: o.delivered + billCounts.delivered,
     };
@@ -234,28 +252,76 @@ const DispatchDashboard = () => {
     try {
       const target = await loadDispatchTarget(supabase, r);
       setDetailsForm(dispatchDetailsToForm(target.current));
+      const p = packingOf(target.current);
+      setPackForm({
+        boxes: p.boxes != null ? String(p.boxes) : "",
+        note: p.packing_note ?? "",
+        packedBy: p.packed_by ?? "",
+        photos: p.packing_photos ?? [],
+        packedAt: p.packed_at ?? "",
+      });
       setDetailsFor({ row: r, target });
     } catch (e) {
-      toast.error("Could not open dispatch details", { description: e instanceof Error ? e.message : undefined });
+      toast.error("Could not open packing", { description: e instanceof Error ? e.message : undefined });
     } finally {
       setBusy(null);
+    }
+  };
+
+  const addPackingPhotos = async (files: File[]) => {
+    if (!detailsFor || !orgId || files.length === 0) return;
+    setPhotoUploading(true);
+    try {
+      const urls: string[] = [];
+      for (const file of files) {
+        const blob = await prepareProductPhoto(file);
+        const ext = blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : "jpg";
+        const path = packingPhotoPath(orgId, detailsFor.row.id, ext);
+        const { error: upErr } = await supabase.storage
+          .from("product-images")
+          .upload(path, blob, { contentType: blob.type || "image/jpeg", cacheControl: "31536000", upsert: false });
+        if (upErr) throw new Error(/fetch|network/i.test(upErr.message) ? "No internet: the photo was not uploaded. Try again." : upErr.message);
+        urls.push(supabase.storage.from("product-images").getPublicUrl(path).data.publicUrl);
+      }
+      setPackForm((f) => ({ ...f, photos: [...f.photos, ...urls] }));
+    } catch (e) {
+      toast.error("Photo not added", { description: e instanceof Error ? e.message : undefined });
+    } finally {
+      setPhotoUploading(false);
     }
   };
 
   const saveDetails = async () => {
     if (!detailsFor || !orgId) return;
     let details;
+    let boxes: number | undefined;
     try {
       details = parseDispatchForm(detailsForm);
+      boxes = parseBoxes(packForm.boxes);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Check the details");
       return;
     }
+    const packing = {
+      boxes,
+      packing_note: packForm.note.trim().slice(0, 300) || undefined,
+      packing_photos: packForm.photos,
+      packed_by: packForm.packedBy.trim().slice(0, 80) || undefined,
+      packed_at: packForm.packedAt || new Date().toISOString(),
+    };
+    const firstPack = !packForm.packedAt && detailsFor.row.dispatch_status === "pending";
+    if (firstPack && !packingHasCount(details, packing)) {
+      toast.error("Enter the number of boxes, cartons or rolls");
+      return;
+    }
     setDetailsSaving(true);
     try {
-      await saveDispatchDetails(supabase, orgId, detailsFor.target, details);
-      toast.success(`${detailsFor.row.order_number}: dispatch details saved`);
+      await savePacking(supabase, orgId, detailsFor.row, detailsFor.target, details, packing);
+      toast.success(
+        firstPack ? `${detailsFor.row.order_number}: packed. Next: Dispatch from the Packing tab.` : `${detailsFor.row.order_number}: packing saved`,
+      );
       void queryClient.invalidateQueries({ queryKey: ["invoice-order-extras", orgId] });
+      reload();
       setDetailsFor(null);
     } catch (e) {
       toast.error("Not saved", { description: e instanceof Error ? e.message : undefined });
@@ -287,8 +353,8 @@ const DispatchDashboard = () => {
       title="Dispatch"
       subtitle={
         billsFrom
-          ? "Accepted sale orders and Sale Bills made without an order. Check the items, download or print them, press Start with the staff who dispatches, then Delivered."
-          : "Accepted sale orders. Check the items, download or print them, press Start with the staff who dispatches, then Delivered."
+          ? "Billed sale orders and Sale Bills made without an order. Pack (boxes, cartons, rolls, photo), then Next: Dispatch with the staff who takes it, then Delivered."
+          : "Sale orders after their Sale Bill is made. Pack (boxes, cartons, rolls, photo), then Next: Dispatch with the staff who takes it, then Delivered."
       }
       back={{ label: "Sale Orders", to: "/sale-order-dashboard" }}
       scrollBody={false}
@@ -361,8 +427,10 @@ const DispatchDashboard = () => {
         <Card className="shrink-0 rounded-lg border-slate-200 p-4 text-sm text-muted-foreground shadow-sm">
           {tab === "pending"
             ? billsFrom
-              ? "No orders or Sale Bills waiting for dispatch."
-              : "No accepted orders waiting for dispatch."
+              ? "No billed orders or Sale Bills waiting to be packed."
+              : "No billed orders waiting to be packed. An order shows here once its Sale Bill is made."
+            : tab === "packing"
+              ? "Nothing packed and waiting for dispatch."
             : "No orders here."}
         </Card>
       ) : null}
@@ -443,10 +511,13 @@ const DispatchDashboard = () => {
                       <td className={INSIGHTS_BODY_CELL}>
                         <span
                           data-testid="dispatch-status"
-                          className={cn("inline-block rounded-full border px-2 py-0.5 text-xs font-bold", STATUS_CLASS[r.dispatch_status])}
+                          className={cn("inline-block rounded-full border px-2 py-0.5 text-xs font-bold", STATUS_CLASS[dispatchStepOf(r)])}
                         >
-                          {dispatchStatusLabel(r.dispatch_status)}
+                          {dispatchStatusLabel(dispatchStepOf(r))}
                         </span>
+                        {dispatchStepOf(r) === "packing" && r.packed_at ? (
+                          <div className="mt-0.5 text-xs text-muted-foreground">Packed {dmyHm(r.packed_at)}</div>
+                        ) : null}
                         {r.delivered_at ? <div className="mt-0.5 text-xs text-muted-foreground">{dmyHm(r.delivered_at)}</div> : null}
                       </td>
                       <td className={INSIGHTS_BODY_CELL}>
@@ -464,16 +535,17 @@ const DispatchDashboard = () => {
                           <Button
                             type="button"
                             size="sm"
-                            variant="outline"
+                            variant={dispatchStepOf(r) === "pending" ? "default" : "outline"}
+                            className={dispatchStepOf(r) === "pending" ? "bg-violet-600 hover:bg-violet-700 text-white" : undefined}
                             disabled={busy === r.id}
                             onClick={() => void openDetails(r)}
-                            title="Cartons, rolls, transport and vehicle (printed on the invoice)"
-                            aria-label={`Dispatch details ${r.order_number}`}
+                            title="Boxes, cartons, rolls, transport, vehicle and packing photo (cartons, rolls and transport print on the invoice)"
+                            aria-label={`${dispatchStepOf(r) === "pending" ? "Pack" : "Packing details"} ${r.order_number}`}
                             data-testid="dispatch-details-btn"
                           >
-                            <Package className="h-4 w-4 mr-1" /> Details
+                            <Package className="h-4 w-4 mr-1" /> {dispatchStepOf(r) === "pending" ? "Pack" : "Packing"}
                           </Button>
-                          {r.dispatch_status === "pending" ? (
+                          {dispatchStepOf(r) === "packing" ? (
                             <Button
                               type="button"
                               size="sm"
@@ -483,8 +555,9 @@ const DispatchDashboard = () => {
                                 setStartFor(r);
                               }}
                               aria-label={`Start dispatch ${r.order_number}`}
+                              data-testid="dispatch-next-btn"
                             >
-                              <Play className="h-4 w-4 mr-1" /> Start
+                              <Play className="h-4 w-4 mr-1" /> Next: Dispatch
                             </Button>
                           ) : null}
                           {r.dispatch_status === "in_process" ? (
@@ -508,21 +581,37 @@ const DispatchDashboard = () => {
                               <CheckCircle2 className="h-4 w-4 mr-1" /> Delivered
                             </Button>
                           ) : null}
-                          {r.dispatch_status !== "pending" ? (
+                          {dispatchStepOf(r) !== "pending" ? (
                             <Button
                               type="button"
                               size="sm"
                               variant="ghost"
                               disabled={busy === r.id}
-                              title={r.dispatch_status === "delivered" ? "Back to Dispatching" : "Back to Pending"}
+                              title={
+                                r.dispatch_status === "delivered"
+                                  ? "Back to Dispatching"
+                                  : r.dispatch_status === "in_process"
+                                    ? r.packed_at
+                                      ? "Back to Packing"
+                                      : "Back to Pending"
+                                    : "Back to Pending (not packed)"
+                              }
                               onClick={() =>
                                 void run(
                                   r.id,
                                   () =>
-                                    r.kind === "bill"
-                                      ? undoBillDispatchStep(supabase, orgId!, r.id, r.dispatch_status)
-                                      : undoDispatchStep(db, orgId!, r.id, r.dispatch_status),
-                                  `${r.order_number}: moved back to ${r.dispatch_status === "delivered" ? "Dispatching" : "Pending"}`,
+                                    r.dispatch_status === "pending"
+                                      ? clearPacked(supabase, orgId!, r)
+                                      : r.kind === "bill"
+                                        ? undoBillDispatchStep(supabase, orgId!, r.id, r.dispatch_status)
+                                        : undoDispatchStep(db, orgId!, r.id, r.dispatch_status),
+                                  `${r.order_number}: moved back to ${
+                                    r.dispatch_status === "delivered"
+                                      ? "Dispatching"
+                                      : r.dispatch_status === "in_process" && r.packed_at
+                                        ? "Packing"
+                                        : "Pending"
+                                  }`,
                                 )
                               }
                               aria-label={`Undo ${r.order_number}`}
@@ -615,20 +704,48 @@ const DispatchDashboard = () => {
       </Dialog>
 
       <Dialog open={!!detailsFor} onOpenChange={(o) => (!o ? setDetailsFor(null) : null)}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Dispatch details</DialogTitle>
+            <DialogTitle>{detailsFor && !packForm.packedAt ? "Pack" : "Packing details"}</DialogTitle>
             <DialogDescription>
               {detailsFor
-                ? `${detailsFor.row.order_number} · ${detailsFor.row.customer_name} · saved on ${detailsFor.target.label}. Printed on the wholesale invoice.`
+                ? `${detailsFor.row.order_number} · ${detailsFor.row.customer_name} · saved on ${detailsFor.target.label}. Cartons, rolls and transport print on the wholesale invoice.`
                 : ""}
             </DialogDescription>
           </DialogHeader>
+          <div className="grid grid-cols-3 gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="dispatch-boxes">No. of boxes</Label>
+              <Input
+                id="dispatch-boxes"
+                inputMode="numeric"
+                value={packForm.boxes}
+                placeholder="e.g. 2"
+                onChange={(e) => setPackForm((f) => ({ ...f, boxes: e.target.value }))}
+                autoFocus
+              />
+            </div>
+            {(
+              [
+                ["cartons", "No. of cartons", "e.g. 3"],
+                ["rolls", "No. of rolls", "e.g. 2"],
+              ] as const
+            ).map(([key, text, ph]) => (
+              <div key={key} className="space-y-1">
+                <Label htmlFor={`dispatch-${key}`}>{text}</Label>
+                <Input
+                  id={`dispatch-${key}`}
+                  inputMode="numeric"
+                  value={detailsForm[key]}
+                  placeholder={ph}
+                  onChange={(e) => setDetailsForm((f) => ({ ...f, [key]: e.target.value }))}
+                />
+              </div>
+            ))}
+          </div>
           <div className="grid grid-cols-2 gap-3">
             {(
               [
-                ["cartons", "No. of cartons", "numeric", "e.g. 3"],
-                ["rolls", "No. of rolls", "numeric", "e.g. 2"],
                 ["transporter_name", "Transport", "text", "Transport name"],
                 ["vehicle_no", "Vehicle no", "text", "MH12AB1234"],
                 ["lr_no", "L.R. no", "text", "LR / docket no"],
@@ -640,24 +757,82 @@ const DispatchDashboard = () => {
                 <Input
                   id={`dispatch-${key}`}
                   type={mode === "date" ? "date" : "text"}
-                  inputMode={mode === "numeric" ? "numeric" : undefined}
                   value={detailsForm[key]}
                   placeholder={ph}
                   onChange={(e) => setDetailsForm((f) => ({ ...f, [key]: e.target.value }))}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") void saveDetails();
-                  }}
-                  autoFocus={key === "cartons"}
                 />
               </div>
             ))}
+            <div className="space-y-1">
+              <Label htmlFor="dispatch-packed-by">Packed by</Label>
+              <Input
+                id="dispatch-packed-by"
+                list="dispatch-staff-list"
+                value={packForm.packedBy}
+                placeholder="Staff name (optional)"
+                onChange={(e) => setPackForm((f) => ({ ...f, packedBy: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="dispatch-pack-note">Note</Label>
+              <Input
+                id="dispatch-pack-note"
+                value={packForm.note}
+                placeholder="e.g. fragile, 1 loose bundle"
+                onChange={(e) => setPackForm((f) => ({ ...f, note: e.target.value }))}
+              />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Packing photo (if needed)</Label>
+            <div className="flex flex-wrap items-center gap-2" data-testid="dispatch-pack-photos">
+              {packForm.photos.map((url) => (
+                <div key={url} className="relative h-16 w-16 overflow-hidden rounded-md border border-slate-200">
+                  <a href={url} target="_blank" rel="noreferrer">
+                    <img src={url} alt="Packing" className="h-full w-full object-cover" loading="lazy" />
+                  </a>
+                  <button
+                    type="button"
+                    aria-label="Remove photo"
+                    className="absolute right-0.5 top-0.5 rounded-full bg-black/60 p-0.5 text-white"
+                    onClick={() => setPackForm((f) => ({ ...f, photos: f.photos.filter((u) => u !== url) }))}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-16"
+                disabled={photoUploading}
+                onClick={() => photoInputRef.current?.click()}
+              >
+                {photoUploading ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Camera className="h-4 w-4 mr-1" />} Add photo
+              </Button>
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  e.target.value = "";
+                  void addPackingPhotos(files);
+                }}
+              />
+            </div>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setDetailsFor(null)}>
               Cancel
             </Button>
-            <Button type="button" disabled={detailsSaving} onClick={() => void saveDetails()}>
-              {detailsSaving ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Package className="h-4 w-4 mr-1" />} Save
+            <Button type="button" disabled={detailsSaving || photoUploading} onClick={() => void saveDetails()} data-testid="dispatch-pack-save">
+              {detailsSaving ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Package className="h-4 w-4 mr-1" />}
+              {detailsFor && !packForm.packedAt && detailsFor.row.dispatch_status === "pending" ? "Save & move to Packing" : "Save"}
             </Button>
           </DialogFooter>
         </DialogContent>

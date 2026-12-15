@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   dispatchStatusLabel,
+  dispatchStepOf,
   fetchDispatchOrders,
   markDelivered,
   matchEmployee,
@@ -15,6 +16,7 @@ function fakeDb(opts: { rows?: Record<string, unknown>[]; error?: { code?: strin
   const chain = {
     eq: (c: string, v: unknown) => (filters.push(`eq ${c}=${String(v)}`), chain),
     neq: (c: string, v: unknown) => (filters.push(`neq ${c}=${String(v)}`), chain),
+    in: (c: string, v: unknown[]) => (filters.push(`in ${c}=${v.join(",")}`), chain),
     is: (c: string) => (filters.push(`is ${c}`), chain),
     order: () => chain,
     limit: () => Promise.resolve({ data: opts.rows ?? [], error: opts.error ?? null }),
@@ -32,7 +34,7 @@ function fakeDb(opts: { rows?: Record<string, unknown>[]; error?: { code?: strin
 }
 
 describe("dispatch", () => {
-  it("lists accepted, not cancelled orders for the tab, with total quantity", async () => {
+  it("lists accepted, billed orders for the tab, with total quantity", async () => {
     const { db, filters } = fakeDb({
       rows: [{ id: "so1", order_number: "SO/1", net_amount: "500", dispatch_status: null, sale_order_items: [{ order_qty: 4 }, { order_qty: "2" }] }],
     });
@@ -41,10 +43,20 @@ describe("dispatch", () => {
       "eq organization_id=o1",
       "is deleted_at",
       "eq customer_accepted=true",
-      "neq status=cancelled",
+      "in status=partial,confirmed,invoiced",
       "eq dispatch_status=pending",
     ]);
-    expect(rows?.[0]).toMatchObject({ id: "so1", net_amount: 500, dispatch_status: "pending", total_qty: 6 });
+    expect(rows?.[0]).toMatchObject({ id: "so1", net_amount: 500, dispatch_status: "pending", packed_at: null, total_qty: 6 });
+  });
+
+  it("packed orders move from Pending to the Packing tab", async () => {
+    const rows = [
+      { id: "a", dispatch_status: "pending", dispatch_details: { packed_at: "2026-12-15T08:00:00Z", cartons: 3 } },
+      { id: "b", dispatch_status: "pending", dispatch_details: null },
+    ];
+    expect((await fetchDispatchOrders(fakeDb({ rows }).db, "o1", "pending"))?.map((r) => r.id)).toEqual(["b"]);
+    expect((await fetchDispatchOrders(fakeDb({ rows }).db, "o1", "packing"))?.map((r) => r.id)).toEqual(["a"]);
+    expect(dispatchStepOf({ dispatch_status: "in_process", packed_at: "x" })).toBe("in_process");
   });
 
   it("null before SQL 76; saving asks for it", async () => {
