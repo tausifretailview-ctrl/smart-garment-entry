@@ -585,7 +585,7 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
     return (
       <tr key={row.key} data-testid="wsa4-row">
         <td style={{ ...cell, textAlign: "center" }}>{l.sr}</td>
-        <td style={{ ...cell, fontWeight: 700, wordBreak: "break-word" }}>{row.productName}</td>
+        <td style={{ ...cell, fontWeight: 700, wordBreak: "break-word" }} data-testid="wsa4-desc-cell">{row.productName}</td>
         {showColor ? (
           <td style={{ ...cell, fontSize: "10.5px", fontWeight: 600, wordBreak: "break-word" }} data-testid="wsa4-color">
             {row.color || ""}
