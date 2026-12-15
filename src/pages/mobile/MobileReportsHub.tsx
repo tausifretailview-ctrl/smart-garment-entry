@@ -67,6 +67,7 @@ export default function MobileReportsHub() {
         { icon: Grid3X3, label: "Size-wise Stock", path: "/stock-report?tab=sizewise", desc: "Stock by product + size" },
         { icon: Layers, label: "Item-wise Stock", path: "/item-wise-stock", desc: "Aggregated by product" },
         { icon: PackageX, label: "Dead Stock Analytics", path: `${MOBILE_REPORTS_PATH}?report=dead-stock`, desc: "Slow-moving stock by days idle" },
+        { icon: PackageX, label: "Size-wise Dead Stock", path: `${MOBILE_REPORTS_PATH}?report=size-wise-dead-stock`, desc: "Unsold stock by size, from a date" },
         { icon: TrendingDown, label: "Stock Analysis", path: "/stock-analysis", desc: "Low stock & movement" },
       ]
     },

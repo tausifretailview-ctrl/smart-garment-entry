@@ -41,6 +41,7 @@ import {
   MobileNetProfitReport,
   MobileStockReport,
 } from "./MobileInsightsReports";
+import { MobileSizeWiseDeadStockReport } from "./MobileSizeWiseDeadStockReport";
 import { ReportExportButton } from "@/components/mobile/ReportExportButton";
 import { MobileReportTable, type ReportTableColumn } from "@/components/mobile/MobileReportTable";
 import { buildCsvFromReportTable } from "@/utils/reportCsvExport";
@@ -87,6 +88,7 @@ const TITLES: Record<ReportType, string> = {
   "top-selling-products": "Top Selling Products",
   "item-wise-stock": "Item-wise Stock",
   "dead-stock": "Dead Stock Analytics",
+  "size-wise-dead-stock": "Size-wise Dead Stock",
   "net-profit": "Net Profit",
   "stock-report": "Stock Report",
 };
@@ -125,6 +127,7 @@ export const OwnerReportDetail = ({ reportType, onBack }: Props) => {
     "supplier-outstanding",
     "item-wise-stock",
     "dead-stock",
+    "size-wise-dead-stock",
   ].includes(reportType);
 
   return (
@@ -211,6 +214,7 @@ export const OwnerReportDetail = ({ reportType, onBack }: Props) => {
         {reportType === "top-selling-products" && <MobileTopSellingProductsReport orgId={orgId} start={start} end={end} />}
         {reportType === "item-wise-stock" && <MobileItemWiseStockReport orgId={orgId} />}
         {reportType === "dead-stock" && <MobileDeadStockReport orgId={orgId} />}
+        {reportType === "size-wise-dead-stock" && <MobileSizeWiseDeadStockReport orgId={orgId} />}
         {reportType === "net-profit" && <MobileNetProfitReport orgId={orgId} start={start} end={end} />}
         {reportType === "stock-report" && <MobileStockReport orgId={orgId} />}
       </div>
