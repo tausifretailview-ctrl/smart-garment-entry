@@ -30,6 +30,8 @@ import {
   X,
   StickyNote,
   Loader2,
+  PauseCircle,
+  PlayCircle,
 } from "lucide-react";
 import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
 import { cn } from "@/lib/utils";
@@ -87,6 +89,14 @@ import {
   shouldOfferSalesmanDraft,
   writeDismissedSalesmanDraft,
 } from "@/utils/salesmanDraft";
+import {
+  addHeldOrder,
+  HELD_ORDERS_CHANGED_EVENT,
+  heldOrderSummary,
+  readHeldOrders,
+  takeHeldOrder,
+  type HeldSalesmanOrder,
+} from "@/utils/salesmanHeldOrders";
 
 interface Customer {
   id: string;
@@ -296,6 +306,9 @@ const SalesmanOrderEntry = () => {
   const productSearchAbortRef = useRef<AbortController | null>(null);
   const sizeGridLoadRef = useRef(0);
   const [showDraftDialog, setShowDraftDialog] = useState(false);
+  // Hold (Dec 2026): park the order being booked on this phone, book another, start it again later.
+  const [heldOrders, setHeldOrders] = useState<HeldSalesmanOrder<Customer, OrderItem>[]>([]);
+  const [showHeldSheet, setShowHeldSheet] = useState(false);
 
   // Size Grid state
   const [showSizeGrid, setShowSizeGrid] = useState(false);
@@ -697,6 +710,92 @@ const SalesmanOrderEntry = () => {
         .catch(() => undefined);
     },
     [currentOrganization?.id],
+  );
+
+  // ---- Hold / start again (held orders are kept on this phone) ----
+  const orgIdForHold = currentOrganization?.id;
+  const userIdForHold = user?.id;
+  const refreshHeldOrders = useCallback(() => {
+    setHeldOrders(readHeldOrders<Customer, OrderItem>(orgIdForHold, userIdForHold));
+  }, [orgIdForHold, userIdForHold]);
+  useEffect(() => {
+    if (isEdit) return;
+    refreshHeldOrders();
+    window.addEventListener(HELD_ORDERS_CHANGED_EVENT, refreshHeldOrders);
+    window.addEventListener("storage", refreshHeldOrders);
+    return () => {
+      window.removeEventListener(HELD_ORDERS_CHANGED_EVENT, refreshHeldOrders);
+      window.removeEventListener("storage", refreshHeldOrders);
+    };
+  }, [isEdit, refreshHeldOrders]);
+  // My Orders → "Held orders": open the list straight away.
+  const heldParamOpenedRef = useRef(false);
+  useEffect(() => {
+    if (isEdit || heldParamOpenedRef.current || searchParams.get("held") !== "1") return;
+    if (!orgIdForHold || !userIdForHold) return;
+    heldParamOpenedRef.current = true;
+    if (readHeldOrders(orgIdForHold, userIdForHold).length > 0) setShowHeldSheet(true);
+  }, [isEdit, searchParams, orgIdForHold, userIdForHold]);
+
+  /** Puts the order on screen on hold and clears the screen for the next order. */
+  const holdCurrentOrder = useCallback(
+    (quiet = false): boolean => {
+      if (isEdit || orderItems.length === 0) return false;
+      const held = addHeldOrder<Customer, OrderItem>(orgIdForHold, userIdForHold, {
+        selectedCustomer,
+        orderItems,
+        notes,
+      });
+      if (!held) {
+        toast.error("Could not hold the order on this phone. Save it instead.");
+        return false;
+      }
+      draftChoiceRef.current = true;
+      setSelectedCustomer(null);
+      setOrderItems([]);
+      setNotes("");
+      setShowNotes(false);
+      void deleteDraft();
+      if (!quiet) {
+        toast.success(
+          `Order${selectedCustomer ? ` for ${selectedCustomer.customer_name}` : ""} is on hold. Tap "Held" at the top to start it again.`,
+        );
+      }
+      return true;
+    },
+    [isEdit, orderItems, selectedCustomer, notes, orgIdForHold, userIdForHold, deleteDraft],
+  );
+
+  /** Brings a held order back on screen; the order on screen (if any) goes on hold in its place. */
+  const resumeHeldOrder = useCallback(
+    (id: string) => {
+      if (orderItems.length > 0 && !holdCurrentOrder(true)) return;
+      const held = takeHeldOrder<Customer, OrderItem>(orgIdForHold, userIdForHold, id);
+      if (!held) {
+        refreshHeldOrders();
+        return;
+      }
+      draftChoiceRef.current = true;
+      setShowDraftDialog(false);
+      setOrderItems(held.orderItems || []);
+      setNotes(held.notes || "");
+      setShowHeldSheet(false);
+      // The customer's dues may have changed since the order was held: work them out again.
+      if (held.selectedCustomer) pickCustomer({ ...held.selectedCustomer, balance: undefined });
+      else setSelectedCustomer(null);
+      toast.success(
+        orderItems.length > 0 ? "Order started again. The order you were booking is now on hold." : "Order started again",
+      );
+    },
+    [orderItems.length, holdCurrentOrder, orgIdForHold, userIdForHold, refreshHeldOrders, pickCustomer],
+  );
+
+  const deleteHeldOrder = useCallback(
+    (id: string) => {
+      takeHeldOrder(orgIdForHold, userIdForHold, id);
+      refreshHeldOrders();
+    },
+    [orgIdForHold, userIdForHold, refreshHeldOrders],
   );
 
   const searchProducts = useCallback(async (rawTerm: string) => {
@@ -1446,6 +1545,17 @@ const SalesmanOrderEntry = () => {
               {totalPieces} pcs
             </span>
           )}
+          {!isEdit && heldOrders.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowHeldSheet(true)}
+              className="mr-1.5 flex h-8 shrink-0 items-center gap-1 rounded-full bg-amber-300 px-3 text-xs font-bold text-amber-950 shadow-sm active:bg-amber-400"
+              data-testid="fs-held-orders-button"
+            >
+              <PauseCircle className="h-4 w-4" />
+              Held {heldOrders.length}
+            </button>
+          )}
         </div>
 
         <div className="px-3 pb-3">
@@ -1726,6 +1836,18 @@ const SalesmanOrderEntry = () => {
           </div>
 
           <div className="mt-2.5 flex gap-2">
+            {!isEdit && (
+              <button
+                type="button"
+                onClick={() => holdCurrentOrder()}
+                disabled={saving}
+                className="flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 text-[15px] font-semibold text-amber-900 active:bg-amber-100 disabled:opacity-60"
+                data-testid="fs-hold-order"
+              >
+                <PauseCircle className="h-4 w-4" />
+                Hold
+              </button>
+            )}
             <button
               type="button"
               onClick={() => saveOrder(false)}
@@ -1836,6 +1958,55 @@ const SalesmanOrderEntry = () => {
         colorImages={selectedProduct?.colorImages}
         bySizeGroupOnly={sizeSheetByGroup}
       />
+
+      {/* Held orders: start one again, or delete it */}
+      <FieldSheet open={showHeldSheet} onOpenChange={setShowHeldSheet} title="Orders on hold" testId="fs-held-orders-sheet">
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 pb-4">
+          {heldOrders.length === 0 ? (
+            <p className="py-6 text-center text-sm text-slate-500">No orders on hold.</p>
+          ) : (
+            heldOrders.map((held) => {
+              const { pieces, amount } = heldOrderSummary(held);
+              return (
+                <div key={held.id} className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm" data-testid="fs-held-order">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-[15px] font-semibold text-slate-900">
+                        {held.selectedCustomer?.customer_name || "No customer picked"}
+                      </p>
+                      <p className="text-xs text-slate-500 tabular-nums">
+                        {pieces} pcs · {rupees(amount)} · held {new Date(held.heldAt).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
+                      </p>
+                      {held.notes ? <p className="mt-0.5 truncate text-xs text-slate-600">{held.notes}</p> : null}
+                    </div>
+                  </div>
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => resumeHeldOrder(held.id)}
+                      className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-orange-600 text-sm font-bold text-white active:bg-orange-700"
+                      data-testid="fs-held-order-resume"
+                    >
+                      <PlayCircle className="h-4 w-4" />
+                      Start again
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm("Delete this held order?")) deleteHeldOrder(held.id);
+                      }}
+                      className="flex h-10 w-12 items-center justify-center rounded-xl border border-slate-200 text-slate-500 active:bg-slate-50"
+                      aria-label="Delete held order"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </FieldSheet>
 
       {/* Draft Resume Dialog */}
       <DraftResumeDialog
