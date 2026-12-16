@@ -35,7 +35,11 @@ test("Sale Bill exports the bill to Excel and PDF from the bottom bar", async ({
   await expect(page.locator("tr", { hasText: "100001" })).toHaveCount(1);
   await expect(excel).toBeEnabled();
 
-  const [xlsxDl] = await Promise.all([page.waitForEvent("download"), excel.click()]);
+  await excel.click();
+  const [xlsxDl] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("menuitem", { name: /Invoice Excel/ }).click(),
+  ]);
   expect(xlsxDl.suggestedFilename()).toMatch(/^Invoice_DRAFT_\d{8}\.xlsx$/);
   const xlsxPath = testInfo.outputPath("bill.xlsx");
   await xlsxDl.saveAs(xlsxPath);
@@ -45,6 +49,22 @@ test("Sale Bill exports the bill to Excel and PDF from the bottom bar", async ({
   expect(rows).toContainEqual(["Customer", "RAVI KUMAR"]);
   expect(rows.some((r) => String(r[1]).startsWith("COTTON SHIRT") && r[4] === "100001" && r[6] === 1 && r[11] === 1000)).toBe(true);
   expect(rows.some((r) => r[10] === "Net Payable" && r[11] === 1000)).toBe(true);
+
+  // Purchase file (PT): the customer imports it as a Purchase Bill.
+  await excel.click();
+  const [ptDl] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("menuitem", { name: /Purchase file \(PT\)/ }).click(),
+  ]);
+  expect(ptDl.suggestedFilename()).toMatch(/^Purchase_DRAFT_\d{8}\.xlsx$/);
+  const ptPath = testInfo.outputPath("purchase.xlsx");
+  await ptDl.saveAs(ptPath);
+  const ptRows = XLSX.utils.sheet_to_json<(string | number)[]>(XLSX.read(readFileSync(ptPath)).Sheets.Purchase, { header: 1 });
+  expect(ptRows[0].slice(0, 5)).toEqual(["Supplier Name", "Bill No", "Bill Date", "Other Charges", "Product Name"]);
+  expect(String(ptRows[1][4])).toContain("COTTON SHIRT");
+  expect(ptRows[1][5]).toBe("SHIRTS");
+  expect(ptRows[1][13]).toBe("100001");
+  expect(ptRows[1][17]).toBe(1);
 
   const [pdfDl] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), pdf.click()]);
   expect(pdfDl.suggestedFilename()).toMatch(/^Invoice_DRAFT_\d{8}\.pdf$/);

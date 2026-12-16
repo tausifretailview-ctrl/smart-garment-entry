@@ -151,12 +151,20 @@ import { getKrishnaA5HorizontalPrintPageStyle, resolvePosThermalPaper, resolveSa
 import { captureElementToPdfBlob } from "@/utils/invoiceElementToPdf";
 import { deliverPdfBlob } from "@/utils/mobileDocumentDelivery";
 import {
+  downloadPurchaseImportExcel,
   downloadSaleInvoiceExcel,
+  purchaseImportFileBase,
   saleInvoiceExportFileBase,
   saleInvoicePdfPageFormat,
   type SaleInvoiceExportData,
   type SaleInvoiceExportLine,
 } from "@/utils/saleInvoiceExport";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { crmPointsPrintSnapshot } from "@/utils/retailErpInvoicePrint";
 import { invalidateCustomerPointsRelatedQueries } from "@/utils/customerPointsQueryInvalidation";
 import { INVOICE_PRINT_VISIBILITY_OVERRIDE_CSS } from "@/utils/thermalReceiptPrintDocument";
@@ -832,7 +840,7 @@ export default function SalesInvoice() {
   const [savedInvoiceData, setSavedInvoiceData] = useState<any>(null);
   /** Unsaved bill rendered into the hidden invoice only while its PDF is exported. */
   const [exportDraftData, setExportDraftData] = useState<any>(null);
-  const [exportingAs, setExportingAs] = useState<null | "excel" | "pdf">(null);
+  const [exportingAs, setExportingAs] = useState<null | "excel" | "purchase" | "pdf">(null);
   const hasSavedPrintData = !!(savedInvoiceData?.invoiceNumber && (savedInvoiceData?.filledItems?.length ?? 0) > 0);
   const printInvoiceData = hasSavedPrintData ? savedInvoiceData : exportDraftData;
   const [whatsappCaptureTemplate, setWhatsappCaptureTemplate] = useState<string | null>(null);
@@ -5340,6 +5348,58 @@ Thank you for choosing us!`;
     }
   };
 
+  /** Purchase import file ("PT file"): the customer imports this bill as a Purchase Bill. */
+  const handleExportPurchaseFile = async () => {
+    if (exportingAs) return;
+    const saved = hasSavedPrintData ? savedInvoiceData : null;
+    const items: any[] = saved ? (saved.filledItems as any[]) : filledLinesForExport;
+    if (items.length === 0) return;
+    setExportingAs("purchase");
+    try {
+      const productIds = [...new Set(items.map((i) => i.productId).filter(Boolean))] as string[];
+      const info = new Map<string, { category: string | null; brand: string | null; style: string | null; uom: string | null }>();
+      for (let i = 0; i < productIds.length; i += 200) {
+        const { data, error } = await supabase
+          .from("products")
+          .select("id, category, brand, style, uom")
+          .in("id", productIds.slice(i, i + 200));
+        if (error) throw error;
+        (data || []).forEach((p) => info.set(p.id, p));
+      }
+      const supplierName =
+        (settingsData as { business_name?: string } | null)?.business_name || currentOrganization?.name || "";
+      const billNo = saved ? String(saved.invoiceNumber) : "DRAFT";
+      await downloadPurchaseImportExcel({
+        supplierName,
+        billNo,
+        date: invoiceDate,
+        taxType: saved?.taxType ?? taxType,
+        netAmount: saved ? Number(saved.netAmount) || 0 : netAmount,
+        otherCharges: saved ? Number(saved.otherCharges ?? otherCharges) || 0 : otherCharges,
+        roundOff: saved ? Number(saved.roundOff ?? roundOff) || 0 : roundOff,
+        lines: items.map((item) => {
+          const p = info.get(item.productId);
+          return {
+            ...toExportLine(item),
+            category: p?.category || "",
+            brand: p?.brand || item.brand || "",
+            style: p?.style || "",
+            uom: item.uom || p?.uom || "NOS",
+          };
+        }),
+      });
+      toast({
+        title: "Purchase file exported",
+        description: `${purchaseImportFileBase(billNo, invoiceDate)}.xlsx — customer can import it in Purchase Bill.`,
+      });
+    } catch (error) {
+      console.error("Purchase import file export failed:", error);
+      toast({ variant: "destructive", title: "Export failed", description: "Could not create the purchase file." });
+    } finally {
+      setExportingAs(null);
+    }
+  };
+
   const handleExportPdf = async () => {
     if (exportingAs) return;
     const billNo = hasSavedPrintData ? String(savedInvoiceData.invoiceNumber) : "DRAFT";
@@ -7101,17 +7161,30 @@ Thank you for choosing us!`;
             )}
             <div className="w-px h-6 bg-slate-700 mx-1" />
             </>)}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => void handleExportExcel()}
-              disabled={!canExportInvoice || !!exportingAs || isSaving}
-              className="h-9 px-3 text-[13px] font-bold text-emerald-300 hover:bg-emerald-900/40 hover:text-emerald-200 gap-1.5"
-              title={hasSavedPrintData ? "Export this invoice to Excel" : "Export this bill to Excel (not saved yet: marked DRAFT)"}
-            >
-              {exportingAs === "excel" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
-              Excel
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={!canExportInvoice || !!exportingAs || isSaving}
+                  className="h-9 px-3 text-[13px] font-bold text-emerald-300 hover:bg-emerald-900/40 hover:text-emerald-200 gap-1.5"
+                  title={hasSavedPrintData ? "Export this invoice to Excel" : "Export this bill to Excel (not saved yet: marked DRAFT)"}
+                >
+                  {exportingAs === "excel" || exportingAs === "purchase" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
+                  Excel
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top" align="start" className="w-72">
+                <DropdownMenuItem onSelect={() => void handleExportExcel()} className="flex flex-col items-start gap-0.5">
+                  <span className="font-semibold">Invoice Excel</span>
+                  <span className="text-xs text-muted-foreground">The bill as printed, for records</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void handleExportPurchaseFile()} className="flex flex-col items-start gap-0.5">
+                  <span className="font-semibold">Purchase file (PT) for customer</span>
+                  <span className="text-xs text-muted-foreground">Customer imports it as a Purchase Bill in their software</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button
               variant="ghost"
               size="sm"
