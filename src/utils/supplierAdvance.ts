@@ -25,6 +25,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
+import { rollbackStep } from "@/lib/rollbackStep";
 import { syncPurchaseBillPaymentsFromVouchersBatch } from "@/utils/purchaseBillSettlement";
 import {
   deleteJournalEntryByReference,
@@ -326,13 +327,17 @@ export async function applySupplierAdvanceToBills(
           throw new Error("This advance was changed on another screen. Please reload and try again.");
         }
 
-        const restoreAdvance = async () => {
-          await (client as any)
-            .from("voucher_entries")
-            .update({ total_amount: cash })
-            .eq("id", row.id)
-            .eq("organization_id", organizationId);
-        };
+        const restoreAdvance = () =>
+          rollbackStep(
+            "supplier-advance:restore-advance",
+            () =>
+              (client as any)
+                .from("voucher_entries")
+                .update({ total_amount: cash })
+                .eq("id", row.id)
+                .eq("organization_id", organizationId),
+            { organizationId, recordId: row.id },
+          );
 
         let inserted: { id: string } | null = null;
         let lastErr: unknown = null;
@@ -391,7 +396,12 @@ export async function applySupplierAdvanceToBills(
             );
           } catch (glErr) {
             await deleteJournalEntryByReference(organizationId, "SupplierPayment", inserted.id, client);
-            await (client as any).from("voucher_entries").delete().eq("id", inserted.id);
+            const insertedId = inserted.id;
+            await rollbackStep(
+              "supplier-advance:delete-part",
+              () => (client as any).from("voucher_entries").delete().eq("id", insertedId),
+              { organizationId, recordId: insertedId },
+            );
             await restoreAdvance();
             await deleteJournalEntryByReference(organizationId, "SupplierPayment", row.id, client);
             await recordSupplierPaymentJournalEntry(
