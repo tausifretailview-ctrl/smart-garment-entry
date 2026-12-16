@@ -7,6 +7,9 @@ import {
   groupWholesaleSizeRows,
   paginateWholesaleLines,
   WSA4_PAGE_ITEMS_MM,
+  WSA4L_BODY_MM,
+  WSA4L_PAGE_ITEMS_MM,
+  WSA4L_ROW_MM,
   wholesaleSizeColumns,
   type WholesalePrintLine,
 } from "@/utils/wholesaleSizeInvoice";
@@ -92,6 +95,8 @@ export interface WholesaleSizeA4TemplateProps {
   stampImageBase64?: string;
   stampSize?: "small" | "medium" | "large";
   documentTitle?: string;
+  /** A4 landscape (Wholesale Size-wise A4 Landscape): MRP before HSN, colour always shown. */
+  landscape?: boolean;
   [key: string]: unknown;
 }
 
@@ -183,6 +188,7 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
   stampImageBase64,
   stampSize = "medium",
   documentTitle,
+  landscape = false,
 }) => {
   const taxType = normalizeGstTaxType(taxTypeProp);
   const isNoGst = taxType === "no_gst";
@@ -193,7 +199,8 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
   const { groups, columnQtyTotals, totalPcs, totalAmount } = groupWholesaleSizeRows(items, columns, {
     gstExclusive: taxType === "exclusive",
   });
-  const showColor = groups.some((g) => g.rows.some((r) => (r.color || "").trim()));
+  // Landscape always prints the Color column (Dec 2026); portrait only when a line has one.
+  const showColor = landscape || groups.some((g) => g.rows.some((r) => (r.color || "").trim()));
   const showDisc = groups.some((g) => g.rows.some((r) => Number(r.discountPercent || 0) > 0.005));
 
   // ---- GST summary (HSN-wise), with nil-rated lines so it adds up to the taxable value ----
@@ -246,6 +253,13 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
   const shipTo = (shippingAddress || "").trim();
   const salesmanName = (salesman || "").trim() || (orderSalesman || "").trim();
   const lrText = [dispatch?.lr_no || "", dispatch?.lr_date ? `dt ${dmy(dispatch.lr_date)}` : ""].filter(Boolean).join(" ");
+  const dispatchFields: Array<[string, string]> = [
+    ["Cartons", dispatch?.cartons != null ? String(dispatch.cartons) : ""],
+    ["Rolls", dispatch?.rolls != null ? String(dispatch.rolls) : ""],
+    ["Transport", transportName],
+    ["Vehicle No", dispatch?.vehicle_no || ""],
+    ["L.R. No", lrText],
+  ];
 
   const terms = (termsConditions || []).filter((t) => t?.trim());
   const printedTerms = terms.length > 0 ? terms : DEFAULT_TERMS;
@@ -258,22 +272,44 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
   const stampH = stampSize === "small" ? "10mm" : stampSize === "large" ? "16mm" : "13mm";
 
   // ---- column widths (%): sizes share what the fixed columns leave, description the rest ----
-  const sizeW = columns.length > 0 ? Math.max(2.2, Math.min(3.9, 30 / columns.length)) : 0;
-  const fixed = {
-    sr: 3.2,
-    color: showColor ? 8.4 : 0,
-    hsn: 8.2,
-    gst: 4.2,
-    pcs: 4.4,
-    mrp: 6.6,
-    rate: 7.4,
-    disc: showDisc ? 4.2 : 0,
-    amount: 9.6,
-  };
-  const descW = Math.max(11, 100 - Object.values(fixed).reduce((a, b) => a + b, 0) - sizeW * columns.length);
-  const sizeFont = columns.length > 14 ? "9px" : columns.length > 10 ? "10px" : "11px";
+  // Landscape is ~1.45× wider: same mm per column, so each column takes a smaller share.
+  const sizeW =
+    columns.length > 0
+      ? landscape
+        ? Math.max(1.8, Math.min(3.0, 36 / columns.length))
+        : Math.max(2.2, Math.min(3.9, 30 / columns.length))
+      : 0;
+  const fixed = landscape
+    ? {
+        sr: 2.3,
+        color: 6.6,
+        hsn: 5.8,
+        gst: 3.0,
+        pcs: 3.2,
+        mrp: 5.6,
+        rate: 5.4,
+        disc: showDisc ? 3.0 : 0,
+        amount: 7.0,
+      }
+    : {
+        sr: 3.2,
+        color: showColor ? 8.4 : 0,
+        hsn: 8.2,
+        gst: 4.2,
+        pcs: 4.4,
+        mrp: 6.6,
+        rate: 7.4,
+        disc: showDisc ? 4.2 : 0,
+        amount: 9.6,
+      };
+  const descW = Math.max(landscape ? 9 : 11, 100 - Object.values(fixed).reduce((a, b) => a + b, 0) - sizeW * columns.length);
+  const sizeFont = columns.length > (landscape ? 20 : 14) ? "9px" : columns.length > (landscape ? 15 : 10) ? "10px" : "11px";
   const colSpanAll = 8 + (showColor ? 1 : 0) + (showDisc ? 1 : 0) + columns.length;
-  const beforeSizesW = fixed.sr + descW + fixed.color + fixed.hsn + fixed.gst;
+  // Landscape puts MRP before HSN, so it sits left of the sizes in the totals band too.
+  const beforeSizesW = fixed.sr + descW + fixed.color + fixed.hsn + fixed.gst + (landscape ? fixed.mrp : 0);
+  const afterPcsW = fixed.rate + fixed.disc + (landscape ? 0 : fixed.mrp);
+  /** Inside width of the frame in mm (sheet less 6 mm margins and borders), for row heights. */
+  const innerMm = landscape ? 280 : 186;
 
   // ---- last page footer height (mm), measured on A4 print: the taller of its two columns ----
   const totalsRowCount =
@@ -284,38 +320,45 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
   const termLines =
     printedTerms.reduce((n, t) => n + Math.max(1, Math.ceil(t.length / 46)), 0) +
     (declarationText?.trim() ? Math.ceil(declarationText.trim().length / 50) : 0);
-  const leftMm =
-    (showGstTable ? 23 + (hsnSummary!.rows.length + nilRows.length) * 5.3 : 0) +
-    7 +
-    (hasBank || qrCodeUrl ? 31 : 0) +
-    (notes?.trim() ? 5 + Math.floor(notes.trim().length / 90) * 4 : 0);
-  const rightMm = 31 + totalsRowCount * 5.5 + termLines * 3.0;
-  const footerMm = Math.max(leftMm, rightMm);
+  const gstMm = showGstTable ? 23 + (hsnSummary!.rows.length + nilRows.length) * 5.3 : 0;
+  const bankMm = hasBank || qrCodeUrl ? 31 : 0;
+  const notesMm = notes?.trim() ? 5 + Math.floor(notes.trim().length / 90) * 4 : 0;
+  // Landscape footer columns (measured in Chrome print): GST summary + amount in words ·
+  // bank + remarks + terms (a wider column, ~62 characters a line) · totals + signatory.
+  const termLinesWide =
+    printedTerms.reduce((n, t) => n + Math.max(1, Math.ceil(t.length / 62)), 0) +
+    (declarationText?.trim() ? Math.ceil(declarationText.trim().length / 66) : 0);
+  const footerMm = landscape
+    ? Math.max(gstMm + 7, (bankMm ? bankMm - 2 : 0) + notesMm + 5 + termLinesWide * 2.4, 27.5 + totalsRowCount * 4.75)
+    : Math.max(gstMm + 7 + bankMm + notesMm, 31 + totalsRowCount * 5.5 + termLines * 3.0);
 
   // ---- pages ----
   const pages = paginateWholesaleLines(groups, {
     showGroupHeaders: groups.some((g) => g.brand),
-    descWidthMm: (descW / 100) * 186,
-    colorWidthMm: (fixed.color / 100) * 186,
-    hsnWidthMm: (fixed.hsn / 100) * 186,
-    lastBodyMm: WSA4_PAGE_ITEMS_MM - footerMm,
+    descWidthMm: (descW / 100) * innerMm,
+    colorWidthMm: (fixed.color / 100) * innerMm,
+    hsnWidthMm: (fixed.hsn / 100) * innerMm,
+    ...(landscape ? { bodyMm: WSA4L_BODY_MM, rowMm: WSA4L_ROW_MM } : {}),
+    lastBodyMm: (landscape ? WSA4L_PAGE_ITEMS_MM : WSA4_PAGE_ITEMS_MM) - footerMm,
   });
   const pageCount = pages.length;
 
   const frame = `1.5px solid ${ACCENT}`;
+  const boxPad = landscape ? "4px 10px" : "5px 10px";
   const line = `1px solid ${LINE}`;
   const cell: React.CSSProperties = {
     borderLeft: line,
     borderRight: line,
     borderBottom: `1px solid ${HAIR}`,
-    padding: "3px 3px",
+    // Landscape rows are a little tighter so more lines fit on the shorter sheet.
+    padding: landscape ? "2px 3px" : "3px 3px",
     fontSize: "11.5px",
     lineHeight: 1.25,
     color: INK,
     verticalAlign: "middle",
   };
   const num: React.CSSProperties = { ...cell, textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
-  const sizeCell: React.CSSProperties = { ...cell, textAlign: "center", fontSize: sizeFont, padding: "3px 1px", fontWeight: 700 };
+  const sizeCell: React.CSSProperties = { ...cell, textAlign: "center", fontSize: sizeFont, padding: landscape ? "2px 1px" : "3px 1px", fontWeight: 700 };
   const th: React.CSSProperties = {
     border: `1px solid ${ACCENT}`,
     background: ACCENT,
@@ -339,20 +382,20 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
   const metaRow = (k: string, v: React.ReactNode, testId?: string) =>
     v ? (
       <tr key={k}>
-        <td style={{ padding: "1.5px 8px 1.5px 0", fontSize: "10.5px", color: MUTED, fontWeight: 600, whiteSpace: "nowrap", verticalAlign: "top" }}>
+        <td style={{ padding: landscape ? "1px 8px 1px 0" : "1.5px 8px 1.5px 0", fontSize: "10.5px", color: MUTED, fontWeight: 600, whiteSpace: "nowrap", verticalAlign: "top" }}>
           {k}
         </td>
-        <td style={{ padding: "1.5px 0", fontSize: "11.5px", fontWeight: 700, color: INK }} data-testid={testId}>
+        <td style={{ padding: landscape ? "1px 0" : "1.5px 0", fontSize: "11.5px", fontWeight: 700, color: INK }} data-testid={testId}>
           {v}
         </td>
       </tr>
     ) : null;
   const sumRow = (k: string, v: number, opts: { strong?: boolean; minus?: boolean } = {}) => (
     <tr key={k}>
-      <td style={{ padding: opts.strong ? "6px 8px" : "3px 8px", fontSize: opts.strong ? "13px" : "11px", fontWeight: opts.strong ? 800 : 600, color: opts.strong ? "#fff" : "#334155", borderBottom: opts.strong ? "none" : `1px solid ${HAIR}`, letterSpacing: opts.strong ? "1px" : undefined }}>
+      <td style={{ padding: opts.strong ? "6px 8px" : landscape ? "2px 8px" : "3px 8px", fontSize: opts.strong ? "13px" : "11px", fontWeight: opts.strong ? 800 : 600, color: opts.strong ? "#fff" : "#334155", borderBottom: opts.strong ? "none" : `1px solid ${HAIR}`, letterSpacing: opts.strong ? "1px" : undefined }}>
         {k}
       </td>
-      <td style={{ padding: opts.strong ? "6px 8px" : "3px 8px", textAlign: "right", fontSize: opts.strong ? "15px" : "11.5px", fontWeight: 800, color: opts.strong ? "#fff" : INK, borderBottom: opts.strong ? "none" : `1px solid ${HAIR}`, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+      <td style={{ padding: opts.strong ? "6px 8px" : landscape ? "2px 8px" : "3px 8px", textAlign: "right", fontSize: opts.strong ? "15px" : "11.5px", fontWeight: 800, color: opts.strong ? "#fff" : INK, borderBottom: opts.strong ? "none" : `1px solid ${HAIR}`, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
         {opts.minus && v > 0 ? "− " : ""}₹ {money(Math.abs(v))}
       </td>
     </tr>
@@ -363,13 +406,14 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
       <col style={{ width: `${fixed.sr}%` }} />
       <col style={{ width: `${descW}%` }} />
       {showColor ? <col style={{ width: `${fixed.color}%` }} /> : null}
+      {landscape ? <col style={{ width: `${fixed.mrp}%` }} /> : null}
       <col style={{ width: `${fixed.hsn}%` }} />
       <col style={{ width: `${fixed.gst}%` }} />
       {columns.map((sz) => (
         <col key={sz} style={{ width: `${sizeW}%` }} />
       ))}
       <col style={{ width: `${fixed.pcs}%` }} />
-      <col style={{ width: `${fixed.mrp}%` }} />
+      {landscape ? null : <col style={{ width: `${fixed.mrp}%` }} />}
       <col style={{ width: `${fixed.rate}%` }} />
       {showDisc ? <col style={{ width: `${fixed.disc}%` }} /> : null}
       <col style={{ width: `${fixed.amount}%` }} />
@@ -381,20 +425,20 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
     <>
       {/* Shop: logo, name and details · invoice title */}
       <div style={{ display: "flex", alignItems: "stretch", borderBottom: frame }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", flex: 1, padding: "7px 12px", minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "12px", flex: 1, padding: landscape ? "5px 12px" : "7px 12px", minWidth: 0 }}>
           {logoUrl ? (
             <img
               src={logoUrl}
               alt=""
               data-testid="wsa4-logo"
-              style={{ width: "24mm", height: "20mm", objectFit: "contain", flexShrink: 0 }}
+              style={{ width: landscape ? "22mm" : "24mm", height: landscape ? "16mm" : "20mm", objectFit: "contain", flexShrink: 0 }}
             />
           ) : null}
           <div style={{ minWidth: 0 }}>
             <div
               style={{
                 fontFamily: "Georgia, 'Times New Roman', serif",
-                fontSize: "23px",
+                fontSize: landscape ? "22px" : "23px",
                 fontWeight: 800,
                 letterSpacing: "1px",
                 textTransform: "uppercase",
@@ -405,12 +449,23 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
               {businessName}
             </div>
             <div style={{ height: "2px", width: "38mm", background: GOLD, margin: "4px 0 3px", ...printExact }} />
-            {address ? (
-              <div style={{ fontSize: "11px", lineHeight: 1.35, whiteSpace: "pre-line", color: "#1e293b" }}>{address}</div>
-            ) : null}
-            <div style={{ marginTop: "1px", fontSize: "11px", color: "#1e293b" }}>
-              {[mobile ? `Ph: ${mobile}` : "", email ? `Email: ${email}` : ""].filter(Boolean).join("   •   ")}
-            </div>
+            {landscape ? (
+              // Landscape: address, phone and email share one line (the sheet is wide, not tall).
+              <div style={{ fontSize: "11px", lineHeight: 1.35, color: "#1e293b" }}>
+                {[address ? address.replace(/\s*\n\s*/g, ", ") : "", mobile ? `Ph: ${mobile}` : "", email ? `Email: ${email}` : ""]
+                  .filter(Boolean)
+                  .join("   •   ")}
+              </div>
+            ) : (
+              <>
+                {address ? (
+                  <div style={{ fontSize: "11px", lineHeight: 1.35, whiteSpace: "pre-line", color: "#1e293b" }}>{address}</div>
+                ) : null}
+                <div style={{ marginTop: "1px", fontSize: "11px", color: "#1e293b" }}>
+                  {[mobile ? `Ph: ${mobile}` : "", email ? `Email: ${email}` : ""].filter(Boolean).join("   •   ")}
+                </div>
+              </>
+            )}
             {gstNumber ? (
               <div style={{ marginTop: "2px", fontSize: "11.5px", fontWeight: 800, letterSpacing: "0.6px" }}>GSTIN: {gstNumber}</div>
             ) : null}
@@ -446,8 +501,14 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
       </div>
 
       {/* Buyer · Ship to · Invoice details */}
-      <div style={{ display: "grid", gridTemplateColumns: "1.1fr 1fr 0.95fr", borderBottom: frame }}>
-        <div style={{ padding: "5px 10px", borderRight: line, minWidth: 0 }}>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: landscape ? "1.15fr 1fr 0.9fr 0.95fr" : "1.1fr 1fr 0.95fr",
+          borderBottom: frame,
+        }}
+      >
+        <div style={{ padding: boxPad, borderRight: line, minWidth: 0 }}>
           <div style={label}>Buyer (Bill To)</div>
           <div style={{ marginTop: "2px", fontSize: "13.5px", fontWeight: 800, textTransform: "uppercase", lineHeight: 1.2 }}>
             {customerName || "Walk-in Customer"}
@@ -458,12 +519,19 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
           <table style={{ borderCollapse: "collapse", marginTop: "2px" }}>
             <tbody>
               {metaRow("GSTIN", customerGSTIN)}
-              {metaRow("State", placeOfSupply)}
-              {metaRow("Mobile", customerMobile)}
+              {landscape && placeOfSupply && customerMobile ? (
+                // Landscape: state and mobile share a line to keep the header short.
+                metaRow("State", `${placeOfSupply}   ·   Mob: ${customerMobile}`)
+              ) : (
+                <>
+                  {metaRow("State", placeOfSupply)}
+                  {metaRow("Mobile", customerMobile)}
+                </>
+              )}
             </tbody>
           </table>
         </div>
-        <div style={{ padding: "5px 10px", borderRight: line, minWidth: 0 }} data-testid="wsa4-ship-to">
+        <div style={{ padding: boxPad, borderRight: line, minWidth: 0 }} data-testid="wsa4-ship-to">
           <div style={label}>Ship To</div>
           <div style={{ marginTop: "2px", fontSize: "12.5px", fontWeight: 800, textTransform: "uppercase", lineHeight: 1.2 }}>
             {customerName || "—"}
@@ -473,7 +541,7 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
           </div>
           {!shipTo ? <div style={{ marginTop: "1px", fontSize: "9.5px", color: MUTED, fontStyle: "italic" }}>Same as buyer</div> : null}
         </div>
-        <div style={{ padding: "5px 10px", minWidth: 0, background: SOFT, ...printExact }}>
+        <div style={{ padding: boxPad, minWidth: 0, background: SOFT, ...printExact }}>
           <table style={{ borderCollapse: "collapse", width: "100%" }}>
             <tbody>
               {metaRow("Invoice No", <span style={{ fontSize: "13.5px" }}>{invoiceNumber || "—"}</span>)}
@@ -481,13 +549,27 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
               {metaRow("Sale Order No", saleOrderNumber || "—", "wsa4-order-no")}
               {metaRow("Salesman", salesmanName || "—", "wsa4-salesman")}
               {metaRow("Customer PO", poRef)}
-              {metaRow("Place of Supply", placeOfSupply)}
+              {/* Landscape: the buyer's State already shows the place of supply (same value). */}
+              {landscape ? null : metaRow("Place of Supply", placeOfSupply)}
             </tbody>
           </table>
         </div>
+        {landscape ? (
+          // Landscape: dispatch details as a fourth column instead of a strip (saves a line).
+          <div style={{ padding: boxPad, borderLeft: line, minWidth: 0 }} data-testid="wsa4-dispatch">
+            <div style={label}>Dispatch</div>
+            <table style={{ borderCollapse: "collapse", marginTop: "2px" }}>
+              <tbody>
+                {metaRow("Cartons", `${dispatchFields[0][1] || "—"}   ·   Rolls: ${dispatchFields[1][1] || "—"}`)}
+                {dispatchFields.slice(2).map(([k, v]) => metaRow(k, v || "—"))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
       </div>
 
       {/* Dispatch details (filled on Sales → Dispatch) */}
+      {landscape ? null : (
       <div
         data-testid="wsa4-dispatch"
         style={{
@@ -512,19 +594,14 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
         >
           Dispatch
         </div>
-        {[
-          ["Cartons", dispatch?.cartons != null ? String(dispatch.cartons) : ""],
-          ["Rolls", dispatch?.rolls != null ? String(dispatch.rolls) : ""],
-          ["Transport", transportName],
-          ["Vehicle No", dispatch?.vehicle_no || ""],
-          ["L.R. No", lrText],
-        ].map(([k, v]) => (
+        {dispatchFields.map(([k, v]) => (
           <div key={k} style={{ padding: "4px 8px", borderLeft: line, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             <span style={{ color: MUTED, fontWeight: 600 }}>{k}: </span>
             <span style={{ fontWeight: 800 }}>{v || "—"}</span>
           </div>
         ))}
       </div>
+      )}
     </>
   );
 
@@ -534,6 +611,7 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
         <th style={th} rowSpan={2}>Sr</th>
         <th style={{ ...th, textAlign: "left", paddingLeft: "6px" }} rowSpan={2}>Description of Goods</th>
         {showColor ? <th style={th} rowSpan={2}>Color</th> : null}
+        {landscape ? <th style={th} rowSpan={2}>MRP</th> : null}
         <th style={th} rowSpan={2}>HSN</th>
         <th style={th} rowSpan={2}>GST %</th>
         {columns.length > 0 ? (
@@ -542,7 +620,7 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
           </th>
         ) : null}
         <th style={th} rowSpan={2}>Pcs</th>
-        <th style={th} rowSpan={2}>MRP</th>
+        {landscape ? null : <th style={th} rowSpan={2}>MRP</th>}
         <th style={th} rowSpan={2}>Rate</th>
         {showDisc ? <th style={th} rowSpan={2}>Disc %</th> : null}
         <th style={th} rowSpan={2}>Amount ₹</th>
@@ -582,6 +660,7 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
       );
     }
     const { row } = l;
+    const mrpCell = <td style={num} data-testid="wsa4-mrp-cell">{row.mrp > 0 ? money(row.mrp) : ""}</td>;
     return (
       <tr key={row.key} data-testid="wsa4-row">
         <td style={{ ...cell, textAlign: "center" }}>{l.sr}</td>
@@ -591,6 +670,7 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
             {row.color || ""}
           </td>
         ) : null}
+        {landscape ? mrpCell : null}
         <td style={{ ...cell, textAlign: "center", fontSize: "10px", padding: "3px 1px", wordBreak: "break-word" }} data-testid="wsa4-hsn-cell">
           {l.hsn || ""}
         </td>
@@ -601,7 +681,7 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
           </td>
         ))}
         <td style={{ ...num, textAlign: "center", fontWeight: 800 }}>{row.totalPairs}</td>
-        <td style={num} data-testid="wsa4-mrp-cell">{row.mrp > 0 ? money(row.mrp) : ""}</td>
+        {landscape ? null : mrpCell}
         <td style={num} data-testid="wsa4-rate-cell">{money(row.listRate)}</td>
         {showDisc ? (
           <td style={{ ...num, textAlign: "center" }} data-testid="wsa4-disc-cell">{pct(row.discountPercent)}</td>
@@ -633,7 +713,7 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
             <col key={sz} style={{ width: `${sizeW}%` }} />
           ))}
           <col style={{ width: `${fixed.pcs}%` }} />
-          <col style={{ width: `${fixed.mrp + fixed.rate + fixed.disc}%` }} />
+          <col style={{ width: `${afterPcsW}%` }} />
           <col style={{ width: `${fixed.amount}%` }} />
         </colgroup>
         <tbody>
@@ -677,9 +757,8 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
   );
 
   // ---------------- last-page footer ----------------
-  const finalFooter = (
-    <div className="wsa4-footer" style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr" }}>
-      <div style={{ borderRight: line, minWidth: 0 }}>
+  const gstBlock = (
+    <>
         {showGstTable && hsnSummary && gstTotals ? (
           <div>
             <div style={{ ...label, padding: "4px 8px 2px", color: ACCENT }}>GST Details (HSN-wise)</div>
@@ -759,12 +838,20 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
             ) : null}
           </div>
         ) : null}
+    </>
+  );
+  const wordsBlock = (
+    <>
         <div style={{ padding: "4px 10px", borderTop: line, fontSize: "11px" }}>
           <span style={{ color: MUTED, fontWeight: 600 }}>Amount in words: </span>
           <span style={{ fontWeight: 800, textTransform: "uppercase" }} data-testid="wsa4-words">
             {numberToWords(Math.round(grandTotal))}
           </span>
         </div>
+    </>
+  );
+  const bankBlock = (
+    <>
         {hasBank || qrCodeUrl ? (
           <div style={{ display: "flex", borderTop: line }}>
             {hasBank ? (
@@ -787,15 +874,20 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
             ) : null}
           </div>
         ) : null}
+    </>
+  );
+  const notesBlock = (
+    <>
         {notes?.trim() ? (
           <div style={{ padding: "3px 10px", borderTop: line, fontSize: "10.5px", whiteSpace: "pre-line" }}>
             <b>Remarks: </b>
             {notes}
           </div>
         ) : null}
-      </div>
-
-      <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+    </>
+  );
+  const totalsBlock = (
+    <>
         <table style={{ width: "100%", borderCollapse: "collapse" }} data-testid="wsa4-totals">
           <tbody>
             {sumRow("Items Value", totalAmount)}
@@ -812,6 +904,10 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
         <table style={{ width: "100%", borderCollapse: "collapse", background: ACCENT, ...printExact }}>
           <tbody>{sumRow("BILL AMOUNT", grandTotal, { strong: true })}</tbody>
         </table>
+    </>
+  );
+  const termsBlock = (
+    <>
         <div style={{ padding: "3px 10px", borderTop: line, fontSize: "8.5px", lineHeight: 1.35, color: "#1e293b" }}>
           <div style={label}>Terms &amp; Conditions</div>
           <ol style={{ margin: "1px 0 0", paddingLeft: "14px" }}>
@@ -821,7 +917,10 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
           </ol>
           {declarationText?.trim() ? <div style={{ marginTop: "2px", fontStyle: "italic" }}>{declarationText}</div> : null}
         </div>
-        <div style={{ flex: 1 }} />
+    </>
+  );
+  const signBlock = (
+    <>
         <div
           data-testid="wsa4-sign"
           style={{
@@ -837,29 +936,71 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
           {stampImageBase64 ? (
             <img src={stampImageBase64} alt="" style={{ height: stampH, maxWidth: "40mm", objectFit: "contain" }} />
           ) : (
-            <div style={{ height: "10mm" }} />
+            <div style={{ height: landscape ? "8mm" : "10mm" }} />
           )}
           <div style={{ fontSize: "10px", fontWeight: 700, borderTop: `1px solid ${LINE}`, paddingTop: "1px", minWidth: "34mm", textAlign: "center" }}>
             Authorised Signatory
           </div>
         </div>
+    </>
+  );
+  const finalFooter = landscape ? (
+    // Landscape: three columns (GST summary · bank / terms · totals / signatory) to keep it short.
+    <div className="wsa4-footer" style={{ display: "grid", gridTemplateColumns: "1.35fr 1fr 0.9fr" }}>
+      <div style={{ borderRight: line, minWidth: 0 }}>
+        {gstBlock}
+        {wordsBlock}
+      </div>
+      <div style={{ borderRight: line, minWidth: 0, display: "flex", flexDirection: "column" }}>
+        {bankBlock}
+        {notesBlock}
+        {termsBlock}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+        {totalsBlock}
+        <div style={{ flex: 1 }} />
+        {signBlock}
+      </div>
+    </div>
+  ) : (
+    <div className="wsa4-footer" style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr" }}>
+      <div style={{ borderRight: line, minWidth: 0 }}>
+        {gstBlock}
+        {wordsBlock}
+        {bankBlock}
+        {notesBlock}
+      </div>
+
+      <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+        {totalsBlock}
+        {termsBlock}
+        <div style={{ flex: 1 }} />
+        {signBlock}
       </div>
     </div>
   );
 
   // ---------------- pages ----------------
+  const sheetW = landscape ? "297mm" : "210mm";
+  const sheetH = landscape ? "210mm" : "297mm";
+  const printW = landscape ? "285mm" : "198mm";
+  const printMinH = landscape ? "197mm" : "283mm";
   let carriedSizes: Record<string, number> = {};
   let carriedPcs = 0;
   let carriedAmount = 0;
 
   return (
-    <div className="wholesale-size-a4-invoice-root" data-testid="wholesale-size-a4" style={{ width: "210mm", background: "#fff" }}>
+    <div
+      className={`wholesale-size-a4-invoice-root${landscape ? " wsa4-landscape" : ""}`}
+      data-testid={landscape ? "wholesale-size-a4-landscape" : "wholesale-size-a4"}
+      style={{ width: sheetW, background: "#fff" }}
+    >
       <style>{`
-        @page { size: A4 portrait; margin: 6mm; }
+        @page { size: A4 ${landscape ? "landscape" : "portrait"}; margin: 6mm; }
         .wholesale-size-a4-invoice-root td, .wholesale-size-a4-invoice-root th { background-clip: padding-box; }
         @media print {
-          .wholesale-size-a4-invoice-root { width: 198mm !important; padding: 0 !important; margin: 0 !important; overflow: visible !important; }
-          .wsa4-page { width: 198mm !important; height: auto !important; min-height: 283mm !important; padding: 0 !important; margin: 0 !important; overflow: visible !important; }
+          .wholesale-size-a4-invoice-root { width: ${printW} !important; padding: 0 !important; margin: 0 !important; overflow: visible !important; }
+          .wsa4-page { width: ${printW} !important; height: auto !important; min-height: ${printMinH} !important; padding: 0 !important; margin: 0 !important; overflow: visible !important; }
           .wsa4-page + .wsa4-page { break-before: page; page-break-before: always; }
           .wsa4-gap { display: none !important; }
         }
@@ -877,11 +1018,11 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
           <React.Fragment key={pi}>
             {pi > 0 ? <div className="wsa4-gap" style={{ height: "6mm", background: "#e5e7eb" }} /> : null}
             <div
-              className="wsa4-page"
+              className={`wsa4-page${landscape ? " wsa4-landscape-page" : ""}`}
               data-testid="wsa4-page"
               style={{
-                width: "210mm",
-                minHeight: "297mm",
+                width: sheetW,
+                minHeight: sheetH,
                 padding: "6mm",
                 fontFamily: "'Segoe UI', Arial, Helvetica, sans-serif",
                 color: INK,

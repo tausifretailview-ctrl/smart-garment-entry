@@ -63,6 +63,7 @@ import {
   isA5HorizontalInvoiceTemplate,
   isA5PortraitInvoiceTemplate,
   isThermal80mmInvoiceTemplate,
+  isWholesaleSizeA4Template,
   resolvePosThermalPaper,
   resolvePrintLogoOnPreprintedLetterhead,
   type PosThermalPaper,
@@ -246,7 +247,7 @@ interface InvoiceWrapperProps {
 }
 
 /** Invoice formats with a separate "Shipped To" box next to Billed To. */
-const SHIP_TO_BOX_TEMPLATES = new Set(['a4-gst-classic', 'a4-electronic', 'gift_tally', 'modern-wholesale', 'wholesale-size-a4', 'krunal-a4', 'rajhans-a4']);
+const SHIP_TO_BOX_TEMPLATES = new Set(['a4-gst-classic', 'a4-electronic', 'gift_tally', 'modern-wholesale', 'wholesale-size-a4', 'wholesale-size-a4-landscape', 'krunal-a4', 'rajhans-a4']);
 
 export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperProps>(
   (props, ref) => {
@@ -363,7 +364,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
       ),
     ].sort();
     // Wholesale Size-wise A4 groups rows under the product's brand (not on the print items).
-    const brandLookupTemplate = descriptionTemplate === "wholesale-size-a4";
+    const brandLookupTemplate = isWholesaleSizeA4Template(descriptionTemplate);
     // Rajhans A4 prints the product's Style as the ART No. (a saved bill's lines do not carry it).
     const styleLookupTemplate = descriptionTemplate === "rajhans-a4";
     const descriptionQueryEnabled =
@@ -459,7 +460,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
     const orderExtrasEnabled =
       !!settings &&
       !!orgId &&
-      extrasTemplate === 'wholesale-size-a4' &&
+      isWholesaleSizeA4Template(extrasTemplate) &&
       (props.documentType ?? 'invoice') === 'invoice' &&
       !!(props.billNo || '').trim();
     const { data: orderExtras, isLoading: orderExtrasLoading } = useQuery({
@@ -528,7 +529,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
         templateForFormat === 'a4-gst-classic' ||
         templateForFormat === 'wholesale-gst-a4' ||
         templateForFormat === 'klear-a4' ||
-        templateForFormat === 'wholesale-size-a4' ||
+        isWholesaleSizeA4Template(templateForFormat) ||
         templateForFormat === 'motas-a4' ||
         templateForFormat === 'krunal-a4' ||
         templateForFormat === 'rajhans-a4')
@@ -673,7 +674,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
       templateForFormat === 'gift_tally' ||
       templateForFormat === 'wholesale-gst-a4' ||
       templateForFormat === 'klear-a4' ||
-      templateForFormat === 'wholesale-size-a4' ||
+      isWholesaleSizeA4Template(templateForFormat) ||
       templateForFormat === 'motas-a4' ||
       templateForFormat === 'krunal-a4' ||
       templateForFormat === 'rajhans-a4'
@@ -683,7 +684,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
       templateForFormat === 'gift_tally' ||
       templateForFormat === 'wholesale-gst-a4' ||
       templateForFormat === 'klear-a4' ||
-      templateForFormat === 'wholesale-size-a4' ||
+      isWholesaleSizeA4Template(templateForFormat) ||
       templateForFormat === 'motas-a4' ||
       templateForFormat === 'krunal-a4' ||
       templateForFormat === 'rajhans-a4'
@@ -742,7 +743,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
         ? formatSaleTransportLine(props.b2bDetails, props.customerTransportDetails || "")
         : props.customerTransportDetails,
       b2bDetails: props.b2bDetails ?? null,
-      ...(templateForFormat === 'wholesale-size-a4'
+      ...(isWholesaleSizeA4Template(templateForFormat)
         ? {
             saleOrderNumber: orderExtras?.saleOrderNumbers.join(', ') || '',
             dispatchDetails: orderExtras?.dispatch ?? props.b2bDetails ?? null,
@@ -751,7 +752,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
         : {}),
       
       items: props.items.map((item) => {
-        if (templateForFormat === "wholesale-size-a4") {
+        if (isWholesaleSizeA4Template(templateForFormat)) {
           const product = item.productId
             ? (descriptionProducts ?? []).find((row) => row.id === item.productId)
             : undefined;
@@ -1331,6 +1332,8 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
           return <WholesaleGstA4Template {...commonProps} />;
         case 'wholesale-size-a4':
           return <WholesaleSizeA4Template {...commonProps} />;
+        case 'wholesale-size-a4-landscape':
+          return <WholesaleSizeA4Template {...commonProps} landscape />;
         case 'klear-a4':
           return <KlearA4Template {...commonProps} />;
         case 'motas-a4':

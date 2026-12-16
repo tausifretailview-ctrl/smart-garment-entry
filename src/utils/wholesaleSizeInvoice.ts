@@ -143,6 +143,14 @@ export const WSA4_BODY_MM = 196;
 /** Body room on a page before its footer: 283 mm less the header and page footer, kept 4 mm short. */
 export const WSA4_PAGE_ITEMS_MM = 198;
 export const WSA4_LAST_BODY_MM = 118;
+/**
+ * A4 landscape (197 mm tall inside the 6 mm margin): the same header and page footer leave
+ * about this much for item lines on each page; the last page less the totals / GST footer.
+ */
+export const WSA4L_BODY_MM = 127;
+export const WSA4L_PAGE_ITEMS_MM = 129;
+/** Landscape item rows are printed with less padding. */
+export const WSA4L_ROW_MM = 5.15;
 const ROW_MM = 5.7;
 const EXTRA_LINE_MM = 3.8;
 const GROUP_MM = 5.4;
@@ -184,6 +192,8 @@ export function paginateWholesaleLines(
     lastPageExtraMm?: number;
     bodyMm?: number;
     lastBodyMm?: number;
+    /** One-line product row height (mm); landscape rows are tighter. */
+    rowMm?: number;
   },
 ): WholesalePage[] {
   const body = opts.bodyMm ?? WSA4_BODY_MM;
@@ -208,7 +218,7 @@ export function paginateWholesaleLines(
       opts.colorWidthMm > 0 ? linesFor(l.row.color || "", opts.colorWidthMm, 1.6) : 1,
       linesFor(l.hsn, opts.hsnWidthMm ?? 15, 1.45),
     );
-    return ROW_MM + EXTRA_LINE_MM * (n - 1);
+    return (opts.rowMm ?? ROW_MM) + EXTRA_LINE_MM * (n - 1);
   };
   const contd = (l: WholesalePrintLine): WholesalePrintLine[] =>
     opts.showGroupHeaders && l.kind === "row" ? [{ kind: "group", brand: l.brand, continued: true }] : [];

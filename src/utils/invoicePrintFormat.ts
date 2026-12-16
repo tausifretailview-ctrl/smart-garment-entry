@@ -26,6 +26,7 @@ export type InvoiceTemplateId =
   | 'krishna-mobile-a5'
   | 'klear-a4'
   | 'wholesale-size-a4'
+  | 'wholesale-size-a4-landscape'
   | 'motas-a4'
   | 'krunal-a4'
   | 'rajhans-a4'
@@ -61,7 +62,19 @@ export function resolvePosInvoiceTemplate(
   return resolveSaleInvoiceTemplate(saleSettings);
 }
 
-/** A4-only invoice templates — always print on A4 portrait. */
+/** Wholesale Size-wise A4 and its landscape version share one layout and the same bill data. */
+export function isWholesaleSizeA4Template(template: string | null | undefined): boolean {
+  return template === 'wholesale-size-a4' || template === 'wholesale-size-a4-landscape';
+}
+
+/** A4 templates printed sideways (A4 landscape). */
+export const A4_LANDSCAPE_INVOICE_TEMPLATES = new Set(['wholesale-size-a4-landscape']);
+
+export function isA4LandscapeInvoiceTemplate(template: string | null | undefined): boolean {
+  return !!template && A4_LANDSCAPE_INVOICE_TEMPLATES.has(template);
+}
+
+/** A4-only invoice templates — always print on A4 (portrait, or landscape for the ones above). */
 export const A4_ONLY_INVOICE_TEMPLATES = new Set([
   'real-tast',
   'gift_tally',
@@ -69,6 +82,7 @@ export const A4_ONLY_INVOICE_TEMPLATES = new Set([
   'wholesale-gst-a4',
   'klear-a4',
   'wholesale-size-a4',
+  'wholesale-size-a4-landscape',
   'motas-a4',
   'krunal-a4',
   'rajhans-a4',
@@ -365,6 +379,7 @@ export const FULL_PAGE_INVOICE_TEMPLATES = new Set([
   'wholesale-gst-a4',
   'klear-a4',
   'wholesale-size-a4',
+  'wholesale-size-a4-landscape',
   'motas-a4',
   'krunal-a4',
   'rajhans-a4',

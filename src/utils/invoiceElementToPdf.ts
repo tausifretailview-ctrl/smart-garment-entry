@@ -117,7 +117,7 @@ async function capturePagedInvoiceTemplatesToPdfBlob(
 ): Promise<Blob | null> {
   const pageEls = Array.from(
     element.querySelectorAll<HTMLElement>(
-      ".retail-erp-invoice-template, .motas-a4-page, .modern-wholesale-page, .krunal-a4-page, .rajhans-a4-page",
+      ".retail-erp-invoice-template, .motas-a4-page, .modern-wholesale-page, .krunal-a4-page, .rajhans-a4-page, .wsa4-landscape-page",
     ),
     // Print-only copies (Krunal A4 DUPLICATE FOR SUPPLIER): the customer's PDF is the original.
   ).filter((el) => el.dataset.pdfSkip !== "true");
@@ -125,8 +125,10 @@ async function capturePagedInvoiceTemplatesToPdfBlob(
 
   const jsPdfFormat = pageFormat === "a5" ? "a5" : "a4";
   const jsPDF = await loadJsPdf();
+  // Wholesale Size-wise A4 Landscape: sideways A4 sheets.
+  const landscape = pageEls[0].classList.contains("wsa4-landscape-page");
   const pdf = new jsPDF({
-    orientation: "portrait",
+    orientation: landscape ? "landscape" : "portrait",
     unit: "mm",
     format: jsPdfFormat,
   });
@@ -138,7 +140,7 @@ async function capturePagedInvoiceTemplatesToPdfBlob(
   });
 
   for (let i = 0; i < pageEls.length; i++) {
-    if (i > 0) pdf.addPage();
+    if (i > 0) pdf.addPage(jsPdfFormat, landscape ? "landscape" : "portrait");
     const canvas = await rasterizeElement(pageEls[i], mobileOptimized, wappConnectPdf);
     const imgData = canvas.toDataURL(mimeType, imageQuality);
     // Fit without stretching — full-bleed stretch warped WhatsApp (WappConnect) A5 Retail ERP PDFs.

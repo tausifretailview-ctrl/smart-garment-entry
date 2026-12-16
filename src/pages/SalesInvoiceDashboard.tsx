@@ -89,6 +89,7 @@ import {
   resolvePosThermalPaper,
   posThermalPageCss,
   getKrishnaA5HorizontalPrintPageStyle,
+  isA4LandscapeInvoiceTemplate,
   isA5PortraitInvoiceTemplate,
   type PosBillFormat,
 } from "@/utils/invoicePrintFormat";
@@ -805,7 +806,9 @@ export default function SalesInvoiceDashboard() {
     (): React.CSSProperties => ({
       width:
         effectiveSaleBillFormat === "a4"
-          ? "210mm"
+          ? isA4LandscapeInvoiceTemplate(invoiceTemplate)
+            ? "297mm"
+            : "210mm"
           : effectiveSaleBillFormat === "thermal"
             ? "80mm"
             : effectiveSaleBillFormat === "a5-horizontal"
@@ -2085,7 +2088,7 @@ export default function SalesInvoiceDashboard() {
     `;
       }
       default: // a4
-        size = 'A4 portrait';
+        size = isA4LandscapeInvoiceTemplate(invoiceTemplate) ? 'A4 landscape' : 'A4 portrait';
         margin = '6mm';
         break;
     }

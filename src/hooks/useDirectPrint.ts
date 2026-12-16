@@ -90,6 +90,8 @@ export const useDirectPrint = (billBarcodeSettings?: DirectPrintSettings | null)
 
         const html = extractInvoiceHTML(invoiceRef, { thermalPaper: receiptPaper });
         const isKrishnaA5 = !!invoiceRef.querySelector('.krishna-mobile-a5-invoice');
+        // Wholesale Size-wise A4 Landscape: A4 sideways, paper size from the template's @page.
+        const isA4Landscape = !!invoiceRef.querySelector('.wsa4-landscape');
 
         // Windows desktop app — silent print via Electron (Settings → Desktop Print)
         if (isElectron() && isDesktopSilentPrintConfigured()) {
@@ -110,7 +112,9 @@ export const useDirectPrint = (billBarcodeSettings?: DirectPrintSettings | null)
                   preferCSSPageSize: true,
                   margins: { marginType: 'none' as const },
                 }
-              : {}),
+              : isA4Landscape
+                ? { landscape: true, preferCSSPageSize: true }
+                : {}),
           });
           if (result.success) {
             toast.success('Invoice sent to printer');

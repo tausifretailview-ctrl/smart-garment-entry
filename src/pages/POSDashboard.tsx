@@ -214,6 +214,7 @@ import {
   toInvoiceWrapperFormat,
   getRealTastA4PrintPageStyle,
   getKrishnaA5HorizontalPrintPageStyle,
+  isA4LandscapeInvoiceTemplate,
   isA5PortraitInvoiceTemplate,
   type PosBillFormat,
 } from "@/utils/invoicePrintFormat";
@@ -886,7 +887,9 @@ const POSDashboard = () => {
       return {
       width:
         effectivePosBillFormat === "a4"
-          ? "210mm"
+          ? isA4LandscapeInvoiceTemplate(posInvoiceTemplate)
+            ? "297mm"
+            : "210mm"
           : effectivePosBillFormat === "a5-horizontal"
             ? "210mm"
             : thermalCss
@@ -2042,7 +2045,7 @@ const POSDashboard = () => {
         margin = '5mm';
         break;
       case 'a4':
-        size = 'A4 portrait';
+        size = isA4LandscapeInvoiceTemplate(posInvoiceTemplate) ? 'A4 landscape' : 'A4 portrait';
         margin = '10mm';
         break;
       case 'thermal': {

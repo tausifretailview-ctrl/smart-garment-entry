@@ -417,6 +417,7 @@ export default function PublicInvoiceView() {
       case 'wholesale-gst-a4': return <WholesaleGstA4Template {...templateProps} />;
       case 'klear-a4': return <KlearA4Template {...templateProps} />;
       case 'wholesale-size-a4': return <WholesaleSizeA4Template {...templateProps} />;
+      case 'wholesale-size-a4-landscape': return <WholesaleSizeA4Template {...templateProps} landscape />;
       case 'motas-a4': return <MotasA4Template {...templateProps} />;
       case 'krunal-a4': return <KrunalA4Template {...templateProps} copyLabels={['ORIGINAL FOR RECIPIENT']} />;
       case 'rajhans-a4': return <RajhansA4Template {...templateProps} />;

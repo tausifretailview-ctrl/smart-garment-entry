@@ -4316,6 +4316,8 @@ export default function Settings() {
                                                 ? "Wholesale GST A4 is a named A4 layout any organization can select — logo, customer GSTIN, per-rate CGST/SGST (or IGST) rows, bank details, UPI QR and editable terms. Paper is A4 only."
                                                 : settings.sale_settings?.invoice_template === "wholesale-size-a4"
                                                   ? "Wholesale Size-wise A4 — shop logo on top, buyer and ship-to side by side, invoice no / date / PO and transport (transporter, vehicle, L.R. no & date), one row per product + colour with a quantity column per size (grouped by brand and HSN), HSN tax summary, bank details, UPI QR and signatory. Paper is A4 only."
+                                                : settings.sale_settings?.invoice_template === "wholesale-size-a4-landscape"
+                                                  ? "Wholesale Size-wise A4 Landscape — same details as Wholesale Size-wise A4 on a sideways A4 sheet: room for more size columns, Color and MRP before HSN, dispatch details beside the invoice details, header and page footer on every page. Paper is A4 landscape."
                                                 : settings.sale_settings?.invoice_template === "klear-a4"
                                                   ? "Klear A4 is a named A4 layout any organization can select — one row per product with a quantity column per size, blended CGST/SGST, bank details and UPI QR. Paper is A4 only."
                                                   : settings.sale_settings?.invoice_template === "motas-a4"

@@ -70,6 +70,8 @@ export const PrintPreviewDialog: React.FC<PrintPreviewDialogProps> = ({
   const [isSavingPdf, setIsSavingPdf] = useState(false);
   const [previewScale, setPreviewScale] = useState(compactLayout ? 0.42 : 0.95);
   const [sheetSize, setSheetSize] = useState({ width: 0, height: 0 });
+  // A4 landscape templates (Wholesale Size-wise A4 Landscape) mark their root with `.wsa4-landscape`.
+  const [a4Landscape, setA4Landscape] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const scaleWrapRef = useRef<HTMLDivElement>(null);
@@ -173,7 +175,7 @@ export const PrintPreviewDialog: React.FC<PrintPreviewDialogProps> = ({
     const viewport = viewportRef.current;
     if (!viewport) return;
     const updateScale = () => {
-      const paperPx = mmToCssPx(paperWidthMm(selectedFormat, thermalPaper));
+      const paperPx = mmToCssPx(selectedFormat === 'a4' && a4Landscape ? 297 : paperWidthMm(selectedFormat, thermalPaper));
       const pad = compactLayout ? 12 : 24;
       const available = Math.max(120, viewport.clientWidth - pad);
       const maxScale = compactLayout ? 1 : 0.95;
@@ -183,7 +185,7 @@ export const PrintPreviewDialog: React.FC<PrintPreviewDialogProps> = ({
     const ro = new ResizeObserver(updateScale);
     ro.observe(viewport);
     return () => ro.disconnect();
-  }, [open, selectedFormat, thermalPaper, compactLayout]);
+  }, [open, selectedFormat, thermalPaper, compactLayout, a4Landscape]);
 
   useEffect(() => {
     if (!open) return;
@@ -191,6 +193,7 @@ export const PrintPreviewDialog: React.FC<PrintPreviewDialogProps> = ({
     if (!el) return;
     const measure = () => {
       setSheetSize({ width: el.scrollWidth, height: el.scrollHeight });
+      setA4Landscape(!!el.querySelector('.wsa4-landscape'));
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -207,7 +210,7 @@ export const PrintPreviewDialog: React.FC<PrintPreviewDialogProps> = ({
       case 'thermal':
         return thermalReceiptBrowserPageSize(thermalPaper);
       default:
-        return 'A4 portrait';
+        return a4Landscape ? 'A4 landscape' : 'A4 portrait';
     }
   };
 
@@ -421,8 +424,8 @@ export const PrintPreviewDialog: React.FC<PrintPreviewDialogProps> = ({
         };
       default:
         return {
-          width: '210mm',
-          minHeight: '297mm',
+          width: a4Landscape ? '297mm' : '210mm',
+          minHeight: a4Landscape ? '210mm' : '297mm',
           maxHeight: 'none',
           overflow: 'visible',
         };

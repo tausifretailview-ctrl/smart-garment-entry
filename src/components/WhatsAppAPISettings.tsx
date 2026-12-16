@@ -1550,6 +1550,7 @@ export const WhatsAppAPISettings = () => {
                     <SelectItem value="wholesale-gst-a4">Wholesale GST A4</SelectItem>
                     <SelectItem value="klear-a4">Klear A4</SelectItem>
                     <SelectItem value="wholesale-size-a4">Wholesale Size-wise A4</SelectItem>
+                    <SelectItem value="wholesale-size-a4-landscape">Wholesale Size-wise A4 Landscape</SelectItem>
                     <SelectItem value="motas-a4">Motas A4</SelectItem>
                     <SelectItem value="krunal-a4">Krunal A4</SelectItem>
                     <SelectItem value="rajhans-a4">Rajhans A4</SelectItem>
