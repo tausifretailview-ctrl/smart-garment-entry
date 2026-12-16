@@ -95,6 +95,8 @@ describe("Rajhans A4 (Krazykat layout) figures", () => {
     });
     expect(inv.lines.map((l) => [l.rate, l.discountPercent, l.amount])).toEqual([[435, 4.76, 2485.71], [435, 4.76, 2485.71]]);
     expect(inv.totals).toMatchObject({ amount: 4971.42, discount: 0, totalDiscount: 248.58, taxable: 4971.42, cgst: 124.29, sgst: 124.29 });
+    // Under the items: Gross Amount 5,220, Discount 4.76 % 248.58, Taxable Amount 4,971.42.
+    expect(inv.totals).toMatchObject({ gross: 5220, lineDiscount: 248.58, lineDiscountPercent: "4.76" });
     expect(inv.taxRows[0]).toMatchObject({ rate: 5, cgst: 124.29, sgst: 124.29, igst: 0 });
   });
 
