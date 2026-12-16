@@ -355,6 +355,7 @@ import {
 } from "@/lib/data/purchaseSaveInParts";
 import {
   groupProductByBarcode,
+  isShortNumericProductCode,
   type GroupBarcodeProduct,
   type OrgGroupBarcodesDb,
 } from "@/lib/data/orgGroupBarcodes";
@@ -855,6 +856,23 @@ const PurchaseEntry = () => {
   const [groupBarcodeLoading, setGroupBarcodeLoading] = useState(false);
   const searchQueryLatestRef = useRef("");
   searchQueryLatestRef.current = searchQuery;
+  /** Show the "Load & add" offer when another group shop has this barcode and this shop does not. */
+  const checkGroupBarcodeOffer = async (barcode: string) => {
+    const orgId = currentOrganization?.id;
+    if (!orgId || !barcode) return;
+    const offer = await groupProductByBarcode(
+      supabase as unknown as OrgGroupBarcodesDb,
+      orgId,
+      barcode,
+      false,
+    ).catch(() => null);
+    if (
+      offer?.status === "found" &&
+      normalizeProductSearchTerm(searchQueryLatestRef.current) === barcode
+    ) {
+      setGroupBarcodeOffer(offer);
+    }
+  };
   const [searchResults, setSearchResults] = useState<ProductVariant[]>([]);
   const [showSearch, setShowSearch] = useState(false);
   const [showSizeGrid, setShowSizeGrid] = useState(false);
@@ -3213,20 +3231,7 @@ const PurchaseEntry = () => {
           }
           await searchProducts(searchQuery);
           // Not in this shop: another shop of the group may have it (PRC product codes).
-          const orgId = currentOrganization?.id;
-          if (!orgId) return;
-          const offer = await groupProductByBarcode(
-            supabase as unknown as OrgGroupBarcodesDb,
-            orgId,
-            barcode,
-            false,
-          ).catch(() => null);
-          if (
-            offer?.status === "found" &&
-            normalizeProductSearchTerm(searchQueryLatestRef.current) === barcode
-          ) {
-            setGroupBarcodeOffer(offer);
-          }
+          await checkGroupBarcodeOffer(barcode);
         })();
       }, 280);
       return () => {
@@ -3238,6 +3243,14 @@ const PurchaseEntry = () => {
     }
 
     searchProducts(searchQuery);
+
+    // Short product codes (PRC 126, 196: too short to count as a scan) may be a barcode only
+    // another shop of the group has. Look once typing pauses.
+    const shortCode = normalizeProductSearchTerm(searchQuery);
+    if (isShortNumericProductCode(shortCode)) {
+      const timer = setTimeout(() => void checkGroupBarcodeOffer(shortCode), 300);
+      return () => clearTimeout(timer);
+    }
   }, [searchQuery]);
 
   // Close product search dropdown when clicking outside (desktop + mobile toolbar search)
@@ -9489,6 +9502,13 @@ const PurchaseEntry = () => {
                     }
                     if (e.key === "Enter") {
                       e.preventDefault();
+                      if (
+                        groupBarcodeOffer &&
+                        groupBarcodeOffer.barcode === normalizeProductSearchTerm(searchQuery)
+                      ) {
+                        void resolvePurchaseBarcodeScan(groupBarcodeOffer.barcode);
+                        return;
+                      }
                       if (looksLikePurchaseBarcodeScan(searchQuery)) {
                         if (barcodeScanResolveTimerRef.current) {
                           clearTimeout(barcodeScanResolveTimerRef.current);
@@ -9761,6 +9781,13 @@ const PurchaseEntry = () => {
                       }
                       if (e.key === "Enter") {
                         e.preventDefault();
+                        if (
+                          groupBarcodeOffer &&
+                          groupBarcodeOffer.barcode === normalizeProductSearchTerm(searchQuery)
+                        ) {
+                          void resolvePurchaseBarcodeScan(groupBarcodeOffer.barcode);
+                          return;
+                        }
                         if (looksLikePurchaseBarcodeScan(searchQuery)) {
                           if (barcodeScanResolveTimerRef.current) {
                             clearTimeout(barcodeScanResolveTimerRef.current);
@@ -9792,6 +9819,16 @@ const PurchaseEntry = () => {
                   />
                   {showSearch && searchResults.length > 0 && (
                     <PurchaseToolbarSearchDropdown
+                      header={
+                        groupBarcodeOffer &&
+                        groupBarcodeOffer.barcode === normalizeProductSearchTerm(searchQuery) ? (
+                          <PurchaseGroupBarcodeOffer
+                            offer={groupBarcodeOffer}
+                            loading={groupBarcodeLoading}
+                            onLoad={() => void resolvePurchaseBarcodeScan(groupBarcodeOffer.barcode)}
+                          />
+                        ) : null
+                      }
                       results={searchResults}
                       selectedIndex={selectedSearchIndex}
                       onHoverIndex={setSelectedSearchIndex}

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -226,7 +227,10 @@ export function PurchaseToolbarSearchDropdown<T extends PurchaseSearchRow & { pr
   onHoverIndex,
   onSelect,
   onAddAllVariants,
+  header,
 }: {
+  /** Shown above the results (Purchase: "Load & add" a barcode another group shop has). */
+  header?: ReactNode;
   results: T[];
   selectedIndex: number;
   onHoverIndex: (index: number) => void;
@@ -236,6 +240,7 @@ export function PurchaseToolbarSearchDropdown<T extends PurchaseSearchRow & { pr
 }) {
   return (
     <div className="purchase-search-dropdown absolute left-0 top-full mt-1 w-full min-w-[560px] bg-popover border border-border rounded-md shadow-lg z-[100] max-h-[420px] overflow-auto">
+      {header ? <div className="p-2 border-b border-border">{header}</div> : null}
       {results.map((result, idx) => {
         const selected = idx === selectedIndex;
         const rates = purchaseSearchRateLabels(result);

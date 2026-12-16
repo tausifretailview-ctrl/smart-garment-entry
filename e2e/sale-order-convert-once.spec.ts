@@ -55,7 +55,7 @@ test("Convert to Sale Bill: the order's quantities are taken first, then the bil
   seed(backend);
   const { create } = await openConvert(page);
   await create.click();
-  await expect(page.getByText("Sale Bill INV/26-27/101 created from order")).toBeVisible();
+  await expect(page.getByText("Sale Bill INV/26-27/101 created from order", { exact: true }).first()).toBeVisible();
 
   const kinds = backend.calls
     .filter((c) => ["sale_order_items", "sales", "sale_items", "sale_orders", "save_sale_with_items_atomic"].includes(c.name))
