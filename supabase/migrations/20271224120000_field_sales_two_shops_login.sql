@@ -11,9 +11,11 @@
 -- 2. "Login used on another phone" in the second shop.
 --    Both shops had his phone set up with the app's old random id. From APK 1.6 the first shop he
 --    opened moved to the Android id and the app forgot the old id, so the second shop kept the old
---    id and refused the same phone. claim_salesman_device now also moves a shop that still has an
---    old random id (not "and-...") when this same login is already set to this Android id in
---    another shop. The app (from this release) also keeps sending the old id.
+--    id and refused the same phone. Also (NARAYAN, 16 Dec): the Android id changes when the app is
+--    reinstalled from an APK signed with another key (a debug APK built on another computer), so
+--    one shop took the new id and the other refused it. claim_salesman_device now also moves a
+--    shop when this same login is already set to this Android id in another shop and this shop
+--    has the old random id or the same phone model. The app also keeps sending the old id.
 --
 -- Safe to run more than once. Undo: DROP FUNCTION public.field_sales_mobile_logins(uuid, text);
 -- and run claim_salesman_device of 20270812120000_field_sales_phone_id_after_reinstall.sql again.
@@ -103,11 +105,13 @@ BEGIN
     v_row.device_id := p_device_id;
   END IF;
 
-  -- SQL 187: this shop still has an old random id, and another shop of this same login is
-  -- already set to this Android id (the old id was moved there and then forgotten by the app).
+  -- SQL 187: this same login is already set to this phone in another shop. Move this shop too
+  -- when it still has the phone's old random id (not "and-..."), or when it has the same phone
+  -- model (Android id changed: the app was reinstalled from an APK signed with another key).
   IF v_row.device_id IS DISTINCT FROM p_device_id
      AND p_device_id LIKE 'and-%'
-     AND v_row.device_id NOT LIKE 'and-%'
+     AND (v_row.device_id NOT LIKE 'and-%'
+          OR (v_label IS NOT NULL AND v_row.device_label = v_label))
      AND EXISTS (
        SELECT 1 FROM public.salesman_devices d
        WHERE d.user_id = v_uid AND d.organization_id <> p_organization_id AND d.device_id = p_device_id
