@@ -31,6 +31,8 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Loader2, Receipt, Search, ChevronDown, ChevronRight, Printer, Plus, Home, Edit, Trash2, Database, ArrowUpDown, Wallet, Settings2, CheckCircle2, Clock, ShoppingCart, FileText, X, RefreshCw, Barcode, Eye, CreditCard, Camera, Lock, LockOpen, ZoomIn, FileSpreadsheet, Ban, Building2, FileDown, IndianRupee, AlertTriangle } from "lucide-react";
 import { PrintPurchaseBillDialog } from "@/components/PrintPurchaseBillDialog";
+import { SupplierAdvanceAdjustBox } from "@/components/purchase/SupplierAdvanceAdjustBox";
+import { fetchSupplierAdvanceTotals } from "@/utils/supplierAdvance";
 import { readShopShortName } from "@/lib/shopShortName";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { format, formatDistanceToNow } from "date-fns";
@@ -1803,6 +1805,29 @@ const PurchaseBillDashboard = () => {
   const totalPages = useMemo(() => Math.ceil((billsQueryData?.totalCount || filteredBills.length) / itemsPerPage), [billsQueryData, filteredBills.length, itemsPerPage]);
   const paginatedBills = filteredBills;
 
+  /** Suppliers on this page with a pending bill: their unadjusted advance, for the Balance chip. */
+  const pendingSupplierIdsOnPage = useMemo(() => {
+    const ids = new Set<string>();
+    for (const b of paginatedBills) {
+      if (!b.supplier_id || b.is_cancelled) continue;
+      if (getPurchaseBillPendingAmount(b) > 0.01) ids.add(b.supplier_id);
+    }
+    return [...ids].sort();
+  }, [paginatedBills]);
+  const { data: advanceBySupplier } = useQuery({
+    queryKey: ["supplier-advances", currentOrganization?.id, "page", pendingSupplierIdsOnPage],
+    queryFn: async () => {
+      const m = await fetchSupplierAdvanceTotals(supabase, currentOrganization!.id, pendingSupplierIdsOnPage);
+      const out: Record<string, number> = {};
+      m.forEach((v, k) => {
+        if (v.totalAvailable > 0.009) out[k] = v.totalAvailable;
+      });
+      return out;
+    },
+    enabled: !!currentOrganization?.id && pendingSupplierIdsOnPage.length > 0,
+    staleTime: 60 * 1000,
+  });
+
   // Memoized event handlers (defined after filteredBills/paginatedBills)
   // Bills of other shops ("All shops") are never selected: bulk actions change this shop only.
   const selectableBills = useMemo(
@@ -2120,15 +2145,29 @@ const PurchaseBillDashboard = () => {
         }
         const pending = getPurchaseBillPendingAmount(bill);
         const settled = pending <= 0.01;
+        const supplierAdvance =
+          !settled && bill.supplier_id && !isOtherShopBill(bill) ? advanceBySupplier?.[bill.supplier_id] ?? 0 : 0;
         return (
-          <span
-            className={cn(
-              "text-right block whitespace-nowrap text-[15px] font-bold tabular-nums",
-              settled ? "text-slate-400" : "text-red-600 dark:text-red-400",
+          <span className="block text-right">
+            <span
+              className={cn(
+                "block whitespace-nowrap text-[15px] font-bold tabular-nums",
+                settled ? "text-slate-400" : "text-red-600 dark:text-red-400",
+              )}
+              title={settled ? "Fully paid" : `Pending ₹${pending.toLocaleString("en-IN")}`}
+            >
+              ₹{pending.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
+            {supplierAdvance > 0 && (
+              <button
+                type="button"
+                className="mt-0.5 inline-block whitespace-nowrap rounded border border-emerald-300 bg-emerald-50 px-1.5 text-[11px] font-semibold tabular-nums text-emerald-700 hover:bg-emerald-100"
+                title="Supplier has advance paid that is not adjusted to any bill. Click to adjust."
+                onClick={(e) => handleOpenPaymentDialog(bill, e)}
+              >
+                Adv ₹{supplierAdvance.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+              </button>
             )}
-            title={settled ? "Fully paid" : `Pending ₹${pending.toLocaleString("en-IN")}`}
-          >
-            ₹{pending.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </span>
         );
       },
@@ -2292,7 +2331,7 @@ const PurchaseBillDashboard = () => {
       size: 172,
       minSize: 112,
     },
-  ], [selectedBills, paginatedBills, selectableBills, toggleSelectAll, toggleSelectBill, billItems, currentPage, itemsPerPage, printingBill, pdfLoading, pdfBill, handleOpenPurchaseBillPdf, deletingBill, uploadingImageForBill, togglingLock, shopScope.isCrossShop, shopScope.shopName, isOtherShopBill, openInShop]);
+  ], [selectedBills, paginatedBills, selectableBills, toggleSelectAll, toggleSelectBill, billItems, currentPage, itemsPerPage, printingBill, pdfLoading, pdfBill, handleOpenPurchaseBillPdf, deletingBill, uploadingImageForBill, togglingLock, shopScope.isCrossShop, shopScope.shopName, isOtherShopBill, openInShop, advanceBySupplier]);
 
   // Render sub-row content for expanded bills
   const renderSubRow = useCallback((bill: PurchaseBill) => {
@@ -2619,6 +2658,20 @@ const PurchaseBillDashboard = () => {
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-3">
+              {selectedBillForPayment && currentOrganization && !isOtherShopBill(selectedBillForPayment) && (
+                <SupplierAdvanceAdjustBox
+                  organizationId={currentOrganization.id}
+                  supplierId={selectedBillForPayment.supplier_id}
+                  supplierName={selectedBillForPayment.supplier_name}
+                  billId={selectedBillForPayment.id}
+                  billRef={selectedBillForPayment.supplier_invoice_no || selectedBillForPayment.software_bill_no || selectedBillForPayment.id.slice(0, 8)}
+                  pending={getPurchaseBillPendingAmount(selectedBillForPayment)}
+                  onAdjusted={() => {
+                    setShowPaymentDialog(false);
+                    setSelectedBillForPayment(null);
+                  }}
+                />
+              )}
               <div className="space-y-2">
                 <Label>Payment Amount</Label>
                 <Input type="number" value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} />
@@ -3379,6 +3432,20 @@ const PurchaseBillDashboard = () => {
                 </div>
               </div>
 
+              {selectedBillForPayment && currentOrganization && !isOtherShopBill(selectedBillForPayment) && (
+                <SupplierAdvanceAdjustBox
+                  organizationId={currentOrganization.id}
+                  supplierId={selectedBillForPayment.supplier_id}
+                  supplierName={selectedBillForPayment.supplier_name}
+                  billId={selectedBillForPayment.id}
+                  billRef={selectedBillForPayment.supplier_invoice_no || selectedBillForPayment.software_bill_no || selectedBillForPayment.id.slice(0, 8)}
+                  pending={getPurchaseBillPendingAmount(selectedBillForPayment)}
+                  onAdjusted={() => {
+                    setShowPaymentDialog(false);
+                    setSelectedBillForPayment(null);
+                  }}
+                />
+              )}
               <div className="space-y-2">
                 <Label htmlFor="payment-amount">Payment Amount</Label>
                 <Input

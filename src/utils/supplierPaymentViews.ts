@@ -22,6 +22,8 @@ export const SUPPLIER_PAYMENT_VIEW_QUERY_KEYS = [
   "purchase-bills-summary",
   "purchase-summary",
   "journal-vouchers",
+  // Supplier advance list (Supplier Payment tab) and the advance chips on the Purchase dashboard.
+  "supplier-advances",
 ] as const;
 
 /**
