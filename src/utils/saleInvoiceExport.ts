@@ -139,3 +139,124 @@ export async function downloadSaleInvoiceExcel(data: SaleInvoiceExportData): Pro
     { preferDownload: true },
   );
 }
+
+// ── Purchase import file ("PT file") ─────────────────────────────────────────
+// A wholesale shop sends this to its customer, who imports it as a Purchase Bill
+// (Purchase Entry → Import Excel auto-maps these headers; other software can map them too).
+
+/** Extra product details for the purchase file, looked up from Product Master. */
+export interface PurchaseImportProductInfo {
+  category?: string | null;
+  brand?: string | null;
+  style?: string | null;
+  uom?: string | null;
+}
+
+export interface PurchaseImportFileData {
+  /** Our shop: becomes the customer's supplier. */
+  supplierName: string;
+  billNo: string;
+  date: Date;
+  taxType?: "inclusive" | "exclusive" | string;
+  lines: Array<SaleInvoiceExportLine & PurchaseImportProductInfo>;
+  /** Bill net payable (after flat discount, charges and round off). */
+  netAmount: number;
+  otherCharges?: number;
+  roundOff?: number;
+}
+
+/** Header names match the Purchase Bill Excel import aliases so every column auto-maps. */
+export const PURCHASE_IMPORT_HEADERS = [
+  "Supplier Name",
+  "Bill No",
+  "Bill Date",
+  "Other Charges",
+  "Product Name",
+  "Category",
+  "Brand",
+  "Style",
+  "Color",
+  "HSN Code",
+  "GST %",
+  "UOM",
+  "Size",
+  "Barcode",
+  "Purchase Price",
+  "Sale Price",
+  "MRP",
+  "Qty",
+  "Amount",
+] as const;
+
+/**
+ * One row per bill line. Purchase Price is the customer's cost per piece before GST:
+ * the line's net (after line discount, with the bill's flat discount / points spread
+ * over the lines in proportion), less GST. So Σ Amount × (1 + GST%) + Other Charges
+ * comes back to the bill's net payable (within round off).
+ * Bill-level columns (supplier, bill no, date, other charges) are filled on the first row only.
+ */
+export function buildPurchaseImportRows(data: PurchaseImportFileData): (string | number)[][] {
+  const lines = data.lines.filter((l) => (Number(l.qty) || 0) !== 0);
+  const linesTotal = lines.reduce((s, l) => s + (Number(l.total) || 0), 0);
+  const other = Number(data.otherCharges) || 0;
+  const goodsNet = (Number(data.netAmount) || 0) - other - (Number(data.roundOff) || 0);
+  // Ratio of what the customer pays for goods vs. the sum of line totals (flat discount, points).
+  let ratio = linesTotal > 0 ? goodsNet / linesTotal : 1;
+  if (!Number.isFinite(ratio) || ratio <= 0 || ratio > 1.5) ratio = 1;
+
+  const rows: (string | number)[][] = [[...PURCHASE_IMPORT_HEADERS]];
+  lines.forEach((l, i) => {
+    const qty = Number(l.qty) || 0;
+    const gst = Number(l.gstPercent) || 0;
+    // l.total already includes GST on both inclusive and exclusive bills.
+    const lineNetInclGst = (Number(l.total) || 0) * ratio;
+    const taxable = lineNetInclGst / (1 + gst / 100);
+    const purPrice = qty ? round2(taxable / qty) : 0;
+    const mrp = round2(l.mrp ?? 0);
+    const first = i === 0;
+    rows.push([
+      first ? data.supplierName || "" : "",
+      first ? data.billNo || "" : "",
+      first ? format(data.date, "dd/MM/yyyy") : "",
+      first && other ? round2(other) : "",
+      l.productName || "",
+      l.category || "",
+      l.brand || "",
+      l.style || "",
+      l.color || "",
+      l.hsn || "",
+      round2(gst),
+      l.uom || "NOS",
+      l.size || "",
+      l.barcode || "",
+      purPrice,
+      mrp > 0 ? mrp : round2(l.rate),
+      mrp,
+      qty,
+      round2(purPrice * qty),
+    ]);
+  });
+  return rows;
+}
+
+/** `Purchase_INV-26-27-61_16122026` */
+export function purchaseImportFileBase(billNo: string, date: Date): string {
+  return saleInvoiceExportFileBase(billNo, date).replace(/^Invoice_/, "Purchase_");
+}
+
+/** Build the purchase-import .xlsx and hand it to the browser / phone share sheet. */
+export async function downloadPurchaseImportExcel(data: PurchaseImportFileData): Promise<FileDeliveryResult> {
+  const XLSX = await loadXlsx();
+  const ws = XLSX.utils.aoa_to_sheet(buildPurchaseImportRows(data));
+  ws["!cols"] = PURCHASE_IMPORT_HEADERS.map((h) => ({ wch: h === "Product Name" ? 30 : h === "Supplier Name" ? 24 : 12 }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Purchase");
+  const out = XLSX.write(wb, { bookType: "xlsx", type: "array" }) as ArrayBuffer;
+  const mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  return deliverFileBlob(
+    new Blob([out], { type: mime }),
+    `${purchaseImportFileBase(data.billNo, data.date)}.xlsx`,
+    mime,
+    { preferDownload: true },
+  );
+}

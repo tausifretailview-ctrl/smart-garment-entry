@@ -56,3 +56,60 @@ describe("saleInvoiceExport", () => {
     expect(saleInvoicePdfPageFormat(undefined)).toBe("a4");
   });
 });
+
+import { PURCHASE_IMPORT_HEADERS, buildPurchaseImportRows } from "./saleInvoiceExport";
+import { autoMapFields, purchaseBillFields } from "./excelImportUtils";
+
+describe("purchase import file (PT)", () => {
+  it("every header auto-maps to its own Purchase Bill import field", () => {
+    const map = autoMapFields([...PURCHASE_IMPORT_HEADERS], purchaseBillFields);
+    expect(map).toEqual({
+      "Supplier Name": "bill_supplier_name",
+      "Bill No": "bill_supplier_invoice_no",
+      "Bill Date": "bill_date",
+      "Other Charges": "bill_other_charges",
+      "Product Name": "product_name",
+      Category: "category",
+      Brand: "brand",
+      Style: "style",
+      Color: "color",
+      "HSN Code": "hsn_code",
+      "GST %": "gst_per",
+      UOM: "uom",
+      Size: "size",
+      Barcode: "barcode",
+      "Purchase Price": "pur_price",
+      "Sale Price": "sale_price",
+      MRP: "mrp",
+      Qty: "qty",
+      Amount: "line_total",
+    });
+  });
+
+  it("puts bill details on row 1, cost before GST, and spreads flat discount so it tallies", () => {
+    const rows = buildPurchaseImportRows({
+      supplierName: "EZZY WHOLESALE",
+      billNo: "INV/26-27/61",
+      date: new Date(2026, 11, 16),
+      taxType: "inclusive",
+      // lines 1050 + 1000 = 2050; flat discount 50 → goods 2000; +100 charges = 2100
+      netAmount: 2100,
+      otherCharges: 100,
+      roundOff: 0,
+      lines: [
+        { productName: "SHIRT", qty: 2, mrp: 799, rate: 525, gstPercent: 5, total: 1050, category: "SHIRTS", brand: "ABC", uom: "PCS" },
+        { productName: "SERVICE", qty: 1, rate: 1000, gstPercent: 0, total: 1000 },
+      ],
+    });
+    expect(rows[0]).toEqual([...PURCHASE_IMPORT_HEADERS]);
+    expect(rows[1].slice(0, 4)).toEqual(["EZZY WHOLESALE", "INV/26-27/61", "16/12/2026", 100]);
+    expect(rows[2].slice(0, 4)).toEqual(["", "", "", ""]);
+    const ratio = 2000 / 2050;
+    expect(rows[1][14]).toBe(Math.round((1050 * ratio) / 1.05 / 2 * 100) / 100);
+    expect(rows[1][15]).toBe(799); // sale price = MRP
+    expect(rows[2][15]).toBe(1000); // no MRP → rate
+    expect(rows[2][11]).toBe("NOS");
+    const goods = rows.slice(1).reduce((s, r) => s + Number(r[18]) * (1 + Number(r[10]) / 100), 0);
+    expect(Math.abs(goods + 100 - 2100)).toBeLessThan(0.1);
+  });
+});
