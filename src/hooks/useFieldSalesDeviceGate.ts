@@ -76,8 +76,8 @@ export function useFieldSalesDeviceGate(opts: { organizationId?: string | null; 
   return {
     state,
     claim: query.data?.claim ?? null,
-    // The id location points are sent with: the one the server accepted (offline: the id it knew last).
-    deviceId: query.data?.deviceId ?? ids?.previous ?? ids?.id ?? null,
+    // The id location points are sent with: the one the server accepted (offline: this phone's id).
+    deviceId: query.data?.deviceId ?? ids?.id ?? null,
     recheck: () => query.refetch(),
     isRechecking: query.isFetching,
   };

@@ -8,11 +8,14 @@ import { Loader2, AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail, ShoppingBag,
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { validateAuth } from "@/lib/validations";
-import { fieldSalesLoginIdToEmail } from "@/lib/fieldSalesLogin";
+import { fieldSalesLoginIdToEmail, otherShopMobileLogins } from "@/lib/fieldSalesLogin";
+
 import { storeOrgSlug } from "@/lib/orgSlug";
 import { useFieldSalesManifest } from "@/hooks/useFieldSalesManifest";
 import { FieldSalesInstallCard } from "@/components/fieldSales/FieldSalesInstallCard";
 import { ChangeOrganization } from "@/components/orgLogin/ChangeOrganization";
+
+type LoginRpcFn = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
 
 interface Organization {
   id: string;
@@ -170,10 +173,28 @@ export default function FieldSalesAuth() {
       await supabase.auth.signOut({ scope: 'local' });
       localStorage.removeItem('auth_refresh_lock');
 
-      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+      let { data: authData, error: authError } = await supabase.auth.signInWithPassword({
         email: loginEmail,
         password,
       });
+
+      // Same salesman in two shops: his mobile login may be the other shop's (SQL 187).
+      if (authError && /invalid login credentials/i.test(authError.message)) {
+        const others = await otherShopMobileLogins(
+          (fn, args) => (supabase as unknown as { rpc: LoginRpcFn }).rpc(fn, args),
+          organization.id,
+          email,
+          loginEmail,
+        );
+        for (const other of others) {
+          const retry = await supabase.auth.signInWithPassword({ email: other, password });
+          if (!retry.error) {
+            authData = retry.data;
+            authError = null;
+            break;
+          }
+        }
+      }
 
       if (authError) {
         const newAttempts = loginAttempts + 1;

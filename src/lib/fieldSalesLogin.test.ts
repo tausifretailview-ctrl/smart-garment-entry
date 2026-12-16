@@ -7,6 +7,7 @@ import {
   loginDisplayName,
   mobileFromFieldSalesLoginEmail,
   normalizeLoginMobile,
+  otherShopMobileLogins,
 } from "./fieldSalesLogin";
 
 describe("Field Sales login by mobile number", () => {
@@ -110,5 +111,23 @@ describe("addSalesmanLoginToShop", () => {
     await expect(
       addSalesmanLoginToShop({ ...args, fetchImpl: reply(403, { error: "Only platform admins or organization admins can add users" }) }),
     ).rejects.toThrow("Only a shop admin can add the login to this shop.");
+  });
+});
+
+describe("otherShopMobileLogins (same salesman in two shops, SQL 187)", () => {
+  const rpcWith = (data: unknown, error: unknown = null) => vi.fn(async () => ({ data, error }));
+  it("gives the other shop's mobile login of the number, not the one tried", async () => {
+    const rpc = rpcWith(["7385990258.jindal-trading@fieldsales.ezzy.shop", "7385990258.deejay-sons@fieldsales.ezzy.shop"]);
+    await expect(
+      otherShopMobileLogins(rpc, "org", "7385990258", "7385990258.deejay-sons@fieldsales.ezzy.shop"),
+    ).resolves.toEqual(["7385990258.jindal-trading@fieldsales.ezzy.shop"]);
+    expect(rpc).toHaveBeenCalledWith("field_sales_mobile_logins", { p_organization_id: "org", p_mobile: "7385990258" });
+  });
+  it("nothing for an email, a server without SQL 187, or junk", async () => {
+    const rpc = rpcWith(["x"]);
+    await expect(otherShopMobileLogins(rpc, "org", "ravi@gmail.com", "ravi@gmail.com")).resolves.toEqual([]);
+    expect(rpc).not.toHaveBeenCalled();
+    await expect(otherShopMobileLogins(rpcWith(null, { code: "PGRST202" }), "org", "7385990258", "a")).resolves.toEqual([]);
+    await expect(otherShopMobileLogins(rpcWith(["someone@gmail.com"]), "org", "7385990258", "a")).resolves.toEqual([]);
   });
 });

@@ -44,6 +44,40 @@ export function fieldSalesLoginIdToEmail(typed: string, orgSlug: string | null |
   return fieldSalesLoginEmail(t, orgSlug) ?? t;
 }
 
+type LoginRpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
+
+/**
+ * The same salesman in two shops (SQL 187): his login was made in one shop
+ * (7385990258.jindal-trading@...) and linked to the other in Employee Master. In the other shop's
+ * app the typed mobile first becomes that shop's login, which does not exist. These are the mobile
+ * logins of the number that are Field Sales salesmen of this shop, other than the one tried.
+ * Empty for an email, without SQL 187, or on any error.
+ */
+export async function otherShopMobileLogins(
+  rpc: LoginRpc,
+  organizationId: string,
+  typed: string,
+  alreadyTried: string,
+): Promise<string[]> {
+  const t = String(typed ?? "").trim();
+  if (!t || t.includes("@") || !normalizeLoginMobile(t)) return [];
+  try {
+    const { data, error } = await rpc("field_sales_mobile_logins", { p_organization_id: organizationId, p_mobile: t });
+    if (error || !Array.isArray(data)) return [];
+    const tried = alreadyTried.toLowerCase();
+    const out: string[] = [];
+    for (const row of data) {
+      const email = String(typeof row === "string" ? row : (row as { field_sales_mobile_logins?: string })?.field_sales_mobile_logins ?? "")
+        .trim()
+        .toLowerCase();
+      if (email && email !== tried && mobileFromFieldSalesLoginEmail(email) && !out.includes(email)) out.push(email);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 /** The mobile number of a mobile-number login, for showing instead of its hidden email. */
 export function mobileFromFieldSalesLoginEmail(email: string | null | undefined): string | null {
   const m = /^(\d{8,15})\.[a-z0-9-]+@fieldsales\.ezzy\.shop$/i.exec(String(email ?? "").trim());
