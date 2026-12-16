@@ -466,7 +466,7 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
                 if (!discPctEditing) actions.beginEditWithSnapshot(item.discountPercent);
               }}
               onWheel={(e) => (e.target as HTMLInputElement).blur()}
-              className="w-16 h-9 text-right text-[15px] bg-white border border-slate-200 shadow-none focus-visible:ring-1 ml-auto tabular-nums rounded-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              className="w-full min-w-0 h-9 text-right text-[15px] bg-white border border-slate-200 shadow-none focus-visible:ring-1 ml-auto tabular-nums rounded-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
             {historicalRate !== null && Math.abs((item.discountPercent || 0) - historicalRate) > 0.009 && (
               <Tooltip>
