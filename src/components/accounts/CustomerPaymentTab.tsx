@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { CalendarIcon, Plus, TrendingDown, Printer, Check, ChevronsUpDown, Pencil, Trash2, ChevronLeft, ChevronRight, Coins, Send, Link2, Zap, Wallet, RefreshCw, ChevronDown } from "lucide-react";
+import { CalendarIcon, MessageCircle, Plus, TrendingDown, Printer, Check, ChevronsUpDown, Pencil, Trash2, ChevronLeft, ChevronRight, Coins, Send, Link2, Zap, Wallet, RefreshCw, ChevronDown } from "lucide-react";
 import { Filter, Layers } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +27,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { applyRecomputedSalePaymentState } from "@/utils/recomputeSalePaymentState";
 import { newReceiptSubmissionId, receiptRequestId } from "@/utils/receiptIdempotency";
 import { toast } from "sonner";
+import { buildPaymentReceiptWhatsAppMessage, paymentReceiptWhatsAppUrl } from "@/utils/paymentReceiptWhatsApp";
 import {
   deleteJournalEntryByReference,
   recordCustomerAdvanceApplicationJournalEntry,
@@ -1607,6 +1608,52 @@ export function CustomerPaymentTab({
 
   const partyNameCtx = { tab: "customer-payment" as const, sales, customers };
 
+  /** Receipt (dialog / WhatsApp) for a saved receipt voucher, with balances as they were then. */
+  const buildVoucherReceipt = async (voucher: any, customerName: string) => {
+    const invoice = sales?.find((s) => s.id === voucher.reference_id);
+    const customer = voucher.reference_type === "customer"
+      ? customers?.find((c) => c.id === voucher.reference_id)
+      : (invoice?.customer_id ? customers?.find((c) => c.id === invoice.customer_id) : null);
+    const paid = Number(voucher.total_amount) || 0;
+    const discAmt = Number(voucher.discount_amount) || 0;
+    const discReason = String(voucher.discount_reason || "");
+    const reprint = await resolveReceiptReprintBalances(
+      supabase,
+      organizationId,
+      voucher,
+      sales,
+    ).catch(() => null);
+    const resolvedInvoice = reprint?.invoice ?? invoice;
+    const invNet = resolvedInvoice?.net_amount != null ? Number(resolvedInvoice.net_amount) : paid + discAmt;
+    return {
+      voucherNumber: voucher.voucher_number, voucherDate: voucher.voucher_date,
+      customerName, customerPhone: customer?.phone || "", customerAddress: customer?.address || "",
+      invoiceNumber: voucher.description?.includes("Against Invoice") ? voucher.description.replace("Against Invoice: ", "") : voucher.description || "-",
+      invoiceDate: invoice?.sale_date || voucher.voucher_date,
+      invoiceAmount: invNet,
+      paidAmount: paid, discountAmount: discAmt, discountReason: discReason,
+      paymentMethod: voucher.payment_method || "cash",
+      paymentDescription: voucher.description || "",
+      previousBalance: reprint?.previousBalance ?? 0, currentBalance: reprint?.currentBalance ?? 0,
+    };
+  };
+
+  /** Row WhatsApp button: open the customer's chat with the receipt text (same text as the receipt dialog). */
+  const sendVoucherReceiptOnWhatsApp = async (voucher: any, customerName: string) => {
+    // Open the tab now, while the click still counts, so the browser does not block it.
+    const win = window.open("", "_blank");
+    const receipt = await buildVoucherReceipt(voucher, customerName);
+    const url = paymentReceiptWhatsAppUrl(receipt);
+    if (!url) {
+      win?.close();
+      toast.error(receipt.customerPhone ? "Customer phone number not valid for WhatsApp" : "No mobile number saved for this customer");
+      return;
+    }
+    navigator.clipboard?.writeText(buildPaymentReceiptWhatsAppMessage(receipt)).catch(() => {});
+    if (win) win.location.href = url;
+    else window.open(url, "_blank");
+  };
+
   const customerPayments = allCustomerPayments.filter((v) => {
     if (!voucherDateInPeriod(v.voucher_date, historyPeriodBounds)) return false;
     if (paymentMethodFilter.length > 0) {
@@ -2650,47 +2697,20 @@ export function CustomerPaymentTab({
                           <button
                             type="button"
                             onClick={async () => {
-                              const customer = voucher.reference_type === "customer"
-                                ? customers?.find((c) => c.id === voucher.reference_id)
-                                : (invoice?.customer_id ? customers?.find((c) => c.id === invoice.customer_id) : null);
-                              const paid = Number(voucher.total_amount) || 0;
-                              const discAmt = Number((voucher as any).discount_amount) || 0;
-                              const discReason = String((voucher as any).discount_reason || "");
-                              const reprint = await resolveReceiptReprintBalances(
-                                supabase,
-                                organizationId,
-                                voucher,
-                                sales,
-                              ).catch(() => null);
-                              const resolvedInvoice = reprint?.invoice ?? invoice;
-                              const invNet =
-                                resolvedInvoice?.net_amount != null
-                                  ? Number(resolvedInvoice.net_amount)
-                                  : paid + discAmt;
-                              onShowReceipt({
-                                voucherNumber: voucher.voucher_number,
-                                voucherDate: voucher.voucher_date,
-                                customerName,
-                                customerPhone: customer?.phone || "",
-                                customerAddress: customer?.address || "",
-                                invoiceNumber: voucher.description?.includes("Against Invoice")
-                                  ? voucher.description.replace("Against Invoice: ", "")
-                                  : voucher.description || "-",
-                                invoiceDate: invoice?.sale_date || voucher.voucher_date,
-                                invoiceAmount: invNet,
-                                paidAmount: paid,
-                                discountAmount: discAmt,
-                                discountReason: discReason,
-                                paymentMethod: voucher.payment_method || "cash",
-                                paymentDescription: voucher.description || "",
-                                previousBalance: reprint?.previousBalance ?? 0,
-                                currentBalance: reprint?.currentBalance ?? 0,
-                              });
+                              onShowReceipt(await buildVoucherReceipt(voucher, customerName));
                             }}
                             className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-medium text-muted-foreground active:bg-muted/50 touch-manipulation"
                           >
                             <Printer className="h-3.5 w-3.5" />
                             Print
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void sendVoucherReceiptOnWhatsApp(voucher, customerName)}
+                            className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-medium text-emerald-700 active:bg-emerald-50 touch-manipulation"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            WhatsApp
                           </button>
                           {isAdmin && (
                             <button
@@ -2726,7 +2746,7 @@ export function CustomerPaymentTab({
               )}
             </div>
           ) : (
-          <Table className="w-full min-w-[1700px] table-fixed erp-desktop-table customer-receipt-grid">
+          <Table className="w-full min-w-[1740px] table-fixed erp-desktop-table customer-receipt-grid">
             <colgroup>
               {isAdmin && <col style={{ width: 40 }} />}
               <col style={{ width: 132 }} />
@@ -2738,7 +2758,7 @@ export function CustomerPaymentTab({
               <col style={{ width: 146 }} />
               <col style={{ width: 104 }} />
               <col />
-              {isAdmin && <col style={{ width: 150 }} />}
+              {isAdmin && <col style={{ width: 190 }} />}
             </colgroup>
             <TableHeader className="!static">
               <TableRow className="border-none hover:bg-transparent">
@@ -2858,33 +2878,18 @@ export function CustomerPaymentTab({
                             <Pencil className="h-4 w-4" />
                           </Button>
                           <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-600" title="Print Receipt" onClick={async () => {
-                            const customer = voucher.reference_type === 'customer'
-                              ? customers?.find((c) => c.id === voucher.reference_id)
-                              : (invoice?.customer_id ? customers?.find((c) => c.id === invoice.customer_id) : null);
-                            const paid = Number(voucher.total_amount) || 0;
-                            const discAmt = Number((voucher as any).discount_amount) || 0;
-                            const discReason = String((voucher as any).discount_reason || "");
-                            const reprint = await resolveReceiptReprintBalances(
-                              supabase,
-                              organizationId,
-                              voucher,
-                              sales,
-                            ).catch(() => null);
-                            const resolvedInvoice = reprint?.invoice ?? invoice;
-                            const invNet = resolvedInvoice?.net_amount != null ? Number(resolvedInvoice.net_amount) : paid + discAmt;
-                            onShowReceipt({
-                              voucherNumber: voucher.voucher_number, voucherDate: voucher.voucher_date,
-                              customerName, customerPhone: customer?.phone || "", customerAddress: customer?.address || "",
-                              invoiceNumber: voucher.description?.includes("Against Invoice") ? voucher.description.replace("Against Invoice: ", "") : voucher.description || "-",
-                              invoiceDate: invoice?.sale_date || voucher.voucher_date,
-                              invoiceAmount: invNet,
-                              paidAmount: paid, discountAmount: discAmt, discountReason: discReason,
-                              paymentMethod: voucher.payment_method || "cash",
-                              paymentDescription: voucher.description || "",
-                              previousBalance: reprint?.previousBalance ?? 0, currentBalance: reprint?.currentBalance ?? 0
-                            });
+                            onShowReceipt(await buildVoucherReceipt(voucher, customerName));
                           }}>
                             <Printer className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                            title="Send receipt on WhatsApp"
+                            onClick={() => void sendVoucherReceiptOnWhatsApp(voucher, customerName)}
+                          >
+                            <MessageCircle className="h-4 w-4" />
                           </Button>
                           <Button
                             variant="ghost"

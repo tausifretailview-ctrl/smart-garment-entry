@@ -4,7 +4,7 @@ import { format } from "date-fns";
 import { useReactToPrint } from "@/hooks/useGuardedReactToPrint";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { whatsappPaymentReceiptDiscountLines, whatsappPaymentReceiptPaymentDetailLines } from "@/utils/paymentReceiptWhatsApp";
+import { buildPaymentReceiptWhatsAppMessage, paymentReceiptWhatsAppUrl } from "@/utils/paymentReceiptWhatsApp";
 import {
   getPaymentReceiptPrintPageStyle,
   resolvePaymentReceiptCompanyDetails,
@@ -212,15 +212,12 @@ export function useAccountsPaymentDialogs(settings: any) {
       toast.error("Customer phone number not available");
       return;
     }
-    const fmt = (n: number) => Math.round(n).toLocaleString("en-IN");
-    const disc = whatsappPaymentReceiptDiscountLines(
-      receiptData.discountAmount,
-      receiptData.discountReason,
-      fmt
-    );
-    const message = `*PAYMENT RECEIPT*\n\nReceipt No: ${receiptData.voucherNumber}\nDate: ${receiptData.voucherDate ? format(new Date(receiptData.voucherDate), "dd/MM/yyyy") : "-"}\n\nCustomer: ${receiptData.customerName?.toUpperCase()}\nInvoice: ${receiptData.invoiceNumber}\n\nInvoice Amount: ₹${fmt(receiptData.invoiceAmount)}\nPaid Amount: ₹${fmt(receiptData.paidAmount)}${disc}\nBalance: ₹${fmt(receiptData.currentBalance)}\n\nPayment Mode: ${receiptData.paymentMethod.toUpperCase()}${whatsappPaymentReceiptPaymentDetailLines(receiptData)}\n\nThank you for your payment!`;
-    const phoneNumber = receiptData.customerPhone.replace(/\D/g, "");
-    const waUrl = `https://wa.me/${phoneNumber.startsWith("91") ? phoneNumber : "91" + phoneNumber}?text=${encodeURIComponent(message)}`;
+    const message = buildPaymentReceiptWhatsAppMessage(receiptData);
+    const waUrl = paymentReceiptWhatsAppUrl(receiptData);
+    if (!waUrl) {
+      toast.error("Customer phone number not valid for WhatsApp");
+      return;
+    }
     const isMac = navigator.platform?.toUpperCase().indexOf("MAC") >= 0;
     const shortcut = isMac ? "Cmd+V" : "Ctrl+V";
     navigator.clipboard
