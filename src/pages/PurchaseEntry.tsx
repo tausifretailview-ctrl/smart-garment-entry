@@ -4045,6 +4045,18 @@ const PurchaseEntry = () => {
     ],
   );
 
+  /**
+   * Enter on a short code (PRC 111) before its item is in the list: this shop's item with exactly
+   * that barcode, else the product another group shop has (loaded in), else the highlighted row.
+   */
+  const enterShortProductCode = async (code: string, fallback?: ProductVariant) => {
+    if (await loadGroupBarcodeProduct(code)) {
+      await resolvePurchaseBarcodeScan(code);
+      return;
+    }
+    if (fallback) await handleProductSelect(fallback);
+  };
+
   const applyUseExistingProductToBill = useCallback(
     async (variant: ProductVariant, linePrices: PurchaseLinePriceSnapshot) => {
       await addOrIncrementScannedVariant(variant, {
@@ -9535,6 +9547,17 @@ const PurchaseEntry = () => {
                         void resolvePurchaseBarcodeScan(groupBarcodeOffer.barcode);
                         return;
                       }
+                      const typedCode = normalizeProductSearchTerm(searchQuery);
+                      if (
+                        isShortNumericProductCode(typedCode) &&
+                        !searchResults.some((r) => String(r.barcode || "") === typedCode)
+                      ) {
+                        void enterShortProductCode(
+                          typedCode,
+                          searchResults[selectedSearchIndex] ?? searchResults[0],
+                        );
+                        return;
+                      }
                       if (looksLikePurchaseBarcodeScan(searchQuery)) {
                         if (barcodeScanResolveTimerRef.current) {
                           clearTimeout(barcodeScanResolveTimerRef.current);
@@ -9812,6 +9835,17 @@ const PurchaseEntry = () => {
                           groupBarcodeOffer.barcode === normalizeProductSearchTerm(searchQuery)
                         ) {
                           void resolvePurchaseBarcodeScan(groupBarcodeOffer.barcode);
+                          return;
+                        }
+                        const typedCode = normalizeProductSearchTerm(searchQuery);
+                        if (
+                          isShortNumericProductCode(typedCode) &&
+                          !searchResults.some((r) => String(r.barcode || "") === typedCode)
+                        ) {
+                          void enterShortProductCode(
+                            typedCode,
+                            searchResults[selectedSearchIndex] ?? searchResults[0],
+                          );
                           return;
                         }
                         if (looksLikePurchaseBarcodeScan(searchQuery)) {
