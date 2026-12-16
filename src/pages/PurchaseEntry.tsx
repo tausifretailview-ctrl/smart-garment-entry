@@ -4216,6 +4216,24 @@ const PurchaseEntry = () => {
 
       if (error) throw error;
 
+      // Short product code (PRC 111): "barcode contains 111" fills the 300 rows with 1110, 2111,
+      // 11100… so the item whose barcode IS 111 can be left out. Read it exactly and put it first.
+      let exactCodeIds = new Set<string>();
+      const shortCode = normalizeProductSearchTerm(query);
+      if (isShortNumericProductCode(shortCode)) {
+        const exactRows = await fetchPurchaseVariantsByBarcode(orgId, shortCode).catch(
+          () => [] as PurchaseVariantRow[],
+        );
+        if (currentController.signal.aborted) return;
+        if (exactRows.length > 0) {
+          exactCodeIds = new Set(exactRows.map((r) => String((r as { id: string }).id)));
+          data = [
+            ...exactRows,
+            ...(data || []).filter((r) => !exactCodeIds.has(String((r as { id: string }).id))),
+          ];
+        }
+      }
+
       // Also fetch size groups for barcode-matched products that weren't in the initial search
       const additionalSizeGroupIds = [...new Set(
         (data || [])
@@ -4269,11 +4287,18 @@ const PurchaseEntry = () => {
       });
 
       // Apply smart sorting
-      const sortedResults = sortSearchResults(results, query, {
+      const smartSorted = sortSearchResults(results, query, {
         barcode: 'barcode',
         style: 'style',
         productName: 'product_name',
       });
+      const sortedResults =
+        exactCodeIds.size > 0
+          ? [
+              ...smartSorted.filter((r: any) => exactCodeIds.has(r.id)),
+              ...smartSorted.filter((r: any) => !exactCodeIds.has(r.id)),
+            ]
+          : smartSorted;
 
       // Final abort check before setting state
       if (currentController.signal.aborted) return;
@@ -4283,7 +4308,8 @@ const PurchaseEntry = () => {
         const exactMatch = sortedResults.find(
           (r: any) => r.barcode?.toLowerCase() === query.trim().toLowerCase()
         );
-        if (exactMatch) {
+        // A short code read exactly above is listed first, not added while still typing (11 → 111).
+        if (exactMatch && !exactCodeIds.has(exactMatch.id)) {
           setSearchResults([]);
           setShowSearch(false);
           setSearchQuery("");
