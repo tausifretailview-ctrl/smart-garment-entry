@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { CalendarIcon, Plus, Printer, Check, ChevronsUpDown, ChevronDown, X, AlertCircle, Pencil, Trash2, ChevronLeft, ChevronRight, Link2, TrendingDown } from "lucide-react";
+import { CalendarIcon, Plus, Printer, Check, ChevronsUpDown, ChevronDown, X, AlertCircle, Pencil, Trash2, ChevronLeft, ChevronRight, History, Link2, TrendingDown } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
@@ -58,6 +58,7 @@ import {
   type SupplierBillOutstandingBreakdown,
 } from "@/utils/supplierBillOutstanding";
 import { ChequePrintDialog } from "@/components/ChequePrintDialog";
+import { SupplierPaymentHistoryWindow } from "@/components/accounts/SupplierPaymentHistoryWindow";
 import { useUserRoles } from "@/hooks/useUserRoles";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -165,6 +166,8 @@ export function SupplierPaymentTab({
 
   // Cheque print
   const [showChequePrintDialog, setShowChequePrintDialog] = useState(false);
+  /** Floating window with the whole supplier payment history. */
+  const [historyWindowOpen, setHistoryWindowOpen] = useState(false);
 
   // Pagination & selection for recent payments
   const PAYMENTS_PER_PAGE = 10;
@@ -934,7 +937,23 @@ export function SupplierPaymentTab({
     <div className={cn(shell ? "space-y-0" : "space-y-6")}>
       <Card className={cn(shell && "border-0 shadow-none bg-transparent")}>
         <CardHeader className={cn(shell ? "px-0 pt-0 pb-2" : undefined)}>
-          <CardTitle className={cn(shell && (compact ? "text-base" : "text-lg font-bold"))}>Supplier Payment (PAY)</CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className={cn(shell && (compact ? "text-base" : "text-lg font-bold"))}>Supplier Payment (PAY)</CardTitle>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 gap-2 border-teal-200 bg-teal-50 font-semibold text-teal-800 hover:bg-teal-100 hover:text-teal-900"
+              onClick={() => setHistoryWindowOpen(true)}
+              title="Open the supplier payment history window"
+            >
+              <History className="h-4 w-4" />
+              Supplier Payments
+              <span className="rounded-full bg-teal-700 px-2 py-0.5 text-[12px] font-bold leading-4 text-white tabular-nums">
+                {allSupplierPayments.length.toLocaleString("en-IN")}
+              </span>
+            </Button>
+          </div>
           {!shell && (
             <CardDescription>Record payment made to suppliers - select bills or pay against opening balance</CardDescription>
           )}
@@ -1735,6 +1754,16 @@ export function SupplierPaymentTab({
       )}
 
       {paymentDelete.dialog}
+
+      {historyWindowOpen && (
+        <SupplierPaymentHistoryWindow
+          open={historyWindowOpen}
+          onOpenChange={setHistoryWindowOpen}
+          organizationId={organizationId}
+          vouchers={vouchers}
+          onEditPayment={onEditPayment}
+        />
+      )}
 
       <ChequePrintDialog
         open={showChequePrintDialog}
