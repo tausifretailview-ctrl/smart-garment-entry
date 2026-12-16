@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { CalendarIcon, Plus, TrendingDown, Printer, Check, ChevronsUpDown, Pencil, Trash2, ChevronLeft, ChevronRight, Coins, Send, Link2, Zap, Wallet, RefreshCw, ChevronDown } from "lucide-react";
+import { CalendarIcon, MessageCircle, Plus, TrendingDown, Printer, Check, ChevronsUpDown, Pencil, Trash2, ChevronLeft, ChevronRight, Coins, Send, Link2, Zap, Wallet, RefreshCw, ChevronDown } from "lucide-react";
 import { Filter, Layers } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +27,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { applyRecomputedSalePaymentState } from "@/utils/recomputeSalePaymentState";
 import { newReceiptSubmissionId, receiptRequestId } from "@/utils/receiptIdempotency";
 import { toast } from "sonner";
+import { buildPaymentReceiptWhatsAppMessage, paymentReceiptWhatsAppUrl } from "@/utils/paymentReceiptWhatsApp";
 import {
   deleteJournalEntryByReference,
   recordCustomerAdvanceApplicationJournalEntry,
@@ -80,8 +81,6 @@ import { ReassignPaymentDialog } from "./ReassignPaymentDialog";
 import { AccountsExportButtons } from "@/components/accounts/AccountsExportButtons";
 import { AccountsHistoryPanel } from "@/components/accounts/AccountsHistoryPanel";
 import {
-  accountsHistoryTableClass,
-  accountsHistoryThClass,
   paymentPickerAmountBadgeClass,
   paymentPickerDaysClass,
   paymentPickerRefClass,
@@ -1609,6 +1608,52 @@ export function CustomerPaymentTab({
 
   const partyNameCtx = { tab: "customer-payment" as const, sales, customers };
 
+  /** Receipt (dialog / WhatsApp) for a saved receipt voucher, with balances as they were then. */
+  const buildVoucherReceipt = async (voucher: any, customerName: string) => {
+    const invoice = sales?.find((s) => s.id === voucher.reference_id);
+    const customer = voucher.reference_type === "customer"
+      ? customers?.find((c) => c.id === voucher.reference_id)
+      : (invoice?.customer_id ? customers?.find((c) => c.id === invoice.customer_id) : null);
+    const paid = Number(voucher.total_amount) || 0;
+    const discAmt = Number(voucher.discount_amount) || 0;
+    const discReason = String(voucher.discount_reason || "");
+    const reprint = await resolveReceiptReprintBalances(
+      supabase,
+      organizationId,
+      voucher,
+      sales,
+    ).catch(() => null);
+    const resolvedInvoice = reprint?.invoice ?? invoice;
+    const invNet = resolvedInvoice?.net_amount != null ? Number(resolvedInvoice.net_amount) : paid + discAmt;
+    return {
+      voucherNumber: voucher.voucher_number, voucherDate: voucher.voucher_date,
+      customerName, customerPhone: customer?.phone || "", customerAddress: customer?.address || "",
+      invoiceNumber: voucher.description?.includes("Against Invoice") ? voucher.description.replace("Against Invoice: ", "") : voucher.description || "-",
+      invoiceDate: invoice?.sale_date || voucher.voucher_date,
+      invoiceAmount: invNet,
+      paidAmount: paid, discountAmount: discAmt, discountReason: discReason,
+      paymentMethod: voucher.payment_method || "cash",
+      paymentDescription: voucher.description || "",
+      previousBalance: reprint?.previousBalance ?? 0, currentBalance: reprint?.currentBalance ?? 0,
+    };
+  };
+
+  /** Row WhatsApp button: open the customer's chat with the receipt text (same text as the receipt dialog). */
+  const sendVoucherReceiptOnWhatsApp = async (voucher: any, customerName: string) => {
+    // Open the tab now, while the click still counts, so the browser does not block it.
+    const win = window.open("", "_blank");
+    const receipt = await buildVoucherReceipt(voucher, customerName);
+    const url = paymentReceiptWhatsAppUrl(receipt);
+    if (!url) {
+      win?.close();
+      toast.error(receipt.customerPhone ? "Customer phone number not valid for WhatsApp" : "No mobile number saved for this customer");
+      return;
+    }
+    navigator.clipboard?.writeText(buildPaymentReceiptWhatsAppMessage(receipt)).catch(() => {});
+    if (win) win.location.href = url;
+    else window.open(url, "_blank");
+  };
+
   const customerPayments = allCustomerPayments.filter((v) => {
     if (!voucherDateInPeriod(v.voucher_date, historyPeriodBounds)) return false;
     if (paymentMethodFilter.length > 0) {
@@ -2399,6 +2444,7 @@ export function CustomerPaymentTab({
 
       {!shell && (
       <AccountsHistoryPanel
+        className="erp-grid-dashboard"
         title="Recent Customer Payments"
         searchPlaceholder="Search by customer name, voucher no, or description..."
         searchValue={paymentSearchTerm}
@@ -2651,47 +2697,20 @@ export function CustomerPaymentTab({
                           <button
                             type="button"
                             onClick={async () => {
-                              const customer = voucher.reference_type === "customer"
-                                ? customers?.find((c) => c.id === voucher.reference_id)
-                                : (invoice?.customer_id ? customers?.find((c) => c.id === invoice.customer_id) : null);
-                              const paid = Number(voucher.total_amount) || 0;
-                              const discAmt = Number((voucher as any).discount_amount) || 0;
-                              const discReason = String((voucher as any).discount_reason || "");
-                              const reprint = await resolveReceiptReprintBalances(
-                                supabase,
-                                organizationId,
-                                voucher,
-                                sales,
-                              ).catch(() => null);
-                              const resolvedInvoice = reprint?.invoice ?? invoice;
-                              const invNet =
-                                resolvedInvoice?.net_amount != null
-                                  ? Number(resolvedInvoice.net_amount)
-                                  : paid + discAmt;
-                              onShowReceipt({
-                                voucherNumber: voucher.voucher_number,
-                                voucherDate: voucher.voucher_date,
-                                customerName,
-                                customerPhone: customer?.phone || "",
-                                customerAddress: customer?.address || "",
-                                invoiceNumber: voucher.description?.includes("Against Invoice")
-                                  ? voucher.description.replace("Against Invoice: ", "")
-                                  : voucher.description || "-",
-                                invoiceDate: invoice?.sale_date || voucher.voucher_date,
-                                invoiceAmount: invNet,
-                                paidAmount: paid,
-                                discountAmount: discAmt,
-                                discountReason: discReason,
-                                paymentMethod: voucher.payment_method || "cash",
-                                paymentDescription: voucher.description || "",
-                                previousBalance: reprint?.previousBalance ?? 0,
-                                currentBalance: reprint?.currentBalance ?? 0,
-                              });
+                              onShowReceipt(await buildVoucherReceipt(voucher, customerName));
                             }}
                             className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-medium text-muted-foreground active:bg-muted/50 touch-manipulation"
                           >
                             <Printer className="h-3.5 w-3.5" />
                             Print
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void sendVoucherReceiptOnWhatsApp(voucher, customerName)}
+                            className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-medium text-emerald-700 active:bg-emerald-50 touch-manipulation"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            WhatsApp
                           </button>
                           {isAdmin && (
                             <button
@@ -2727,37 +2746,52 @@ export function CustomerPaymentTab({
               )}
             </div>
           ) : (
-          <Table className={accountsHistoryTableClass}>
+          <Table className="w-full min-w-[1740px] table-fixed erp-desktop-table customer-receipt-grid">
+            <colgroup>
+              {isAdmin && <col style={{ width: 40 }} />}
+              <col style={{ width: 132 }} />
+              <col style={{ width: 124 }} />
+              <col style={{ width: 190 }} />
+              <col style={{ width: 245 }} />
+              <col style={{ width: 124 }} />
+              <col style={{ width: 200 }} />
+              <col style={{ width: 146 }} />
+              <col style={{ width: 104 }} />
+              <col />
+              {isAdmin && <col style={{ width: 190 }} />}
+            </colgroup>
             <TableHeader className="!static">
-              <TableRow>
-                {isAdmin && <TableHead className={cn(accountsHistoryThClass, "w-10")}></TableHead>}
-                <TableHead className={accountsHistoryThClass}>Voucher No</TableHead>
-                <TableHead className={accountsHistoryThClass}>Payment Date</TableHead>
-                <TableHead className={accountsHistoryThClass}>Entry Date &amp; Time</TableHead>
-                <TableHead className={accountsHistoryThClass}>Customer</TableHead>
-                <TableHead className={cn(accountsHistoryThClass, "text-right")}>Amount</TableHead>
-                <TableHead className={accountsHistoryThClass}>Method</TableHead>
-                <TableHead className={accountsHistoryThClass}>Cheque/Txn Date</TableHead>
-                <TableHead className={cn(accountsHistoryThClass, "text-right")}>Discount</TableHead>
-                <TableHead className={accountsHistoryThClass}>Description</TableHead>
-                {isAdmin && <TableHead className={cn(accountsHistoryThClass, "text-right")}>Actions</TableHead>}
+              <TableRow className="border-none hover:bg-transparent">
+                {isAdmin && <TableHead className="text-center"></TableHead>}
+                <TableHead className="whitespace-nowrap">Voucher No</TableHead>
+                <TableHead className="whitespace-nowrap">Payment Date</TableHead>
+                <TableHead className="whitespace-nowrap">Entry Date &amp; Time</TableHead>
+                <TableHead className="whitespace-nowrap">Customer</TableHead>
+                <TableHead className="whitespace-nowrap text-right">Amount</TableHead>
+                <TableHead className="whitespace-nowrap">Method</TableHead>
+                <TableHead className="whitespace-nowrap">Cheque/Txn Date</TableHead>
+                <TableHead className="whitespace-nowrap text-right">Discount</TableHead>
+                <TableHead className="whitespace-nowrap">Description</TableHead>
+                {isAdmin && <TableHead className="whitespace-nowrap text-center">Actions</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {customerReceiptHistoryLoading ? (
                 <TableRow>
-                  <TableCell colSpan={isAdmin ? 11 : 10} className="text-center py-10 text-muted-foreground">
-                    Loading receipts…
+                  <TableCell colSpan={isAdmin ? 11 : 10}>
+                    <div className="py-10 text-center text-muted-foreground">Loading receipts…</div>
                   </TableCell>
                 </TableRow>
               ) : paginatedPayments.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={isAdmin ? 11 : 10} className="text-center py-10 text-muted-foreground">
-                    {customerReceiptHistoryError
-                      ? "Failed to load receipts"
-                      : historyPeriodFilter === "all"
-                        ? "No receipts found"
-                        : "No receipts in this period. Try All Time."}
+                  <TableCell colSpan={isAdmin ? 11 : 10}>
+                    <div className="py-10 text-center text-muted-foreground">
+                      {customerReceiptHistoryError
+                        ? "Failed to load receipts"
+                        : historyPeriodFilter === "all"
+                          ? "No receipts found"
+                          : "No receipts in this period. Try All Time."}
+                    </div>
                   </TableCell>
                 </TableRow>
               ) : (
@@ -2769,50 +2803,67 @@ export function CustomerPaymentTab({
                 const desc = voucher.description || "";
                 const dateMatch = desc.match(/(?:UPI Date|Date):\s*(\d{2}\/\d{2}\/\d{4})/);
                 const extractedDate = dateMatch ? dateMatch[1] : "-";
+                const discountAmount = Number((voucher as any).discount_amount) || 0;
+                const bankId = (voucher as { receiving_bank_account_id?: string | null }).receiving_bank_account_id;
+                const bank = bankId ? bankAccountById.get(bankId) : null;
+                const bankLabel = bank ? formatBankAccountLabel(bank) : "";
+                const method = (voucher.payment_method || "").toLowerCase();
                 return (
-                  <TableRow key={voucher.id} className={cn("hover:bg-accent/50", isSelected && "bg-primary/10")}>
+                  <TableRow key={voucher.id} className={cn(isSelected && "!bg-primary/10")}>
                     {isAdmin && (
-                      <TableCell>
+                      <TableCell className="text-center">
                         <Checkbox checked={isSelected} onCheckedChange={(checked) => {
                           if (checked) setSelectedPaymentIds([...selectedPaymentIds, voucher.id]);
                           else setSelectedPaymentIds(selectedPaymentIds.filter((id) => id !== voucher.id));
                         }} />
                       </TableCell>
                     )}
-                    <TableCell className="font-medium">{voucher.voucher_number}</TableCell>
-                    <TableCell>{format(new Date(voucher.voucher_date), "dd/MM/yyyy")}</TableCell>
-                    <TableCell>{formatEntryDateTime(voucher.created_at)}</TableCell>
-                    <TableCell>{customerName}</TableCell>
-                    <TableCell>₹{voucher.total_amount.toFixed(2)}</TableCell>
-                    <TableCell className="text-xs">
-                      <div className="uppercase">{voucher.payment_method || "-"}</div>
-                      {(() => {
-                        const bankId = (voucher as { receiving_bank_account_id?: string | null })
-                          .receiving_bank_account_id;
-                        const bank = bankId ? bankAccountById.get(bankId) : null;
-                        return bank ? (
-                          <div className="text-[10px] text-muted-foreground normal-case truncate max-w-[8rem]">
-                            {formatBankAccountLabel(bank)}
-                          </div>
-                        ) : null;
-                      })()}
+                    <TableCell className="font-semibold text-slate-800 whitespace-nowrap truncate">{voucher.voucher_number}</TableCell>
+                    <TableCell className="tabular-nums whitespace-nowrap">{format(new Date(voucher.voucher_date), "dd/MM/yyyy")}</TableCell>
+                    <TableCell className="tabular-nums whitespace-nowrap text-slate-600">{formatEntryDateTime(voucher.created_at)}</TableCell>
+                    <TableCell className="font-medium truncate" title={customerName}>{customerName}</TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums whitespace-nowrap">
+                      ₹{Number(voucher.total_amount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </TableCell>
-                    <TableCell className="text-xs tabular-nums">{extractedDate}</TableCell>
-                    <TableCell className="text-xs tabular-nums font-mono">
-                      {Number((voucher as any).discount_amount) > 0
-                        ? `₹${Number((voucher as any).discount_amount).toFixed(2)}`
+                    <TableCell className="whitespace-nowrap" title={bankLabel || undefined}>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className={cn(
+                            "inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[12px] font-semibold uppercase leading-5",
+                            method === "cash"
+                              ? "bg-emerald-50 text-emerald-700"
+                              : method === "upi"
+                                ? "bg-blue-50 text-blue-700"
+                                : method === "card"
+                                  ? "bg-violet-50 text-violet-700"
+                                  : method === "cheque"
+                                    ? "bg-amber-50 text-amber-700"
+                                    : "bg-slate-100 text-slate-700",
+                          )}
+                        >
+                          {voucher.payment_method || "-"}
+                        </span>
+                        {bankLabel ? (
+                          <span className="truncate text-[12px] text-muted-foreground">{bankLabel}</span>
+                        ) : null}
+                      </div>
+                    </TableCell>
+                    <TableCell className="tabular-nums whitespace-nowrap">{extractedDate}</TableCell>
+                    <TableCell className="text-right tabular-nums whitespace-nowrap">
+                      {discountAmount > 0
+                        ? `₹${discountAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                         : "-"}
                     </TableCell>
-                    <TableCell className="max-w-xs truncate">{voucher.description}</TableCell>
+                    <TableCell className="truncate text-slate-600" title={voucher.description || undefined}>{voucher.description}</TableCell>
                     {isAdmin && (
-                      <TableCell>
-                        <div className="flex items-center gap-1">
+                      <TableCell className="!py-0">
+                        <div className="flex items-center justify-center gap-0.5">
                           {voucher.reference_type === 'customer' && (
                             <Button
                               variant="ghost"
                               size="icon"
                               title="Link to Invoice"
-                              className="text-primary"
+                              className="h-8 w-8 text-primary"
                               onClick={() => {
                                 const cust = customers?.find((c) => c.id === voucher.reference_id);
                                 setReassignPayment(voucher);
@@ -2823,43 +2874,28 @@ export function CustomerPaymentTab({
                               <Link2 className="h-4 w-4" />
                             </Button>
                           )}
-                          <Button variant="ghost" size="icon" title="Edit Payment" onClick={() => onEditPayment(voucher)}>
+                          <Button variant="ghost" size="icon" className="h-8 w-8 text-blue-600" title="Edit Payment" onClick={() => onEditPayment(voucher)}>
                             <Pencil className="h-4 w-4" />
                           </Button>
-                          <Button variant="ghost" size="icon" title="Print Receipt" onClick={async () => {
-                            const customer = voucher.reference_type === 'customer'
-                              ? customers?.find((c) => c.id === voucher.reference_id)
-                              : (invoice?.customer_id ? customers?.find((c) => c.id === invoice.customer_id) : null);
-                            const paid = Number(voucher.total_amount) || 0;
-                            const discAmt = Number((voucher as any).discount_amount) || 0;
-                            const discReason = String((voucher as any).discount_reason || "");
-                            const reprint = await resolveReceiptReprintBalances(
-                              supabase,
-                              organizationId,
-                              voucher,
-                              sales,
-                            ).catch(() => null);
-                            const resolvedInvoice = reprint?.invoice ?? invoice;
-                            const invNet = resolvedInvoice?.net_amount != null ? Number(resolvedInvoice.net_amount) : paid + discAmt;
-                            onShowReceipt({
-                              voucherNumber: voucher.voucher_number, voucherDate: voucher.voucher_date,
-                              customerName, customerPhone: customer?.phone || "", customerAddress: customer?.address || "",
-                              invoiceNumber: voucher.description?.includes("Against Invoice") ? voucher.description.replace("Against Invoice: ", "") : voucher.description || "-",
-                              invoiceDate: invoice?.sale_date || voucher.voucher_date,
-                              invoiceAmount: invNet,
-                              paidAmount: paid, discountAmount: discAmt, discountReason: discReason,
-                              paymentMethod: voucher.payment_method || "cash",
-                              paymentDescription: voucher.description || "",
-                              previousBalance: reprint?.previousBalance ?? 0, currentBalance: reprint?.currentBalance ?? 0
-                            });
+                          <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-600" title="Print Receipt" onClick={async () => {
+                            onShowReceipt(await buildVoucherReceipt(voucher, customerName));
                           }}>
                             <Printer className="h-4 w-4" />
                           </Button>
                           <Button
                             variant="ghost"
                             size="icon"
+                            className="h-8 w-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                            title="Send receipt on WhatsApp"
+                            onClick={() => void sendVoucherReceiptOnWhatsApp(voucher, customerName)}
+                          >
+                            <MessageCircle className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
                             title="Delete Receipt"
-                            className="text-destructive"
+                            className="h-8 w-8 text-destructive"
                             onClick={() => setReceiptToDelete(voucher)}
                           >
                             <Trash2 className="h-4 w-4" />
@@ -2873,8 +2909,8 @@ export function CustomerPaymentTab({
               )}
             </TableBody>
             {customerPaymentsGrandTotals.count > 0 ? (
-              <TableFooter>
-                <TableRow className="bg-muted/60 hover:bg-muted/60 border-t-2 border-t-foreground/10">
+              <TableFooter className="[&_td]:h-10 [&_td]:px-[10px] [&_td]:py-1 [&_td]:text-[15px] [&_td]:align-middle">
+                <TableRow className="bg-slate-100 hover:bg-slate-100 border-t-2 border-t-slate-300">
                   {isAdmin ? <TableCell /> : null}
                   <TableCell colSpan={4} className="text-right font-semibold text-foreground">
                     Grand total
@@ -2884,14 +2920,14 @@ export function CustomerPaymentTab({
                       {totalPages > 1 ? ", all pages" : ""})
                     </span>
                   </TableCell>
-                  <TableCell className="font-bold tabular-nums text-foreground">
-                    ₹{customerPaymentsGrandTotals.amount.toFixed(2)}
+                  <TableCell className="text-right font-bold tabular-nums text-foreground whitespace-nowrap">
+                    ₹{customerPaymentsGrandTotals.amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </TableCell>
-                  <TableCell className="text-muted-foreground">—</TableCell>
-                  <TableCell className="text-muted-foreground">—</TableCell>
-                  <TableCell className="text-xs tabular-nums font-semibold font-mono">
+                  <TableCell />
+                  <TableCell />
+                  <TableCell className="text-right tabular-nums font-semibold whitespace-nowrap">
                     {customerPaymentsGrandTotals.discount > 0.009
-                      ? `₹${customerPaymentsGrandTotals.discount.toFixed(2)}`
+                      ? `₹${customerPaymentsGrandTotals.discount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                       : "—"}
                   </TableCell>
                   <TableCell />

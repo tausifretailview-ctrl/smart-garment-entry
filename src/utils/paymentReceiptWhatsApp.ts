@@ -1,3 +1,5 @@
+import { normalizeWhatsAppPhone } from "@/lib/storefrontShare";
+
 /**
  * Extra WhatsApp line(s) when a receipt includes settlement discount.
  * Place after the paid-amount line and before balance / payment mode in standard receipts.
@@ -151,4 +153,40 @@ export async function autoSendPaymentReceiptWhatsApp(
     console.error("[paymentReceiptWhatsApp] auto-send failed:", err);
     return "failed";
   }
+}
+
+/** Receipt fields the WhatsApp message needs (same shape the receipt dialog uses). */
+export type PaymentReceiptWhatsAppData = ReceiptPaymentDetails & {
+  voucherNumber: string;
+  voucherDate?: string | null;
+  customerName?: string | null;
+  customerPhone?: string | null;
+  invoiceNumber?: string | null;
+  invoiceAmount: number;
+  paidAmount: number;
+  discountAmount?: number;
+  discountReason?: string;
+  currentBalance: number;
+  paymentMethod?: string | null;
+  paymentDescription?: string | null;
+};
+
+/** dd/MM/yyyy for an ISO date (yyyy-MM-dd…); anything else as given. */
+function receiptHeaderDate(raw: string | null | undefined): string {
+  if (!raw) return "-";
+  return receiptDateText(raw) || "-";
+}
+
+/** The "PAYMENT RECEIPT" WhatsApp text sent to the customer. */
+export function buildPaymentReceiptWhatsAppMessage(r: PaymentReceiptWhatsAppData): string {
+  const fmt = (n: number) => Math.round(Number(n) || 0).toLocaleString("en-IN");
+  const disc = whatsappPaymentReceiptDiscountLines(r.discountAmount, r.discountReason, fmt);
+  return `*PAYMENT RECEIPT*\n\nReceipt No: ${r.voucherNumber}\nDate: ${receiptHeaderDate(r.voucherDate)}\n\nCustomer: ${String(r.customerName || "").toUpperCase()}\nInvoice: ${r.invoiceNumber || "-"}\n\nInvoice Amount: ₹${fmt(r.invoiceAmount)}\nPaid Amount: ₹${fmt(r.paidAmount)}${disc}\nBalance: ₹${fmt(r.currentBalance)}\n\nPayment Mode: ${String(r.paymentMethod || "cash").toUpperCase()}${whatsappPaymentReceiptPaymentDetailLines(r)}\n\nThank you for your payment!`;
+}
+
+/** wa.me chat link with the receipt text, or null when the customer has no usable phone. */
+export function paymentReceiptWhatsAppUrl(r: PaymentReceiptWhatsAppData): string | null {
+  const phone = normalizeWhatsAppPhone(r.customerPhone);
+  if (phone.length < 8) return null;
+  return `https://wa.me/${phone}?text=${encodeURIComponent(buildPaymentReceiptWhatsAppMessage(r))}`;
 }
