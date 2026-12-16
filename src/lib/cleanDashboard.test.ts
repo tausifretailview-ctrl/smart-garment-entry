@@ -1,0 +1,58 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  CLEAN_GROUPS,
+  CLEAN_TILES,
+  allowedCleanTiles,
+  chosenCleanTiles,
+  defaultCleanTileChoice,
+  isCleanDashboardEnabled,
+} from "./cleanDashboard";
+import { getMenuPermissionForPath } from "./menuPermissions";
+
+const read = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
+
+describe("Clean Dashboard (home board of chosen buttons)", () => {
+  it("is off unless switched on in Settings", () => {
+    expect(isCleanDashboardEnabled(undefined)).toBe(false);
+    expect(isCleanDashboardEnabled({ wholesale_dashboard: true })).toBe(false);
+    expect(isCleanDashboardEnabled({ clean_dashboard: true })).toBe(true);
+  });
+
+  it("every button is one page with a user right and a known column", () => {
+    expect(new Set(CLEAN_TILES.map((t) => t.path)).size).toBe(CLEAN_TILES.length);
+    for (const t of CLEAN_TILES) {
+      expect(t.right ?? getMenuPermissionForPath(t.path), t.path).toBeTruthy();
+      expect(CLEAN_GROUPS, t.path).toContain(t.group);
+    }
+  });
+
+  it("rights decide which buttons a login can have", () => {
+    const some = allowedCleanTiles((id) => id === "sales_invoice" || id === "gst_reports", false);
+    expect(some.map((t) => t.path)).toEqual(["sales-invoice", "gst-reports"]);
+    expect(allowedCleanTiles(() => false, true)).toHaveLength(CLEAN_TILES.length);
+  });
+
+  it("shows the default buttons until the shop chooses, then only the chosen ones", () => {
+    const defaults = chosenCleanTiles(CLEAN_TILES, null).map((t) => t.path);
+    expect(defaults).toContain("sales-invoice");
+    expect(defaults).not.toContain("pos-sales");
+    expect(chosenCleanTiles(CLEAN_TILES, defaultCleanTileChoice()).map((t) => t.path)).toEqual(defaults);
+    const choice = { ...defaultCleanTileChoice(), "sales-invoice": false, "pos-sales": true };
+    const chosen = chosenCleanTiles(CLEAN_TILES, choice).map((t) => t.path);
+    expect(chosen).not.toContain("sales-invoice");
+    expect(chosen).toContain("pos-sales");
+    // A button added to the app later keeps its default for a shop with an older saved choice.
+    expect(chosenCleanTiles(CLEAN_TILES, { "pos-sales": true }).map((t) => t.path)).toContain("purchase-entry");
+  });
+
+  it("home, the header and Settings are wired", () => {
+    expect(read("src/pages/Index.tsx")).toContain("cleanOn ? <CleanDashboard /> : <WholesaleLauncher />");
+    const header = read("src/components/Header.tsx");
+    expect(header).toContain("{!cleanDashboard && (");
+    const settings = read("src/pages/Settings.tsx");
+    expect(settings).toContain('id="clean_dashboard"');
+    expect(settings).toContain("checked={settings.sale_settings?.clean_dashboard === true}");
+  });
+});

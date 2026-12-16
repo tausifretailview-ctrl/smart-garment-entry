@@ -129,7 +129,7 @@ describe("Wholesale Dashboard (app launcher)", () => {
   it("home and Settings are wired; the figures page loads only under Overview", () => {
     const index = read("src/pages/Index.tsx");
     expect(index).toContain("isWholesaleDashboardEnabled(");
-    expect(index).toContain('{view === "apps" ? <WholesaleLauncher /> : <DesktopDashboard />}');
+    expect(index).toContain('{view !== "apps" ? <DesktopDashboard /> : cleanOn ? <CleanDashboard /> : <WholesaleLauncher />}');
     const settings = read("src/pages/Settings.tsx");
     expect(settings).toContain('id="wholesale_dashboard"');
     expect(settings).toContain("checked={settings.sale_settings?.wholesale_dashboard === true}");

@@ -11,7 +11,9 @@ type DashboardType =
   | "purchase_bill_dashboard"
   | "payments_dashboard"
   | "product_dashboard"
-  | "sale_return_dashboard";
+  | "sale_return_dashboard"
+  /** Clean Dashboard: which home buttons the shop chose (path → shown). */
+  | "clean_dashboard";
 
 type DashboardSettingsMap = Record<string, Record<string, boolean>>;
 
@@ -56,7 +58,8 @@ export function useDashboardColumnSettings(
         .maybeSingle();
 
       if (error) throw error;
-      return data?.dashboard_settings as DashboardSettingsMap | null;
+      // Never undefined (a shop with no saved choice yet): the query would fail and the screen wait forever.
+      return (data?.dashboard_settings as DashboardSettingsMap | null | undefined) ?? null;
     },
     enabled: !!currentOrganization?.id,
     staleTime: 30_000,

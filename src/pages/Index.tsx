@@ -1,6 +1,8 @@
 import { getOrgSettingsRow, useSettings } from "@/hooks/useSettings";
 import { WholesaleLauncher } from "@/components/dashboard/WholesaleLauncher";
 import { LAUNCHER_VIEW_KEY, isWholesaleDashboardEnabled } from "@/lib/wholesaleLauncher";
+import { CleanDashboard } from "@/components/dashboard/CleanDashboard";
+import { isCleanDashboardEnabled } from "@/lib/cleanDashboard";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { flushSync } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1510,7 +1512,10 @@ function readLauncherView(): "apps" | "overview" {
  */
 const DashboardContent = () => {
   const { data: settings } = useSettings();
-  const launcherOn = isWholesaleDashboardEnabled((settings as { sale_settings?: unknown } | null)?.sale_settings);
+  const saleSettings = (settings as { sale_settings?: unknown } | null)?.sale_settings;
+  /** Settings → Company "Clean Dashboard": the board of chosen buttons (wins over the Apps launcher). */
+  const cleanOn = isCleanDashboardEnabled(saleSettings);
+  const launcherOn = cleanOn || isWholesaleDashboardEnabled(saleSettings);
   const [view, setView] = useState<"apps" | "overview">(readLauncherView);
   const choose = (next: "apps" | "overview") => {
     setView(next);
@@ -1543,12 +1548,12 @@ const DashboardContent = () => {
               view === v ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900",
             )}
           >
-            {v === "apps" ? "Apps" : "Overview"}
+            {v === "apps" ? (cleanOn ? "Buttons" : "Apps") : "Overview"}
           </button>
         ))}
       </div>
       <div className={cn("min-h-0 flex-1", view === "overview" && "pt-10")}>
-        {view === "apps" ? <WholesaleLauncher /> : <DesktopDashboard />}
+        {view !== "apps" ? <DesktopDashboard /> : cleanOn ? <CleanDashboard /> : <WholesaleLauncher />}
       </div>
     </div>
   );
