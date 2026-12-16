@@ -234,22 +234,6 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
     const matrixGrandAvailable = availableStockMatrix?.grandAvailable ?? totalAvailable;
     const matrixGrandOrdered = availableStockMatrix?.grandOrdered ?? 0;
 
-    // Per-size totals (only sizes this order asks for), printed in the totals row.
-    const matrixColTotals = React.useMemo(
-      () =>
-        matrixSizes.map((sz) => {
-          let available = 0;
-          let ordered = 0;
-          for (const r of matrixRows) {
-            const c = r.cells.get(sz);
-            if (!c) continue;
-            if (c.ordered > 0) available += c.available ?? 0;
-            ordered += c.ordered ?? 0;
-          }
-          return { available, ordered };
-        }),
-      [matrixRows, matrixSizes],
-    );
     // How a size cell prints (label words, figure size): the biggest that fits the column.
     const pickCellLayout = React.useMemo(() => {
       const figures: number[] = [];
@@ -258,9 +242,8 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
           if (c.ordered > 0) figures.push(c.available ?? 0, c.ordered);
         }
       }
-      for (const t of matrixColTotals) figures.push(t.available, t.ordered);
       return pickListCellLayout({ sizeCount: matrixSizes.length, maxDigits: pickListMaxDigits(figures), isA4: format === 'a4' });
-    }, [matrixRows, matrixSizes, matrixColTotals, format]);
+    }, [matrixRows, matrixSizes, format]);
 
     // Pages sized by row height (long article names wrap to 2–3 lines), not a fixed row count:
     // a fixed 14 rows overflowed the landscape page and left a nearly blank sheet.
@@ -726,27 +709,6 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
                   </tr>
                 );
               })}
-              {isLastPage && (
-                <tr style={{ backgroundColor: '#f4f4f4' }}>
-                  <td
-                    colSpan={2}
-                    style={{
-                      border: `1px solid ${BORDER}`, padding: '4px 3px',
-                      fontWeight: 800, fontSize: isA4 ? '8.5pt' : '7.5pt', textAlign: 'right',
-                    }}
-                  >
-                    Total
-                  </td>
-                  {matrixSizes.map((sz, i) => (
-                    <td
-                      key={sz}
-                      style={{ border: `1px solid ${BORDER}`, padding: '4px 3px', textAlign: 'center' }}
-                    >
-                      {renderAvlOrd(matrixColTotals[i].available, matrixColTotals[i].ordered)}
-                    </td>
-                  ))}
-                </tr>
-              )}
             </tbody>
           </table>
           {isLastPage && (
