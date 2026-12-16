@@ -434,11 +434,26 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
 
   // ---- under the items (last page): trade discount, GST, round off -------------------------
   type SumRow = { label: string; less?: boolean; rate?: string; value: string; rule?: boolean; testId?: string };
+  // Line discounts (on RAJHANS inclusive bills: the GST inside the price) are spelled out under the
+  // items as on the suppliers' bills (Dec 2026): Gross Amount, Discount 4.76 %, Taxable Amount.
+  const showGross = totals.lineDiscount > 0.005;
   const sumRows: SumRow[] = [
-    { label: "", value: fmt(totals.amount), rule: true, testId: "rajhans-items-amount" },
+    ...(showGross
+      ? [
+          { label: "Gross Amount", value: fmt(totals.gross), rule: true, testId: "rajhans-gross-amount" },
+          {
+            label: "Discount",
+            less: true,
+            rate: totals.lineDiscountPercent ? `${totals.lineDiscountPercent} %` : "",
+            value: `(-)${fmt(totals.lineDiscount)}`,
+            testId: "rajhans-line-discount",
+          },
+        ]
+      : [{ label: "", value: fmt(totals.amount), rule: true, testId: "rajhans-items-amount" }]),
     ...(totals.discount > 0.005
       ? [{ label: "Discount", less: true, rate: totals.discountPercent ? `${totals.discountPercent} %` : "", value: `(-)${fmt(totals.discount)}`, testId: "rajhans-discount" }]
       : []),
+    ...(showGross ? [{ label: "Taxable Amount", value: fmt(totals.taxable), rule: true, testId: "rajhans-taxable-amount" }] : []),
     ...(otherCharges > 0.005 ? [{ label: "Other Charges", value: fmt(otherCharges) }] : []),
     ...(isNoGst
       ? []

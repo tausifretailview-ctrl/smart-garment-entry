@@ -163,6 +163,8 @@ export function computeRajhansInvoice(
       qty: totals.qty,
       gross: sumLines((l) => l.gross),
       lineDiscount: money(sumLines((l) => l.gross) - itemsAmount),
+      /** Line discounts as a % of the gross (RAJHANS: the GST shown as discount, 4.76 % at 5 %). */
+      lineDiscountPercent: rajhansDiscountPercent(sumLines((l) => l.gross), sumLines((l) => l.gross) - itemsAmount),
       /** Line discounts (GST shown as discount included) + the flat bill discount. */
       totalDiscount: money(sumLines((l) => l.gross) - itemsAmount + discount),
       amount: itemsAmount,

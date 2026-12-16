@@ -47,7 +47,7 @@ function saleWith(rows: number[][], number: string) {
 
 type Printed = {
   pages: number; shopNames: string[]; invoiceNos: string[]; grandTotals: string[]; totalQty: string[]; words: string[];
-  discount: string[]; sgst: string[]; cgst: string[]; itemsAmount: string[]; pageNos: string[]; heads: string[]; firstRow: string[];
+  discount: string[]; sgst: string[]; cgst: string[]; itemsAmount: string[]; grossAmount: string[]; lineDiscount: string[]; taxableAmount: string[]; pageNos: string[]; heads: string[]; firstRow: string[];
   jurisdiction: string[]; bank: string[]; firstPageLastSr: number; secondPageFirstSr: string; copies: string[]; addresses: string[]; gstins: string[]; detailLabels: string[]; payment: string[];
   logos: string[]; notes: string[]; rows: string[][];
 };
@@ -91,6 +91,9 @@ test.beforeEach(async ({ page, backend }) => {
         sgst: q('.rajhans-a4-page [data-testid="rajhans-sgst"]'),
         cgst: q('.rajhans-a4-page [data-testid="rajhans-cgst"]'),
         itemsAmount: q('.rajhans-a4-page [data-testid="rajhans-items-amount"]'),
+        grossAmount: q('.rajhans-a4-page [data-testid="rajhans-gross-amount"]'),
+        lineDiscount: q('.rajhans-a4-page [data-testid="rajhans-line-discount"]'),
+        taxableAmount: q('.rajhans-a4-page [data-testid="rajhans-taxable-amount"]'),
         pageNos: q('.rajhans-a4-page [data-testid="rajhans-page-no"]'),
         jurisdiction: q('.rajhans-a4-page [data-testid="rajhans-jurisdiction"]'),
         bank: q('.rajhans-a4-page [data-testid="rajhans-bank"]'),
@@ -146,8 +149,12 @@ test("Rajhans A4: the Krazykat bill — ART No., size, 12 % Disc % per line, GST
     "SlNo.", "ART No.", "Description of Goods", "HSN/SAC", "Size", "Quantity", "Rate", "Disc %", "Amount",
   ]);
   expect(printed.firstRow).toEqual(["1", "101", "CARLOS T SHIRT", "61099010", "22", "21 Pcs", "130.00", "12", "2,402.40"]);
-  expect(printed.itemsAmount).toEqual(["9,939.60", "9,939.60"]);
-  // The 12 % is in each line; no discount line under the items.
+  // Under the items: Gross Amount, Less Discount (the lines' 12 %), Taxable Amount.
+  expect(printed.grossAmount).toEqual(["11,295.00", "11,295.00"]);
+  expect(printed.lineDiscount).toEqual(["(-)1,355.40", "(-)1,355.40"]);
+  expect(printed.taxableAmount).toEqual(["9,939.60", "9,939.60"]);
+  expect(printed.itemsAmount).toEqual([]);
+  // No flat bill discount line.
   expect(printed.discount).toEqual([]);
   expect(printed.sgst).toEqual(["248.49", "248.49"]);
   expect(printed.cgst).toEqual(["248.49", "248.49"]);
