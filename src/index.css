@@ -5253,3 +5253,42 @@ table[data-keynav="cells"] td[data-keynav-active]:focus {
 .dark .erp-entry-lines-table.sale-bill-grid tbody td {
   border-color: rgb(51 65 85); /* slate-700 */
 }
+
+/* POS cart: spreadsheet grid (Dec 2026), same look as the Sale Bill. The cart is a CSS grid of
+   divs, so the gap goes and each cell gets its own padding and right line; rows keep their
+   bottom line. The empty pad rows are lined too. */
+.pos-cart-grid .pos-sales-cart-header,
+.pos-cart-grid .pos-sales-cart-row {
+  column-gap: 0;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  padding-left: 0;
+  padding-right: 0;
+}
+body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
+  padding-right: var(--pos-scrollbar-w, 0px);
+}
+.pos-cart-grid .pos-sales-cart-header > * {
+  padding: 0.6rem 0.5rem;
+  border-right: 1px solid rgb(71 85 105); /* slate-600 */
+  display: flex;
+  align-items: center;
+}
+.pos-cart-grid .pos-sales-cart-header > .text-center { justify-content: center; }
+.pos-cart-grid .pos-sales-cart-header > .text-right { justify-content: flex-end; }
+.pos-cart-grid .pos-sales-cart-row {
+  border-bottom: 1px solid rgb(226 232 240) !important; /* slate-200 */
+}
+.pos-cart-grid .pos-sales-cart-row > * {
+  padding: 0.4rem 0.5rem;
+  min-height: 2.9rem;
+  border-right: 1px solid rgb(226 232 240);
+}
+.pos-cart-grid .pos-sales-cart-header > *:last-child,
+.pos-cart-grid .pos-sales-cart-row > *:last-child {
+  border-right: 0;
+}
+.dark .pos-cart-grid .pos-sales-cart-row,
+.dark .pos-cart-grid .pos-sales-cart-row > * {
+  border-color: rgb(51 65 85) !important; /* slate-700 */
+}

@@ -115,6 +115,8 @@ export interface CustomerAnalysis {
     daysSinceLast: number | null;
     /** Average days between visits (null with fewer than 2 visit days). */
     avgGapDays: number | null;
+    /** Shop visits: different days with at least one bill (two bills on one day = one visit). */
+    visits: number;
     returnsCount: number;
     returnsAmount: number;
     returnRatePct: number;
@@ -438,6 +440,7 @@ export function analyzeCustomer(input: {
     lastDate,
     daysSinceLast,
     avgGapDays,
+    visits: days.length,
     returnsCount: returns.length,
     returnsAmount: round2(returnsAmount),
     returnRatePct: totalSpent > 0 ? Math.round((returnsAmount / totalSpent) * 1000) / 10 : 0,

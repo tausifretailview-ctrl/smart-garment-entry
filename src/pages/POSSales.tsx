@@ -18,7 +18,7 @@ import { PosSalesmanPicker, type PosSalesmanOption } from "@/components/pos/PosS
 import { PosCustomerPicker } from "@/components/pos/PosCustomerPicker";
 import { PosCartRow, type PosCartRowActions } from "@/components/pos/PosCartRow";
 import { CustomerBalanceBadge } from "@/components/CustomerBalanceBadge";
-import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, lazy, Suspense } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { logError } from "@/lib/errorLogger";
 import { cn } from "@/lib/utils";
@@ -188,7 +188,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Scan, Plus, Trash2, CreditCard, Printer, ChevronLeft, FileText, Check, UserPlus, MessageCircle, Link2, Wallet, IndianRupee, ArrowUp, Pause, Play, Loader2, Coins, Package, History, Search, Gift, Lock, Calendar as CalendarIcon } from "lucide-react";
+import { Scan, Plus, Trash2, CreditCard, Printer, ChevronLeft, FileText, Check, UserPlus, MessageCircle, Link2, Wallet, IndianRupee, ArrowUp, Pause, Play, Loader2, Coins, Package, History, Search, Gift, Lock, BarChart3, Calendar as CalendarIcon } from "lucide-react";
 import { MobilePOSLayout } from "@/components/mobile/MobilePOSLayout";
 import { FloatingPOSReports } from "@/components/FloatingPOSReports";
 import { FloatingSaleReturn } from "@/components/FloatingSaleReturn";
@@ -368,6 +368,10 @@ import { DcSaleTransferDialog } from "@/components/DcSaleTransferDialog";
 import { FinancerDetailsForm, FinancerDetails, saveFinancerDetails } from "@/components/FinancerDetailsForm";
 import { AddAdvanceBookingDialog } from "@/components/AddAdvanceBookingDialog";
 import { RedeemGiftVoucherDialog } from "@/components/pos/RedeemGiftVoucherDialog";
+// Charts library: load only when the cashier opens Customer Analysis, not with POS.
+const CustomerAnalysisDialog = lazy(() =>
+  import("@/components/customers/CustomerAnalysisDialog").then((m) => ({ default: m.CustomerAnalysisDialog })),
+);
 import { listCustomerGiftVouchers, type GiftVoucherLookup } from "@/utils/giftVoucher";
 import { isGiftVoucherEnabled } from "@/utils/whatsappFeatureSwitches";
 import {
@@ -394,7 +398,7 @@ interface POSBarcodeRuntimeSettings {
 }
 
 const POS_CART_BARCODE_COL_MIN = 128;
-const POS_CART_BARCODE_COL_MAX = 170;
+const POS_CART_BARCODE_COL_MAX = 190;
 /** Stable empty list while employees load (keeps the memo salesman picker from redrawing). */
 const EMPTY_POS_EMPLOYEES: PosSalesmanOption[] = [];
 const POS_CART_MIN_DISPLAY_ROWS = 5;
@@ -411,10 +415,10 @@ function posCartBarcodeColumnWidth(items: { barcode?: string | null }[]): number
     return len > max ? len : max;
   }, 0);
   if (longest <= 0) return POS_CART_BARCODE_COL_MIN;
-  // Mono digits at text-sm/base ≈ 8–9px; pad for cell padding + gap.
+  // Mono digits at the readable 16px ≈ 10px; pad for the cell's own padding (grid lines, no gap).
   return Math.min(
     POS_CART_BARCODE_COL_MAX,
-    Math.max(POS_CART_BARCODE_COL_MIN, Math.ceil(longest * 9 + 20)),
+    Math.max(POS_CART_BARCODE_COL_MIN, Math.ceil(longest * 10 + 26)),
   );
 }
 
@@ -425,10 +429,11 @@ function posCartGridColumns(
   showPurchaseCodeColumn = false,
 ): string {
   // Sr | Barcode | Product | [P.Code] | Size | Color | [Salesman] | Qty | [MRP] | Tax% | Disc% | Disc Rs | Unit | Net
-  const mrpCol = showMrpColumn ? " 96px" : "";
-  const salesmanCol = showSalesmanColumn ? " minmax(112px, 148px)" : "";
-  const purchaseCodeCol = showPurchaseCodeColumn ? " 68px" : "";
-  return `36px ${barcodeColPx}px minmax(120px, 1fr)${purchaseCodeCol} 52px 64px${salesmanCol} 56px${mrpCol} 68px 92px 96px 110px 118px`;
+  // Fixed px per column (sized to its content, grid lines between cells); Product takes the rest.
+  const mrpCol = showMrpColumn ? " 100px" : "";
+  const salesmanCol = showSalesmanColumn ? " 150px" : "";
+  const purchaseCodeCol = showPurchaseCodeColumn ? " 76px" : "";
+  return `52px ${barcodeColPx}px minmax(200px, 1fr)${purchaseCodeCol} 76px 100px${salesmanCol} 76px${mrpCol} 84px 84px 100px 116px 148px`;
 }
 
 /** Default POS service price from variant master (MRP, else sale price from product entry). */
@@ -1489,6 +1494,7 @@ export default function POSSales() {
   const [showFloatingSaleReturn, setShowFloatingSaleReturn] = useState(false);
   const [showAdvanceBooking, setShowAdvanceBooking] = useState(false);
   const [showRedeemVoucher, setShowRedeemVoucher] = useState(false);
+  const [showCustomerAnalysis, setShowCustomerAnalysis] = useState(false);
   /** Gift voucher picked in POS: applied once that customer's advance balance has loaded. */
   const pendingVoucherRef = useRef<{ customerId: string; amount: number; code: string; advanceId: string } | null>(null);
   /** Gift vouchers applied on this bill: their advances are used first on save (not the oldest advance). */
@@ -8857,7 +8863,8 @@ export default function POSSales() {
                       searchAndAddProduct(trimmed);
                       setTimeout(() => barcodeInputRef.current?.focus(), 50);
                     }}
-                    className="h-10 w-10 shrink-0"
+                    // PC (mouse) has a scanner gun: camera only on touch screens.
+                    className="h-10 w-10 shrink-0 hidden [@media(pointer:coarse)]:inline-flex"
                   />
                 </div>
               </div>
@@ -9099,6 +9106,20 @@ export default function POSSales() {
             getCustomerCreditNote={getCustomerCreditNote}
           />
 
+          {/* Customer analysis (same window as Sale Bill): business details + shop visits. */}
+          <Button
+            type="button"
+            onClick={() => setShowCustomerAnalysis(true)}
+            disabled={!customerId}
+            className="h-10 shrink-0 self-end gap-1.5 px-3 bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-semibold shadow-sm hover:from-violet-500 hover:to-indigo-500 disabled:from-slate-300 disabled:to-slate-300 disabled:opacity-100"
+            title={customerId ? "Customer analysis: what they buy, prices paid, payments, shop visits" : "Pick a customer to see their analysis"}
+            aria-label="Customer analysis"
+            data-testid="pos-customer-analysis"
+          >
+            <BarChart3 className="h-4 w-4" />
+            Analysis
+          </Button>
+
           {/* Walk-in WhatsApp number. With customer points on, saving puts the bill on this mobile's customer (made if new) so it earns points. */}
           <div className="relative w-40 shrink-0">
             <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1 block">
@@ -9115,21 +9136,21 @@ export default function POSSales() {
           </div>
 
           {giftVouchersOn && (
-            <Button
+            <button
               type="button"
-              variant="outline"
               onClick={() => setShowRedeemVoucher(true)}
-              className="h-10 shrink-0 self-end gap-1 border-pink-300 px-2.5 text-pink-700 hover:bg-pink-50"
+              className="relative mb-1.5 flex h-8 w-8 shrink-0 self-end items-center justify-center rounded-md border border-pink-200 text-pink-600 hover:bg-pink-50"
               title="Redeem a gift voucher on this bill"
+              aria-label="Gift voucher"
+              data-testid="pos-gift-voucher"
             >
               <Gift className="h-4 w-4" />
-              <span className="hidden 2xl:inline">Voucher</span>
               {customerGiftVouchers.length > 0 && (
-                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-pink-600 px-1 text-[11px] font-bold text-white">
+                <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-pink-600 px-1 text-[10px] font-bold leading-none text-white">
                   {customerGiftVouchers.length}
                 </span>
               )}
-            </Button>
+            </button>
           )}
           
           {/* Customer Discount & Points moved to bottom after Note section */}
@@ -9322,10 +9343,10 @@ export default function POSSales() {
         {/* Items table — only this region scrolls; footer stays viewport-bottom */}
         <div className="pos-sales-body px-2 md:px-3">
           <div className="w-full h-full min-h-0 flex flex-col overflow-hidden">
-          <Card className="flex-1 min-h-0 overflow-hidden flex flex-col border-border/60 shadow-sm">
+          <Card className="pos-cart-grid flex-1 min-h-0 overflow-hidden flex flex-col border-border/60 shadow-sm">
             <div className="bg-slate-900 text-white">
               <div className="pos-sales-cart-header grid gap-1.5 px-3 py-2.5 text-xs font-semibold uppercase tracking-wider" style={{ gridTemplateColumns: posCartGridCols }}>
-                <div className="text-center">Sr No</div>
+                <div className="text-center">Sr</div>
                 <div>Barcode</div>
                 <div>Product</div>
                 {showPosPurchaseCode && <div className="text-center">P.Code</div>}
@@ -10180,6 +10201,25 @@ export default function POSSales() {
           organizationId={currentOrganization?.id || ""}
         />
 
+        {showCustomerAnalysis && currentOrganization?.id && (
+          <Suspense fallback={null}>
+            <CustomerAnalysisDialog
+              open={showCustomerAnalysis}
+              onOpenChange={setShowCustomerAnalysis}
+              organizationId={currentOrganization.id}
+              customerId={customerId || null}
+              customerName={customerName}
+              customerPhone={customerPhone || null}
+              balance={{
+                grossOutstanding: customerLedgerBalance,
+                unusedAdvance: customerUnusedAdvance,
+                pendingCn: customerPendingCn,
+                netPosition: customerNetBalance,
+                isLoading: isCustomerBalanceLoading,
+              }}
+            />
+          </Suspense>
+        )}
         {giftVouchersOn && currentOrganization?.id && (
           <RedeemGiftVoucherDialog
             open={showRedeemVoucher}
