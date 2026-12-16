@@ -138,3 +138,7 @@ export function buildSizeGrid(lines: readonly SizeGridLine[]): SizeGrid {
     totals,
   };
 }
+
+/** Columns that can be dragged in the size wise view (# and Product stay first, the remove button last). */
+export type SizeGridMovableCol = "hsn" | "sizes" | "qty" | "mrp" | "rate" | "disc" | "gst" | "amount";
+export const SIZE_GRID_MOVABLE_COLS: readonly SizeGridMovableCol[] = ["hsn", "sizes", "qty", "mrp", "rate", "disc", "gst", "amount"];

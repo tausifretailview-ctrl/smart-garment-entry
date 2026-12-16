@@ -1,6 +1,6 @@
 /**
- * Drag & drop column order on the bill line tables (Dec 2026): Sale Bill, Purchase Bill and the
- * Excel-style purchase item sheet. Off until the shop turns it on (Settings → Sale / Purchase
+ * Drag & drop column order on the bill line tables (Dec 2026): Sale Bill (barcode wise and size
+ * wise views, each its own order), Purchase Bill and the Excel-style purchase item sheet. Off until the shop turns it on (Settings → Sale / Purchase
  * "Drag to reorder bill columns"). Item name always stays first; the columns after it can be
  * dragged into the order a user types in (e.g. Qty → MRP → Rate → GST → Gross → Disc → Net).
  *
@@ -9,7 +9,7 @@
  * place. A column added to the app later (not in a saved list) keeps its default place.
  */
 
-export type BillColumnScreen = "sale" | "purchase" | "purchase-sheet";
+export type BillColumnScreen = "sale" | "sale-size" | "purchase" | "purchase-sheet";
 
 /**
  * The screen's columns in the user's order. `defaults` is the app's own order; `saved` the
