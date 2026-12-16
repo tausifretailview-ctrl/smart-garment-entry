@@ -71,6 +71,12 @@ import {
 } from "@/utils/purchaseBillSettlement";
 import { confirmSupplierOverpaymentIfNeeded } from "@/utils/supplierOverpaymentGuard";
 import {
+  advancePlanTotalsByBill,
+  applySupplierAdvanceToBills,
+  fetchSupplierAdvances,
+  planAdvanceAllocation,
+} from "@/utils/supplierAdvance";
+import {
   fetchPurchaseBillsForSupplierPayment,
   fetchSuppliersByIds,
   fetchSuppliersWithUnpaidBills,
@@ -147,6 +153,10 @@ export function SupplierPaymentTab({
   const [chequeNumber, setChequeNumber] = useState("");
   const [chequeDate, setChequeDate] = useState<Date | undefined>(undefined);
   const [transactionId, setTransactionId] = useState("");
+  /** Payment with no bill picked is an advance (money before the purchase bill). */
+  const [isAdvancePayment, setIsAdvancePayment] = useState(false);
+  /** Advance payments ticked to adjust against the selected bills. */
+  const [selectedAdvanceIds, setSelectedAdvanceIds] = useState<string[]>([]);
   const savingRef = useRef(false);
 
   // Search
@@ -410,6 +420,45 @@ export function SupplierPaymentTab({
     [supplierBills, voucherPaidByBill],
   );
 
+  const { data: advanceSummary } = useQuery({
+    queryKey: ["supplier-advances", organizationId, referenceId],
+    queryFn: () => fetchSupplierAdvances(supabase, organizationId, referenceId),
+    enabled: !!referenceId && !!organizationId && tabActive,
+    staleTime: 30 * 1000,
+  });
+  const advanceEntries = advanceSummary?.entries ?? [];
+  const advanceTotalAvailable = advanceSummary?.totalAvailable ?? 0;
+
+  /** Ticked advances spread over ticked bills: oldest advance first, oldest bill first. */
+  const advancePlan = useMemo(() => {
+    if (selectedAdvanceIds.length === 0 || selectedSupplierBillIds.length === 0) return [];
+    const advances = advanceEntries.filter((a) => selectedAdvanceIds.includes(a.voucherId));
+    const bills = (supplierBills ?? [])
+      .filter((b) => selectedSupplierBillIds.includes(b.id))
+      .sort((a, b) => String(a.bill_date || "").localeCompare(String(b.bill_date || "")))
+      .map((b) => ({
+        billId: b.id,
+        billRef: b.supplier_invoice_no || b.software_bill_no || b.id.slice(0, 8),
+        pending:
+          safeMapGet<SupplierBillOutstandingBreakdown>(billOutstandingMap, b.id)?.rawOutstanding ??
+          getSupplierBillRawOutstanding(b, voucherPaidByBill),
+      }));
+    return planAdvanceAllocation(advances, bills);
+  }, [selectedAdvanceIds, selectedSupplierBillIds, advanceEntries, supplierBills, billOutstandingMap, voucherPaidByBill]);
+  const advanceByBill = useMemo(() => advancePlanTotalsByBill(advancePlan), [advancePlan]);
+  const advanceAppliedTotal = useMemo(
+    () => roundMoney(advancePlan.reduce((s, p) => s + p.amount, 0)),
+    [advancePlan],
+  );
+
+  // Ticked advances that are no longer listed (supplier changed, advance used) drop out.
+  useEffect(() => {
+    setSelectedAdvanceIds((prev) => {
+      const next = prev.filter((id) => advanceEntries.some((a) => a.voucherId === id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [advanceEntries]);
+
   const getSelectedPayableTotal = () =>
     (supplierBills ?? [])
       .filter((bill) => selectedSupplierBillIds.includes(bill.id))
@@ -440,9 +489,9 @@ export function SupplierPaymentTab({
   // Auto-fill settlement amount when bills are selected
   useEffect(() => {
     if (selectedSupplierBillIds.length > 0 && supplierBills) {
-      setAmount(getSelectedPayableTotal().toFixed(2));
+      setAmount(Math.max(0, getSelectedPayableTotal() - advanceAppliedTotal).toFixed(2));
     }
-  }, [selectedSupplierBillIds, supplierBills, billOutstandingMap]);
+  }, [selectedSupplierBillIds, supplierBills, billOutstandingMap, advanceAppliedTotal]);
 
   useEffect(() => {
     const pct = Number(discountPercent);
@@ -466,6 +515,8 @@ export function SupplierPaymentTab({
     setChequeNumber("");
     setChequeDate(undefined);
     setTransactionId("");
+    setIsAdvancePayment(false);
+    setSelectedAdvanceIds([]);
   };
 
   const createVoucher = useMutation({
@@ -482,43 +533,84 @@ export function SupplierPaymentTab({
 
       if (!referenceId) throw new Error("Please select a supplier to record payment");
       const breakdown = resolvePaymentBreakdown(amount, discountPercent, discountAmount);
-      if (breakdown.settlement <= 0) throw new Error("Please enter a valid settlement amount");
-      if (breakdown.discount > 0 && !discountReason.trim()) {
-        throw new Error("Please enter a discount reason");
-      }
-      if (
-        lifetimePayable <= SUPPLIER_MIN_PENDING_RUPEE &&
-        listedBillPendingTotal < SUPPLIER_MIN_PENDING_RUPEE &&
-        selectedSupplierBillIds.length === 0
-      ) {
-        throw new Error("Supplier has credit / overpayment balance — no payment required");
-      }
-      if (selectedSupplierBillIds.length > 0) {
-        const selectedPayable = getSelectedPayableTotal();
-        if (selectedPayable <= SUPPLIER_MIN_PENDING_RUPEE) {
-          throw new Error("Selected bills are fully covered by credit notes — no cash payment needed");
+      const usingAdvance = selectedSupplierBillIds.length > 0 && advancePlan.length > 0;
+      const supplierNameForNotes =
+        suppliersWithBalance?.find((s: { id: string }) => s.id === referenceId)?.supplier_name ||
+        supplierNameById.get(referenceId) ||
+        "";
+
+      const plannedAdvance = usingAdvance ? advanceAppliedTotal : 0;
+      const cashPartWanted = breakdown.settlement > 0;
+      const advanceOnly = isAdvancePayment && selectedSupplierBillIds.length === 0;
+
+      // Checks for the cash part come before anything is saved.
+      if (!usingAdvance && breakdown.settlement <= 0) throw new Error("Please enter a valid settlement amount");
+      if (cashPartWanted) {
+        if (breakdown.discount > 0 && !discountReason.trim()) {
+          throw new Error("Please enter a discount reason");
         }
-        if (breakdown.settlement > roundToRupee(selectedPayable) + SETTLEMENT_TOLERANCE_RUPEE) {
-          throw new Error(`Settlement cannot exceed selected pending total of ₹${selectedPayable.toFixed(2)}`);
+        if (
+          !advanceOnly &&
+          lifetimePayable <= SUPPLIER_MIN_PENDING_RUPEE &&
+          listedBillPendingTotal < SUPPLIER_MIN_PENDING_RUPEE &&
+          selectedSupplierBillIds.length === 0
+        ) {
+          throw new Error("Supplier has credit / overpayment balance — no payment required");
         }
-      }
-      const paymentAmount = breakdown.cash;
-      const discountValue = breakdown.discount;
-      if (paymentAmount <= 0 && discountValue <= 0) {
-        throw new Error("Cash payment or discount must be greater than zero");
+        if (selectedSupplierBillIds.length > 0) {
+          const selectedPayable = roundMoney(getSelectedPayableTotal() - plannedAdvance);
+          if (selectedPayable <= SUPPLIER_MIN_PENDING_RUPEE) {
+            throw new Error(
+              usingAdvance
+                ? "Selected bills are fully covered by the advance — set Amount to 0"
+                : "Selected bills are fully covered by credit notes — no cash payment needed",
+            );
+          }
+          if (breakdown.settlement > roundToRupee(selectedPayable) + SETTLEMENT_TOLERANCE_RUPEE) {
+            throw new Error(`Settlement cannot exceed selected pending total of ₹${selectedPayable.toFixed(2)}`);
+          }
+        }
+        if (breakdown.cash <= 0 && breakdown.discount <= 0) {
+          throw new Error("Cash payment or discount must be greater than zero");
+        }
+        const overpayConfirmed = advanceOnly || usingAdvance || await confirmSupplierOverpaymentIfNeeded(supabase, {
+          organizationId,
+          supplierId: referenceId,
+          supplierName:
+            suppliersWithBalance?.find((s: { id: string }) => s.id === referenceId)?.supplier_name,
+          proposedSettlement: breakdown.settlement,
+          selectedBillIds: selectedSupplierBillIds,
+        });
+        if (!overpayConfirmed) {
+          throw new Error("Payment cancelled");
+        }
       }
 
-      const overpayConfirmed = await confirmSupplierOverpaymentIfNeeded(supabase, {
-        organizationId,
-        supplierId: referenceId,
-        supplierName:
-          suppliersWithBalance?.find((s: { id: string }) => s.id === referenceId)?.supplier_name,
-        proposedSettlement: breakdown.settlement,
-        selectedBillIds: selectedSupplierBillIds,
-      });
-      if (!overpayConfirmed) {
-        throw new Error("Payment cancelled");
+      // 1) Advance first: move the ticked advance onto the ticked bills (no new money paid).
+      let advanceAdjusted = 0;
+      if (usingAdvance) {
+        const billRefById = new Map<string, string>();
+        for (const b of supplierBills ?? []) {
+          billRefById.set(b.id, b.supplier_invoice_no || b.software_bill_no || b.id.slice(0, 8));
+        }
+        const res = await applySupplierAdvanceToBills(supabase, {
+          organizationId,
+          supplierId: referenceId,
+          supplierName: supplierNameForNotes,
+          pieces: advancePlan,
+          billRefById,
+          postLedger,
+          userId: user?.id ?? null,
+        });
+        advanceAdjusted = res.adjusted;
       }
+      if (!cashPartWanted) {
+        return { savedVoucherRows: [] as SupplierVoucherCacheRow[], advanceAdjusted };
+      }
+
+      // 2) Cash / bank part for what the advance did not cover.
+      const paymentAmount = breakdown.cash;
+      const discountValue = breakdown.discount;
 
       let remainingCash = paymentAmount;
       let remainingDiscount = discountValue;
@@ -545,9 +637,11 @@ export function SupplierPaymentTab({
           if (remainingCash + remainingDiscount <= 0) break;
           const bill = supplierBills?.find((b) => b.id === billId);
           if (!bill) continue;
-          const netDue =
-            safeMapGet<SupplierBillOutstandingBreakdown>(billOutstandingMap, billId)?.rawOutstanding ??
-            getSupplierBillRawOutstanding(bill, voucherPaidByBill);
+          const netDue = roundMoney(
+            (safeMapGet<SupplierBillOutstandingBreakdown>(billOutstandingMap, billId)?.rawOutstanding ??
+              getSupplierBillRawOutstanding(bill, voucherPaidByBill)) -
+              (usingAdvance ? advanceByBill.get(billId) || 0 : 0),
+          );
           const pool = remainingCash + remainingDiscount;
           if (pool <= 0 || netDue <= 0) continue;
           const amountToApply = Math.min(pool, netDue);
@@ -582,7 +676,9 @@ export function SupplierPaymentTab({
         const supplierName = suppliersWithBalance?.find((s) => s.id === referenceId)?.supplier_name || "Supplier";
         finalDescription = description
           ? `${description}${paymentDetails}`
-          : `Opening Balance Payment to ${supplierName}${paymentDetails}`;
+          : advanceOnly
+            ? `Advance Payment to ${supplierName}${paymentDetails}`
+            : `Opening Balance Payment to ${supplierName}${paymentDetails}`;
       } else {
         finalDescription = description
           ? `${description}${paymentDetails}`
@@ -718,20 +814,30 @@ export function SupplierPaymentTab({
           }
         }
       }
-      return savedVoucherRows;
+      return { savedVoucherRows, advanceAdjusted };
       } finally {
         savingRef.current = false;
       }
     },
-    onSuccess: (savedVoucherRows) => {
-      toast.success("Payment recorded successfully");
+    onSuccess: ({ savedVoucherRows, advanceAdjusted }) => {
+      if (advanceAdjusted > 0 && (savedVoucherRows?.length ?? 0) === 0) {
+        toast.success(`Advance ₹${advanceAdjusted.toFixed(2)} adjusted against the selected bills`);
+      } else if (advanceAdjusted > 0) {
+        toast.success(`Advance ₹${advanceAdjusted.toFixed(2)} adjusted and payment recorded`);
+      } else {
+        toast.success("Payment recorded successfully");
+      }
       if (organizationId) prependVouchersToCache(queryClient, organizationId, savedVoucherRows ?? []);
+      queryClient.invalidateQueries({ queryKey: ["supplier-advances", organizationId] });
       // Purchase dashboard (open or closed), supplier dues, ledger, payment list; pings other tabs.
       invalidateSupplierPaymentQueries(queryClient, organizationId);
       resetForm();
     },
     onError: (error: any) => {
       toast.error(`Failed to record payment: ${error.message}`);
+      // An advance part may already be saved before a later step failed.
+      invalidateSupplierPaymentQueries(queryClient, organizationId);
+      queryClient.invalidateQueries({ queryKey: ["supplier-advances", organizationId] });
     },
   });
 
@@ -905,7 +1011,7 @@ export function SupplierPaymentTab({
                               value={`bal-${supplier.id}`}
                               className="flex items-center gap-2 py-2"
                               onSelect={() => {
-                              setReferenceId(supplier.id);
+                              setReferenceId(supplier.id); setIsAdvancePayment(false); setSelectedAdvanceIds([]);
                               setSelectedSupplierBillIds([]);
                               setAmount("");
                               setSupplierSearchOpen(false);
@@ -935,7 +1041,7 @@ export function SupplierPaymentTab({
                                   value={`alias-${supplier.id}`}
                                   className="flex items-center gap-2 py-2"
                                   onSelect={() => {
-                                    setReferenceId(supplier.id);
+                                    setReferenceId(supplier.id); setIsAdvancePayment(false); setSelectedAdvanceIds([]);
                                     setSelectedSupplierBillIds([]);
                                     setAmount("");
                                     setSupplierSearchOpen(false);
@@ -964,7 +1070,7 @@ export function SupplierPaymentTab({
                               value={`all-${supplier.id}`}
                               className="flex items-center gap-2 py-2"
                               onSelect={() => {
-                              setReferenceId(supplier.id);
+                              setReferenceId(supplier.id); setIsAdvancePayment(false); setSelectedAdvanceIds([]);
                               setSelectedSupplierBillIds([]);
                               setAmount("");
                               setSupplierSearchOpen(false);
@@ -1092,6 +1198,89 @@ export function SupplierPaymentTab({
                 ) : (
                   <div className="border rounded-lg p-4 text-center text-muted-foreground bg-muted/30">No outstanding bills found for this supplier</div>
                 )}
+                {advanceEntries.length > 0 && (
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 dark:border-emerald-800 dark:bg-emerald-950/30">
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                      <div className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">
+                        Advance balance: ₹{advanceTotalAvailable.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {selectedSupplierBillIds.length > 0
+                          ? "Tick an advance to adjust it against the selected bills (oldest bill first)."
+                          : "Select bills above, then tick an advance to adjust it."}
+                      </div>
+                    </div>
+                    <Table className="text-sm [&_td]:py-1.5">
+                      <TableHeader>
+                        <TableRow className="[&_th]:h-8 [&_th]:text-[11px] [&_th]:uppercase">
+                          <TableHead className="w-[50px]">Use</TableHead>
+                          <TableHead>Advance No</TableHead>
+                          <TableHead>Date</TableHead>
+                          <TableHead>Mode</TableHead>
+                          <TableHead className="text-right">Paid</TableHead>
+                          <TableHead className="text-right">Available</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {advanceEntries.map((adv) => {
+                          const checked = selectedAdvanceIds.includes(adv.voucherId);
+                          const toggle = (on: boolean) =>
+                            setSelectedAdvanceIds((prev) =>
+                              on ? [...prev, adv.voucherId] : prev.filter((id) => id !== adv.voucherId),
+                            );
+                          const usedHere = roundMoney(
+                            advancePlan.filter((p) => p.voucherId === adv.voucherId).reduce((s, p) => s + p.amount, 0),
+                          );
+                          return (
+                            <TableRow
+                              key={adv.voucherId}
+                              className={cn("cursor-pointer", checked && "bg-emerald-100/60 dark:bg-emerald-900/30")}
+                              onClick={() => toggle(!checked)}
+                            >
+                              <TableCell>
+                                <div onClick={(e) => e.stopPropagation()}>
+                                  <Checkbox checked={checked} onCheckedChange={(c) => toggle(c === true)} />
+                                </div>
+                              </TableCell>
+                              <TableCell className={paymentPickerRefClass}>{adv.voucherNumber}</TableCell>
+                              <TableCell>
+                                {adv.voucherDate ? format(new Date(`${adv.voucherDate}T12:00:00`), "dd/MM/yyyy") : "-"}
+                              </TableCell>
+                              <TableCell className="capitalize text-muted-foreground">
+                                {(adv.paymentMethod || "cash").replace(/_/g, " ")}
+                              </TableCell>
+                              <TableCell className="text-right text-muted-foreground">₹{adv.amount.toFixed(2)}</TableCell>
+                              <TableCell className="text-right font-semibold text-emerald-700 dark:text-emerald-400">
+                                ₹{adv.available.toFixed(2)}
+                                {usedHere > 0 && (
+                                  <span className="block text-[11px] font-normal text-muted-foreground">
+                                    using ₹{usedHere.toFixed(2)}
+                                  </span>
+                                )}
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+                {selectedSupplierBillIds.length === 0 && (
+                  <label className="flex items-start gap-2 rounded-lg border border-dashed p-3 text-sm cursor-pointer">
+                    <Checkbox
+                      checked={isAdvancePayment}
+                      onCheckedChange={(c) => setIsAdvancePayment(c === true)}
+                      className="mt-0.5"
+                    />
+                    <span>
+                      <span className="font-medium">Advance payment (bill not received yet)</span>
+                      <span className="block text-xs text-muted-foreground">
+                        Saved as advance to this supplier. When the purchase bill comes, select the bill here and tick
+                        this advance to adjust it.
+                      </span>
+                    </span>
+                  </label>
+                )}
                 <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
                   <div className="text-sm">
                     {selectedSupplierBillIds.length > 0 ? (
@@ -1101,17 +1290,23 @@ export function SupplierPaymentTab({
                             ₹{getSelectedRawSubtotal().toFixed(2)}
                           </span>
                         </div>
+                        {advanceAppliedTotal > 0 && (
+                          <div className="text-emerald-700 dark:text-emerald-400 font-medium">
+                            Advance adjusted: −₹{advanceAppliedTotal.toFixed(2)}
+                          </div>
+                        )}
                         {getSelectedCreditApplied() > 0 && (
                           <div className="text-emerald-700 dark:text-emerald-400">
                             Unused supplier credit (not deducted from this payment): ₹{getSelectedCreditApplied().toFixed(2)}
                           </div>
                         )}
                         <div className="font-semibold text-foreground">
-                          Grand Total: ₹{getSelectedPayableTotal().toFixed(2)}
+                          {advanceAppliedTotal > 0 ? "Balance to pay" : "Grand Total"}: ₹
+                          {Math.max(0, getSelectedPayableTotal() - advanceAppliedTotal).toFixed(2)}
                         </div>
                       </div>
                     ) : (
-                      <span className="text-muted-foreground flex items-center gap-1"><AlertCircle className="h-4 w-4" /> No bills selected = Opening Balance payment (only when payable balance &gt; 0)</span>
+                      <span className="text-muted-foreground flex items-center gap-1"><AlertCircle className="h-4 w-4" /> {isAdvancePayment ? "No bills selected = Advance payment to supplier" : "No bills selected = Opening Balance payment (only when payable balance > 0)"}</span>
                     )}
                   </div>
                 </div>
@@ -1152,12 +1347,19 @@ export function SupplierPaymentTab({
                       }
                       const entered = roundToRupee(raw);
                       const maxAllowed =
-                        selectedSupplierBillIds.length > 0 ? roundToRupee(getSelectedPayableTotal()) : Infinity;
+                        selectedSupplierBillIds.length > 0
+                          ? roundToRupee(Math.max(0, getSelectedPayableTotal() - advanceAppliedTotal))
+                          : Infinity;
                       setAmount(Math.min(entered, maxAllowed).toFixed(2));
                     }}
-                    required
+                    required={advanceAppliedTotal <= 0}
                     className="no-uppercase"
                   />
+                  {advanceAppliedTotal > 0 && (
+                    <p className="text-xs text-emerald-700 dark:text-emerald-400">
+                      ₹{advanceAppliedTotal.toFixed(2)} comes from advance. Enter only the extra cash/bank paid now, or 0.
+                    </p>
+                  )}
                   {selectedSupplierBillIds.length > 0 && (
                     <p className="text-xs text-muted-foreground">
                       Total against selected bill(s). Use &quot;Discount&quot; below if applying settlement discount.
@@ -1328,11 +1530,20 @@ export function SupplierPaymentTab({
                   (referenceId &&
                     lifetimePayable <= SUPPLIER_MIN_PENDING_RUPEE &&
                     listedBillPendingTotal < SUPPLIER_MIN_PENDING_RUPEE &&
-                    selectedSupplierBillIds.length === 0)
+                    selectedSupplierBillIds.length === 0 &&
+                    !isAdvancePayment)
                 }
               >
                 <Plus className="mr-2 h-4 w-4" />
-                {createVoucher.isPending ? "Recording..." : "Record Payment"}
+                {createVoucher.isPending
+                  ? "Recording..."
+                  : advanceAppliedTotal > 0 && paymentBreakdown.settlement <= 0
+                    ? "Adjust Advance"
+                    : advanceAppliedTotal > 0
+                      ? "Adjust Advance + Record Payment"
+                      : isAdvancePayment && selectedSupplierBillIds.length === 0
+                        ? "Record Advance"
+                        : "Record Payment"}
               </Button>
               {paymentMethod === "cheque" && paymentBreakdown.cash > 0 && referenceId && (
                 <Button type="button" variant="outline" onClick={() => setShowChequePrintDialog(true)}>
