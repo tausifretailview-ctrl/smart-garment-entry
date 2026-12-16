@@ -106,14 +106,12 @@ describe("Available Stock Pick List: which figure is stock and which is the orde
     expect(doc.querySelectorAll("thead th").length).toBe(3);
   });
 
-  it("no Total column; the bottom Total row still totals each size", () => {
+  it("no Total column and no Total row at the bottom (Tausif, Dec 2026)", () => {
     const { doc } = render(shoes);
     const heads = [...doc.querySelectorAll("thead th")].map((th) => th.textContent);
     expect(heads).toEqual(["Sr", "Article / Colour", "5", "6"]);
     const rows = [...doc.querySelectorAll("tbody tr")];
-    const totals = rows[rows.length - 1];
-    expect(totals.textContent).toContain("Total");
-    expect(totals.querySelectorAll("[data-pick-cell]").length).toBe(2);
+    for (const r of rows) expect(r.textContent).not.toContain("Total");
   });
 
   it("each cell fills its column so labels and figures line up", () => {
