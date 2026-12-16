@@ -164,7 +164,7 @@ import {
   type OpenSettlementScanInfo,
 } from "@/utils/stockSettlementScans";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
-import { getOrgSettingsRow, useProductFieldSettings } from "@/hooks/useSettings";
+import { getOrgSettingsRow, useOrgSettingsRow, useProductFieldSettings } from "@/hooks/useSettings";
 import { entryPageShellClass } from "@/lib/entryPageLayout";
 import { LabelFieldConfig, LabelDesignConfig, LabelItem, LabelTemplate, FieldKey } from "@/types/labelTypes";
 import { PrecisionThermalPrint } from "@/components/precision-barcode/PrecisionThermalPrint";
@@ -360,7 +360,13 @@ export default function BarcodePrinting() {
   const [showFullPageDesigner, setShowFullPageDesigner] = useState(false);
   const [bottomOffset, setBottomOffset] = useState(0);
   const [rightOffset, setRightOffset] = useState(0);
-  const [businessName, setBusinessName] = useState("SMART INVENTORY");
+  // Shop name on labels. Read live from the shop's shared settings row (retried by React Query)
+  // and fall back to the shop's own name, never a placeholder: a one-off failed settings read
+  // used to leave "SMART INVENTORY" on every printed label until the page was reloaded.
+  const { data: orgSettingsForName } = useOrgSettingsRow(currentOrganization?.id);
+  const businessName =
+    String((orgSettingsForName as { business_name?: string | null } | null | undefined)?.business_name || "").trim() ||
+    String(currentOrganization?.name || "").trim();
   const [printScale, setPrintScale] = useState(100);
   
   // Auto-load calibrated page offsets when switching sheet type
@@ -1373,10 +1379,6 @@ export default function BarcodePrinting() {
         // The shop's shared settings copy (src/hooks/useSettings.ts): no extra read when fresh.
         const data = await getOrgSettingsRow(queryClient, currentOrganization.id);
         
-        if (data?.business_name) {
-          setBusinessName(data.business_name);
-        }
-
         if (data) {
           setShowMrpColumn((data.purchase_settings as { show_mrp?: boolean } | null)?.show_mrp === true);
         }
@@ -1468,7 +1470,10 @@ export default function BarcodePrinting() {
           }));
         }
       } catch (error) {
-        console.error("Failed to fetch business name:", error);
+        console.error("Failed to load barcode settings:", error);
+        // Let loadAll mark the load as stale so the Retry notice shows and the page
+        // does not print with default (wrong) purchase-code / landing settings.
+        throw error;
       }
     };
 
