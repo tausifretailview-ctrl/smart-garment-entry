@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   describeGroupBarcodeProduct,
   groupProductByBarcode,
+  isShortNumericProductCode,
   toGroupBarcodeProduct,
 } from "./orgGroupBarcodes";
 
@@ -63,5 +64,19 @@ describe("groupProductByBarcode", () => {
     expect(describeGroupBarcodeProduct(toGroupBarcodeProduct({ ...found, items: 1 })!)).toBe(
       "BLUE OLIVES SHIRTS in PRCW",
     );
+  });
+});
+
+describe("isShortNumericProductCode", () => {
+  it("accepts PRC short codes", () => {
+    expect(isShortNumericProductCode("126")).toBe(true);
+    expect(isShortNumericProductCode("1")).toBe(true);
+    expect(isShortNumericProductCode("35553")).toBe(true);
+  });
+  it("rejects names, leading zero and long codes", () => {
+    expect(isShortNumericProductCode("kurti")).toBe(false);
+    expect(isShortNumericProductCode("012")).toBe(false);
+    expect(isShortNumericProductCode("12345678")).toBe(false);
+    expect(isShortNumericProductCode("")).toBe(false);
   });
 });

@@ -265,3 +265,11 @@ export function describeGroupBarcodeProduct(p: GroupBarcodeProduct): string {
   const more = p.sale_prices.length > 6 ? ", …" : "";
   return `${name}${where} (${p.items} prices${prices ? `: ${prices}${more}` : ""})`;
 }
+
+/**
+ * A short plain-number product code (PRC 126, 196) that Purchase search does not treat as a scan
+ * (scans need 5+ characters), but may be a barcode another shop of the group has.
+ */
+export function isShortNumericProductCode(term: string): boolean {
+  return /^[1-9]\d{0,6}$/.test(term.trim());
+}
