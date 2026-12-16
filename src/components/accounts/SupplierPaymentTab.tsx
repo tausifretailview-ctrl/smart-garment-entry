@@ -828,7 +828,7 @@ export function SupplierPaymentTab({
         toast.success("Payment recorded successfully");
       }
       if (organizationId) prependVouchersToCache(queryClient, organizationId, savedVoucherRows ?? []);
-      queryClient.invalidateQueries({ queryKey: ["supplier-advances", organizationId] });
+      void queryClient.invalidateQueries({ queryKey: ["supplier-advances", organizationId] });
       // Purchase dashboard (open or closed), supplier dues, ledger, payment list; pings other tabs.
       invalidateSupplierPaymentQueries(queryClient, organizationId);
       resetForm();
@@ -837,7 +837,7 @@ export function SupplierPaymentTab({
       toast.error(`Failed to record payment: ${error.message}`);
       // An advance part may already be saved before a later step failed.
       invalidateSupplierPaymentQueries(queryClient, organizationId);
-      queryClient.invalidateQueries({ queryKey: ["supplier-advances", organizationId] });
+      void queryClient.invalidateQueries({ queryKey: ["supplier-advances", organizationId] });
     },
   });
 
