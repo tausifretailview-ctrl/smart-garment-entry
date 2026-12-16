@@ -36,6 +36,7 @@ import { shopDisplayName } from "@/lib/shopShortName";
 import { STALE_DASHBOARD_TAB_RETURN } from "@/lib/queryStaleTimes";
 import { cn } from "@/lib/utils";
 import { DayEndReportDialog } from "@/components/reports/DayEndReportDialog";
+import { useDayEndShops } from "@/hooks/useDayEndShops";
 
 /** Lazily loaded on export — keeps the xlsx bundle off this page's first chunk. */
 let xlsxModulePromise: Promise<typeof XLSXType> | null = null;
@@ -199,12 +200,8 @@ export default function ProductsSoldReport() {
   const loading = query.isLoading;
   const hasRows = sections.some((s) => s.report.groups.length > 0);
 
-  // Day-End Sales Report: one shop, one day (the To date). An owner picks any of the shops.
-  const dayEndShops = useMemo(() => {
-    if (!thisShop) return [];
-    const others = isAdmin ? groupShops.filter((s) => s.id !== thisShop.id).map((s) => ({ id: s.id, name: s.name })) : [];
-    return [thisShop, ...others];
-  }, [thisShop, groupShops, isAdmin]);
+  // Day-End Sales Report: one shop, one day (the To date). Admin/manager picks any of their shops.
+  const dayEndShops = useDayEndShops();
   const dayEndShopId = shops.length === 1 ? shops[0].id : thisShop?.id;
 
   const applyPreset = (p: Preset) => {

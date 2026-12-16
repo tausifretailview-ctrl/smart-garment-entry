@@ -44,6 +44,7 @@ import { fetchGroupShops } from "@/lib/data/groupShops";
 import { autoOwnerDayCloseEnabled, autoOwnerDayCloseNote, sendDayCloseToOwner } from "@/lib/data/autoOwnerDayClose";
 import { shopDisplayName } from "@/lib/shopShortName";
 import { DayEndReportDialog } from "@/components/reports/DayEndReportDialog";
+import { useDayEndShops } from "@/hooks/useDayEndShops";
 import { getEdgeFunctionErrorMessage } from "@/utils/edgeFunctionError";
 import {
   aggregateCashTallyDrawerFlows,
@@ -97,6 +98,7 @@ const SNAPSHOT_COLUMNS =
 
 export default function DailyAccountTally() {
   const { currentOrganization } = useOrganization();
+  const dayEndShops = useDayEndShops();
   const { user } = useAuth();
   const { isAdmin, isManager } = useUserRoles();
   const { hideDc, onlyDc } = useDcVisibility();
@@ -793,7 +795,8 @@ export default function DailyAccountTally() {
           open={dayEndOpen}
           onOpenChange={setDayEndOpen}
           date={dateStr}
-          shops={[{ id: orgId, name: currentOrganization ? shopDisplayName(currentOrganization, currentOrganization.name) : "" }]}
+          shops={dayEndShops}
+          initialShopId={orgId}
         />
       ) : null}
       {pendingDays.length > 0 && (
