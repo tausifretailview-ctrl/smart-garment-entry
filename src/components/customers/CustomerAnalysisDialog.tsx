@@ -302,10 +302,11 @@ export function CustomerAnalysisDialog({
                 <Kpi icon={<Package className="h-3.5 w-3.5" />} label="Pieces bought" value={qtyFmt(s.itemsQty)} sub={`Avg ${inr(s.avgItemPrice)} per piece`} tone="emerald" />
                 <Kpi
                   icon={<CalendarClock className="h-3.5 w-3.5" />}
-                  label="Last visit"
-                  value={s.daysSinceLast === 0 ? "Today" : `${s.daysSinceLast} days ago`}
-                  sub={`${dateFmt(s.lastDate)}${s.avgGapDays ? ` · visits every ~${s.avgGapDays} days` : ""}`}
+                  label="Shop visits"
+                  value={`${s.visits} time${s.visits === 1 ? "" : "s"}`}
+                  sub={`Last ${s.daysSinceLast === 0 ? "today" : `${s.daysSinceLast} days ago`} (${dateFmt(s.lastDate)})${s.avgGapDays ? ` · every ~${s.avgGapDays} days` : ""}`}
                   tone="amber"
+                  testId="kpi-visits"
                 />
                 <Kpi
                   icon={<RotateCcw className="h-3.5 w-3.5" />}
