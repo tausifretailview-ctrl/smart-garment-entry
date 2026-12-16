@@ -5227,6 +5227,7 @@ table[data-keynav="cells"] td[data-keynav-active]:focus {
 }
 .erp-grid-dashboard .erp-desktop-table tfoot td.erp-sticky-actions {
   background: #f1f5f9;
+}
 
 /* Sale Bill lines: spreadsheet grid (Dec 2026). A line between every column and every row, the
    empty rows included, so each figure sits in its own box. */
