@@ -127,6 +127,12 @@ export function InvoiceTemplateSelectItems({
             Wholesale Size-wise A4 — Logo, transport, ship-to, size columns
           </span>
         </SelectItem>
+        <SelectItem value="wholesale-size-a4-landscape">
+          <span className="flex items-center gap-2">
+            <span className="text-teal-800 font-bold text-xs w-5">WSL</span>
+            Wholesale Size-wise A4 Landscape — Size columns, Color, MRP before HSN
+          </span>
+        </SelectItem>
         <SelectItem value="klear-a4">
           <span className="flex items-center gap-2">
             <span className="text-amber-800 font-bold text-xs w-5">KLR</span>

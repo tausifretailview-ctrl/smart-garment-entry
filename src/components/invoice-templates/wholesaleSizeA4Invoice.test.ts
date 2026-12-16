@@ -292,4 +292,46 @@ describe("WholesaleSizeA4Template", () => {
     expect((html.match(/data-testid="wsa4-row"/g) || []).length).toBe(60);
     expect(html).toContain("(contd.)");
   });
+
+  it("landscape: A4 landscape page, Color always, MRP before HSN, dispatch beside invoice details", () => {
+    const html = renderToStaticMarkup(
+      createElement(WholesaleSizeA4Template, {
+        businessName: "JINDAL TRADING COMPANY",
+        address: "PUNE",
+        mobile: "1",
+        invoiceNumber: "INV/10",
+        invoiceDate: new Date(2026, 11, 16),
+        customerName: "SHOE WORLD",
+        taxType: "inclusive",
+        dispatchDetails: { cartons: 4, transporter_name: "VRL", vehicle_no: "MH12AB1" },
+        items: items.map((it) => ({ ...it, color: "" })),
+        grandTotal: items.reduce((s, it) => s + it.total, 0),
+        landscape: true,
+      }),
+    );
+    expect(html).toContain("size: A4 landscape");
+    expect(html).toContain("wsa4-landscape-page");
+    const head = html.slice(html.indexOf(">Description of Goods</th>"));
+    const order = ["Color", "MRP", "HSN", "GST %", "Pcs", "Rate"].map((h) => head.indexOf(`>${h}</th>`));
+    expect(order.every((i) => i > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    const row = html.slice(html.indexOf('data-testid="wsa4-row"'));
+    expect(row.indexOf("wsa4-mrp-cell")).toBeLessThan(row.indexOf("wsa4-hsn-cell"));
+    // No dispatch strip: the details sit in a column beside the invoice details.
+    expect(html).toContain("VRL");
+    expect(html).toContain("MH12AB1");
+  });
+
+  it("portrait stays as before: MRP after Pcs, A4 portrait", () => {
+    const html = renderToStaticMarkup(
+      createElement(WholesaleSizeA4Template, {
+        businessName: "X", address: "", mobile: "", invoiceNumber: "1", invoiceDate: new Date(2026, 11, 16),
+        customerName: "Y", items, grandTotal: 1,
+      }),
+    );
+    expect(html).toContain("size: A4 portrait");
+    const head = html.slice(html.indexOf(">Description of Goods</th>"));
+    expect(head.indexOf(">HSN</th>")).toBeLessThan(head.indexOf(">MRP</th>"));
+    expect(head.indexOf(">Pcs</th>")).toBeLessThan(head.indexOf(">MRP</th>"));
+  });
 });
