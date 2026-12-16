@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { STALE_LIVE } from "@/lib/queryStaleTimes";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
+import { DashboardStatTile, dashboardStatGridClass } from "@/components/dashboard/DashboardStatTile";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -537,18 +538,12 @@ export default function AdvanceBookingDashboard() {
   const fmt = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="erp-grid-dashboard erp-scroll-workspace bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-24 lg:pb-[6px] space-y-[6px]">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-1 h-8 bg-purple-500 rounded-full" />
-          <div className="flex items-center gap-2">
-            <Coins className="h-6 w-6 text-purple-500" />
-            <h1 className="text-2xl font-bold tracking-tight">Advance Booking</h1>
-            <Badge className="bg-purple-100 text-purple-700 border-purple-200 text-xs font-semibold">
-              {totalCount} records
-            </Badge>
-          </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="mr-auto flex min-w-0 items-baseline gap-2.5">
+          <h1 className="text-[20px] font-bold leading-7 tracking-tight text-slate-900">Advance Booking</h1>
+          <p className="hidden truncate text-[14px] text-slate-600 md:block">{totalCount.toLocaleString("en-IN")} records · customer advances and gift vouchers</p>
         </div>
          <Button
           onClick={() => {
@@ -582,50 +577,34 @@ export default function AdvanceBookingDashboard() {
         )}
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div className="rounded-xl border border-border bg-card px-4 py-3 shadow-sm border-l-4 border-l-blue-500">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Total Advances</p>
-          <p className="text-2xl font-extrabold text-blue-600 mt-1">{summary?.total || 0}</p>
-          {!!summary?.giftCount && (
-            <p className="mt-0.5 text-[11px] font-medium text-pink-700">
-              incl. {summary.giftCount} gift voucher{summary.giftCount > 1 ? "s" : ""} · ₹{fmt(summary.giftAvailable)} unused
-            </p>
-          )}
-        </div>
-        <div className="rounded-xl border border-border bg-card px-4 py-3 shadow-sm border-l-4 border-l-green-500">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Total Amount</p>
-          <p className="text-2xl font-extrabold text-green-600 mt-1 flex items-center gap-0.5">
-            <IndianRupee className="h-5 w-5" />{fmt(summary?.totalAmount || 0)}
-          </p>
-        </div>
-        <div className="rounded-xl border border-border bg-card px-4 py-3 shadow-sm border-l-4 border-l-orange-500">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Used Amount</p>
-          <p className="text-2xl font-extrabold text-orange-600 mt-1 flex items-center gap-0.5">
-            <TrendingUp className="h-5 w-5" />{fmt(summary?.usedAmount || 0)}
-          </p>
-        </div>
-        <div className="rounded-xl border border-border bg-card px-4 py-3 shadow-sm border-l-4 border-l-purple-500">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Available Balance</p>
-          <p className="text-2xl font-extrabold text-purple-600 mt-1 flex items-center gap-0.5">
-            <Wallet className="h-5 w-5" />{fmt(summary?.available || 0)}
-          </p>
-        </div>
+      {/* Summary tiles */}
+      <div className={dashboardStatGridClass(4)}>
+        <DashboardStatTile
+          label="Total Advances"
+          value={summary?.total || 0}
+          sub={summary?.giftCount ? `incl. ${summary.giftCount} gift voucher${summary.giftCount > 1 ? "s" : ""} · ₹${fmt(summary.giftAvailable)} unused` : undefined}
+          icon={Coins}
+          tone="blue"
+        />
+        <DashboardStatTile label="Total Amount" value={`₹${fmt(summary?.totalAmount || 0)}`} icon={IndianRupee} tone="green" />
+        <DashboardStatTile label="Used Amount" value={`₹${fmt(summary?.usedAmount || 0)}`} icon={TrendingUp} tone="orange" />
+        <DashboardStatTile label="Available Balance" value={`₹${fmt(summary?.available || 0)}`} icon={Wallet} tone="purple" />
       </div>
 
+      <Card className="rounded-lg border border-slate-300 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] overflow-hidden p-0">
       {/* Filters */}
-      <div className="flex flex-wrap gap-2 items-center bg-muted/30 px-3 py-2 rounded-xl border border-border">
+      <div className="flex flex-wrap items-center gap-2 px-[8px] py-[6px] border-b border-slate-200 bg-white">
         <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Search advance no, customer, phone..."
-            className="pl-8"
+            className="pl-8 h-9 text-[14px] border-slate-300 bg-white no-uppercase"
             value={search}
             onChange={(e) => handleSearch(e.target.value)}
           />
         </div>
         <Select value={dateFilter} onValueChange={(v) => { setDateFilter(v as DateFilter); setCurrentPage(1); }}>
-          <SelectTrigger className="w-[130px]"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-9 w-[130px] text-[14px] border-slate-300 bg-white"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Time</SelectItem>
             <SelectItem value="today">Today</SelectItem>
@@ -634,7 +613,7 @@ export default function AdvanceBookingDashboard() {
           </SelectContent>
         </Select>
         <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v as StatusFilter); setCurrentPage(1); }}>
-          <SelectTrigger className="w-[140px]"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-9 w-[140px] text-[14px] border-slate-300 bg-white"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Status</SelectItem>
             <SelectItem value="active">Active</SelectItem>
@@ -644,7 +623,7 @@ export default function AdvanceBookingDashboard() {
           </SelectContent>
         </Select>
         <Select value={typeFilter} onValueChange={(v) => { setTypeFilter(v as TypeFilter); setCurrentPage(1); }}>
-          <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-9 w-[150px] text-[14px] border-slate-300 bg-white"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Advances + Gifts</SelectItem>
             <SelectItem value="advance">Advances only</SelectItem>
@@ -655,7 +634,7 @@ export default function AdvanceBookingDashboard() {
           visible={advanceBookingFiltersDirty}
           onReset={resetAdvanceBookingFilters}
         />
-        <Button variant="outline" size="icon" onClick={() => {
+        <Button variant="outline" size="icon" className="h-9 w-9 border-slate-300" title="Refresh" onClick={() => {
           queryClient.invalidateQueries({ queryKey: ["advance-dashboard"] });
           queryClient.invalidateQueries({ queryKey: ["advance-summary"] });
         }}>
@@ -664,10 +643,10 @@ export default function AdvanceBookingDashboard() {
       </div>
 
       {/* Table */}
-      <div className="rounded-md border overflow-auto">
-        <Table>
+      <div className="overflow-auto">
+        <Table className="erp-desktop-table w-full">
            <TableHeader>
-            <TableRow>
+            <TableRow className="hover:bg-transparent">
               <TableHead className="w-10">
                 <Checkbox
                   checked={advances.length > 0 && selectedIds.size === advances.length}
@@ -795,7 +774,7 @@ export default function AdvanceBookingDashboard() {
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between border-t border-slate-200 px-3 py-1.5">
           <p className="text-xs text-muted-foreground">
             Page {currentPage} of {totalPages} ({totalCount} total)
           </p>
@@ -809,6 +788,7 @@ export default function AdvanceBookingDashboard() {
           </div>
         </div>
       )}
+      </Card>
 
       {/* Add Advance Dialog */}
       {orgId && (

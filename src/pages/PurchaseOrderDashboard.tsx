@@ -2,6 +2,7 @@ import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
+import { DashboardStatTile, dashboardStatGridClass } from "@/components/dashboard/DashboardStatTile";
 import { Card, CardHeader, CardContent, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -298,10 +299,10 @@ export default function PurchaseOrderDashboard() {
 
   const getStatusBadge = (status: string) => {
     const variants: Record<string, { className: string, label: string }> = {
-      pending: { className: "min-w-[80px] justify-center bg-amber-500 hover:bg-amber-600 text-white", label: "Pending" },
-      partial: { className: "min-w-[80px] justify-center bg-blue-500 hover:bg-blue-600 text-white", label: "Partial" },
-      confirmed: { className: "min-w-[80px] justify-center bg-green-500 hover:bg-green-600 text-white", label: "Completed" },
-      cancelled: { className: "min-w-[80px] justify-center bg-red-500 hover:bg-red-600 text-white", label: "Cancelled" },
+      pending: { className: "min-w-[84px] justify-center rounded-md px-2 py-0.5 text-[13px] font-semibold border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-50", label: "Pending" },
+      partial: { className: "min-w-[84px] justify-center rounded-md px-2 py-0.5 text-[13px] font-semibold border border-blue-300 bg-blue-50 text-blue-800 hover:bg-blue-50", label: "Partial" },
+      confirmed: { className: "min-w-[84px] justify-center rounded-md px-2 py-0.5 text-[13px] font-semibold border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-50", label: "Completed" },
+      cancelled: { className: "min-w-[84px] justify-center rounded-md px-2 py-0.5 text-[13px] font-semibold border border-red-300 bg-red-50 text-red-700 hover:bg-red-50", label: "Cancelled" },
     };
     const config = variants[status] || { className: "min-w-[80px] justify-center bg-gray-400 text-white", label: status };
     return <Badge className={config.className}>{config.label}</Badge>;
@@ -329,174 +330,90 @@ export default function PurchaseOrderDashboard() {
   };
 
   return (
-    <div className="p-6 space-y-6">
-      <BackToDashboard />
-
-      {/* Summary Statistics Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        <Card 
-          className={`cursor-pointer hover:shadow-lg transition-all duration-300 hover:scale-[1.02] bg-gradient-to-br from-blue-500 to-blue-600 border-0 shadow-lg ${statusFilter === 'all' ? 'ring-2 ring-white' : ''}`}
-          onClick={() => handleCardClick('all')}
-        >
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardDescription className="text-xs font-medium text-white/80">Total Orders</CardDescription>
-            <ClipboardList className="h-4 w-4 text-white" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-white">{stats.total}</div>
-            <p className="text-xs text-white/70">All orders</p>
-          </CardContent>
-        </Card>
-        
-        <Card 
-          className={`cursor-pointer hover:shadow-lg transition-all duration-300 hover:scale-[1.02] bg-gradient-to-br from-amber-500 to-amber-600 border-0 shadow-lg ${statusFilter === 'pending' ? 'ring-2 ring-white' : ''}`}
-          onClick={() => handleCardClick('pending')}
-        >
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardDescription className="text-xs font-medium text-white/80">Pending</CardDescription>
-            <Clock className="h-4 w-4 text-white" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-white">{stats.pending}</div>
-            <p className="text-xs text-white/70">Not started</p>
-          </CardContent>
-        </Card>
-        
-        <Card 
-          className={`cursor-pointer hover:shadow-lg transition-all duration-300 hover:scale-[1.02] bg-gradient-to-br from-indigo-500 to-indigo-600 border-0 shadow-lg ${statusFilter === 'partial' ? 'ring-2 ring-white' : ''}`}
-          onClick={() => handleCardClick('partial')}
-        >
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardDescription className="text-xs font-medium text-white/80">Partial</CardDescription>
-            <Package className="h-4 w-4 text-white" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-white">{stats.partial}</div>
-            <p className="text-xs text-white/70">In progress</p>
-          </CardContent>
-        </Card>
-        
-        <Card 
-          className={`cursor-pointer hover:shadow-lg transition-all duration-300 hover:scale-[1.02] bg-gradient-to-br from-green-500 to-green-600 border-0 shadow-lg ${statusFilter === 'confirmed' ? 'ring-2 ring-white' : ''}`}
-          onClick={() => handleCardClick('confirmed')}
-        >
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardDescription className="text-xs font-medium text-white/80">Completed</CardDescription>
-            <CheckCircle className="h-4 w-4 text-white" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-white">{stats.confirmed}</div>
-            <p className="text-xs text-white/70">Fully received</p>
-          </CardContent>
-        </Card>
-        
-        <Card className="bg-gradient-to-br from-purple-500 to-purple-600 border-0 shadow-lg">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardDescription className="text-xs font-medium text-white/80">Pending Items</CardDescription>
-            <Package className="h-4 w-4 text-white" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-white">{stats.pendingItems}</div>
-            <p className="text-xs text-white/70">To be received</p>
-          </CardContent>
-        </Card>
-        
-        <Card className="bg-gradient-to-br from-pink-500 to-pink-600 border-0 shadow-lg">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardDescription className="text-xs font-medium text-white/80">Pending Value</CardDescription>
-            <IndianRupee className="h-4 w-4 text-white" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-white">₹{stats.pendingValue.toLocaleString()}</div>
-            <p className="text-xs text-white/70">Outstanding</p>
-          </CardContent>
-        </Card>
+    <div className="erp-grid-dashboard erp-scroll-workspace bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-24 lg:pb-[6px] space-y-[6px]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <BackToDashboard />
+          <h1 className="text-[20px] font-bold leading-7 tracking-tight text-slate-900">
+            Purchase Orders
+          </h1>
+          <p className="hidden truncate text-[14px] text-slate-600 md:block">{stats.total.toLocaleString("en-IN")} orders · orders placed with suppliers</p>
+        </div>
+        <Button onClick={() => navigate('/purchase-order-entry')} className="h-9 px-3.5 text-[14px] font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm gap-1.5">
+          <Plus className="h-4 w-4" /> New Purchase Order
+        </Button>
       </div>
 
-      {/* Filters */}
-      <Card className="p-4">
-        <div className="flex flex-wrap gap-4 items-end">
-          <div className="flex-1 min-w-[200px]">
-            <Label>Search</Label>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search by order number or supplier..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10"
-              />
-            </div>
-          </div>
-          
-          <div className="w-[150px]">
-            <Label>From Date</Label>
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline" className="w-full justify-start text-left font-normal">
-                  <CalendarIcon className="mr-2 h-4 w-4" />
-                  {fromDate ? format(fromDate, "dd-MM-yyyy") : "Pick date"}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0">
-                <Calendar mode="single" selected={fromDate} onSelect={setFromDate} />
-              </PopoverContent>
-            </Popover>
-          </div>
-          
-          <div className="w-[150px]">
-            <Label>To Date</Label>
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline" className="w-full justify-start text-left font-normal">
-                  <CalendarIcon className="mr-2 h-4 w-4" />
-                  {toDate ? format(toDate, "dd-MM-yyyy") : "Pick date"}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0">
-                <Calendar mode="single" selected={toDate} onSelect={setToDate} />
-              </PopoverContent>
-            </Popover>
-          </div>
-          
-          <div className="w-[180px]">
-            <Label>Supplier</Label>
-            <Select value={supplierFilter} onValueChange={setSupplierFilter}>
-              <SelectTrigger>
-                <SelectValue placeholder="All Suppliers" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Suppliers</SelectItem>
-                {uniqueSuppliers.map((supplier: any) => (
-                  <SelectItem key={supplier.id || supplier.name} value={supplier.id || supplier.name}>
-                    {supplier.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+      <div className={dashboardStatGridClass(6)}>
+        <DashboardStatTile label="Total Orders" hint="All orders" value={stats.total} icon={ClipboardList} tone="blue" active={statusFilter === 'all'} onClick={() => handleCardClick('all')} />
+        <DashboardStatTile label="Pending" hint="Not started" value={stats.pending} icon={Clock} tone="amber" active={statusFilter === 'pending'} onClick={() => handleCardClick('pending')} />
+        <DashboardStatTile label="Partial" hint="In progress" value={stats.partial} icon={Package} tone="indigo" active={statusFilter === 'partial'} onClick={() => handleCardClick('partial')} />
+        <DashboardStatTile label="Completed" hint="Fully received" value={stats.confirmed} icon={CheckCircle} tone="emerald" active={statusFilter === 'confirmed'} onClick={() => handleCardClick('confirmed')} />
+        <DashboardStatTile label="Pending Items" hint="To be received" value={stats.pendingItems} icon={Package} tone="purple" />
+        <DashboardStatTile label="Pending Value" hint="Outstanding" value={`₹${stats.pendingValue.toLocaleString("en-IN")}`} icon={IndianRupee} tone="pink" />
+      </div>
 
+      {/* Orders list: filters on top, then the table */}
+      <Card className="rounded-lg border border-slate-300 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] overflow-hidden p-0">
+        <div className="flex flex-wrap items-center gap-2 px-[8px] py-[6px] border-b border-slate-200 bg-white">
+          <div className="relative flex-1 min-w-[200px] max-w-full sm:max-w-md md:max-w-lg">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search by order number or supplier..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9 h-9 text-[14px] border-slate-300 bg-white no-uppercase"
+            />
+          </div>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" title="From date" className="h-9 w-[130px] justify-start px-2.5 text-left text-[14px] font-medium tabular-nums border-slate-300 bg-white hover:bg-slate-50">
+                <CalendarIcon className="mr-1.5 h-4 w-4 text-slate-500" />
+                {fromDate ? format(fromDate, "dd-MM-yyyy") : "From date"}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0">
+              <Calendar mode="single" selected={fromDate} onSelect={setFromDate} />
+            </PopoverContent>
+          </Popover>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" title="To date" className="h-9 w-[130px] justify-start px-2.5 text-left text-[14px] font-medium tabular-nums border-slate-300 bg-white hover:bg-slate-50">
+                <CalendarIcon className="mr-1.5 h-4 w-4 text-slate-500" />
+                {toDate ? format(toDate, "dd-MM-yyyy") : "To date"}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0">
+              <Calendar mode="single" selected={toDate} onSelect={setToDate} />
+            </PopoverContent>
+          </Popover>
+          <Select value={supplierFilter} onValueChange={setSupplierFilter}>
+            <SelectTrigger className="h-9 w-[180px] text-[14px] border-slate-300 bg-white hover:bg-slate-50">
+              <SelectValue placeholder="All Suppliers" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Suppliers</SelectItem>
+              {uniqueSuppliers.map((supplier: any) => (
+                <SelectItem key={supplier.id || supplier.name} value={supplier.id || supplier.name}>
+                  {supplier.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <ResetPersistedFiltersButton
             visible={purchaseOrderFiltersDirty}
             onReset={resetPurchaseOrderFilters}
           />
-          
-          <Button onClick={() => navigate('/purchase-order-entry')}>
-            <Plus className="h-4 w-4 mr-2" /> New Purchase Order
-          </Button>
         </div>
-      </Card>
-
-      {/* Orders Table */}
-      <Card>
         {isLoading ? (
           <div className="p-3">
             <ListTableSkeleton rows={8} columns={8} />
           </div>
         ) : (
-          <Table>
+          <div className="overflow-x-auto">
+          <Table className="erp-desktop-table w-full">
             <TableHeader>
-              <TableRow>
+              <TableRow className="hover:bg-transparent">
                 <TableHead className="w-[40px]"></TableHead>
                 <TableHead>Order No</TableHead>
                 <TableHead>Date</TableHead>
@@ -521,7 +438,7 @@ export default function PurchaseOrderDashboard() {
                   <>
                     <TableRow
                       key={order.id}
-                      className="cursor-pointer hover:bg-muted/50"
+                      className="cursor-pointer"
                       onContextMenu={(e) => handleRowContextMenu(e, order)}
                     >
                       <TableCell onClick={() => toggleExpanded(order.id)}>
@@ -531,8 +448,8 @@ export default function PurchaseOrderDashboard() {
                           <ChevronDown className="h-4 w-4" />
                         )}
                       </TableCell>
-                      <TableCell className="font-medium">{order.order_number}</TableCell>
-                      <TableCell>{format(new Date(order.order_date), "dd-MM-yyyy")}</TableCell>
+                      <TableCell className="whitespace-nowrap font-semibold text-slate-900 tabular-nums">{order.order_number}</TableCell>
+                      <TableCell className="whitespace-nowrap tabular-nums text-slate-700">{format(new Date(order.order_date), "dd-MM-yyyy")}</TableCell>
                       <TableCell>{order.supplier_name}</TableCell>
                       <TableCell>
                         {order.purchase_order_items?.reduce((sum: number, i: any) => sum + i.order_qty, 0) || 0}
@@ -540,8 +457,8 @@ export default function PurchaseOrderDashboard() {
                       <TableCell>
                         {order.purchase_order_items?.reduce((sum: number, i: any) => sum + (i.pending_qty || 0), 0) || 0}
                       </TableCell>
-                      <TableCell className="text-right font-medium">
-                        ₹{order.net_amount?.toLocaleString() || 0}
+                      <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums text-slate-900">
+                        ₹{Number(order.net_amount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </TableCell>
                       <TableCell>{getStatusBadge(order.status)}</TableCell>
                       <TableCell>
@@ -619,6 +536,7 @@ export default function PurchaseOrderDashboard() {
               )}
             </TableBody>
           </Table>
+          </div>
         )}
 
         {/* Pagination */}

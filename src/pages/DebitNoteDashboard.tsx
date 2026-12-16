@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { endOfMonth, format, startOfMonth } from "date-fns";
-import { Edit, FilePlus2, Loader2, Plus, Printer, RefreshCw, Search, Trash2 } from "lucide-react";
+import { Edit, FilePlus2, IndianRupee, Loader2, Percent, Wallet, Plus, Printer, RefreshCw, Search, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useSettings } from "@/hooks/useSettings";
@@ -18,7 +18,7 @@ import { waitForPrintReady } from "@/utils/printReady";
 import { invalidateMoneyViewsAfterMutation } from "@/utils/moneyViewFreshnessInvalidation";
 import { invalidateOrgLedgerReferenceData } from "@/hooks/useOrgLedgerReferenceData";
 import { InvoiceWrapper } from "@/components/InvoiceWrapper";
-import { ErpDashboardKpiCard } from "@/components/dashboard/ErpDashboardKpiCard";
+import { DashboardStatTile, dashboardStatGridClass } from "@/components/dashboard/DashboardStatTile";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -335,18 +335,17 @@ export default function DebitNoteDashboard() {
   return (
     <div
       className={cn(
-        "purchase-dashboard-workspace purchase-bill-dashboard flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-50 px-2 py-2 sm:px-3",
+        "purchase-dashboard-workspace purchase-bill-dashboard erp-grid-dashboard flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]",
         !inTabCache && !sharedShell && "h-[calc(100vh-3.5rem)]",
       )}
     >
-      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2">
+      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-[6px]">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-          <div>
-            <h1 className="flex items-center gap-2 text-xl font-bold leading-none tracking-tight text-sky-800">
-              <FilePlus2 className="h-4 w-4 shrink-0 opacity-70" />
+          <div className="flex min-w-0 items-baseline gap-2.5">
+            <h1 className="text-[20px] font-bold leading-7 tracking-tight text-slate-900">
               Debit Notes
             </h1>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="hidden truncate text-[14px] text-slate-600 md:block">
               {isLoading ? "Loading…" : "Extra charges raised on a customer after the bill (GST section 34)"}
             </p>
           </div>
@@ -368,43 +367,43 @@ export default function DebitNoteDashboard() {
           </div>
         </div>
 
-        <div className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4 lg:gap-3">
-          <ErpDashboardKpiCard
-            title="Debit Notes"
-            subtitle={irnPending > 0 ? `${irnPending} need IRN` : "In date range"}
+        <div className={dashboardStatGridClass(4)}>
+          <DashboardStatTile
+            label="Debit Notes"
+            hint={irnPending > 0 ? `${irnPending} need IRN` : "In date range"}
             value={kpi.count.toLocaleString("en-IN")}
-            shellClass="bg-sky-50 border-sky-200/70 hover:bg-sky-100/80"
-            valueClass="text-sky-800"
             active={!onlyOpen}
             onClick={() => setOnlyOpen(false)}
+            icon={FilePlus2}
+            tone="sky"
           />
-          <ErpDashboardKpiCard
-            title="Total Value"
-            subtitle="Incl. GST"
+          <DashboardStatTile
+            label="Total Value"
+            hint="Incl. GST"
             value={inr0(kpi.total)}
-            shellClass="bg-violet-50 border-violet-200/70 hover:bg-violet-100/80"
-            valueClass="text-violet-800"
+            icon={IndianRupee}
+            tone="violet"
           />
-          <ErpDashboardKpiCard
-            title="GST"
-            subtitle="Output tax added"
+          <DashboardStatTile
+            label="GST"
+            hint="Output tax added"
             value={inr0(kpi.gst)}
-            shellClass="bg-emerald-50 border-emerald-200/70 hover:bg-emerald-100/80"
-            valueClass="text-emerald-800"
+            icon={Percent}
+            tone="emerald"
           />
-          <ErpDashboardKpiCard
-            title="To Collect"
-            subtitle={kpi.openCount > 0 ? `${kpi.openCount} open` : "All received"}
+          <DashboardStatTile
+            label="To Collect"
+            hint={kpi.openCount > 0 ? `${kpi.openCount} open` : "All received"}
             value={inr0(kpi.open)}
-            shellClass="bg-amber-50 border-amber-200/70 hover:bg-amber-100/80"
-            valueClass="text-amber-800"
             active={onlyOpen}
             onClick={() => setOnlyOpen(true)}
+            icon={Wallet}
+            tone="amber"
           />
         </div>
 
-        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 p-0 shadow-sm">
-          <div className="flex shrink-0 flex-wrap items-center gap-2 overflow-x-auto border-b border-slate-100 bg-white px-3 py-2.5">
+        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-300 bg-white p-0 shadow-[0_1px_2px_rgba(15,23,42,0.06)]">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 overflow-x-auto border-b border-slate-200 bg-white px-[8px] py-[6px]">
             <div className="relative min-w-[180px] max-w-full flex-1 sm:max-w-md md:max-w-lg">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -446,8 +445,8 @@ export default function DebitNoteDashboard() {
                 )}
               </div>
             ) : (
-              <Table>
-                <TableHeader className="sticky top-0 z-10 bg-slate-50">
+              <Table className="erp-desktop-table w-full">
+                <TableHeader className="sticky top-0 z-10">
                   <TableRow>
                     <TableHead className="w-[130px]">DN No</TableHead>
                     <TableHead className="w-[90px]">Date</TableHead>

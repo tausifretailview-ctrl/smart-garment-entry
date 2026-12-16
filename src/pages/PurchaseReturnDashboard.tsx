@@ -10,6 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useDcVisibility } from "@/hooks/useDcVisibility";
+import { DashboardStatTile, dashboardStatGridClass } from "@/components/dashboard/DashboardStatTile";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -860,27 +861,27 @@ const PurchaseReturnDashboard = () => {
 
   // Shell renders immediately; table shows skeleton rows while data loads.
   return (
-    <div className="min-h-screen bg-slate-50 px-2 sm:px-3 md:px-4 lg:px-5 py-6 pb-24 lg:pb-6">
-      <div className="w-full min-w-0 max-w-none space-y-5">
-      <div className="flex flex-wrap justify-between items-start gap-3">
-        <div>
-          <h1 className="text-3xl font-extrabold text-blue-600 tracking-tight leading-tight">
-            Purchase Return Dashboard
+    <div className="erp-grid-dashboard erp-scroll-workspace bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-24 lg:pb-[6px]">
+      <div className="w-full min-w-0 max-w-none space-y-[6px]">
+      <div className="flex flex-wrap justify-between items-center gap-2">
+        <div className="flex min-w-0 items-baseline gap-2.5">
+          <h1 className="text-[20px] font-bold leading-7 tracking-tight text-slate-900">
+            Purchase Returns
           </h1>
-          <p className="text-slate-400 text-base mt-0.5">
-            View and manage all purchase return records
+          <p className="hidden truncate text-[14px] text-slate-600 md:block">
+            {tableLoading ? "Loading…" : `${totalReturnsCount.toLocaleString("en-IN")} returns`} · goods sent back to suppliers
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {selectedReturns.size > 0 && (
-            <Button variant="destructive" className="h-10 text-base" onClick={() => setBulkDeleteDialogOpen(true)}>
+            <Button variant="destructive" className="h-9 text-[14px]" onClick={() => setBulkDeleteDialogOpen(true)}>
               <Trash2 className="h-4 w-4 mr-2" />
               Delete Selected ({selectedReturns.size})
             </Button>
           )}
           <Button
             onClick={() => navigate("/purchase-return-entry")}
-            className="h-10 px-5 text-base font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-md hover:shadow-lg transition-all gap-2"
+            className="h-9 px-3.5 text-[14px] font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm gap-1.5"
           >
             <Plus className="h-4 w-4" />
             Create New Return
@@ -952,81 +953,40 @@ const PurchaseReturnDashboard = () => {
         </Card>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 w-full">
-        <Card className="hover:shadow-xl transition-all duration-200 hover:scale-[1.02] bg-gradient-to-br from-blue-500 to-blue-600 border-0 shadow-md rounded-xl min-w-0">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-1 pt-3 px-3">
-            <CardDescription className="text-base font-medium text-white/80">Total Returns</CardDescription>
-            <div className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center">
-              <Receipt className="h-4 w-4 text-white" />
-            </div>
-          </CardHeader>
-          <CardContent className="px-3 pb-3 pt-0">
-            <div className="text-2xl font-black text-white tabular-nums">
-              {tableLoading ? "…" : totalReturnsCount}
-            </div>
-            <p className="text-sm text-white/65 mt-0.5">All return records</p>
-          </CardContent>
-        </Card>
-
-        <Card className="hover:shadow-xl transition-all duration-200 hover:scale-[1.02] bg-gradient-to-br from-red-500 to-red-600 border-0 shadow-md rounded-xl min-w-0">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-1 pt-3 px-3">
-            <CardDescription className="text-base font-medium text-white/80">Total Return Amount</CardDescription>
-            <div className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center">
-              <TrendingDown className="h-4 w-4 text-white" />
-            </div>
-          </CardHeader>
-          <CardContent className="px-3 pb-3 pt-0">
-            <div className="text-2xl font-black text-white tabular-nums">
-              {tableLoading ? "…" : `₹${totalReturnAmount.toFixed(0)}`}
-            </div>
-            <p className="text-sm text-white/65 mt-0.5">Net refund value</p>
-          </CardContent>
-        </Card>
-
-        <Card className="hover:shadow-xl transition-all duration-200 hover:scale-[1.02] bg-gradient-to-br from-violet-500 to-violet-600 border-0 shadow-md rounded-xl min-w-0">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-1 pt-3 px-3">
-            <CardDescription className="text-base font-medium text-white/80">Average Return Value</CardDescription>
-            <div className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center">
-              <IndianRupee className="h-4 w-4 text-white" />
-            </div>
-          </CardHeader>
-          <CardContent className="px-3 pb-3 pt-0">
-            <div className="text-2xl font-black text-white tabular-nums">
-              {tableLoading ? "…" : `₹${averageReturnValue.toFixed(0)}`}
-            </div>
-            <p className="text-sm text-white/65 mt-0.5">Per return</p>
-          </CardContent>
-        </Card>
+      <div className={dashboardStatGridClass(3)}>
+        <DashboardStatTile label="Total Returns" hint="All return records" value={tableLoading ? "…" : totalReturnsCount} icon={Receipt} tone="blue" />
+        <DashboardStatTile label="Total Return Amount" hint="Net refund value" value={tableLoading ? "…" : `₹${Math.round(totalReturnAmount).toLocaleString("en-IN")}`} icon={TrendingDown} tone="red" />
+        <DashboardStatTile label="Average Return Value" hint="Per return" value={tableLoading ? "…" : `₹${Math.round(averageReturnValue).toLocaleString("en-IN")}`} icon={IndianRupee} tone="violet" />
       </div>
 
-      <Card className="rounded-xl border border-slate-200 shadow-sm overflow-hidden p-0">
-        <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 border-b border-slate-100 bg-white">
+      <Card className="rounded-lg border border-slate-300 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] overflow-hidden p-0">
+        <div className="flex flex-wrap items-center gap-2 px-[8px] py-[6px] border-b border-slate-200 bg-white">
           <div className="relative flex-1 min-w-[200px] max-w-full sm:max-w-md md:max-w-lg">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Search by return no., supplier or bill number..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-11 h-10 text-base border-slate-200 bg-slate-50 focus:bg-white"
+              className="pl-9 h-9 text-[14px] border-slate-300 bg-white"
             />
           </div>
           <Input
             type="date"
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
-            className="w-[150px] h-10 text-base border-slate-200 bg-slate-50 hover:bg-white"
+            className="w-[150px] h-9 text-[14px] border-slate-300 bg-white hover:bg-slate-50"
           />
           <Input
             type="date"
             value={endDate}
             onChange={(e) => setEndDate(e.target.value)}
-            className="w-[150px] h-10 text-base border-slate-200 bg-slate-50 hover:bg-white"
+            className="w-[150px] h-9 text-[14px] border-slate-300 bg-white hover:bg-slate-50"
           />
           {!hideDc && !onlyDc && (
             <select
               value={dcFilter}
               onChange={(e) => setDcFilter(e.target.value as any)}
-              className="h-10 rounded-md border border-slate-200 bg-slate-50 px-3 text-base min-w-[130px] hover:bg-white"
+              className="h-9 rounded-md border border-slate-300 bg-white px-3 text-[14px] min-w-[130px] hover:bg-slate-50"
             >
               <option value="all">All Returns</option>
               <option value="dc">DC Only</option>
@@ -1057,9 +1017,9 @@ const PurchaseReturnDashboard = () => {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <Table>
+              <Table className="erp-desktop-table w-full">
                 <TableHeader>
-                  <TableRow className="h-11 bg-black hover:bg-black">
+                  <TableRow className="hover:bg-transparent">
                     <TableHead className="w-8 px-2 py-2 text-white">
                       <input
                         type="checkbox"

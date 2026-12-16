@@ -5,7 +5,7 @@ import { useSettings } from "@/hooks/useSettings";
 import { resolveCompanyUpiId } from "@/utils/companyUpi";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { Card } from "@/components/ui/card";
-import { ErpDashboardKpiCard } from "@/components/dashboard/ErpDashboardKpiCard";
+import { DashboardStatTile, dashboardStatGridClass } from "@/components/dashboard/DashboardStatTile";
 import { useTabCacheLayout } from "@/contexts/TabCacheLayoutContext";
 import { useSharedAppShell } from "@/contexts/SharedAppShellContext";
 import { Input } from "@/components/ui/input";
@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 
-import { Search, Printer, Edit, ChevronDown, ChevronUp, Trash2, Loader2, FileText, ArrowRight, Plus, MessageCircle, CalendarIcon, Download, FilePenLine, Home, RefreshCw, CheckCircle, PauseCircle, XCircle, Receipt, CalendarClock, Send } from "lucide-react";
+import { Search, Printer, Edit, ChevronDown, ChevronUp, Trash2, Loader2, FileText, ArrowRight, Plus, MessageCircle, CalendarIcon, Download, FilePenLine, Home, TrendingUp, IndianRupee, RefreshCw, CheckCircle, PauseCircle, XCircle, Receipt, CalendarClock, Send } from "lucide-react";
 import { useIndustrialMode } from "@/hooks/useIndustrialMode";
 import {
   QUOTATION_LOST_REASONS,
@@ -790,18 +790,17 @@ export default function QuotationDashboard() {
   return (
     <div
       className={cn(
-        "purchase-dashboard-workspace purchase-bill-dashboard flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-50 px-2 py-2 sm:px-3",
+        "purchase-dashboard-workspace purchase-bill-dashboard erp-grid-dashboard flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]",
         !inTabCache && !sharedShell && "h-[calc(100vh-3.5rem)]",
       )}
     >
-      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2">
+      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-[6px]">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-          <div>
-            <h1 className="flex items-center gap-2 text-xl font-bold leading-none tracking-tight text-teal-700">
-              <Home className="h-4 w-4 shrink-0 opacity-70" />
+          <div className="flex min-w-0 items-baseline gap-2.5">
+            <h1 className="text-[20px] font-bold leading-7 tracking-tight text-slate-900">
               Quotations
             </h1>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="hidden truncate text-[14px] text-slate-600 md:block">
               {isLoading ? "Loading…" : `${stats.total.toLocaleString("en-IN")} quotations`}
               {listQuietRefreshing ? " · refreshing…" : ""}
             </p>
@@ -838,74 +837,74 @@ export default function QuotationDashboard() {
           </div>
         </div>
 
-        <div className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6 lg:gap-3">
-          <ErpDashboardKpiCard
-            title="Total"
-            subtitle="All quotations"
+        <div className={dashboardStatGridClass(6)}>
+          <DashboardStatTile
+            label="Total"
+            hint="All quotations"
             value={stats.total.toLocaleString("en-IN")}
-            shellClass="bg-sky-50 border-sky-200/70 hover:bg-sky-100/80"
-            valueClass="text-sky-800"
             active={statusFilter === "all"}
             onClick={() => handleCardClick("all")}
+            icon={FileText}
+            tone="sky"
           />
-          <ErpDashboardKpiCard
-            title="Draft"
-            subtitle="Pending review"
+          <DashboardStatTile
+            label="Draft"
+            hint="Pending review"
             value={stats.draft.toLocaleString("en-IN")}
-            shellClass="bg-slate-100 border-slate-200/70 hover:bg-slate-200/50"
-            valueClass="text-slate-800"
             active={statusFilter === "draft"}
             onClick={() => handleCardClick("draft")}
+            icon={FilePenLine}
+            tone="slate"
           />
-          <ErpDashboardKpiCard
-            title="Sent"
-            subtitle="Awaiting response"
+          <DashboardStatTile
+            label="Sent"
+            hint="Awaiting response"
             value={stats.sent.toLocaleString("en-IN")}
-            shellClass="bg-cyan-50 border-cyan-200/70 hover:bg-cyan-100/80"
-            valueClass="text-cyan-800"
             active={statusFilter === "sent"}
             onClick={() => handleCardClick("sent")}
+            icon={Send}
+            tone="cyan"
           />
-          <ErpDashboardKpiCard
-            title="Confirmed"
-            subtitle="Accepted"
+          <DashboardStatTile
+            label="Confirmed"
+            hint="Accepted"
             value={stats.confirmed.toLocaleString("en-IN")}
-            shellClass="bg-emerald-50 border-emerald-200/70 hover:bg-emerald-100/80"
-            valueClass="text-emerald-800"
             active={statusFilter === "confirmed"}
             onClick={() => handleCardClick("confirmed")}
+            icon={CheckCircle}
+            tone="emerald"
           />
-          <ErpDashboardKpiCard
-            title="Conversion"
-            subtitle="Success rate"
+          <DashboardStatTile
+            label="Conversion"
+            hint="Success rate"
             value={`${stats.conversionRate}%`}
-            shellClass="bg-violet-50 border-violet-200/70 hover:bg-violet-100/80"
-            valueClass="text-violet-800"
+            icon={TrendingUp}
+            tone="violet"
           />
-          <ErpDashboardKpiCard
-            title="Total Value"
-            subtitle="Gross value"
+          <DashboardStatTile
+            label="Total Value"
+            hint="Gross value"
             value={`₹${stats.totalValue.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`}
-            shellClass="bg-amber-50 border-amber-200/70 hover:bg-amber-100/80"
-            valueClass="text-amber-800"
+            icon={IndianRupee}
+            tone="amber"
           />
         </div>
 
-        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 shadow-sm p-0">
+        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-300 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] p-0">
           <div className="flex flex-col flex-1 min-h-0">
-            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-100 bg-white px-3 py-2.5 overflow-x-auto">
+            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-[8px] py-[6px] overflow-x-auto">
               <div className="relative flex-1 min-w-[180px] max-w-full sm:max-w-md md:max-w-lg">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Search list..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-9 h-9 text-sm border-slate-200 bg-slate-50 focus:bg-white no-uppercase"
+                  className="pl-9 h-9 text-sm border-slate-300 bg-white no-uppercase"
                 />
               </div>
           <Popover>
             <PopoverTrigger asChild>
-              <Button variant="outline" className={cn("w-[130px] h-9 justify-start text-left font-normal text-sm border-slate-200 bg-slate-50 hover:bg-white", !fromDate && "text-muted-foreground")}>
+              <Button variant="outline" className={cn("w-[130px] h-9 justify-start text-left font-normal text-sm border-slate-300 bg-white hover:bg-slate-50", !fromDate && "text-muted-foreground")}>
                 <CalendarIcon className="mr-2 h-4 w-4" />
                 {fromDate ? format(fromDate, "dd/MM/yy") : "From Date"}
               </Button>
@@ -916,7 +915,7 @@ export default function QuotationDashboard() {
           </Popover>
           <Popover>
             <PopoverTrigger asChild>
-              <Button variant="outline" className={cn("w-[130px] h-9 justify-start text-left font-normal text-sm border-slate-200 bg-slate-50 hover:bg-white", !toDate && "text-muted-foreground")}>
+              <Button variant="outline" className={cn("w-[130px] h-9 justify-start text-left font-normal text-sm border-slate-300 bg-white hover:bg-slate-50", !toDate && "text-muted-foreground")}>
                 <CalendarIcon className="mr-2 h-4 w-4" />
                 {toDate ? format(toDate, "dd/MM/yy") : "To Date"}
               </Button>
@@ -931,7 +930,7 @@ export default function QuotationDashboard() {
             </Button>
           )}
           <Select value={customerFilter} onValueChange={setCustomerFilter} onOpenChange={setCustomerMenuOpen}>
-            <SelectTrigger className="w-[150px] h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white">
+            <SelectTrigger className="w-[150px] h-9 text-sm border-slate-300 bg-white hover:bg-slate-50">
               <SelectValue placeholder="Customer" />
             </SelectTrigger>
             <SelectContent>
@@ -953,7 +952,7 @@ export default function QuotationDashboard() {
                 "h-9 gap-1.5 text-sm",
                 followUpDueOnly
                   ? "border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700 hover:text-white"
-                  : "border-slate-200 bg-slate-50 hover:bg-white",
+                  : "border-slate-300 bg-white hover:bg-slate-50",
               )}
               title="Open quotations with a follow-up due today or earlier"
             >
@@ -970,7 +969,7 @@ export default function QuotationDashboard() {
             </Button>
           )}
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-[130px] h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white">
+            <SelectTrigger className="w-[130px] h-9 text-sm border-slate-300 bg-white hover:bg-slate-50">
               <SelectValue placeholder="Status" />
             </SelectTrigger>
             <SelectContent>
@@ -1006,7 +1005,7 @@ export default function QuotationDashboard() {
             <p className="text-sm">Create your first quotation to get started</p>
           </div>
         ) : (
-          <Table className="erp-desktop-table w-full [&_td]:!text-base [&_th]:!text-sm">
+          <Table className="erp-desktop-table w-full">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-10"></TableHead>
