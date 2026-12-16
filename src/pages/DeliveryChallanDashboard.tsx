@@ -10,7 +10,7 @@ import { challanTypeLabel } from "@/utils/industrialMode";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { Card } from "@/components/ui/card";
-import { ErpDashboardKpiCard } from "@/components/dashboard/ErpDashboardKpiCard";
+import { DashboardStatTile, dashboardStatGridClass } from "@/components/dashboard/DashboardStatTile";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -36,7 +36,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { format, startOfMonth, endOfMonth } from "date-fns";
-import { Search, Plus, Calendar as CalendarIcon, FileText, Trash2, ArrowRight, Loader2, Home, RefreshCw, Edit, Truck } from "lucide-react";
+import { Search, Plus, Calendar as CalendarIcon, FileText, Trash2, ArrowRight, Loader2, Home, RefreshCw, Edit, Truck, IndianRupee, Clock, CheckCircle } from "lucide-react";
 import { useContextMenu, useIsDesktop } from "@/hooks/useContextMenu";
 import { DesktopContextMenu, ContextMenuItem } from "@/components/DesktopContextMenu";
 import { ListTableSkeleton } from "@/components/skeletons/ListPageSkeleton";
@@ -455,18 +455,17 @@ export default function DeliveryChallanDashboard() {
   return (
     <div
       className={cn(
-        "purchase-dashboard-workspace purchase-bill-dashboard flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-50 px-2 py-2 sm:px-3",
+        "purchase-dashboard-workspace purchase-bill-dashboard erp-grid-dashboard flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]",
         !inTabCache && !sharedShell && "h-[calc(100vh-3.5rem)]",
       )}
     >
-      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2">
+      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-[6px]">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-          <div>
-            <h1 className="flex items-center gap-2 text-xl font-bold leading-none tracking-tight text-teal-700">
-              <Home className="h-4 w-4 shrink-0 opacity-70" />
+          <div className="flex min-w-0 items-baseline gap-2.5">
+            <h1 className="text-[20px] font-bold leading-7 tracking-tight text-slate-900">
               Delivery Challans
             </h1>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="hidden truncate text-[14px] text-slate-600 md:block">
               {isLoading ? "Loading…" : `${totalChallans.toLocaleString("en-IN")} challans`}
             </p>
           </div>
@@ -491,56 +490,56 @@ export default function DeliveryChallanDashboard() {
           </div>
         </div>
 
-        <div className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4 lg:gap-3">
-          <ErpDashboardKpiCard
-            title="Total Challans"
-            subtitle="In date range"
+        <div className={dashboardStatGridClass(4)}>
+          <DashboardStatTile
+            label="Total Challans"
+            hint="In date range"
             value={totalChallans.toLocaleString("en-IN")}
-            shellClass="bg-sky-50 border-sky-200/70 hover:bg-sky-100/80"
-            valueClass="text-sky-800"
             active={statusFilter === "all"}
             onClick={() => handleStatusCardClick("all")}
+            icon={Truck}
+            tone="sky"
           />
-          <ErpDashboardKpiCard
-            title="Total Value"
+          <DashboardStatTile
+            label="Total Value"
             value={`₹${totalAmount.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`}
-            shellClass="bg-violet-50 border-violet-200/70 hover:bg-violet-100/80"
-            valueClass="text-violet-800"
+            icon={IndianRupee}
+            tone="violet"
           />
-          <ErpDashboardKpiCard
-            title="Pending"
-            subtitle="Not invoiced"
+          <DashboardStatTile
+            label="Pending"
+            hint="Not invoiced"
             value={pendingCount.toLocaleString("en-IN")}
-            shellClass="bg-amber-50 border-amber-200/70 hover:bg-amber-100/80"
-            valueClass="text-amber-800"
             active={statusFilter === "pending"}
             onClick={() => handleStatusCardClick("pending")}
+            icon={Clock}
+            tone="amber"
           />
-          <ErpDashboardKpiCard
-            title="Invoiced"
-            subtitle={deliveredCount > 0 ? `${deliveredCount} delivered` : undefined}
+          <DashboardStatTile
+            label="Invoiced"
+            hint={deliveredCount > 0 ? `${deliveredCount} delivered` : undefined}
             value={invoicedCount.toLocaleString("en-IN")}
-            shellClass="bg-emerald-50 border-emerald-200/70 hover:bg-emerald-100/80"
-            valueClass="text-emerald-800"
             active={statusFilter === "invoiced"}
             onClick={() => handleStatusCardClick("invoiced")}
+            icon={CheckCircle}
+            tone="emerald"
           />
         </div>
 
-        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 shadow-sm p-0">
+        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-300 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] p-0">
           <div className="flex flex-col flex-1 min-h-0">
-            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-100 bg-white px-3 py-2.5 overflow-x-auto">
+            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-[8px] py-[6px] overflow-x-auto">
               <div className="relative flex-1 min-w-[180px] max-w-full sm:max-w-md md:max-w-lg">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Search list..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-9 h-9 text-sm border-slate-200 bg-slate-50 focus:bg-white no-uppercase"
+                  className="pl-9 h-9 text-sm border-slate-300 bg-white no-uppercase"
                 />
               </div>
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-[130px] h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white">
+                <SelectTrigger className="w-[130px] h-9 text-sm border-slate-300 bg-white hover:bg-slate-50">
                   <SelectValue placeholder="Status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -552,7 +551,7 @@ export default function DeliveryChallanDashboard() {
               </Select>
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button variant="outline" className="w-[130px] h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white justify-start font-normal">
+                  <Button variant="outline" className="w-[130px] h-9 text-sm border-slate-300 bg-white hover:bg-slate-50 justify-start font-normal">
                     <CalendarIcon className="mr-2 h-4 w-4" />
                     {format(dateFrom, "dd/MM/yy")}
                   </Button>
@@ -563,7 +562,7 @@ export default function DeliveryChallanDashboard() {
               </Popover>
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button variant="outline" className="w-[130px] h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white justify-start font-normal">
+                  <Button variant="outline" className="w-[130px] h-9 text-sm border-slate-300 bg-white hover:bg-slate-50 justify-start font-normal">
                     <CalendarIcon className="mr-2 h-4 w-4" />
                     {format(dateTo, "dd/MM/yy")}
                   </Button>
@@ -593,7 +592,7 @@ export default function DeliveryChallanDashboard() {
                   <p className="text-sm">Create your first delivery challan to get started</p>
                 </div>
               ) : (
-                <Table className="erp-desktop-table w-full [&_td]:!text-base [&_th]:!text-sm">
+                <Table className="erp-desktop-table w-full">
                   <TableHeader>
                     <TableRow>
                       <TableHead>Challan No</TableHead>

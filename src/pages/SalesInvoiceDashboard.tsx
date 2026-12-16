@@ -30,6 +30,7 @@ import { useOrganization } from "@/contexts/OrganizationContext";
 import { useDcVisibility } from "@/hooks/useDcVisibility";
 import { dcViewKeyParts, saleLineInDcView } from "@/utils/dcView";
 import { useAuth } from "@/contexts/AuthContext";
+import { DashboardStatTile, type DashboardStatTone } from "@/components/dashboard/DashboardStatTile";
 import { Card, CardHeader, CardContent, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -505,8 +506,8 @@ export default function SalesInvoiceDashboard() {
     const slots: { pct: number }[] = [
       { pct: 2 },
       { pct: 2 },
-      { pct: 9 },
-      { pct: 18 },
+      { pct: 11.5 },
+      { pct: 15.5 },
     ];
     if (columnSettings.phone) slots.push({ pct: 7 });
     slots.push({ pct: 6 }, { pct: 3.5 }, { pct: 5.5 }, { pct: 7 });
@@ -3987,19 +3988,18 @@ export default function SalesInvoiceDashboard() {
   return (
     <div
       className={cn(
-        "sales-dashboard-workspace sales-invoice-dashboard relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-50 px-2 py-2 sm:px-3",
+        "sales-dashboard-workspace sales-invoice-dashboard erp-grid-dashboard relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]",
         !inTabCache && !sharedShell && "h-[calc(100vh-3.5rem)]",
       )}
     >
       <QuietRefreshBar queryKey={dashboardQueryKey} enabled={dashboardQueryEnabled} />
-      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2">
+      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-[6px]">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-          <div>
-            <h1 className="flex items-center gap-2 text-2xl font-bold leading-none tracking-tight text-teal-700">
-              <Receipt className="h-4 w-4 shrink-0 opacity-70" />
-              Sales Invoice Dashboard
+          <div className="flex min-w-0 items-baseline gap-2.5">
+            <h1 className="text-[20px] font-bold leading-7 tracking-tight text-slate-900">
+              Sales Invoices
             </h1>
-            <p className="mt-1 flex items-center gap-1.5 text-base text-slate-500">
+            <p className="hidden items-center gap-1.5 truncate text-[14px] text-slate-600 md:flex">
               {isDashboardBackgroundRefresh ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -4133,12 +4133,14 @@ export default function SalesInvoiceDashboard() {
           ) : (
           <div
             id="sales-invoice-kpi-strip"
-            className="grid shrink-0 grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-7 lg:gap-2"
+            className="grid shrink-0 grid-cols-2 gap-[6px] sm:grid-cols-4 lg:grid-cols-7"
           >
             {(
               [
                 {
                   key: "total",
+                  icon: Receipt,
+                  tone: "blue" as DashboardStatTone,
                   label: "Total Invoices",
                   value: String(effectiveStats.totalInvoices),
                   onClick: () => setDeliveryFilter("all"),
@@ -4147,6 +4149,8 @@ export default function SalesInvoiceDashboard() {
                 },
                 {
                   key: "qty",
+                  icon: Package,
+                  tone: "violet" as DashboardStatTone,
                   label: "Total Qty",
                   value: String(effectiveStats.totalQty),
                   onClick: () => setDeliveryFilter("all"),
@@ -4155,6 +4159,8 @@ export default function SalesInvoiceDashboard() {
                 },
                 {
                   key: "revenue",
+                  icon: TrendingUp,
+                  tone: "emerald" as DashboardStatTone,
                   label: "Total Revenue",
                   value: `₹${effectiveStats.totalAmount.toFixed(0)}`,
                   onClick: () => setDeliveryFilter("all"),
@@ -4163,6 +4169,8 @@ export default function SalesInvoiceDashboard() {
                 },
                 {
                   key: "discount",
+                  icon: Percent,
+                  tone: "orange" as DashboardStatTone,
                   label: "Total Discount",
                   value: `₹${effectiveStats.totalDiscount.toFixed(0)}`,
                   onClick: () => setDeliveryFilter("all"),
@@ -4171,6 +4179,8 @@ export default function SalesInvoiceDashboard() {
                 },
                 {
                   key: "pending",
+                  icon: Clock,
+                  tone: "amber" as DashboardStatTone,
                   label: "Pending Amount",
                   value: `₹${effectiveStats.pendingAmount.toFixed(0)}`,
                   onClick: () => setDeliveryFilter("all"),
@@ -4181,6 +4191,8 @@ export default function SalesInvoiceDashboard() {
                 },
                 {
                   key: "delivered",
+                  icon: Truck,
+                  tone: "teal" as DashboardStatTone,
                   label: "Delivered",
                   value: String(effectiveStats.deliveredCount),
                   onClick: () => setDeliveryFilter("delivered"),
@@ -4189,6 +4201,8 @@ export default function SalesInvoiceDashboard() {
                 },
                 {
                   key: "undelivered",
+                  icon: AlertTriangle,
+                  tone: "rose" as DashboardStatTone,
                   label: "Undelivered",
                   value: String(effectiveStats.undeliveredCount),
                   onClick: () => setDeliveryFilter("undelivered"),
@@ -4197,30 +4211,16 @@ export default function SalesInvoiceDashboard() {
                 },
               ]
             ).map((card) => (
-              <button
+              <DashboardStatTile
                 key={card.key}
-                type="button"
-                title={card.title}
+                label={card.label}
+                value={card.value}
+                hint={card.title}
+                icon={card.icon}
+                tone={card.tone}
+                active={card.accent}
                 onClick={card.onClick}
-                className={cn(
-                  "flex min-h-[48px] items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-left shadow-sm transition-colors",
-                  card.accent
-                    ? "border-l-4 border-l-amber-500 border-amber-200 bg-amber-50 hover:bg-amber-100/80"
-                    : "border-slate-200 bg-white hover:bg-slate-50",
-                )}
-              >
-                <span className="min-w-0 truncate text-xs font-medium leading-none text-slate-500">
-                  {card.label}
-                </span>
-                <span
-                  className={cn(
-                    "shrink-0 text-lg font-bold tabular-nums leading-none",
-                    card.accent ? "text-amber-900" : "text-slate-800",
-                  )}
-                >
-                  {card.value}
-                </span>
-              </button>
+              />
             ))}
           </div>
           )
@@ -4244,7 +4244,7 @@ export default function SalesInvoiceDashboard() {
                   placeholder="Search by invoice, customer, barcode..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-8 h-10 text-base border-slate-200 bg-slate-50 focus:bg-white"
+                  className="pl-8 h-9 text-[14px] border-slate-300 bg-white"
                 />
                 {dashboardPage?.searchMeta?.lineItemCapped && (
                   <p className="absolute left-0 -bottom-5 text-xs text-amber-600 whitespace-nowrap">
@@ -4254,7 +4254,7 @@ export default function SalesInvoiceDashboard() {
               </div>
 
               <Select value={periodFilter} onValueChange={setPeriodFilter}>
-                <SelectTrigger className="w-[130px] h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white">
+                <SelectTrigger className="w-[130px] h-9 text-sm border-slate-300 bg-white hover:bg-slate-50">
                   <SelectValue placeholder="Period" />
                 </SelectTrigger>
                 <SelectContent>
@@ -4274,7 +4274,7 @@ export default function SalesInvoiceDashboard() {
                 <>
                   <Popover>
                     <PopoverTrigger asChild>
-                      <Button variant="outline" className="w-[130px] h-9 justify-start text-left font-normal text-sm border-slate-200 bg-slate-50 hover:bg-white">
+                      <Button variant="outline" className="w-[130px] h-9 justify-start text-left font-normal text-sm border-slate-300 bg-white hover:bg-slate-50">
                         <CalendarIcon className="mr-1.5 h-3.5 w-3.5" />
                         {startDate ? format(startDate, 'dd/MM/yyyy') : 'From'}
                       </Button>
@@ -4290,7 +4290,7 @@ export default function SalesInvoiceDashboard() {
                   </Popover>
                   <Popover>
                     <PopoverTrigger asChild>
-                      <Button variant="outline" className="w-[130px] h-9 justify-start text-left font-normal text-sm border-slate-200 bg-slate-50 hover:bg-white">
+                      <Button variant="outline" className="w-[130px] h-9 justify-start text-left font-normal text-sm border-slate-300 bg-white hover:bg-slate-50">
                         <CalendarIcon className="mr-1.5 h-3.5 w-3.5" />
                         {endDate ? format(endDate, 'dd/MM/yyyy') : 'To'}
                       </Button>
@@ -4308,7 +4308,7 @@ export default function SalesInvoiceDashboard() {
               )}
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button variant="outline" className="w-[150px] h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white justify-between">
+                  <Button variant="outline" className="w-[150px] h-9 text-sm border-slate-300 bg-white hover:bg-slate-50 justify-between">
                     {paymentStatusFilter.length === 0 ? 'All Payments' : paymentStatusFilter.length === 1 ? paymentStatusFilter[0].charAt(0).toUpperCase() + paymentStatusFilter[0].slice(1) : `${paymentStatusFilter.length} Selected`}
                     <ChevronDown className="h-3.5 w-3.5 opacity-50" />
                   </Button>
@@ -4338,7 +4338,7 @@ export default function SalesInvoiceDashboard() {
                 </PopoverContent>
               </Popover>
               <Select value={deliveryFilter} onValueChange={setDeliveryFilter}>
-                <SelectTrigger className="w-[130px] h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white">
+                <SelectTrigger className="w-[130px] h-9 text-sm border-slate-300 bg-white hover:bg-slate-50">
                   <SelectValue placeholder="Delivery Status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -4350,7 +4350,7 @@ export default function SalesInvoiceDashboard() {
                 </SelectContent>
               </Select>
               <Select value={shopFilter} onValueChange={setShopFilter}>
-                <SelectTrigger className="w-[115px] h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white">
+                <SelectTrigger className="w-[115px] h-9 text-sm border-slate-300 bg-white hover:bg-slate-50">
                   <SelectValue placeholder="Shop" />
                 </SelectTrigger>
                 <SelectContent>
@@ -4361,7 +4361,7 @@ export default function SalesInvoiceDashboard() {
                 </SelectContent>
               </Select>
               <Select value={userFilter} onValueChange={setUserFilter}>
-                <SelectTrigger className="w-[130px] h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white">
+                <SelectTrigger className="w-[130px] h-9 text-sm border-slate-300 bg-white hover:bg-slate-50">
                   <SelectValue placeholder="Billing User" />
                 </SelectTrigger>
                 <SelectContent>
@@ -4378,7 +4378,7 @@ export default function SalesInvoiceDashboard() {
                   <Button
                     variant="outline"
                     size="icon"
-                    className="h-9 w-9 shrink-0 border-slate-200 bg-slate-50 hover:bg-white"
+                    className="h-9 w-9 shrink-0 border-slate-300 bg-white hover:bg-slate-50"
                     title="Column Settings"
                   >
                     <Settings2 className="h-4 w-4" />
@@ -4479,14 +4479,14 @@ export default function SalesInvoiceDashboard() {
                   onWheel={onWheelScrollContainer}
                   className="sales-dashboard-table-panel relative flex-1 min-h-0 overflow-y-auto overflow-x-auto tab-scroll-stable overscroll-y-contain"
                 >
-                <Table className="w-full table-fixed border-collapse sales-invoice-grid [&_thead_th]:!px-2 [&_tbody_td]:!px-2 [&_thead_th]:!py-2.5 [&_tbody_td]:!py-2 [&_thead_th]:text-sm [&_thead_th]:font-semibold [&_thead_th]:uppercase [&_thead_th]:tracking-wide [&_tbody_td]:text-base [&_tbody_td]:align-middle [&_tbody_td]:leading-snug [&_tbody_tr:nth-child(even)]:bg-slate-50/80 [&_tbody_tr:hover]:bg-sky-50/70">
+                <Table className="erp-desktop-table w-full table-fixed sales-invoice-grid [&_thead_th]:uppercase [&_tbody_td]:leading-snug">
                   <colgroup>
                     {invoiceTableColWidths.map((width, index) => (
                       <col key={`inv-col-${index}`} style={{ width }} />
                     ))}
                   </colgroup>
-                  <TableHeader className="sticky top-0 z-10 bg-slate-950 text-white [&_tr]:border-slate-800">
-                    <TableRow className="border-slate-800 hover:bg-slate-950">
+                  <TableHeader className="sticky top-0 z-10 text-white">
+                    <TableRow className="hover:bg-transparent">
                       <TableHead className="px-1">
                         <Checkbox
                           checked={

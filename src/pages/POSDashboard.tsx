@@ -46,6 +46,7 @@ import { fetchInvoicePrintAccountFacets } from "@/utils/customerAccountStateView
 import { saleRowThermalTender } from "@/utils/thermalReceiptSettlement";
 import { deleteLedgerEntries } from "@/lib/customerLedger";
 import { isStatementTimeout, statementTimeoutMessage } from "@/utils/statementTimeout";
+import { DashboardStatTile, type DashboardStatTone } from "@/components/dashboard/DashboardStatTile";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -370,29 +371,17 @@ function PosKpiCard({
   tagTitle?: string;
   onClick?: () => void;
 }) {
+  const tone = (/text-(\w+)-\d+/.exec(valueClass)?.[1] ?? "blue") as DashboardStatTone;
+  void shellClass;
   return (
-    <Card
-      className={cn(
-        "rounded-xl border shadow-sm transition-shadow hover:shadow-md",
-        shellClass,
-        onClick && "cursor-pointer",
-      )}
+    <DashboardStatTile
+      label={title}
+      value={value}
+      sub={[subtitle, tag].filter(Boolean).join(" · ") || undefined}
+      hint={tagTitle}
+      tone={tone}
       onClick={onClick}
-    >
-      <CardContent className="flex min-h-[76px] flex-col items-center justify-center px-1.5 py-2 text-center sm:min-h-[84px] sm:px-2">
-        <p className="text-xs font-semibold leading-snug text-slate-600 sm:text-sm">{title}</p>
-        <p className={cn("mt-1 text-lg font-bold tabular-nums leading-none sm:text-xl", valueClass)}>{value}</p>
-        {subtitle ? <p className="mt-0.5 text-[10px] text-slate-500 sm:text-xs">{subtitle}</p> : null}
-        {tag ? (
-          <span
-            className="mt-1 rounded border border-orange-200 bg-orange-50 px-1 text-[10px] font-medium leading-4 text-orange-700 tabular-nums"
-            title={tagTitle}
-          >
-            {tag}
-          </span>
-        ) : null}
-      </CardContent>
-    </Card>
+    />
   );
 }
 
@@ -3718,18 +3707,17 @@ const POSDashboard = () => {
       ) : (
     <div
       className={cn(
-        "pos-dashboard-workspace flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-50 px-2 py-2 sm:px-3",
+        "pos-dashboard-workspace erp-grid-dashboard flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]",
         !inTabCache && !sharedShell && "h-[calc(100vh-3.5rem)]",
       )}
     >
-      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2">
+      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-[6px]">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-          <div>
-            <h1 className="flex items-center gap-2 text-xl font-bold leading-none tracking-tight text-teal-700">
-              <Home className="h-4 w-4 shrink-0 opacity-70" />
-              POS Dashboard
+          <div className="flex min-w-0 items-baseline gap-2.5">
+            <h1 className="text-[20px] font-bold leading-7 tracking-tight text-slate-900">
+              POS Sales
             </h1>
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
+            <p className="hidden items-center gap-1.5 truncate text-[14px] text-slate-600 md:flex">
               {isRefreshing ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -3792,7 +3780,7 @@ const POSDashboard = () => {
         </div>
 
         {/* Summary — Vasy pastel KPI strip */}
-        <div className="grid shrink-0 grid-cols-3 gap-2 sm:grid-cols-5 xl:grid-cols-9 xl:gap-2">
+        <div className="grid shrink-0 grid-cols-3 gap-[6px] sm:grid-cols-5 xl:grid-cols-9">
           <PosKpiCard
             title="Total Bills"
             subtitle={`Qty: ${summaryStats.totalQty}`}
@@ -3893,8 +3881,8 @@ const POSDashboard = () => {
           />
         </div>
 
-        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 shadow-sm p-0">
-          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-100 bg-white px-3 py-2.5">
+        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-300 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] p-0">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-[8px] py-[6px]">
               <div className="relative flex-[2] min-w-[160px]">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
@@ -3902,7 +3890,7 @@ const POSDashboard = () => {
                   title={POS_DASHBOARD_SEARCH_HINT}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-10 h-9 w-full text-sm border-slate-200 bg-slate-50 focus:bg-white no-uppercase"
+                  className="pl-10 h-9 w-full text-sm border-slate-300 bg-white no-uppercase"
                 />
                 {salesPayload?.searchMeta?.lineItemCapped && (
                   <p className="absolute left-0 -bottom-5 text-xs text-amber-600 whitespace-nowrap">
@@ -3913,7 +3901,7 @@ const POSDashboard = () => {
 
               <div className="flex-1 min-w-[88px]">
               <Select value={periodFilter} onValueChange={handlePeriodChange}>
-                <SelectTrigger className="w-full h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white">
+                <SelectTrigger className="w-full h-9 text-sm border-slate-300 bg-white hover:bg-slate-50">
                   <SelectValue placeholder="Period" />
                 </SelectTrigger>
                 <SelectContent className="bg-popover z-50">
@@ -4002,7 +3990,7 @@ const POSDashboard = () => {
                 <PopoverTrigger asChild>
                   <Button
                     variant="outline"
-                    className="w-full h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white justify-between px-2"
+                    className="w-full h-9 text-sm border-slate-300 bg-white hover:bg-slate-50 justify-between px-2"
                     title={paymentMethodFilterLabel}
                   >
                     <span className="truncate">{paymentMethodFilterLabel}</span>
@@ -4034,7 +4022,7 @@ const POSDashboard = () => {
               <div className="flex-1 min-w-[100px]">
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button variant="outline" className="w-full h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white justify-between px-2">
+                  <Button variant="outline" className="w-full h-9 text-sm border-slate-300 bg-white hover:bg-slate-50 justify-between px-2">
                     {paymentStatusFilter.length === 0
                       ? "All Status"
                       : paymentStatusFilter.length === 1
@@ -4081,7 +4069,7 @@ const POSDashboard = () => {
               )}
               <div className="flex-1 min-w-[88px]">
               <Select value={saleTypeFilter} onValueChange={setSaleTypeFilter}>
-                <SelectTrigger className="w-full h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white">
+                <SelectTrigger className="w-full h-9 text-sm border-slate-300 bg-white hover:bg-slate-50">
                   <SelectValue placeholder="Bills" />
                 </SelectTrigger>
                 <SelectContent className="bg-popover z-50">
@@ -4094,7 +4082,7 @@ const POSDashboard = () => {
               </div>
               <div className="flex-1 min-w-[88px]">
               <Select value={cancelFilter} onValueChange={setCancelFilter}>
-                <SelectTrigger className="w-full h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white" title="Cancellation status filter">
+                <SelectTrigger className="w-full h-9 text-sm border-slate-300 bg-white hover:bg-slate-50" title="Cancellation status filter">
                   <SelectValue placeholder="Active" />
                 </SelectTrigger>
                 <SelectContent className="bg-popover z-50">
@@ -4109,7 +4097,7 @@ const POSDashboard = () => {
                 <PopoverTrigger asChild>
                   <Button
                     variant="outline"
-                    className="w-full h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white justify-between font-normal px-3"
+                    className="w-full h-9 text-sm border-slate-300 bg-white hover:bg-slate-50 justify-between font-normal px-3"
                     title="Filter by user or salesman"
                   >
                     <span className="truncate">
@@ -4323,9 +4311,9 @@ const POSDashboard = () => {
                 onWheel={onWheelScrollContainer}
                 className="pos-dashboard-table-panel flex-1 min-h-0 overflow-y-auto overflow-x-auto border-t tab-scroll-stable overscroll-y-contain"
               >
-                <Table className="pos-dashboard-table w-full min-w-[1100px] table-auto border-collapse [&_tbody_td]:text-base [&_thead_th]:text-sm [&_thead_th]:font-semibold [&_thead_th]:uppercase [&_thead_th]:tracking-wide [&_tbody_tr:nth-child(even)]:bg-slate-50/80 [&_tbody_tr:hover]:bg-sky-50/70">
+                <Table className="pos-dashboard-table erp-desktop-table w-full min-w-[1100px] table-auto [&_thead_th]:uppercase">
                   <TableHeader className="sticky top-0 z-20">
-                    <TableRow className="bg-black hover:bg-black">
+                    <TableRow className="hover:bg-transparent">
                       <TableHead className="w-10 px-2 text-white">
                         <Checkbox
                           checked={

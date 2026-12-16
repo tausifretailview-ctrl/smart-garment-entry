@@ -37,6 +37,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Card, CardContent, CardHeader, CardDescription } from "@/components/ui/card";
+import { DashboardStatTile, dashboardStatGridClass } from "@/components/dashboard/DashboardStatTile";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -1709,27 +1710,27 @@ export default function SaleReturnDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 px-2 sm:px-3 md:px-4 lg:px-5 py-6 pb-24 lg:pb-6">
-      <div className="w-full min-w-0 max-w-none space-y-5">
-        <div className="flex items-center justify-between mb-1">
-          <div>
-            <h1 className="text-3xl font-extrabold text-blue-600 tracking-tight leading-tight">
+    <div className="erp-grid-dashboard erp-scroll-workspace bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-24 lg:pb-[6px]">
+      <div className="w-full min-w-0 max-w-none space-y-[6px]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-baseline gap-2.5">
+            <h1 className="text-[20px] font-bold leading-7 tracking-tight text-slate-900">
               Sale Returns
             </h1>
-            <p className="text-slate-400 text-base mt-0.5">View and manage all sale returns</p>
+            <p className="hidden truncate text-[14px] text-slate-600 md:block">{totalReturns.toLocaleString("en-IN")} returns · customer returns and credit notes</p>
           </div>
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
               onClick={handleExportExcel}
-              className="gap-2 h-10 text-base border-slate-300 text-slate-600 hover:bg-slate-100 font-medium"
+              className="h-9 gap-1.5 px-3 text-[14px] border-slate-300 text-slate-700 hover:bg-slate-50 font-semibold"
             >
               <FileSpreadsheet className="h-4 w-4" />
               Export Excel
             </Button>
             <Button
               onClick={() => navigate("/sale-return-entry")}
-              className="h-10 px-5 text-base font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-md hover:shadow-lg transition-all"
+              className="h-9 px-3.5 text-[14px] font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
             >
               <Plus className="h-4 w-4 mr-2" />
               New Return
@@ -1737,74 +1738,23 @@ export default function SaleReturnDashboard() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4 w-full">
-          <Card className="cursor-pointer hover:shadow-xl transition-all duration-200 hover:scale-[1.02] bg-gradient-to-br from-blue-500 to-blue-600 border-0 shadow-md rounded-xl min-w-0">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-1 pt-3 px-3">
-              <CardDescription className="text-base font-medium text-white/80">Total Returns</CardDescription>
-              <div className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center">
-                <Receipt className="h-4 w-4 text-white" />
-              </div>
-            </CardHeader>
-            <CardContent className="px-3 pb-3 pt-0">
-              <div className="text-2xl font-black text-white tabular-nums leading-tight truncate">{totalReturns}</div>
-              <p className="text-sm text-white/65 mt-0.5">All return records</p>
-            </CardContent>
-          </Card>
-
-          <Card className="cursor-pointer hover:shadow-xl transition-all duration-200 hover:scale-[1.02] bg-gradient-to-br from-orange-500 to-orange-600 border-0 shadow-md rounded-xl min-w-0">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-1 pt-3 px-3">
-              <CardDescription className="text-base font-medium text-white/80">Total Return Value</CardDescription>
-              <div className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center">
-                <TrendingDown className="h-4 w-4 text-white" />
-              </div>
-            </CardHeader>
-            <CardContent className="px-3 pb-3 pt-0">
-              <div className="text-2xl font-black text-white tabular-nums leading-tight truncate">
-                ₹{Math.round(totalValue).toLocaleString("en-IN")}
-              </div>
-              <p className="text-sm text-white/65 mt-0.5">Net refund value</p>
-            </CardContent>
-          </Card>
-
-          <Card className="cursor-pointer hover:shadow-xl transition-all duration-200 hover:scale-[1.02] bg-gradient-to-br from-violet-500 to-violet-600 border-0 shadow-md rounded-xl min-w-0">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-1 pt-3 px-3">
-              <CardDescription className="text-base font-medium text-white/80">Total Qty</CardDescription>
-              <div className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center">
-                <Package className="h-4 w-4 text-white" />
-              </div>
-            </CardHeader>
-            <CardContent className="px-3 pb-3 pt-0">
-              <div className="text-2xl font-black text-white tabular-nums leading-tight truncate">{totalQty}</div>
-              <p className="text-sm text-white/65 mt-0.5">Items returned</p>
-            </CardContent>
-          </Card>
-
-          <Card className="cursor-pointer hover:shadow-xl transition-all duration-200 hover:scale-[1.02] bg-gradient-to-br from-rose-500 to-rose-600 border-0 shadow-md rounded-xl min-w-0">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-1 pt-3 px-3">
-              <CardDescription className="text-base font-medium text-white/80">Average Return Value</CardDescription>
-              <div className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center">
-                <IndianRupee className="h-4 w-4 text-white" />
-              </div>
-            </CardHeader>
-            <CardContent className="px-3 pb-3 pt-0">
-              <div className="text-2xl font-black text-white tabular-nums leading-tight truncate">
-                ₹{Math.round(averageValue).toLocaleString("en-IN")}
-              </div>
-              <p className="text-sm text-white/65 mt-0.5">Per return</p>
-            </CardContent>
-          </Card>
+        <div className={dashboardStatGridClass(4)}>
+          <DashboardStatTile label="Total Returns" hint="All return records" value={totalReturns} icon={Receipt} tone="blue" />
+          <DashboardStatTile label="Total Return Value" hint="Net refund value" value={`₹${Math.round(totalValue).toLocaleString("en-IN")}`} icon={TrendingDown} tone="orange" />
+          <DashboardStatTile label="Total Qty" hint="Items returned" value={totalQty} icon={Package} tone="violet" />
+          <DashboardStatTile label="Average Return Value" hint="Per return" value={`₹${Math.round(averageValue).toLocaleString("en-IN")}`} icon={IndianRupee} tone="rose" />
         </div>
 
-        <Card className="rounded-xl border border-slate-200 shadow-sm overflow-hidden p-0">
+        <Card className="rounded-lg border border-slate-300 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] overflow-hidden p-0">
           <div className="space-y-0">
-            <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 border-b border-slate-100 bg-white overflow-x-auto">
+            <div className="flex flex-wrap items-center gap-2 px-[8px] py-[6px] border-b border-slate-200 bg-white overflow-x-auto">
               <div className="relative flex-1 min-w-[180px] max-w-full sm:max-w-md md:max-w-lg lg:max-w-xl">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Search return no, customer, product, barcode..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-11 h-10 text-base border-slate-200 bg-slate-50 focus:bg-white"
+                  className="pl-9 h-9 text-[14px] border-slate-300 bg-white"
                 />
               </div>
               <div className="flex items-center gap-2">
@@ -1813,7 +1763,7 @@ export default function SaleReturnDashboard() {
                   type="date"
                   value={fromDate}
                   onChange={(e) => setFromDate(e.target.value)}
-                  className="w-[150px] h-10 text-base border-slate-200 bg-slate-50 focus:bg-white"
+                  className="w-[150px] h-9 text-[14px] border-slate-300 bg-white"
                 />
               </div>
               <div className="flex items-center gap-2">
@@ -1822,11 +1772,11 @@ export default function SaleReturnDashboard() {
                   type="date"
                   value={toDate}
                   onChange={(e) => setToDate(e.target.value)}
-                  className="w-[150px] h-10 text-base border-slate-200 bg-slate-50 focus:bg-white"
+                  className="w-[150px] h-9 text-[14px] border-slate-300 bg-white"
                 />
               </div>
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-[165px] h-10 text-base border-slate-200 bg-slate-50 hover:bg-white">
+                <SelectTrigger className="w-[165px] h-9 text-[14px] border-slate-300 bg-white hover:bg-slate-50">
                   <SelectValue placeholder="All Status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -1845,7 +1795,7 @@ export default function SaleReturnDashboard() {
               <Button
                 variant="outline"
                 onClick={() => handlePrintTable()}
-                className="h-10 text-base border-slate-200 bg-slate-50 hover:bg-white gap-2"
+                className="h-9 text-[14px] border-slate-300 bg-white hover:bg-slate-50 gap-2"
               >
                 <Printer className="h-4 w-4" />
                 Print
@@ -1855,7 +1805,7 @@ export default function SaleReturnDashboard() {
                   <Button
                     variant="outline"
                     size="icon"
-                    className="h-10 w-10 shrink-0 border-slate-200 bg-slate-50 hover:bg-white"
+                    className="h-9 w-9 shrink-0 border-slate-300 bg-white hover:bg-slate-50"
                     title="Column Settings"
                   >
                     <Settings2 className="h-4 w-4" />
@@ -1911,7 +1861,7 @@ export default function SaleReturnDashboard() {
               </Popover>
             </div>
 
-            <div className="w-full min-w-0 overflow-x-auto overscroll-x-contain px-4 pb-4">
+            <div className="w-full min-w-0 overflow-x-auto overscroll-x-contain">
               <div ref={tableRef}>
                 {loading || returnsLoading ? (
                   <div className="py-6">
@@ -1920,7 +1870,7 @@ export default function SaleReturnDashboard() {
                 ) : returns.length === 0 ? (
                   <div className="text-center py-12 text-muted-foreground text-base">No returns found</div>
                 ) : (
-                  <Table className="w-full min-w-0 table-fixed border-collapse text-base [&_thead_th]:!px-1.5 [&_tbody_td]:!px-1.5 [&_thead_th]:!py-2 [&_tbody_td]:!py-2 [&_thead_th]:text-xs [&_thead_th]:leading-tight [&_tbody_td]:text-sm [&_tbody_td]:align-middle [&_tbody_td]:leading-snug">
+                  <Table className="erp-desktop-table w-full min-w-0 table-fixed [&_thead_th]:!px-1.5 [&_tbody_td]:!px-1.5 [&_thead_th]:leading-tight [&_tbody_td]:leading-snug">
                     {/* Default columns add up to ~52rem (~990px at the app's 19px rem) so the whole row,
                         Actions included, fits one screen without sideways scroll; wider screens share out
                         the extra space. Date sits under the return no and Settlement under Status. */}
@@ -1977,7 +1927,7 @@ export default function SaleReturnDashboard() {
                         <>
                           <TableRow
                             key={ret.id}
-                            className="cursor-pointer hover:bg-accent/50"
+                            className="cursor-pointer"
                             onContextMenu={(e) => handleRowContextMenu(e, ret)}
                           >
                             <TableCell className="print:hidden !px-0.5">

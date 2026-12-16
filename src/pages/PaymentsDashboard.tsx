@@ -16,6 +16,7 @@ import {
 } from "@/utils/receiptIdempotency";
 import { useSettings } from "@/hooks/useSettings";
 import { useOrganization } from "@/contexts/OrganizationContext";
+import { DashboardStatTile, type DashboardStatTone } from "@/components/dashboard/DashboardStatTile";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -128,42 +129,31 @@ const defaultColumnSettings: ColumnSettings = {
   recordPayment: true,
 };
 
+const METRIC_TONES: Record<string, DashboardStatTone> = {
+  Invoices: "blue",
+  Collected: "emerald",
+  "Invoice Due": "red",
+  "Collection %": "violet",
+  "Customer Due": "rose",
+  Advance: "teal",
+  "CN Available": "amber",
+  "Supplier Payable": "orange",
+};
+
 function MetricCard({
   label,
   value,
   sub,
-  gradient,
-  icon: Icon,
+  icon,
   onClick,
 }: {
   label: string;
   value: string;
   sub: string;
-  gradient: string;
   icon: LucideIcon;
   onClick?: () => void;
 }) {
-  return (
-    <Card
-      className={cn(
-        "border-0 shadow-md rounded-xl min-w-0",
-        gradient,
-        onClick && "cursor-pointer hover:shadow-lg transition-all",
-      )}
-      onClick={onClick}
-    >
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-0 pt-2 px-2.5">
-        <CardDescription className="text-xs font-medium text-white/80 leading-tight">{label}</CardDescription>
-        <div className="w-7 h-7 bg-white/20 rounded-lg flex items-center justify-center shrink-0">
-          <Icon className="h-3.5 w-3.5 text-white" />
-        </div>
-      </CardHeader>
-      <CardContent className="px-2.5 pb-2 pt-0">
-        <div className="text-lg xl:text-xl font-black text-white tabular-nums leading-tight truncate">{value}</div>
-        <p className="text-xs text-white/65 mt-0.5 line-clamp-2">{sub}</p>
-      </CardContent>
-    </Card>
-  );
+  return <DashboardStatTile label={label} value={value} sub={sub} icon={icon} tone={METRIC_TONES[label] ?? "blue"} onClick={onClick} />;
 }
 
 export default function PaymentsDashboard() {
@@ -1111,21 +1101,21 @@ Thank you for your business!`;
     format(dateTo, "yyyy-MM-dd") === format(to, "yyyy-MM-dd");
 
   return (
-    <div className="min-h-[calc(100vh-3.5rem)] flex flex-col bg-slate-50 px-2 sm:px-3 md:px-4 lg:px-5 py-4 pb-6">
-      <div className="flex flex-wrap items-start justify-between gap-3 shrink-0 mb-2">
-        <div>
-          <h1 className="text-3xl font-extrabold text-blue-600 tracking-tight leading-tight">Payments Dashboard</h1>
-          <p className="text-slate-400 text-base mt-0.5">Invoice collections · customer & supplier account totals</p>
+    <div className="erp-grid-dashboard erp-scroll-workspace flex flex-col gap-[6px] bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="flex min-w-0 items-baseline gap-2.5">
+          <h1 className="text-[20px] font-bold leading-7 tracking-tight text-slate-900">Payments</h1>
+          <p className="hidden truncate text-[14px] text-slate-600 md:block">Invoice collections · customer &amp; supplier account totals</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" className="h-9" onClick={() => navigate("/accounts")}>
+          <Button variant="outline" size="sm" className="h-9 text-[14px] border-slate-300 bg-white font-semibold" onClick={() => navigate("/accounts")}>
             Accounts Management
           </Button>
         </div>
       </div>
 
       {customerIdParam && (
-        <div className="rounded-xl border border-blue-200 bg-blue-50/80 px-3 py-2 mb-2 flex flex-wrap items-center gap-3 text-sm">
+        <div className="rounded-lg border border-blue-200 bg-blue-50/80 px-3 py-1.5 flex flex-wrap items-center gap-3 text-sm">
           <span className="font-medium text-blue-900">Customer filter active</span>
           <span className="text-blue-800 tabular-nums">
             Outstanding ₹{formatSnapshotInr(filteredCustomerSnapshot.grossOutstandingDr)} · Advance ₹
@@ -1150,44 +1140,38 @@ Thank you for your business!`;
         </div>
       )}
 
-      <p className="text-xs text-slate-500 mb-2 shrink-0">
-        Invoice cards reflect filters ({periodLabel}). Account cards use ledger snapshot (same as Customer Ledger).
-      </p>
-
-      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2 shrink-0 mb-2">
+      <div
+        className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-[6px] shrink-0"
+        title={`Invoice tiles follow the filters (${periodLabel}). Account tiles use the ledger snapshot (same as Customer Ledger).`}
+      >
         <MetricCard
           label="Invoices"
           value={String(summaryStats.total)}
           sub={`Revenue ${fmtInr(summaryStats.totalRevenue)}`}
-          gradient="bg-gradient-to-br from-blue-500 to-blue-600"
           icon={Receipt}
         />
         <MetricCard
           label="Collected"
           value={fmtInr(summaryStats.completedAmount)}
           sub="Paid invoices in period"
-          gradient="bg-gradient-to-br from-emerald-500 to-emerald-600"
           icon={CheckCircle}
         />
         <MetricCard
           label="Invoice Due"
           value={fmtInr(summaryStats.pendingAmount)}
           sub="Unpaid on listed invoices"
-          gradient="bg-gradient-to-br from-red-500 to-red-600"
           icon={AlertCircle}
         />
         <MetricCard
           label="Collection %"
           value={`${summaryStats.collectionRate.toFixed(1)}%`}
           sub="Completed ÷ revenue"
-          gradient="bg-gradient-to-br from-violet-500 to-violet-600"
           icon={Clock}
         />
         <MetricCard
           label="Customer Due"
           value={receivablesSummaryLoading ? "…" : fmtInr(receivablesSummary.grossReceivableDr)}
           sub={`${receivablesSummary.customersOwing} with balance · ledger`}
-          gradient="bg-gradient-to-br from-rose-500 to-rose-600"
           icon={TrendingUp}
           onClick={() => navigate("/accounts")}
         />
@@ -1195,7 +1179,6 @@ Thank you for your business!`;
           label="Advance"
           value={receivablesSummaryLoading ? "…" : fmtInr(receivablesSummary.advanceAvailable)}
           sub={`${receivablesSummary.customerCount} customers`}
-          gradient="bg-gradient-to-br from-teal-500 to-teal-600"
           icon={Wallet}
           onClick={() => navigate("/accounts?tab=customer-payment")}
         />
@@ -1203,7 +1186,6 @@ Thank you for your business!`;
           label="CN Available"
           value={cnTotalsLoading ? "…" : fmtInr(cnTotals.totalCnAvailable)}
           sub={`${cnTotals.totalCnPendingCount} pending returns`}
-          gradient="bg-gradient-to-br from-amber-500 to-amber-600"
           icon={BookOpen}
           onClick={() => navigate("/accounts?tab=customer-ledger")}
         />
@@ -1211,14 +1193,13 @@ Thank you for your business!`;
           label="Supplier Payable"
           value={fmtInr(Number(accountsMetrics?.totalPayables || 0))}
           sub="Matches Accounts dashboard"
-          gradient="bg-gradient-to-br from-orange-500 to-orange-600"
           icon={Building2}
           onClick={() => navigate("/accounts?tab=supplier-ledger")}
         />
       </div>
 
-      <Card className="rounded-xl border border-slate-200 shadow-sm overflow-hidden p-0 flex-1 min-h-0 flex flex-col">
-        <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-slate-100 bg-white shrink-0">
+      <Card className="rounded-lg border border-slate-300 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] overflow-hidden p-0 flex-1 shrink-0 flex flex-col">
+        <div className="flex flex-wrap items-center gap-2 px-[8px] py-[6px] border-b border-slate-200 bg-white shrink-0">
           <div className="flex flex-wrap gap-1.5 shrink-0">
             <Button
               variant={datePresetActive(new Date(), new Date()) ? "default" : "outline"}
@@ -1277,7 +1258,7 @@ Thank you for your business!`;
               setCurrentPage(1);
             }}
           >
-            <SelectTrigger className="w-[140px] h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white">
+            <SelectTrigger className="w-[140px] h-9 text-sm border-slate-300 bg-white hover:bg-slate-50">
               <SelectValue placeholder="Status" />
             </SelectTrigger>
             <SelectContent>
@@ -1289,7 +1270,7 @@ Thank you for your business!`;
           </Select>
           <Popover>
             <PopoverTrigger asChild>
-              <Button variant="outline" className="h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white justify-start min-w-[130px]">
+              <Button variant="outline" className="h-9 text-sm border-slate-300 bg-white hover:bg-slate-50 justify-start min-w-[130px]">
                 <CalendarIcon className="mr-2 h-4 w-4 shrink-0" />
                 {dateFrom ? format(dateFrom, "dd MMM yyyy") : "From"}
               </Button>
@@ -1300,7 +1281,7 @@ Thank you for your business!`;
           </Popover>
           <Popover>
             <PopoverTrigger asChild>
-              <Button variant="outline" className="h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white justify-start min-w-[130px]">
+              <Button variant="outline" className="h-9 text-sm border-slate-300 bg-white hover:bg-slate-50 justify-start min-w-[130px]">
                 <CalendarIcon className="mr-2 h-4 w-4 shrink-0" />
                 {dateTo ? format(dateTo, "dd MMM yyyy") : "To"}
               </Button>
@@ -1335,14 +1316,14 @@ Thank you for your business!`;
           </Popover>
         </div>
 
-        <div className="px-3 py-1.5 border-b border-slate-100 bg-slate-50/50 text-xs text-slate-600 shrink-0">
+        <div className="px-[8px] py-1 border-b border-slate-200 bg-slate-50 text-[13px] text-slate-600 shrink-0">
           Invoice payments ({filteredInvoicesCount}) · showing {paginatedInvoices.length} on this page
         </div>
 
         <div className={cn(accountsHistoryTableWrapClass, "flex-1")}>
-              <Table className={accountsHistoryTableClass}>
+              <Table className="erp-desktop-table w-full min-w-[900px]">
                 <TableHeader className="!static">
-                  <TableRow>
+                  <TableRow className="hover:bg-transparent">
                     {columnSettings.saleNumber && <TableHead className={accountsHistoryThClass}>Invoice No.</TableHead>}
                     {columnSettings.customer && <TableHead className={accountsHistoryThClass}>Customer</TableHead>}
                     {columnSettings.saleDate && <TableHead className={accountsHistoryThClass}>Sale Date</TableHead>}
