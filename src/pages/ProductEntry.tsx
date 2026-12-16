@@ -2221,6 +2221,8 @@ const ProductEntry = () => {
               organization_id: currentOrganization.id,
               product_id: productId,
               size: size,
+              // Reports, pick lists and bills read the colour from the size line, not the product.
+              color: row.color?.toString().trim() || productsById.get(productId)?.color?.toString().trim() || null,
               barcode: barcode,
               pur_price: parseLocalizedNumber(row.default_pur_price) || 0,
               sale_price: parseLocalizedNumber(row.default_sale_price) || parseLocalizedNumber(row.mrp) || 0,
