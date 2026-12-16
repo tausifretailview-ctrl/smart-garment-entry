@@ -365,6 +365,8 @@ interface SaleSettings {
   pos_shifts?: { enabled: boolean; counters: string[]; require_shift: boolean };
   /** Home opens on the app-icon launcher (Wholesale Dashboard). Default off. */
   wholesale_dashboard?: boolean;
+  /** Home is a board of chosen colour buttons and the top menu bar is removed (Settings → Company). */
+  clean_dashboard?: boolean;
   /** Settings > Product: Industrial mode (Platform Admin feature `industrial_mode` + this switch). */
   industrial_mode?: IndustrialModeConfig;
   /** Settings > WhatsApp: gift voucher buttons (off until turned on). */
@@ -1609,7 +1611,28 @@ export default function Settings() {
                   onCheckedChange={(checked) =>
                     setSettings({
                       ...settings,
-                      sale_settings: { ...settings.sale_settings, wholesale_dashboard: checked === true },
+                      sale_settings: {
+                        ...settings.sale_settings,
+                        wholesale_dashboard: checked === true,
+                        // One home page at a time.
+                        ...(checked === true ? { clean_dashboard: false } : {}),
+                      },
+                    })
+                  }
+                />
+                <SettingsToggle
+                  id="clean_dashboard"
+                  label="Clean Dashboard"
+                  description="Home opens on big colour buttons of only the pages you choose (Sale Bill, Purchase Bill, Stock, Customers…), and the top menu bar and shortcut buttons are removed from every page. Choose the buttons with “Choose buttons” on the home page. The left menu stays for the rest."
+                  checked={settings.sale_settings?.clean_dashboard === true}
+                  onCheckedChange={(checked) =>
+                    setSettings({
+                      ...settings,
+                      sale_settings: {
+                        ...settings.sale_settings,
+                        clean_dashboard: checked === true,
+                        ...(checked === true ? { wholesale_dashboard: false } : {}),
+                      },
                     })
                   }
                 />

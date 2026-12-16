@@ -1,6 +1,6 @@
 import { DesktopWindowControls } from "@/components/desktop/DesktopWindowControls";
 import { HeaderMenubar } from "@/components/desktop/HeaderMenubar";
-import { Menu, ShoppingCart, Package, Download, LayoutGrid, BoxIcon, Plus, FileText, Banknote, RefreshCw, Settings, Users, Wallet, Headset, Calculator } from "lucide-react";
+import { Home, Menu, ShoppingCart, Package, Download, LayoutGrid, BoxIcon, Plus, FileText, Banknote, RefreshCw, Settings, Users, Wallet, Headset, Calculator } from "lucide-react";
 import { UIScaleSelector } from "@/components/UIScaleSelector";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -47,6 +47,8 @@ import { resolveOrgLoginPath } from "@/lib/orgLoginRedirect";
 import { CompactOrgSwitcher } from "@/components/CompactOrgSwitcher";
 import { prefetchTabPage } from "@/lib/tabPageRegistry";
 import { shopDisplayName } from "@/lib/shopShortName";
+import { isCleanDashboardEnabled } from "@/lib/cleanDashboard";
+import { isMainDashboardPath } from "@/lib/entryPageLayout";
 
 export const Header = () => {
   const { user, signOut } = useAuth();
@@ -102,6 +104,10 @@ export const Header = () => {
     orgNavigate(fallback ? `/${fallback}` : "/");
   };
   const { data: appSettings } = useSettings();
+  /** Settings → Company "Clean Dashboard": only the slim title row stays, no menu bar or shortcut buttons. */
+  const cleanDashboard = isCleanDashboardEnabled(
+    (appSettings as { sale_settings?: unknown } | null)?.sale_settings,
+  );
   /** Account Tally shortcut shows only when Settings → POS "Close day" is on. */
   const showAccountTallyButton =
     can("daily_tally") &&
@@ -279,7 +285,25 @@ export const Header = () => {
           <span className="hidden sm:inline text-white">Ezzy ERP</span>
         </button>
 
+        {/* Clean Dashboard: with no menu bar, one tap back to the board of buttons from any page. */}
+        {cleanDashboard && can("main_dashboard") && (
+          <button
+            type="button"
+            onClick={() => orgNavigate("/")}
+            className={cn(
+              "erp-no-drag ml-2 inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-semibold text-white",
+              "bg-white/10 hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40",
+              isMainDashboardPath(location.pathname) && "bg-white/25",
+            )}
+            data-testid="clean-home-button"
+          >
+            <Home className="h-4 w-4" />
+            Home
+          </button>
+        )}
+
         {/* Desktop menu bar — always show in force-desktop (phone PWA); don't rely on lg: alone */}
+        {!cleanDashboard && (
         <div
           className={cn(
             // On a crowded bar (1366px with the side menu open) the menu scrolls sideways instead
@@ -299,6 +323,7 @@ export const Header = () => {
             onOpenSupport={() => setSupportOpen(true)}
           />
         </div>
+        )}
 
         {/* Mobile / narrow: collapsed menu (not used in Desktop view) */}
         {!forceDesktopView && (
@@ -467,6 +492,7 @@ export const Header = () => {
       </div>
 
       {/* ROW 2: Quick-action toolbar — show in force-desktop phone view too */}
+      {!cleanDashboard && (
       <div
         className={cn(
           "erp-toolbar overflow-x-auto",
@@ -631,6 +657,7 @@ export const Header = () => {
           )}
         </div>
       </div>
+      )}
 
       {/* Dialogs */}
       <SizeStockDialog open={sizeStockOpen} onOpenChange={setSizeStockOpen} />
