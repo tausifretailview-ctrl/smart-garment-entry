@@ -323,12 +323,12 @@ export function SupplierPaymentHistoryWindow({ open, onOpenChange, organizationI
             </>
           }
         >
-            <Table className="erp-desktop-table w-full min-w-[1440px] table-fixed">
+            <Table className="erp-desktop-table w-full min-w-[1560px] table-fixed">
               <colgroup>
                 <col style={{ width: 52 }} />
                 <col style={{ width: 168 }} />
                 <col style={{ width: 112 }} />
-                <col style={{ width: 178 }} />
+                <col style={{ width: 192 }} />
                 <col style={{ width: 230 }} />
                 <col style={{ width: 132 }} />
                 <col style={{ width: 128 }} />
