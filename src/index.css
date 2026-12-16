@@ -5200,3 +5200,25 @@ table[data-keynav="cells"] td[data-keynav-active]:focus {
 :is(.sidebar-icon, .erp-tbtn__icon):is(.lucide-users, .lucide-user, .lucide-circle-user, .lucide-user-check, .lucide-graduation-cap) { --ic: #db2777; }
 :is(.sidebar-icon, .erp-tbtn__icon):is(.lucide-store, .lucide-building2, .lucide-calendar, .lucide-calendar-days, .lucide-clock, .lucide-database) { --ic: #4f46e5; }
 :is(.sidebar-icon, .erp-tbtn__icon):is(.lucide-settings, .lucide-sliders-horizontal, .lucide-shield, .lucide-shield-check, .lucide-chevrons-left, .lucide-chevrons-right, .lucide-plus) { --ic: #475569; }
+
+/* Receipt history grids: Actions column stays on screen at the right while the row scrolls sideways. */
+.erp-grid-dashboard .erp-desktop-table .erp-sticky-actions {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background: #ffffff;
+  box-shadow: inset 1px 0 0 #e2e8f0;
+}
+.erp-grid-dashboard .erp-desktop-table thead th.erp-sticky-actions {
+  z-index: 12;
+  box-shadow: inset 1px 0 0 #475569;
+}
+.erp-grid-dashboard .erp-desktop-table > tbody > tr:nth-child(even) > td.erp-sticky-actions {
+  background: #f8fafc;
+}
+.erp-grid-dashboard .erp-desktop-table > tbody > tr:hover > td.erp-sticky-actions {
+  background: #eff6ff;
+}
+.erp-grid-dashboard .erp-desktop-table tfoot td.erp-sticky-actions {
+  background: #f1f5f9;
+}

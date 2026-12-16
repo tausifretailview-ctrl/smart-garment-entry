@@ -204,8 +204,8 @@ export default function AccountsPaymentsPage() {
               </div>
             </Card>
 
-            {/* History — collapsed by default; click to expand */}
-            {historyOpen ? (
+            {/* History — collapsed by default; click to expand. Customer Payment uses its "Customer Receipts" window instead. */}
+            {activeTab === "customer-payment" ? null : historyOpen ? (
               <Card className="flex-[2] min-h-[220px] flex flex-col overflow-hidden rounded-lg border border-slate-200 shadow-sm p-0">
                 <button
                   type="button"
