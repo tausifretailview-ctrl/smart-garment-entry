@@ -29,7 +29,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Loader2, Receipt, Search, ChevronDown, ChevronRight, Printer, Plus, Home, Edit, Trash2, Database, ArrowUpDown, Wallet, Settings2, CheckCircle2, Clock, ShoppingCart, FileText, X, RefreshCw, Barcode, Eye, CreditCard, Camera, Lock, LockOpen, ZoomIn, FileSpreadsheet, Ban, Building2, FileDown } from "lucide-react";
+import { Loader2, Receipt, Search, ChevronDown, ChevronRight, Printer, Plus, Home, Edit, Trash2, Database, ArrowUpDown, Wallet, Settings2, CheckCircle2, Clock, ShoppingCart, FileText, X, RefreshCw, Barcode, Eye, CreditCard, Camera, Lock, LockOpen, ZoomIn, FileSpreadsheet, Ban, Building2, FileDown, IndianRupee, AlertTriangle } from "lucide-react";
 import { PrintPurchaseBillDialog } from "@/components/PrintPurchaseBillDialog";
 import { readShopShortName } from "@/lib/shopShortName";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -208,29 +208,56 @@ interface PurchaseBill {
   items?: PurchaseItem[];
 }
 
+// Summary strip: flat white tiles like the Sale Order Dashboard; a tick on a tile filters the list.
 function PurchaseKpiCard({
   title,
   subtitle,
   value,
-  shellClass,
-  valueClass,
+  icon: Icon,
+  chipClass,
+  activeClass,
+  active,
+  onClick,
 }: {
   title: string;
   subtitle?: string;
   value: string;
-  shellClass: string;
-  valueClass: string;
+  icon: typeof Receipt;
+  chipClass: string;
+  activeClass?: string;
+  active?: boolean;
+  onClick?: () => void;
 }) {
+  const body = (
+    <>
+      <span className={cn("flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-md", chipClass)}>
+        <Icon className="h-[18px] w-[18px]" />
+      </span>
+      <span className="min-w-0 flex-1 text-left">
+        <span className="block truncate text-[13px] font-semibold leading-4 text-slate-600">
+          {title}
+          {subtitle ? <span className="ml-1.5 font-medium text-slate-500">· {subtitle}</span> : null}
+        </span>
+        <span className="block truncate text-[22px] font-bold leading-7 text-slate-900 tabular-nums">{value}</span>
+      </span>
+    </>
+  );
+  const base =
+    "flex min-w-0 items-center gap-[9px] rounded-lg border bg-white px-[9px] py-[6px] shadow-[0_1px_2px_rgba(15,23,42,0.06)]";
+  if (!onClick) return <div className={cn(base, "border-slate-200")}>{body}</div>;
   return (
-    <Card className={cn("rounded-xl border shadow-sm transition-shadow hover:shadow-md", shellClass)}>
-      <CardContent className="flex min-h-[84px] flex-col items-center justify-center px-2 py-3 text-center sm:min-h-[92px] sm:px-3">
-        <p className="text-sm font-semibold leading-snug text-slate-600">{title}</p>
-        <p className={cn("mt-1.5 text-xl font-bold tabular-nums leading-none sm:text-2xl", valueClass)}>{value}</p>
-        {subtitle ? <p className="mt-1 text-xs text-slate-500">{subtitle}</p> : null}
-      </CardContent>
-    </Card>
+    <button
+      type="button"
+      aria-pressed={!!active}
+      onClick={onClick}
+      className={cn(base, "cursor-pointer transition-colors hover:border-slate-400", active ? activeClass : "border-slate-200")}
+    >
+      {body}
+    </button>
   );
 }
+
+const formatKpiRupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 
 const PERF_PATH = "purchase-bills";
 
@@ -1806,7 +1833,7 @@ const PurchaseBillDashboard = () => {
     if (bill.is_cancelled) {
       return (
         <Badge
-          className="min-w-[72px] justify-center rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide border-0 bg-slate-500 text-white hover:bg-slate-500"
+          className="min-w-[76px] justify-center rounded-md border px-2 py-0.5 text-[13px] font-semibold border-slate-300 bg-slate-200 text-slate-700 hover:bg-slate-200"
           title={bill.cancelled_reason ? `Cancelled: ${bill.cancelled_reason}` : 'Cancelled'}
         >
           Cancelled
@@ -1830,20 +1857,20 @@ const PurchaseBillDashboard = () => {
 
     if (displayStatus === "paid") {
       return (
-        <Badge className="min-w-[72px] justify-center rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide border-0 bg-emerald-500 text-white hover:bg-emerald-500" title={title}>
+        <Badge className="min-w-[76px] justify-center rounded-md border px-2 py-0.5 text-[13px] font-semibold border-emerald-300 bg-emerald-100 text-emerald-800 hover:bg-emerald-100" title={title}>
           Paid
         </Badge>
       );
     }
     if (displayStatus === "partial") {
       return (
-        <Badge className="min-w-[72px] justify-center rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide border-0 bg-orange-500 text-white hover:bg-orange-500" title={title}>
+        <Badge className="min-w-[76px] justify-center rounded-md border px-2 py-0.5 text-[13px] font-semibold border-orange-300 bg-orange-100 text-orange-800 hover:bg-orange-100" title={title}>
           Partial
         </Badge>
       );
     }
     return (
-      <Badge className="min-w-[72px] justify-center rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide border-0 bg-red-500 text-white hover:bg-red-500" title={title}>
+      <Badge className="min-w-[76px] justify-center rounded-md border px-2 py-0.5 text-[13px] font-semibold border-red-300 bg-red-100 text-red-700 hover:bg-red-100" title={title}>
         Not Paid
       </Badge>
     );
@@ -1876,7 +1903,7 @@ const PurchaseBillDashboard = () => {
       header: "Sr.",
       cell: ({ row }) => {
         const globalIndex = paginatedBills.indexOf(row.original);
-        return <span className="font-medium text-base tabular-nums text-muted-foreground">{(currentPage - 1) * itemsPerPage + globalIndex + 1}</span>;
+        return <span className="block text-center text-[15px] font-medium tabular-nums text-slate-500">{(currentPage - 1) * itemsPerPage + globalIndex + 1}</span>;
       },
       size: 52,
       minSize: 44,
@@ -1902,10 +1929,10 @@ const PurchaseBillDashboard = () => {
       cell: ({ row }) => {
         const bill = row.original;
         return (
-          <div className={cn("flex items-center gap-1.5", bill.is_cancelled && "opacity-60")}>
+          <div className={cn("flex items-center gap-1.5 whitespace-nowrap", bill.is_cancelled && "opacity-60")}>
             <span
               className={cn(
-                "font-mono text-base font-semibold text-blue-600 hover:text-blue-800 px-0.5 leading-tight cursor-pointer hover:underline",
+                "whitespace-nowrap text-[15px] font-semibold tabular-nums text-blue-700 hover:text-blue-900 leading-tight cursor-pointer hover:underline",
                 bill.is_cancelled && "line-through",
               )}
               title={isOtherShopBill(bill) ? undefined : "View bill history"}
@@ -1946,30 +1973,30 @@ const PurchaseBillDashboard = () => {
           </div>
         );
       },
-      size: 120,
-      minSize: 95,
+      size: 200,
+      minSize: 120,
     },
     {
       accessorKey: "bill_date",
-      header: "Dates",
+      header: "Date",
       cell: ({ row }) => (
-        <div className="text-base whitespace-nowrap tabular-nums leading-tight">
-          <div className="text-foreground font-medium">{format(new Date(row.original.bill_date), "dd MMM yyyy")}</div>
-          <div className="text-xs text-muted-foreground" title="Bill saved in EzzyERP">
-            {formatPurchaseBillEntryAt(row.original, "dd MMM yyyy, hh:mm a")}
-          </div>
-        </div>
+        <span
+          className="block whitespace-nowrap text-[15px] tabular-nums text-slate-800"
+          title={`Saved in EzzyERP: ${formatPurchaseBillEntryAt(row.original, "dd MMM yyyy, hh:mm a")}`}
+        >
+          {format(new Date(row.original.bill_date), "dd MMM yy")}
+        </span>
       ),
-      size: 120,
-      minSize: 100,
+      size: 104,
+      minSize: 90,
     },
     {
       accessorKey: "supplier_invoice_no",
       header: "Inv. No.",
       cell: ({ row }) => (
-        <span className="font-mono text-base font-medium">{row.original.supplier_invoice_no}</span>
+        <span className="block truncate whitespace-nowrap text-[15px] tabular-nums text-slate-800">{row.original.supplier_invoice_no}</span>
       ),
-      size: 88,
+      size: 100,
       minSize: 72,
     },
     {
@@ -1980,7 +2007,7 @@ const PurchaseBillDashboard = () => {
         return (
           <div className="flex items-center gap-2 min-w-0">
             <span 
-              className={cn("truncate text-base", bill.supplier_id ? "cursor-pointer text-blue-600 hover:text-blue-800 hover:underline font-semibold" : "font-semibold text-slate-800")}
+              className={cn("truncate text-[15px]", bill.supplier_id ? "cursor-pointer text-slate-900 hover:text-blue-700 hover:underline font-semibold" : "font-semibold text-slate-900")}
               onClick={(e) => {
                 if (bill.supplier_id) {
                   e.stopPropagation();
@@ -1991,22 +2018,22 @@ const PurchaseBillDashboard = () => {
             >
               {bill.supplier_name}
             </span>
-            <Badge className="text-xs px-1.5 py-0 shrink-0 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-0 font-semibold tabular-nums">
+            <Badge className="ml-auto text-[12px] px-1.5 py-0 shrink-0 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-0 font-semibold tabular-nums" title="Total qty">
               {bill.total_qty || 0}
             </Badge>
           </div>
         );
       },
-      size: 160,
-      minSize: 120,
+      size: 200,
+      minSize: 140,
     },
     {
       accessorKey: "gross_amount",
       header: "Gross",
       cell: ({ row }) => (
-        <span className="text-right block tabular-nums text-base font-medium text-slate-600 dark:text-slate-400">₹{row.original.gross_amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+        <span className="text-right block whitespace-nowrap tabular-nums text-[15px] text-slate-600 dark:text-slate-400">₹{row.original.gross_amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
       ),
-      size: 100,
+      size: 112,
       minSize: 85,
     },
     {
@@ -2015,9 +2042,9 @@ const PurchaseBillDashboard = () => {
       cell: ({ row }) => {
         const disc = row.original.discount_amount || 0;
         return disc > 0 ? (
-          <span className="text-right block tabular-nums text-base text-destructive">-₹{disc.toFixed(2)}</span>
+          <span className="text-right block tabular-nums text-[15px] text-destructive">-₹{disc.toFixed(2)}</span>
         ) : (
-          <span className="text-right block tabular-nums text-base text-muted-foreground/50">₹0.00</span>
+          <span className="text-right block tabular-nums text-[15px] text-muted-foreground/50">₹0.00</span>
         );
       },
       size: 90,
@@ -2027,7 +2054,7 @@ const PurchaseBillDashboard = () => {
       accessorKey: "gst_amount",
       header: "GST",
       cell: ({ row }) => (
-        <span className="text-right block tabular-nums text-base text-blue-600 dark:text-blue-400">₹{row.original.gst_amount.toFixed(2)}</span>
+        <span className="text-right block tabular-nums text-[15px] text-blue-600 dark:text-blue-400">₹{row.original.gst_amount.toFixed(2)}</span>
       ),
       size: 85,
       minSize: 70,
@@ -2040,7 +2067,7 @@ const PurchaseBillDashboard = () => {
         const prAdjust = Number(bill.purchase_return_adjust || 0);
         return (
           <div className="flex flex-col items-end gap-0.5">
-            <span className="text-right text-base font-bold text-primary tabular-nums font-mono">
+            <span className="text-right whitespace-nowrap text-[15px] font-bold text-slate-900 tabular-nums">
               ₹{bill.net_amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
             {prAdjust > 0 && (
@@ -2054,7 +2081,7 @@ const PurchaseBillDashboard = () => {
           </div>
         );
       },
-      size: 100,
+      size: 112,
       minSize: 85,
     },
     {
@@ -2063,13 +2090,13 @@ const PurchaseBillDashboard = () => {
       cell: ({ row }) => {
         const bill = row.original;
         if (bill.is_cancelled) {
-          return <span className="text-right block text-base text-muted-foreground">—</span>;
+          return <span className="text-right block text-[15px] text-muted-foreground">—</span>;
         }
         const paid = getEffectivePaidAmountForPurchaseBill(bill);
         const prAdjust = Number(bill.purchase_return_adjust || 0);
         return (
           <div className="flex flex-col items-end gap-0.5">
-            <span className="text-right block text-base font-semibold tabular-nums font-mono text-emerald-700 dark:text-emerald-400">
+            <span className="text-right block whitespace-nowrap text-[15px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
               ₹{paid.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
             {prAdjust > 0 && (
@@ -2080,7 +2107,7 @@ const PurchaseBillDashboard = () => {
           </div>
         );
       },
-      size: 100,
+      size: 112,
       minSize: 85,
     },
     {
@@ -2089,15 +2116,15 @@ const PurchaseBillDashboard = () => {
       cell: ({ row }) => {
         const bill = row.original;
         if (bill.is_cancelled) {
-          return <span className="text-right block text-base text-muted-foreground">—</span>;
+          return <span className="text-right block text-[15px] text-muted-foreground">—</span>;
         }
         const pending = getPurchaseBillPendingAmount(bill);
         const settled = pending <= 0.01;
         return (
           <span
             className={cn(
-              "text-right block text-base font-bold tabular-nums font-mono",
-              settled ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400",
+              "text-right block whitespace-nowrap text-[15px] font-bold tabular-nums",
+              settled ? "text-slate-400" : "text-red-600 dark:text-red-400",
             )}
             title={settled ? "Fully paid" : `Pending ₹${pending.toLocaleString("en-IN")}`}
           >
@@ -2105,7 +2132,7 @@ const PurchaseBillDashboard = () => {
           </span>
         );
       },
-      size: 100,
+      size: 112,
       minSize: 85,
     },
     {
@@ -2122,10 +2149,10 @@ const PurchaseBillDashboard = () => {
         const bill = row.original;
         const countFromExpand = billItems[bill.id]?.length;
         const displayCount = countFromExpand ?? bill.total_items ?? 0;
-        return <span className="text-center block text-sm font-medium">{displayCount}</span>;
+        return <span className="text-center block text-[15px] font-medium tabular-nums">{displayCount}</span>;
       },
-      size: 48,
-      minSize: 40,
+      size: 70,
+      minSize: 48,
     },
     {
       id: "bill_image",
@@ -2262,7 +2289,7 @@ const PurchaseBillDashboard = () => {
           </div>
         );
       },
-      size: 120,
+      size: 172,
       minSize: 112,
     },
   ], [selectedBills, paginatedBills, selectableBills, toggleSelectAll, toggleSelectBill, billItems, currentPage, itemsPerPage, printingBill, pdfLoading, pdfBill, handleOpenPurchaseBillPdf, deletingBill, uploadingImageForBill, togglingLock, shopScope.isCrossShop, shopScope.shopName, isOtherShopBill, openInShop]);
@@ -2637,7 +2664,7 @@ const PurchaseBillDashboard = () => {
   return (
     <div
       className={cn(
-        "purchase-dashboard-workspace purchase-bill-dashboard relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-50 px-2 py-2 sm:px-3",
+        "purchase-dashboard-workspace purchase-bill-dashboard relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]",
         !inTabCache && !sharedShell && "h-[calc(100vh-3.5rem)]",
       )}
     >
@@ -2645,14 +2672,13 @@ const PurchaseBillDashboard = () => {
         queryKeys={[purchaseBillsQueryKey, purchaseSummaryQueryKey]}
         enabled={purchaseQueriesEnabled}
       />
-      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2">
+      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-[6px]">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-          <div>
-            <h1 className="flex items-center gap-2 text-xl font-bold leading-none tracking-tight text-teal-700">
-              <Home className="h-4 w-4 shrink-0 opacity-70" />
+          <div className="flex min-w-0 items-baseline gap-2.5">
+            <h1 className="text-[20px] font-bold leading-7 tracking-tight text-slate-900">
               Purchase Bills
             </h1>
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500" data-testid="purchase-bills-count">
+            <p className="flex items-center gap-1.5 truncate text-[14px] text-slate-600" data-testid="purchase-bills-count">
               {isDashboardBackgroundRefresh ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2667,7 +2693,7 @@ const PurchaseBillDashboard = () => {
             <Button
               variant="outline"
               size="sm"
-              className="h-9 gap-1.5 border-slate-200 text-sm"
+              className="h-9 gap-1.5 border-slate-300 bg-white px-3 text-[14px] font-medium text-slate-700 hover:bg-slate-50"
               onClick={() => void refetchBills()}
               disabled={isDashboardBackgroundRefresh}
             >
@@ -2681,7 +2707,7 @@ const PurchaseBillDashboard = () => {
             <Button
               onClick={handleExportExcel}
               variant="outline"
-              className="gap-1.5 h-9 text-sm border-slate-300 text-slate-600 hover:bg-slate-100 font-medium px-3"
+              className="gap-1.5 h-9 text-[14px] border-slate-300 bg-white text-slate-700 hover:bg-slate-50 font-medium px-3"
             >
               <FileSpreadsheet className="h-4 w-4" />
               Export Excel
@@ -2690,7 +2716,7 @@ const PurchaseBillDashboard = () => {
               <Button
                 onClick={() => navigate("/supplier-party-balances")}
                 variant="outline"
-                className="gap-1.5 h-9 text-sm border-slate-300 text-slate-600 hover:bg-slate-100 font-medium px-3"
+                className="gap-1.5 h-9 text-[14px] border-slate-300 bg-white text-slate-700 hover:bg-slate-50 font-medium px-3"
                 title="Open Supplier Balance"
               >
                 <Building2 className="h-4 w-4" />
@@ -2701,7 +2727,7 @@ const PurchaseBillDashboard = () => {
               onPointerEnter={() => void prefetchTabPage("purchase-entry")}
               onFocus={() => void prefetchTabPage("purchase-entry")}
               onClick={() => navigate("/purchase-entry", { state: { newBill: true } })}
-              className="h-9 px-4 text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm gap-1.5"
+              className="h-9 px-3.5 text-[14px] font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm gap-1.5"
             >
               <Plus className="h-4 w-4" />
               New Purchase
@@ -2806,58 +2832,51 @@ const PurchaseBillDashboard = () => {
         )}
 
         {loading ? (
-          <SkeletonKpiCards count={5} columnsClassName="grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 lg:gap-3" />
+          <SkeletonKpiCards count={5} columnsClassName="grid-cols-2 gap-[6px] sm:grid-cols-3 lg:grid-cols-5" />
         ) : (
-        <div className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 lg:gap-3">
-          <PurchaseKpiCard
-            title="Total Bills"
-            subtitle={`${summaryStats.totalQty.toLocaleString("en-IN")} items`}
-            value={summaryStats.totalBills.toLocaleString("en-IN")}
-            shellClass="bg-sky-50 border-sky-200/70 hover:bg-sky-100/80"
-            valueClass="text-sky-800"
-          />
-          <PurchaseKpiCard
-            title="Paid"
-            value={`₹${summaryStats.paidAmount.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`}
-            shellClass="bg-emerald-50 border-emerald-200/70 hover:bg-emerald-100/80"
-            valueClass="text-emerald-800"
-          />
-          <PurchaseKpiCard
-            title="Partial"
-            value={`₹${summaryStats.partialAmount.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`}
-            shellClass="bg-orange-50 border-orange-200/70 hover:bg-orange-100/80"
-            valueClass="text-orange-800"
-          />
-          <PurchaseKpiCard
-            title="Unpaid"
-            value={`₹${summaryStats.unpaidAmount.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`}
-            shellClass="bg-rose-50 border-rose-200/70 hover:bg-rose-100/80"
-            valueClass="text-rose-800"
-          />
+        <div className="grid shrink-0 grid-cols-2 gap-[6px] sm:grid-cols-3 lg:grid-cols-5" data-testid="purchase-kpi-tiles">
+          {([
+            { key: "all", title: "Total Bills", subtitle: `${summaryStats.totalQty.toLocaleString("en-IN")} qty`, value: summaryStats.totalBills.toLocaleString("en-IN"), icon: Receipt, chip: "bg-blue-100 text-blue-700", active: "border-blue-600 bg-blue-50 ring-1 ring-blue-600" },
+            { key: "paid", title: "Paid", value: formatKpiRupees(summaryStats.paidAmount), icon: CheckCircle2, chip: "bg-emerald-100 text-emerald-700", active: "border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600" },
+            { key: "partial", title: "Partial", value: formatKpiRupees(summaryStats.partialAmount), icon: Clock, chip: "bg-orange-100 text-orange-700", active: "border-orange-500 bg-orange-50 ring-1 ring-orange-500" },
+            { key: "not_paid", title: "Unpaid", value: formatKpiRupees(summaryStats.unpaidAmount), icon: AlertTriangle, chip: "bg-rose-100 text-rose-700", active: "border-rose-500 bg-rose-50 ring-1 ring-rose-500" },
+          ] as const).map((t) => (
+            <PurchaseKpiCard
+              key={t.key}
+              title={t.title}
+              subtitle={"subtitle" in t ? t.subtitle : undefined}
+              value={t.value}
+              icon={t.icon}
+              chipClass={t.chip}
+              activeClass={t.active}
+              active={paymentStatusFilter === t.key}
+              onClick={() => setPaymentStatusFilter(paymentStatusFilter === t.key && t.key !== "all" ? "all" : t.key)}
+            />
+          ))}
           <PurchaseKpiCard
             title="Total Amount"
-            value={`₹${summaryStats.totalAmount.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`}
-            shellClass="bg-violet-50 border-violet-200/70 hover:bg-violet-100/80"
-            valueClass="text-violet-800"
+            value={formatKpiRupees(summaryStats.totalAmount)}
+            icon={IndianRupee}
+            chipClass="bg-violet-100 text-violet-700"
           />
         </div>
         )}
 
-        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 shadow-sm p-0">
+        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-300 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] p-0">
           <div className="flex flex-col flex-1 min-h-0">
             {/* One row: search, period, filters, then Columns (scrolls sideways on a narrow window). */}
-            <div className="flex shrink-0 flex-nowrap items-center gap-2 border-b border-slate-100 bg-white px-3 py-2 overflow-x-auto" data-testid="purchase-dashboard-filter-row">
+            <div className="flex shrink-0 flex-nowrap items-center gap-2 border-b border-slate-200 bg-white px-[8px] py-[6px] overflow-x-auto" data-testid="purchase-dashboard-filter-row">
               <div className="relative flex-1 min-w-[160px] max-w-md">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Search list..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-9 h-9 text-sm border-slate-200 bg-slate-50 focus:bg-white no-uppercase"
+                  className="pl-9 h-9 text-[14px] border-slate-300 bg-white no-uppercase"
                 />
               </div>
               <Select value={periodFilter} onValueChange={(v) => setPeriodFilter(v as PurchaseDashboardPeriodFilter)}>
-                <SelectTrigger className="w-[130px] shrink-0 h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white">
+                <SelectTrigger className="w-[130px] shrink-0 h-9 text-[14px] border-slate-300 bg-white hover:bg-slate-50">
                   <SelectValue placeholder="Period" />
                 </SelectTrigger>
                 <SelectContent>
@@ -2879,19 +2898,19 @@ const PurchaseBillDashboard = () => {
                     aria-label="Start date"
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
-                    className="w-[130px] shrink-0 h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white"
+                    className="w-[130px] shrink-0 h-9 text-[14px] border-slate-300 bg-white hover:bg-slate-50"
                   />
                   <Input
                     type="date"
                     aria-label="End date"
                     value={endDate}
                     onChange={(e) => setEndDate(e.target.value)}
-                    className="w-[130px] shrink-0 h-9 text-sm border-slate-200 bg-slate-50 hover:bg-white"
+                    className="w-[130px] shrink-0 h-9 text-[14px] border-slate-300 bg-white hover:bg-slate-50"
                   />
                 </>
               )}
               <Select value={sortOrder} onValueChange={(value: "asc" | "desc") => setSortOrder(value)}>
-                <SelectTrigger className="w-[150px] shrink-0 h-9 text-sm gap-1.5 border-slate-200 bg-slate-50 hover:bg-white">
+                <SelectTrigger className="w-[150px] shrink-0 h-9 text-[14px] gap-1.5 border-slate-300 bg-white hover:bg-slate-50">
                   <ArrowUpDown className="h-4 w-4" />
                   <SelectValue />
                 </SelectTrigger>
@@ -2902,7 +2921,7 @@ const PurchaseBillDashboard = () => {
               </Select>
               <ShopScopePicker state={shopScope} />
               <Select value={paymentStatusFilter} onValueChange={setPaymentStatusFilter}>
-                <SelectTrigger className="w-[130px] shrink-0 h-9 text-sm gap-1.5 border-slate-200 bg-slate-50 hover:bg-white">
+                <SelectTrigger className="w-[130px] shrink-0 h-9 text-[14px] gap-1.5 border-slate-300 bg-white hover:bg-slate-50">
                   <Wallet className="h-4 w-4" />
                   <SelectValue placeholder="Payment" />
                 </SelectTrigger>
@@ -2916,7 +2935,7 @@ const PurchaseBillDashboard = () => {
                 </SelectContent>
               </Select>
               {!hideDc && !onlyDc && <Select value={dcFilter} onValueChange={setDcFilter}>
-                <SelectTrigger className="w-[115px] shrink-0 h-9 text-sm gap-1.5 border-slate-200 bg-slate-50 hover:bg-white">
+                <SelectTrigger className="w-[115px] shrink-0 h-9 text-[14px] gap-1.5 border-slate-300 bg-white hover:bg-slate-50">
                   <FileText className="h-4 w-4" />
                   <SelectValue placeholder="Bill Type" />
                 </SelectTrigger>
@@ -2969,7 +2988,7 @@ const PurchaseBillDashboard = () => {
                 skeletonColumns={PURCHASE_BILL_TABLE_SKELETON_COLUMNS}
                 skeletonRowCount={8}
                 emptyMessage="No purchase bills found"
-                className="purchase-dashboard-table [&_td]:!text-base [&_th]:!text-sm [&_th]:!font-semibold [&_th]:!uppercase [&_th]:!tracking-wide [&_tbody_tr:nth-child(even)]:bg-slate-50/80 [&_tbody_tr:hover]:bg-sky-50/70"
+                className="purchase-dashboard-table"
                 renderSubRow={renderSubRow}
                 expandedRows={expandedRows}
                 onToggleExpand={handleToggleExpand}
@@ -2986,7 +3005,7 @@ const PurchaseBillDashboard = () => {
             </div>
 
             {filteredBills.length > 0 && (
-              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-white px-4 py-2.5">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-[8px] py-[6px]">
                 <div className="flex flex-wrap items-center gap-4">
                   <div className="text-sm text-slate-500 tabular-nums">
                     Showing {(currentPage - 1) * itemsPerPage + 1} to{" "}

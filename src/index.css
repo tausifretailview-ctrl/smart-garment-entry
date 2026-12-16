@@ -3826,25 +3826,69 @@ main:has(.pos-dashboard-workspace) {
   vertical-align: middle;
 }
 
-/* Purchase dashboard — readable grid, prominent bill numbers */
-.purchase-bill-dashboard .erp-desktop-table th {
-  padding: 10px 14px;
+/* Purchase dashboard — same grid as the Sale Order Dashboard: slate header,
+   thin column + row lines, compact 40px rows, 15px text. !important beats
+   ERPTable's black header class and the sticky Actions column's inline background. */
+.purchase-bill-dashboard .purchase-dashboard-table > div {
+  border: 0;
+  border-radius: 0;
+}
+.purchase-bill-dashboard .erp-desktop-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.purchase-bill-dashboard .erp-desktop-table thead,
+.purchase-bill-dashboard .erp-desktop-table thead th {
+  background-color: #1e293b !important;
+}
+.purchase-bill-dashboard .erp-desktop-table thead th {
+  height: 36px;
+  padding: 0 10px;
   font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  border-bottom: 0;
+  border-right: 1px solid #475569;
+}
+/* Drag grip floats over the header text so it does not widen the columns. */
+.purchase-bill-dashboard .erp-desktop-table thead th.erp-table-header {
+  position: relative;
+}
+.purchase-bill-dashboard .erp-desktop-table thead th.erp-table-header > div > button:first-child {
+  position: absolute;
+  left: 1px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.purchase-bill-dashboard .erp-desktop-table thead th:last-child {
+  border-right: 0;
+}
+.purchase-bill-dashboard .erp-desktop-table > tbody > tr > td {
+  height: 40px;
+  padding: 4px 10px;
+  font-size: 15px;
+  vertical-align: middle;
+  border-bottom: 1px solid #e2e8f0;
+  border-right: 1px solid #e2e8f0;
+}
+.purchase-bill-dashboard .erp-desktop-table > tbody > tr > td:last-child {
+  border-right: 0;
+}
+.purchase-bill-dashboard .erp-desktop-table > tbody > tr > td[colspan] {
   height: auto;
+  padding: 0;
 }
-
-.purchase-bill-dashboard .erp-desktop-table td {
-  padding: 8px 14px;
-  font-size: 16px;
-  height: auto;
+.purchase-bill-dashboard .erp-desktop-table > tbody > tr.h-10,
+.purchase-bill-dashboard .erp-desktop-table > tbody > tr.h-14 {
+  height: 40px;
 }
-
-.purchase-bill-dashboard .erp-desktop-table tbody tr.h-10 {
-  height: 44px;
+.purchase-bill-dashboard .erp-desktop-table > tbody > tr:nth-child(even) {
+  background: #f8fafc;
 }
-
-.purchase-bill-dashboard .erp-desktop-table tbody tr.h-14 {
-  height: 56px;
+.purchase-bill-dashboard .erp-desktop-table > tbody > tr:hover {
+  background: #eff6ff;
+  border-left: none;
 }
 
 /* Sales invoice dashboard — readable grid, full-width column fit */
