@@ -1,3 +1,4 @@
+import { confirmProductRename } from "@/utils/productRenameGuard";
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { barcodeSourceForNewRow, isNoBarcodeMode } from "@/lib/noBarcodeMode";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -1470,6 +1471,16 @@ const ProductEntry = () => {
           ),
         });
         return;
+      }
+      // Renaming a product with stock or bills renames every barcode of it in POS.
+      if (editingProductId && loadedProductNameRef.current) {
+        const renameOk = await confirmProductRename(
+          currentOrganization.id,
+          editingProductId,
+          loadedProductNameRef.current,
+          formData.product_name,
+        );
+        if (!renameOk) return;
       }
     }
 

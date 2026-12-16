@@ -1,3 +1,4 @@
+import { confirmProductRename } from "@/utils/productRenameGuard";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { warnTransferredPriceGaps } from "@/utils/transferredPriceWarning";
 import { reportIfFails } from "@/lib/reportIfFails";
@@ -378,6 +379,17 @@ const ProductEditPanel = ({
           setSaving(false);
           return;
         }
+        // A rename changes every barcode of this product in POS: make sure it is meant.
+        const renameOk = await confirmProductRename(
+          currentOrganization.id,
+          item.product_id,
+          original?.product_name || item.product_name || "",
+          cleanProductName(form.product_name).toUpperCase(),
+        );
+        if (!renameOk) {
+          setSaving(false);
+          return;
+        }
       }
 
       // Update product master (product-wide fields only — NOT colour)
@@ -478,7 +490,9 @@ const ProductEditPanel = ({
 
       toast({
         title: "Product Updated",
-        description: `${form.product_name} saved. This barcode's line on the bill was updated.`,
+        description: modifiedFields.has("product_name")
+          ? `${form.product_name} saved. All barcodes of this product now show this name.`
+          : `${form.product_name} saved. This barcode's line on the bill was updated.`,
       });
       if (!options?.keepOpen) onClose();
     } catch (err: any) {
