@@ -121,7 +121,7 @@ describe("Android id: the same phone after a reinstall (SQL 158)", () => {
     await expect(resolveFieldSalesDeviceId(device("a1b2c3d4e5f60718"))).resolves.toEqual({ id: "and-a1b2c3d4e5f60718", previous: old });
   });
 
-  it("moves the login to the Android id; afterwards the old id is not sent again", async () => {
+  it("moves the login to the Android id; the old id is still sent for the salesman's other shops", async () => {
     const old = getFieldSalesDeviceId();
     const rpc = vi.fn(async (): Promise<Answer> => ({ data: { status: "ok" }, error: null }));
     const out = await claimFieldSalesDeviceWithMove(rpc, "org", { id: "and-a1b2c3d4e5f60718", previous: old }, "Android 17 · app");
@@ -132,7 +132,9 @@ describe("Android id: the same phone after a reinstall (SQL 158)", () => {
       p_device_label: "Android 17 · app",
       p_previous_device_id: old,
     });
-    await expect(resolveFieldSalesDeviceId(device("a1b2c3d4e5f60718"))).resolves.toEqual({ id: "and-a1b2c3d4e5f60718", previous: null });
+    // Second shop of the same salesman, still set up with the old id: it can move too.
+    await expect(resolveFieldSalesDeviceId(device("a1b2c3d4e5f60718"))).resolves.toEqual({ id: "and-a1b2c3d4e5f60718", previous: old });
+    expect(getFieldSalesDeviceId()).toBe("and-a1b2c3d4e5f60718");
   });
 
   it("another phone: still refused, and the old id is kept", async () => {

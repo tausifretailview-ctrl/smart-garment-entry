@@ -14,6 +14,8 @@
  */
 
 const DEVICE_ID_KEY = "ezzy_field_sales_device_id";
+/** The phone's random id from before the Android id (kept for every shop of the salesman). */
+const OLD_DEVICE_ID_KEY = "ezzy_field_sales_old_device_id";
 let memoryId: string | null = null;
 
 function randomId(): string {
@@ -60,6 +62,13 @@ export async function nativeFieldSalesDeviceId(
  * The id this phone uses: the Android id when the app has it, else the stored random id. When the
  * phone was set up with its old random id, that id comes back as `previous`, so the server can
  * move the login to the Android id without a Reset phone (claimFieldSalesDeviceWithMove).
+ *
+ * The old id is kept for good (OLD_DEVICE_ID_KEY) and sent every time, not only until the first
+ * move: a salesman of two shops (Jindal Trading and DEEJAY & SONS, Dec 2026) had his phone set up
+ * in both shops with the old id. The first shop he opened moved to the Android id and the old id
+ * was forgotten, so the second shop still held the old id and showed "Login used on another
+ * phone". The server moves a shop only when the old id is the one set there, so sending it again
+ * is harmless.
  */
 export async function resolveFieldSalesDeviceId(
   device: { getId: () => Promise<{ identifier?: string | null }> } | null | undefined,
@@ -67,19 +76,34 @@ export async function resolveFieldSalesDeviceId(
   const native = await nativeFieldSalesDeviceId(device);
   if (!native) return { id: getFieldSalesDeviceId(), previous: null };
   let saved: string | null = null;
+  let old: string | null = null;
   try {
     saved = localStorage.getItem(DEVICE_ID_KEY);
+    old = localStorage.getItem(OLD_DEVICE_ID_KEY);
   } catch {
     saved = null;
   }
-  if (saved && saved.length >= 8 && saved !== native) return { id: native, previous: saved };
-  rememberFieldSalesDeviceId(native);
-  return { id: native, previous: null };
+  if (saved && saved.length >= 8 && saved !== native) {
+    old = saved;
+    try {
+      localStorage.setItem(OLD_DEVICE_ID_KEY, saved);
+    } catch {
+      /* sent this time only */
+    }
+  }
+  if (!saved || saved === native) rememberFieldSalesDeviceId(native);
+  const previous = old && old.length >= 8 && old !== native ? old : null;
+  return { id: native, previous };
 }
 
 /** Keep this id as the phone's id (after the server accepted it). */
 export function rememberFieldSalesDeviceId(id: string): void {
   try {
+    // The random id it replaces is kept: another shop of the salesman may still have it (SQL 187).
+    const before = localStorage.getItem(DEVICE_ID_KEY);
+    if (before && before.length >= 8 && before !== id && !before.startsWith("and-")) {
+      localStorage.setItem(OLD_DEVICE_ID_KEY, before);
+    }
     localStorage.setItem(DEVICE_ID_KEY, id);
   } catch {
     /* not remembered: the Android id is read again next time */
