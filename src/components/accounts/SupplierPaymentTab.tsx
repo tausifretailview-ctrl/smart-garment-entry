@@ -941,17 +941,13 @@ export function SupplierPaymentTab({
             <CardTitle className={cn(shell && (compact ? "text-base" : "text-lg font-bold"))}>Supplier Payment (PAY)</CardTitle>
             <Button
               type="button"
-              variant="outline"
               size="sm"
-              className="h-9 gap-2 border-teal-200 bg-teal-50 font-semibold text-teal-800 hover:bg-teal-100 hover:text-teal-900"
+              className="h-9 gap-1.5 bg-teal-600 px-3 text-sm font-semibold text-white shadow-sm hover:bg-teal-700"
               onClick={() => setHistoryWindowOpen(true)}
               title="Open the supplier payment history window"
             >
               <History className="h-4 w-4" />
               Supplier Payments
-              <span className="rounded-full bg-teal-700 px-2 py-0.5 text-[12px] font-bold leading-4 text-white tabular-nums">
-                {allSupplierPayments.length.toLocaleString("en-IN")}
-              </span>
             </Button>
           </div>
           {!shell && (

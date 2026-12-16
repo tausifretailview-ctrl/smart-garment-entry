@@ -29,6 +29,8 @@ interface AccountsHistoryPanelProps {
   className?: string;
   /** Skip max-height scroll wrapper (e.g. mobile card list). */
   disableTableScroll?: boolean;
+  /** Fill the parent's height and scroll the list inside (floating window). */
+  fill?: boolean;
 }
 
 const SEARCH_DEBOUNCE_MS = 200;
@@ -45,6 +47,7 @@ export function AccountsHistoryPanel({
   children,
   className,
   disableTableScroll,
+  fill = false,
 }: AccountsHistoryPanelProps) {
   const showSearchRow = onSearchChange != null || filters || actions;
   const [draftSearch, setDraftSearch] = useState(searchValue ?? "");
@@ -60,7 +63,7 @@ export function AccountsHistoryPanel({
   }, [draftSearch, searchValue, onSearchChange]);
 
   return (
-    <Card className={cn(accountsHistoryCardClass, className)}>
+    <Card className={cn(accountsHistoryCardClass, fill && "flex h-full min-h-0 flex-col", className)}>
       <div className={accountsHistoryTitleBarClass}>
         <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
         {toolbar ? <div className="flex flex-wrap items-center gap-2">{toolbar}</div> : null}
@@ -85,9 +88,9 @@ export function AccountsHistoryPanel({
       ) : null}
 
       {disableTableScroll ? (
-        <div className="p-3">{children}</div>
+        <div className={cn("p-3", fill && "min-h-0 flex-1 overflow-y-auto")}>{children}</div>
       ) : (
-        <div className={accountsHistoryTableWrapClass}>{children}</div>
+        <div className={cn(accountsHistoryTableWrapClass, fill && "min-h-0 flex-1 overflow-auto")}>{children}</div>
       )}
 
       {footer ? <div className={accountsHistoryFooterClass}>{footer}</div> : null}
