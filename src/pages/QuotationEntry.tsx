@@ -158,6 +158,8 @@ export default function QuotationEntry() {
   const barcodeScanner = useBarcodeScanner();
   const lastBarcodeInputTime = useRef(0);
   const processingBarcodeRef = useRef(false);
+  // Latest size-grid confirm handler, so async loaders add to the current rows.
+  const sizeGridConfirmRef = useRef<(items: Array<{ variant: any; qty: number }>, product?: any) => void>(() => {});
 
   useEntryViewportSync();
 
@@ -443,7 +445,7 @@ export default function QuotationEntry() {
 
     const { data: productRow, error: productError } = await supabase
       .from("products")
-      .select("id, product_name, brand, category, style, color, hsn_code, gst_per, size_group_id")
+      .select("id, product_name, brand, category, style, color, hsn_code, gst_per, size_group_id, product_type")
       .eq("id", primaryProductId)
       .eq("organization_id", currentOrganization.id)
       .maybeSingle();
@@ -484,6 +486,19 @@ export default function QuotationEntry() {
       return;
     }
 
+    // Service products keep no stock and have one "None" row, so the size
+    // window (with its 999999 stock) is not needed: add the line straight away.
+    if (productRow.product_type === "service" && productIds.length === 1 && data.length === 1) {
+      setShowSizeGrid(false);
+      setSizeGridLoading(false);
+      const v = data[0];
+      sizeGridConfirmRef.current(
+        [{ variant: { ...v, sale_price: selectedSalePrice ?? v.sale_price }, qty: 1 }],
+        productRow,
+      );
+      return;
+    }
+
     // Live on-hand only. A quotation line is not a stock movement.
     setSizeGridProduct(productRow);
     setSizeGridVariants(
@@ -497,8 +512,11 @@ export default function QuotationEntry() {
     setSizeGridLoading(false);
   }, [currentOrganization?.id, toast, setOpenProductSearch, setSearchInput]);
 
-  const handleSizeGridConfirm = (items: Array<{ variant: any; qty: number }>) => {
-    const product = sizeGridProduct;
+  const handleSizeGridConfirm = (
+    items: Array<{ variant: any; qty: number }>,
+    productOverride?: any,
+  ) => {
+    const product = productOverride ?? sizeGridProduct;
     if (!product) return;
 
     let updatedItems = [...lineItems];
@@ -547,8 +565,10 @@ export default function QuotationEntry() {
 
     if (addedCount > 0) {
       toast({
-        title: "Products Added",
-        description: `${addedCount} size(s) added to quotation`,
+        title: productOverride ? "Product Added" : "Products Added",
+        description: productOverride
+          ? `${product.product_name} added to quotation`
+          : `${addedCount} size(s) added to quotation`,
       });
     }
 
@@ -556,6 +576,8 @@ export default function QuotationEntry() {
       tableEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, 100);
   };
+
+  sizeGridConfirmRef.current = handleSizeGridConfirm;
 
   const addProductToQuotation = useCallback((
     result: SaleOrderVariantSearchResult,
@@ -1709,7 +1731,7 @@ export default function QuotationEntry() {
         onClose={() => { setShowSizeGrid(false); setSizeGridLoading(false); }}
         product={sizeGridProduct}
         variants={sizeGridVariants}
-        onConfirm={handleSizeGridConfirm}
+        onConfirm={(items) => handleSizeGridConfirm(items)}
         showStock
         validateStock={false}
         title="Enter Size-wise Qty"
