@@ -1,11 +1,12 @@
-import { memo, useMemo } from "react";
+import { memo, useMemo, type ReactNode } from "react";
 import { Grid3x3, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { buildSizeGrid, type SizeGridLine } from "@/lib/saleBillSizeGrid";
+import { buildSizeGrid, SIZE_GRID_MOVABLE_COLS, type SizeGridLine, type SizeGridMovableCol } from "@/lib/saleBillSizeGrid";
 import { buildSizeGridOrderView, orderCellNote, type OrderTone, type SizeGridOrderCell } from "@/lib/saleBillSizeGridOrder";
 import type { SaleOrderLineQty } from "@/lib/saleOrderInvoiceLink";
 import { sortSizes } from "@/utils/sizeSort";
+import { BILL_COL_DRAG_CLASS, type BillColumnDragProps } from "@/hooks/useBillColumnOrder";
 
 export type SaleBillSizeGridActions = {
   handleQtyInputChange: (id: string, raw: string) => void;
@@ -30,6 +31,10 @@ type Props = {
    * the bill matches it and red when not. Null / undefined when no order is picked.
    */
   orderLines?: readonly SaleOrderLineQty[] | null;
+  /** The user's column order (Settings → Sale "Drag to reorder bill columns"); app order when absent. */
+  colOrder?: readonly SizeGridMovableCol[];
+  /** Drag handlers for a heading; absent when dragging is off. */
+  colDragProps?: (key: SizeGridMovableCol) => BillColumnDragProps;
 };
 
 /** Order match colours: green = as ordered, red = short or extra (or not in the order). */
@@ -73,7 +78,17 @@ const NUM_BOX =
  * lines through the same handlers as the barcode view (stock checks included). A size the
  * article is not on the bill in yet is added by scanning or searching, as always.
  */
-export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp, showDiscPercent, showGst, showHsn, actions, orderLines }: Props) {
+export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
+  lines,
+  showMrp,
+  showDiscPercent,
+  showGst,
+  showHsn,
+  actions,
+  orderLines,
+  colOrder = SIZE_GRID_MOVABLE_COLS,
+  colDragProps,
+}: Props) {
   const grid = useMemo(() => buildSizeGrid(lines), [lines]);
   const order = useMemo(() => (orderLines ? buildSizeGridOrderView(grid, lines, orderLines) : null), [grid, lines, orderLines]);
   // Sizes the order needs that no bill line has yet get their own columns (in size order).
@@ -101,6 +116,23 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp,
   const colCount =
     2 + (showHsn ? 1 : 0) + sizeCols.length + 1 + (showMrp ? 1 : 0) + 1 + (showDiscPercent ? 1 : 0) + (showGst ? 1 : 0) + 1 + 1;
 
+  const shownCol: Record<SizeGridMovableCol, boolean> = {
+    hsn: showHsn,
+    sizes: sizeCols.length > 0,
+    qty: true,
+    mrp: showMrp,
+    rate: true,
+    disc: showDiscPercent,
+    gst: showGst,
+    amount: true,
+  };
+  const cols = colOrder.filter((k) => shownCol[k]);
+  /** Fill each shown column in the user's order. */
+  const inOrder = (cells: Record<SizeGridMovableCol, ReactNode>) => cols.map((k) => cells[k]);
+  /** A heading that can be dragged (props + grab cursor + drop bar) when dragging is on. */
+  const dragHead = (k: SizeGridMovableCol, className: string) =>
+    colDragProps ? { ...colDragProps(k), className: cn(className, BILL_COL_DRAG_CLASS) } : { className };
+
   if (grid.rows.length === 0) {
     return (
       <div className="flex h-full min-h-[240px] flex-col items-center justify-center gap-2 text-slate-400" data-testid="sale-size-grid-empty">
@@ -121,35 +153,46 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp,
       <colgroup>
         <col style={{ width: `${W.idx}rem` }} />
         <col style={{ minWidth: `${W.product}rem` }} />
-        {showHsn && <col style={{ width: `${W.hsn}rem` }} />}
-        {sizeCols.map((c) => (
-          <col key={c.key} style={{ width: `${W.size}rem` }} data-testid="sale-size-grid-size-col" />
-        ))}
-        <col style={{ width: `${W.qty}rem` }} />
-        {showMrp && <col style={{ width: `${W.mrp}rem` }} />}
-        <col style={{ width: `${W.rate}rem` }} />
-        {showDiscPercent && <col style={{ width: `${W.disc}rem` }} />}
-        {showGst && <col style={{ width: `${W.gst}rem` }} />}
-        <col style={{ width: `${W.amount}rem` }} />
+        {inOrder({
+          hsn: <col key="hsn" style={{ width: `${W.hsn}rem` }} />,
+          sizes: sizeCols.map((c) => <col key={`size-${c.key}`} style={{ width: `${W.size}rem` }} data-testid="sale-size-grid-size-col" />),
+          qty: <col key="qty" style={{ width: `${W.qty}rem` }} />,
+          mrp: <col key="mrp" style={{ width: `${W.mrp}rem` }} />,
+          rate: <col key="rate" style={{ width: `${W.rate}rem` }} />,
+          disc: <col key="disc" style={{ width: `${W.disc}rem` }} />,
+          gst: <col key="gst" style={{ width: `${W.gst}rem` }} />,
+          amount: <col key="amount" style={{ width: `${W.amount}rem` }} />,
+        })}
         <col style={{ width: `${W.action}rem` }} />
       </colgroup>
       <thead className="sticky top-0 z-10">
         <tr className="bg-slate-800">
           <th rowSpan={2} className={cn(TH, PIN_IDX, "rounded-tl-lg bg-slate-800 text-center")}>#</th>
           <th rowSpan={2} className={cn(TH, PIN_PRODUCT, "bg-slate-800 text-left shadow-[1px_0_0_#334155]")}>Product</th>
-          {showHsn && <th rowSpan={2} className={cn(TH, "text-center")}>HSN</th>}
-          <th colSpan={sizeCols.length} className="h-6 border-b border-slate-600 bg-gradient-to-r from-indigo-700 to-blue-700 px-0 text-center text-[11px] font-bold uppercase tracking-[.18em] text-white/90">
-            {/* Stays in view next to the pinned product column while the sizes scroll. */}
-            <span className="sticky inline-block px-2" style={{ left: `${W.idx + W.product}rem` }}>
-              Size-wise qty
-            </span>
-          </th>
-          <th rowSpan={2} className={cn(TH, "text-center")}>Qty</th>
-          {showMrp && <th rowSpan={2} className={cn(TH, "text-right")}>MRP</th>}
-          <th rowSpan={2} className={cn(TH, "text-right")}>Rate</th>
-          {showDiscPercent && <th rowSpan={2} className={cn(TH, "text-right")}>Disc%</th>}
-          {showGst && <th rowSpan={2} className={cn(TH, "text-center")}>GST%</th>}
-          <th rowSpan={2} className={cn(TH, "bg-blue-700 text-right")}>Amount</th>
+          {inOrder({
+            hsn: <th key="hsn" rowSpan={2} {...dragHead("hsn", cn(TH, "text-center"))}>HSN</th>,
+            sizes: (
+              <th
+                key="sizes"
+                colSpan={sizeCols.length}
+                {...dragHead(
+                  "sizes",
+                  "h-6 border-b border-slate-600 bg-gradient-to-r from-indigo-700 to-blue-700 px-0 text-center text-[11px] font-bold uppercase tracking-[.18em] text-white/90",
+                )}
+              >
+                {/* Stays in view next to the pinned product column while the sizes scroll. */}
+                <span className="sticky inline-block px-2" style={{ left: `${W.idx + W.product}rem` }}>
+                  Size-wise qty
+                </span>
+              </th>
+            ),
+            qty: <th key="qty" rowSpan={2} {...dragHead("qty", cn(TH, "text-center"))}>Qty</th>,
+            mrp: <th key="mrp" rowSpan={2} {...dragHead("mrp", cn(TH, "text-right"))}>MRP</th>,
+            rate: <th key="rate" rowSpan={2} {...dragHead("rate", cn(TH, "text-right"))}>Rate</th>,
+            disc: <th key="disc" rowSpan={2} {...dragHead("disc", cn(TH, "text-right"))}>Disc%</th>,
+            gst: <th key="gst" rowSpan={2} {...dragHead("gst", cn(TH, "text-center"))}>GST%</th>,
+            amount: <th key="amount" rowSpan={2} {...dragHead("amount", cn(TH, "bg-blue-700 text-right"))}>Amount</th>,
+          })}
           <th rowSpan={2} className="rounded-tr-lg bg-slate-800" aria-hidden="true" />
         </tr>
         <tr className="bg-slate-700">
@@ -178,8 +221,9 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp,
                 </span>
               ) : null}
             </td>
-            {showHsn && <td className="border-b border-slate-100 px-2 text-center text-[13px] text-slate-600">{row.hsnCode || "—"}</td>}
-            {sizeCols.map((c) => {
+            {inOrder({
+              hsn: <td key="hsn" className="border-b border-slate-100 px-2 text-center text-[13px] text-slate-600">{row.hsnCode || "—"}</td>,
+              sizes: sizeCols.map((c) => {
               const cell = row.cells[c.key];
               const oc = order?.cells[row.key]?.[c.key];
               if (!cell && oc?.orderOnly) {
@@ -244,8 +288,9 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp,
                   {oc ? <OrderNote cell={oc} /> : null}
                 </td>
               );
-            })}
-            <td className="border-b border-l border-slate-100 px-1 text-center">
+            }),
+              qty: (
+              <td key="qty" className="border-b border-l border-slate-100 px-1 text-center">
               {order?.rows[row.key] ? (
                 <span
                   className={cn(
@@ -263,8 +308,10 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp,
                 </span>
               )}
             </td>
-            {showMrp && <td className="border-b border-slate-100 px-2 text-right text-[15px] tabular-nums text-slate-700">{row.mrp ? plain(row.mrp) : "—"}</td>}
-            <td className="border-b border-slate-100 px-1.5 py-1">
+              ),
+              mrp: <td key="mrp" className="border-b border-slate-100 px-2 text-right text-[15px] tabular-nums text-slate-700">{row.mrp ? plain(row.mrp) : "—"}</td>,
+              rate: (
+              <td key="rate" className="border-b border-slate-100 px-1.5 py-1">
               <Input
                 type="number"
                 min="0"
@@ -279,8 +326,9 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp,
                 className={NUM_BOX}
               />
             </td>
-            {showDiscPercent && (
-              <td className="border-b border-slate-100 px-1.5 py-1">
+              ),
+              disc: (
+              <td key="disc" className="border-b border-slate-100 px-1.5 py-1">
                 <Input
                   type="number"
                   min="0"
@@ -297,15 +345,18 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp,
                   className={NUM_BOX}
                 />
               </td>
-            )}
-            {showGst && (
-              <td className="border-b border-slate-100 px-1 text-center text-[14px] font-semibold text-slate-600">
+              ),
+              gst: (
+              <td key="gst" className="border-b border-slate-100 px-1 text-center text-[14px] font-semibold text-slate-600">
                 {row.gstPercent === null ? "mixed" : `${row.gstPercent}%`}
               </td>
-            )}
-            <td className="border-b border-slate-100 bg-blue-50/50 px-2 text-right text-[15px] font-bold tabular-nums text-blue-700" data-testid="sale-size-grid-row-amount">
+              ),
+              amount: (
+              <td key="amount" className="border-b border-slate-100 bg-blue-50/50 px-2 text-right text-[15px] font-bold tabular-nums text-blue-700" data-testid="sale-size-grid-row-amount">
               {money(row.amount)}
             </td>
+              ),
+            })}
             <td className="border-b border-slate-100 px-1 text-center">
               <button
                 type="button"
@@ -345,13 +396,16 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp,
           <td className={cn(PIN_PRODUCT, "bg-slate-900 px-3 py-2.5 text-[13px] font-bold uppercase tracking-wider text-slate-300 shadow-[1px_0_0_#334155]")}>
             Total · {grid.rows.length} article{grid.rows.length === 1 ? "" : "s"}
           </td>
-          {showHsn && <td />}
-          {sizeCols.map((c) => (
-            <td key={c.key} className="border-l border-slate-700 px-0.5 py-2.5 text-center text-[15px] font-bold tabular-nums">
-              {grid.totals.bySize[c.key] ? plain(grid.totals.bySize[c.key]) : ""}
-            </td>
-          ))}
+          {inOrder({
+            hsn: <td key="hsn" />,
+            sizes: sizeCols.map((c) => (
+              <td key={`size-${c.key}`} className="border-l border-slate-700 px-0.5 py-2.5 text-center text-[15px] font-bold tabular-nums">
+                {grid.totals.bySize[c.key] ? plain(grid.totals.bySize[c.key]) : ""}
+              </td>
+            )),
+            qty: (
           <td
+            key="qty"
             className={cn(
               "border-l border-slate-700 px-1 text-center text-[16px] font-black tabular-nums",
               order ? (order.totals.tone === "match" ? "text-emerald-300" : "text-red-300") : "text-amber-300",
@@ -361,11 +415,13 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({ lines, showMrp,
           >
             {order ? `${plain(grid.totals.qty)}/${plain(order.totals.required)}` : plain(grid.totals.qty)}
           </td>
-          {showMrp && <td />}
-          <td />
-          {showDiscPercent && <td />}
-          {showGst && <td />}
-          <td className="bg-blue-700 px-2 text-right text-[15px] font-black tabular-nums">{money(grid.totals.amount)}</td>
+            ),
+            mrp: <td key="mrp" />,
+            rate: <td key="rate" />,
+            disc: <td key="disc" />,
+            gst: <td key="gst" />,
+            amount: <td key="amount" className="bg-blue-700 px-2 text-right text-[15px] font-black tabular-nums">{money(grid.totals.amount)}</td>,
+          })}
           <td className="bg-slate-900" />
         </tr>
       </tfoot>

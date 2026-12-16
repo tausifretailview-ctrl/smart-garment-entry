@@ -6,6 +6,7 @@ import { saveSaleEditWithLines, SaleLinesNotRestoredError } from "@/lib/data/sav
 import { SaleLineStockBadge } from "@/components/sales/SaleLineStockBadge";
 import { SaleBillLineRow, type SaleBillRowActions } from "@/components/sales-invoice/SaleBillLineRow";
 import { SaleBillSizeGrid, type SaleBillSizeGridActions } from "@/components/sales-invoice/SaleBillSizeGrid";
+import { SIZE_GRID_MOVABLE_COLS, type SizeGridMovableCol } from "@/lib/saleBillSizeGrid";
 import { SaleBillColumnsButton } from "@/components/sales-invoice/SaleBillColumnsButton";
 import { FREE_INVOICE_NUMBERS_QUERY_HEAD, FreeInvoiceNumberPicker } from "@/components/sales-invoice/FreeInvoiceNumberPicker";
 import { isInvoiceNumberReuseOn } from "@/lib/data/freeInvoiceNumbers";
@@ -1170,6 +1171,8 @@ export default function SalesInvoice() {
   // Settings → Sale "Drag to reorder bill columns": this user's order of the columns after PRODUCT.
   const saleColDragOn = isBillColumnDragOn((settingsData as { sale_settings?: unknown } | null)?.sale_settings);
   const saleCols = useBillColumnOrder<SaleBillMovableCol>("sale", SALE_BILL_MOVABLE_COLS, currentOrganization?.id, user?.id, saleColDragOn);
+  // Size wise view: its own order (HSN, the size block, Qty, MRP, Rate, Disc%, GST%, Amount).
+  const sizeGridCols = useBillColumnOrder<SizeGridMovableCol>("sale-size", SIZE_GRID_MOVABLE_COLS, currentOrganization?.id, user?.id, saleColDragOn);
   // Settings → Sale "Cursor to Qty after adding a product" (the Qty window, when also on,
   // already took the quantity).
   const saleEditQtyOnAdd =
@@ -6544,6 +6547,9 @@ Thank you for choosing us!`;
             {saleCols.enabled && linesView === "barcode" ? (
               <BillColumnOrderReset isCustom={saleCols.isCustom} onReset={saleCols.reset} testId="sale-col-order-reset" />
             ) : null}
+            {sizeGridCols.enabled && linesView === "size_grid" ? (
+              <BillColumnOrderReset isCustom={sizeGridCols.isCustom} onReset={sizeGridCols.reset} testId="sale-size-col-order-reset" />
+            ) : null}
 
             {/* Lines view: barcode wise / size wise (default from Settings → Sale). */}
             <div
@@ -6600,6 +6606,8 @@ Thank you for choosing us!`;
             showHsn={!!showCol.hsn}
             actions={sizeGridActions}
             orderLines={showOrderQtyCol ? linkedOrderLines : null}
+            colOrder={sizeGridCols.order}
+            colDragProps={sizeGridCols.enabled ? sizeGridCols.dragProps : undefined}
           />
          ) : (
          <div className="w-full min-w-full">
