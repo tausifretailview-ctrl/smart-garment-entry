@@ -38,10 +38,24 @@ describe("analyzeCustomer", () => {
       lastDate: "2026-08-09",
       daysSinceLast: 102,
       avgGapDays: 30,
+      visits: 3,
       returnsCount: 1,
       returnsAmount: 600,
       returnRatePct: 10,
     });
+  });
+
+  it("counts two bills on the same day as one shop visit", () => {
+    const twoSameDay = analyzeCustomer({
+      sales: [
+        ...sales,
+        { id: "s4", sale_date: "2026-08-09T15:00:00Z", sale_type: "pos", net_amount: 500, payment_method: "cash", payment_status: "completed" },
+      ],
+      items,
+      now,
+    });
+    expect(twoSameDay.summary.bills).toBe(4);
+    expect(twoSameDay.summary.visits).toBe(3);
   });
 
   it("ranks products by spend with price paid, last price, discount and sizes", () => {
