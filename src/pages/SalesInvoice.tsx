@@ -6672,43 +6672,43 @@ Thank you for choosing us!`;
          ) : (
          <div className="w-full min-w-full">
           <table
-            className="w-full min-w-full table-fixed border-separate border-spacing-0 erp-desktop-table erp-entry-lines-table"
+            className="w-full min-w-full table-fixed border-separate border-spacing-0 erp-desktop-table erp-entry-lines-table sale-bill-grid"
             style={lineTableMinWidth ? { minWidth: lineTableMinWidth } : undefined}
             role="grid"
             aria-label="Invoice line items"
           >
             <thead className="sticky top-0 z-10">
               <tr ref={lineTableHeadRowRef} className="bg-slate-800 border-b-2 border-blue-600">
-                <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3 w-10 rounded-tl-lg">#</th>
+                <th className="text-center text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-1 w-[44px] rounded-tl-lg">#</th>
                 <th className="col-product text-left text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white px-3">PRODUCT</th>
                 {(() => {
                   const th = "text-[14px] uppercase tracking-[.06em] font-bold h-12 text-white";
                   const heads: Record<SaleBillMovableCol, ReactNode> = {
-                    stock: showCol.stock ? <th className={`text-center ${th} px-1 w-[9.5rem]`} title="Live stock of the barcode (screen only, not printed). The clock icon: older stock of the same item.">STOCK</th> : null,
-                    size: showCol.size ? <th className={`text-center ${th} px-3 w-20`}>SIZE</th> : null,
-                    color: showCol.color ? <th className={`text-center ${th} px-3 w-36`}>{colorColLabel}</th> : null,
-                    barcode: showCol.barcode ? <th className={`text-center ${th} px-3 w-24`}>BARCODE</th> : null,
-                    hsn: showCol.hsn ? <th className={`text-center ${th} px-3 w-20`}>{hsnColLabel}</th> : null,
+                    stock: showCol.stock ? <th className={`text-center ${th} px-1 w-[150px]`} title="Live stock of the barcode (screen only, not printed). The clock icon: older stock of the same item.">STOCK</th> : null,
+                    size: showCol.size ? <th className={`text-center ${th} px-1 w-[84px]`}>SIZE</th> : null,
+                    color: showCol.color ? <th className={`text-center ${th} px-2 w-[120px]`}>{colorColLabel}</th> : null,
+                    barcode: showCol.barcode ? <th className={`text-center ${th} px-2 w-[116px]`}>BARCODE</th> : null,
+                    hsn: showCol.hsn ? <th className={`text-center ${th} px-1 w-[96px]`}>{hsnColLabel}</th> : null,
                     qty: <th className={`text-center ${th} px-2 sale-col-qty`}>QTY</th>,
                     order_qty: showOrderQtyCol ? (
                       <th
-                        className="text-center text-[13px] uppercase tracking-[.04em] font-bold h-12 text-white px-1 w-[5.25rem] leading-tight"
+                        className="text-center text-[13px] uppercase tracking-[.04em] font-bold h-12 text-white px-1 w-[84px] leading-tight"
                         title="Quantity the selected sale order asks for (still to deliver)"
                       >
                         ORDER<br />QTY
                       </th>
                     ) : null,
-                    box: showCol.box ? <th className={`text-center ${th} px-2 w-16`}>BOX</th> : null,
+                    box: showCol.box ? <th className={`text-center ${th} px-2 w-[64px]`}>BOX</th> : null,
                     mrp: showCol.mrp ? <th className={`text-right ${th} px-2 sale-col-mrp`}>MRP</th> : null,
                     price: <th className={`text-right ${th} px-2 sale-col-price`}>PRICE</th>,
-                    markdown: showMarkdownCol ? <th className={`text-right ${th} px-2 w-24`} title="Markdown % off the price, before Disc %">MKDN%</th> : null,
-                    disc_percent: showCol.disc_percent ? <th className={`text-right ${th} px-2 w-20`}>DISC%</th> : null,
-                    disc_amount: showCol.disc_amount ? <th className={`text-right ${th} px-2 w-24`}>DISC ₹</th> : null,
-                    gst: showCol.gst ? <th className={`text-center ${th} px-2 w-[5.5rem]`}>GST%</th> : null,
+                    markdown: showMarkdownCol ? <th className={`text-right ${th} px-2 w-[96px]`} title="Markdown % off the price, before Disc %">MKDN%</th> : null,
+                    disc_percent: showCol.disc_percent ? <th className={`text-right ${th} px-2 w-[76px]`}>DISC%</th> : null,
+                    disc_amount: showCol.disc_amount ? <th className={`text-right ${th} px-2 w-[92px]`}>DISC ₹</th> : null,
+                    gst: showCol.gst ? <th className={`text-center ${th} px-2 w-[88px]`}>GST%</th> : null,
                     total: <th className={`text-right ${th} px-2 sale-col-total bg-blue-700`}>TOTAL</th>,
                     margin: showCol.margin ? (
                       <th
-                        className={`text-right ${th} px-2 w-[7.5rem] bg-emerald-700`}
+                        className={`text-right ${th} px-2 w-[120px] bg-emerald-700`}
                         title="Line total less the purchase cost with GST (landing cost of the latest purchase bill). Screen only, not printed."
                         data-testid="sale-col-margin-head"
                       >

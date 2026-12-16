@@ -3197,21 +3197,27 @@ main:has(.supplier-party-balances-workspace) {
   .sale-bill-readable .erp-entry-lines-table tbody .font-mono {
     font-size: 15px !important;
   }
+  /* Column widths in px (Dec 2026): the text is in px, so rem widths grew with the Large text
+     setting (19px root) and pushed TOTAL off the right edge. */
   .sale-bill-readable .erp-entry-lines-table .sale-col-qty {
-    width: 5.5rem;
-    min-width: 5.5rem;
-    max-width: 5.5rem;
+    width: 84px;
+    min-width: 84px;
+    max-width: 84px;
   }
-  .sale-bill-readable .erp-entry-lines-table .sale-col-price,
   .sale-bill-readable .erp-entry-lines-table .sale-col-mrp {
-    width: 6.5rem;
-    min-width: 6.5rem;
-    max-width: 6.5rem;
+    width: 92px;
+    min-width: 92px;
+    max-width: 92px;
+  }
+  .sale-bill-readable .erp-entry-lines-table .sale-col-price {
+    width: 104px;
+    min-width: 104px;
+    max-width: 104px;
   }
   .sale-bill-readable .erp-entry-lines-table .sale-col-total {
-    width: 7.5rem;
-    min-width: 7.5rem;
-    max-width: 7.5rem;
+    width: 128px;
+    min-width: 128px;
+    max-width: 128px;
   }
   .sale-bill-readable .erp-entry-lines-table .sale-qty-box,
   .sale-bill-readable .erp-entry-lines-table .sale-num-box {
@@ -5200,3 +5206,28 @@ table[data-keynav="cells"] td[data-keynav-active]:focus {
 :is(.sidebar-icon, .erp-tbtn__icon):is(.lucide-users, .lucide-user, .lucide-circle-user, .lucide-user-check, .lucide-graduation-cap) { --ic: #db2777; }
 :is(.sidebar-icon, .erp-tbtn__icon):is(.lucide-store, .lucide-building2, .lucide-calendar, .lucide-calendar-days, .lucide-clock, .lucide-database) { --ic: #4f46e5; }
 :is(.sidebar-icon, .erp-tbtn__icon):is(.lucide-settings, .lucide-sliders-horizontal, .lucide-shield, .lucide-shield-check, .lucide-chevrons-left, .lucide-chevrons-right, .lucide-plus) { --ic: #475569; }
+
+/* Sale Bill lines: spreadsheet grid (Dec 2026). A line between every column and every row, the
+   empty rows included, so each figure sits in its own box. */
+.erp-entry-lines-table.sale-bill-grid thead th {
+  border-right: 1px solid rgb(71 85 105); /* slate-600 */
+}
+.erp-entry-lines-table.sale-bill-grid tbody td {
+  border-right: 1px solid rgb(226 232 240); /* slate-200 */
+  border-bottom: 1px solid rgb(226 232 240);
+}
+.erp-entry-lines-table.sale-bill-grid thead th:nth-last-child(2),
+.erp-entry-lines-table.sale-bill-grid thead th:last-child,
+.erp-entry-lines-table.sale-bill-grid tbody td:last-child {
+  border-right: 0;
+}
+.erp-entry-lines-table.sale-bill-grid tbody tr:hover > td {
+  background-color: rgb(239 246 255 / 0.6); /* blue-50 */
+}
+.erp-entry-lines-table.sale-bill-grid .col-action {
+  width: 32px;
+  max-width: 32px;
+}
+.dark .erp-entry-lines-table.sale-bill-grid tbody td {
+  border-color: rgb(51 65 85); /* slate-700 */
+}
