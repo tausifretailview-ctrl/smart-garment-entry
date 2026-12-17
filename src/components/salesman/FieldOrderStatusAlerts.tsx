@@ -10,6 +10,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { phoneRemindersSupported } from "@/lib/fieldTaskReminders";
+import { useFieldOrdersLive } from "@/hooks/useFieldOrdersLive";
+import { announceFieldOrdersChanged } from "@/lib/fieldOrdersLive";
 import {
   diffOrderStages,
   loadStageSnapshot,
@@ -21,8 +23,12 @@ import {
   type FieldOrderStatusRow,
 } from "@/lib/fieldOrderStatusAlerts";
 
-/** How often the app looks for a status the shop changed (also when the app comes to the front). */
-const POLL_MS = 2 * 60 * 1000;
+/**
+ * How often the app looks for a status the shop changed while it is open (also when the app comes
+ * to the front). Live updates (useFieldOrdersLive) usually tell it within a second; this is the
+ * back-up when they are not on (SQL 189 not run, connection dropped).
+ */
+const POLL_MS = 60 * 1000;
 /** Orders older than this no longer ring. */
 const LOOKBACK_DAYS = 45;
 const MAX_ROWS = 300;
@@ -108,11 +114,14 @@ export function FieldOrderStatusAlerts() {
   const pathRef = useRef(getOrgPath);
   pathRef.current = getOrgPath;
 
+  // The shop's change reaches the phone live: lists, Home, order screen and this alert reload.
+  useFieldOrdersLive(orgId, userId);
+
   const stages = useQuery({
     queryKey: ["fs-order-status-alerts", orgId, userId],
     enabled: !!orgId && !!userId,
     queryFn: () => fetchMyOrderStages(orgId!, userId!),
-    staleTime: 60 * 1000,
+    staleTime: 20 * 1000,
     refetchInterval: POLL_MS,
     refetchOnWindowFocus: true,
     retry: 1,
@@ -154,8 +163,10 @@ export function FieldOrderStatusAlerts() {
     saveStageSnapshot(orgId, userId, { ...(previous ?? {}), ...next });
     if (changes.length === 0) return;
 
-    // The Orders list and order screen show the new status straight away.
+    // The Orders list, Home and the order screen show the new status straight away.
     void queryClient.invalidateQueries({ queryKey: ["fs-my-orders"] });
+    void queryClient.invalidateQueries({ queryKey: ["fs-dashboard-orders"] });
+    announceFieldOrdersChanged(changes.map((c) => c.row.id));
 
     const orderPath = (id: string) => pathRef.current(`/salesman/order/${id}`);
     try {

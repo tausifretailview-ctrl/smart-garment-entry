@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
+import { announceFieldOrdersChanged } from "@/lib/fieldOrdersLive";
 
 /**
  * Field Sales (phone): the app stays open for days. When it comes back to the front, the screen
@@ -17,6 +18,8 @@ export const FIELD_SALES_RESUME_GAP_MS = 20_000;
 export const FIELD_SALES_QUERY_HEADS = [
   "fs-dashboard-orders",
   "fs-my-orders",
+  // Order status alerts (FieldOrderStatusAlerts): a status the shop changed while the phone slept.
+  "fs-order-status-alerts",
   "fs-customer-ledger",
   "salesman-customer-list",
   "salesman-outstanding",
@@ -36,6 +39,8 @@ export function isFieldSalesQuery(query: Pick<Query, "queryKey">): boolean {
 
 /** Reload the Field Sales screens on show; the closed ones reload when opened. */
 export function refreshFieldSalesScreens(queryClient: QueryClient): Promise<void> {
+  // The order screen keeps its order in its own state: it reloads on this event.
+  announceFieldOrdersChanged();
   return queryClient.invalidateQueries({ predicate: isFieldSalesQuery, refetchType: "active" });
 }
 
