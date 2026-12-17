@@ -55,7 +55,7 @@ test("Close the day sends this shop's day close to the owner's WhatsApp by itsel
   const message = String(sent[0].message);
   expect(message.split("\n")[0]).toMatch(/^\*Day close · .+\*$/);
   expect(message).toMatch(/CLOSED \d{1,2}:\d{2} (AM|PM)/);
-  expect(message).toMatch(/Counted cash +1,500/);
+  expect(message).toContain("Cash counted OK"); // cash tallied: shown once, no Expected/Counted lines
   expect(message).toMatch(/Sales +1,500 \(1\)/);
   expect(message).not.toContain("ALL SHOPS");
   await page.screenshot({ path: test.info().outputPath("owner-day-close-auto.png") });
