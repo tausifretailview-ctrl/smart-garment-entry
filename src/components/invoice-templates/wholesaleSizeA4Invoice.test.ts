@@ -322,6 +322,20 @@ describe("WholesaleSizeA4Template", () => {
     expect(html).toContain("MH12AB1");
   });
 
+  it("landscape: packed cartons / bundles as boxed counts, packing note printed", () => {
+    const html = renderToStaticMarkup(
+      createElement(WholesaleSizeA4Template, {
+        businessName: "X", address: "", mobile: "", invoiceNumber: "INV/26-27/1928", invoiceDate: new Date(2026, 11, 17),
+        customerName: "INFINITY FOOTCARE", items, grandTotal: 1, landscape: true,
+        dispatchDetails: { cartons: 3, rolls: 2, transporter_name: "VRL", packing_note: "FRAGILE" } as never,
+      }),
+    );
+    const counts = html.slice(html.indexOf('data-testid="wsa4-packing-counts"'), html.indexOf("<table", html.indexOf('data-testid="wsa4-packing-counts"')));
+    for (const v of ["Cartons", ">3<", "Bundles", ">2<"]) expect(counts).toContain(v);
+    expect(html).toContain("Packing &amp; Dispatch");
+    expect(html).toContain('data-testid="wsa4-packing-note">FRAGILE<');
+  });
+
   it("portrait stays as before: MRP after Pcs, A4 portrait", () => {
     const html = renderToStaticMarkup(
       createElement(WholesaleSizeA4Template, {

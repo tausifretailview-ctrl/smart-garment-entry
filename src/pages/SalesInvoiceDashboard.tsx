@@ -259,6 +259,10 @@ const defaultColumnSettings: ColumnSettings = {
   delete: true,
 };
 
+
+/** Layouts Sales → Dispatch may ask for when it opens a bill's Print Preview. */
+const DISPATCH_PRINT_TEMPLATES = new Set(['wholesale-size-a4-landscape', 'wholesale-size-a4']);
+
 export default function SalesInvoiceDashboard() {
   const { toast } = useToast();
   const { orgNavigate: navigate, orgSlug } = useOrgNavigation();
@@ -466,6 +470,9 @@ export default function SalesInvoiceDashboard() {
   const [invoiceToPrint, setInvoiceToPrint] = useState<any>(null);
   const [wappConnectCaptureTemplate, setWappConnectCaptureTemplate] = useState<string | null>(null);
   const [showPrintPreview, setShowPrintPreview] = useState(false);
+  // Print Preview opened from Sales → Dispatch "Print Invoice": that bill in a chosen layout
+  // (A4 landscape size-wise, with its cartons / bundles / transport) instead of the shop's own.
+  const [previewTemplateOverride, setPreviewTemplateOverride] = useState<string | null>(null);
   const [previewHydrating, setPreviewHydrating] = useState(false);
   const [billFormat, setBillFormat] = useState<'a4' | 'a5' | 'a5-horizontal' | 'thermal' | null>(null);
   const [invoiceTemplate, setInvoiceTemplate] = useState<string>('professional');
@@ -1243,6 +1250,35 @@ export default function SalesInvoiceDashboard() {
     searchParams.delete('downloadPdf');
     setSearchParams(searchParams, { replace: true });
   }, [downloadPdfId, isDashboardInitialLoad, paginatedInvoices]);
+
+  // Sales → Dispatch "Print Invoice": open this bill's Print Preview in the asked layout
+  // (?printInvoice=<sale id>&printTemplate=wholesale-size-a4-landscape), packing details included.
+  const printInvoiceId = searchParams.get('printInvoice');
+  const printInvoiceTriggeredRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!printInvoiceId || !currentOrganization?.id || printInvoiceTriggeredRef.current === printInvoiceId) return;
+    printInvoiceTriggeredRef.current = printInvoiceId;
+    const askedTemplate = searchParams.get('printTemplate');
+    searchParams.delete('printInvoice');
+    searchParams.delete('printTemplate');
+    setSearchParams(searchParams, { replace: true });
+    void (async () => {
+      const { data, error } = await supabase
+        .from('sales')
+        .select('*')
+        .eq('id', printInvoiceId)
+        .eq('organization_id', currentOrganization.id)
+        .maybeSingle();
+      if (error || !data) {
+        toast({ title: "Bill not found", description: error?.message, variant: "destructive" });
+        return;
+      }
+      setPreviewTemplateOverride(
+        askedTemplate && DISPATCH_PRINT_TEMPLATES.has(askedTemplate) ? askedTemplate : null,
+      );
+      await handleViewInvoicePreview(data);
+    })();
+  }, [printInvoiceId, currentOrganization?.id]);
 
   // Fetch distinct shop names for filter
   const { data: shopNames = [] } = useQuery({
@@ -2407,7 +2443,7 @@ export default function SalesInvoiceDashboard() {
           shippingAddress={invoiceToPrint.shipping_address || ""}
           customerMobile={invoiceToPrint.customer_phone || ""}
           customerGSTIN={invoiceToPrint.customers?.gst_number || ""}
-          template={invoiceTemplate}
+          template={previewTemplateOverride || invoiceTemplate}
           showMRP={(settings?.sale_settings as any)?.show_mrp_column ?? false}
           showHSN={(settings?.sale_settings as any)?.show_hsn_column ?? true}
           items={getInvoicePreviewItems(invoiceToPrint)}
@@ -2433,8 +2469,13 @@ export default function SalesInvoiceDashboard() {
         />
       );
     },
-    [getInvoicePreviewItems, invoiceTemplate, invoiceToPrint, previewHydrating, settings?.sale_settings],
+    [getInvoicePreviewItems, invoiceTemplate, invoiceToPrint, previewHydrating, previewTemplateOverride, settings?.sale_settings],
   );
+
+  const closeOrOpenPrintPreview = (open: boolean) => {
+    setShowPrintPreview(open);
+    if (!open) setPreviewTemplateOverride(null);
+  };
 
   const handleViewInvoicePreview = async (invoice: any) => {
     setInvoiceToPrint(invoice);
@@ -3907,8 +3948,8 @@ export default function SalesInvoiceDashboard() {
         {invoiceToPrint && (
           <PrintPreviewDialog
             open={showPrintPreview}
-            onOpenChange={setShowPrintPreview}
-            defaultFormat={effectiveSaleBillFormat || "a4"}
+            onOpenChange={closeOrOpenPrintPreview}
+            defaultFormat={previewTemplateOverride ? "a4" : effectiveSaleBillFormat || "a4"}
             thermalPaper={saleThermalPaper}
             renderInvoice={renderInvoiceForPreview}
           />
@@ -5641,8 +5682,8 @@ export default function SalesInvoiceDashboard() {
         {invoiceToPrint && (
           <PrintPreviewDialog
             open={showPrintPreview}
-            onOpenChange={setShowPrintPreview}
-            defaultFormat={effectiveSaleBillFormat || 'a4'}
+            onOpenChange={closeOrOpenPrintPreview}
+            defaultFormat={previewTemplateOverride ? 'a4' : effectiveSaleBillFormat || 'a4'}
             thermalPaper={saleThermalPaper}
             renderInvoice={renderInvoiceForPreview}
           />
