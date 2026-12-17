@@ -32,6 +32,26 @@ describe("Sale Bill ORDER QTY column: bill line → order quantity", () => {
     expect(b.key).toBe(a.key);
   });
 
+  it("one article kept as a master per size group (BINGO VELCRO / BINGO VELCRO 2X5) still matches", () => {
+    const find = buildSaleOrderQtyLookup([
+      row({ variant_id: "v1", product_id: "p1", barcode: "111", product_name: "BINGO VELCRO", size: "4", color: "WHITE", order_qty: 4 }),
+      row({ variant_id: "v2", product_id: "p2", barcode: "222", product_name: "BINGO VELCRO 2X5", size: "5", color: "WHITE", order_qty: 5 }),
+    ]);
+    const line = { variantId: "v9", barcode: "999", productId: "p2", size: "4", color: "WHITE" };
+    expect(find({ ...line, productName: "BINGO VELCRO 2X5-BOYS-CAMPUS-KIDS SCHOOL SHOES" })?.required).toBe(4);
+    expect(find({ ...line, size: "5", productName: "BINGO VELCRO 2X5-BOYS-CAMPUS-KIDS SCHOOL SHOES" })?.required).toBe(5);
+    expect(find({ ...line, size: "5", productName: "BINGO VELCRO 11X1-KIDS-CAMPUS-KIDS SCHOOL SHOES" })?.required).toBe(5);
+    expect(find({ ...line, color: "BLACK", productName: "BINGO VELCRO 2X5-BOYS-CAMPUS-KIDS SCHOOL SHOES" })).toBeNull();
+    expect(find({ ...line, productName: "BINGO STRAP 2X5-BOYS-CAMPUS-KIDS SCHOOL SHOES" })).toBeNull();
+    // Two order lines that only share the article without size group stay separate.
+    const two = buildSaleOrderQtyLookup([
+      row({ product_id: "p1", product_name: "BINGO VELCRO", size: "4", color: "WHITE", order_qty: 4 }),
+      row({ product_id: "p2", product_name: "BINGO VELCRO 2X5", size: "4", color: "WHITE", order_qty: 3 }),
+    ]);
+    expect(two({ productId: "p2", size: "4", color: "WHITE" })?.required).toBe(3);
+    expect(two({ productId: "p1", size: "4", color: "WHITE" })?.required).toBe(4);
+  });
+
   it("part already delivered: the pending quantity is required", () => {
     const find = buildSaleOrderQtyLookup([row({ variant_id: "v1", order_qty: 10, fulfilled_qty: 4, pending_qty: 6 })]);
     expect(find({ variantId: "v1" })).toMatchObject({ required: 6, ordered: 10, delivered: 4 });

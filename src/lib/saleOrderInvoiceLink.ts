@@ -220,6 +220,19 @@ function articleOf(name: string, size: string | null | undefined, color: string 
 const nameKey = (article: string, line: SaleOrderMatchLine) => `n:${article}|${norm(line.size)}|${norm(line.color)}`;
 
 /**
+ * An article name without its size-group word ("BINGO VELCRO 2X5" → "BINGO VELCRO").
+ * DEEJAY & SONS keeps one article as a master per size group (BINGO VELCRO, BINGO VELCRO 2X5,
+ * BINGO VELCRO 11X1): the order may be booked on one master and the shop scans another's barcode
+ * (SO/26-27/1, Dec 2026: WHITE size 4 showed "no order").
+ */
+export function articleWithoutSizeGroup(article: string): string {
+  return sameProductName(String(article ?? "").replace(/(^|[\s_-])\d{1,2}\s*[x×]\s*\d{1,2}(?=$|[\s_-])/gi, " ").replace(/[\s_-]+$/, ""));
+}
+
+/** Last-resort key: article without size group + size + colour. Never joins two order lines. */
+const groupFreeKey = (article: string, line: SaleOrderMatchLine) => `g:${articleWithoutSizeGroup(article)}|${norm(line.size)}|${norm(line.color)}`;
+
+/**
  * Every key a line can be matched by, most exact first.
  *
  * The name key is for one article kept as several products (a price lot or an MRP lot is its
@@ -234,16 +247,20 @@ function matchKeys(line: SaleOrderMatchLine, side: "order" | "bill"): string[] {
   if (line.productId) keys.push(`p:${line.productId}|${norm(line.size)}|${norm(line.color)}`);
   const name = String(line.productName ?? "").trim();
   if (name && norm(line.size)) {
+    const articles: string[] = [];
     if (side === "order") {
-      keys.push(nameKey(articleOf(name, line.size, line.color), line));
+      articles.push(articleOf(name, line.size, line.color));
     } else {
       // The bill shows name-style-brand-category: try the whole text, then each shorter "-" prefix.
       const parts = name.split("-");
       for (let n = parts.length; n >= 1; n--) {
         const article = articleOf(parts.slice(0, n).join("-"), line.size, line.color);
-        if (article) keys.push(nameKey(article, line));
+        if (article) articles.push(article);
       }
     }
+    for (const a of articles) keys.push(nameKey(a, line));
+    // Then the same names without a size-group word (another size group's master of the article).
+    for (const a of articles) if (articleWithoutSizeGroup(a)) keys.push(groupFreeKey(a, line));
   }
   return [...new Set(keys)];
 }
@@ -273,7 +290,9 @@ export function buildSaleOrderQtyLookup(
     );
     if (keys.length === 0) continue;
     // One order item is stored under its most exact key; its other keys point to it.
-    const main = keys.find((k) => alias.has(k)) ? alias.get(keys.find((k) => alias.has(k))!)! : keys[0];
+    // The size-group-free key only finds a line, it never adds two order lines together.
+    const joinBy = keys.find((k) => !k.startsWith("g:") && alias.has(k));
+    const main = joinBy ? alias.get(joinBy)! : keys[0];
     const ordered = Number(r.order_qty) || 0;
     const delivered = Number(r.fulfilled_qty) || 0;
     const pending = Math.max(0, Number(r.pending_qty ?? ordered - delivered) || 0);
