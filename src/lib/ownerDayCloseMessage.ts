@@ -107,6 +107,9 @@ function shopSection(s: OwnerDayCloseShop, date: string): string[] {
     if (close.sale.card) lines.push(slipRow(" Card", amount(close.sale.card)));
     if (close.sale.upi) lines.push(slipRow(" UPI", amount(close.sale.upi)));
   }
+  if (close.saleReturn && Math.round(close.saleReturn.amount)) {
+    lines.push(slipRow("Sale return", `${amount(close.saleReturn.amount)} (${close.saleReturn.count})`));
+  }
   lines.push(...pointsLines(close.points));
   // Dec 2026 (owner): the same cash figure came 4 times (Cash, Expected, Counted, Left in drawer).
   // Expected and counted only when they differ or the expected cash is not just the cash sale.
@@ -168,6 +171,11 @@ export function buildOwnerDayCloseMessage(input: {
     const toBank = closes.reduce((sum, c) => sum + c.toBank, 0);
     if (Math.round(toOwner)) body.push(slipRow("Cash to owner", amount(toOwner)));
     if (Math.round(toBank)) body.push(slipRow("Bank deposit", amount(toBank)));
+    const returns = closes.filter((c) => c.saleReturn);
+    const returnAmount = returns.reduce((t, c) => t + (c.saleReturn?.amount ?? 0), 0);
+    if (Math.round(returnAmount)) {
+      body.push(slipRow("Sale return", `${amount(returnAmount)} (${returns.reduce((t, c) => t + (c.saleReturn?.count ?? 0), 0)})`));
+    }
     const withPoints = closes.filter((c) => c.points);
     if (withPoints.length > 0) {
       const sum = (k: "issued" | "issuedBills" | "redeemed" | "redeemedBills") =>

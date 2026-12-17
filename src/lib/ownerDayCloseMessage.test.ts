@@ -81,6 +81,7 @@ describe("day close to owner: WhatsApp slip", () => {
           close: close({
             expected: 3598, counted: 3598, difference: 0, toOwner: 0, toBank: 0, keptInDrawer: 3598, shortReason: "",
             sale: { cash: 3598, card: 1138, upi: 14092, total: 18828 },
+            saleReturn: { amount: 1200, count: 1 },
             points: { issued: 250, issuedBills: 3, redeemed: 1100, redeemedBills: 2, redeemedValue: 1100 },
           }),
           sales: { total: 18828, bills: 7 },
@@ -96,11 +97,13 @@ describe("day close to owner: WhatsApp slip", () => {
     expect(msg).toContain(slipRow("Points issued", "250 (3)"));
     expect(msg).toContain(slipRow("Points redeemed", "1,100 (2)"));
     expect(msg).not.toContain("Redeem value");
+    expect(msg).toContain(slipRow("Sale return", "1,200 (1)"));
   });
 
   it("one shop: no all-shops totals", () => {
     const msg = buildOwnerDayCloseMessage({ date: "2026-12-02", shops: [{ name: "PRCM", close: close(), sales: null }] });
     expect(msg).not.toContain("ALL SHOPS");
+    expect(msg).not.toContain("Sale return"); // none that day: no line
   });
 
   it("slip helpers", () => {

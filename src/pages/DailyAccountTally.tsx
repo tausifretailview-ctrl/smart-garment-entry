@@ -440,6 +440,10 @@ export default function DailyAccountTally() {
           : {}),
         expectedSrAdjust,
         actualSrAdjust,
+        ...(() => {
+          const r = slipSaleAdjustments([], refundsQ.data).saleReturn;
+          return r ? { saleReturn: r.amount, saleReturnCount: r.count } : {};
+        })(),
         shortReason: shortReason.trim(),
         handoverTo: handoverTo.trim(),
         closedBy: userLabel,

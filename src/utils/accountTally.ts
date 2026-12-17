@@ -54,6 +54,9 @@ export type AccountTallyMeta = {
   pointsIssuedBills?: number;
   pointsRedeemed?: number;
   pointsRedeemedBills?: number;
+  /** Sale returns entered that day (₹ and count). */
+  saleReturn?: number;
+  saleReturnCount?: number;
   /** ₹ of sale returns adjusted against the day's bills (app), and the figure the user entered. */
   expectedSrAdjust?: number;
   actualSrAdjust?: number | null;
