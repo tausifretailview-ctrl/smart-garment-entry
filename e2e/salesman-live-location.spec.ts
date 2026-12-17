@@ -156,6 +156,27 @@ test.describe("one phone per salesman login", () => {
     await expect(rahul.getByTestId("salesman-phone-label")).toContainText("No phone yet");
   });
 
+  test("owner sees why a phone sends no location (SQL 188: permission refused, GPS off)", async ({ page, backend }) => {
+    const now = Date.now();
+    backend.tables.settings[0].sale_settings = { salesman_tracking: { enabled: true, start: "10:00", end: "20:00" } };
+    backend.onRpc("get_salesman_live_locations", () => [
+      { user_id: "u1", employee_name: "FAIZAN", lat: null, lng: null, accuracy_m: null, recorded_at: null, source: null, points_today: 0 },
+      { user_id: "u2", employee_name: "MADAM", lat: null, lng: null, accuracy_m: null, recorded_at: null, source: null, points_today: 0 },
+    ]);
+    const seen = new Date(now - 60_000).toISOString();
+    backend.onRpc("get_salesman_devices", () => [
+      { user_id: "u1", device_label: "Android 14 · SM-A156E · app", bound_at: "2026-12-17T05:00:00Z", last_seen_at: seen, last_refused_at: null, last_refused_label: null, tracking_status: "denied", tracking_status_at: seen },
+      { user_id: "u2", device_label: "Android 13 · EB2101 · app", bound_at: "2026-12-17T05:00:00Z", last_seen_at: seen, last_refused_at: null, last_refused_label: null, tracking_status: "gps-off", tracking_status_at: seen },
+    ]);
+
+    await page.goto(`/${E2E_ORG_SLUG}/salesman-locations`);
+    const rows = page.getByTestId("salesman-location-row");
+    await expect(rows).toHaveCount(2, { timeout: 60_000 });
+    await expect(rows.filter({ hasText: "FAIZAN" }).getByTestId("salesman-live-hint")).toContainText("Location not allowed on his phone");
+    await expect(rows.filter({ hasText: "MADAM" }).getByTestId("salesman-live-hint")).toContainText("Location (GPS) is switched off");
+    await page.screenshot({ path: test.info().outputPath("salesman-phone-status.png") });
+  });
+
   test.describe("salesman app", () => {
     test.use({ permissions: ["geolocation"], geolocation: { latitude: 19.0176, longitude: 72.8562, accuracy: 15 } });
     const salesman = { id: "e1", organization_id: E2E_ORG_ID, user_id: E2E_USER_ID, employee_name: "JAVED BHAI", field_sales_access: true, status: "active", deleted_at: null };

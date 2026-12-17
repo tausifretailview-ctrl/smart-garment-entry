@@ -706,6 +706,10 @@ const SalesmanLayout = () => {
                 Nothing is collected outside these hours. While it is on, the phone shows a "sharing location"
                 notification. Locations are kept for 7 days and are not shared with anyone else.
               </span>
+              <span className="block rounded-md bg-orange-50 px-2 py-1.5 text-orange-900" data-testid="field-sales-location-keep-on">
+                To keep it on all day: do not swipe the app away from recent apps, and in the phone's
+                Settings → Apps → Field Sales → Battery choose <b>Unrestricted</b> (no battery saver).
+              </span>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
