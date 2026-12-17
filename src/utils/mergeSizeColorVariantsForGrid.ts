@@ -153,6 +153,11 @@ export function mergeSizeColorVariantsForGrid<T extends SizeGridVariantSource>(
      * price lot), so each books at its own price. Rows at the same price still merge.
      */
     splitByPrice?: boolean;
+    /**
+     * Size group of each row (Sale Order): the same size + colour in two size groups (kids 8 in
+     * 8X10, adult 8 in 6X11) is two boxes, each carrying its own group.
+     */
+    sizeGroupOf?: (v: T) => string | null;
   },
 ): MergedSizeGridVariant[] {
   const colorByProduct = buildSizeGridColorByProduct(options?.products ?? []);
@@ -170,9 +175,10 @@ export function mergeSizeColorVariantsForGrid<T extends SizeGridVariantSource>(
 
   const groups = new Map<string, T[]>();
   for (const v of variants) {
-    const key = options?.splitByPrice
+    const baseKey = options?.splitByPrice
       ? sizeLotQtyKey(v.size, effectiveColor(v), v.sale_price)
       : sizeColorKey(v.size, effectiveColor(v));
+    const key = options?.sizeGroupOf ? `${baseKey}|sg:${options.sizeGroupOf(v) ?? ""}` : baseKey;
     const list = groups.get(key) || [];
     list.push(v);
     groups.set(key, list);
@@ -201,8 +207,9 @@ export function mergeSizeColorVariantsForGrid<T extends SizeGridVariantSource>(
       pur_price: rep.pur_price ?? undefined,
       stock_qty: Math.max(0, totalStock - cartReserved),
       variant_ids: group.map((v) => v.id),
-      size_group_id:
-        (rep.product_id ? groupByProduct.get(rep.product_id) : undefined) ??
+      size_group_id: options?.sizeGroupOf
+        ? options.sizeGroupOf(rep)
+        : (rep.product_id ? groupByProduct.get(rep.product_id) : undefined) ??
         group.map((v) => (v.product_id ? groupByProduct.get(v.product_id) : null)).find(Boolean) ??
         null,
     };
