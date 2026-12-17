@@ -275,3 +275,44 @@ describe("same size at several rates (Dec 2026: 09 WINE ROOM loaded Sale 520, th
     expect(purchaseGroupTierFilter(grouped[0])).toBeUndefined();
   });
 });
+
+describe("size groups and colours in purchase search (Dec 2026: JINDAL skipper Canvas)", () => {
+  const kids = [
+    shirt({ id: "k1", product_id: "pk", size: "2", size_group_id: "g25", size_group_name: "KIDS 2-5", color: "BLACK", pur_price: 334 }),
+    shirt({ id: "k2", product_id: "pk", size: "5", size_group_id: "g25", size_group_name: "KIDS 2-5", color: "BLACK", pur_price: 334 }),
+    shirt({ id: "b1", product_id: "pb", size: "13", size_group_id: "g113", size_group_name: "KIDS 1-13", color: "BLACK", pur_price: 286 }),
+    shirt({ id: "b2", product_id: "pb", size: "2", size_group_id: "g113", size_group_name: "KIDS 1-13", color: "BLACK", pur_price: 286 }),
+  ];
+
+  it("keeps one row per article and lists its size groups", () => {
+    const grouped = groupPurchaseSearchByProductMaster(kids);
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0].groupedProductIds).toEqual(["pk", "pb"]);
+    expect(grouped[0].size_group_names).toEqual(["KIDS 1-13", "KIDS 2-5"]);
+    expect(grouped[0].colors).toEqual(["BLACK"]);
+  });
+
+  it("the same size in two size groups is not split as two rates", () => {
+    const grouped = groupPurchaseSearchByProductMaster(kids);
+    expect(grouped[0].groupedRateTierCount).toBeUndefined();
+  });
+
+  it("a row with several colours lists every colour", () => {
+    const grouped = groupPurchaseSearchByProductMaster([
+      shirt({ id: "a", color: "WHITE", size: "7" }),
+      shirt({ id: "b", color: "black", size: "8" }),
+      shirt({ id: "c", color: "BLACK", size: "9" }),
+    ]);
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0].colors).toEqual(["black", "WHITE"]);
+  });
+
+  it("size range is smallest to largest size the row has", () => {
+    const grouped = groupPurchaseSearchByProductMaster([
+      shirt({ id: "a", size: "7", size_range: "7-6" }),
+      shirt({ id: "b", size: "10", size_range: "7-6" }),
+      shirt({ id: "c", size: "6", size_range: "7-6" }),
+    ]);
+    expect(grouped[0].size_range).toBe("6-10");
+  });
+});

@@ -454,6 +454,10 @@ interface ProductVariant {
   gst_per: number;
   hsn_code: string;
   size_range?: string | null;
+  size_group_id?: string | null;
+  size_group_name?: string | null;
+  size_group_names?: string[];
+  colors?: string[];
   uom?: string;
   requires_imei?: boolean;
   groupedVariantCount?: number;
@@ -556,6 +560,10 @@ interface SizeGridVariant {
   /** When the size row was made / last bought: the newest of a repeated size wins. */
   created_at?: string | null;
   last_purchase_date?: string | null;
+  /** Product this size belongs to (a row can hold several products of one article). */
+  product_id?: string;
+  /** Size group of the size: the grid shows a row per group when it holds several. */
+  size_group_id?: string | null;
 }
 
 
@@ -876,6 +884,12 @@ const PurchaseEntry = () => {
   const [searchResults, setSearchResults] = useState<ProductVariant[]>([]);
   const [showSearch, setShowSearch] = useState(false);
   const [showSizeGrid, setShowSizeGrid] = useState(false);
+  /** Size group of the product open in the size grid, shown in its title. */
+  const [sizeGridGroupName, setSizeGridGroupName] = useState("");
+  /** Size group names by id for the open size grid (rows per group when there are several). */
+  const [sizeGridGroupNames, setSizeGridGroupNames] = useState<Record<string, string>>({});
+  /** Products of the open size grid by id: each size's line goes on its own product. */
+  const sizeGridProductsRef = useRef<Map<string, any>>(new Map());
   const [sizeGridLoading, setSizeGridLoading] = useState(false);
   const [repurchaseMode, setRepurchaseMode] = useState(false);
   const [showRepurchaseDialog, setShowRepurchaseDialog] = useState(false);
@@ -3380,6 +3394,8 @@ const PurchaseEntry = () => {
           gst_per: v.products?.purchase_gst_percent || v.products?.gst_per || 0,
           hsn_code: v.products?.hsn_code || "",
           size_range: sizeRange,
+          size_group_id: sizeGroupId || null,
+          size_group_name: sizeGroup?.group_name || null,
           uom: v.products?.uom || 'NOS',
           requires_imei: v.products?.requires_imei !== false,
           created_at: v.created_at ?? null,
@@ -4291,6 +4307,8 @@ const PurchaseEntry = () => {
           gst_per: v.products?.purchase_gst_percent || v.products?.gst_per || 0,
           hsn_code: v.products?.hsn_code || "",
           size_range: sizeRange,
+          size_group_id: sizeGroupId || null,
+          size_group_name: sizeGroup?.group_name || null,
           uom: v.products?.uom || 'NOS',
           requires_imei: v.products?.requires_imei !== false,
           created_at: v.created_at ?? null,
@@ -4438,6 +4456,7 @@ const PurchaseEntry = () => {
     if (ids.length === 0) return;
 
     setSelectedProduct({ id: ids[0], product_name: "Loading…" });
+    setSizeGridGroupName("");
     setSizeGridVariants([]);
     setSizeGridLoading(true);
     setShowSizeGrid(true);
@@ -4467,17 +4486,46 @@ const PurchaseEntry = () => {
     // Sizes added to the product's size group after it was created (Edit Size Group)
     // have no variant yet: offer them in the grid as new sizes. Read fresh from the DB.
     const gridProductData = tierData[0].products as any;
-    let groupSizePlaceholders: GroupSizePlaceholder[] = [];
-    if (
-      gridProductData?.size_group_id &&
-      (gridProductData.uom || "NOS") !== "MTR" &&
-      !productRequiresImei({ requires_imei: gridProductData.requires_imei }, mobileERPSettings)
-    ) {
-      const sizeGroup = currentOrganization?.id
-        ? (await getSizeGroupsByIds(queryClient, currentOrganization.id, [gridProductData.size_group_id])).get(gridProductData.size_group_id)
-        : undefined;
-      groupSizePlaceholders = missingGroupSizePlaceholders({
-        variants: tierData.map((v: any) => ({
+    // The row can hold products of several size groups (kids 2-5 and 1-13 of one article): each
+    // size knows its group, the grid shows the groups apart, and each group offers the sizes of
+    // its own list that are not saved yet (Tausif, 17 Dec 2026).
+    const productsById = new Map<string, any>();
+    for (const v of data as any[]) {
+      if (v.products?.id && !productsById.has(v.products.id)) productsById.set(v.products.id, v.products);
+    }
+    sizeGridProductsRef.current = productsById;
+    const groupIds = [
+      ...new Set([...productsById.values()].map((p) => p?.size_group_id).filter(Boolean) as string[]),
+    ];
+    const groupsById =
+      groupIds.length > 0 && currentOrganization?.id
+        ? await getSizeGroupsByIds(queryClient, currentOrganization.id, groupIds)
+        : new Map<string, { group_name: string; sizes?: string[] }>();
+    const groupIdOfProduct = (pid: string | undefined): string | null =>
+      (pid ? productsById.get(pid)?.size_group_id : null) || null;
+    setSizeGridGroupNames(
+      Object.fromEntries(groupIds.map((gid) => [gid, String((groupsById.get(gid) as any)?.group_name || "—")])),
+    );
+    const groupNames = [...new Set(groupIds.map((gid) => (groupsById.get(gid) as any)?.group_name).filter(Boolean))];
+    setSizeGridGroupName(groupNames.length === 1 ? String(groupNames[0]) : "");
+
+    let groupSizePlaceholders: Array<GroupSizePlaceholder & { product_id?: string; size_group_id?: string | null }> = [];
+    for (const gid of groupIds) {
+      const sizeGroup = groupsById.get(gid) as any;
+      const groupProducts = [...productsById.values()].filter((p) => p?.size_group_id === gid);
+      const first = groupProducts[0];
+      if (
+        !sizeGroup ||
+        !first ||
+        (first.uom || "NOS") === "MTR" ||
+        productRequiresImei({ requires_imei: first.requires_imei }, mobileERPSettings)
+      ) {
+        continue;
+      }
+      const pids = new Set(groupProducts.map((p) => p.id));
+      const groupTier = tierData.filter((v: any) => pids.has(v.product_id));
+      const missing = missingGroupSizePlaceholders({
+        variants: groupTier.map((v: any) => ({
           id: v.id,
           size: v.size || "",
           color: v.color || v.products?.color || "",
@@ -4485,14 +4533,25 @@ const PurchaseEntry = () => {
           sale_price: Number(v.sale_price) || 0,
           mrp: Number(v.mrp) || 0,
         })),
-        savedVariants: data.map((v: any) => ({
-          size: v.size || "",
-          color: v.color || v.products?.color || "",
-        })),
-        groupSizes: sizeGroup?.sizes,
-        productPurPrice: gridProductData.default_pur_price,
-        productSalePrice: gridProductData.default_sale_price,
+        savedVariants: (data as any[])
+          .filter((v) => pids.has(v.product_id))
+          .map((v: any) => ({
+            size: v.size || "",
+            color: v.color || v.products?.color || "",
+          })),
+        groupSizes: sizeGroup.sizes,
+        productPurPrice: first.default_pur_price,
+        productSalePrice: first.default_sale_price,
       });
+      groupSizePlaceholders.push(
+        ...missing.map((m) => ({
+          ...m,
+          id: `${m.id}::${gid}`,
+          // A new size is made on a product of its own size group.
+          product_id: (groupTier[0] as any)?.product_id ?? first.id,
+          size_group_id: gid,
+        })),
+      );
     }
 
     // If only one variant, add directly (close the loading dialog first)
@@ -4562,6 +4621,8 @@ const PurchaseEntry = () => {
     // Map variants with color info for SizeGridDialog
     const mappedVariants = normalizeSizeGridVariants(tierData.map((v: any) => ({
       id: v.id,
+      product_id: v.product_id,
+      size_group_id: groupIdOfProduct(v.product_id),
       size: v.size,
       sale_price: v.sale_price || v.products?.default_sale_price,
       pur_price: v.pur_price || v.products?.default_pur_price,
@@ -4798,7 +4859,12 @@ const PurchaseEntry = () => {
     /** Product the rows belong to when not coming from the open size grid (Use existing). */
     productOverride?: any,
   ) => {
-    const gridProduct = productOverride ?? selectedProduct;
+    const openGridProduct = productOverride ?? selectedProduct;
+    // The grid can hold sizes of several products (one per size group): each size goes on its own.
+    const productFor = (variant: any) =>
+      (!productOverride && variant?.product_id && sizeGridProductsRef.current.get(variant.product_id)) ||
+      openGridProduct;
+    const gridProduct = openGridProduct;
     const imeiScans: { tempId: string; qty: number; item: LineItem }[] = [];
     type GridItem = { variant: any; qty: number; pieceOf?: object; pieceIndex?: number };
     let gridItems: GridItem[] = items;
@@ -4846,6 +4912,7 @@ const PurchaseEntry = () => {
       }
       for (const [group, count] of pieceGroups) {
         const { variant } = group as GridItem;
+        const gridProduct = productFor(variant);
         const route = variant.isCustomSize
           ? "create"
           : !keepSameRowOnSelect({ barcode_source: variant.barcode_source, barcode: variant.barcode })
@@ -4885,6 +4952,7 @@ const PurchaseEntry = () => {
     try {
     for (const gridItem of gridItems) {
       const { variant, qty } = gridItem;
+      const gridProduct = productFor(variant);
       // Serialised (IMEI) product: each unit gets its own scanned IMEI variant —
       // do not reuse the existing unit's variant (and IMEI) for the new units.
       if (
@@ -9413,7 +9481,7 @@ const PurchaseEntry = () => {
         onConfirm={handleSizeGridConfirm}
         showStock={false}
         validateStock={false}
-        title="Enter Size-wise Qty"
+        title={sizeGridGroupName ? `Enter Size-wise Qty · Size group: ${sizeGridGroupName}` : "Enter Size-wise Qty"}
         allowCustomSizes={true}
         newSizePriceFields
         allowAddColor={isColorFieldEnabled}
@@ -9423,6 +9491,7 @@ const PurchaseEntry = () => {
         reviewMode={sizeGridReviewMode}
         isLoading={sizeGridLoading}
         showPurPrice={sizeGridReviewMode}
+        sizeGroupNames={sizeGridGroupNames}
       />
     </LazyOpen>
   );
