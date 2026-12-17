@@ -20,11 +20,69 @@ export type PurchaseSearchRow = Parameters<typeof purchaseSearchRateLabels>[0] &
   style?: string | null;
   color?: string | null;
   size_range?: string | null;
+  size_group_name?: string | null;
+  size_group_names?: string[];
+  colors?: string[];
   groupedVariantCount?: number;
   groupedMrpTierCount?: number;
   /** Rows for this product at different rates (same size bought at a new rate). */
   groupedRateTierCount?: number;
 };
+
+/** Every colour of the row (several when the row holds more than one), never "-". */
+export function purchaseSearchRowColors(result: Pick<PurchaseSearchRow, "color" | "colors">): string[] {
+  if (result.colors && result.colors.length > 0) return result.colors;
+  const c = String(result.color ?? "").trim();
+  return c && c !== "-" ? [c] : [];
+}
+
+/** Colour chips (up to 4, then "+N"). */
+function ColorChips({ result, size }: { result: PurchaseSearchRow; size: "xs" | "sm" }) {
+  const colors = purchaseSearchRowColors(result);
+  if (colors.length === 0) return null;
+  const shown = colors.slice(0, 4);
+  const cls =
+    size === "sm"
+      ? "text-[11px] px-1.5 py-0.5 rounded border border-rose-200 bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300 dark:border-rose-800 font-medium"
+      : "text-[10px] px-1 py-0.5 rounded border border-rose-200 bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300 dark:border-rose-800 font-medium";
+  return (
+    <>
+      {shown.map((c) => (
+        <span key={c} className={cls} data-testid="purchase-search-color">
+          {c}
+        </span>
+      ))}
+      {colors.length > shown.length && (
+        <span className={cls} title={colors.slice(shown.length).join(", ")}>
+          +{colors.length - shown.length}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** "Size group: KIDS 1-13" chip(s): every size group the row's sizes come from. */
+function SizeGroupChip({ result, size }: { result: PurchaseSearchRow; size: "xs" | "sm" }) {
+  const groups =
+    result.size_group_names && result.size_group_names.length > 0
+      ? result.size_group_names
+      : result.size_group_name
+        ? [result.size_group_name]
+        : [];
+  if (groups.length === 0) return null;
+  return (
+    <span
+      className={cn(
+        "rounded border border-emerald-200 bg-emerald-50 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800 font-semibold",
+        size === "sm" ? "text-[11px] px-1.5 py-0.5" : "text-[10px] px-1 py-0.5",
+      )}
+      data-testid="purchase-search-size-group"
+      title={groups.length > 1 ? "Size groups: the size window shows each group separately" : "Size group"}
+    >
+      {groups.length > 1 ? "Size groups" : "Size group"}: {groups.join(", ")}
+    </span>
+  );
+}
 
 /** Phone layout: up to 50 matches as cards (chips, size range, Buy / MRP / Sale). */
 export function PurchaseMobileSearchResults<T extends PurchaseSearchRow>({
@@ -53,10 +111,11 @@ export function PurchaseMobileSearchResults<T extends PurchaseSearchRow>({
                   {result.brand && <span className="text-[11px] bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-1.5 py-0.5 rounded">{result.brand}</span>}
                   {result.category && <span className="text-[11px] bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300 border border-purple-200 dark:border-purple-800 px-1.5 py-0.5 rounded">{result.category}</span>}
                   {result.style && <span className="text-[11px] bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 border border-amber-200 dark:border-amber-800 px-1.5 py-0.5 rounded">{result.style}</span>}
-                  {result.color && result.color !== "-" && <span className="text-[11px] bg-muted text-muted-foreground px-1.5 py-0.5 rounded">{result.color}</span>}
+                  <ColorChips result={result} size="sm" />
                 </div>
-                <div className="flex items-center gap-1 mt-0.5">
+                <div className="flex flex-wrap items-center gap-1 mt-0.5">
                   {result.size_range && <span className="text-[11px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold">{result.size_range}</span>}
+                  <SizeGroupChip result={result} size="sm" />
                   {result.groupedVariantCount && result.groupedVariantCount > 1 && (
                     <span className="text-[11px] text-muted-foreground">{result.groupedVariantCount} sizes</span>
                   )}
@@ -176,7 +235,7 @@ export function PurchaseInlineSearchMenu<T extends PurchaseSearchRow>({
                       category: result.category,
                       brand: result.brand,
                       style: result.style,
-                      color: result.color,
+                      color: purchaseSearchRowColors(result).join("/"),
                     })}
                   </span>
                   {result.size_range && (
@@ -184,6 +243,7 @@ export function PurchaseInlineSearchMenu<T extends PurchaseSearchRow>({
                       {result.size_range}
                     </span>
                   )}
+                  <SizeGroupChip result={result} size="xs" />
                 </div>
                 <div className="flex items-center gap-4 text-xs text-muted-foreground">
                   {result.groupedVariantCount && result.groupedVariantCount > 1 && <span>{result.groupedVariantCount} sizes</span>}
@@ -273,7 +333,8 @@ export function PurchaseToolbarSearchDropdown<T extends PurchaseSearchRow & { pr
                     {result.brand && <span className="text-[10px] bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-1 py-0.5 rounded">{result.brand}</span>}
                     {result.category && <span className="text-[10px] bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300 border border-purple-200 dark:border-purple-800 px-1 py-0.5 rounded">{result.category}</span>}
                     {result.style && <span className="text-[10px] bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 border border-amber-200 dark:border-amber-800 px-1 py-0.5 rounded">{result.style}</span>}
-                    {result.color && result.color !== "-" && <span className="text-[10px] bg-muted text-muted-foreground px-1 py-0.5 rounded">{result.color}</span>}
+                    <ColorChips result={result} size="xs" />
+                    <SizeGroupChip result={result} size="xs" />
                   </div>
                   <div className="flex items-center gap-4 text-xs text-muted-foreground mt-1">
                     {result.groupedVariantCount && result.groupedVariantCount > 1 && <span>{result.groupedVariantCount} sizes</span>}

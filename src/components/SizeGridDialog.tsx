@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { Fragment, useState, useEffect, useRef, useMemo } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +22,11 @@ interface Variant {
   color?: string;
   barcode?: string;
   isCustomSize?: boolean;
+  /**
+   * Size group this size belongs to (Purchase). When the sizes come from more than one group,
+   * the grid shows them group by group, each under its own heading.
+   */
+  size_group?: string | null;
 }
 
 interface Product {
@@ -153,7 +158,34 @@ export function SizeGridDialog({
   const hasMultipleColors = uniqueColors.length > 1;
 
   // Standard garment size sort helper
-  const sortBySize = (a: Variant, b: Variant) => compareSizes(a.size, b.size);
+  // Sizes from several size groups (kids 1-13 and 2-5 of one article): group by group.
+  const groupedBySizeGroup = useMemo(
+    () => new Set(variants.map((v) => (v.size_group || "").trim())).size > 1,
+    [variants],
+  );
+  const compareSizeGroups = (a: Variant, b: Variant) => {
+    if (!groupedBySizeGroup) return 0;
+    const ga = (a.size_group || "").trim();
+    const gb = (b.size_group || "").trim();
+    if (ga === gb) return 0;
+    if (!ga || !gb) return ga ? -1 : 1;
+    return ga.localeCompare(gb, undefined, { numeric: true });
+  };
+  const sortBySize = (a: Variant, b: Variant) => compareSizeGroups(a, b) || compareSizes(a.size, b.size);
+  /** Heading before the first size of each size group (only when sizes span several groups). */
+  const sizeGroupHeading = (list: Variant[], index: number) => {
+    if (!groupedBySizeGroup) return null;
+    const group = (list[index].size_group || "").trim();
+    if (index > 0 && (list[index - 1].size_group || "").trim() === group) return null;
+    return (
+      <div
+        className="w-full text-xs font-semibold text-emerald-800 dark:text-emerald-300 border-b border-emerald-200 dark:border-emerald-800 pb-0.5 mt-1"
+        data-testid="size-grid-group-heading"
+      >
+        {group ? `Size group: ${group}` : "Other sizes"}
+      </div>
+    );
+  };
 
   // Filter variants by selected color and sort by size
   const filteredVariants = useMemo(() => {
@@ -775,7 +807,9 @@ export function SizeGridDialog({
                     {colorVariants.length > 0 && (
                       <div className="flex gap-3 flex-wrap mb-2">
                         {colorVariants.map((v, index) => (
-                          <div key={v.id} className="flex flex-col items-center gap-1">
+                          <Fragment key={v.id}>
+                          {sizeGroupHeading(colorVariants, index)}
+                          <div className="flex flex-col items-center gap-1">
                             <span className="text-sm font-medium">{v.size.toLowerCase() === 'free' ? 'Qty' : v.size}</span>
                             <input
                               ref={colorIndex === 0 && index === 0 ? firstInputRef : undefined}
@@ -850,6 +884,7 @@ export function SizeGridDialog({
                               />
                             )}
                           </div>
+                          </Fragment>
                         ))}
                       </div>
                     )}
@@ -1283,7 +1318,9 @@ export function SizeGridDialog({
                 {filteredVariants.length > 0 && (
                   <div className="flex gap-3 mb-4 flex-wrap">
                     {filteredVariants.map((v, index) => (
-                      <div key={v.id} className="flex flex-col items-center gap-1">
+                      <Fragment key={v.id}>
+                      {sizeGroupHeading(filteredVariants, index)}
+                      <div className="flex flex-col items-center gap-1">
                         <span className="text-sm font-medium">{v.size.toLowerCase() === 'free' ? 'Qty' : v.size}</span>
                         <input
                           ref={index === 0 ? firstInputRef : undefined}
@@ -1346,6 +1383,7 @@ export function SizeGridDialog({
                           />
                         )}
                       </div>
+                      </Fragment>
                     ))}
                   </div>
                 )}

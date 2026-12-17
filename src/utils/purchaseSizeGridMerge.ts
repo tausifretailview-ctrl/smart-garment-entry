@@ -18,6 +18,8 @@ export type GridSize = {
   stock_qty?: number;
   created_at?: string | null;
   last_purchase_date?: string | null;
+  /** Size group name: size 2 of the kids 2-5 group and size 2 of the 1-13 group stay apart. */
+  size_group?: string;
 };
 
 export function mergeRepeatedGridSizes<T extends GridSize>(variants: readonly T[]): T[] {
@@ -26,7 +28,7 @@ export function mergeRepeatedGridSizes<T extends GridSize>(variants: readonly T[
   variants.forEach((variant) => {
     const color = (variant.color || "").trim();
     const size = (variant.size || "").trim();
-    const key = `${color.toUpperCase()}||${size.toUpperCase()}`;
+    const key = `${color.toUpperCase()}||${(variant.size_group || "").trim().toUpperCase()}||${size.toUpperCase()}`;
     const existing = grouped.get(key);
 
     if (!existing) {

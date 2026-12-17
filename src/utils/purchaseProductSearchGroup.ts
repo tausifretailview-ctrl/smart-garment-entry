@@ -1,3 +1,5 @@
+import { compareSizes } from "@/utils/sizeSort";
+
 export type PurchaseSearchVariantLike = {
   id: string;
   product_id: string;
@@ -12,6 +14,16 @@ export type PurchaseSearchVariantLike = {
   sale_price: number;
   mrp?: number;
   size_range?: string | null;
+  /** The product's size group (products.size_group_id); rows of different groups never merge. */
+  size_group_id?: string | null;
+  size_group_name?: string | null;
+  /** Every colour in the row (set by grouping), so a row with several colours still shows them. */
+  colors?: string[];
+  /**
+   * Every size group in the row (set by grouping). The list keeps one row per article; the size
+   * grid divides the sizes by group after the row is picked (Tausif, 17 Dec 2026).
+   */
+  size_group_names?: string[];
   groupedVariantCount?: number;
   groupedProductIds?: string[];
   /** How many distinct MRP tiers exist for this name+brand+style (when show_mrp splits). */
@@ -89,7 +101,7 @@ export function purchaseProductMasterKey(
 }
 
 function sizeRangeFromSizes(sizes: string[]): string | null {
-  const unique = [...new Set(sizes.map((s) => s.trim()).filter(Boolean))];
+  const unique = [...new Set(sizes.map((s) => String(s ?? "").trim()).filter(Boolean))].sort(compareSizes);
   if (unique.length === 0) return null;
   if (unique.length === 1) return unique[0];
   return `${unique[0]}-${unique[unique.length - 1]}`;
@@ -98,6 +110,18 @@ function sizeRangeFromSizes(sizes: string[]): string | null {
 function rateRange(values: Array<number | null | undefined>): { min: number; max: number } {
   const nums = values.map((v) => Number(v) || 0);
   return { min: Math.min(...nums), max: Math.max(...nums) };
+}
+
+/** Distinct colours of the rows (first spelling kept, "-" left out), in a stable order. */
+function distinctColorsOf(group: ReadonlyArray<Pick<PurchaseSearchVariantLike, "color">>): string[] {
+  const seen = new Map<string, string>();
+  for (const g of group) {
+    const raw = String(g.color ?? "").trim();
+    const key = norm(raw);
+    if (!key || key === "-" || seen.has(key)) continue;
+    seen.set(key, raw);
+  }
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 }
 
 function finalizeGroup<T extends PurchaseSearchVariantLike>(group: T[]): T {
@@ -117,12 +141,17 @@ function finalizeGroup<T extends PurchaseSearchVariantLike>(group: T[]): T {
   const groupedProductIds = productIds.length > 0 ? productIds : [representative.product_id];
   const salePricesDiffer =
     group.length > 1 && new Set(group.map((g) => moneyBucket(g.sale_price))).size > 1;
-  const distinctColors = new Set(group.map((g) => norm(g.color)).filter(Boolean));
-  const multiColor = distinctColors.size > 1;
+  const colors = distinctColorsOf(group);
+  const multiColor = colors.length > 1;
+  const size_group_names = [
+    ...new Set(group.map((g) => String(g.size_group_name ?? "").trim()).filter(Boolean)),
+  ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
   if (group.length === 1) {
     return {
       ...representative,
+      colors,
+      size_group_names,
       groupedVariantCount: 1,
       groupedProductIds,
       salePricesDiffer: false,
@@ -135,8 +164,12 @@ function finalizeGroup<T extends PurchaseSearchVariantLike>(group: T[]): T {
     size: "",
     barcode: "",
     // Avoid implying a single colour when the row spans several.
-    color: multiColor ? "" : representative.color,
-    size_range: representative.size_range || sizeRangeFromSizes(group.map((g) => g.size)),
+    color: multiColor ? "" : representative.color || colors[0] || "",
+    colors,
+    size_group_names,
+    // The sizes this row really has, smallest first (the group's own list can be out of order,
+    // which showed "7-6").
+    size_range: sizeRangeFromSizes(group.map((g) => g.size)) || representative.size_range,
     groupedVariantCount: group.length,
     groupedProductIds,
     salePricesDiffer,
@@ -231,7 +264,9 @@ const rateBucket = (v: { pur_price?: number | null; sale_price?: number | null }
 function splitByRateWhenSizesRepeat<T extends PurchaseSearchVariantLike>(group: T[]): T[][] {
   const ratesBySize = new Map<string, Set<string>>();
   for (const v of group) {
-    const key = `${norm(v.color)}||${norm(v.size)}`;
+    // Size "2" of the kids 2-5 group and size "2" of the 1-13 group are different sizes, not one
+    // size at two rates.
+    const key = `${norm(v.color)}||${v.size_group_id || ""}||${norm(v.size)}`;
     const set = ratesBySize.get(key) ?? new Set<string>();
     set.add(rateBucket(v));
     ratesBySize.set(key, set);
