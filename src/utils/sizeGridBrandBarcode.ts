@@ -18,7 +18,7 @@ export function isSizeGridBrandBarcodeEnabled(purchaseSettings: unknown): boolea
 
 /**
  * A manufacturer / universal code: marked external, or a 12–14 digit GTIN with a valid
- * check digit. EAN-8 is left out on purpose: an 8-digit shop-series code (org 9 → 90001001)
+ * check digit (not starting 0000). EAN-8 is left out on purpose: an 8-digit shop-series code (org 9 → 90001001)
  * passes the EAN-8 check about 1 time in 10.
  */
 export function isUniversalBrandBarcode(
@@ -28,6 +28,8 @@ export function isUniversalBrandBarcode(
   const code = String(barcode ?? "").trim();
   if (!code) return false;
   if (String(barcodeSource ?? "").trim().toLowerCase() === "external") return true;
+  // 0000… = an old-software code padded with zeros (KS FOOTWEAR 0000040007427), not a brand code.
+  if (code.startsWith("0000")) return false;
   return isValidEan13(code) || isValidUpcA(code) || isValidGtin14(code);
 }
 

@@ -24,6 +24,9 @@ describe("size grid brand barcode", () => {
     expect(isUniversalBrandBarcode("90001001", "generated")).toBe(false);
     expect(isUniversalBrandBarcode("8905701035586", "generated")).toBe(false);
     expect(isUniversalBrandBarcode("", "external")).toBe(false);
+    expect(isUniversalBrandBarcode("0000040007427", "generated")).toBe(false);
+    // Nike 12-digit UPC
+    expect(isUniversalBrandBarcode("191887779575", "generated")).toBe(true);
     expect(isUniversalBrandBarcode("J", "external")).toBe(true);
   });
 
