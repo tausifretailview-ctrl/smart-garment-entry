@@ -1,7 +1,7 @@
 {
   "generatedBy": "scripts/check-schema-migrations-drift.mjs",
   "generatedAt": "2026-12-17",
-  "count": 1052,
+  "count": 1053,
   "fileCount": 1072,
   "versions": [
     "20251106190718",
@@ -1055,7 +1055,8 @@
     "20271222120000",
     "20271223120000",
     "20271224120000",
-    "20271225120000"
+    "20271225120000",
+    "20271226120000"
   ],
   "files": [
     "20251106190718_ff858ff9-7711-4517-9041-0985e2b8127a.sql",
@@ -2128,8 +2129,8 @@
     "20271223120000_mfg_workshop_stock.sql",
     "20271223120000_org_group_product_by_barcode.sql",
     "20271224120000_field_sales_two_shops_login.sql",
-    "20271225120000_sale_order_edit_history.sql",
-    "20271225120000_salesman_tracking_status.sql"
+    "20271225120000_salesman_tracking_status.sql",
+    "20271226120000_sale_order_edit_history.sql"
   ],
   "duplicateVersions": [
     {
@@ -2263,13 +2264,6 @@
       "files": [
         "20271223120000_mfg_workshop_stock.sql",
         "20271223120000_org_group_product_by_barcode.sql"
-      ]
-    },
-    {
-      "version": "20271225120000",
-      "files": [
-        "20271225120000_sale_order_edit_history.sql",
-        "20271225120000_salesman_tracking_status.sql"
       ]
     }
   ],
