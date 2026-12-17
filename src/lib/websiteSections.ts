@@ -29,6 +29,30 @@ export function slugifySectionLabel(label: string): string {
   return slug || "section";
 }
 
+/**
+ * Loose name for matching a menu link to a section: case, spaces, dashes and a plural "s"
+ * do not count. So a menu "SEMI FORMAL" finds the section "SEMI FORMALS" (semi-formals),
+ * and "ELLANOOR" finds "ELLA NOOR".
+ */
+export function looseSectionKey(value: string | null | undefined): string {
+  const k = String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+  return k.length > 3 && k.endsWith("s") && !k.endsWith("ss") ? k.slice(0, -1) : k;
+}
+
+/** The section a menu link means: exact label/slug first, then the loose name. */
+export function findSectionForMenuLabel<T extends { slug: string; label: string }>(
+  sections: T[],
+  menuLabel: string,
+): T | undefined {
+  const exact = menuLabel.trim().toLowerCase();
+  if (!exact) return undefined;
+  const hit = sections.find((s) => s.label.trim().toLowerCase() === exact || s.slug.toLowerCase() === exact);
+  if (hit) return hit;
+  const loose = looseSectionKey(menuLabel);
+  if (!loose) return undefined;
+  return sections.find((s) => looseSectionKey(s.label) === loose || looseSectionKey(s.slug) === loose);
+}
+
 export function isNewArrivalSlug(slug: string | null | undefined): boolean {
   return String(slug || "")
     .toLowerCase()

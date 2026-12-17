@@ -1,5 +1,5 @@
 import type { PublicStorefrontMenu } from "@/lib/websiteTypes";
-import type { PublicStorefrontSection } from "@/lib/websiteSections";
+import { findSectionForMenuLabel, type PublicStorefrontSection } from "@/lib/websiteSections";
 import type { EllaSortKey } from "./ellaProduct";
 
 export type EllaNavAvailability = "all" | "in-stock" | "made-to-order";
@@ -84,8 +84,7 @@ export function inferEllaNavAvailability(label: string, filter: string | null | 
 function chipFromMenu(menu: PublicStorefrontMenu, sections: PublicStorefrontSection[]): string {
   const filter = (menu.category_filter || "").trim();
   if (filter) return filter;
-  const label = menu.label.trim().toLowerCase();
-  const section = sections.find((s) => s.label.trim().toLowerCase() === label || s.slug === label);
+  const section = findSectionForMenuLabel(sections, menu.label);
   return section?.slug || "all";
 }
 
