@@ -12,6 +12,7 @@ import { isNativeApp } from "@/lib/nativeFiles";
 import { useAuth } from "@/contexts/AuthContext";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
 import { FIELD_ORDER_STAGE, fieldOrderStage } from "@/lib/fieldOrderStatusAlerts";
+import { FieldOrderDispatchCard } from "@/components/salesman/FieldOrderDispatchCard";
 import { SALESMAN_EDIT_ORDER_RIGHT, salesmanOrderEditBlock } from "@/lib/data/salesmanOrderEdit";
 import { format } from "date-fns";
 import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
@@ -323,6 +324,7 @@ const SalesmanOrderView = () => {
             {FIELD_ORDER_STAGE[stage].emoji} {stageNote}
           </div>
         )}
+        <FieldOrderDispatchCard order={order} />
         <div className="mb-2 grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 p-1 text-[13px] font-semibold" role="tablist">
           {([
             ["details", "Order details"],

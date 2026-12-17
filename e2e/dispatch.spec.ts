@@ -64,17 +64,18 @@ test("Dispatch: accepted orders; items, Start with staff, Delivered", async ({ p
   await expect(page.getByTestId("dispatch-row").filter({ visible: true }).filter({ hasText: "SO/26-27/32" })).toHaveCount(0);
   await expect(row.getByRole("button", { name: "Start dispatch SO/26-27/31" })).toHaveCount(0);
 
-  // Pack: cartons and rolls, then it moves to the Packing tab.
+  // Pack: cartons and bundles (no boxes / packed by any more), then it moves to the Packing tab.
   await row.getByRole("button", { name: "Pack SO/26-27/31" }).click();
   const pack = page.getByRole("dialog", { name: "Pack" });
   await pack.getByLabel("No. of cartons").fill("3");
-  await pack.getByLabel("No. of rolls").fill("2");
-  await pack.getByLabel("Packed by").fill("RAMESH");
+  await expect(pack.getByLabel("No. of boxes")).toHaveCount(0);
+  await expect(pack.getByLabel("Packed by")).toHaveCount(0);
+  await pack.getByLabel("No. of bundles").fill("2");
   await pack.getByTestId("dispatch-pack-save").click();
   const orderUpdates = () => backend.calls.filter((c) => c.kind === "update" && c.name.startsWith("sale_orders"));
   await expect.poll(() => orderUpdates().length).toBeGreaterThanOrEqual(2);
   const packed = orderUpdates().at(-1)!.body as { dispatch_details: Record<string, unknown> };
-  expect(packed.dispatch_details).toMatchObject({ cartons: 3, rolls: 2, packed_by: "RAMESH" });
+  expect(packed.dispatch_details).toMatchObject({ cartons: 3, rolls: 2 });
   expect(typeof packed.dispatch_details.packed_at).toBe("string");
   const packCalls = orderUpdates().length;
 

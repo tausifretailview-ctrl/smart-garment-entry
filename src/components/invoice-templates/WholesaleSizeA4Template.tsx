@@ -255,7 +255,7 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
   const lrText = [dispatch?.lr_no || "", dispatch?.lr_date ? `dt ${dmy(dispatch.lr_date)}` : ""].filter(Boolean).join(" ");
   const dispatchFields: Array<[string, string]> = [
     ["Cartons", dispatch?.cartons != null ? String(dispatch.cartons) : ""],
-    ["Rolls", dispatch?.rolls != null ? String(dispatch.rolls) : ""],
+    ["Bundles", dispatch?.rolls != null ? String(dispatch.rolls) : ""],
     ["Transport", transportName],
     ["Vehicle No", dispatch?.vehicle_no || ""],
     ["L.R. No", lrText],
@@ -560,7 +560,7 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
             <div style={label}>Dispatch</div>
             <table style={{ borderCollapse: "collapse", marginTop: "2px" }}>
               <tbody>
-                {metaRow("Cartons", `${dispatchFields[0][1] || "—"}   ·   Rolls: ${dispatchFields[1][1] || "—"}`)}
+                {metaRow("Cartons", `${dispatchFields[0][1] || "—"}   ·   Bundles: ${dispatchFields[1][1] || "—"}`)}
                 {dispatchFields.slice(2).map(([k, v]) => metaRow(k, v || "—"))}
               </tbody>
             </table>

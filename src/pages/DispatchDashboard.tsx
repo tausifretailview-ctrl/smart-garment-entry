@@ -70,7 +70,7 @@ import {
  * Sales → Dispatch (Nov 2026): accepted sale orders waiting to go out. Check the items,
  * download / print them, Start (staff who dispatches), then Delivered.
  * Dec 2026: only orders already billed (Sale Bill made from them) are listed, and a Packing step
- * comes first: Pending → Pack (boxes, cartons, rolls, transport, photo) → Packing →
+ * comes first: Pending → Pack (cartons, bundles, transport, photo) → Packing →
  * Next: Dispatch (staff) → Dispatching → Delivered (dispatchPacking.ts).
  * With Settings → Sale → "Dispatch Sale Bills too", Sale Bills made with no sale order are
  * listed as well, from the day the option was switched on (saleBillDispatch.ts).
@@ -111,7 +111,7 @@ const DispatchDashboard = () => {
   const [startFor, setStartFor] = useState<DispatchOrderRow | null>(null);
   const [staffName, setStaffName] = useState("");
   const [printOrder, setPrintOrder] = useState<Record<string, unknown> | null>(null);
-  // Packing: boxes / cartons / rolls, transport, vehicle, LR (printed on the wholesale invoice),
+  // Packing: cartons / bundles (kept in the `rolls` key), transport, vehicle, LR (printed on the wholesale invoice),
   // a note and photos. Saving from Pending moves the row to Packing.
   const [detailsFor, setDetailsFor] = useState<{ row: DispatchOrderRow; target: DispatchTarget } | null>(null);
   const [detailsForm, setDetailsForm] = useState<DispatchDetailsForm>(EMPTY_DISPATCH_FORM);
@@ -311,7 +311,7 @@ const DispatchDashboard = () => {
     };
     const firstPack = !packForm.packedAt && detailsFor.row.dispatch_status === "pending";
     if (firstPack && !packingHasCount(details, packing)) {
-      toast.error("Enter the number of boxes, cartons or rolls");
+      toast.error("Enter the number of cartons or bundles");
       return;
     }
     setDetailsSaving(true);
@@ -353,8 +353,8 @@ const DispatchDashboard = () => {
       title="Dispatch"
       subtitle={
         billsFrom
-          ? "Billed sale orders and Sale Bills made without an order. Pack (boxes, cartons, rolls, photo), then Next: Dispatch with the staff who takes it, then Delivered."
-          : "Sale orders after their Sale Bill is made. Pack (boxes, cartons, rolls, photo), then Next: Dispatch with the staff who takes it, then Delivered."
+          ? "Billed sale orders and Sale Bills made without an order. Pack (cartons, bundles, photo), then Next: Dispatch with the staff who takes it, then Delivered."
+          : "Sale orders after their Sale Bill is made. Pack (cartons, bundles, photo), then Next: Dispatch with the staff who takes it, then Delivered."
       }
       back={{ label: "Sale Orders", to: "/sale-order-dashboard" }}
       scrollBody={false}
@@ -539,7 +539,7 @@ const DispatchDashboard = () => {
                             className={dispatchStepOf(r) === "pending" ? "bg-violet-600 hover:bg-violet-700 text-white" : undefined}
                             disabled={busy === r.id}
                             onClick={() => void openDetails(r)}
-                            title="Boxes, cartons, rolls, transport, vehicle and packing photo (cartons, rolls and transport print on the invoice)"
+                            title="Cartons, bundles, transport, vehicle and packing photo (they print on the invoice)"
                             aria-label={`${dispatchStepOf(r) === "pending" ? "Pack" : "Packing details"} ${r.order_number}`}
                             data-testid="dispatch-details-btn"
                           >
@@ -709,28 +709,18 @@ const DispatchDashboard = () => {
             <DialogTitle>{detailsFor && !packForm.packedAt ? "Pack" : "Packing details"}</DialogTitle>
             <DialogDescription>
               {detailsFor
-                ? `${detailsFor.row.order_number} · ${detailsFor.row.customer_name} · saved on ${detailsFor.target.label}. Cartons, rolls and transport print on the wholesale invoice.`
+                ? `${detailsFor.row.order_number} · ${detailsFor.row.customer_name} · saved on ${detailsFor.target.label}. Cartons, bundles and transport print on the wholesale invoice.`
                 : ""}
             </DialogDescription>
           </DialogHeader>
-          <div className="grid grid-cols-3 gap-3">
-            <div className="space-y-1">
-              <Label htmlFor="dispatch-boxes">No. of boxes</Label>
-              <Input
-                id="dispatch-boxes"
-                inputMode="numeric"
-                value={packForm.boxes}
-                placeholder="e.g. 2"
-                onChange={(e) => setPackForm((f) => ({ ...f, boxes: e.target.value }))}
-                autoFocus
-              />
-            </div>
+          {/* Dec 2026: only cartons and bundles (boxes and packed-by removed; old values are kept). */}
+          <div className="grid grid-cols-2 gap-3">
             {(
               [
                 ["cartons", "No. of cartons", "e.g. 3"],
-                ["rolls", "No. of rolls", "e.g. 2"],
+                ["rolls", "No. of bundles", "e.g. 2"],
               ] as const
-            ).map(([key, text, ph]) => (
+            ).map(([key, text, ph], i) => (
               <div key={key} className="space-y-1">
                 <Label htmlFor={`dispatch-${key}`}>{text}</Label>
                 <Input
@@ -739,6 +729,7 @@ const DispatchDashboard = () => {
                   value={detailsForm[key]}
                   placeholder={ph}
                   onChange={(e) => setDetailsForm((f) => ({ ...f, [key]: e.target.value }))}
+                  autoFocus={i === 0}
                 />
               </div>
             ))}
@@ -763,16 +754,6 @@ const DispatchDashboard = () => {
                 />
               </div>
             ))}
-            <div className="space-y-1">
-              <Label htmlFor="dispatch-packed-by">Packed by</Label>
-              <Input
-                id="dispatch-packed-by"
-                list="dispatch-staff-list"
-                value={packForm.packedBy}
-                placeholder="Staff name (optional)"
-                onChange={(e) => setPackForm((f) => ({ ...f, packedBy: e.target.value }))}
-              />
-            </div>
             <div className="space-y-1">
               <Label htmlFor="dispatch-pack-note">Note</Label>
               <Input

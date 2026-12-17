@@ -225,7 +225,7 @@ describe("WholesaleSizeA4Template", () => {
     expect(html).toContain('data-testid="wsa4-order-no">SO/26-27/41<');
     expect(html).toContain('data-testid="wsa4-salesman">RAHUL<');
     const strip = html.slice(html.indexOf('data-testid="wsa4-dispatch"'), html.indexOf("<table", html.indexOf('data-testid="wsa4-dispatch"')));
-    for (const v of ["Cartons", ">3<", "Rolls", ">2<", "VRL", "MH12AB1234", "778 dt 15/12/2026"]) expect(strip).toContain(v);
+    for (const v of ["Cartons", ">3<", "Bundles", ">2<", "VRL", "MH12AB1234", "778 dt 15/12/2026"]) expect(strip).toContain(v);
     // MRP column always there; compact signatory box.
     expect(html).toContain(">MRP</th>");
     expect(html).toContain('data-testid="wsa4-sign"');

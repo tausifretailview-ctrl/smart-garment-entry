@@ -70,7 +70,7 @@ test("Dispatch lists a Sale Bill made without an order: items, Start with staff,
   // Pack, then Next: Dispatch from the Packing tab.
   await bill.getByRole("button", { name: "Pack INV/26-27/101" }).click();
   const pack = page.getByRole("dialog", { name: "Pack" });
-  await pack.getByLabel("No. of boxes").fill("2");
+  await pack.getByLabel("No. of cartons").fill("2");
   await pack.getByTestId("dispatch-pack-save").click();
   await page.getByTestId("dispatch-tab-packing").filter({ visible: true }).click();
   await expect(bill.getByTestId("dispatch-status")).toHaveText("Packed");
@@ -81,7 +81,7 @@ test("Dispatch lists a Sale Bill made without an order: items, Start with staff,
   const salesUpdates = () =>
     backend.calls.filter((c) => c.kind === "update" && c.name.startsWith("sales") && "delivery_status" in (c.body as object));
   const packUpdate = backend.calls.filter((c) => c.kind === "update" && c.name.startsWith("sales") && "b2b_details" in (c.body as object)).at(-1);
-  expect((packUpdate?.body as { b2b_details?: Record<string, unknown> })?.b2b_details).toMatchObject({ boxes: 2 });
+  expect((packUpdate?.body as { b2b_details?: Record<string, unknown> })?.b2b_details).toMatchObject({ cartons: 2 });
   await expect.poll(() => salesUpdates().length).toBe(1);
   const start = salesUpdates()[0].body as Record<string, unknown>;
   expect(start).toMatchObject({ delivery_status: "in_process", dispatch_staff: "RAMESH", dispatch_staff_id: "emp-1" });
