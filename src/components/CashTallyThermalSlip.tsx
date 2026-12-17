@@ -118,9 +118,23 @@ export const CashTallyThermalSlip = forwardRef<HTMLDivElement, { data: CashTally
           </>
         )}
 
-        {data.pointsCheck != null || data.srAdjustCheck != null ? <div style={rule} /> : null}
+        {data.pointsCheck != null || data.srAdjustCheck != null || data.dayPoints ? <div style={rule} /> : null}
+        {data.dayPoints ? (
+          <>
+            <Line
+              label={`POINTS ISSUED (${data.dayPoints.issuedBills})`}
+              value={`${Math.round(data.dayPoints.issued)} pts`}
+              testId="points-issued"
+            />
+            <Line
+              label={`POINTS USED (${data.dayPoints.redeemedBills})`}
+              value={`${Math.round(data.dayPoints.redeemed)} pts`}
+              testId="points-used"
+            />
+          </>
+        ) : null}
         {data.pointsCheck != null ? (
-          <Line label="POINTS REDEEMED" value={slipMoney(data.pointsCheck)} testId="points-check" />
+          <Line label="POINTS REDEEMED RS" value={slipMoney(data.pointsCheck)} testId="points-check" />
         ) : null}
         {data.srAdjustCheck != null ? (
           <Line label="S/R ADJUST" value={slipMoney(data.srAdjustCheck)} testId="sr-adjust-check" />

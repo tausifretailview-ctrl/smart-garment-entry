@@ -49,6 +49,11 @@ export type AccountTallyMeta = {
   /** ₹ of loyalty points used on the day's bills (app), and the figure the user entered. */
   expectedPoints?: number;
   actualPoints?: number | null;
+  /** Loyalty points the day's bills gave and used (points, not ₹), with bill counts. */
+  pointsIssued?: number;
+  pointsIssuedBills?: number;
+  pointsRedeemed?: number;
+  pointsRedeemedBills?: number;
   /** ₹ of sale returns adjusted against the day's bills (app), and the figure the user entered. */
   expectedSrAdjust?: number;
   actualSrAdjust?: number | null;
