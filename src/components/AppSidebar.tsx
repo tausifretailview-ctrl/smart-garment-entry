@@ -160,6 +160,7 @@ export function AppSidebar() {
     hasMenuAccess,
     hasMainMenuAccess,
     hasSpecialPermission,
+    hasOptInMenu,
     isAdmin: isAdminPermissions,
     permissions,
   } = useUserPermissions();
@@ -192,9 +193,10 @@ export function AppSidebar() {
   const showSettingsInbox = isAdmin || isAdminPermissions || hasMenuAccess("whatsapp_inbox");
   const showInbox = isAdminPermissions || hasMenuAccess("whatsapp_inbox") || hasSpecialPermission("whatsapp_send");
   const whatsappUnread = useWhatsAppUnread(showInbox || showSettingsInbox);
-  const showDispatch =
-    (isAdminPermissions || hasMainMenuAccess("sales")) && (isAdminPermissions || hasMenuAccess("sale_order_dashboard"));
-  const showDeliveryStatus = isAdminPermissions || hasMainMenuAccess("delivery");
+  // Dispatch and Delivery Status are main menu items of their own, off until User Rights
+  // turns them on for this login (owner included, Dec 2026).
+  const showDispatch = hasOptInMenu("dispatch");
+  const showDeliveryStatus = hasOptInMenu("delivery");
   const dispatchPending = useDispatchPending(showDispatch || showDeliveryStatus);
   const showAccountTally =
     (isAdminPermissions || hasMainMenuAccess("reports")) && (isAdminPermissions || hasMenuAccess("daily_tally"));
@@ -245,7 +247,7 @@ export function AppSidebar() {
   // Menu structure
   const masterPaths = ["/customers", "/suppliers", "/product-master", "/transporters", "/workshops", "/employees", "/salesman-commission"];
   const inventoryPaths = ["/purchase-bills", "/purchase-returns", "/purchase-entry", "/purchase-orders", "/purchase-order-entry", "/product-entry", "/products", "/orphaned-products", "/bulk-product-update", "/stock-settlement", "/stock-adjustment", "/stock-wastage", "/reorder", "/expiry-report", "/duplicate-purchase-bills", "/customer-reconciliation", "/stock-transfer", "/stock-transfer-entry", "/godowns", "/godown-transfers", "/godown-transfer-entry", "/manufacturing", "/fabric-to-workshop"];
-  const salesPaths = ["/leads", "/quotation-entry", "/quotation-dashboard", "/sale-order-entry", "/sale-order-dashboard", "/dispatch", "/pos-sales", "/pos-dashboard", "/sales-invoice", "/sales-invoice-dashboard", "/sale-return-entry", "/sale-returns", "/delivery-challan-entry", "/delivery-challan-dashboard", "/debit-notes", "/eway-bills", "/advance-booking-dashboard", "/discount-scheme-dashboard", "/spin-and-win"];
+  const salesPaths = ["/leads", "/quotation-entry", "/quotation-dashboard", "/sale-order-entry", "/sale-order-dashboard", "/pos-sales", "/pos-dashboard", "/sales-invoice", "/sales-invoice-dashboard", "/sale-return-entry", "/sale-returns", "/delivery-challan-entry", "/delivery-challan-dashboard", "/debit-notes", "/eway-bills", "/advance-booking-dashboard", "/discount-scheme-dashboard", "/spin-and-win"];
   const reportsPaths = ["/reports", "/insights", "/stock-report", "/stock-summary", "/product-catalogue", "/stock-analysis", "/stock-ageing", "/sales-report", "/purchase-report", "/product-tracking", "/daily-cashier-report", "/pos-shift-report", "/daily-tally", "/account-tally", "/item-wise-sales", "/products-sold", "/item-wise-stock", "/price-history", "/gst-reports", "/gst-analysis", "/gst-readiness", "/gst-register", "/tally-export", "/sales-analytics", "/accounting-reports", "/expense-salary-report", "/cn-sr-adjustment-register", "/customer-reviews", "/customer-notifications", "/customer-ledger-report", "/customer-points-report", "/customer-party-balances", "/supplier-party-balances", "/payment-flow", "/customer-account-statement", "/customer-account-statement-audit", "/customer-balance-activity", "/customer-audit-report", "/daily-sale-analysis", "/einvoice-report"];
   const accountsPaths = [
     "/accounts",
@@ -860,13 +862,13 @@ export function AppSidebar() {
                   <div className="flex items-center gap-2">
                     <ShoppingCart className="h-4 w-4 sidebar-icon text-primary" />
                     {open && <span className="font-extrabold text-[0.9375rem] uppercase tracking-wider text-sidebar-foreground group-hover:text-primary">Sales</span>}
-                    {groupBadgeCount(newSaleOrders, showDispatch && dispatchPending) > 0 ? (
+                    {newSaleOrders > 0 ? (
                       <span
                         data-testid="new-sale-orders-group-badge"
-                        aria-label={`${newSaleOrders} new sale orders, ${showDispatch ? dispatchPending : 0} dispatch pending`}
+                        aria-label={`${newSaleOrders} new sale orders`}
                         className="sidebar-count-badge min-w-[1.25rem] rounded-full bg-red-600 px-1.5 text-center text-[11px] font-bold leading-5 text-white group-data-[state=open]/collapsible:hidden"
                       >
-                        {badgeText(groupBadgeCount(newSaleOrders, showDispatch && dispatchPending))}
+                        {badgeText(newSaleOrders)}
                       </span>
                     ) : null}
                   </div>
@@ -933,17 +935,6 @@ export function AppSidebar() {
                                     {badgeText(newSaleOrders)}
                                   </span>
                                 ) : null}
-                              </NavLink>
-                            </SidebarMenuSubButton>
-                          </SidebarMenuSubItem>
-                        )}
-                        {(isAdminPermissions || hasMenuAccess("sale_order_dashboard")) && (
-                          <SidebarMenuSubItem>
-                            <SidebarMenuSubButton asChild isActive={isActive("/dispatch")} className="text-sidebar-foreground hover:bg-sidebar-accent data-[active=true]:border-l-[3px] data-[active=true]:border-l-primary data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-bold">
-                              <NavLink to="/dispatch" className="flex items-center gap-2 group">
-                                <Truck className="h-4 w-4 sidebar-icon text-primary" />
-                                <span className="text-sidebar-foreground font-semibold group-hover:text-primary">Dispatch</span>
-                                <MenuCountBadge count={dispatchPending} label="dispatch pending" testId="dispatch-pending-badge" />
                               </NavLink>
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>
@@ -1539,8 +1530,25 @@ export function AppSidebar() {
           </SidebarGroup>
         )}
 
-        {/* Delivery Status */}
-        {(isAdminPermissions || hasMainMenuAccess("delivery")) && (
+        {/* Dispatch: own main menu item, off until User Rights → Dispatch is ticked for this login. */}
+        {showDispatch && (
+          <SidebarGroup>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={isActive("/dispatch")} className="text-sidebar-foreground hover:bg-sidebar-accent data-[active=true]:border-l-[3px] data-[active=true]:border-l-primary data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-bold">
+                  <NavLink to="/dispatch" className="flex items-center gap-2 group">
+                    <Truck className="h-4 w-4 sidebar-icon text-primary" />
+                    {open && <span className="font-bold text-sidebar-foreground group-hover:text-primary">Dispatch</span>}
+                    <MenuCountBadge count={dispatchPending} label="dispatch pending" testId="dispatch-pending-badge" />
+                  </NavLink>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroup>
+        )}
+
+        {/* Delivery Status: off until User Rights → Delivery Status is ticked for this login. */}
+        {showDeliveryStatus && (
           <SidebarGroup>
             <SidebarMenu>
               <SidebarMenuItem>

@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { prefetchTabPage } from "@/lib/tabPageRegistry";
 import { entryWindowLabel, isMultiWindowPage, nextFreeEntryWindow, parseEntryWindowId, tabIdOf } from "@/lib/entryWindows";
 import { toast } from "sonner";
+import { useUserPermissions } from "@/hooks/useUserPermissions";
 
 type WindowTabsBarProps = {
   className?: string;
@@ -67,6 +68,9 @@ export function WindowTabsBar({ className }: WindowTabsBarProps) {
     toggleTabsBarVisibility,
     setSwitcherOpen,
   } = useWindowTabs();
+  // Delivery Status is off until User Rights turns it on for this login.
+  const { hasOptInMenu } = useUserPermissions();
+  const showDelivery = hasOptInMenu("delivery");
 
   if (!Array.isArray(openWindows) || openWindows.length === 0) return null;
 
@@ -76,7 +80,9 @@ export function WindowTabsBar({ className }: WindowTabsBarProps) {
     return acc;
   }, {} as Record<string, number>);
 
-  const groupedPages = QUICK_OPEN_PAGES.reduce((acc, page) => {
+  const groupedPages = QUICK_OPEN_PAGES.filter(
+    (page) => page.path !== "delivery-dashboard" || showDelivery,
+  ).reduce((acc, page) => {
     if (!acc[page.category]) acc[page.category] = [];
     acc[page.category].push(page);
     return acc;

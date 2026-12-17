@@ -17,6 +17,15 @@ import { Input } from "@/components/ui/input";
 import { BackToDashboard } from "@/components/BackToDashboard";
 import { cn } from "@/lib/utils";
 import { applyMenuFallbacksWhenUnset, normalizeStoredMenuPermissions } from "@/lib/menuPermissions";
+import {
+  OPT_IN_MAIN_MENUS,
+  OPT_IN_MENU_LABELS,
+  isOptInMainMenu,
+  optInMenusForUser,
+  withOptInMenu,
+  type OptInMainMenu,
+} from "@/lib/optInMenus";
+import type { Json } from "@/integrations/supabase/types";
 
 // Define menu structure with main menus and submenus
 const menuStructure = [
@@ -123,6 +132,13 @@ const menuStructure = [
       { id: "customer_reviews", name: "Customer Reviews" },
       { id: "customer_notifications", name: "Customer Notifications" },
     ],
+  },
+  {
+    // Own main menu item (Dec 2026); off until ticked here for the login, owner included.
+    id: "dispatch",
+    name: "Dispatch",
+    icon: Truck,
+    submenus: [] as { id: string; name: string }[],
   },
   {
     id: "delivery",
@@ -330,7 +346,8 @@ const defaultManagerMainMenu: Record<string, boolean> = {
   inventory: true,
   sales: true,
   reports: true,
-  delivery: true,
+  // Dispatch and Delivery Status stay off until ticked (Dec 2026).
+  delivery: false,
   accounts: true,
   settings: true,
 };
@@ -355,7 +372,7 @@ interface OrgMember {
 }
 
 const UserRights = () => {
-  const { currentOrganization, organizationRole } = useOrganization();
+  const { currentOrganization, organizationRole, refetchOrganizations } = useOrganization();
   const { user: viewer } = useAuth();
   const queryClient = useQueryClient();
   const [selectedUserId, setSelectedUserId] = useState<string>("");
@@ -488,6 +505,36 @@ const UserRights = () => {
         posDiscountLimit.trim() === "" ? null : Math.min(99, Math.max(0, Number(posDiscountLimit) || 0)),
     },
   });
+
+  // An admin login with no saved rights has full access: saving a rights row for it would limit
+  // every other screen, so its Dispatch / Delivery Status ticks are kept in the shop settings.
+  const ownerOptInMode =
+    organizationRole === "admin" && selectedUserRole === "admin" && !permissionsLoading && !userPermissions?.permissions;
+  const ownerOptIn = optInMenusForUser(currentOrganization?.settings, selectedUserId);
+  const [ownerOptInSaving, setOwnerOptInSaving] = useState<OptInMainMenu | null>(null);
+  const saveOwnerOptIn = async (id: OptInMainMenu, on: boolean) => {
+    const orgId = currentOrganization?.id;
+    if (!orgId || !selectedUserId) return;
+    setOwnerOptInSaving(id);
+    try {
+      // Re-read first so other settings written meanwhile are kept.
+      const { data, error: readErr } = await supabase.from("organizations").select("settings").eq("id", orgId).maybeSingle();
+      if (readErr) throw readErr;
+      const current =
+        data?.settings && typeof data.settings === "object" && !Array.isArray(data.settings)
+          ? (data.settings as Record<string, unknown>)
+          : {};
+      const next = withOptInMenu(current, selectedUserId, id, on);
+      const { error } = await supabase.from("organizations").update({ settings: next as Json }).eq("id", orgId);
+      if (error) throw error;
+      await refetchOrganizations();
+      toast.success(`${OPT_IN_MENU_LABELS[id].label} ${on ? "shown" : "hidden"} in this admin's menu`);
+    } catch (err) {
+      toast.error("Could not save", { description: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setOwnerOptInSaving(null);
+    }
+  };
 
   // "Copy to my other shops": the same rights for every login of this role in the owner's
   // other shops (a chain sets its managers' rights once).
@@ -688,6 +735,37 @@ const UserRights = () => {
 
       {selectedUserId && (
         <>
+          {/* Owner / admin with full access (no rights saved): only the off-by-default menus. */}
+          {ownerOptInMode ? (
+            <Card data-testid="user-rights-owner-opt-in">
+              <CardHeader>
+                <CardTitle>Extra main menus for this admin</CardTitle>
+                <p className="text-sm text-muted-foreground">
+                  This admin has full access. Dispatch and Delivery Status are hidden by default, even for admins: tick
+                  to show them in this login&apos;s main menu. Each tick saves at once.
+                </p>
+              </CardHeader>
+              <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {OPT_IN_MAIN_MENUS.map((id) => (
+                  <div key={id} className="flex items-start space-x-3 p-3 border rounded-lg">
+                    <Checkbox
+                      id={`owner-opt-in-${id}`}
+                      checked={ownerOptIn[id] === true}
+                      disabled={ownerOptInSaving !== null}
+                      onCheckedChange={(v) => void saveOwnerOptIn(id, v === true)}
+                    />
+                    <div className="space-y-0.5">
+                      <Label htmlFor={`owner-opt-in-${id}`} className="font-medium cursor-pointer">
+                        {OPT_IN_MENU_LABELS[id].label}
+                      </Label>
+                      <p className="text-xs text-muted-foreground">{OPT_IN_MENU_LABELS[id].help}</p>
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          ) : null}
+
           {/* Menu Permissions - Hierarchical Structure */}
           <Card>
             <CardHeader>
@@ -729,13 +807,18 @@ const UserRights = () => {
                               <Icon className="h-4 w-4" />
                               <span className="font-medium">{menuItem.name}</span>
                             </button>
-                            {isMainEnabled && (
+                            {isOptInMainMenu(menuItem.id) && !isMainEnabled ? (
+                              <span className="text-xs text-muted-foreground" data-testid={`opt-in-menu-note-${menuItem.id}`}>
+                                Off by default: tick to show it in this login&apos;s main menu
+                              </span>
+                            ) : null}
+                            {isMainEnabled && menuItem.submenus.length > 0 && (
                               <span className="text-xs text-muted-foreground bg-primary/10 px-2 py-0.5 rounded">
                                 {enabledCount}/{menuItem.submenus.length} enabled
                               </span>
                             )}
                           </div>
-                          {isMainEnabled && (
+                          {isMainEnabled && menuItem.submenus.length > 0 && (
                             <div className="flex gap-2">
                               <Button
                                 variant="ghost"
