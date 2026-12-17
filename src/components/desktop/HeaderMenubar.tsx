@@ -33,6 +33,7 @@ import { useGodownsEnabled, useIndustrialMode } from "@/hooks/useIndustrialMode"
 import { useEwayBillOn } from "@/hooks/useEwayBillOn";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useOptionalMenus } from "@/hooks/useOptionalMenus";
+import { useUserPermissions } from "@/hooks/useUserPermissions";
 import { isBulkWhatsAppEnabled } from "@/utils/whatsappFeatureSwitches";
 
 export type HeaderMenubarProps = {
@@ -71,6 +72,8 @@ export function HeaderMenubar({
   const { organizationRole } = useOrganization();
   // Settings → Optional menus (new shops start with these hidden).
   const optionalMenus = useOptionalMenus();
+  // Delivery Status is off until User Rights turns it on for this login (Dec 2026).
+  const showDelivery = useUserPermissions().hasOptInMenu("delivery") && can("delivery_dashboard");
   const showManufacturing =
     useManufacturerERP().enabled && (organizationRole === "admin" || organizationRole === "manager");
   const industrialOn = useIndustrialMode().enabled;
@@ -93,7 +96,7 @@ export function HeaderMenubar({
     can("pos_dashboard") ||
     can("sales_invoice_dashboard") ||
     can("purchase_dashboard") ||
-    can("delivery_dashboard") ||
+    showDelivery ||
     can("payments_dashboard") ||
     can("accounts_dashboard") ||
     can("customer_ledger");
@@ -280,7 +283,7 @@ export function HeaderMenubar({
                 Purchase Dashboard
               </MenubarItem>
             )}
-            {can("delivery_dashboard") && (
+            {showDelivery && (
               <MenubarItem
                 {...tabPrefetchProps("delivery-dashboard")}
                 onClick={() => orgNavigate("/delivery-dashboard")}

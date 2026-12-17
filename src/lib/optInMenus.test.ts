@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+import { isOptInMenuOn, optInMenusForUser, withOptInMenu } from "./optInMenus";
+
+describe("opt-in main menus (Dispatch, Delivery Status)", () => {
+  it("is off for an admin with no rights row until the shop settings tick it", () => {
+    expect(isOptInMenuOn("dispatch", null, {}, "u1")).toBe(false);
+    const settings = withOptInMenu({ theme: "x" }, "u1", "dispatch", true);
+    expect(settings.theme).toBe("x");
+    expect(isOptInMenuOn("dispatch", null, settings, "u1")).toBe(true);
+    expect(isOptInMenuOn("delivery", null, settings, "u1")).toBe(false);
+    expect(isOptInMenuOn("dispatch", null, settings, "u2")).toBe(false);
+  });
+
+  it("follows the saved main menu tick for a login with rights", () => {
+    expect(isOptInMenuOn("delivery", { mainMenu: { sales: true } }, {}, "u1")).toBe(false);
+    expect(isOptInMenuOn("delivery", { mainMenu: { delivery: true } }, {}, "u1")).toBe(true);
+    // Shop-settings ticks are only for logins without saved rights.
+    const settings = withOptInMenu({}, "u1", "dispatch", true);
+    expect(isOptInMenuOn("dispatch", { mainMenu: {} }, settings, "u1")).toBe(false);
+  });
+
+  it("keeps other logins' ticks when one changes", () => {
+    const a = withOptInMenu({}, "u1", "dispatch", true);
+    const b = withOptInMenu(a, "u2", "delivery", true);
+    const c = withOptInMenu(b, "u1", "delivery", true);
+    expect(optInMenusForUser(c, "u1")).toEqual({ dispatch: true, delivery: true });
+    expect(optInMenusForUser(c, "u2")).toEqual({ delivery: true });
+  });
+});
