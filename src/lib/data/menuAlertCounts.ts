@@ -28,6 +28,18 @@ export async function countNewWebsiteEnquiries(
   return count ?? 0;
 }
 
+/** Website → Order Book: website orders still Booked (status new). */
+export async function countNewWebsiteOrders(client: SupabaseClient, orgId: string): Promise<number> {
+  const { count, error } = await client
+    .from("website_enquiries")
+    .select("id", { count: "exact", head: true })
+    .eq("organization_id", orgId)
+    .eq("status", "new")
+    .like("message", "STORE ORDER · %");
+  if (error) return 0;
+  return count ?? 0;
+}
+
 /** Unread customer replies in WhatsApp Inbox that came after `sinceIso` (all unread when null). */
 export async function countUnreadWhatsAppSince(
   client: SupabaseClient,

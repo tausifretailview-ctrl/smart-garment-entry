@@ -128,6 +128,8 @@ import { displaySaleStockQty } from "@/utils/productStockDisplay";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { POS_WEBSITE_ENQUIRY_PARAM, websiteEnquiryBillPrefill } from "@/lib/websiteEnquiryBill";
+import { isWebsiteOrder } from "@/lib/websiteOrderBook";
+import { markWebsiteOrderBilled } from "@/lib/websiteOrderBookIo";
 import { websiteFrom } from "@/lib/websiteDb";
 import { supabase } from "@/integrations/supabase/client";
 import { assignSameBillReturnsToCustomer } from "@/utils/assignSameBillReturnsToCustomer";
@@ -1704,6 +1706,8 @@ export default function POSSales() {
   // Fills the shopper's name + mobile (POS links the customer with that mobile, or creates one on
   // save, so the bill shows in their app and earns points), the booked pieces and the order note.
   const websiteEnquiryLoadRef = useRef<string | null>(null);
+  /** Website order being billed (Order Book → Make bill); cleared on save / new bill / clear. */
+  const websiteOrderBillRef = useRef<string | null>(null);
   useEffect(() => {
     const enquiryId = searchParams.get(POS_WEBSITE_ENQUIRY_PARAM);
     const orgId = currentOrganization?.id;
@@ -1725,7 +1729,8 @@ export default function POSSales() {
     void (async () => {
       try {
         const { data, error } = await websiteFrom("website_enquiries")
-          .select("customer_name, customer_phone, message, barcode, booked_pieces")
+          // "*": order_lines / kind exist only once SQL 190 has run.
+          .select("*")
           .eq("id", enquiryId)
           .eq("organization_id", orgId)
           .maybeSingle();
@@ -1740,7 +1745,16 @@ export default function POSSales() {
         setSaleNotes(prefill.notes);
         for (const barcode of prefill.barcodes) {
           await searchAndAddProduct(barcode);
+          const qty = prefill.qtyByBarcode[barcode];
+          if (qty && qty > 1) {
+            const idx = itemsRef.current.findIndex((it) => String(it.barcode ?? "").trim() === barcode);
+            if (idx >= 0 && itemsRef.current[idx].quantity !== qty) billingUpdateQty(idx, qty);
+          }
         }
+        // Website Order Book: saving this new bill marks the order Billed (frees its held stock).
+        websiteOrderBillRef.current = isWebsiteOrder(data as { kind?: string | null; message?: string | null })
+          ? enquiryId
+          : null;
         toast.success("Website order loaded", {
           description: "Check quantities, then apply the offer code and reward points shown in the note before saving.",
         });
@@ -5921,6 +5935,17 @@ export default function POSSales() {
     void createCommissionRecords(result.id);
     // Spin & Win code applied to this bill: mark it used now that the bill is saved.
     redeemSpinCouponAfterSave(result.id);
+    markWebsiteOrderBilledAfterSave(result.id);
+  };
+
+  const markWebsiteOrderBilledAfterSave = (saleId: string) => {
+    const orderId = websiteOrderBillRef.current;
+    websiteOrderBillRef.current = null;
+    if (!orderId || !currentOrganization?.id) return;
+    void markWebsiteOrderBilled(orderId, saleId).then((ok) => {
+      if (ok) void queryClient.invalidateQueries({ queryKey: ["website_enquiries", currentOrganization.id] });
+      else toast.warning("Website order not marked Billed", { description: "Set it to Billed in Website → Order Book." });
+    });
   };
 
   /**
@@ -7540,6 +7565,7 @@ export default function POSSales() {
 
   const handleClearAll = () => {
     spinCouponRef.current = null;
+    websiteOrderBillRef.current = null;
     if (items.length === 0) {
       toast.success("Cart is already empty");
       return;
@@ -7578,6 +7604,7 @@ export default function POSSales() {
 
   const handleNewInvoice = () => {
     spinCouponRef.current = null;
+    websiteOrderBillRef.current = null;
     setItems([]);
     setCustomerName("");
     setCustomerId("");

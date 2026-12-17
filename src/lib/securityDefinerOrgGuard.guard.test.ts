@@ -34,6 +34,9 @@ const PUBLIC_BY_DESIGN = new Set([
   "get_review_photo_folder",
   // Reserve & try / tell me when it's back: scoped by store slug, writes one Website enquiry row.
   "submit_public_storefront_request",
+  // Website checkout (SQL 190): scoped by store slug, checks free stock of that shop's sizes and
+  // saves one order row through submit_public_storefront_enquiry (same rate limit).
+  "submit_public_storefront_order",
   // Spin & Win page (/spin/<bill id>): the unguessable bill id is the key, as for the online
   // invoice. They return only the shop name, the wheel's prize names and this bill's result,
   // and write at most one result per bill. Rate limited per bill.
