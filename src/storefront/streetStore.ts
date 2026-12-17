@@ -4,7 +4,7 @@
  * or wording, so any shop can pick the theme.
  */
 import type { PublicStorefrontMenu } from "@/lib/websiteTypes";
-import { isNewArrivalSlug, type PublicStorefrontSection } from "@/lib/websiteSections";
+import { findSectionForMenuLabel, isNewArrivalSlug, type PublicStorefrontSection } from "@/lib/websiteSections";
 import { ellaCartLineKey, type EllaCartLine } from "./ellaCart";
 import type { EllaSortKey, EllaStorefrontProduct } from "./ellaProduct";
 import { ellaSizeSortKey } from "./ellaVariants";
@@ -43,8 +43,7 @@ function isHomeLabel(label: string): boolean {
 function menuChip(menu: PublicStorefrontMenu, sections: PublicStorefrontSection[]): string {
   const filter = String(menu.category_filter || "").trim();
   if (filter) return filter;
-  const label = key(menu.label);
-  const section = sections.find((s) => key(s.label) === label || key(s.slug) === label);
+  const section = findSectionForMenuLabel(sections, menu.label);
   return section?.slug || menu.label.trim();
 }
 

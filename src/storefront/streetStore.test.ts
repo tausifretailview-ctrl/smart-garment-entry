@@ -77,6 +77,31 @@ describe("Street theme navigation", () => {
     expect(streetProductsFor(catalogue, nav[0].children[1]).map((p) => p.productId)).toEqual(["c", "d"]);
   });
 
+  it("a menu typed a little differently from its section still finds it (SEMI FORMAL → SEMI FORMALS)", () => {
+    const sections = [
+      { id: "s1", slug: "semi-formals", label: "SEMI FORMALS", display_order: 1 },
+      { id: "s2", slug: "ella-noor", label: "ELLA NOOR", display_order: 2 },
+      { id: "s3", slug: "new-arrival", label: "New Arrival", display_order: 0 },
+    ];
+    const nav = buildStreetNav(
+      [
+        { id: "m1", label: "SEMI FORMAL", category_filter: null, display_order: 1 },
+        { id: "m2", label: "ELLANOOR", category_filter: null, display_order: 2 },
+        { id: "m3", label: "NEW ARRIVALS", category_filter: null, display_order: 3 },
+        { id: "m4", label: "BASICS", category_filter: null, display_order: 4 },
+      ],
+      sections,
+      catalogue,
+    );
+    expect(nav.map((n) => n.chips[0])).toEqual(["semi-formals", "ella-noor", "new-arrival", "BASICS"]);
+    const listed = [
+      toEllaStorefrontProduct(product({ id: "x", section_slug: "semi-formals", section_label: "SEMI FORMALS" })),
+      toEllaStorefrontProduct(product({ id: "y", section_slug: "ella-noor", section_label: "ELLA NOOR" })),
+    ];
+    expect(streetProductsFor(listed, nav[0]).map((p) => p.productId)).toEqual(["x"]);
+    expect(streetProductsFor(listed, nav[1]).map((p) => p.productId)).toEqual(["y"]);
+  });
+
   it("with no menus, builds a default menu from sections, then the ERP categories", () => {
     const bySection = buildStreetNav([], [{ id: "s1", slug: "new-arrival", label: "New Arrival", display_order: 0 }], catalogue);
     expect(bySection.map((n) => n.label)).toEqual(["New Arrival", "Jeans", "Shirts"]);
