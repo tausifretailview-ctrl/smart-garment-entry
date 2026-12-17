@@ -328,6 +328,15 @@ import {
   isPerPieceMeasuredUom,
   PER_PIECE_BARCODE_MAX_PIECES,
 } from "@/utils/purchasePerPieceBarcode";
+import {
+  brandedProductIds,
+  isSizeGridBrandBarcodeEnabled,
+  isUniversalBrandBarcode,
+} from "@/utils/sizeGridBrandBarcode";
+import {
+  NewSizeBarcodeScanDialog,
+  type NewSizeBarcodeRow,
+} from "@/components/purchase/NewSizeBarcodeScanDialog";
 import { usePurchaseGodown } from "@/hooks/usePurchaseGodown";
 import { DocGodownField } from "@/components/godowns/DocGodownBar";
 import {
@@ -2762,6 +2771,49 @@ const PurchaseEntry = () => {
   const sizeGridReviewMode = (settings?.purchase_settings as any)?.size_grid_review_mode || false;
   const rollWiseMtrEntry = (settings?.purchase_settings as any)?.roll_wise_mtr_entry || false;
   const perPieceBarcodeEnabled = isPerPieceBarcodeEnabled(settings?.purchase_settings);
+  // Settings → Purchase → "Size grid: keep brand barcode, scan new sizes" (DEEJAY & SONS, Dec 2026):
+  // a branded product's sizes keep their universal code; its new sizes are scanned first.
+  const sizeGridBrandBarcodeOn = isSizeGridBrandBarcodeEnabled(settings?.purchase_settings);
+  const [newSizeScan, setNewSizeScan] = useState<{
+    rows: NewSizeBarcodeRow[];
+    resolve: (codes: Record<string, string> | null) => void;
+  } | null>(null);
+  const requestNewSizeBarcodes = (rows: NewSizeBarcodeRow[]) =>
+    new Promise<Record<string, string> | null>((resolve) => setNewSizeScan({ rows, resolve }));
+  const finishNewSizeScan = (codes: Record<string, string> | null) => {
+    setNewSizeScan((current) => {
+      current?.resolve(codes);
+      return null;
+    });
+  };
+  /** Scanned codes already on a product of this shop → message per row key. */
+  const checkNewSizeBarcodesInShop = async (codes: Record<string, string>) => {
+    const problems: Record<string, string> = {};
+    if (!currentOrganization?.id) return problems;
+    const scanned = [...new Set(Object.values(codes).filter(Boolean))];
+    if (scanned.length === 0) return problems;
+    const { data, error } = await supabase
+      .from("product_variants")
+      .select("barcode, size, color, products(product_name)")
+      .eq("organization_id", currentOrganization.id)
+      .is("deleted_at", null)
+      .in("barcode", scanned)
+      .limit(500);
+    if (error) {
+      Object.keys(codes).forEach((key) => {
+        problems[key] = "Could not check this barcode. Try again.";
+      });
+      return problems;
+    }
+    for (const [key, code] of Object.entries(codes)) {
+      const hit = (data ?? []).find((row: { barcode: string | null }) => (row.barcode || "").trim() === code);
+      if (!hit) continue;
+      const name = (hit as { products?: { product_name?: string } | null }).products?.product_name || "another product";
+      const where = [hit.color, hit.size].filter(Boolean).join(" / ");
+      problems[key] = `Already on ${name}${where ? ` (${where})` : ""}`;
+    }
+    return problems;
+  };
   
   const focusSearchBar = useCallback(() => {
     if (autoFocusSearch) {
@@ -4867,6 +4919,62 @@ const PurchaseEntry = () => {
     const gridProduct = openGridProduct;
     const imeiScans: { tempId: string; qty: number; item: LineItem }[] = [];
     type GridItem = { variant: any; qty: number; pieceOf?: object; pieceIndex?: number };
+    // Branded product (Settings → Purchase "Size grid: keep brand barcode, scan new sizes"):
+    // sizes it has keep their universal code; a new size / colour is scanned before it is
+    // added. Local products (shop barcodes) are left as they were.
+    if (sizeGridBrandBarcodeOn && !productOverride && !noBarcodeMode) {
+      const branded = brandedProductIds(sizeGridVariants as any[], openGridProduct?.id);
+      const isBranded = (variant: any) => {
+        const pid = productFor(variant)?.id;
+        return !!pid && branded.has(pid);
+      };
+      const needScan = items
+        .map((item, index) => ({ item, index }))
+        .filter(
+          ({ item }) =>
+            isBranded(item.variant) &&
+            (item.variant.isCustomSize || !!newColor) &&
+            !String(item.variant.externalBarcode || "").trim() &&
+            !productRequiresImei(
+              { requires_imei: item.variant.requires_imei ?? (productFor(item.variant) as any)?.requires_imei },
+              mobileERPSettings,
+            ),
+        );
+      if (needScan.length > 0) {
+        const codes = await requestNewSizeBarcodes(
+          needScan.map(({ item, index }) => ({
+            key: String(index),
+            productName: productFor(item.variant)?.product_name || "",
+            size: item.variant.size,
+            color: newColor || item.variant.color || productFor(item.variant)?.color || "",
+            qty: item.qty,
+          })),
+        );
+        if (codes) {
+          items = items.map((item, index) =>
+            codes[String(index)]
+              ? { ...item, variant: { ...item.variant, externalBarcode: codes[String(index)] } }
+              : item,
+          );
+        } else {
+          const skipped = new Set(needScan.map(({ index }) => index));
+          items = items.filter((_, index) => !skipped.has(index));
+          toast({
+            title: "New sizes not added",
+            description: "Only the sizes this product already has were added. Scan the new sizes to add them.",
+          });
+        }
+      }
+      if (!newColor) {
+        items = items.map((item) =>
+          !item.variant.isCustomSize &&
+          isBranded(item.variant) &&
+          isUniversalBrandBarcode(item.variant.barcode, item.variant.barcode_source)
+            ? { ...item, variant: { ...item.variant, barcode_source: "external" } }
+            : item,
+        );
+      }
+    }
     let gridItems: GridItem[] = items;
     // Settings > Purchase "Individual barcode for every piece": S = 2 → two qty-1
     // lines, each on its own new SKU + barcode (new size → created per piece; existing
@@ -9043,6 +9151,11 @@ const PurchaseEntry = () => {
         active: true,
       };
       if (rowMrp > 0) variantData.mrp = rowMrp;
+      // A brand code from the file (CAMPUS EAN 8905701…) is stored as universal; left blank, the
+      // database marked it 'generated' and the size grid gave those sizes a new shop barcode.
+      if (!generatedBarcodeRowIndexes.has(i) && isUniversalBrandBarcode(barcode)) {
+        variantData.barcode_source = 'external';
+      }
       variantRowsToInsert.push({
         rowIndex: i,
         variantData,
@@ -9495,6 +9608,15 @@ const PurchaseEntry = () => {
       />
     </LazyOpen>
   );
+  const newSizeBarcodeScanDialog = newSizeScan ? (
+    <NewSizeBarcodeScanDialog
+      open
+      rows={newSizeScan.rows}
+      checkCodes={checkNewSizeBarcodesInShop}
+      onDone={(codes) => finishNewSizeScan(codes)}
+      onSkip={() => finishNewSizeScan(null)}
+    />
+  ) : null;
   const repurchaseDialog = (
     <LazyOpen open={showRepurchaseDialog}>
       <RepurchaseDialog
@@ -9744,6 +9866,7 @@ const PurchaseEntry = () => {
         {addSupplierDialog(false)}
         {duplicatePurchaseBillDialog}
         {sizeGridDialog}
+        {newSizeBarcodeScanDialog}
         {repurchaseDialog}
         {imeiScanDialog}
       </div>
@@ -10183,6 +10306,7 @@ const PurchaseEntry = () => {
 
         {/* Size Grid Dialog with Color Selection (see sizeGridDialog) */}
         {sizeGridDialog}
+        {newSizeBarcodeScanDialog}
 
         {repurchaseDialog}
 

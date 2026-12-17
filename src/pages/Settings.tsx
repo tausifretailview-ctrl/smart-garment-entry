@@ -298,6 +298,8 @@ interface PurchaseSettings {
   godown_module_enabled?: boolean;
   barcode_mode?: 'auto' | 'scan' | 'none';
   same_barcode_series?: boolean;
+  /** Size grid: branded sizes keep their universal code, a new branded size must be scanned. Default off. */
+  size_grid_brand_barcode?: boolean;
   /** Batch no + expiry date boxes on purchase lines (SQL 74). Default off; Supermarket setup turns it on. */
   track_batch_expiry?: boolean;
   auto_focus_search?: boolean;
@@ -3250,6 +3252,21 @@ export default function Settings() {
                         purchase_settings: {
                           ...settings.purchase_settings,
                           same_barcode_series: checked,
+                        },
+                      })
+                    }
+                  />
+                  <SettingsToggle
+                    id="size_grid_brand_barcode"
+                    label="Size grid: keep brand barcode, scan new sizes"
+                    description="For branded and local goods together. Branded product (its sizes have a universal barcode, e.g. CAMPUS 8905701…): sizes it already has keep that barcode in the size grid, and a new size or colour must be scanned before it is added. Local products still get an auto barcode."
+                    checked={settings.purchase_settings?.size_grid_brand_barcode === true}
+                    onCheckedChange={(checked) =>
+                      setSettings({
+                        ...settings,
+                        purchase_settings: {
+                          ...settings.purchase_settings,
+                          size_grid_brand_barcode: checked,
                         },
                       })
                     }
