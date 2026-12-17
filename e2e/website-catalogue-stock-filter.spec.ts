@@ -3,8 +3,10 @@ import { E2E_ORG_ID, E2E_ORG_SLUG, e2eOrganization } from "./support/mockBackend
 
 /**
  * Settings → Website (Dec 2026):
- * - Catalogue: Stock filter All / In stock / Out of stock (rows cannot be dragged while filtered).
- * - Add products: the in-stock unpublished products in one load (only variants with stock are read).
+ * - Catalogue: Stock filter All / In stock / Out of stock, "In stock" by default.
+ * - Add products: in-stock products in one load (only variants with stock are read); ones already on
+ *   the website carry an "On website" tag and cannot be ticked again.
+ * - Columns button: hide / show columns, kept on this computer.
  */
 const product = (id: string, product_name: string) => ({
   id, organization_id: E2E_ORG_ID, product_name, brand: null, category: "2PC", image_url: null, default_sale_price: 999, deleted_at: null,
@@ -13,7 +15,7 @@ const variant = (id: string, product_id: string, size: string, stock_qty: number
   id, product_id, organization_id: E2E_ORG_ID, size, color: null, barcode: `9${id}`, sale_price: 999, stock_qty, deleted_at: null,
 });
 
-test("Website: Catalogue stock filter; Add products lists in-stock unpublished products", async ({ page, backend }) => {
+test("Website: Catalogue stock filter; Add products tags published products; Columns button", async ({ page, backend }) => {
   const org = { ...e2eOrganization, settings: { optional_menus: { website: true } } };
   backend.tables.organizations = [org];
   backend.tables.organization_members = backend.tables.organization_members.map((m) => ({ ...m, organizations: org }));
@@ -40,14 +42,15 @@ test("Website: Catalogue stock filter; Add products lists in-stock unpublished p
   await page.getByRole("tab", { name: "Catalogue" }).filter({ visible: true }).first().click({ timeout: 60_000 });
 
   const rows = page.getByTestId("website-catalogue-row").filter({ visible: true });
-  await expect(rows).toHaveCount(3);
   const filter = page.getByTestId("website-catalogue-stock-filter").filter({ visible: true });
+  // Opens on "In stock".
+  await expect(filter).toHaveValue("in_stock");
+  await expect(rows).toHaveCount(2);
   await expect(filter.locator("option")).toHaveText(["All (3)", "In stock (2)", "Out of stock (1)"]);
 
   await filter.selectOption("out_of_stock");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("DENIM JACKET");
-  await expect(page.getByText("Filtered by stock: show All to drag rows into a new order").filter({ visible: true })).toBeVisible();
 
   await filter.selectOption("in_stock");
   await expect(rows).toHaveCount(2);
@@ -58,14 +61,36 @@ test("Website: Catalogue stock filter; Add products lists in-stock unpublished p
   await filter.selectOption("all");
   await expect(rows).toHaveCount(3);
 
-  // Add products: only the unpublished product with stock, with the sizes in stock.
+  // Columns: Brand and Colour start hidden; untick Barcode, it stays off after a reload.
+  const head = page.locator("thead").filter({ visible: true }).first();
+  await expect(head).not.toContainText("Brand");
+  await expect(head).toContainText("Barcode");
+  await page.getByTestId("website-columns-catalogue").filter({ visible: true }).click();
+  await page.getByRole("checkbox", { name: "Show Barcode" }).click();
+  await page.keyboard.press("Escape");
+  await expect(head).not.toContainText("Barcode");
+  await page.reload();
+  await page.getByRole("tab", { name: "Catalogue" }).filter({ visible: true }).first().click({ timeout: 60_000 });
+  await expect(page.locator("thead").filter({ visible: true }).first()).not.toContainText("Barcode");
+
+  // Add products: every product with stock; the two already on the website carry the tag.
   await page.getByRole("tab", { name: "Add products" }).filter({ visible: true }).first().click();
   const addRows = page.getByTestId("website-add-row").filter({ visible: true });
-  await expect(addRows).toHaveCount(1, { timeout: 30_000 });
+  await expect(addRows).toHaveCount(3, { timeout: 30_000 });
+  await expect(page.getByTestId("website-add-published-tag").filter({ visible: true })).toHaveCount(2);
+  const linen = addRows.filter({ hasText: "LINEN SHIRT" });
+  await expect(linen).toContainText("L");
+  await expect(linen).not.toContainText("XL");
+  await expect(linen.getByTestId("website-add-published-tag")).toHaveCount(0);
+  await expect(addRows.filter({ hasText: "SILK KURTA" }).getByRole("checkbox")).toBeDisabled();
+  await page.screenshot({ path: test.info().outputPath("website-add-products.png") });
+
+  const show = page.getByTestId("website-add-show-filter").filter({ visible: true });
+  await show.selectOption("unpublished");
+  await expect(addRows).toHaveCount(1);
   await expect(addRows.first()).toContainText("LINEN SHIRT");
-  await expect(addRows.first()).toContainText("L");
-  await expect(addRows.first()).not.toContainText("XL");
-  await expect(page.getByText(/1 in-stock unpublished product shown/).filter({ visible: true })).toBeVisible();
+  await show.selectOption("published");
+  await expect(addRows).toHaveCount(2);
   // Only variants with stock were read for the list.
   const variantReads = backend.reads.filter((r) => r.table === "product_variants" && r.query.includes("stock_qty=gt.0"));
   expect(variantReads.length).toBeGreaterThan(0);

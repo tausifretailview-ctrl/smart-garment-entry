@@ -96,6 +96,7 @@ import { WebsiteSectionsPanel } from "@/components/website/WebsiteSectionsPanel"
 import { WebsiteThemePanel } from "@/components/website/WebsiteThemePanel";
 import { WebsiteProductPhotosDialog } from "@/components/website/WebsiteProductPhotosDialog";
 import { WebsiteSectionSelect } from "@/components/website/WebsiteSectionSelect";
+import { WebsiteColumnsButton, useWebsiteColumns } from "@/components/website/WebsiteColumnsButton";
 import { StoreDomainSettings } from "@/components/settings/StoreDomainSettings";
 import {
   WebsiteProductDetailsDialog,
@@ -669,6 +670,11 @@ function AddProducts({
   const [page, setPage] = useState(0);
   const PAGE_SIZE = 20;
   const publishedIds = useMemo(() => new Set(listings.map((l) => l.product_id)), [listings]);
+  const listingByProductId = useMemo(() => new Map(listings.map((l) => [l.product_id, l])), [listings]);
+  // Show: every in-stock product (published ones carry an "On website" tag), or only one side.
+  const [showFilter, setShowFilter] = useState<"all" | "unpublished" | "published">("all");
+  const columns = useWebsiteColumns("add");
+  const show = columns.show;
   const sectionsQuery = useWebsiteSections(orgId);
   const sections = activeWebsiteSections(sectionsQuery.data?.sections ?? []);
   const sectionStorage = sectionsQuery.data?.storage ?? "settings";
@@ -697,11 +703,15 @@ function AddProducts({
     queryFn: () => fetchWebsitePickerData(supabase, orgId!, debouncedSearch),
   });
 
-  const rows = (productsQuery.data?.products ?? []).filter((p) => !publishedIds.has(p.id)) as CatalogProduct[];
+  const allRows = (productsQuery.data?.products ?? []) as CatalogProduct[];
+  const rows = allRows.filter((p) => !publishedIds.has(p.id));
+  const publishedInStockCount = allRows.length - rows.length;
+  const shownRows =
+    showFilter === "unpublished" ? rows : showFilter === "published" ? allRows.filter((p) => publishedIds.has(p.id)) : allRows;
   const pickerStock = productsQuery.data?.stock ?? {};
   const pickerLabels = productsQuery.data?.labels ?? {};
   const stockReady = !productsQuery.isPending;
-  const inStockRows = rows;
+  const inStockRows = shownRows;
 
   const stockListSummary = useMemo(() => {
     if (!stockReady) return null;
@@ -720,7 +730,7 @@ function AddProducts({
 
   useEffect(() => {
     setPage(0);
-  }, [debouncedSearch, orgId]);
+  }, [debouncedSearch, orgId, showFilter]);
 
   const pageCount = Math.max(1, Math.ceil(inStockRows.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
@@ -822,7 +832,7 @@ function AddProducts({
       <InsightsPanel
         title="Add products to store"
         subtitle="Only products with stock on hand are listed — search, pick a store section, use Edit to set a website name, price or description, and publish"
-        className="flex-1 min-h-0"
+        className="flex-1 min-h-0 erp-grid-dashboard"
         toolbar={
           <div className="flex flex-wrap items-center gap-2 ml-auto">
             <div className="relative">
@@ -834,6 +844,18 @@ function AddProducts({
                 className="h-9 w-56 pl-8 text-sm border-slate-200 bg-white"
               />
             </div>
+            <select
+              value={showFilter}
+              onChange={(e) => setShowFilter(e.target.value as typeof showFilter)}
+              className="h-9 rounded-md border border-slate-200 bg-white px-2 text-sm"
+              aria-label="Show products"
+              data-testid="website-add-show-filter"
+            >
+              <option value="all">All in stock ({allRows.length})</option>
+              <option value="unpublished">Not on website ({rows.length})</option>
+              <option value="published">On website ({publishedInStockCount})</option>
+            </select>
+            <WebsiteColumnsButton columns={columns} />
             {sections.length > 0 || onGoToSections ? (
               <WebsiteSectionSelect
                 sections={sections}
@@ -868,17 +890,13 @@ function AddProducts({
                 "Loading in-stock products…"
               ) : (
                 <>
-                  {inStockRows.length} in-stock unpublished product
-                  {inStockRows.length === 1 ? "" : "s"} shown
+                  {inStockRows.length} in-stock product{inStockRows.length === 1 ? "" : "s"} shown
+                  {showFilter === "all" ? ` (${rows.length} not on website · ${publishedInStockCount} on website)` : ""}
                   {stockListSummary ? (
                     <>
                       {" · "}
                       <span className="font-medium text-foreground">
                         {stockListSummary.totalUnits.toLocaleString("en-IN")} units in this list
-                      </span>
-                      <span className="text-muted-foreground">
-                        {" "}
-                        (unpublished only; published stock is on Catalogue)
                       </span>
                       {pageCount > 1 && pageStockSummary != null ? (
                         <> (this page: {pageStockSummary.toLocaleString("en-IN")})</>
@@ -926,31 +944,34 @@ function AddProducts({
           </div>
         }
       >
-        <Table className="w-full min-w-max">
+        <Table className="w-full min-w-max erp-desktop-table">
           <InsightsTableHeader>
             <InsightsStaticTh label="" className="w-10" />
             <InsightsStaticTh label="Product" />
-            <InsightsStaticTh label="Category" />
-            <InsightsStaticTh label="Brand" />
-            <InsightsStaticTh label="Size" />
-            <InsightsStaticTh label="Barcode" />
-            <InsightsStaticTh label="Colour" />
-            <InsightsStaticTh label="Stock" className="text-right w-16" />
-            <InsightsStaticTh label="Section" className="w-40" />
-            <InsightsStaticTh label="ERP price" className="text-right" />
-            <InsightsStaticTh label="Website price" className="text-right w-28" />
+            {show("category") ? <InsightsStaticTh label="Category" /> : null}
+            {show("brand") ? <InsightsStaticTh label="Brand" /> : null}
+            {show("size") ? <InsightsStaticTh label="Size" /> : null}
+            {show("barcode") ? <InsightsStaticTh label="Barcode" /> : null}
+            {show("colour") ? <InsightsStaticTh label="Colour" /> : null}
+            {show("stock") ? <InsightsStaticTh label="Stock" className="text-right w-16" /> : null}
+            {show("section") ? <InsightsStaticTh label="Section" className="w-40" /> : null}
+            {show("erpPrice") ? <InsightsStaticTh label="ERP price" className="text-right" /> : null}
+            {show("websitePrice") ? <InsightsStaticTh label="Website price" className="text-right w-28" /> : null}
           </InsightsTableHeader>
           <TableBody>
             {pageRows.map((p) => {
               const variantMeta = lookupMap<VariantPieceLabels>(pickerLabels, p.id);
               const stockQty = lookupMap<{ qty: number; price: number | null }>(pickerStock, p.id)?.qty;
+              const onWebsite = listingByProductId.get(p.id);
               return (
-              <TableRow key={p.id} className={INSIGHTS_BODY_ROW} data-testid="website-add-row">
+              <TableRow key={p.id} className={INSIGHTS_BODY_ROW} data-testid="website-add-row" data-published={onWebsite ? "true" : undefined}>
                 <TableCell className={INSIGHTS_BODY_CELL}>
                   <input
                     type="checkbox"
                     className="h-4 w-4"
-                    checked={selected.has(p.id)}
+                    disabled={!!onWebsite}
+                    title={onWebsite ? "Already on the website" : undefined}
+                    checked={!onWebsite && selected.has(p.id)}
                     onChange={(e) => {
                       const next = new Set(selected);
                       if (e.target.checked) next.add(p.id);
@@ -962,41 +983,71 @@ function AddProducts({
                 <TableCell className={INSIGHTS_BODY_CELL}>
                   <div className="flex items-center gap-2">
                     <div className="min-w-0">
-                      <div className="font-semibold text-slate-900">{p.product_name}</div>
-                      {rowDetails[p.id]?.display_name || rowDetails[p.id]?.description ? (
+                      <div className="flex items-center gap-1.5 font-semibold text-slate-900">
+                        {p.product_name}
+                        {onWebsite ? (
+                          <span
+                            className={cn(
+                              "whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold",
+                              onWebsite.is_active ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800",
+                            )}
+                            data-testid="website-add-published-tag"
+                          >
+                            {onWebsite.is_active ? "On website" : "Added · not live"}
+                          </span>
+                        ) : null}
+                      </div>
+                      {!onWebsite && (rowDetails[p.id]?.display_name || rowDetails[p.id]?.description) ? (
                         <div className="max-w-[16rem] truncate text-xs text-emerald-700">
                           {rowDetails[p.id]?.display_name || "Description added"}
                         </div>
                       ) : null}
                     </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-7 px-2 text-xs shrink-0"
-                      onClick={() => setEditingId(p.id)}
-                    >
-                      <Pencil className="mr-1 h-3 w-3" />
-                      Edit
-                    </Button>
+                    {onWebsite ? null : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 px-2 text-xs shrink-0"
+                        onClick={() => setEditingId(p.id)}
+                      >
+                        <Pencil className="mr-1 h-3 w-3" />
+                        Edit
+                      </Button>
+                    )}
                   </div>
                 </TableCell>
-                <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600")}>{p.category || "—"}</TableCell>
-                <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600")}>{p.brand || "—"}</TableCell>
-                <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600 text-xs")}>
-                  {variantMeta?.sizesLabel ?? "—"}
-                </TableCell>
-                <TableCell className={cn(INSIGHTS_BODY_CELL, "font-mono text-xs tabular-nums text-slate-800")}>
-                  {variantMeta?.barcodesLabel ?? "—"}
-                </TableCell>
-                <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600 text-xs")}>
-                  {variantMeta?.colorsLabel ?? "—"}
-                </TableCell>
-                <TableCell className={cn(INSIGHTS_BODY_CELL_NUM, "font-mono tabular-nums")}>
-                  {stockQty != null ? stockQty.toLocaleString("en-IN") : "—"}
-                </TableCell>
+                {show("category") ? (
+                  <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600")}>{p.category || "—"}</TableCell>
+                ) : null}
+                {show("brand") ? (
+                  <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600")}>{p.brand || "—"}</TableCell>
+                ) : null}
+                {show("size") ? (
+                  <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600 text-sm")}>
+                    {variantMeta?.sizesLabel ?? "—"}
+                  </TableCell>
+                ) : null}
+                {show("barcode") ? (
+                  <TableCell className={cn(INSIGHTS_BODY_CELL, WEBSITE_BARCODE_CELL)}>
+                    {variantMeta?.barcodesLabel ?? "—"}
+                  </TableCell>
+                ) : null}
+                {show("colour") ? (
+                  <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600 text-sm")}>
+                    {variantMeta?.colorsLabel ?? "—"}
+                  </TableCell>
+                ) : null}
+                {show("stock") ? (
+                  <TableCell className={cn(INSIGHTS_BODY_CELL_NUM, "font-mono tabular-nums")}>
+                    {stockQty != null ? stockQty.toLocaleString("en-IN") : "—"}
+                  </TableCell>
+                ) : null}
+                {show("section") ? (
                 <TableCell className={INSIGHTS_BODY_CELL}>
-                  {sections.length > 0 || onGoToSections ? (
+                  {onWebsite ? (
+                    <span className="text-xs text-muted-foreground">Change on Catalogue</span>
+                  ) : sections.length > 0 || onGoToSections ? (
                     <WebsiteSectionSelect
                       sections={sections}
                       value={rowSections[p.id] || publishSectionId}
@@ -1007,10 +1058,19 @@ function AddProducts({
                     <span className="text-xs text-muted-foreground">—</span>
                   )}
                 </TableCell>
+                ) : null}
+                {show("erpPrice") ? (
+                  <TableCell className={INSIGHTS_BODY_CELL_NUM}>
+                    {formatStorefrontPrice(p.default_sale_price) || "—"}
+                  </TableCell>
+                ) : null}
+                {show("websitePrice") ? (
                 <TableCell className={INSIGHTS_BODY_CELL_NUM}>
-                  {formatStorefrontPrice(p.default_sale_price) || "—"}
-                </TableCell>
-                <TableCell className={INSIGHTS_BODY_CELL_NUM}>
+                  {onWebsite ? (
+                    <span className="font-mono text-sm">
+                      {formatStorefrontPrice(onWebsite.display_price ?? p.default_sale_price) || "—"}
+                    </span>
+                  ) : (
                   <Input
                     type="number"
                     min={0}
@@ -1022,7 +1082,9 @@ function AddProducts({
                     className="h-8 w-24 ml-auto text-right text-sm font-mono border-slate-200 bg-white"
                     placeholder="Same as ERP"
                   />
+                  )}
                 </TableCell>
+                ) : null}
               </TableRow>
             );
             })}
@@ -1031,7 +1093,9 @@ function AddProducts({
                 <TableCell colSpan={11} className="px-3 py-10 text-center text-sm text-muted-foreground">
                   {productsQuery.isPending
                     ? "Loading in-stock products…"
-                    : "No in-stock unpublished products match."}
+                    : showFilter === "published"
+                    ? "No in-stock product on the website matches."
+                    : "No in-stock products match."}
                 </TableCell>
               </TableRow>
             ) : null}
@@ -1142,7 +1206,9 @@ function PublishedCatalogue({
   }, [listings]);
 
   // Stock filter: All / In stock / Out of stock (stock of all the product's variants).
-  const [stockFilter, setStockFilter] = useState<CatalogueStockFilter>("all");
+  const [stockFilter, setStockFilter] = useState<CatalogueStockFilter>("in_stock");
+  const columns = useWebsiteColumns("catalogue");
+  const show = columns.show;
   // Section filter: "" = every section, otherwise one section id.
   const [sectionFilter, setSectionFilter] = useState("");
   const filtering = stockFilter !== "all" || sectionFilter !== "";
@@ -1244,7 +1310,9 @@ function PublishedCatalogue({
 
   const onDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
-    if (filtering || !over || active.id === over.id) return;
+    // Rows can be dragged with the stock filter on (the move is made in the full list);
+    // not with a section filter.
+    if (sectionFilter || !over || active.id === over.id) return;
     const oldIndex = order.indexOf(String(active.id));
     const newIndex = order.indexOf(String(over.id));
     const next = arrayMove(order, oldIndex, newIndex);
@@ -1285,14 +1353,14 @@ function PublishedCatalogue({
     <div className={INSIGHTS_TAB_SHELL}>
       <InsightsPanel
         title="Published catalogue"
+        className="flex-1 min-h-0 erp-grid-dashboard"
         subtitle={
           filtering
             ? sectionFilter
               ? "Filtered by section: show All sections to drag rows into a new order"
-              : "Filtered by stock: show All to drag rows into a new order"
+              : "Showing in-stock products · drag rows to reorder · switch Stock to All to see sold-out ones"
             : "Drag rows to reorder · assign a section · edit name, price and description · add or replace photos · switch on to publish"
         }
-        className="flex-1 min-h-0"
         toolbar={
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {sections.length > 0 ? (
@@ -1326,6 +1394,7 @@ function PublishedCatalogue({
               <option value="in_stock">In stock{stockCounts ? ` (${stockCounts.inStock})` : ""}</option>
               <option value="out_of_stock">Out of stock{stockCounts ? ` (${stockCounts.outOfStock})` : ""}</option>
             </select>
+            <WebsiteColumnsButton columns={columns} />
           </div>
         }
         footer={
@@ -1423,7 +1492,7 @@ function PublishedCatalogue({
         ) : null}
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext items={pageIds} strategy={verticalListSortingStrategy}>
-            <Table className="w-full min-w-max">
+            <Table className="w-full min-w-max erp-desktop-table">
               <InsightsTableHeader>
                 <th className="w-8 px-2">
                   <input
@@ -1444,19 +1513,19 @@ function PublishedCatalogue({
                   />
                 </th>
                 <InsightsStaticTh label="" className="w-10" />
-                <InsightsStaticTh label="Photo" className="w-16" />
+                {show("photo") ? <InsightsStaticTh label="Photo" className="w-14" /> : null}
                 <InsightsStaticTh label="Product" />
-                <InsightsStaticTh label="Category" />
-                <InsightsStaticTh label="Brand" />
-                <InsightsStaticTh label="Size" />
-                <InsightsStaticTh label="Barcode" />
-                <InsightsStaticTh label="Colour" />
-                <InsightsStaticTh label="Section" className="w-40" />
-                <InsightsStaticTh label="Stock" />
-                <InsightsStaticTh label="Display price" className="text-right" />
-                <InsightsStaticTh label="Details" className="w-20" />
-                <InsightsStaticTh label="Upload" className="w-24" />
-                <InsightsStaticTh label="Active" className="w-20" />
+                {show("category") ? <InsightsStaticTh label="Category" /> : null}
+                {show("brand") ? <InsightsStaticTh label="Brand" /> : null}
+                {show("size") ? <InsightsStaticTh label="Size" /> : null}
+                {show("barcode") ? <InsightsStaticTh label="Barcode" /> : null}
+                {show("colour") ? <InsightsStaticTh label="Colour" /> : null}
+                {show("section") ? <InsightsStaticTh label="Section" className="w-40" /> : null}
+                {show("stock") ? <InsightsStaticTh label="Stock" /> : null}
+                {show("price") ? <InsightsStaticTh label="Display price" className="text-right" /> : null}
+                {show("details") ? <InsightsStaticTh label="Details" className="w-20" /> : null}
+                {show("photos") ? <InsightsStaticTh label="Upload" className="w-24" /> : null}
+                {show("active") ? <InsightsStaticTh label="Active" className="w-20" /> : null}
                 <InsightsStaticTh label="" className="w-12" />
               </InsightsTableHeader>
               <TableBody>
@@ -1495,7 +1564,8 @@ function PublishedCatalogue({
                       sections={sections}
                       productSections={productSections}
                       onChanged={onChanged}
-                      dragDisabled={filtering}
+                      dragDisabled={!!sectionFilter}
+                      show={show}
                       picked={picked.has(id)}
                       onPickedChange={(on) => togglePicked(id, on)}
                     />
@@ -1523,6 +1593,9 @@ function PublishedCatalogue({
   );
 }
 
+/** Barcodes wrap inside a fixed width instead of stretching the table. */
+const WEBSITE_BARCODE_CELL = "max-w-[15rem] whitespace-normal break-words font-mono text-[13px] leading-snug tabular-nums text-slate-800";
+
 function SortableListingRow({
   listing,
   product,
@@ -1539,6 +1612,7 @@ function SortableListingRow({
   dragDisabled = false,
   picked = false,
   onPickedChange,
+  show = () => true,
 }: {
   listing: WebsiteProduct;
   product?: CatalogProduct;
@@ -1557,6 +1631,8 @@ function SortableListingRow({
   /** Ticked for the bulk "Move to section" bar. */
   picked?: boolean;
   onPickedChange?: (picked: boolean) => void;
+  /** Columns the owner chose to show (Columns button). */
+  show?: (key: string) => boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: listing.id, disabled: dragDisabled });
   const style = { transform: CSS.Transform.toString(transform), transition };
@@ -1679,17 +1755,19 @@ function SortableListingRow({
           <GripVertical className="h-4 w-4" />
         </button>
       </TableCell>
-      <TableCell className={INSIGHTS_BODY_CELL}>
-        <button
-          type="button"
-          className="block h-11 w-11 overflow-hidden rounded-md border border-slate-200 bg-slate-100"
-          title="Add or replace photos"
-          aria-label="Add or replace photos"
-          onClick={() => setPhotosOpen(true)}
-        >
-          {thumbUrl ? <img src={thumbUrl} alt="" className="h-full w-full object-cover" /> : null}
-        </button>
-      </TableCell>
+      {show("photo") ? (
+        <TableCell className={INSIGHTS_BODY_CELL}>
+          <button
+            type="button"
+            className="block h-9 w-9 overflow-hidden rounded-md border border-slate-200 bg-slate-100"
+            title="Add or replace photos"
+            aria-label="Add or replace photos"
+            onClick={() => setPhotosOpen(true)}
+          >
+            {thumbUrl ? <img src={thumbUrl} alt="" className="h-full w-full object-cover" /> : null}
+          </button>
+        </TableCell>
+      ) : null}
       <TableCell className={cn(INSIGHTS_BODY_CELL, "min-w-[10rem]")}>
         <div className="font-semibold text-slate-900">{product?.product_name || listing.product_id}</div>
         {listing.display_name || listing.description ? (
@@ -1698,13 +1776,12 @@ function SortableListingRow({
           </div>
         ) : null}
       </TableCell>
-      <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600")}>{categoryLabel}</TableCell>
-      <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600")}>{product?.brand || "—"}</TableCell>
-      <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600 text-xs")}>{sizesLabel}</TableCell>
-      <TableCell className={cn(INSIGHTS_BODY_CELL, "font-mono text-xs tabular-nums text-slate-800")}>
-        {barcodesLabel}
-      </TableCell>
-      <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600 text-xs")}>{colorsLabel}</TableCell>
+      {show("category") ? <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600")}>{categoryLabel}</TableCell> : null}
+      {show("brand") ? <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600")}>{product?.brand || "—"}</TableCell> : null}
+      {show("size") ? <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600 text-sm")}>{sizesLabel}</TableCell> : null}
+      {show("barcode") ? <TableCell className={cn(INSIGHTS_BODY_CELL, WEBSITE_BARCODE_CELL)}>{barcodesLabel}</TableCell> : null}
+      {show("colour") ? <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600 text-sm")}>{colorsLabel}</TableCell> : null}
+      {show("section") ? (
       <TableCell className={INSIGHTS_BODY_CELL}>
         {sections.length > 0 ? (
           <WebsiteSectionSelect
@@ -1716,17 +1793,24 @@ function SortableListingRow({
           <span className="text-xs text-muted-foreground">—</span>
         )}
       </TableCell>
-      <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600 whitespace-nowrap")}>{stockLabel}</TableCell>
-      <TableCell className={INSIGHTS_BODY_CELL_NUM}>
-        <Input
-          value={price}
-          onChange={(e) => setPrice(e.target.value)}
-          onBlur={savePrice}
-          placeholder={salePrice != null ? String(salePrice) : "Price"}
-          className="h-9 w-28 font-mono text-sm tabular-nums border-slate-200 bg-white ml-auto"
-        />
-      </TableCell>
-      <TableCell className={INSIGHTS_BODY_CELL}>
+      ) : null}
+      {show("stock") ? (
+        <TableCell className={cn(INSIGHTS_BODY_CELL, "whitespace-nowrap", stockLabel === "Out of Stock" ? "text-rose-700" : "text-slate-600")}>
+          {stockLabel}
+        </TableCell>
+      ) : null}
+      {show("price") ? (
+        <TableCell className={INSIGHTS_BODY_CELL_NUM}>
+          <Input
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            onBlur={savePrice}
+            placeholder={salePrice != null ? String(salePrice) : "Price"}
+            className="h-8 w-24 font-mono text-sm tabular-nums border-slate-200 bg-white ml-auto"
+          />
+        </TableCell>
+      ) : null}
+      <TableCell className={cn(INSIGHTS_BODY_CELL, show("details") ? "" : "hidden")}>
         <Button
           type="button"
           variant="outline"
@@ -1753,7 +1837,7 @@ function SortableListingRow({
           />
         ) : null}
       </TableCell>
-      <TableCell className={INSIGHTS_BODY_CELL}>
+      <TableCell className={cn(INSIGHTS_BODY_CELL, show("photos") ? "" : "hidden")}>
         <Button
           type="button"
           variant="outline"
@@ -1776,6 +1860,7 @@ function SortableListingRow({
           />
         ) : null}
       </TableCell>
+      {show("active") ? (
       <TableCell className={INSIGHTS_BODY_CELL}>
         <div className="flex items-center gap-2">
           <Switch
@@ -1790,6 +1875,7 @@ function SortableListingRow({
           )}
         </div>
       </TableCell>
+      ) : null}
       <TableCell className={INSIGHTS_BODY_CELL}>
         <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={remove}>
           <Trash2 className="h-4 w-4 text-destructive" />
