@@ -50,6 +50,8 @@ describe("website Add products loader", () => {
     expect(data.stock.p1).toEqual({ qty: 2, price: 100 });
     expect(data.stock.p3).toBeUndefined();
     expect(data.labels.p1.sizesLabel).toBe("M");
+    // Barcodes window: only the sizes in stock.
+    expect(data.variants?.p1.map((v) => v.id)).toEqual(["v1"]);
   });
 
   it("catalogue stock filter", () => {

@@ -97,6 +97,7 @@ import { WebsiteThemePanel } from "@/components/website/WebsiteThemePanel";
 import { WebsiteProductPhotosDialog } from "@/components/website/WebsiteProductPhotosDialog";
 import { WebsiteSectionSelect } from "@/components/website/WebsiteSectionSelect";
 import { WebsiteColumnsButton, useWebsiteColumns } from "@/components/website/WebsiteColumnsButton";
+import { WebsiteBarcodesButton } from "@/components/website/WebsiteBarcodesButton";
 import { StoreDomainSettings } from "@/components/settings/StoreDomainSettings";
 import {
   WebsiteProductDetailsDialog,
@@ -1029,8 +1030,11 @@ function AddProducts({
                   </TableCell>
                 ) : null}
                 {show("barcode") ? (
-                  <TableCell className={cn(INSIGHTS_BODY_CELL, WEBSITE_BARCODE_CELL)}>
-                    {variantMeta?.barcodesLabel ?? "—"}
+                  <TableCell className={INSIGHTS_BODY_CELL}>
+                    <WebsiteBarcodesButton
+                      productName={p.product_name || "Product"}
+                      rows={productsQuery.data?.variants?.[p.id] ?? EMPTY_BARCODE_ROWS}
+                    />
                   </TableCell>
                 ) : null}
                 {show("colour") ? (
@@ -1556,7 +1560,7 @@ function PublishedCatalogue({
                       product={product}
                       categoryLabel={product?.category || "—"}
                       sizesLabel={pieceLabels?.sizesLabel ?? "—"}
-                      barcodesLabel={pieceLabels?.barcodesLabel ?? "—"}
+                      barcodeRows={listingVariants}
                       colorsLabel={pieceLabels?.colorsLabel ?? "—"}
                       stockLabel={publicStock.label}
                       salePrice={listing.display_price ?? stock?.price ?? product?.default_sale_price ?? null}
@@ -1594,14 +1598,14 @@ function PublishedCatalogue({
 }
 
 /** Barcodes wrap inside a fixed width instead of stretching the table. */
-const WEBSITE_BARCODE_CELL = "max-w-[15rem] whitespace-normal break-words font-mono text-[13px] leading-snug tabular-nums text-slate-800";
+const EMPTY_BARCODE_ROWS: VariantRow[] = [];
 
 function SortableListingRow({
   listing,
   product,
   categoryLabel,
   sizesLabel,
-  barcodesLabel,
+  barcodeRows,
   colorsLabel,
   stockLabel,
   salePrice,
@@ -1618,7 +1622,8 @@ function SortableListingRow({
   product?: CatalogProduct;
   categoryLabel: string;
   sizesLabel: string;
-  barcodesLabel: string;
+  /** Size lines of this listing, for the Barcodes window. */
+  barcodeRows: VariantRow[];
   colorsLabel: string;
   stockLabel: string;
   salePrice: number | null;
@@ -1779,7 +1784,11 @@ function SortableListingRow({
       {show("category") ? <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600")}>{categoryLabel}</TableCell> : null}
       {show("brand") ? <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600")}>{product?.brand || "—"}</TableCell> : null}
       {show("size") ? <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600 text-sm")}>{sizesLabel}</TableCell> : null}
-      {show("barcode") ? <TableCell className={cn(INSIGHTS_BODY_CELL, WEBSITE_BARCODE_CELL)}>{barcodesLabel}</TableCell> : null}
+      {show("barcode") ? (
+        <TableCell className={INSIGHTS_BODY_CELL}>
+          <WebsiteBarcodesButton productName={product?.product_name || "Product"} rows={barcodeRows} />
+        </TableCell>
+      ) : null}
       {show("colour") ? <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-600 text-sm")}>{colorsLabel}</TableCell> : null}
       {show("section") ? (
       <TableCell className={INSIGHTS_BODY_CELL}>
