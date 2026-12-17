@@ -90,3 +90,36 @@ export const sizeGroupOrderComparator = (order: readonly string[]) => {
   };
   return (a: string, b: string): number => rank(a) - rank(b) || compareSizes(a, b);
 };
+
+/**
+ * A size group's sizes in serial order (4, 5, 6 … / S, M, L …). A group named like "11X1"
+ * (first number bigger than the last) wraps: kids 11, 12, 13 come before 1.
+ */
+export function orderSizeGroupSizes(groupName: string, sizes: readonly string[]): string[] {
+  const sorted = [...sizes].sort(compareSizes);
+  const m = /^\s*(\d+(?:\.\d+)?)\s*[X×-]\s*(\d+(?:\.\d+)?)\s*$/i.exec(groupName ?? "");
+  if (!m) return sorted;
+  const from = parseFloat(m[1]);
+  const to = parseFloat(m[2]);
+  if (!(from > to)) return sorted;
+  const wraps = (s: string) => isPureNumericSize(s) && parseFloat(s) >= from;
+  return [...sorted.filter(wraps), ...sorted.filter((s) => !wraps(s))];
+}
+
+/**
+ * Sizes of a group after adding new ones (e.g. from an Excel import). A group whose sizes are
+ * already in serial order stays in serial order; a group someone arranged by hand keeps its
+ * order and each new size goes where it belongs among the others.
+ */
+export function addSizesToGroupOrder(groupName: string, current: readonly string[], added: readonly string[]): string[] {
+  if (added.length === 0) return [...current];
+  const inOrder = orderSizeGroupSizes(groupName, current).every((s, i) => s === current[i]);
+  if (inOrder) return orderSizeGroupSizes(groupName, [...current, ...added]);
+  const out = [...current];
+  for (const size of added) {
+    const cmp = sizeGroupOrderComparator(out);
+    const at = out.findIndex((s) => cmp(size, s) < 0);
+    out.splice(at === -1 ? out.length : at, 0, size);
+  }
+  return out;
+}
