@@ -37,6 +37,8 @@ export type WebsitePickerData = {
   products: WebsitePickerProduct[];
   stock: Record<string, { qty: number; price: number | null }>;
   labels: Record<string, VariantPieceLabels>;
+  /** Sizes in stock per product, for the Barcodes window. */
+  variants?: Record<string, WebsitePickerVariant[]>;
 };
 
 type Db = { from: (table: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -112,8 +114,11 @@ export function pickInStockProducts(
   const stock: WebsitePickerData["stock"] = {};
   for (const id of shown) if (stockAll[id]) stock[id] = stockAll[id];
   // Sizes / colours / barcodes of the pieces in stock only.
-  const labels = aggregateVariantRows(variants.filter((v) => shown.has(v.product_id) && (Number(v.stock_qty) || 0) > 0));
-  return { products: list, stock, labels };
+  const inStock = variants.filter((v) => shown.has(v.product_id) && (Number(v.stock_qty) || 0) > 0);
+  const labels = aggregateVariantRows(inStock);
+  const byProduct: Record<string, WebsitePickerVariant[]> = {};
+  for (const v of inStock) (byProduct[v.product_id] ||= []).push(v);
+  return { products: list, stock, labels, variants: byProduct };
 }
 
 export async function fetchWebsitePickerData(db: Db, orgId: string, search: string): Promise<WebsitePickerData> {
