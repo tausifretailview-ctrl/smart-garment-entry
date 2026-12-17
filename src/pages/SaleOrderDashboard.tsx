@@ -1,5 +1,6 @@
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { SaleOrderHistoryDialog } from "@/components/SaleOrderHistoryDialog";
 import { useIsRestoring, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useSettings } from "@/hooks/useSettings";
@@ -201,6 +202,8 @@ export default function SaleOrderDashboard() {
   const [customerFilter, setCustomerFilter] = useState<string>("all");
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
   const [orderToDelete, setOrderToDelete] = useState<any>(null);
+  // History window from the Order No (Dec 2026).
+  const [historyOrderId, setHistoryOrderId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const queryClient = useQueryClient();
@@ -1493,8 +1496,25 @@ export default function SaleOrderDashboard() {
                             />
                           ) : null}
                         </TableCell>
-                        <TableCell className={cn(SO_TD, "whitespace-nowrap font-semibold text-slate-900 tabular-nums")}>{order.order_number}</TableCell>
-                        <TableCell className={cn(SO_TD, "whitespace-nowrap text-slate-700 tabular-nums")}>{format(new Date(order.order_date), 'dd/MM/yyyy')}</TableCell>
+                        <TableCell className={cn(SO_TD, "whitespace-nowrap font-semibold text-slate-900 tabular-nums")}>
+                          <button
+                            type="button"
+                            className="font-semibold text-slate-900 underline-offset-4 hover:text-blue-700 hover:underline"
+                            title="Open history: every change with its time"
+                            data-testid="sale-order-history-open"
+                            onClick={() => setHistoryOrderId(order.id)}
+                          >
+                            {order.order_number}
+                          </button>
+                        </TableCell>
+                        <TableCell className={cn(SO_TD, "whitespace-nowrap text-slate-700 tabular-nums")}>
+                          <div className="leading-5">{format(new Date(order.order_date), 'dd/MM/yyyy')}</div>
+                          {order.created_at ? (
+                            <div className="text-xs leading-4 text-slate-500" data-testid="sale-order-time">
+                              {format(new Date(order.created_at), 'hh:mm a')}
+                            </div>
+                          ) : null}
+                        </TableCell>
                         <TableCell className={SO_TD}>
                           <div className="leading-5">
                             <button
@@ -1682,6 +1702,13 @@ export default function SaleOrderDashboard() {
       </div>
 
       {/* Delete Dialog */}
+      <SaleOrderHistoryDialog
+        open={!!historyOrderId}
+        onOpenChange={(open) => { if (!open) setHistoryOrderId(null); }}
+        orderId={historyOrderId}
+        organizationId={currentOrganization?.id}
+      />
+
       <AlertDialog open={confirmMergeOrders} onOpenChange={(open) => { if (!mergingOrders) setConfirmMergeOrders(open); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
