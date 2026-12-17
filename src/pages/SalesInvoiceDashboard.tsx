@@ -190,6 +190,8 @@ import {
   syncVisibleInvoiceStaleFields,
 } from "@/utils/invoiceDashboardData";
 import { isSaleInvoiceCancelled } from "@/utils/saleInvoiceStatus";
+import { buildSalesExportRow, fetchSalesExportExtras, salesExportTotalRow } from "@/utils/salesInvoiceExport";
+import type { SaleSettingsTaxDefaults } from "@/utils/gstRegisterUtils";
 import { invalidateAfterCustomerPaymentMutation } from "@/utils/invalidateDashboardQueries";
 import { patchPosDashboardSalePayment } from "@/utils/posDashboardSales";
 import { invalidateSalesQueriesNow } from "@/utils/deferredSalesInvalidation";
@@ -1593,6 +1595,30 @@ export default function SalesInvoiceDashboard() {
     return { ...baseStats, pendingAmount: reconciledPendingAmount };
   }, [baseStats, reconciledPendingAmount]);
 
+  /** Excel rows with taxable value, GST, other charges and round off (salesInvoiceExport.ts). */
+  const buildInvoiceExportSheetRows = useCallback(
+    async (rows: any[], balanceOf: (inv: any) => number) => {
+      const { linesBySale, extrasBySale } = await fetchSalesExportExtras(rows.map((inv: any) => String(inv.id)));
+      const businessGstin = String((settings as any)?.gst_number || "");
+      const saleSettingsForTax = ((settings as any)?.sale_settings as SaleSettingsTaxDefaults | null) || null;
+      return rows.map((inv: any) =>
+        buildSalesExportRow({
+          inv,
+          lines: linesBySale.get(String(inv.id)) || [],
+          extras: extrasBySale.get(String(inv.id)),
+          balance: balanceOf(inv),
+          creditNoteAdj: saleReturnAdjustAmount(inv),
+          paymentStatus: formatInvoiceDashboardPaymentStatusLabel(inv),
+          formattedDate: inv.sale_date ? format(new Date(inv.sale_date), "dd/MM/yyyy") : "",
+          businessGstin,
+          saleSettings: saleSettingsForTax,
+          cancelled: isSaleInvoiceCancelled(inv),
+        }),
+      );
+    },
+    [settings],
+  );
+
   const handleExportExcel = useCallback(async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!currentOrganization?.id) return;
@@ -1601,24 +1627,9 @@ export default function SalesInvoiceDashboard() {
 
       const allRows = await fetchInvoiceDashboardExportRows(supabase, dashboardFilters);
 
-      const exportData = allRows.map((inv: any) => ({
-        'Invoice No': inv.sale_number || '',
-        'Date': inv.sale_date ? format(new Date(inv.sale_date), 'dd/MM/yyyy') : '',
-        'Customer': inv.customer_name || '',
-        'Phone': inv.customer_phone || '',
-        'Qty': inv.total_qty || 0,
-        'Gross Amount': inv.gross_amount || 0,
-        'Discount': (inv.discount_amount || 0) + (inv.flat_discount_amount || 0),
-        'Net Amount': inv.net_amount || 0,
-        'Paid Amount': inv.paid_amount || 0,
-        'Balance': invoiceOutstandingAmount(inv),
-        'Credit Note Adj.': saleReturnAdjustAmount(inv),
-        'Payment Status': formatInvoiceDashboardPaymentStatusLabel(inv),
-        'Delivery Status': inv.delivery_status || '',
-        'Salesman': inv.salesman || '',
-      }));
+      const exportData = await buildInvoiceExportSheetRows(allRows, invoiceOutstandingAmount);
       const XLSX = await loadXlsx();
-      const ws = XLSX.utils.json_to_sheet(exportData);
+      const ws = XLSX.utils.json_to_sheet([...exportData, salesExportTotalRow(exportData)]);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Sales Invoices');
       XLSX.writeFile(wb, `Sales_Invoices_All_${format(new Date(), 'dd-MM-yyyy')}.xlsx`);
@@ -1626,7 +1637,7 @@ export default function SalesInvoiceDashboard() {
     } catch (err: any) {
       toast({ title: "Export Failed", description: err.message, variant: "destructive" });
     }
-  }, [currentOrganization?.id, dashboardFilters, toast]);
+  }, [buildInvoiceExportSheetRows, currentOrganization?.id, dashboardFilters, toast]);
 
   // Memoized event handlers
   const selectableInvoices = useMemo(
@@ -1804,30 +1815,15 @@ export default function SalesInvoiceDashboard() {
     toast,
   ]);
 
-  const mapInvoiceExportRow = useCallback((inv: any) => ({
-    "Invoice No": inv.sale_number || "",
-    Date: inv.sale_date ? format(new Date(inv.sale_date), "dd/MM/yyyy") : "",
-    Customer: inv.customer_name || "",
-    Phone: inv.customer_phone || "",
-    Qty: inv.total_qty || 0,
-    "Gross Amount": inv.gross_amount || 0,
-    Discount: (inv.discount_amount || 0) + (inv.flat_discount_amount || 0),
-    "Net Amount": inv.net_amount || 0,
-    "Paid Amount": inv.paid_amount || 0,
-    Balance: invoiceBalanceDue(inv),
-    "Credit Note Adj.": saleReturnAdjustAmount(inv),
-    "Payment Status": formatInvoiceDashboardPaymentStatusLabel(inv),
-    "Delivery Status": inv.delivery_status || "",
-    Salesman: inv.salesman || "",
-  }), [invoiceBalanceDue]);
+
 
   const handleBulkExport = useCallback(async () => {
     if (!bulkSelectedRows.length) return;
     setBulkBusyAction("export");
     try {
-      const exportData = bulkSelectedRows.map(mapInvoiceExportRow);
+      const exportData = await buildInvoiceExportSheetRows(bulkSelectedRows, invoiceBalanceDue);
       const XLSX = await loadXlsx();
-      const ws = XLSX.utils.json_to_sheet(exportData);
+      const ws = XLSX.utils.json_to_sheet([...exportData, salesExportTotalRow(exportData)]);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Sales Invoices");
       XLSX.writeFile(
@@ -1847,7 +1843,7 @@ export default function SalesInvoiceDashboard() {
     } finally {
       setBulkBusyAction(null);
     }
-  }, [bulkSelectedRows, mapInvoiceExportRow, toast]);
+  }, [bulkSelectedRows, buildInvoiceExportSheetRows, invoiceBalanceDue, toast]);
 
   const handleBulkMarkPaidConfirm = useCallback(async () => {
     if (!currentOrganization?.id || !bulkSelectedRows.length) return;
