@@ -3,8 +3,12 @@ import { Capacitor, CapacitorHttp, registerPlugin } from "@capacitor/core";
 import type { BackgroundGeolocationPlugin } from "@capacitor-community/background-geolocation";
 import { supabase } from "@/integrations/supabase/client";
 import { istCalendarYmd } from "@/lib/localDayBounds";
+import { LocalNotifications } from "@capacitor/local-notifications";
+import { setLocationSharingActive } from "@/lib/locationSharingActive";
 import {
   enqueuePoint,
+  heartbeatPoint,
+  HEARTBEAT_EVERY_MS,
   isWithinWindow,
   shouldKeepPoint,
   type LocationPoint,
@@ -88,9 +92,8 @@ export function readConsent(orgId: string, userId: string): "accepted" | "declin
   }
 }
 
-async function sendPoints(organizationId: string, points: LocationPoint[], deviceId: string | null): Promise<void> {
-  if (points.length === 0) return;
-  const payload = points.map((p) => ({ lat: p.lat, lng: p.lng, accuracy: p.accuracy, at: p.at, source: p.source }));
+/** Calls a database function; on the Android app through the native HTTP client. */
+async function callRpc(name: string, args: Record<string, unknown>): Promise<void> {
   if (Capacitor.isNativePlatform()) {
     // Android throttles requests made by the web view after ~5 min in the background; the
     // native HTTP client keeps working there.
@@ -98,23 +101,94 @@ async function sendPoints(organizationId: string, points: LocationPoint[], devic
     const token = data.session?.access_token;
     if (!token) throw new Error("Not signed in");
     const res = await CapacitorHttp.post({
-      url: `${import.meta.env.VITE_SUPABASE_URL}/rest/v1/rpc/record_salesman_locations`,
+      url: `${import.meta.env.VITE_SUPABASE_URL}/rest/v1/rpc/${name}`,
       headers: {
         "Content-Type": "application/json",
         apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
         Authorization: `Bearer ${token}`,
       },
-      data: { p_organization_id: organizationId, p_points: payload, ...(deviceId ? { p_device_id: deviceId } : {}) },
+      data: args,
     });
-    if (res.status >= 300) throw new Error(`Location send failed (${res.status})`);
+    if (res.status >= 300) throw Object.assign(new Error(`${name} failed (${res.status})`), { status: res.status });
     return;
   }
-  const { error } = await (supabase as any).rpc("record_salesman_locations", {
+  const { error } = await (supabase as any).rpc(name, args);
+  if (error) throw error;
+}
+
+async function sendPoints(organizationId: string, points: LocationPoint[], deviceId: string | null): Promise<void> {
+  if (points.length === 0) return;
+  const payload = points.map((p) => ({ lat: p.lat, lng: p.lng, accuracy: p.accuracy, at: p.at, source: p.source }));
+  await callRpc("record_salesman_locations", {
     p_organization_id: organizationId,
     p_points: payload,
     ...(deviceId ? { p_device_id: deviceId } : {}),
   });
-  if (error) throw error;
+}
+
+/**
+ * SQL 188: the phone tells the shop whether it is sharing (or why not: notice not accepted,
+ * permission refused, GPS off), so the owner's page can say why a salesman has no location.
+ * Before SQL 188 the function is missing: not tried again until the app opens again.
+ */
+let statusReportMissing = false;
+async function reportStatus(organizationId: string, deviceId: string, status: TrackerStatus): Promise<void> {
+  if (statusReportMissing || status === "off") return;
+  try {
+    await callRpc("report_salesman_tracking_status", { p_organization_id: organizationId, p_device_id: deviceId, p_status: status });
+  } catch (e) {
+    const err = e as { status?: number; code?: string; message?: string };
+    if (err.status === 404 || err.code === "PGRST202" || /report_salesman_tracking_status|could not find the function/i.test(String(err.message ?? ""))) {
+      statusReportMissing = true;
+    }
+  }
+}
+
+/**
+ * A phone notification each work day at the start of work hours ("Start your day"): tapping it
+ * opens the app, which starts sharing. The location service only runs after the app is opened
+ * (and stops when it is swiped away), so a salesman who never opened the app had no route.
+ */
+const MORNING_REMINDER_ID = 880_001;
+const MORNING_CHANNEL_ID = "fs-location-start";
+async function syncMorningReminder(trackingWindow: TrackingWindow | null, consentAccepted: boolean): Promise<void> {
+  if (!Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable("LocalNotifications")) return;
+  try {
+    await LocalNotifications.cancel({ notifications: [{ id: MORNING_REMINDER_ID }] });
+    if (!trackingWindow || !consentAccepted) return;
+    let perm = (await LocalNotifications.checkPermissions()).display;
+    if (perm === "prompt" || perm === "prompt-with-rationale") perm = (await LocalNotifications.requestPermissions()).display;
+    if (perm !== "granted") return;
+    try {
+      await LocalNotifications.createChannel({
+        id: MORNING_CHANNEL_ID,
+        name: "Start of work hours",
+        description: "Reminder to open Field Sales at the start of work hours",
+        importance: 4,
+        visibility: 1,
+        vibration: true,
+      });
+    } catch {
+      /* older Android: no channels */
+    }
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: MORNING_REMINDER_ID,
+          title: "Start your day in Field Sales",
+          body: "Tap to open the app so the shop sees your route today. Keep it running; do not swipe it away.",
+          channelId: MORNING_CHANNEL_ID,
+          schedule: {
+            on: { hour: Math.floor(trackingWindow.startMin / 60), minute: trackingWindow.startMin % 60 },
+            allowWhileIdle: true,
+          },
+          extra: { kind: "fs-location-start" },
+        },
+      ],
+    });
+  } catch {
+    /* notifications not available: the app still shares when opened */
+  }
 }
 
 export function useSalesmanLocationTracker(opts: {
@@ -190,6 +264,8 @@ export function useSalesmanLocationTracker(opts: {
   }, [organizationId, userId]);
 
   const lastKeptRef = useRef<LocationPoint | null>(null);
+  /** The latest reading from the phone (kept or not), for the "still here" heartbeat. */
+  const lastReadingRef = useRef<(LocationPoint & { readAtMs: number }) | null>(null);
   const queueRef = useRef<LocationPoint[]>([]);
   const sendingRef = useRef(false);
 
@@ -235,6 +311,7 @@ export function useSalesmanLocationTracker(opts: {
     const onReading = (lat: number, lng: number, accuracy: number | null, time: number | null, source: LocationPoint["source"]) => {
       if (stopped) return;
       const point: LocationPoint = { lat, lng, accuracy, at: new Date(time ?? Date.now()).toISOString(), source };
+      lastReadingRef.current = { ...point, readAtMs: Date.now() };
       if (!shouldKeepPoint(lastKeptRef.current, point)) return;
       lastKeptRef.current = point;
       queueRef.current = enqueuePoint(queueRef.current, point);
@@ -293,13 +370,57 @@ export function useSalesmanLocationTracker(opts: {
     }
 
     const sendTimer = window.setInterval(() => void flush(), SEND_EVERY_MS);
+    // Standing still (in a shop): no new reading comes; the last one is sent again so the owner
+    // sees him live at that place and how long he stayed.
+    const heartbeatTimer = window.setInterval(() => {
+      if (stopped) return;
+      const point = heartbeatPoint(lastReadingRef.current, lastKeptRef.current, Date.now());
+      if (!point) return;
+      lastKeptRef.current = point;
+      queueRef.current = enqueuePoint(queueRef.current, point);
+      writeJson(qKey, queueRef.current);
+      void flush();
+    }, HEARTBEAT_EVERY_MS / 2);
     return () => {
       stopped = true;
+      lastReadingRef.current = null;
       window.clearInterval(sendTimer);
+      window.clearInterval(heartbeatTimer);
       removeWatcher?.();
       void flush();
     };
   }, [enabled, wanted, consent, organizationId, userId, attempt]);
+
+  // The phone tells the shop its sharing status: when it changes, and every 2 minutes while in
+  // work hours (so the owner can tell "app closed" from "standing still").
+  const statusRef = useRef(status);
+  statusRef.current = status;
+  useEffect(() => {
+    const deviceId = deviceIdRef.current;
+    if (!organizationId || !deviceId || status === "off") return;
+    void reportStatus(organizationId, deviceId, status);
+    if (!wanted) return;
+    const id = window.setInterval(() => {
+      const d = deviceIdRef.current;
+      if (d) void reportStatus(organizationId, d, statusRef.current);
+    }, 2 * 60_000);
+    return () => window.clearInterval(id);
+  }, [organizationId, status, wanted, opts.deviceId]);
+
+  // Back key on Home keeps the app in the background while sharing (closing it stops sharing).
+  useEffect(() => {
+    setLocationSharingActive(wanted && (status === "on" || status === "starting"));
+    return () => setLocationSharingActive(false);
+  }, [wanted, status]);
+
+  // Daily "Start your day" phone notification at the start of work hours.
+  useEffect(() => {
+    if (!enabled) {
+      void syncMorningReminder(null, false);
+      return;
+    }
+    void syncMorningReminder(trackingWindow, consent === "accepted");
+  }, [enabled, trackingWindow?.startMin, consent]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** The app's page in the phone's Settings (to allow location). */
   const openSettings = useCallback(() => {

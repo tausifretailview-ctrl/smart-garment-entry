@@ -20,6 +20,9 @@ export type SalesmanDeviceRow = {
   last_seen_at: string | null;
   last_refused_at: string | null;
   last_refused_label: string | null;
+  /** SQL 188: what the phone last said about sharing (on, denied, gps-off, …). */
+  tracking_status?: string | null;
+  tracking_status_at?: string | null;
 };
 
 const shortDate = (iso: string) =>

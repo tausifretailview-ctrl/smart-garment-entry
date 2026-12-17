@@ -22,6 +22,8 @@ import {
   groupTrailIntoStops,
   isBrowserDevice,
   resolveTrackingWindow,
+  salesmanLiveState,
+  isWithinWindow,
   routeColor,
   routeSummary,
   shiftYmd,
@@ -47,7 +49,8 @@ type DeviceRpc = (
 ) => PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>;
 
 /** A salesman counts as "live" when his last point is this recent. */
-const LIVE_WITHIN_MS = 10 * 60_000;
+/** The phone sends a point at least every 2 minutes while sharing (heartbeat), so 6 min without one is not live. */
+const LIVE_WITHIN_MS = 6 * 60_000;
 /** Routes drawn together on the map (salesmen with points today). */
 const MAX_OVERVIEW_ROUTES = 25;
 
@@ -61,6 +64,12 @@ const minutesLabel = (mins: number) => {
 const istToday = () => istCalendarYmd();
 const istTime = (iso: string) =>
   new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+/** "6:08 pm" today, "12 Dec 3:30 pm" on another day. */
+const dayTimeLabel = (iso: string) => {
+  const day = (d: string) => new Date(d).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
+  if (day(iso) === day(new Date().toISOString())) return istTime(iso);
+  return `${new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })} ${istTime(iso)}`;
+};
 
 function AreaName({ lat, lng }: { lat: number; lng: number }) {
   const [name, setName] = useState<string | null>(() => cachedAreaName(lat, lng));
@@ -286,8 +295,9 @@ export default function SalesmanLocations() {
       return (data ?? []) as LiveRow[];
     },
     enabled: !!orgId,
-    staleTime: 30_000,
-    refetchInterval: 60_000,
+    staleTime: 15_000,
+    // Like a delivery app: positions move on the map every 30 seconds.
+    refetchInterval: 30_000,
   });
 
   // Each salesman's phone (SQL 116; before that SQL is run the page shows no phone lines).
@@ -464,6 +474,16 @@ export default function SalesmanLocations() {
           {rows.map((r) => {
             const has = r.lat !== null && r.lng !== null && !!r.recorded_at;
             const live = has && Date.now() - Date.parse(r.recorded_at as string) <= LIVE_WITHIN_MS;
+            const dev = deviceByUser.get(r.user_id) ?? null;
+            const state = salesmanLiveState({
+              nowMs: Date.now(),
+              inHours: isWithinWindow(window, new Date()),
+              lastPointAt: has ? (r.recorded_at as string) : null,
+              phoneSeenAt: dev?.last_seen_at ?? null,
+              phoneStatus: dev?.tracking_status ?? null,
+              phoneStatusAt: dev?.tracking_status_at ?? null,
+              timeLabel: dayTimeLabel,
+            });
             return (
               <li
                 key={r.user_id}
@@ -498,6 +518,12 @@ export default function SalesmanLocations() {
                     </span>
                   )}
                 </div>
+                {(state.kind === "problem" || state.kind === "silent") && (
+                  <p className="mt-1 rounded bg-red-50 px-2 py-1 text-xs text-red-800" data-testid="salesman-live-hint">
+                    <span className="font-semibold">{state.text}.</span>
+                    {state.hint ? ` ${state.hint}` : ""}
+                  </p>
+                )}
                 {has && (
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
                     <span className="min-w-0 flex-1 text-[15px] font-medium" data-testid="salesman-area">
@@ -558,7 +584,7 @@ export default function SalesmanLocations() {
         </div>
       )}
       {dataUpdatedAt > 0 && !error && (
-        <p className="text-[11px] text-muted-foreground">Updated {istTime(new Date(dataUpdatedAt).toISOString())}; refreshes every minute.</p>
+        <p className="text-[11px] text-muted-foreground">Updated {istTime(new Date(dataUpdatedAt).toISOString())}; refreshes every 30 seconds.</p>
       )}
     </WorkspacePage>
   );

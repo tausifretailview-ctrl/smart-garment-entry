@@ -109,9 +109,8 @@ const SalesmanLayout = () => {
   const locationStatusText =
     liveLocation.status === "on"
       ? "Location on (work hours)"
-      : liveLocation.status === "starting"
-        ? "Location: finding you…"
-        : liveLocation.status === "outside-hours"
+      : // "Finding you…" is not shown (Tausif, Dec 2026): the line appears once the location is on.
+        liveLocation.status === "outside-hours"
           ? `Location from ${trackingFrom} to ${trackingTo}`
           : liveLocation.status === "denied"
             ? // Android: "Approximate" alone also counts as not allowed (precise location is needed).
@@ -705,6 +704,10 @@ const SalesmanLayout = () => {
               <span className="block">
                 Nothing is collected outside these hours. While it is on, the phone shows a "sharing location"
                 notification. Locations are kept for 7 days and are not shared with anyone else.
+              </span>
+              <span className="block rounded-md bg-orange-50 px-2 py-1.5 text-orange-900" data-testid="field-sales-location-keep-on">
+                To keep it on all day: do not swipe the app away from recent apps, and in the phone's
+                Settings → Apps → Field Sales → Battery choose <b>Unrestricted</b> (no battery saver).
               </span>
             </AlertDialogDescription>
           </AlertDialogHeader>
