@@ -62,7 +62,7 @@ interface ExcelImportDialogProps {
   title: string;
   sampleData: Record<string, any>[];
   sampleFileName: string;
-  importType?: 'supplier' | 'customer' | 'product' | 'purchase';
+  importType?: 'supplier' | 'customer' | 'product' | 'purchase' | 'sale_bill';
   /** Extra choices shown above the import preview once a file is read (Product Entry: update existing). */
   extraOptions?: ReactNode;
 }
@@ -568,14 +568,21 @@ export const ExcelImportDialog = ({
                   <div className="bg-muted/50 rounded-lg p-4 space-y-1">
                     <p className="font-medium">Import Preview:</p>
                     <p className="text-sm text-muted-foreground">
-                      • {stats.totalRows} rows will be imported
+                      • {stats.totalRows} rows will be {importType === 'sale_bill' ? 'added to the bill' : 'imported'}
                     </p>
+                    {importType !== 'sale_bill' && (<>
                     <p className="text-sm text-muted-foreground">
                       • {stats.uniqueProducts} unique products detected
                     </p>
                     <p className="text-sm text-muted-foreground">
                       • {stats.autoGenerateBarcodes} barcodes will be auto-generated
                     </p>
+                    </>)}
+                    {importType === 'sale_bill' && (
+                      <p className="text-sm text-muted-foreground">
+                        • Items are found by Barcode, else by Item Name + Size (+ Colour). Rows not found or short of stock are listed after the import; nothing is saved until you save the bill.
+                      </p>
+                    )}
                   </div>
                 )}
 
