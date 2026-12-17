@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Camera, CheckCircle2, ChevronDown, ChevronUp, FileDown, Loader2, Package, Play, Search, Truck, Undo2, X } from "lucide-react";
+import { Camera, CheckCircle2, ChevronDown, ChevronUp, FileDown, Loader2, Package, Play, Printer, Search, Truck, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -247,6 +247,23 @@ const DispatchDashboard = () => {
     }
   };
 
+  // Packing tab: print the Sale Bill in A4 landscape (size-wise) with the cartons, bundles and
+  // transport typed in Pack — the bill's Print Preview opens on the Sale Bill dashboard.
+  const printPackedInvoice = async (r: DispatchOrderRow) => {
+    setBusy(r.id);
+    try {
+      const target = await loadDispatchTarget(supabase, r);
+      if (target.table !== "sales") throw new Error("This order has no Sale Bill yet");
+      orgNavigate(
+        `/sales-invoice-dashboard?printInvoice=${encodeURIComponent(target.id)}&printTemplate=wholesale-size-a4-landscape`,
+      );
+    } catch (e) {
+      toast.error("Could not open the invoice", { description: e instanceof Error ? e.message : undefined });
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const openDetails = async (r: DispatchOrderRow) => {
     setBusy(r.id);
     try {
@@ -291,7 +308,7 @@ const DispatchDashboard = () => {
     }
   };
 
-  const saveDetails = async () => {
+  const saveDetails = async (thenPrint = false) => {
     if (!detailsFor || !orgId) return;
     let details;
     let boxes: number | undefined;
@@ -322,7 +339,13 @@ const DispatchDashboard = () => {
       );
       void queryClient.invalidateQueries({ queryKey: ["invoice-order-extras", orgId] });
       reload();
+      const saved = detailsFor;
       setDetailsFor(null);
+      if (thenPrint && saved.target.table === "sales") {
+        orgNavigate(
+          `/sales-invoice-dashboard?printInvoice=${encodeURIComponent(saved.target.id)}&printTemplate=wholesale-size-a4-landscape`,
+        );
+      }
     } catch (e) {
       toast.error("Not saved", { description: e instanceof Error ? e.message : undefined });
     } finally {
@@ -545,6 +568,21 @@ const DispatchDashboard = () => {
                           >
                             <Package className="h-4 w-4 mr-1" /> {dispatchStepOf(r) === "pending" ? "Pack" : "Packing"}
                           </Button>
+                          {dispatchStepOf(r) !== "pending" ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="border-emerald-600 text-emerald-700 hover:bg-emerald-50"
+                              disabled={busy === r.id}
+                              onClick={() => void printPackedInvoice(r)}
+                              title="Print the Sale Bill (A4 landscape) with cartons, bundles and transport"
+                              aria-label={`Print invoice ${r.order_number}`}
+                              data-testid="dispatch-print-invoice-btn"
+                            >
+                              <Printer className="h-4 w-4 mr-1" /> Print Invoice
+                            </Button>
+                          ) : null}
                           {dispatchStepOf(r) === "packing" ? (
                             <Button
                               type="button"
@@ -811,6 +849,19 @@ const DispatchDashboard = () => {
             <Button type="button" variant="outline" onClick={() => setDetailsFor(null)}>
               Cancel
             </Button>
+            {detailsFor?.target.table === "sales" ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="border-emerald-600 text-emerald-700 hover:bg-emerald-50"
+                disabled={detailsSaving || photoUploading}
+                onClick={() => void saveDetails(true)}
+                title="Save, then print the Sale Bill (A4 landscape) with these cartons, bundles and transport"
+                data-testid="dispatch-pack-save-print"
+              >
+                <Printer className="h-4 w-4 mr-1" /> Save & Print Invoice
+              </Button>
+            ) : null}
             <Button type="button" disabled={detailsSaving || photoUploading} onClick={() => void saveDetails()} data-testid="dispatch-pack-save">
               {detailsSaving ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Package className="h-4 w-4 mr-1" />}
               {detailsFor && !packForm.packedAt && detailsFor.row.dispatch_status === "pending" ? "Save & move to Packing" : "Save"}

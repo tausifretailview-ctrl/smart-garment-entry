@@ -260,6 +260,8 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
     ["Vehicle No", dispatch?.vehicle_no || ""],
     ["L.R. No", lrText],
   ];
+  // Packing note typed in Sales → Dispatch → Pack (e.g. "fragile, 1 loose bundle").
+  const packingNote = String((dispatch as { packing_note?: unknown } | null)?.packing_note ?? "").trim();
 
   const terms = (termsConditions || []).filter((t) => t?.trim());
   const printedTerms = terms.length > 0 ? terms : DEFAULT_TERMS;
@@ -557,11 +559,34 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
         {landscape ? (
           // Landscape: dispatch details as a fourth column instead of a strip (saves a line).
           <div style={{ padding: boxPad, borderLeft: line, minWidth: 0 }} data-testid="wsa4-dispatch">
-            <div style={label}>Dispatch</div>
-            <table style={{ borderCollapse: "collapse", marginTop: "2px" }}>
+            <div style={label}>Packing &amp; Dispatch</div>
+            {/* Cartons / bundles from Sales → Dispatch → Pack, as two boxed counts. */}
+            <div style={{ display: "flex", gap: "4px", marginTop: "2px" }} data-testid="wsa4-packing-counts">
+              {dispatchFields.slice(0, 2).map(([k, v]) => (
+                <div
+                  key={k}
+                  style={{
+                    flex: 1,
+                    display: "flex",
+                    alignItems: "baseline",
+                    justifyContent: "space-between",
+                    gap: "4px",
+                    border: line,
+                    borderRadius: "3px",
+                    padding: "1px 6px",
+                    background: v ? SOFT : undefined,
+                    ...printExact,
+                  }}
+                >
+                  <span style={{ fontSize: "10px", color: MUTED, fontWeight: 700, textTransform: "uppercase" }}>{k}</span>
+                  <span style={{ fontSize: "13.5px", fontWeight: 800, color: INK }}>{v || "—"}</span>
+                </div>
+              ))}
+            </div>
+            <table style={{ borderCollapse: "collapse", marginTop: "1px" }}>
               <tbody>
-                {metaRow("Cartons", `${dispatchFields[0][1] || "—"}   ·   Bundles: ${dispatchFields[1][1] || "—"}`)}
                 {dispatchFields.slice(2).map(([k, v]) => metaRow(k, v || "—"))}
+                {metaRow("Note", packingNote, "wsa4-packing-note")}
               </tbody>
             </table>
           </div>
