@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,7 @@ import { Plus, X } from "lucide-react";
 import { compareSizes } from "@/utils/sizeSort";
 import { displaySaleStockQty, isNonStockTrackedProduct } from "@/utils/productStockDisplay";
 import { advanceSizeQtyFocus } from "@/components/sizeGridEnter";
+import { splitVariantsBySizeGroup } from "@/utils/sizeGridSizeGroupSections";
 import { pricesForTypedMrp, sizeGridNewSizePrices, typedPriceOr } from "@/utils/sizeGridNewSizePrices";
 
 interface Variant {
@@ -22,11 +23,8 @@ interface Variant {
   color?: string;
   barcode?: string;
   isCustomSize?: boolean;
-  /**
-   * Size group this size belongs to (Purchase). When the sizes come from more than one group,
-   * the grid shows them group by group, each under its own heading.
-   */
-  size_group?: string | null;
+  /** Size group of the box (Sale Order: a colour's sizes are shown split by size group). */
+  size_group_id?: string | null;
 }
 
 interface Product {
@@ -86,6 +84,11 @@ interface SizeGridDialogProps {
    * Orders. Shown as an amber "Reserved" tag under Stock; never blocks entry.
    */
   reservedByVariant?: Record<string, { qty: number; tooltip: string }>;
+  /**
+   * Size group names by id. When given and a colour's sizes come from more than one size group
+   * (kids 8-10 and adult 6-11 of one article), each group is its own labelled row of boxes.
+   */
+  sizeGroupNames?: Record<string, string>;
 }
 
 export function SizeGridDialog({
@@ -112,6 +115,7 @@ export function SizeGridDialog({
   newSizePriceFields = false,
   enterAdvancesSize = false,
   reservedByVariant,
+  sizeGroupNames,
 }: SizeGridDialogProps) {
   const { toast } = useToast();
   const [sizeQty, setSizeQty] = useState<{ [size: string]: string }>({});
@@ -158,34 +162,10 @@ export function SizeGridDialog({
   const hasMultipleColors = uniqueColors.length > 1;
 
   // Standard garment size sort helper
-  // Sizes from several size groups (kids 1-13 and 2-5 of one article): group by group.
-  const groupedBySizeGroup = useMemo(
-    () => new Set(variants.map((v) => (v.size_group || "").trim())).size > 1,
-    [variants],
-  );
-  const compareSizeGroups = (a: Variant, b: Variant) => {
-    if (!groupedBySizeGroup) return 0;
-    const ga = (a.size_group || "").trim();
-    const gb = (b.size_group || "").trim();
-    if (ga === gb) return 0;
-    if (!ga || !gb) return ga ? -1 : 1;
-    return ga.localeCompare(gb, undefined, { numeric: true });
-  };
-  const sortBySize = (a: Variant, b: Variant) => compareSizeGroups(a, b) || compareSizes(a.size, b.size);
-  /** Heading before the first size of each size group (only when sizes span several groups). */
-  const sizeGroupHeading = (list: Variant[], index: number) => {
-    if (!groupedBySizeGroup) return null;
-    const group = (list[index].size_group || "").trim();
-    if (index > 0 && (list[index - 1].size_group || "").trim() === group) return null;
-    return (
-      <div
-        className="w-full text-xs font-semibold text-emerald-800 dark:text-emerald-300 border-b border-emerald-200 dark:border-emerald-800 pb-0.5 mt-1"
-        data-testid="size-grid-group-heading"
-      >
-        {group ? `Size group: ${group}` : "Other sizes"}
-      </div>
-    );
-  };
+  const sortBySize = (a: Variant, b: Variant) => compareSizes(a.size, b.size);
+
+  /** One colour's boxes as size group rows (one unlabelled row when there is one group). */
+  const sizeGroupSectionsOf = (list: Variant[]) => splitVariantsBySizeGroup(list, sizeGroupNames);
 
   // Filter variants by selected color and sort by size
   const filteredVariants = useMemo(() => {
@@ -804,15 +784,17 @@ export function SizeGridDialog({
                     </div>
                     
                     {/* Size inputs for this color */}
-                    {colorVariants.length > 0 && (
-                      <div className="flex gap-3 flex-wrap mb-2">
-                        {colorVariants.map((v, index) => (
-                          <Fragment key={v.id}>
-                          {sizeGroupHeading(colorVariants, index)}
-                          <div className="flex flex-col items-center gap-1">
+                    {colorVariants.length > 0 && sizeGroupSectionsOf(colorVariants).map((section, sectionIndex) => (
+                      <div key={section.key} className="mb-2">
+                        {section.label && (
+                          <div className="mb-1 text-xs font-semibold text-amber-800 dark:text-amber-300">Size group {section.label}</div>
+                        )}
+                      <div className="flex gap-3 flex-wrap">
+                        {section.variants.map((v, index) => (
+                          <div key={v.id} className="flex flex-col items-center gap-1">
                             <span className="text-sm font-medium">{v.size.toLowerCase() === 'free' ? 'Qty' : v.size}</span>
                             <input
-                              ref={colorIndex === 0 && index === 0 ? firstInputRef : undefined}
+                              ref={colorIndex === 0 && sectionIndex === 0 && index === 0 ? firstInputRef : undefined}
                               type="number"
                               min="0"
                               data-size-qty="1"
@@ -884,10 +866,10 @@ export function SizeGridDialog({
                               />
                             )}
                           </div>
-                          </Fragment>
                         ))}
                       </div>
-                    )}
+                      </div>
+                    ))}
                     
                     {/* Custom sizes for this color */}
                     {colorCustomSizes.length > 0 && (
@@ -1315,15 +1297,17 @@ export function SizeGridDialog({
                 )}
 
                 {/* Existing Variants Grid */}
-                {filteredVariants.length > 0 && (
-                  <div className="flex gap-3 mb-4 flex-wrap">
-                    {filteredVariants.map((v, index) => (
-                      <Fragment key={v.id}>
-                      {sizeGroupHeading(filteredVariants, index)}
-                      <div className="flex flex-col items-center gap-1">
+                {filteredVariants.length > 0 && sizeGroupSectionsOf(filteredVariants).map((section, sectionIndex) => (
+                  <div key={section.key} className="mb-4">
+                    {section.label && (
+                          <div className="mb-1 text-xs font-semibold text-amber-800 dark:text-amber-300">Size group {section.label}</div>
+                        )}
+                  <div className="flex gap-3 flex-wrap">
+                    {section.variants.map((v, index) => (
+                      <div key={v.id} className="flex flex-col items-center gap-1">
                         <span className="text-sm font-medium">{v.size.toLowerCase() === 'free' ? 'Qty' : v.size}</span>
                         <input
-                          ref={index === 0 ? firstInputRef : undefined}
+                          ref={sectionIndex === 0 && index === 0 ? firstInputRef : undefined}
                           type="number"
                           min="0"
                           data-size-qty="1"
@@ -1383,10 +1367,10 @@ export function SizeGridDialog({
                           />
                         )}
                       </div>
-                      </Fragment>
                     ))}
                   </div>
-                )}
+                  </div>
+                ))}
 
                 {/* Custom Sizes List */}
                 {customSizes.length > 0 && (

@@ -38,8 +38,8 @@ describe("size groups (Dec 2026: kids 2-5 and 1-13 of one article)", () => {
   it("keeps size 2 of two size groups as two boxes", async () => {
     const { mergeRepeatedGridSizes } = await import("./purchaseSizeGridMerge");
     const merged = mergeRepeatedGridSizes([
-      { id: "a", size: "2", color: "BLACK", size_group: "KIDS 2-5" },
-      { id: "b", size: "2", color: "BLACK", size_group: "KIDS 1-13" },
+      { id: "a", size: "2", color: "BLACK", size_group_id: "g25" },
+      { id: "b", size: "2", color: "BLACK", size_group_id: "g113" },
     ]);
     expect(merged.map((m) => m.id).sort()).toEqual(["a", "b"]);
   });

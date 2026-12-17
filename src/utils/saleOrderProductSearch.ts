@@ -12,7 +12,6 @@ import {
 } from "@/utils/productSearch";
 import { resolveVariantColor } from "@/utils/resolveVariantColor";
 import { groupSizeKey, splitSizesBySizeGroup, type SizeGroupDef } from "@/utils/stockSearchGrouping";
-import { compareSizes } from "@/utils/sizeSort";
 
 export const VARIANT_SEARCH_SELECT = `
   id, size, pur_price, sale_price, mrp, barcode, color, stock_qty, product_id,
@@ -55,13 +54,6 @@ export type SaleOrderProductSearchGroup = {
   colorCount: number;
   colors: string[];
   size_range?: string | null;
-  /**
-   * Set when the search is split by size group (Settings → "Show each size group of a product as
-   * its own search result"): this result holds only the sizes of this group (null: no group).
-   * Undefined: not split, every size of the products.
-   */
-  sizeGroupId?: string | null;
-  sizeGroupName?: string | null;
 };
 
 export function buildSaleOrderProductGroupKey(
@@ -507,100 +499,4 @@ export function variantSizeGroupResolver(
     }
     return split.get(groupSizeKey(row.size)) ?? own;
   };
-}
-
-/**
- * One search result per size group: each result keeps only the products and sizes of its group,
- * with its own total stock, size count and size range. Groups come in the order of the shop's
- * size list (smallest first size first); sizes with no group come last.
- */
-export function splitSearchGroupBySizeGroup(
-  group: SaleOrderProductSearchGroup,
-  rows: ReadonlyArray<SizeGroupVariantRow>,
-  ownGroupByProduct: ReadonlyMap<string, string | null>,
-  sizeGroups: ReadonlyArray<SizeGroupDef>,
-): SaleOrderProductSearchGroup[] {
-  const mine = rows.filter((r) => group.productIds.includes(r.product_id));
-  if (mine.length === 0) return [group];
-  const groupOf = variantSizeGroupResolver(mine, ownGroupByProduct, sizeGroups);
-  const byGroup = new Map<string, { id: string | null; rows: SizeGroupVariantRow[] }>();
-  for (const r of mine) {
-    const id = groupOf(r);
-    const key = id ?? "";
-    const entry = byGroup.get(key) ?? { id, rows: [] };
-    entry.rows.push(r);
-    byGroup.set(key, entry);
-  }
-  const defById = new Map(sizeGroups.map((g) => [g.id, g]));
-  const out = Array.from(byGroup.values()).map(({ id, rows: groupRows }) => {
-    const def = id ? defById.get(id) : undefined;
-    const sizes = [...new Set(groupRows.map((r) => String(r.size ?? "").trim()).filter(Boolean))].sort(compareSizes);
-    const productIds = group.productIds.filter((pid) => groupRows.some((r) => r.product_id === pid));
-    const repVariant =
-      group.variants.find((v) => productIds.includes(v.product_id) && groupOf(v) === id) ?? null;
-    const priced = groupRows.find((r) => Number(r.sale_price) > 0);
-    const representative = repVariant ?? {
-      ...group.representative,
-      product_id: productIds[0] ?? group.representative.product_id,
-      sale_price: Number(priced?.sale_price) || group.representative.sale_price,
-    };
-    return {
-      ...group,
-      productIds,
-      representative,
-      variants: group.variants.filter((v) => productIds.includes(v.product_id) && groupOf(v) === id),
-      totalStock: groupRows.reduce((sum, r) => sum + Number(r.stock_qty || 0), 0),
-      sizeCount: sizes.length,
-      size_range: sizes.length > 1 ? `${sizes[0]}-${sizes[sizes.length - 1]}` : sizes[0] ?? null,
-      sizeGroupId: id,
-      sizeGroupName: def?.group_name ?? null,
-      firstSize: sizes[0] ?? "",
-    };
-  });
-  return out
-    .sort((a, b) => {
-      if (!a.sizeGroupId !== !b.sizeGroupId) return a.sizeGroupId ? -1 : 1;
-      return String(a.sizeGroupName ?? "").localeCompare(String(b.sizeGroupName ?? ""), undefined, { numeric: true });
-    })
-    .map(({ firstSize: _f, ...g }) => g);
-}
-
-/** Size group per product and the variant rows (size, stock, price) of these products. */
-export async function fetchSizeGroupRowsForProducts(
-  orgId: string,
-  productIds: string[],
-): Promise<{ rows: SizeGroupVariantRow[]; ownGroupByProduct: Map<string, string | null> }> {
-  const ids = [...new Set(productIds)];
-  const rows: SizeGroupVariantRow[] = [];
-  const ownGroupByProduct = new Map<string, string | null>();
-  for (let i = 0; i < ids.length; i += 100) {
-    const chunk = ids.slice(i, i + 100);
-    const [{ data: products }, { data: variants }] = await Promise.all([
-      supabase.from("products").select("id, size_group_id").eq("organization_id", orgId).in("id", chunk),
-      supabase
-        .from("product_variants")
-        .select("product_id, size, stock_qty, sale_price")
-        .eq("organization_id", orgId)
-        .eq("active", true)
-        .is("deleted_at", null)
-        .in("product_id", chunk),
-    ]);
-    for (const p of products || []) ownGroupByProduct.set(p.id, p.size_group_id ?? null);
-    for (const v of variants || []) rows.push(v as SizeGroupVariantRow);
-  }
-  return { rows, ownGroupByProduct };
-}
-
-/** Sale Order search split by size group (see splitSearchGroupBySizeGroup). */
-export async function splitSaleOrderSearchGroupsBySizeGroup(
-  orgId: string,
-  groups: SaleOrderProductSearchGroup[],
-  sizeGroups: ReadonlyArray<SizeGroupDef>,
-): Promise<SaleOrderProductSearchGroup[]> {
-  if (groups.length === 0) return groups;
-  const { rows, ownGroupByProduct } = await fetchSizeGroupRowsForProducts(
-    orgId,
-    groups.flatMap((g) => g.productIds),
-  );
-  return groups.flatMap((g) => splitSearchGroupBySizeGroup(g, rows, ownGroupByProduct, sizeGroups));
 }

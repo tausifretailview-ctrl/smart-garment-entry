@@ -562,8 +562,8 @@ interface SizeGridVariant {
   last_purchase_date?: string | null;
   /** Product this size belongs to (a row can hold several products of one article). */
   product_id?: string;
-  /** Size group name, set when the grid holds sizes of more than one group. */
-  size_group?: string;
+  /** Size group of the size: the grid shows a row per group when it holds several. */
+  size_group_id?: string | null;
 }
 
 
@@ -886,6 +886,8 @@ const PurchaseEntry = () => {
   const [showSizeGrid, setShowSizeGrid] = useState(false);
   /** Size group of the product open in the size grid, shown in its title. */
   const [sizeGridGroupName, setSizeGridGroupName] = useState("");
+  /** Size group names by id for the open size grid (rows per group when there are several). */
+  const [sizeGridGroupNames, setSizeGridGroupNames] = useState<Record<string, string>>({});
   /** Products of the open size grid by id: each size's line goes on its own product. */
   const sizeGridProductsRef = useRef<Map<string, any>>(new Map());
   const [sizeGridLoading, setSizeGridLoading] = useState(false);
@@ -4499,15 +4501,15 @@ const PurchaseEntry = () => {
       groupIds.length > 0 && currentOrganization?.id
         ? await getSizeGroupsByIds(queryClient, currentOrganization.id, groupIds)
         : new Map<string, { group_name: string; sizes?: string[] }>();
-    const groupNameOfProduct = (pid: string | undefined) => {
-      const gid = pid ? productsById.get(pid)?.size_group_id : null;
-      return (gid && (groupsById.get(gid) as any)?.group_name) || "";
-    };
+    const groupIdOfProduct = (pid: string | undefined): string | null =>
+      (pid ? productsById.get(pid)?.size_group_id : null) || null;
+    setSizeGridGroupNames(
+      Object.fromEntries(groupIds.map((gid) => [gid, String((groupsById.get(gid) as any)?.group_name || "—")])),
+    );
     const groupNames = [...new Set(groupIds.map((gid) => (groupsById.get(gid) as any)?.group_name).filter(Boolean))];
     setSizeGridGroupName(groupNames.length === 1 ? String(groupNames[0]) : "");
-    const showGroupOfSize = groupNames.length > 1;
 
-    let groupSizePlaceholders: Array<GroupSizePlaceholder & { product_id?: string; size_group?: string }> = [];
+    let groupSizePlaceholders: Array<GroupSizePlaceholder & { product_id?: string; size_group_id?: string | null }> = [];
     for (const gid of groupIds) {
       const sizeGroup = groupsById.get(gid) as any;
       const groupProducts = [...productsById.values()].filter((p) => p?.size_group_id === gid);
@@ -4547,7 +4549,7 @@ const PurchaseEntry = () => {
           id: `${m.id}::${gid}`,
           // A new size is made on a product of its own size group.
           product_id: (groupTier[0] as any)?.product_id ?? first.id,
-          ...(showGroupOfSize ? { size_group: sizeGroup.group_name } : {}),
+          size_group_id: gid,
         })),
       );
     }
@@ -4620,7 +4622,7 @@ const PurchaseEntry = () => {
     const mappedVariants = normalizeSizeGridVariants(tierData.map((v: any) => ({
       id: v.id,
       product_id: v.product_id,
-      ...(showGroupOfSize ? { size_group: groupNameOfProduct(v.product_id) } : {}),
+      size_group_id: groupIdOfProduct(v.product_id),
       size: v.size,
       sale_price: v.sale_price || v.products?.default_sale_price,
       pur_price: v.pur_price || v.products?.default_pur_price,
@@ -4639,8 +4641,6 @@ const PurchaseEntry = () => {
       mappedVariants.sort((a, b) => {
         const colorCompare = (a.color || "").localeCompare(b.color || "");
         if (colorCompare !== 0) return colorCompare;
-        const groupCompare = (a.size_group || "").localeCompare(b.size_group || "", undefined, { numeric: true });
-        if (groupCompare !== 0) return groupCompare;
         return compareSizes(a.size, b.size);
       });
     }
@@ -9491,6 +9491,7 @@ const PurchaseEntry = () => {
         reviewMode={sizeGridReviewMode}
         isLoading={sizeGridLoading}
         showPurPrice={sizeGridReviewMode}
+        sizeGroupNames={sizeGridGroupNames}
       />
     </LazyOpen>
   );
