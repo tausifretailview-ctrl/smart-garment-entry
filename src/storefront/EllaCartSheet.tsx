@@ -5,7 +5,7 @@ import {
   checkShopOfferCode,
   loadShopperPerks,
   requestOrderWhatsAppConfirmation,
-  submitStorefrontEnquiry,
+  submitStorefrontOrder,
 } from "./storefrontClient";
 import { EllaUpiPayBlock } from "./EllaUpiPayBlock";
 import { ellaCopy } from "./storefrontTheme";
@@ -210,12 +210,19 @@ export function EllaCartSheet({
     }
     setSubmitting(true);
     try {
-      const result = await submitStorefrontEnquiry({
+      // Holds the stock of every size until the shop bills or cancels the order (Order Book).
+      const result = await submitStorefrontOrder({
         slug,
         customerName: checked.value.customerName,
         customerPhone: checked.value.customerPhone,
-        message: checked.value.message,
+        message: checked.value.message ?? message,
         productId: checked.value.productId,
+        lines: cart.map((line) => ({
+          productId: line.productId,
+          variantId: line.variantId,
+          qty: line.qty,
+          madeToOrder: line.madeToOrder,
+        })),
       });
       if (!result.ok) {
         setError(

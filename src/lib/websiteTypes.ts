@@ -46,6 +46,14 @@ export type WebsiteEnquiryBookedPiece = {
   barcode?: string | null;
 };
 
+/** One line of a website order (SQL 190): `reserved` lines hold stock while the order is open. */
+export type WebsiteOrderLine = {
+  variant_id: string | null;
+  product_id?: string | null;
+  qty: number;
+  reserved?: boolean;
+};
+
 export type WebsiteEnquiry = {
   id: string;
   organization_id: string;
@@ -64,6 +72,11 @@ export type WebsiteEnquiry = {
   kind?: string | null;
   /** Reserve & try: keep the piece aside until this time. */
   hold_until?: string | null;
+  /** Website order lines (kind 'order', SQL 190). */
+  order_lines?: WebsiteOrderLine[] | null;
+  /** Bill made from this website order. */
+  sale_id?: string | null;
+  billed_at?: string | null;
 };
 
 export type PublicStorefrontShop = {

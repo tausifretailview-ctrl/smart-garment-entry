@@ -218,6 +218,48 @@ export async function submitStorefrontEnquiry(payload: {
 }
 
 /**
+ * Website checkout (SQL 190): checks every size still has free stock (stock minus other open
+ * website orders), saves the order and holds its stock until the shop bills or cancels it.
+ * On a database without that SQL the order is saved the old way (no stock held).
+ */
+export async function submitStorefrontOrder(payload: {
+  slug: string;
+  customerName: string;
+  customerPhone: string;
+  message: string;
+  productId?: string | null;
+  lines: Array<{ productId: string; variantId: string | null; qty: number; madeToOrder?: boolean }>;
+}): Promise<{ ok: boolean; error?: string; status?: number }> {
+  const { data, error } = await storefrontClient.rpc("submit_public_storefront_order" as never, {
+    p_slug: payload.slug,
+    p_customer_name: payload.customerName,
+    p_customer_phone: payload.customerPhone,
+    p_message: payload.message,
+    p_product_id: payload.productId ?? null,
+    p_lines: payload.lines.map((line) => ({
+      product_id: line.productId,
+      variant_id: line.variantId,
+      qty: line.qty,
+      mto: line.madeToOrder === true,
+    })),
+  } as never);
+  if (error) {
+    if (isMissingRpcError(error)) return submitStorefrontEnquiry(payload);
+    return { ok: false, error: error.message || "Could not place the order" };
+  }
+  const result = data as { ok?: boolean; error?: string; status?: number } | null;
+  if (!result || result.ok === false) {
+    return { ok: false, error: result?.error || "Could not place the order", status: result?.status };
+  }
+  return { ok: true };
+}
+
+/** PostgREST "function not found" (the SQL that adds it has not run on this database). */
+function isMissingRpcError(error: { code?: string; message?: string }): boolean {
+  return error.code === "PGRST202" || /could not find the function/i.test(String(error.message ?? ""));
+}
+
+/**
  * After a website order is saved: the shop's own WhatsApp (Ezzy ERP WhatsApp / WappConnect) sends
  * the shopper "Order confirmed" text + order PDF (storefront-order-whatsapp). Never blocks the
  * order: any failure is ignored, the order is already with the shop.
