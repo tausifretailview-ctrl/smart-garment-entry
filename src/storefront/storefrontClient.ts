@@ -217,6 +217,32 @@ export async function submitStorefrontEnquiry(payload: {
   return { ok: true };
 }
 
+/**
+ * After a website order is saved: the shop's own WhatsApp (Ezzy ERP WhatsApp / WappConnect) sends
+ * the shopper "Order confirmed" text + order PDF (storefront-order-whatsapp). Never blocks the
+ * order: any failure is ignored, the order is already with the shop.
+ */
+export function requestOrderWhatsAppConfirmation(payload: {
+  slug: string;
+  customerPhone: string;
+  /** The exact enquiry text just saved; the server only sends for that saved order. */
+  message: string;
+  orderRef: string;
+  lines: Array<{ productId: string; code: string; size: string | null; qty: number; priceLabel: string }>;
+}): void {
+  try {
+    const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+    void fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/storefront-order-whatsapp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: key, Authorization: `Bearer ${key}` },
+      body: JSON.stringify(payload),
+      keepalive: true,
+    }).catch(() => undefined);
+  } catch {
+    /* order already placed */
+  }
+}
+
 /** Reward points on this mobile at this shop. Null when the lookup is unavailable (SQL not applied, throttled). */
 export async function loadShopperPerks(slug: string, phone: string): Promise<StorefrontPerks | null> {
   try {

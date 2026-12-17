@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { validateEnquiryInput } from "@/lib/storefrontEnquiry";
 import { formatStorefrontPrice } from "@/lib/storefrontStock";
-import { checkShopOfferCode, loadShopperPerks, submitStorefrontEnquiry } from "./storefrontClient";
+import {
+  checkShopOfferCode,
+  loadShopperPerks,
+  requestOrderWhatsAppConfirmation,
+  submitStorefrontEnquiry,
+} from "./storefrontClient";
 import { EllaUpiPayBlock } from "./EllaUpiPayBlock";
 import { ellaCopy } from "./storefrontTheme";
 import {
@@ -225,6 +230,19 @@ export function EllaCartSheet({
         buildEllaOrderWhatsAppText({ shopName, orderRef: ref, cart, total, method, customer, upiReference, savings }),
         shopWhatsApp,
       );
+      requestOrderWhatsAppConfirmation({
+        slug,
+        customerPhone: checked.value.customerPhone,
+        message: checked.value.message ?? "",
+        orderRef: ref,
+        lines: cart.map((line) => ({
+          productId: line.productId,
+          code: line.code,
+          size: line.size,
+          qty: line.qty,
+          priceLabel: line.priceLabel,
+        })),
+      });
       setOrderRef(ref);
       setOrderWaHref(waHref);
       setStep("done");
