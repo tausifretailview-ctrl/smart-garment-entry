@@ -1262,7 +1262,7 @@ export default function SalesInvoiceDashboard() {
     searchParams.delete('printInvoice');
     searchParams.delete('printTemplate');
     setSearchParams(searchParams, { replace: true });
-    (async () => {
+    void (async () => {
       const { data, error } = await supabase
         .from('sales')
         .select('*')
