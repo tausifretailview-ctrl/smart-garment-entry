@@ -542,10 +542,13 @@ const fieldAliases: Record<string, string[]> = {
   supplier_code: ['suppliercode', 'code', 'vendorcode', 'partycode', 'invno', 'invoiceno', 'supplierinvno', 'suppcode', 'vendcode', 'refno', 'reference', 'refcode', 'invoicenumber', 'billno', 'billnumber'],
   opening_balance: ['openingbalance', 'opening', 'balance', 'ob', 'openingbal', 'outstandingbal', 'outstanding', 'opbal', 'openbal', 'balancedue'],
   discount_percent: ['discountpercent', 'discount', 'disc', 'discper', 'discountper', 'discountrate'],
+  // Sale Bill → Import Excel (src/utils/saleBillExcelImport.ts)
+  item_name: ['itemname', 'item', 'product', 'productname', 'name', 'itemd', 'description', 'itemdescription', 'productdesc', 'article', 'articlename', 'particulars', 'style', 'designno', 'design'],
+  sale_rate: ['salerate', 'rate', 'srate', 'saleprice', 'price', 'sellingprice', 'sellingrate', 'sp', 'wholesalerate', 'wsrate', 'netrate', 'unitprice'],
 };
 
 const aliasesForFuzzyMatch = (fieldKey: string, aliases: string[]): string[] => {
-  const isPriceField = fieldKey === 'pur_price' || fieldKey === 'sale_price' || fieldKey === 'mrp';
+  const isPriceField = fieldKey === 'pur_price' || fieldKey === 'sale_price' || fieldKey === 'sale_rate' || fieldKey === 'mrp';
   if (!isPriceField) return aliases;
   return aliases.filter((alias) => !FUZZY_EXCLUDED_ALIASES.has(alias));
 };

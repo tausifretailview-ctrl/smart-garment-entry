@@ -112,7 +112,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { CalendarIcon, Home, Plus, X, Search, Eye, Check, Loader2, Scan, Printer, ChevronLeft, ChevronRight, SkipBack, Lock, FileText, Coins, Trash2, Save, RefreshCw, FileSpreadsheet, FileDown, History as HistoryIcon, BarChart3, CopyPlus } from "lucide-react";
+import { CalendarIcon, Home, Plus, X, Search, Eye, Check, Loader2, Scan, Printer, ChevronLeft, ChevronRight, SkipBack, Lock, FileText, Coins, Trash2, Save, RefreshCw, FileSpreadsheet, FileDown, History as HistoryIcon, BarChart3, CopyPlus, Upload } from "lucide-react";
 import { Banknote, Smartphone, Wallet, Grid3x3, ScanBarcode } from "lucide-react";
 import { MixPaymentDialog } from "@/components/MixPaymentDialog";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
@@ -277,6 +277,23 @@ import { applyRecomputedSalePaymentState } from "@/utils/recomputeSalePaymentSta
 import { billDiscountRatio as billDiscountRatioFor, splitOverLines } from "@/utils/billDiscountShares";
 import { allocateMixPaymentToBill } from "@/utils/mixPaymentAllocation";
 import { salesFinanceFields } from "@/utils/salesFinanceColumn";
+import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
+import {
+  saleBillImportFields,
+  saleBillImportSampleData,
+  SALE_BILL_IMPORT_SAMPLE_FILE,
+  readSaleImportRows,
+  matchSaleImportRow,
+  groupVariantsByBarcode,
+  groupVariantsByName,
+  chunkList,
+  type SaleImportSkip,
+} from "@/utils/saleBillExcelImport";
+
+// Excel reader loads only when Import Excel is opened.
+const ExcelImportDialog = lazy(() =>
+  import("@/components/ExcelImportDialog").then((m) => ({ default: m.ExcelImportDialog })),
+);
 
 // Charts library (~110 KB gz): load only when the user opens Customer Analysis, not with the bill.
 const CustomerAnalysisDialog = lazy(() =>
@@ -2988,6 +3005,250 @@ export default function SalesInvoice() {
     // Toast removed - was interrupting workflow
   };
 
+  // ── Sale Bill → Import Excel (wholesale order sheet: barcode / item + size, qty, rate) ──
+  const [showSaleExcelImport, setShowSaleExcelImport] = useState(false);
+  const [saleImportReport, setSaleImportReport] = useState<{
+    addedLines: number;
+    addedQty: number;
+    skipped: SaleImportSkip[];
+  } | null>(null);
+
+  const handleSaleExcelImport = async (
+    mappedRows: Record<string, any>[],
+    _onProgress?: unknown,
+    meta?: { headerRowIndex: number },
+  ) => {
+    if (!currentOrganization?.id) return;
+    const orgId = currentOrganization.id;
+    const { rows, skipped } = readSaleImportRows(mappedRows, meta?.headerRowIndex ?? 0);
+    if (rows.length === 0) {
+      toast({
+        title: "Nothing to add",
+        description: skipped.length
+          ? `${skipped.length} rows could not be read (no barcode / item name or qty).`
+          : "Map the Barcode or Item Name column and the Quantity column.",
+        variant: "destructive",
+      });
+      if (skipped.length) setSaleImportReport({ addedLines: 0, addedQty: 0, skipped });
+      return;
+    }
+
+    const variantSelect = `
+          id, barcode, size, color, stock_qty, sale_price, mrp, pur_price, product_id, active,
+          last_purchase_sale_price, last_purchase_mrp, last_purchase_date,
+          products!inner(
+            id, product_name, brand, hsn_code, gst_per, sale_gst_percent, purchase_gst_percent,
+            category, style, color, product_type, organization_id, size_group_id,
+            sale_discount_type, sale_discount_value, uom, status, deleted_at
+          )
+        `;
+    const scopedVariants = () =>
+      (supabase.from("product_variants").select(variantSelect) as any)
+        .eq("organization_id", orgId)
+        .is("deleted_at", null)
+        .eq("products.organization_id", orgId)
+        .eq("products.status", "active")
+        .is("products.deleted_at", null);
+
+    let found: any[] = [];
+    try {
+      // Barcodes: exact, plus the upper-case spelling (text shows in capitals on screen).
+      const barcodeKeys = [...new Set(rows.flatMap((r) => (r.barcode ? [r.barcode, r.barcode.toUpperCase()] : [])))];
+      if (barcodeKeys.length) {
+        found = await fetchInIdBatches<any>(barcodeKeys, (batch) =>
+          scopedVariants().in("barcode", batch).order("id"),
+        );
+      }
+      const byBarcodeFirst = groupVariantsByBarcode(found);
+      // Item names: only for rows whose barcode is blank or not found.
+      const names = [
+        ...new Set(
+          rows
+            .filter((r) => r.itemName && (!r.barcode || !byBarcodeFirst.has(r.barcode.toLowerCase())))
+            .map((r) => r.itemName),
+        ),
+      ];
+      for (const group of chunkList(names, 8)) {
+        const results = await Promise.all(
+          group.map(async (name) => {
+            const like = name.replace(/[\\%_]/g, (c) => `\\${c}`);
+            const { data, error } = await scopedVariants().ilike("products.product_name", like).limit(500);
+            if (error) throw error;
+            return data || [];
+          }),
+        );
+        found.push(...results.flat());
+      }
+    } catch (err) {
+      console.error("Sale Excel import: item lookup failed", err);
+      toast({ title: "Import failed", description: "Could not read items. Check the internet and try again.", variant: "destructive" });
+      return;
+    }
+
+    const byBarcode = groupVariantsByBarcode(found);
+    const byName = groupVariantsByName(found);
+    const report: SaleImportSkip[] = [...skipped];
+    const scanPriceSource = resolveSaleScanPriceSource({
+      orgSlug: currentOrganization?.slug,
+      askPriceOnScan: (settingsData as any)?.sale_settings?.ask_price_on_scan ?? true,
+      autoUseLastPurchasePrice: (settingsData as any)?.sale_settings?.auto_use_last_purchase_price,
+    });
+
+    const next: LineItem[] = lineItems.map((li) => ({ ...li }));
+    const staged = new Map<string, number>();
+    for (const li of next) {
+      if (li.variantId && li.productId && li.quantity > 0) staged.set(li.variantId, (staged.get(li.variantId) || 0) + li.quantity);
+    }
+    let addedLines = 0;
+    let addedQty = 0;
+    let rowSeq = 0;
+
+    for (const row of rows) {
+      const label = row.barcode || [row.itemName, row.size, row.color].filter(Boolean).join(" ");
+      const match = matchSaleImportRow(row, byBarcode, byName);
+      if (match.kind === "missing") {
+        report.push({ rowNumber: row.rowNumber, label, reason: match.reason });
+        continue;
+      }
+      const variant: any = match.variant;
+      const product: any = variant.products;
+      const isService = product.product_type === "service";
+      const tracked = isStockTrackedInvoiceProduct(product);
+      const onOriginal = !!editingInvoiceId && originalItemsForEdit.some((o) => o.variantId === variant.id);
+      if (isVariantLockedForSettlement(variant.id) && !onOriginal) {
+        report.push({ rowNumber: row.rowNumber, label, reason: "Locked in an open Stock Settlement" });
+        continue;
+      }
+      let qty = clampQty(row.qty, { uom: product.uom, productType: product.product_type });
+      if (!(qty > 0)) {
+        report.push({ rowNumber: row.rowNumber, label, reason: "Quantity not valid" });
+        continue;
+      }
+      if (tracked && !allowNegativeStock) {
+        const available = (Number(variant.stock_qty) || 0) + editFreedQty(variant.id) - (staged.get(variant.id) || 0);
+        if (available <= 0) {
+          report.push({ rowNumber: row.rowNumber, label, reason: `No stock (wanted ${row.qty})` });
+          continue;
+        }
+        if (available < qty) {
+          const short = Math.round((qty - available) * 1000) / 1000;
+          qty = clampQty(available, { uom: product.uom, productType: product.product_type });
+          report.push({ rowNumber: row.rowNumber, label, reason: `Short stock: added ${qty} of ${row.qty} (${short} short)` });
+        }
+      }
+
+      const masterSalePrice = isService
+        ? parseFloat(String(variant.sale_price || 0)) || resolveServiceVariantDefaultMrp(variant)
+        : parseFloat(String(variant.sale_price || 0)) || 0;
+      const masterMrp = isService
+        ? resolveServiceVariantDefaultMrp(variant)
+        : variant.mrp ? parseFloat(String(variant.mrp)) : masterSalePrice;
+      let salePrice = masterSalePrice;
+      let mrp = masterMrp;
+      if (row.rate != null) {
+        salePrice = row.rate;
+        mrp = row.mrp ?? (masterMrp > 0 ? masterMrp : row.rate);
+      } else {
+        if (scanPriceSource === "last_purchase") {
+          const lp = pickLastPurchaseScanPrice({
+            masterSalePrice,
+            masterMrp,
+            lastPurchaseSalePrice: variant.last_purchase_sale_price ? parseFloat(variant.last_purchase_sale_price) : null,
+            lastPurchaseMrp: variant.last_purchase_mrp ? parseFloat(variant.last_purchase_mrp) : null,
+          });
+          if (lp) { salePrice = lp.sale_price; mrp = lp.mrp; }
+        }
+        if (row.mrp != null) mrp = row.mrp;
+      }
+
+      recordProductBrand(product?.id, product?.brand);
+      const productSaleDiscount = (() => {
+        const sdt = product.sale_discount_type;
+        const sdv = product.sale_discount_value || 0;
+        return sdv > 0 && (!sdt || sdt === "percent") ? sdv : 0;
+      })();
+      const brandDiscount = getBrandDiscountForProduct(product.brand, buildProductDisplayName(product));
+      const autoDisc = brandDiscount > 0 ? brandDiscount : productSaleDiscount;
+      const discountPercent = row.discountPercent ?? autoDisc;
+      const markdownPercent = resolveMarkdownPercent({
+        productMarkdown: productMarkdownMapRef.current.get(product.id),
+        brand: product.brand,
+        brandMarkdowns: brandMarkdownMapRef.current,
+      });
+
+      staged.set(variant.id, (staged.get(variant.id) || 0) + qty);
+      addedQty += qty;
+
+      // Same item at the same rate already on the bill: add to that line.
+      const existingIndex = isService
+        ? -1
+        : next.findIndex(
+            (li) =>
+              li.variantId === variant.id &&
+              li.productId !== "" &&
+              Math.abs((li.salePrice || 0) - salePrice) < 0.005 &&
+              (row.discountPercent == null || Math.abs((li.discountPercent || 0) - row.discountPercent) < 0.005),
+          );
+      if (existingIndex >= 0) {
+        next[existingIndex] = calculateLineTotal({
+          ...next[existingIndex],
+          quantity: Math.round((next[existingIndex].quantity + qty) * 1000) / 1000,
+        });
+        continue;
+      }
+      const base: Omit<LineItem, "id"> = {
+        productId: product.id,
+        variantId: variant.id,
+        productName: buildProductDisplayName(product),
+        size: variant.size,
+        barcode: variant.barcode || "",
+        color: variant.color || product.color || "",
+        quantity: qty,
+        box: "",
+        mrp,
+        salePrice,
+        discountPercent,
+        discountAmount: 0,
+        ...(markdownPercent > 0 ? { markdownPercent } : {}),
+        purchaseGstPercent: product.purchase_gst_percent ?? product.gst_per ?? 0,
+        gstPercent: product.sale_gst_percent ?? product.gst_per ?? 0,
+        lineTotal: 0,
+        hsnCode: product.hsn_code || "",
+        uom: product.uom || "NOS",
+        productType: product.product_type || undefined,
+        brand: product.brand || "",
+        autoDiscount: row.discountPercent == null,
+        autoDiscountFallback: productSaleDiscount,
+      };
+      const emptyIndex = next.findIndex((li) => li.productId === "");
+      if (emptyIndex >= 0) {
+        next[emptyIndex] = calculateLineTotal({ ...base, id: next[emptyIndex].id });
+      } else {
+        next.push(calculateLineTotal({ ...base, id: `row-imp-${Date.now()}-${rowSeq++}` }));
+      }
+      addedLines++;
+    }
+
+    const apply = () => {
+      if (addedQty > 0) {
+        hasManuallyAddedNewItemRef.current = true;
+        setLineItems(next);
+        rebuildStagedQtyByVariantRef(next);
+      }
+      report.sort((a, b) => a.rowNumber - b.rowNumber);
+      if (report.length) {
+        setSaleImportReport({ addedLines, addedQty, skipped: report });
+      } else {
+        toast({
+          title: "Items added from Excel",
+          description: `${rows.length} rows, ${addedQty.toLocaleString("en-IN")} pcs. Check the bill and save.`,
+        });
+      }
+    };
+    if (addedQty > 0) requestPaidInvoiceLineEdit(apply);
+    else apply();
+  };
+
   // Load invoice by ID for navigation
   const loadInvoiceById = useCallback(async (saleId: string) => {
     if (!currentOrganization?.id) return;
@@ -5520,6 +5781,62 @@ Thank you for choosing us!`;
     </AlertDialog>
   );
 
+  const saleExcelImportDialogs = (
+    <>
+      {showSaleExcelImport && (<Suspense fallback={null}>
+        <ExcelImportDialog
+          open={showSaleExcelImport}
+          onClose={() => setShowSaleExcelImport(false)}
+          targetFields={saleBillImportFields}
+          onImport={handleSaleExcelImport}
+          title="Import items to Sale Bill"
+          sampleData={saleBillImportSampleData}
+          sampleFileName={SALE_BILL_IMPORT_SAMPLE_FILE}
+          importType="sale_bill"
+        />
+      </Suspense>)}
+      <Dialog open={!!saleImportReport} onOpenChange={(open) => { if (!open) setSaleImportReport(null); }}>
+        <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle>Excel import: check these rows</DialogTitle>
+          </DialogHeader>
+          {saleImportReport && (
+            <div className="flex-1 min-h-0 flex flex-col gap-3">
+              <p className="text-sm">
+                Added <b>{saleImportReport.addedQty.toLocaleString("en-IN")}</b> pcs
+                {saleImportReport.addedLines > 0 ? <> on <b>{saleImportReport.addedLines}</b> new lines</> : null}.{" "}
+                <b className="text-red-600">{saleImportReport.skipped.length}</b> rows need a look (not added, or added short).
+              </p>
+              <div className="flex-1 min-h-0 overflow-auto border rounded">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted sticky top-0">
+                    <tr>
+                      <th className="text-left px-2 py-1 w-16">Row</th>
+                      <th className="text-left px-2 py-1">Barcode / Item</th>
+                      <th className="text-left px-2 py-1">Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {saleImportReport.skipped.map((r, i) => (
+                      <tr key={`${r.rowNumber}-${i}`} className="border-t">
+                        <td className="px-2 py-1 tabular-nums">{r.rowNumber}</td>
+                        <td className="px-2 py-1">{r.label}</td>
+                        <td className="px-2 py-1">{r.reason}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex justify-end">
+                <Button onClick={() => setSaleImportReport(null)}>OK</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+
   const paidLineEditDialog = (
     <AlertDialog
       open={showPaidLineEditDialog}
@@ -5852,6 +6169,7 @@ Thank you for choosing us!`;
         {createCustomerDialog}
         {paidLineEditDialog}
         {creditLimitDialog}
+        {saleExcelImportDialogs}
         {printConfirmDialog}
         <SizeGridDialog open={showSizeGrid} onClose={() => { setShowSizeGrid(false); setSizeGridLoading(false); }} product={sizeGridProduct} variants={sizeGridVariants} onConfirm={handleSizeGridConfirm} showStock validateStock={!allowNegativeStock} title="Enter Size-wise Qty" isLoading={sizeGridLoading} allowMultiColor={noBarcodeMode} />
         <div style={{ position: 'absolute', left: '-9999px', top: 0 }}>
@@ -7161,6 +7479,17 @@ Thank you for choosing us!`;
             )}
             <div className="w-px h-6 bg-slate-700 mx-1" />
             </>)}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowSaleExcelImport(true)}
+              disabled={isSaving}
+              className="h-9 px-3 text-[13px] font-bold text-sky-300 hover:bg-sky-900/40 hover:text-sky-200 gap-1.5"
+              title="Add many items at once from an Excel order sheet (Barcode or Item Name + Size, Qty, Rate)"
+            >
+              <Upload className="h-4 w-4" />
+              Import
+            </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -7294,6 +7623,7 @@ Thank you for choosing us!`;
 
       {paidLineEditDialog}
       {creditLimitDialog}
+      {saleExcelImportDialogs}
 
       {/* Print Confirmation Dialog (shared with the phone layout) */}
       {printConfirmDialog}
