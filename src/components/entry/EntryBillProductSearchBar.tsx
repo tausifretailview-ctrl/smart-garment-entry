@@ -209,7 +209,7 @@ export function EntryBillProductSearchBar({
                   {entryMode === "grid"
                     ? visibleGroups.map((group) => (
                         <CommandItem
-                          key={`${buildSaleOrderProductGroupKey(group.representative, searchInput)}-${group.productIds.join("-")}`}
+                          key={`${buildSaleOrderProductGroupKey(group.representative, searchInput)}-${group.productIds.join("-")}${group.sizeGroupId !== undefined ? `-sg:${group.sizeGroupId ?? ""}` : ""}`}
                           onSelect={() => {
                             onSelectGroup(group);
                             onOpenProductSearchChange(false);
@@ -228,6 +228,14 @@ export function EntryBillProductSearchBar({
                                     category: group.category,
                                   })}
                                 </span>
+                                {group.sizeGroupName && (
+                                  <span
+                                    className="shrink-0 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-bold text-amber-800 group-data-[selected=true]:border-white/30 group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white"
+                                    title="Size group"
+                                  >
+                                    {group.sizeGroupName}
+                                  </span>
+                                )}
                                 {group.size_range && (
                                   <span className="shrink-0 rounded bg-blue-500/10 px-1.5 py-0.5 text-xs font-semibold text-blue-600 group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white">
                                     {group.size_range}

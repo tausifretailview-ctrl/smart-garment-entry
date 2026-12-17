@@ -72,6 +72,12 @@ import { fetchCustomerProductPrice } from "@/hooks/useCustomerProductPrice";
 import { pickLastPurchaseScanPrice, resolveSaleScanPriceSource } from "@/utils/saleScanPricePreference";
 import { ProductHistoryDialog } from "@/components/ProductHistoryDialog";
 import { mergeSizeColorVariantsForGrid } from "@/utils/mergeSizeColorVariantsForGrid";
+import { useSizeGroups } from "@/lib/data/sizeGroups";
+import {
+  readStockSearchBySizeGroup,
+  readStockSearchSplitSizeGroups,
+  type SizeGroupDef,
+} from "@/utils/stockSearchGrouping";
 import { insertGeneratedProductVariant } from "@/utils/barcodeCollisionGuard";
 import {
   isSaleOrderCustomGridVariant,
@@ -84,6 +90,7 @@ import {
 } from "@/utils/saleOrderReservations";
 import {
   type SaleOrderProductSearchGroup,
+  variantSizeGroupResolver,
   type SaleOrderVariantSearchResult,
 } from "@/utils/saleOrderProductSearch";
 import { useActiveStaff } from "@/lib/data/employees";
@@ -193,6 +200,17 @@ export default function SaleOrderEntry() {
   // "+ Add Product": create the product master (0 stock) for items not yet purchased.
   const [showProductDialog, setShowProductDialog] = useState(false);
 
+  // Settings → "Show each size group of a product as its own search result" (or "by article and
+  // size group"): the search lists BINGO VELCRO · 8X10, · 11X1, · 2X5, · 6X11 apart, and each opens
+  // only its own sizes, so kids 8-11 and adult 8-11 are not mixed in one size box.
+  const { data: searchSettings } = useSettings();
+  const { data: sizeGroupRows } = useSizeGroups();
+  const shopSizeGroups = useMemo(() => (sizeGroupRows || []) as SizeGroupDef[], [sizeGroupRows]);
+  const splitSearchBySizeGroup =
+    readStockSearchSplitSizeGroups((searchSettings as { sale_settings?: unknown } | null | undefined)?.sale_settings) ||
+    readStockSearchBySizeGroup((searchSettings as { sale_settings?: unknown } | null | undefined)?.sale_settings);
+  const [sizeGridGroupName, setSizeGridGroupName] = useState<string | null>(null);
+
   const {
     searchInput,
     setSearchInput,
@@ -207,7 +225,10 @@ export default function SaleOrderEntry() {
     setDisplayLimit,
     displaySearchCount,
     resolveSearchSelection,
-  } = useEntryBillProductSearch(currentOrganization?.id, entryMode);
+  } = useEntryBillProductSearch(currentOrganization?.id, entryMode, {
+    splitBySizeGroup: splitSearchBySizeGroup,
+    sizeGroups: shopSizeGroups,
+  });
 
   const barcodeScanner = useBarcodeScanner();
   const lastBarcodeInputTime = useRef(0);
@@ -548,8 +569,16 @@ export default function SaleOrderEntry() {
   const openSizeGridForProductGroup = useCallback(async (
     productIds: string[],
     selectedSalePrice?: number,
+    /** A size-group search result: only the sizes of this group (null: sizes with no group). */
+    sizeGroupId?: string | null,
   ) => {
     if (!currentOrganization?.id || productIds.length === 0) return;
+    const splitGroup = sizeGroupId !== undefined;
+    setSizeGridGroupName(
+      splitGroup && sizeGroupId
+        ? String(shopSizeGroups.find((g) => g.id === sizeGroupId)?.group_name ?? "") || null
+        : null,
+    );
 
     const primaryProductId = productIds[0];
     setSizeGridProduct({ id: primaryProductId, product_name: "Loading…" });
@@ -587,13 +616,30 @@ export default function SaleOrderEntry() {
           .eq("organization_id", currentOrganization.id)
       : { data: [productRow] };
 
-    const { data, error } = await supabase
+    const { data: allVariants, error } = await supabase
       .from("product_variants")
       .select("id, size, color, barcode, sale_price, mrp, pur_price, stock_qty, active, product_id")
       .in("product_id", productIds)
       .eq("organization_id", currentOrganization.id)
       .eq("active", true)
       .is("deleted_at", null);
+
+    let data = allVariants;
+    if (splitGroup && allVariants?.length) {
+      // Keep the sizes of the chosen size group only (a product's own group, or the group a
+      // size of another group belongs to — stockSearchGrouping.ts).
+      const { data: groupRows } = productIds.length > 1
+        ? await supabase
+            .from("products")
+            .select("id, size_group_id")
+            .in("id", productIds)
+            .eq("organization_id", currentOrganization.id)
+        : { data: [{ id: productRow.id, size_group_id: productRow.size_group_id }] };
+      const ownGroup = new Map((groupRows || []).map((p) => [p.id, p.size_group_id ?? null]));
+      const groupOf = variantSizeGroupResolver(allVariants, ownGroup, shopSizeGroups);
+      const kept = allVariants.filter((v) => groupOf(v) === (sizeGroupId ?? null));
+      if (kept.length > 0) data = kept;
+    }
 
     if (error || !data?.length) {
       setShowSizeGrid(false);
@@ -645,7 +691,7 @@ export default function SaleOrderEntry() {
     } catch (reservationError) {
       console.warn("Sale Order reservations lookup failed:", reservationError);
     }
-  }, [currentOrganization?.id, editingOrderId, lineItems, toast, setOpenProductSearch, setSearchInput]);
+  }, [currentOrganization?.id, editingOrderId, lineItems, toast, setOpenProductSearch, setSearchInput, shopSizeGroups]);
 
   const openAddProductDialog = useCallback(() => {
     prefetchProductEntryDialog();
@@ -1105,6 +1151,7 @@ export default function SaleOrderEntry() {
     void openSizeGridForProductGroup(
       group.productIds,
       group.representative.sale_price,
+      group.sizeGroupId,
     );
   };
 
@@ -1139,8 +1186,8 @@ export default function SaleOrderEntry() {
 
   const selectSearchResult = (result: SaleOrderVariantSearchResult) => {
     resolveSearchSelection(result, searchInput, {
-      onOpenSizeGrid: (productIds, salePrice) => {
-        void openSizeGridForProductGroup(productIds, salePrice);
+      onOpenSizeGrid: (productIds, salePrice, sizeGroupId) => {
+        void openSizeGridForProductGroup(productIds, salePrice, sizeGroupId);
       },
       onAddVariant: (r, opts) => {
         void addProductFromSearchResult(r, opts);
@@ -2279,7 +2326,7 @@ export default function SaleOrderEntry() {
         allowCustomSizes
         allowAddColor={showColorCol}
         showSizePrices={false}
-        title="Enter Color & Size-wise Qty"
+        title={sizeGridGroupName ? `Enter Color & Size-wise Qty · Size group ${sizeGridGroupName}` : "Enter Color & Size-wise Qty"}
         enterAdvancesSize
         isLoading={sizeGridLoading}
       />
