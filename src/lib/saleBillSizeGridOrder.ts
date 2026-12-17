@@ -8,7 +8,7 @@
  * product + size + colour, else article name + size + colour (one article kept as several price
  * lots, each its own product); the bill's lines of one order item are added up.
  */
-import { buildSaleOrderQtyLookup, type SaleOrderLineQty } from "@/lib/saleOrderInvoiceLink";
+import { articleWithoutSizeGroup, buildSaleOrderQtyLookup, type SaleOrderLineQty } from "@/lib/saleOrderInvoiceLink";
 import { sizeKeyOf, type SizeGrid, type SizeGridLine } from "@/lib/saleBillSizeGrid";
 import { sortSizes } from "@/utils/sizeSort";
 import { articleNameOf, sameProductName } from "@/utils/salesmanArticle";
@@ -105,9 +105,13 @@ export function buildSizeGridOrderView(
     const sameColour = (r: SizeGrid["rows"][number]) => (!norm(o.color) || norm(o.color) === norm(r.color)) && !r.cells[sizeKey];
     // Its own product's row, else a row of the same article (another price lot of it).
     const article = sameProductName(articleNameOf(String(o.product_name ?? ""), [o.size], [o.color]));
+    const looseArticle = articleWithoutSizeGroup(article);
     const row =
       grid.rows.find((r) => r.productId === o.product_id && sameColour(r)) ??
-      (article ? grid.rows.find((r) => sameColour(r) && rowArticles(r).includes(article)) : undefined);
+      (article ? grid.rows.find((r) => sameColour(r) && rowArticles(r).includes(article)) : undefined) ??
+      (looseArticle
+        ? grid.rows.find((r) => sameColour(r) && rowArticles(r).some((a) => articleWithoutSizeGroup(a) === looseArticle))
+        : undefined);
     if (row) {
       cells[row.key][sizeKey] = { required: need.required, billed: 0, ordered: need.ordered, delivered: need.delivered, tone: "short", orderOnly: true };
       if (!known.has(sizeKey) && !extraColumns.has(sizeKey)) extraColumns.set(sizeKey, String(o.size ?? "").trim() || sizeKey);
