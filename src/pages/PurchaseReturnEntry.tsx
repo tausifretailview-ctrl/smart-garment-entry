@@ -63,6 +63,10 @@ import { godownDocCheckLines } from "@/utils/godownDocs";
 import { fetchPurchaseBillGodown } from "@/utils/purchaseGodown";
 import { expandBarcodeScanCandidates, isDoubledNumericBarcode } from "@/utils/barcodeScanResolve";
 import { normalizeProductSearchTerm } from "@/utils/productDashboardBarcodeSearch";
+import { resolveBarcodeScanPicker } from "@/utils/barcodeMrpPicker";
+import { MrpTierSelectionDialog } from "@/components/MrpTierSelectionDialog";
+import { isShortNumericProductCode } from "@/lib/data/orgGroupBarcodes";
+import { PRODUCT_SEARCH_LIMIT } from "@/lib/data/purchaseVariantLookups";
 import {
   lookupVariantRowsByScan,
   pickBestVariantScanRow,
@@ -125,6 +129,8 @@ interface ProductVariant {
   size: string;
   barcode: string;
   pur_price: number;
+  /** Sale price of this row — PRC keeps one row per sale price under the same barcode. */
+  sale_price?: number;
   gst_per: number;
   hsn_code: string;
   stock_qty: number;
@@ -270,6 +276,8 @@ const PurchaseReturnEntry = () => {
   const [loadingBill, setLoadingBill] = useState(false);
   const [billLoaded, setBillLoaded] = useState(false);
   const [originalBillId, setOriginalBillId] = useState('');
+  /** Price window for a barcode that has several sale prices (same as POS / Purchase Bill). */
+  const [pricePicker, setPricePicker] = useState<{ barcode: string; choices: ProductVariant[] } | null>(null);
 
   const { data: settings } = useSettings();
   const showMrp = (settings?.purchase_settings as any)?.show_mrp || false;
@@ -685,6 +693,7 @@ const PurchaseReturnEntry = () => {
     size,
     color,
     pur_price,
+    sale_price,
     mrp,
     barcode,
     stock_qty,
@@ -715,6 +724,7 @@ const PurchaseReturnEntry = () => {
       size: String(v.size || ""),
       color: String(v.color || ""),
       pur_price: Number(v.pur_price || 0),
+      sale_price: Number(v.sale_price || 0),
       barcode: String(v.barcode || ""),
       product_name: String(products.product_name || ""),
       brand: String(products.brand || ""),
@@ -727,9 +737,10 @@ const PurchaseReturnEntry = () => {
     };
   }, [currentOrganization?.id]);
 
-  const lookupVariantByBarcode = useCallback(
-    async (raw: string): Promise<ProductVariant | null> => {
-      if (!currentOrganization?.id) return null;
+  /** Every active row with this barcode (PRC: one code, many sale prices — one row per price). */
+  const lookupVariantsByBarcode = useCallback(
+    async (raw: string): Promise<{ variants: ProductVariant[]; barcode: string }> => {
+      if (!currentOrganization?.id) return { variants: [], barcode: raw };
 
       const lookup = await lookupVariantRowsByScan(
         currentOrganization.id,
@@ -737,8 +748,17 @@ const PurchaseReturnEntry = () => {
         VARIANT_SELECT,
         supabase,
       );
-      const row = pickBestVariantScanRow(lookup.rows, lookup.scanCandidates);
-      return row ? mapVariantFromDbRow(row) : null;
+      const variants = lookup.rows
+        .map((row) => mapVariantFromDbRow(row))
+        .filter(Boolean) as ProductVariant[];
+      if (lookup.resolvedVia === "variant-fuzzy" && variants.length > 1) {
+        // "Barcode contains" hits: only keep the exact code when it is there.
+        const exact = pickBestVariantScanRow(lookup.rows, lookup.scanCandidates);
+        const exactCode = String(exact?.barcode ?? "").trim().toLowerCase();
+        const sameCode = variants.filter((v) => v.barcode.trim().toLowerCase() === exactCode);
+        return { variants: sameCode.length > 0 ? sameCode : variants.slice(0, 1), barcode: lookup.matchedCandidate };
+      }
+      return { variants, barcode: lookup.matchedCandidate };
     },
     [currentOrganization?.id, mapVariantFromDbRow],
   );
@@ -746,41 +766,74 @@ const PurchaseReturnEntry = () => {
   const fetchSearchVariants = useCallback(
     async (query: string): Promise<ProductVariant[]> => {
       if (!query || !currentOrganization?.id) return [];
+      const orgId = currentOrganization.id;
 
       const esc = query.replace(/[%_,]/g, "");
+      // Bounded: a common word (SHIRT) in a shop with thousands of old imported items put every
+      // product id into the next request's URL, which then failed and the search showed nothing.
       const { data: matchingProducts } = await supabase
         .from("products")
         .select("id")
-        .eq("organization_id", currentOrganization.id)
+        .eq("organization_id", orgId)
         .is("deleted_at", null)
-        .or(`product_name.ilike.${pgFilterValue(`%${esc}%`)},brand.ilike.${pgFilterValue(`%${esc}%`)},style.ilike.${pgFilterValue(`%${esc}%`)},category.ilike.${pgFilterValue(`%${esc}%`)}`);
+        .or(`product_name.ilike.${pgFilterValue(`%${esc}%`)},brand.ilike.${pgFilterValue(`%${esc}%`)},style.ilike.${pgFilterValue(`%${esc}%`)},category.ilike.${pgFilterValue(`%${esc}%`)}`)
+        .limit(PRODUCT_SEARCH_LIMIT);
 
       const productIds = matchingProducts?.map((p) => p.id) || [];
 
       let variantsQuery = supabase
         .from("product_variants")
         .select(VARIANT_SELECT)
-        .eq("organization_id", currentOrganization.id)
+        .eq("organization_id", orgId)
         .eq("active", true)
         .is("deleted_at", null);
 
       if (productIds.length > 0) {
-        variantsQuery = variantsQuery.or(`barcode.ilike.${pgFilterValue(`%${query}%`)},product_id.in.(${productIds.join(",")})`);
+        variantsQuery = variantsQuery.or(`barcode.ilike.${pgFilterValue(`%${esc}%`)},product_id.in.(${productIds.join(",")})`);
       } else {
-        variantsQuery = variantsQuery.ilike("barcode", `%${query}%`);
+        variantsQuery = variantsQuery.ilike("barcode", `%${esc}%`);
       }
 
-      const { data, error } = await variantsQuery.limit(50);
+      const { data, error } = await variantsQuery.limit(300);
       if (error) throw error;
 
-      const results = (data || [])
-        .map((v) => mapVariantFromDbRow(v as Record<string, unknown>))
+      let rows = (data || []) as Record<string, unknown>[];
+
+      // Short product code (PRC 95, 111): "barcode contains" fills the list with 950, 1950, 1111…
+      // so the item whose barcode IS that code was left out. Read it exactly and list it first.
+      let exactCodeIds = new Set<string>();
+      const shortCode = normalizeProductSearchTerm(query);
+      if (isShortNumericProductCode(shortCode)) {
+        const { data: exactRows } = await supabase
+          .from("product_variants")
+          .select(VARIANT_SELECT)
+          .eq("organization_id", orgId)
+          .eq("barcode", shortCode)
+          .eq("active", true)
+          .is("deleted_at", null)
+          .limit(100);
+        if (exactRows && exactRows.length > 0) {
+          exactCodeIds = new Set(exactRows.map((r) => String((r as { id: string }).id)));
+          rows = [
+            ...(exactRows as Record<string, unknown>[]),
+            ...rows.filter((r) => !exactCodeIds.has(String(r.id))),
+          ];
+        }
+      }
+
+      const results = rows
+        .map((v) => mapVariantFromDbRow(v))
         .filter(Boolean) as ProductVariant[];
 
-      return sortSearchResults(results, query, {
+      const sorted = sortSearchResults(results, query, {
         barcode: "barcode",
         productName: "product_name",
       });
+      if (exactCodeIds.size === 0) return sorted;
+      return [
+        ...sorted.filter((r) => exactCodeIds.has(r.id)),
+        ...sorted.filter((r) => !exactCodeIds.has(r.id)),
+      ];
     },
     [currentOrganization?.id, mapVariantFromDbRow],
   );
@@ -815,6 +868,17 @@ const PurchaseReturnEntry = () => {
     setStockAlertMessage(message);
     setStockAlertOpen(true);
   }, []);
+
+  /** Stock that can go back to the supplier (on edit, this return's own qty counts as free). */
+  const availableReturnQty = useCallback(
+    (variant: { id?: string; stock_qty?: number | string | null }) => {
+      const baselineCredit = isEditMode
+        ? editBaselineQtyBySkuRef.current.get(String(variant.id ?? "")) || 0
+        : 0;
+      return Math.max(0, (Number(variant.stock_qty) || 0) + baselineCredit);
+    },
+    [isEditMode],
+  );
 
   const addVariantToReturn = useCallback(
     async (variant: ProductVariant) => {
@@ -904,19 +968,50 @@ const PurchaseReturnEntry = () => {
 
       try {
         const wasDoubledScan = isDoubledNumericBarcode(trimmed);
-        let variant = await lookupVariantByBarcode(trimmed);
+        let { variants: matches, barcode: matchedCode } = await lookupVariantsByBarcode(trimmed);
 
-        if (!variant) {
+        if (matches.length === 0) {
           const candidates = expandBarcodeScanCandidates(trimmed);
           for (const candidate of candidates) {
             const results = await fetchSearchVariants(candidate);
             if (results.length === 0) continue;
-            const exact = results.find(
+            const exact = results.filter(
               (r) => r.barcode.trim().toLowerCase() === candidate.toLowerCase(),
             );
-            variant = exact || results[0];
+            matches = exact.length > 0 ? exact : [results[0]];
+            matchedCode = candidate;
             break;
           }
+        }
+
+        // One barcode, several sale prices (PRC, Jockey old/new stock): pick the price like POS.
+        let variant: ProductVariant | null = matches[0] ?? null;
+        if (matches.length > 1) {
+          const picker = resolveBarcodeScanPicker(
+            matches.map((m) => ({
+              product: { product_name: m.product_name },
+              variant: { ...m, mrp: m.mrp ?? 0, sale_price: m.sale_price ?? 0 },
+            })),
+            (m) => availableReturnQty(m.variant) > 0,
+          );
+          if (picker.showMrpDialog) {
+            setSearchQuery("");
+            setShowSearch(false);
+            setSearchResults([]);
+            barcodeScanner.reset();
+            setPricePicker({
+              barcode: matchedCode || trimmed,
+              choices: picker.mrpDialogChoices.map((c) => c.variant as ProductVariant),
+            });
+            return;
+          }
+          if (picker.showProductPicker) {
+            setSearchQuery(trimmed);
+            setSearchResults(picker.productPickerChoices.map((c) => c.variant as ProductVariant));
+            setShowSearch(true);
+            return;
+          }
+          variant = (picker.autoPick?.variant as ProductVariant | undefined) ?? matches[0];
         }
 
         if (!variant) {
@@ -951,9 +1046,10 @@ const PurchaseReturnEntry = () => {
     },
     [
       currentOrganization?.id,
-      lookupVariantByBarcode,
+      lookupVariantsByBarcode,
       fetchSearchVariants,
       addVariantToReturn,
+      availableReturnQty,
       toast,
       barcodeScanner,
     ],
@@ -2073,8 +2169,26 @@ const PurchaseReturnEntry = () => {
                           <div className="font-semibold text-sm text-black">{variant.product_name}</div>
                           <div className="text-xs text-black/50 font-mono">{variant.barcode}</div>
                         </div>
-                        <div className="text-sm text-black/60">
-                          {variant.brand} | Size: {variant.size} | ₹{variant.pur_price}
+                        <div className="flex flex-wrap items-center gap-x-3 text-sm text-black/60">
+                          {variant.brand ? <span>{variant.brand}</span> : null}
+                          {variant.size ? <span>Size: {variant.size}</span> : null}
+                          <span>Pur ₹{variant.pur_price}</span>
+                          {Number(variant.sale_price) > 0 ? (
+                            <span className="font-semibold text-black">Sale ₹{variant.sale_price}</span>
+                          ) : null}
+                          {showMrp && Number(variant.mrp) > 0 ? <span>MRP ₹{variant.mrp}</span> : null}
+                          <span
+                            className={cn(
+                              "ml-auto rounded px-1.5 text-xs font-semibold tabular-nums",
+                              availableReturnQty(variant) > 0
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-red-50 text-red-700",
+                            )}
+                          >
+                            {availableReturnQty(variant) > 0
+                              ? `Stock ${availableReturnQty(variant)}`
+                              : "No stock"}
+                          </span>
                         </div>
                       </div>
                     ))}
@@ -2393,6 +2507,35 @@ const PurchaseReturnEntry = () => {
         </div>
       </footer>
     </div>
+
+      <MrpTierSelectionDialog
+        open={pricePicker != null}
+        enableMrp={showMrp}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPricePicker(null);
+            setTimeout(() => searchInputRef.current?.focus(), 50);
+          }
+        }}
+        barcode={pricePicker?.barcode ?? ""}
+        choices={(pricePicker?.choices ?? []).map((v) => ({
+          id: v.id,
+          productName: v.product_name,
+          brand: v.brand,
+          style: v.style,
+          size: v.size,
+          color: v.color,
+          mrp: Number(v.mrp) || 0,
+          salePrice: Number(v.sale_price) || 0,
+          stockQty: availableReturnQty(v),
+        }))}
+        onSelect={(choiceId) => {
+          const pick = pricePicker?.choices.find((c) => c.id === choiceId);
+          setPricePicker(null);
+          if (pick) void addVariantToReturn(pick);
+          setTimeout(() => searchInputRef.current?.focus(), 80);
+        }}
+      />
 
       {/* Stock Not Available Alert */}
       <AlertDialog open={stockAlertOpen} onOpenChange={setStockAlertOpen}>
