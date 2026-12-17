@@ -1,11 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import type { SizeGroupDef } from "@/utils/stockSearchGrouping";
+import { useEffect, useState } from "react";
 import { scoreProductSearchMatch } from "@/utils/productSearch";
 import {
   enrichSaleOrderSearchGroups,
   groupVariantsByProductFamily,
   searchSaleOrderVariants,
-  splitSaleOrderSearchGroupsBySizeGroup,
   buildSaleOrderProductGroupKey,
   type SaleOrderProductSearchGroup,
   type SaleOrderVariantSearchResult,
@@ -21,15 +19,7 @@ export const PRODUCT_SEARCH_DEBOUNCE_MS = 300;
 export function useEntryBillProductSearch(
   orgId: string | undefined,
   entryMode: "grid" | "inline",
-  options?: {
-    /** Sale Order (computer): one result per size group (Settings → size group search options). */
-    splitBySizeGroup?: boolean;
-    sizeGroups?: ReadonlyArray<SizeGroupDef>;
-  },
 ) {
-  const splitBySizeGroup = options?.splitBySizeGroup === true;
-  const sizeGroupsRef = useRef<ReadonlyArray<SizeGroupDef>>([]);
-  sizeGroupsRef.current = options?.sizeGroups ?? [];
   const [searchInput, setSearchInput] = useState("");
   const [barcodeInput, setBarcodeInput] = useState("");
   const [openProductSearch, setOpenProductSearch] = useState(false);
@@ -60,12 +50,8 @@ export function useEntryBillProductSearch(
         if (stale) return;
         setPopoverSearchResults(results);
         const grouped = groupVariantsByProductFamily(results, query);
-        let enriched = await enrichSaleOrderSearchGroups(orgId, grouped, query);
+        const enriched = await enrichSaleOrderSearchGroups(orgId, grouped, query);
         if (stale) return;
-        if (splitBySizeGroup && sizeGroupsRef.current.length > 0) {
-          enriched = await splitSaleOrderSearchGroupsBySizeGroup(orgId, enriched, sizeGroupsRef.current);
-          if (stale) return;
-        }
         setProductSearchGroups(
           [...enriched].sort((a, b) => {
             const scoreA = scoreProductSearchMatch(
@@ -93,7 +79,7 @@ export function useEntryBillProductSearch(
       stale = true;
       clearTimeout(timer);
     };
-  }, [searchInput, orgId, splitBySizeGroup]);
+  }, [searchInput, orgId]);
 
   const displaySearchCount =
     entryMode === "grid" ? productSearchGroups.length : popoverSearchResults.length;
@@ -102,7 +88,7 @@ export function useEntryBillProductSearch(
     result: SaleOrderVariantSearchResult,
     query: string,
     handlers: {
-      onOpenSizeGrid: (productIds: string[], salePrice?: number, sizeGroupId?: string | null) => void;
+      onOpenSizeGrid: (productIds: string[], salePrice?: number) => void;
       onAddVariant: (result: SaleOrderVariantSearchResult, options?: { skipSizeGrid?: boolean }) => void;
     },
   ) => {
@@ -113,16 +99,14 @@ export function useEntryBillProductSearch(
       result.barcode.toLowerCase() === trimmedQuery.toLowerCase();
 
     if (entryMode === "grid" && !isBarcodeMatch) {
-      const sameKey = (g: SaleOrderProductSearchGroup) =>
-        buildSaleOrderProductGroupKey(g.representative, trimmedQuery) ===
-        buildSaleOrderProductGroupKey(result, trimmedQuery);
       const group =
-        // Split by size group: the result of this row's own size group first.
-        productSearchGroups.find((g) => sameKey(g) && g.variants.some((v) => v.id === result.id)) ??
-        productSearchGroups.find(sameKey) ??
-        productSearchGroups.find((g) => g.productIds.includes(result.product_id));
+        productSearchGroups.find(
+          (g) =>
+            buildSaleOrderProductGroupKey(g.representative, trimmedQuery) ===
+            buildSaleOrderProductGroupKey(result, trimmedQuery),
+        ) ?? productSearchGroups.find((g) => g.productIds.includes(result.product_id));
       if (group) {
-        handlers.onOpenSizeGrid(group.productIds, group.representative.sale_price, group.sizeGroupId);
+        handlers.onOpenSizeGrid(group.productIds, group.representative.sale_price);
       } else {
         handlers.onOpenSizeGrid([result.product_id], result.sale_price);
       }
