@@ -12,6 +12,7 @@ import { isNativeApp } from "@/lib/nativeFiles";
 import { useAuth } from "@/contexts/AuthContext";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
 import { FIELD_ORDER_STAGE, fieldOrderStage } from "@/lib/fieldOrderStatusAlerts";
+import { FIELD_ORDERS_CHANGED_EVENT, fieldOrdersEventCovers } from "@/lib/fieldOrdersLive";
 import { FieldOrderDispatchCard } from "@/components/salesman/FieldOrderDispatchCard";
 import { SALESMAN_EDIT_ORDER_RIGHT, salesmanOrderEditBlock } from "@/lib/data/salesmanOrderEdit";
 import { format } from "date-fns";
@@ -126,6 +127,18 @@ const SalesmanOrderView = () => {
     }
   }, [currentOrganization?.id, orderId]);
 
+  // The shop accepted / held / billed / dispatched this order, or the app came back to the front:
+  // show the new status without Refresh (useFieldOrdersLive, useFieldSalesLiveRefresh).
+  const fetchRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!currentOrganization?.id || !orderId) return;
+    const onChanged = (e: Event) => {
+      if (fieldOrdersEventCovers(e, orderId)) fetchRef.current();
+    };
+    window.addEventListener(FIELD_ORDERS_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(FIELD_ORDERS_CHANGED_EVENT, onChanged);
+  }, [currentOrganization?.id, orderId]);
+
   const fetchOrderDetails = async () => {
     try {
       const { data: orderData, error: orderError } = await supabase
@@ -189,6 +202,7 @@ const SalesmanOrderView = () => {
       setLoading(false);
     }
   };
+  fetchRef.current = () => void fetchOrderDetails();
 
   const shareOrder = async () => {
     if (!order) return;
