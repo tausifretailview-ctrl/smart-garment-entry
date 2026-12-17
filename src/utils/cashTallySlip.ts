@@ -39,6 +39,8 @@ export type CashTallySlipData = {
   pointsRedeemed: { amount: number; bills: number } | null;
   /** Account Tally "Points redeemed" check (₹): entered by the user, else the app's figure; null/undefined to leave out. */
   pointsCheck?: number | null;
+  /** Loyalty points the day's bills gave and used (points and bills); null/undefined to leave out. */
+  dayPoints?: { issued: number; issuedBills: number; redeemed: number; redeemedBills: number } | null;
   /** Account Tally "S/R adjust" check (₹): entered by the user, else the app's figure; null/undefined to leave out. */
   srAdjustCheck?: number | null;
   /** Counted cash − expected cash (short is negative); null to leave out. */

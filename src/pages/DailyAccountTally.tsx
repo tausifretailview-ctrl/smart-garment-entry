@@ -41,6 +41,7 @@ import { syncDailyTallyBankDeposit } from "@/utils/accounting/bankStatement";
 import { syncDayCloseCashJournal } from "@/utils/accounting/dayCloseJournal";
 import { toShopDayClose } from "@/lib/data/allShopsDayClose";
 import { fetchGroupShops } from "@/lib/data/groupShops";
+import { fetchDayPoints } from "@/lib/data/dayPoints";
 import { autoOwnerDayCloseEnabled, autoOwnerDayCloseNote, sendDayCloseToOwner } from "@/lib/data/autoOwnerDayClose";
 import { shopDisplayName } from "@/lib/shopShortName";
 import { DayEndReportDialog } from "@/components/reports/DayEndReportDialog";
@@ -151,6 +152,18 @@ export default function DailyAccountTally() {
     queryKey: ["daily-tally-sales", orgId, dateStr, hideDc, onlyDc],
     queryFn: () => fetchAllSalesWithFilters(orgId!, { startDate: startIso, endDate: endIso, hideDc, onlyDc }),
     enabled: !!orgId,
+    ...REPORT_CACHE,
+  });
+
+  // Loyalty points the day's bills gave and used (owner day close message and thermal slip).
+  const saleIds = useMemo(
+    () => (salesQ.data || []).map((s) => (s as { id?: string }).id).filter((id): id is string => !!id),
+    [salesQ.data],
+  );
+  const dayPointsQ = useQuery({
+    queryKey: ["daily-tally-points", orgId, dateStr, saleIds],
+    queryFn: () => fetchDayPoints(supabase as never, orgId!, saleIds),
+    enabled: !!orgId && crmPointsOn && !!salesQ.data,
     ...REPORT_CACHE,
   });
 
@@ -417,8 +430,20 @@ export default function DailyAccountTally() {
         actualCard,
         actualUpi,
         ...(crmPointsOn ? { expectedPoints, actualPoints } : {}),
+        ...(crmPointsOn && dayPointsQ.data
+          ? {
+              pointsIssued: dayPointsQ.data.issued,
+              pointsIssuedBills: dayPointsQ.data.issuedBills,
+              pointsRedeemed: dayPointsQ.data.redeemed,
+              pointsRedeemedBills: dayPointsQ.data.redeemedBills,
+            }
+          : {}),
         expectedSrAdjust,
         actualSrAdjust,
+        ...(() => {
+          const r = slipSaleAdjustments([], refundsQ.data).saleReturn;
+          return r ? { saleReturn: r.amount, saleReturnCount: r.count } : {};
+        })(),
         shortReason: shortReason.trim(),
         handoverTo: handoverTo.trim(),
         closedBy: userLabel,
@@ -587,6 +612,7 @@ export default function DailyAccountTally() {
       card: actualCard ?? expectedCard,
       upi: actualUpi ?? expectedUpi,
       pointsCheck: crmPointsOn ? (actualPoints ?? expectedPoints) : null,
+      dayPoints: crmPointsOn ? dayPointsQ.data ?? null : null,
       srAdjustCheck: actualSrAdjust ?? expectedSrAdjust,
       ...slipSaleAdjustments(salesQ.data, refundsQ.data),
       received: slipReceivedFromFlows(flows),
@@ -597,7 +623,7 @@ export default function DailyAccountTally() {
     flows, openingCash,
     settings, currentOrganization?.name, slipNoQ.data, dateStr, userLabel, orgId, savedMeta, notes, shortReason,
     counts, coins, counted, actualCard, expectedCard, actualUpi, expectedUpi, salesQ.data, refundsQ.data, difference,
-    crmPointsOn, actualPoints, expectedPoints, actualSrAdjust, expectedSrAdjust,
+    crmPointsOn, actualPoints, expectedPoints, actualSrAdjust, expectedSrAdjust, dayPointsQ.data,
   ]);
 
   const moveDay = (delta: number) => {

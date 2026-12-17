@@ -80,6 +80,19 @@ const dayLabel = (ymd: string) => {
 /** A day close that belongs to `date` (an older day's close is "not closed" for this day). */
 const closeOn = (s: OwnerDayCloseShop, date: string) => (s.close && s.close.date === date ? s.close : null);
 
+const pts = (v: number) => Math.round(v).toLocaleString("en-IN");
+
+/** Points issued / redeemed lines (none when points are off for the shop). */
+function pointsLines(p: ShopDayClose["points"]): string[] {
+  if (!p) return [];
+  const lines = [
+    slipRow("Points issued", `${pts(p.issued)} (${p.issuedBills})`),
+    slipRow("Points redeemed", `${pts(p.redeemed)} (${p.redeemedBills})`),
+  ];
+  if (p.redeemed && Math.round(p.redeemedValue) !== Math.round(p.redeemed)) lines.push(slipRow(" Redeem value", amount(p.redeemedValue)));
+  return lines;
+}
+
 function shopSection(s: OwnerDayCloseShop, date: string): string[] {
   const close = closeOn(s, date);
   const status = close?.closed ? `CLOSED ${time(close.closedAt)}`.trim() : close ? "COUNTED, NOT CLOSED" : "NOT CLOSED";
@@ -90,19 +103,32 @@ function shopSection(s: OwnerDayCloseShop, date: string): string[] {
   }
   if (!close) return lines;
   if (close.sale) {
-    lines.push(slipRow(" Cash", amount(close.sale.cash)));
+    if (close.sale.cash) lines.push(slipRow(" Cash", amount(close.sale.cash)));
     if (close.sale.card) lines.push(slipRow(" Card", amount(close.sale.card)));
     if (close.sale.upi) lines.push(slipRow(" UPI", amount(close.sale.upi)));
   }
-  lines.push(slipRow("Expected cash", amount(close.expected)));
-  lines.push(slipRow("Counted cash", amount(close.counted)));
-  if (close.difference <= -1) lines.push(slipRow("SHORT", amount(close.difference)));
-  else if (close.difference >= 1) lines.push(slipRow("EXCESS", signed(close.difference)));
-  if (close.shortReason && Math.abs(close.difference) >= 1) lines.push(...wrapSlip(`Reason: ${close.shortReason}`));
+  if (close.saleReturn && Math.round(close.saleReturn.amount)) {
+    lines.push(slipRow("Sale return", `${amount(close.saleReturn.amount)} (${close.saleReturn.count})`));
+  }
+  lines.push(...pointsLines(close.points));
+  // Dec 2026 (owner): the same cash figure came 4 times (Cash, Expected, Counted, Left in drawer).
+  // Expected and counted only when they differ or the expected cash is not just the cash sale.
+  const matched = Math.abs(close.difference) < 1;
+  if (!matched) {
+    lines.push(slipRow("Expected cash", amount(close.expected)));
+    lines.push(slipRow("Counted cash", amount(close.counted)));
+    lines.push(close.difference < 0 ? slipRow("SHORT", amount(close.difference)) : slipRow("EXCESS", signed(close.difference)));
+    if (close.shortReason) lines.push(...wrapSlip(`Reason: ${close.shortReason}`));
+  } else if (!close.sale || Math.round(close.expected) !== Math.round(close.sale.cash)) {
+    lines.push(slipRow("Cash counted OK", amount(close.counted)));
+  } else {
+    lines.push("Cash counted OK");
+  }
   if (close.closed) {
-    lines.push(slipRow("To owner", amount(close.toOwner)));
-    lines.push(slipRow("Bank deposit", amount(close.toBank)));
-    lines.push(slipRow("Left in drawer", amount(close.keptInDrawer)));
+    if (Math.round(close.toOwner)) lines.push(slipRow("To owner", amount(close.toOwner)));
+    if (Math.round(close.toBank)) lines.push(slipRow("Bank deposit", amount(close.toBank)));
+    if (Math.round(close.toOwner) || Math.round(close.toBank)) lines.push(slipRow("Left in drawer", amount(close.keptInDrawer)));
+    else if (Math.round(close.keptInDrawer)) lines.push("All cash left in drawer");
   }
   const by = closedByLabel(close.closedBy);
   if (by) lines.push(...wrapSlip(`${close.closed ? "Closed by" : "Counted by"}: ${by}`));
@@ -141,8 +167,22 @@ export function buildOwnerDayCloseMessage(input: {
     body.push("ALL SHOPS");
     body.push(slipRow("Sales", `${amount(sales)} (${bills})`));
     if (read.length < shops.length) body.push(` without ${shops.length - read.length} shop not read`);
-    body.push(slipRow("Cash to owner", amount(closes.reduce((sum, c) => sum + c.toOwner, 0))));
-    body.push(slipRow("Bank deposit", amount(closes.reduce((sum, c) => sum + c.toBank, 0))));
+    const toOwner = closes.reduce((sum, c) => sum + c.toOwner, 0);
+    const toBank = closes.reduce((sum, c) => sum + c.toBank, 0);
+    if (Math.round(toOwner)) body.push(slipRow("Cash to owner", amount(toOwner)));
+    if (Math.round(toBank)) body.push(slipRow("Bank deposit", amount(toBank)));
+    const returns = closes.filter((c) => c.saleReturn);
+    const returnAmount = returns.reduce((t, c) => t + (c.saleReturn?.amount ?? 0), 0);
+    if (Math.round(returnAmount)) {
+      body.push(slipRow("Sale return", `${amount(returnAmount)} (${returns.reduce((t, c) => t + (c.saleReturn?.count ?? 0), 0)})`));
+    }
+    const withPoints = closes.filter((c) => c.points);
+    if (withPoints.length > 0) {
+      const sum = (k: "issued" | "issuedBills" | "redeemed" | "redeemedBills") =>
+        withPoints.reduce((t, c) => t + (c.points?.[k] ?? 0), 0);
+      body.push(slipRow("Points issued", `${pts(sum("issued"))} (${sum("issuedBills")})`));
+      body.push(slipRow("Points redeemed", `${pts(sum("redeemed"))} (${sum("redeemedBills")})`));
+    }
     if (diffShops > 0) {
       body.push(slipRow("Short / excess", `${signed(diff)} (${diffShops} shop${diffShops === 1 ? "" : "s"})`));
     }

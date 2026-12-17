@@ -22,6 +22,10 @@ export type ShopDayClose = {
   sale: { cash: number; card: number; upi: number; total: number } | null;
   /** Reason written for a short / excess ("" when none). */
   shortReason: string;
+  /** Loyalty points of the day's bills (null/absent: points off, or a close saved before Dec 2026). */
+  /** Sale returns entered that day (null/absent: a close saved before Dec 2026). */
+  saleReturn?: { amount: number; count: number } | null;
+  points?: { issued: number; issuedBills: number; redeemed: number; redeemedBills: number; redeemedValue: number } | null;
 };
 
 const num = (v: unknown) => {
@@ -55,6 +59,17 @@ export function toShopDayClose(row: unknown): ShopDayClose | null {
       ? { cash: num(meta.cashSale), card: num(meta.cardSale), upi: num(meta.upiSale), total: num(meta.totalSale) }
       : null,
     shortReason: String(meta?.shortReason ?? "").trim(),
+    saleReturn: meta && meta.saleReturn != null ? { amount: num(meta.saleReturn), count: num(meta.saleReturnCount) } : null,
+    points:
+      meta && meta.pointsIssued != null
+        ? {
+            issued: num(meta.pointsIssued),
+            issuedBills: num(meta.pointsIssuedBills),
+            redeemed: num(meta.pointsRedeemed),
+            redeemedBills: num(meta.pointsRedeemedBills),
+            redeemedValue: num(meta.actualPoints ?? meta.expectedPoints),
+          }
+        : null,
   };
 }
 
