@@ -5358,7 +5358,7 @@ export default function Settings() {
                       <SettingsToggle
                         id="stock_search_split_size_groups"
                         label="Show each size group of a product as its own search result"
-                        description="Size Stock (computer): a product with sizes from two size groups (e.g. sizes 1-6 and 7-11) shows twice, SHOES · 1-6 and SHOES · 7-11, and each shows only its own sizes. Sizes are matched to your Size Groups list. The option above already does this. Off by default. The Field Sales app always shows an article once and splits its size sheet by size group and MRP."
+                        description="Size Stock and Sale Order product search (computer): a product with sizes from two size groups (e.g. sizes 1-6 and 7-11) shows twice, SHOES · 1-6 and SHOES · 7-11, and each shows only its own sizes. Sizes are matched to your Size Groups list. The option above already does this. Off by default. The Field Sales app always shows an article once and splits its size sheet by size group and MRP."
                         checked={settings.sale_settings?.stock_search_split_size_groups === true}
                         onCheckedChange={(checked) =>
                           setSettings({
