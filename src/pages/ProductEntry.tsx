@@ -111,6 +111,7 @@ import {
 } from "@/lib/sizeGroupActions";
 import { getOrgSettingsRow, refreshOrgSettingsCache } from "@/hooks/useSettings";
 import { fetchSizeGroupRows, insertSizeGroup, readSizeGroups, refreshSizeGroupsCache, updateSizeGroup } from "@/lib/data/sizeGroups";
+import { addSizesToGroupOrder, orderSizeGroupSizes } from "@/utils/sizeSort";
 import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
 import { adjustVariantStock } from "@/lib/data/adjustVariantStock";
 import {
@@ -1967,13 +1968,13 @@ const ProductEntry = () => {
         try {
           if (plan.id) {
             if (plan.sizesToAdd.length > 0) {
-              const { error } = await updateSizeGroup(orgId, plan.id, { sizes: [...plan.currentSizes, ...plan.sizesToAdd] });
+              const { error } = await updateSizeGroup(orgId, plan.id, { sizes: addSizesToGroupOrder(plan.name, plan.currentSizes, plan.sizesToAdd) });
               if (error) throw error;
               sizeGroupsExtended++;
             }
             sizeGroupIdByKey.set(plan.key, plan.id);
           } else {
-            const row = await insertSizeGroup(orgId, plan.name, plan.sizesToAdd);
+            const row = await insertSizeGroup(orgId, plan.name, orderSizeGroupSizes(plan.name, plan.sizesToAdd));
             sizeGroupIdByKey.set(plan.key, row.id);
             sizeGroupsCreated++;
           }

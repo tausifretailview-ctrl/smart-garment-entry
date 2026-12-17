@@ -83,6 +83,15 @@ test("Website: Catalogue stock filter; Add products tags published products; Col
   await expect(linen).not.toContainText("XL");
   await expect(linen.getByTestId("website-add-published-tag")).toHaveCount(0);
   await expect(addRows.filter({ hasText: "SILK KURTA" }).getByRole("checkbox")).toBeDisabled();
+  // Barcode column is a button; the window lists one line per size in stock.
+  await linen.getByTestId("website-barcodes-button").click();
+  const win = page.getByTestId("website-barcodes-window");
+  await expect(win).toContainText("9v41");
+  await expect(win).not.toContainText("9v42");
+  await page.waitForTimeout(500); // let the window finish opening for the picture
+  await page.screenshot({ path: test.info().outputPath("website-barcodes-window.png") });
+  await page.keyboard.press("Escape");
+  await expect(win).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("website-add-products.png") });
 
   const show = page.getByTestId("website-add-show-filter").filter({ visible: true });

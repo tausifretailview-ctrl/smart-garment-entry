@@ -14,6 +14,7 @@ import {
   backHomePath,
 } from "@/lib/nativeBack";
 import { closeTopOverlayForBack } from "@/lib/overlayBack";
+import { isLocationSharingActive } from "@/lib/locationSharingActive";
 
 const THEME_COLOR = "#1857A6";
 /** Field Sales app bar starts at Tailwind orange-700; the status bar above it matches. */
@@ -115,10 +116,14 @@ export function useNativeBackButton(): void {
         msSinceExitPrompt: since,
       });
       if (action === "exit") {
-        void App.exitApp();
+        // Field Sales sharing location: closing the app would stop it; go to the background.
+        if (isLocationSharingActive()) void App.minimizeApp().catch(() => App.exitApp());
+        else void App.exitApp();
       } else if (action === "confirm-exit") {
         exitPromptAtRef.current = Date.now();
-        toast("Press Back again to exit", { duration: EXIT_CONFIRM_MS });
+        toast(isLocationSharingActive() ? "Press Back again to leave (location stays on)" : "Press Back again to exit", {
+          duration: EXIT_CONFIRM_MS,
+        });
       } else if (action === "back") {
         navigate(-1);
       } else if (action === "home") {

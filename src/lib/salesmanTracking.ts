@@ -284,3 +284,117 @@ export function replayPosition(t: number, start: number, perPointMs: number, poi
   const index = Math.min(Math.floor(pos), Math.max(0, last - 1));
   return { index, k: last === 0 ? 0 : pos - index, done: pos >= last };
 }
+
+/**
+ * Dec 2026 (DEEJAY & SONS, "like Zomato on a bike"): the phone only gets a new reading when the
+ * salesman moves (distance filter), so a salesman sitting 40 minutes in a shop looked "Last seen
+ * 40 min ago" and his stop had no time. While the location service is running, the last reading
+ * is sent again every HEARTBEAT_EVERY_MS with the time now: he is still there. A reading older
+ * than HEARTBEAT_MAX_READING_AGE_MS is not repeated (the service may have stopped).
+ */
+export const HEARTBEAT_EVERY_MS = KEEP_EVERY_MS;
+export const HEARTBEAT_MAX_READING_AGE_MS = 30 * 60_000;
+
+export function heartbeatPoint(
+  lastReading: (LocationPoint & { readAtMs: number }) | null,
+  lastKept: LocationPoint | null,
+  nowMs: number,
+): LocationPoint | null {
+  if (!lastReading) return null;
+  if (nowMs - lastReading.readAtMs > HEARTBEAT_MAX_READING_AGE_MS) return null;
+  if (lastKept && nowMs - Date.parse(lastKept.at) < HEARTBEAT_EVERY_MS) return null;
+  const { readAtMs: _readAt, ...point } = lastReading;
+  return { ...point, at: new Date(nowMs).toISOString() };
+}
+
+/** What the phone says about location sharing (SQL 188, salesman_devices.tracking_status). */
+export type PhoneTrackingStatus =
+  | "on"
+  | "starting"
+  | "outside-hours"
+  | "needs-consent"
+  | "declined"
+  | "denied"
+  | "gps-off"
+  | "unavailable";
+
+export const PHONE_TRACKING_STATUSES: readonly PhoneTrackingStatus[] = [
+  "on",
+  "starting",
+  "outside-hours",
+  "needs-consent",
+  "declined",
+  "denied",
+  "gps-off",
+  "unavailable",
+];
+
+/** No point and no word from the phone for this long in work hours: the app is closed or the phone is off. */
+export const PHONE_SILENT_AFTER_MS = 6 * 60_000;
+
+export type SalesmanLiveState = {
+  kind: "live" | "problem" | "silent" | "idle";
+  /** Short words for the owner ("Live", "App closed since 6:08 pm"). */
+  text: string;
+  /** One line on what to do, for a problem. */
+  hint?: string;
+};
+
+/**
+ * Salesman Locations: one line per salesman on whether his phone is sharing now, and if not, why
+ * (from what the phone last said), so "No location yet" / "Last seen 1 hour ago" is explained.
+ */
+export function salesmanLiveState(opts: {
+  nowMs: number;
+  inHours: boolean;
+  lastPointAt: string | null;
+  /** Last time the phone sent anything (points or its status). */
+  phoneSeenAt: string | null;
+  phoneStatus: string | null;
+  phoneStatusAt: string | null;
+  timeLabel: (iso: string) => string;
+}): SalesmanLiveState {
+  const { nowMs, inHours, lastPointAt, phoneSeenAt, phoneStatus, phoneStatusAt, timeLabel } = opts;
+  const pointAge = lastPointAt ? nowMs - Date.parse(lastPointAt) : Infinity;
+  if (pointAge <= PHONE_SILENT_AFTER_MS) return { kind: "live", text: "Live" };
+
+  // What the phone said recently (today, within the last 12 hours) explains a missing location.
+  const statusFresh = !!phoneStatus && !!phoneStatusAt && nowMs - Date.parse(phoneStatusAt) <= 12 * 3_600_000;
+  if (statusFresh) {
+    switch (phoneStatus) {
+      case "denied":
+        return {
+          kind: "problem",
+          text: "Location not allowed on his phone",
+          hint: "On his phone: Field Sales app → Permissions → Location → Allow all the time / While using, and turn on Precise.",
+        };
+      case "gps-off":
+        return { kind: "problem", text: "Location (GPS) is switched off on his phone", hint: "Ask him to turn on Location in the phone's quick settings." };
+      case "needs-consent":
+        return { kind: "problem", text: "Has not pressed Allow on the location notice", hint: "Ask him to open the Field Sales app and press Allow." };
+      case "declined":
+        return { kind: "problem", text: "Pressed \"Not today\" on the location notice", hint: "It asks again tomorrow, or he can close and open the app." };
+      case "unavailable":
+        return { kind: "problem", text: "This phone cannot share location" };
+      default:
+        break;
+    }
+  }
+
+  if (!inHours) {
+    return lastPointAt ? { kind: "idle", text: `Last seen at ${timeLabel(lastPointAt)}` } : { kind: "idle", text: "No location yet" };
+  }
+  const seen = [lastPointAt, phoneSeenAt].filter(Boolean).map((s) => Date.parse(s as string));
+  const lastWord = seen.length ? Math.max(...seen) : null;
+  if (lastWord === null) {
+    return { kind: "silent", text: "No location yet today", hint: "He has not opened the Field Sales app in work hours." };
+  }
+  if (nowMs - lastWord <= PHONE_SILENT_AFTER_MS) {
+    return { kind: "live", text: phoneStatus === "starting" ? "App open, finding his location…" : "App open, waiting for location" };
+  }
+  return {
+    kind: "silent",
+    text: `No signal since ${timeLabel(new Date(lastWord).toISOString())}`,
+    hint: "App closed (swiped away), phone off, no internet or battery saver. Ask him to open the Field Sales app.",
+  };
+}
