@@ -6,7 +6,7 @@ export const SALE_ORDER_LIST_PAGE_SIZE = 50;
 
 // Narrow list-only column set. Wide fields (tax_type, invoice_format, gross/discount/gst,
 // round_off, notes, terms_conditions, shipping_address, customer_email, customer_address,
-// salesman, quotation_id) are re-fetched on demand via fetchSaleOrderWithItems(id) for
+// quotation_id) are re-fetched on demand via fetchSaleOrderWithItems(id) for
 // Convert / Print / WhatsApp actions — never rendered in the list itself.
 const SALE_ORDER_LIST_COLUMNS = [
   "id",
@@ -21,6 +21,10 @@ const SALE_ORDER_LIST_COLUMNS = [
   "customer_accepted",
   "created_at",
   "organization_id",
+  // Salesman column + filter (Dec 2026): field app orders save created_by = salesman login
+  // and salesman = login email; desktop orders save salesman = picked staff name.
+  "created_by",
+  "salesman",
 ].join(", ");
 
 /** Qty fields only — enough for list subtext (fulfilled/total items). */
@@ -59,10 +63,80 @@ export async function fetchSaleOrderHoldCount(organizationId: string): Promise<n
 export type SaleOrderListFilters = {
   statusFilter: string;
   customerFilter: string;
+  /** "all", or a salesman key from saleOrderSalesmanOptions (staff id / plain name). */
+  salesmanFilter?: string;
+  /** Options shown in the Salesman filter, to turn the key into a query. */
+  salesmanOptions?: SaleOrderSalesmanOption[];
   fromDate?: Date;
   toDate?: Date;
   searchQuery: string;
 };
+
+/** Staff row used to name the salesman of an order. */
+export type SaleOrderStaff = {
+  id: string;
+  employee_name: string;
+  user_id: string | null;
+  email: string | null;
+};
+
+export type SaleOrderSalesmanOption = {
+  key: string;
+  name: string;
+  userId: string | null;
+  /** Texts saved in sale_orders.salesman for this person (staff name, login email). */
+  texts: string[];
+};
+
+/** All staff of the shop not in the recycle bin (inactive kept, old orders still name them). */
+export async function fetchSaleOrderStaff(organizationId: string): Promise<SaleOrderStaff[]> {
+  const { data, error } = await supabase
+    .from("employees")
+    .select("id, employee_name, user_id, email")
+    .eq("organization_id", organizationId)
+    .is("deleted_at", null)
+    .order("employee_name");
+  if (error) throw error;
+  return (data || []) as SaleOrderStaff[];
+}
+
+function looksLikeEmail(v: string) {
+  return /^[^\s@]+@[^\s@]+$/.test(v);
+}
+
+/**
+ * Who took the order. Field app orders: the staff linked to the login (created_by), else the
+ * part of the saved email before "@". Desktop orders: the salesman picked on the order.
+ */
+export function saleOrderSalesmanName(
+  order: { created_by?: string | null; salesman?: string | null },
+  staff: SaleOrderStaff[],
+): string {
+  const text = String(order.salesman || "").trim();
+  if (text && !looksLikeEmail(text)) return text;
+  if (order.created_by && text) {
+    const byLogin = staff.find((s) => s.user_id && s.user_id === order.created_by);
+    if (byLogin) return byLogin.employee_name;
+  }
+  if (text) {
+    const byEmail = staff.find((s) => s.email && s.email.trim().toLowerCase() === text.toLowerCase());
+    if (byEmail) return byEmail.employee_name;
+    return text.split("@")[0];
+  }
+  return "";
+}
+
+/** Salesman filter choices: every staff member (name + login email), A→Z. */
+export function saleOrderSalesmanOptions(staff: SaleOrderStaff[]): SaleOrderSalesmanOption[] {
+  return staff
+    .filter((s) => s.employee_name?.trim())
+    .map((s) => ({
+      key: s.id,
+      name: s.employee_name.trim(),
+      userId: s.user_id,
+      texts: Array.from(new Set([s.employee_name.trim(), s.email?.trim()].filter(Boolean) as string[])),
+    }));
+}
 
 export type SaleOrderDashboardStats = {
   total: number;
@@ -112,6 +186,16 @@ export function applySaleOrderListFilters<Q extends FilterableQuery>(
   if (filters.toDate) {
     const end = format(filters.toDate, "yyyy-MM-dd");
     q = q.lte("order_date", `${end}T23:59:59.999Z`) as Q;
+  }
+
+  if (filters.salesmanFilter && filters.salesmanFilter !== "all") {
+    const opt = filters.salesmanOptions?.find((o) => o.key === filters.salesmanFilter);
+    const parts = [
+      ...(opt?.texts ?? [filters.salesmanFilter]).map((t) => `salesman.eq.${pgFilterValue(t)}`),
+      // Field app login of this staff (salesman text saved as email).
+      ...(opt?.userId ? [`and(created_by.eq.${opt.userId},salesman.ilike.${pgFilterValue("%@%")})`] : []),
+    ];
+    q = q.or(parts.join(",")) as Q;
   }
 
   const term = escapeIlikeTerm(filters.searchQuery);

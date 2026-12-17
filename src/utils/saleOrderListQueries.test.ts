@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { applySaleOrderListFilters, type SaleOrderListFilters } from "./saleOrderListQueries";
+import {
+  applySaleOrderListFilters,
+  saleOrderSalesmanName,
+  saleOrderSalesmanOptions,
+  type SaleOrderListFilters,
+} from "./saleOrderListQueries";
 import { saleOrderDashboardThisMonthRange } from "./saleOrderDashboardDates";
 
 type Call = { method: string; column?: string; value?: unknown };
@@ -61,5 +66,36 @@ describe("applySaleOrderListFilters", () => {
       column: "order_date",
       value: "2026-08-31T23:59:59.999Z",
     });
+  });
+});
+
+describe("salesman column and filter", () => {
+  const staff = [
+    { id: "e1", employee_name: "Ramesh", user_id: "u1", email: "ramesh@shop.in" },
+    { id: "e2", employee_name: "Suresh", user_id: null, email: null },
+  ];
+
+  it("names field app orders by the staff linked to the login", () => {
+    expect(saleOrderSalesmanName({ created_by: "u1", salesman: "x@y.in" }, staff)).toBe("Ramesh");
+    expect(saleOrderSalesmanName({ created_by: "u9", salesman: "ramesh@shop.in" }, staff)).toBe("Ramesh");
+    expect(saleOrderSalesmanName({ created_by: "u9", salesman: "amit@shop.in" }, staff)).toBe("amit");
+  });
+
+  it("keeps the salesman picked on a desktop order", () => {
+    expect(saleOrderSalesmanName({ created_by: "u1", salesman: "Suresh" }, staff)).toBe("Suresh");
+    expect(saleOrderSalesmanName({ created_by: "u1", salesman: null }, staff)).toBe("");
+  });
+
+  it("filters by staff name, login email and field app login", () => {
+    const options = saleOrderSalesmanOptions(staff);
+    const { query, calls } = createFilterRecorder();
+    applySaleOrderListFilters(query, baseFilters({ salesmanFilter: "e1", salesmanOptions: options }));
+    expect(calls).toEqual([
+      {
+        method: "or",
+        value:
+          'salesman.eq."Ramesh",salesman.eq."ramesh@shop.in",and(created_by.eq.u1,salesman.ilike."%@%")',
+      },
+    ]);
   });
 });
