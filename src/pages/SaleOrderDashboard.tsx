@@ -77,7 +77,10 @@ import {
   SALE_ORDER_HOLD_FILTER,
   fetchSaleOrderLineItems,
   fetchSaleOrderListPage,
+  fetchSaleOrderStaff,
   fetchSaleOrderWithItems,
+  saleOrderSalesmanName,
+  saleOrderSalesmanOptions,
   SALE_ORDER_LIST_PAGE_SIZE,
   sumSaleOrderItemQtys,
   type SaleOrderListFilters,
@@ -200,6 +203,8 @@ export default function SaleOrderDashboard() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [customerFilter, setCustomerFilter] = useState<string>("all");
+  // Salesman filter (Dec 2026): staff id from the Salesman drop-down, or "all".
+  const [salesmanFilter, setSalesmanFilter] = useState<string>("all");
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
   const [orderToDelete, setOrderToDelete] = useState<any>(null);
   // History window from the Order No (Dec 2026).
@@ -241,12 +246,13 @@ export default function SaleOrderDashboard() {
       searchQuery,
       statusFilter,
       customerFilter,
+      salesmanFilter,
       fromDate,
       toDate,
       periodFilter,
       currentPage,
     }),
-    [searchQuery, statusFilter, customerFilter, fromDate, toDate, periodFilter, currentPage],
+    [searchQuery, statusFilter, customerFilter, salesmanFilter, fromDate, toDate, periodFilter, currentPage],
   );
 
   const { filtersReady } = useDashboardFilterPersistence(
@@ -259,6 +265,7 @@ export default function SaleOrderDashboard() {
           ["searchQuery", setSearchQuery],
           ["statusFilter", setStatusFilter],
           ["customerFilter", setCustomerFilter],
+          ["salesmanFilter", setSalesmanFilter],
         ],
         numbers: [["currentPage", setCurrentPage]],
       });
@@ -328,21 +335,36 @@ export default function SaleOrderDashboard() {
     return () => window.clearTimeout(timer);
   }, [searchQuery, debouncedSearchQuery]);
 
+  // Staff list: names the salesman of each order and fills the Salesman filter.
+  const { data: saleOrderStaff = [], isFetched: staffFetched } = useQuery({
+    queryKey: ["employees", "sale-order-salesmen", currentOrganization?.id],
+    queryFn: () => fetchSaleOrderStaff(currentOrganization!.id),
+    enabled: !!currentOrganization?.id,
+    staleTime: 5 * 60_000,
+  });
+  const salesmanOptions = useMemo(() => saleOrderSalesmanOptions(saleOrderStaff), [saleOrderStaff]);
+  const selectedSalesmanOption = useMemo(
+    () => salesmanOptions.find((o) => o.key === salesmanFilter),
+    [salesmanOptions, salesmanFilter],
+  );
+
   const listFilters = useMemo<SaleOrderListFilters>(
     () => ({
       searchQuery: debouncedSearchQuery,
       statusFilter,
       customerFilter,
+      salesmanFilter,
+      salesmanOptions: selectedSalesmanOption ? [selectedSalesmanOption] : undefined,
       fromDate,
       toDate,
     }),
-    [debouncedSearchQuery, statusFilter, customerFilter, fromDate, toDate],
+    [debouncedSearchQuery, statusFilter, customerFilter, salesmanFilter, selectedSalesmanOption, fromDate, toDate],
   );
 
   useEffect(() => {
     if (isDashboardFilterRestoring()) return;
     setCurrentPage(1);
-  }, [searchQuery, statusFilter, customerFilter, fromDate, toDate]);
+  }, [searchQuery, statusFilter, customerFilter, salesmanFilter, fromDate, toDate]);
 
   const invalidateSaleOrderQueries = useCallback(() => {
     const orgId = currentOrganization?.id;
@@ -375,7 +397,8 @@ export default function SaleOrderDashboard() {
         currentPage,
         SALE_ORDER_LIST_PAGE_SIZE,
       ),
-    enabled: !!currentOrganization?.id && filtersReady,
+    // A saved Salesman filter needs the staff list to know that person's login.
+    enabled: !!currentOrganization?.id && filtersReady && (salesmanFilter === "all" || staffFetched),
     placeholderData: (previous) => previous,
   });
 
@@ -1353,6 +1376,23 @@ export default function SaleOrderDashboard() {
               ))}
             </SelectContent>
           </Select>
+          <Select value={salesmanFilter} onValueChange={setSalesmanFilter}>
+            <SelectTrigger
+              aria-label="Salesman"
+              data-testid="sale-order-salesman-filter"
+              className="h-9 w-44 text-[14px] border-slate-300 bg-white hover:bg-slate-50"
+            >
+              <SelectValue placeholder="Salesman" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Salesmen</SelectItem>
+              {salesmanOptions.map((option) => (
+                <SelectItem key={option.key} value={option.key}>
+                  {option.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Select value={statusFilter} onValueChange={setStatusFilter}>
             <SelectTrigger className="h-9 w-36 text-[14px] border-slate-300 bg-white hover:bg-slate-50">
               <SelectValue placeholder="Status" />
@@ -1432,6 +1472,7 @@ export default function SaleOrderDashboard() {
                   <TableHead className={cn(SO_TH, "w-px")}>Order No</TableHead>
                   <TableHead className={cn(SO_TH, "w-px")}>Date</TableHead>
                   <TableHead className={cn(SO_TH, "min-w-[190px]")}>Customer</TableHead>
+                  <TableHead className={cn(SO_TH, "w-px")}>Salesman</TableHead>
                   <TableHead className={cn(SO_TH, "w-px text-right")}>Amount</TableHead>
                   <TableHead className={cn(SO_TH, "w-px text-center")} title="Billed qty / ordered qty">Billed</TableHead>
                   <TableHead className={cn(SO_TH, "w-px")}>
@@ -1528,6 +1569,12 @@ export default function SaleOrderDashboard() {
                             </button>
                           </div>
                           <div className="text-[13px] leading-4 text-slate-600 tabular-nums">{order.customer_phone}</div>
+                        </TableCell>
+                        <TableCell
+                          className={cn(SO_TD, "whitespace-nowrap font-medium text-slate-800")}
+                          data-testid="sale-order-salesman"
+                        >
+                          {saleOrderSalesmanName(order, saleOrderStaff) || <span className="text-slate-400">—</span>}
                         </TableCell>
                         <TableCell className={cn(SO_TD, "whitespace-nowrap text-right font-semibold text-slate-900 tabular-nums")}>
                           {formatOrderAmount(order.net_amount)}
@@ -1634,7 +1681,7 @@ export default function SaleOrderDashboard() {
                       </TableRow>
                       {expandedRows.has(order.id) && (
                         <TableRow>
-                          <TableCell colSpan={10} className="border-b border-slate-200 bg-slate-100 p-0">
+                          <TableCell colSpan={11} className="border-b border-slate-200 bg-slate-100 p-0">
                             <div className="px-3 py-2">
                               <h4 className="mb-1.5 text-[13px] font-semibold text-slate-800">Order Items</h4>
                               {expandedLoadingIds.has(order.id) ? (
