@@ -742,7 +742,7 @@ const DispatchDashboard = () => {
       </Dialog>
 
       <Dialog open={!!detailsFor} onOpenChange={(o) => (!o ? setDetailsFor(null) : null)}>
-        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
+        <DialogContent className="max-h-[92vh] overflow-y-auto overflow-x-hidden sm:max-w-xl [&>*]:min-w-0">
           <DialogHeader>
             <DialogTitle>{detailsFor && !packForm.packedAt ? "Pack" : "Packing details"}</DialogTitle>
             <DialogDescription>
@@ -845,7 +845,8 @@ const DispatchDashboard = () => {
               />
             </div>
           </div>
-          <DialogFooter>
+          {/* Wraps instead of widening the window when the three buttons don't fit on one line. */}
+          <DialogFooter className="flex-wrap gap-2 sm:flex-wrap sm:gap-2 sm:space-x-0">
             <Button type="button" variant="outline" onClick={() => setDetailsFor(null)}>
               Cancel
             </Button>
