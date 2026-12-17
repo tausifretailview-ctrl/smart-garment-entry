@@ -1,0 +1,300 @@
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { MessageCircle, Phone, Receipt, XCircle } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  INSIGHTS_BODY_CELL,
+  INSIGHTS_BODY_ROW,
+  INSIGHTS_SUB_TAB_LIST,
+  INSIGHTS_SUB_TAB_TRIGGER,
+  INSIGHTS_TAB_SHELL,
+  InsightsPanel,
+  InsightsStaticTh,
+  InsightsTableHeader,
+} from "@/components/business-insights/insightsLayout";
+import { supabase } from "@/integrations/supabase/client";
+import { useOrgNavigation } from "@/hooks/useOrgNavigation";
+import { STALE_LIVE } from "@/lib/queryStaleTimes";
+import { whatsappShareUrl } from "@/lib/storefrontShare";
+import { POS_WEBSITE_ENQUIRY_PARAM } from "@/lib/websiteEnquiryBill";
+import {
+  ORDER_STATUS_LABEL,
+  STORE_ORDER_PREFIX,
+  orderHoldsStock,
+  orderStockNote,
+  parseWebsiteOrderMessage,
+} from "@/lib/websiteOrderBook";
+import { formatDateTimeDMY } from "@/lib/dateDisplay";
+import { cn } from "@/lib/utils";
+import type { WebsiteEnquiry, WebsiteEnquiryStatus } from "@/lib/websiteTypes";
+
+type OrderFilter = "open" | "converted" | "closed" | "all";
+
+const FILTERS: Array<{ id: OrderFilter; label: string }> = [
+  { id: "open", label: "Booked" },
+  { id: "converted", label: "Billed" },
+  { id: "closed", label: "Cancelled" },
+  { id: "all", label: "All" },
+];
+
+const ORDER_STATUSES: WebsiteEnquiryStatus[] = ["new", "contacted", "converted", "closed"];
+
+const TONE: Record<"amber" | "slate" | "emerald", string> = {
+  amber: "bg-amber-50 text-amber-800",
+  slate: "bg-slate-100 text-slate-600",
+  emerald: "bg-emerald-50 text-emerald-800",
+};
+
+/**
+ * Website → Order Book: orders the shopper placed and paid for on the website. Each open order
+ * holds its stock (SQL 190) until the shop makes the bill (Make bill → POS, saved bill marks it
+ * Billed) or cancels it.
+ */
+export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
+  const queryClient = useQueryClient();
+  const { orgNavigate } = useOrgNavigation();
+  const [filter, setFilter] = useState<OrderFilter>("open");
+  const [toCancel, setToCancel] = useState<WebsiteEnquiry | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const ordersQuery = useQuery({
+    queryKey: ["website_enquiries", orgId, "order-book"],
+    enabled: !!orgId,
+    staleTime: STALE_LIVE,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("website_enquiries" as never)
+        .select("*")
+        .eq("organization_id", orgId!)
+        .like("message", `${STORE_ORDER_PREFIX}%`)
+        .order("created_at", { ascending: false })
+        .limit(300);
+      if (error) throw error;
+      return (data || []) as unknown as WebsiteEnquiry[];
+    },
+  });
+
+  const all = ordersQuery.data ?? [];
+  const rows = all.filter((row) =>
+    filter === "all" ? true : filter === "open" ? orderHoldsStock(row.status) : row.status === filter,
+  );
+  const counts: Record<OrderFilter, number> = {
+    open: all.filter((r) => orderHoldsStock(r.status)).length,
+    converted: all.filter((r) => r.status === "converted").length,
+    closed: all.filter((r) => r.status === "closed").length,
+    all: all.length,
+  };
+
+  const setStatus = async (row: WebsiteEnquiry, status: WebsiteEnquiryStatus) => {
+    setSaving(true);
+    const { data, error } = await supabase
+      .from("website_enquiries" as never)
+      .update({ status } as never)
+      .eq("id", row.id)
+      .eq("organization_id", orgId!)
+      .select("id");
+    setSaving(false);
+    if (error || !data || (data as unknown[]).length === 0) {
+      toast.error(error?.message || "Could not update. Only admin or manager logins can change orders.");
+      return false;
+    }
+    toast.success(
+      status === "closed"
+        ? "Order cancelled. Its stock is free again."
+        : `Order set to ${ORDER_STATUS_LABEL[status]}`,
+    );
+    void queryClient.invalidateQueries({ queryKey: ["website_enquiries", orgId] });
+    return true;
+  };
+
+  return (
+    <div className={INSIGHTS_TAB_SHELL}>
+      <Tabs value={filter} onValueChange={(v) => setFilter(v as OrderFilter)} className="flex flex-col flex-1 min-h-0 gap-2">
+        <TabsList className={INSIGHTS_SUB_TAB_LIST}>
+          {FILTERS.map(({ id, label }) => (
+            <TabsTrigger key={id} value={id} className={INSIGHTS_SUB_TAB_TRIGGER}>
+              {label} ({counts[id]})
+            </TabsTrigger>
+          ))}
+        </TabsList>
+
+        <TabsContent value={filter} className="mt-0 flex flex-1 min-h-0 flex-col focus-visible:outline-none">
+          <InsightsPanel
+            title="Website order book"
+            subtitle="Orders placed and paid on your website. Stock stays held for an order until you make its bill or cancel it."
+            className="flex-1 min-h-0"
+            footer={
+              <span className="text-xs text-muted-foreground">
+                {rows.length} order{rows.length === 1 ? "" : "s"}
+              </span>
+            }
+          >
+            <Table className="w-full min-w-max">
+              <InsightsTableHeader>
+                <InsightsStaticTh label="Order date" />
+                <InsightsStaticTh label="Customer" />
+                <InsightsStaticTh label="Items" />
+                <InsightsStaticTh label="Amount & payment" />
+                <InsightsStaticTh label="Stock" />
+                <InsightsStaticTh label="Status" />
+                <InsightsStaticTh label="" />
+              </InsightsTableHeader>
+              <TableBody>
+                {rows.map((row) => {
+                  const order = parseWebsiteOrderMessage(row.message);
+                  const note = orderStockNote(row);
+                  const open = orderHoldsStock(row.status);
+                  return (
+                    <TableRow key={row.id} className={cn(INSIGHTS_BODY_ROW, "align-top")} data-testid="website-order-row">
+                      <TableCell className={cn(INSIGHTS_BODY_CELL, "whitespace-nowrap text-xs text-slate-700")}>
+                        {formatDateTimeDMY(row.created_at)}
+                      </TableCell>
+                      <TableCell className={cn(INSIGHTS_BODY_CELL, "max-w-[16rem]")}>
+                        <div className="font-semibold text-slate-900">{row.customer_name}</div>
+                        <div className="mt-0.5 flex flex-wrap gap-2">
+                          <a className="inline-flex items-center text-xs text-primary" href={`tel:${row.customer_phone}`}>
+                            <Phone className="mr-1 h-3 w-3" />
+                            {row.customer_phone}
+                          </a>
+                          <a
+                            className="inline-flex items-center text-xs text-emerald-700"
+                            href={whatsappShareUrl(`Hi ${row.customer_name}`, row.customer_phone)}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <MessageCircle className="mr-1 h-3 w-3" />
+                            WhatsApp
+                          </a>
+                        </div>
+                        {order.address ? (
+                          <div className="mt-1 whitespace-normal text-xs text-slate-600">
+                            {order.address}
+                            {order.pincode ? ` · PIN ${order.pincode}` : ""}
+                          </div>
+                        ) : null}
+                      </TableCell>
+                      <TableCell className={cn(INSIGHTS_BODY_CELL, "text-xs text-slate-800")}>
+                        {order.lines.length > 0
+                          ? order.lines.map((line, i) => (
+                              <div key={i} className="whitespace-nowrap">
+                                <span className="font-medium">{line.text}</span>
+                                <span className="text-slate-500"> × {line.qty}</span>
+                                {line.price ? <span className="text-slate-500"> @ {line.price}</span> : null}
+                              </div>
+                            ))
+                          : "—"}
+                      </TableCell>
+                      <TableCell className={cn(INSIGHTS_BODY_CELL, "text-xs text-slate-700")}>
+                        {order.total ? <div className="text-sm font-bold text-slate-900">{order.total}</div> : null}
+                        {order.payment ? <div>{order.payment}</div> : null}
+                        {order.paidNow ? <div className="text-emerald-700">Paid {order.paidNow}</div> : null}
+                        {order.dueLater ? <div className="text-amber-700">Due {order.dueLater}</div> : null}
+                        {order.utr ? <div className="font-mono">UTR {order.utr}</div> : null}
+                        {order.savings.map((s) => (
+                          <div key={s} className="text-slate-500">
+                            {s}
+                          </div>
+                        ))}
+                      </TableCell>
+                      <TableCell className={INSIGHTS_BODY_CELL}>
+                        <span className={cn("inline-block rounded px-1.5 py-0.5 text-[11px] font-semibold", TONE[note.tone])}>
+                          {note.text}
+                        </span>
+                      </TableCell>
+                      <TableCell className={INSIGHTS_BODY_CELL}>
+                        <select
+                          aria-label="Order status"
+                          className="h-9 rounded-md border border-slate-200 bg-white px-2 text-sm"
+                          value={row.status}
+                          disabled={saving}
+                          onChange={(e) => void setStatus(row, e.target.value as WebsiteEnquiryStatus)}
+                        >
+                          {ORDER_STATUSES.map((s) => (
+                            <option key={s} value={s}>
+                              {ORDER_STATUS_LABEL[s]}
+                            </option>
+                          ))}
+                        </select>
+                      </TableCell>
+                      <TableCell className={INSIGHTS_BODY_CELL}>
+                        {open ? (
+                          <div className="flex flex-col gap-1.5">
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="h-8 px-2 text-xs"
+                              title="Open POS with this customer and the ordered pieces. Saving the bill marks the order Billed."
+                              onClick={() => orgNavigate(`/pos-sales?${POS_WEBSITE_ENQUIRY_PARAM}=${row.id}`)}
+                            >
+                              <Receipt className="mr-1 h-3.5 w-3.5" />
+                              Make bill
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-8 px-2 text-xs text-destructive"
+                              onClick={() => setToCancel(row)}
+                            >
+                              <XCircle className="mr-1 h-3.5 w-3.5" />
+                              Cancel order
+                            </Button>
+                          </div>
+                        ) : null}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+                {rows.length === 0 ? (
+                  <TableRow className="hover:bg-transparent">
+                    <TableCell colSpan={7} className="px-3 py-10 text-center text-sm text-muted-foreground">
+                      {ordersQuery.isLoading ? "Loading…" : "No website orders here."}
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+              </TableBody>
+            </Table>
+          </InsightsPanel>
+        </TabsContent>
+      </Tabs>
+      <AlertDialog open={!!toCancel} onOpenChange={(open) => (!open && !saving ? setToCancel(null) : undefined)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancel this website order?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {toCancel
+                ? `${toCancel.customer_name} (${toCancel.customer_phone}). The pieces held for this order go back on sale on the website. Refund any payment to the customer yourself.`
+                : null}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={saving}>Keep order</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={saving}
+              onClick={(e) => {
+                e.preventDefault();
+                if (toCancel) void setStatus(toCancel, "closed").then((ok) => ok && setToCancel(null));
+              }}
+            >
+              Cancel order
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

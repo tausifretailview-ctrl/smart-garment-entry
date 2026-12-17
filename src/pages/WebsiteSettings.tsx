@@ -55,7 +55,9 @@ import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { enquiryKindNote, enquiryKindOf, restockMessage, type EnquiryKind } from "@/lib/storefrontRequests";
 import { storefrontProductUrl } from "@/lib/storefrontPath";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
-import { countNewWebsiteEnquiries } from "@/lib/data/menuAlertCounts";
+import { countNewWebsiteEnquiries, countNewWebsiteOrders } from "@/lib/data/menuAlertCounts";
+import { WebsiteOrderBook } from "@/components/website/WebsiteOrderBook";
+import { isWebsiteOrder } from "@/lib/websiteOrderBook";
 import { badgeText } from "@/lib/data/newSaleOrders";
 import { POS_WEBSITE_ENQUIRY_PARAM } from "@/lib/websiteEnquiryBill";
 import { compressImageFile } from "@/lib/compressImage";
@@ -133,9 +135,9 @@ type VariantRow = {
   barcode?: string | null;
 };
 
-type WebsiteTabId = "catalogue" | "add" | "sections" | "menus" | "theme" | "profile" | "domain" | "enquiries";
+type WebsiteTabId = "catalogue" | "add" | "sections" | "menus" | "theme" | "profile" | "domain" | "orders" | "enquiries";
 
-const WEBSITE_TAB_IDS: WebsiteTabId[] = ["catalogue", "add", "sections", "menus", "theme", "profile", "domain", "enquiries"];
+const WEBSITE_TAB_IDS: WebsiteTabId[] = ["catalogue", "add", "sections", "menus", "theme", "profile", "domain", "orders", "enquiries"];
 const WEBSITE_TAB_STORAGE_KEY = "ezzy:website-tab";
 
 function readStoredWebsiteTab(): WebsiteTabId {
@@ -177,12 +179,22 @@ export default function WebsiteSettingsPage() {
   }, []);
 
   // Enquiries tab: every row still "new" (the menu badge clears on opening; this stays until handled).
-  const { data: newEnquiries = 0 } = useQuery({
+  const { data: newEnquiriesAll = 0 } = useQuery({
     queryKey: ["website_enquiries", orgId, "new-total"],
     enabled: !!orgId,
     staleTime: STALE_LIVE,
     queryFn: () => countNewWebsiteEnquiries(supabase as never, orgId!),
   });
+
+  // Order Book tab: website orders still Booked (not yet billed or cancelled).
+  const { data: newOrders = 0 } = useQuery({
+    queryKey: ["website_enquiries", orgId, "new-orders"],
+    enabled: !!orgId,
+    staleTime: STALE_LIVE,
+    queryFn: () => countNewWebsiteOrders(supabase as never, orgId!),
+  });
+  // Orders sit in Order Book now, so the Enquiries tab counts only the rest.
+  const newEnquiries = Math.max(0, newEnquiriesAll - newOrders);
 
   const shouldMountTab = useCallback((tab: WebsiteTabId) => visitedTabs.has(tab), [visitedTabs]);
 
@@ -282,6 +294,18 @@ export default function WebsiteSettingsPage() {
             <TabsTrigger value="domain" className={WEBSITE_TAB_TRIGGER}>
               Domain
             </TabsTrigger>
+            <TabsTrigger value="orders" className={WEBSITE_TAB_TRIGGER}>
+              Order Book
+              {newOrders > 0 ? (
+                <span
+                  data-testid="website-orders-new-badge"
+                  aria-label={`${newOrders} booked`}
+                  className="ml-1.5 min-w-[1.25rem] rounded-full bg-red-600 px-1.5 text-center text-[11px] font-bold leading-5 text-white"
+                >
+                  {badgeText(newOrders)}
+                </span>
+              ) : null}
+            </TabsTrigger>
             <TabsTrigger value="enquiries" className={WEBSITE_TAB_TRIGGER}>
               Enquiries
               {newEnquiries > 0 ? (
@@ -369,6 +393,10 @@ export default function WebsiteSettingsPage() {
                 </InsightsPanel>
               </div>
             ) : null}
+          </TabsContent>
+
+          <TabsContent value="orders" className="flex-1 min-h-0 flex flex-col mt-0 data-[state=inactive]:hidden">
+            {shouldMountTab("orders") ? <WebsiteOrderBook orgId={orgId} /> : null}
           </TabsContent>
 
           <TabsContent value="enquiries" className="flex-1 min-h-0 flex flex-col mt-0 data-[state=inactive]:hidden">
@@ -1934,7 +1962,8 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
   });
 
   const allRows = coerceToArray<WebsiteEnquiry>(enquiriesQuery.data);
-  const rows = kindFilter === "all" ? allRows : allRows.filter((row) => enquiryKindOf(row) === kindFilter);
+  const notOrders = allRows.filter((row) => !isWebsiteOrder(row));
+  const rows = kindFilter === "all" ? notOrders : notOrders.filter((row) => enquiryKindOf(row) === kindFilter);
   // "Tell me when it's back" rows: the size's stock now, to say when the customer can be told.
   const waitingVariantIds = [
     ...new Set(
