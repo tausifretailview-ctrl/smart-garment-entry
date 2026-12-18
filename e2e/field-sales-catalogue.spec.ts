@@ -124,7 +124,7 @@ test("Field Sales catalogue: several brands / categories / size groups, sort Aâ†
   const denim = p("p2", "DENIM JEANS", "LEVIS", "JEANS", "sg-garments");
   const shoe = p("p3", "LEATHER SHOE", "BATA", "FOOTWEAR", "sg-footwear");
   const apron = p("p4", "APRON", "AURA", "KITCHEN", null);
-  const v = (id: string, prod: ReturnType<typeof p>, size: string, sale: number) => ({ ...variant(id, prod, size, 3), sale_price: sale });
+  const v = (id: string, prod: ReturnType<typeof p>, size: string, sale: number) => ({ ...variant(id, prod, size, 3), sale_price: sale, mrp: sale + 400 });
   const g = (id: string, group_name: string) => ({ id, organization_id: E2E_ORG_ID, group_name, sizes: [], created_at: null, updated_at: null });
   backend
     .addRows("employees", [salesman])

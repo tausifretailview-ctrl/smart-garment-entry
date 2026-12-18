@@ -40,7 +40,8 @@ test("Product Catalogue lists products with photos and downloads a PDF", async (
   await expect(page.getByTestId("catalogue-card")).toHaveCount(1);
   await expect(page.getByTestId("catalogue-card")).toContainText("SILK KURTA");
   await expect(page.getByTestId("catalogue-card")).toContainText("Sizes: M, XL");
-  await expect(page.getByTestId("catalogue-card")).toContainText("Rs.1,100 - 1,200");
+  // Price on catalogue opens on MRP (Dec 2026); Sale price is still a choice.
+  await expect(page.getByTestId("catalogue-card")).toContainText("MRP Rs.1,500");
 
   // Opens on photo + in stock; the stock badge on the card shows the quantity in hand.
   await expect(page.getByTestId("catalogue-stock-in")).toHaveAttribute("aria-pressed", "true");
@@ -215,10 +216,11 @@ test("Product Catalogue: tick size groups in the Size group drop-down", async ({
     .addRows("size_groups", [g("sg-garments", "GARMENTS"), g("sg-footwear", "FOOTWEAR"), g("sg-kids", "KIDS")])
     .addRows("products", [kurta, shirt, shoe, stole])
     .addRows("product_variants", [
-      variant("v1", kurta, "M", 2, 1100),
-      variant("v2", shirt, "L", 3, 900),
-      variant("v3", shoe, "8", 4, 1500),
-      variant("v4", stole, "FREE", 5, 700),
+      // MRP follows the sale price, so price sort (by MRP while the catalogue shows MRP) keeps this order.
+      { ...variant("v1", kurta, "M", 2, 1100), mrp: 1500 },
+      { ...variant("v2", shirt, "L", 3, 900), mrp: 1300 },
+      { ...variant("v3", shoe, "8", 4, 1500), mrp: 1900 },
+      { ...variant("v4", stole, "FREE", 5, 700), mrp: 1100 },
     ])
     .addRows("product_images", [])
     .honourInFilters("products");
