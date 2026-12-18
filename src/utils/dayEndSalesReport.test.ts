@@ -139,4 +139,22 @@ describe("buildDayEndReport", () => {
     expect(summary).not.toContain("Bills of the day");
     expect(dayEndReportHtml(r, { detailed: true })).toContain("Bills of the day (3)");
   });
+
+  it("shows a sale return adjusted on a bill as Cr.Note Adj, not as credit", () => {
+    // PRCM 17 Dec: 10,663 bill paid 9,664 by UPI and 999 by an adjusted sale return.
+    const r = buildDayEndReport(input({ bills: [bill({ upi: 9664, total: 10663, srAdjust: 999 })] }));
+    expect(r.cashierTotal.srAdjust).toBe(999);
+    expect(r.cashierTotal.credit).toBe(0);
+    const html = dayEndReportHtml(r, { detailed: false });
+    expect(html).toContain("Cr.Note<br>Adj");
+    expect(html).not.toContain("Udhaar");
+    expect(html).not.toContain('<th class="n">Credit</th>');
+  });
+
+  it("shows the Credit column only for bills really left unpaid", () => {
+    const r = buildDayEndReport(input({ bills: [bill({ id: "w", saleType: "invoice", credit: 3000, total: 3000 })] }));
+    const html = dayEndReportHtml(r, { detailed: false });
+    expect(html).toContain('<th class="n">Credit</th>');
+    expect(html).not.toContain("Cr.Note<br>Adj");
+  });
 });
