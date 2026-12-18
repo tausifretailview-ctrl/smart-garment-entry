@@ -947,7 +947,7 @@ export function SupplierPaymentTab({
               title="Open the supplier payment history window"
             >
               <History className="h-4 w-4" />
-              Supplier Payments
+              Payment Receipt
             </Button>
           </div>
           {!shell && (
