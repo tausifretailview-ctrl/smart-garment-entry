@@ -709,6 +709,10 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
     const sizeColumnHints = Array.isArray(defaultSizeGroup?.sizes)
       ? (defaultSizeGroup!.sizes as unknown[]).map((s) => String(s))
       : undefined;
+    // Every size group of the shop: the wholesale size-wise invoice picks each brand's own sizes.
+    const sizeGroupHints = (orgSizeGroups as Array<{ sizes?: unknown }>)
+      .filter((g) => Array.isArray(g.sizes) && (g.sizes as unknown[]).length > 0)
+      .map((g) => (g.sizes as unknown[]).map((s) => String(s)));
 
     // A picked ship-to branch prints in the existing address area. Formats that already
     // have their own "Shipped To" box keep the main address as Billed To.
@@ -900,6 +904,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
         settings?.sale_settings,
       ),
       sizeColumnHints,
+      sizeGroupHints,
     };
 
     // Same rupees on every thermal (POS screen, POS dashboard, WhatsApp PDF).

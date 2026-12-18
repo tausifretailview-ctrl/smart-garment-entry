@@ -10,6 +10,7 @@ import {
   WSA4L_BODY_MM,
   WSA4L_PAGE_ITEMS_MM,
   WSA4L_ROW_MM,
+  wholesaleBrandSizeColumns,
   wholesaleSizeColumns,
   type WholesalePrintLine,
 } from "@/utils/wholesaleSizeInvoice";
@@ -92,6 +93,8 @@ export interface WholesaleSizeA4TemplateProps {
   qrCodeUrl?: string;
   upiId?: string;
   sizeColumnHints?: string[] | null;
+  /** All of the shop's size groups (sizes in saved order), to pick each brand's own size columns. */
+  sizeGroupHints?: Array<string[] | null | undefined> | null;
   stampImageBase64?: string;
   stampSize?: "small" | "medium" | "large";
   documentTitle?: string;
@@ -185,6 +188,7 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
   qrCodeUrl,
   upiId,
   sizeColumnHints,
+  sizeGroupHints,
   stampImageBase64,
   stampSize = "medium",
   documentTitle,
@@ -194,11 +198,20 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
   const isNoGst = taxType === "no_gst";
   const isInterState = igstAmount > 0.005 && cgstAmount < 0.005;
 
-  const columns = wholesaleSizeColumns(items, sizeColumnHints);
+  const columns = wholesaleSizeColumns(items, sizeColumnHints, sizeGroupHints);
+  // Brands with different size groups (CAMPUS 6 … 10, a kids brand 1 … 5): each brand row prints
+  // its own sizes over the size columns, and the product rows below fill those columns.
+  const brandColumns = wholesaleBrandSizeColumns(items, sizeColumnHints, sizeGroupHints);
+  const perBrandSizes = !!brandColumns;
   // GST-exclusive bill: rate and amount print without GST; the GST is added in the totals.
   const { groups, columnQtyTotals, totalPcs, totalAmount } = groupWholesaleSizeRows(items, columns, {
     gstExclusive: taxType === "exclusive",
+    brandColumns,
   });
+  /** Size columns printed: one per size, or (per brand) as many as the brand with the most sizes. */
+  const slotCount = perBrandSizes ? Math.max(0, ...groups.map((g) => g.columns.length)) : columns.length;
+  const slots = Array.from({ length: slotCount }, (_, i) => i);
+  const sizeAt = (cols: string[], i: number) => (perBrandSizes ? cols[i] : columns[i]);
   // Landscape always prints the Color column (Dec 2026); portrait only when a line has one.
   const showColor = landscape || groups.some((g) => g.rows.some((r) => (r.color || "").trim()));
   const showDisc = groups.some((g) => g.rows.some((r) => Number(r.discountPercent || 0) > 0.005));
@@ -276,10 +289,10 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
   // ---- column widths (%): sizes share what the fixed columns leave, description the rest ----
   // Landscape is ~1.45× wider: same mm per column, so each column takes a smaller share.
   const sizeW =
-    columns.length > 0
+    slotCount > 0
       ? landscape
-        ? Math.max(1.8, Math.min(3.0, 36 / columns.length))
-        : Math.max(2.2, Math.min(3.9, 30 / columns.length))
+        ? Math.max(1.8, Math.min(3.0, 36 / slotCount))
+        : Math.max(2.2, Math.min(3.9, 30 / slotCount))
       : 0;
   const fixed = landscape
     ? {
@@ -304,9 +317,12 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
         disc: showDisc ? 4.2 : 0,
         amount: 9.6,
       };
-  const descW = Math.max(landscape ? 9 : 11, 100 - Object.values(fixed).reduce((a, b) => a + b, 0) - sizeW * columns.length);
-  const sizeFont = columns.length > (landscape ? 20 : 14) ? "9px" : columns.length > (landscape ? 15 : 10) ? "10px" : "11px";
-  const colSpanAll = 8 + (showColor ? 1 : 0) + (showDisc ? 1 : 0) + columns.length;
+  const descW = Math.max(landscape ? 9 : 11, 100 - Object.values(fixed).reduce((a, b) => a + b, 0) - sizeW * slotCount);
+  const sizeFont = slotCount > (landscape ? 20 : 14) ? "9px" : slotCount > (landscape ? 15 : 10) ? "10px" : "11px";
+  const colSpanAll = 8 + (showColor ? 1 : 0) + (showDisc ? 1 : 0) + slotCount;
+  /** Item table cells left of the sizes (Sr … GST %) and right of them (Pcs … Amount). */
+  const colsBeforeSizes = 4 + (showColor ? 1 : 0) + (landscape ? 1 : 0);
+  const colsAfterSizes = colSpanAll - colsBeforeSizes - slotCount;
   // Landscape puts MRP before HSN, so it sits left of the sizes in the totals band too.
   const beforeSizesW = fixed.sr + descW + fixed.color + fixed.hsn + fixed.gst + (landscape ? fixed.mrp : 0);
   const afterPcsW = fixed.rate + fixed.disc + (landscape ? 0 : fixed.mrp);
@@ -411,8 +427,8 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
       {landscape ? <col style={{ width: `${fixed.mrp}%` }} /> : null}
       <col style={{ width: `${fixed.hsn}%` }} />
       <col style={{ width: `${fixed.gst}%` }} />
-      {columns.map((sz) => (
-        <col key={sz} style={{ width: `${sizeW}%` }} />
+      {slots.map((i) => (
+        <col key={i} style={{ width: `${sizeW}%` }} />
       ))}
       <col style={{ width: `${fixed.pcs}%` }} />
       {landscape ? null : <col style={{ width: `${fixed.mrp}%` }} />}
@@ -639,9 +655,13 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
         {landscape ? <th style={th} rowSpan={2}>MRP</th> : null}
         <th style={th} rowSpan={2}>HSN</th>
         <th style={th} rowSpan={2}>GST %</th>
-        {columns.length > 0 ? (
-          <th style={{ ...th, fontSize: "9px", letterSpacing: "1px", padding: "2px" }} colSpan={columns.length}>
-            SIZE-WISE QUANTITY
+        {slotCount > 0 ? (
+          <th
+            style={{ ...th, fontSize: "9px", letterSpacing: "1px", padding: "2px" }}
+            colSpan={slotCount}
+            rowSpan={perBrandSizes ? 2 : 1}
+          >
+            {perBrandSizes ? "SIZE-WISE QUANTITY (sizes on brand row)" : "SIZE-WISE QUANTITY"}
           </th>
         ) : null}
         <th style={th} rowSpan={2}>Pcs</th>
@@ -651,35 +671,58 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
         <th style={th} rowSpan={2}>Amount ₹</th>
       </tr>
       <tr>
-        {columns.map((sz) => (
-          <th key={sz} style={{ ...th, fontSize: sizeFont, padding: "3px 0", background: ACCENT_2 }}>
-            {sz}
-          </th>
-        ))}
+        {perBrandSizes
+          ? null
+          : columns.map((sz) => (
+              <th key={sz} style={{ ...th, fontSize: sizeFont, padding: "3px 0", background: ACCENT_2 }}>
+                {sz}
+              </th>
+            ))}
       </tr>
     </thead>
   );
 
   const renderLine = (l: WholesalePrintLine, i: number) => {
     if (l.kind === "group") {
+      const brandCell: React.CSSProperties = {
+        ...cell,
+        background: SOFT,
+        fontSize: "10.5px",
+        fontWeight: 800,
+        letterSpacing: "0.5px",
+        borderTop: `1px solid ${LINE}`,
+        color: ACCENT,
+        ...printExact,
+      };
+      const brandName = (
+        <>
+          {l.brand || "ITEMS"}
+          {l.continued ? <span style={{ fontWeight: 600, color: MUTED }}> (contd.)</span> : null}
+        </>
+      );
+      if (perBrandSizes) {
+        return (
+          <tr key={`g${i}`}>
+            <td colSpan={colsBeforeSizes} data-testid="wsa4-group" style={brandCell}>
+              {brandName}
+            </td>
+            {slots.map((si) => (
+              <th
+                key={si}
+                data-testid="wsa4-brand-size"
+                style={{ ...th, fontSize: sizeFont, padding: "2px 0", background: ACCENT_2, border: `1px solid ${ACCENT_2}` }}
+              >
+                {l.columns[si] ?? ""}
+              </th>
+            ))}
+            <td colSpan={colsAfterSizes} style={brandCell} />
+          </tr>
+        );
+      }
       return (
         <tr key={`g${i}`}>
-          <td
-            colSpan={colSpanAll}
-            data-testid="wsa4-group"
-            style={{
-              ...cell,
-              background: SOFT,
-              fontSize: "10.5px",
-              fontWeight: 800,
-              letterSpacing: "0.5px",
-              borderTop: `1px solid ${LINE}`,
-              color: ACCENT,
-              ...printExact,
-            }}
-          >
-            {l.brand || "ITEMS"}
-            {l.continued ? <span style={{ fontWeight: 600, color: MUTED }}> (contd.)</span> : null}
+          <td colSpan={colSpanAll} data-testid="wsa4-group" style={brandCell}>
+            {brandName}
           </td>
         </tr>
       );
@@ -700,11 +743,14 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
           {l.hsn || ""}
         </td>
         <td style={{ ...cell, textAlign: "center" }} data-testid="wsa4-gst-cell">{pct(row.gstPercent)}</td>
-        {columns.map((sz) => (
-          <td key={sz} style={sizeCell}>
-            {row.qtyBySize[sz] ? row.qtyBySize[sz] : ""}
-          </td>
-        ))}
+        {slots.map((si) => {
+          const sz = sizeAt(l.columns, si);
+          return (
+            <td key={si} style={sizeCell}>
+              {sz && row.qtyBySize[sz] ? row.qtyBySize[sz] : ""}
+            </td>
+          );
+        })}
         <td style={{ ...num, textAlign: "center", fontWeight: 800 }}>{row.totalPairs}</td>
         {landscape ? null : mrpCell}
         <td style={num} data-testid="wsa4-rate-cell">{money(row.listRate)}</td>
@@ -734,8 +780,8 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
       <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
         <colgroup>
           <col style={{ width: `${beforeSizesW}%` }} />
-          {columns.map((sz) => (
-            <col key={sz} style={{ width: `${sizeW}%` }} />
+          {slots.map((i) => (
+            <col key={i} style={{ width: `${sizeW}%` }} />
           ))}
           <col style={{ width: `${fixed.pcs}%` }} />
           <col style={{ width: `${afterPcsW}%` }} />
@@ -746,11 +792,15 @@ export const WholesaleSizeA4Template: React.FC<WholesaleSizeA4TemplateProps> = (
             <td style={{ ...band, textAlign: "right", paddingRight: "8px", letterSpacing: "0.5px" }}>
               {kind === "total" ? "TOTAL" : "CARRIED FORWARD"}
             </td>
-            {columns.map((sz) => (
-              <td key={sz} style={{ ...sizeCell, ...band, textAlign: "center" }}>
-                {sizeTotals[sz] || ""}
-              </td>
-            ))}
+            {slots.map((si) => {
+              // Per-brand sizes: a column holds different sizes for each brand, so no size totals.
+              const sz = perBrandSizes ? undefined : columns[si];
+              return (
+                <td key={si} style={{ ...sizeCell, ...band, textAlign: "center" }}>
+                  {sz ? sizeTotals[sz] || "" : ""}
+                </td>
+              );
+            })}
             <td style={{ ...num, ...band, textAlign: "center" }}>{pcs}</td>
             <td style={{ ...band, textAlign: "right", fontSize: "10px", color: MUTED, fontWeight: 600 }}>
               {kind === "cf" ? "contd. on next page" : ""}

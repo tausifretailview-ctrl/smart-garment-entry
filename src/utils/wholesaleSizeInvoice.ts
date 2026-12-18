@@ -29,7 +29,8 @@ export type WholesaleSizeInvoiceItem = {
 
 /** A printed row: `listRate` is the rate before the line discount (the Rate column). */
 export type WholesaleSizeRow = InvoiceSizePivotRow & { listRate: number };
-type Group = { brand: string; hsn: string; rows: WholesaleSizeRow[] };
+/** `columns`: this group's size columns (its brand's own sizes when brands differ). */
+type Group = { brand: string; hsn: string; rows: WholesaleSizeRow[]; columns: string[] };
 
 /**
  * Line value before GST. A GST-exclusive bill keeps each line total with its GST added
@@ -42,20 +43,63 @@ export function lineAmountBeforeGst(total: number, gstPercent: number | undefine
   return gstExclusive && g > 0 ? roundInvoiceMoney(t / (1 + g / 100)) : t;
 }
 
+/** Slice of a size group from the first to the last size sold, or null when a sold size is not in it. */
+function sliceOfGroup(sold: string[], group: string[] | null | undefined): string[] | null {
+  const hints = [...new Set((group || []).map((h) => sizeMatrixKey(String(h))).filter((h) => h && h !== "—"))];
+  if (sold.length === 0 || hints.length === 0 || !sold.every((sz) => hints.includes(sz))) return null;
+  const at = sold.map((sz) => hints.indexOf(sz));
+  return hints.slice(Math.min(...at), Math.max(...at) + 1);
+}
+
 /**
  * Size columns in the shop's own size-group order (28 … 42, then M … 3XL), from the first to the
  * last size sold on this bill, so a lingerie group does not print as M, L, XL, 28, 30.
- * Sizes outside the group fall back to the shared rule (sizes on the bill, sorted).
+ * The shop's default size group is tried first, then its other size groups (the one giving the
+ * fewest columns wins, so kids 11X1 prints 11, 12, 13, 1). Sizes outside every group fall back
+ * to the shared rule (sizes on the bill, sorted).
  */
-export function wholesaleSizeColumns(items: WholesaleSizeInvoiceItem[], hintSizes?: string[] | null): string[] {
+export function wholesaleSizeColumns(
+  items: WholesaleSizeInvoiceItem[],
+  hintSizes?: string[] | null,
+  otherGroups?: Array<string[] | null | undefined> | null,
+): string[] {
   const lines = items.map((item) => ({ particulars: item.particulars, size: item.size, qty: item.qty, total: item.total }));
   const sold = collectSizesOnBill(lines);
-  const hints = [...new Set((hintSizes || []).map((h) => sizeMatrixKey(h)).filter((h) => h && h !== "—"))];
-  if (sold.length === 0 || hints.length === 0 || !sold.every((sz) => hints.includes(sz))) {
-    return resolveInvoiceSizeColumns(lines, null);
+  const fromDefault = sliceOfGroup(sold, hintSizes);
+  if (fromDefault) return fromDefault;
+  let best: string[] | null = null;
+  for (const g of otherGroups || []) {
+    const s = sliceOfGroup(sold, g);
+    if (s && (!best || s.length < best.length)) best = s;
   }
-  const at = sold.map((sz) => hints.indexOf(sz));
-  return hints.slice(Math.min(...at), Math.max(...at) + 1);
+  return best ?? resolveInvoiceSizeColumns(lines, null);
+}
+
+const brandKey = (brand: string | undefined) => (brand || "").trim().toUpperCase();
+
+/**
+ * Each brand's own size columns, when the brands on this bill use different size groups
+ * (footwear: CAMPUS 6 … 10, kids brand 1 … 5). Null when there is one brand, or every brand's
+ * sizes fit in one header: then the bill keeps one size header for all lines.
+ */
+export function wholesaleBrandSizeColumns(
+  items: WholesaleSizeInvoiceItem[],
+  hintSizes?: string[] | null,
+  otherGroups?: Array<string[] | null | undefined> | null,
+): Map<string, string[]> | null {
+  const byBrand = new Map<string, WholesaleSizeInvoiceItem[]>();
+  for (const item of items) {
+    const b = brandKey(item.brand);
+    if (!byBrand.has(b)) byBrand.set(b, []);
+    byBrand.get(b)!.push(item);
+  }
+  if (byBrand.size < 2 || ![...byBrand.keys()].some(Boolean)) return null;
+  const out = new Map<string, string[]>();
+  for (const [b, list] of byBrand) out.set(b, wholesaleSizeColumns(list, hintSizes, otherGroups));
+  // One header still fits when every brand's sizes sit inside the brand with the most sizes
+  // (CAMPUS 6 … 10 and LIFTO 7): split only when a brand has a size the others' header lacks.
+  const widest = [...out.values()].reduce((a, b) => (b.length > a.length ? b : a));
+  return [...out.values()].some((c) => c.some((sz) => !widest.includes(sz))) ? out : null;
 }
 
 /**
@@ -65,7 +109,7 @@ export function wholesaleSizeColumns(items: WholesaleSizeInvoiceItem[], hintSize
 export function groupWholesaleSizeRows(
   items: WholesaleSizeInvoiceItem[],
   columns: string[],
-  opts: { gstExclusive?: boolean } = {},
+  opts: { gstExclusive?: boolean; brandColumns?: Map<string, string[]> | null } = {},
 ): {
   groups: Group[];
   columnQtyTotals: Record<string, number>;
@@ -75,7 +119,7 @@ export function groupWholesaleSizeRows(
   const order: string[] = [];
   const byGroup = new Map<string, WholesaleSizeInvoiceItem[]>();
   for (const item of items) {
-    const key = `${(item.brand || "").trim().toUpperCase()}||${(item.hsn || "").trim()}`;
+    const key = `${brandKey(item.brand)}||${(item.hsn || "").trim()}`;
     if (!byGroup.has(key)) {
       byGroup.set(key, []);
       order.push(key);
@@ -84,6 +128,8 @@ export function groupWholesaleSizeRows(
   }
   const groups: Group[] = order.map((key) => {
     const list = byGroup.get(key)!;
+    const [brand, hsn] = key.split("||");
+    const groupColumns = opts.brandColumns?.get(brand) ?? columns;
     const pivot = pivotSaleItemsBySize(
       list.map((item) => ({
         particulars: item.particulars,
@@ -97,9 +143,8 @@ export function groupWholesaleSizeRows(
         qty: item.qty,
         total: lineAmountBeforeGst(item.total, item.gstPercent, !!opts.gstExclusive),
       })),
-      columns,
+      groupColumns,
     );
-    const [brand, hsn] = key.split("||");
     // Lines on one printed row share their rate (it is part of the row key).
     const rateByKey = new Map<string, number>();
     for (const item of list) {
@@ -109,6 +154,7 @@ export function groupWholesaleSizeRows(
     return {
       brand,
       hsn,
+      columns: groupColumns,
       rows: pivot.rows.map((r) => ({ ...r, listRate: rateByKey.get(r.key) || r.netRate })),
     };
   });
@@ -128,8 +174,8 @@ export function groupWholesaleSizeRows(
 
 /** One printed line of the items table: a brand row, or a product row with its serial no. */
 export type WholesalePrintLine =
-  | { kind: "group"; brand: string; continued?: boolean }
-  | { kind: "row"; row: WholesaleSizeRow; sr: number; hsn: string; brand: string };
+  | { kind: "group"; brand: string; continued?: boolean; columns: string[] }
+  | { kind: "row"; row: WholesaleSizeRow; sr: number; hsn: string; brand: string; columns: string[] };
 
 export type WholesalePage = { lines: WholesalePrintLine[] };
 
@@ -203,11 +249,11 @@ export function paginateWholesaleLines(
   let sr = 0;
   groups.forEach((g, gi) => {
     if (opts.showGroupHeaders && (gi === 0 || g.brand !== groups[gi - 1].brand)) {
-      all.push({ kind: "group", brand: g.brand });
+      all.push({ kind: "group", brand: g.brand, columns: g.columns });
     }
     for (const row of g.rows) {
       sr += 1;
-      all.push({ kind: "row", row, sr, hsn: g.hsn, brand: g.brand });
+      all.push({ kind: "row", row, sr, hsn: g.hsn, brand: g.brand, columns: g.columns });
     }
   });
 
@@ -221,7 +267,7 @@ export function paginateWholesaleLines(
     return (opts.rowMm ?? ROW_MM) + EXTRA_LINE_MM * (n - 1);
   };
   const contd = (l: WholesalePrintLine): WholesalePrintLine[] =>
-    opts.showGroupHeaders && l.kind === "row" ? [{ kind: "group", brand: l.brand, continued: true }] : [];
+    opts.showGroupHeaders && l.kind === "row" ? [{ kind: "group", brand: l.brand, continued: true, columns: l.columns }] : [];
   const sum = (ls: WholesalePrintLine[]) => ls.reduce((s, l) => s + height(l), 0);
 
   if (sum(all) <= last) return [{ lines: all }];
