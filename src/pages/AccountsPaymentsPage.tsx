@@ -208,7 +208,7 @@ export default function AccountsPaymentsPage() {
             </Card>
 
             {/* History — collapsed by default; click to expand. Customer Payment and Supplier Payment
-                open theirs in a floating window from the "Customer Receipts" / "Supplier Payments" button. */}
+                open theirs in a floating window from the "Customer Receipts" / "Payment Receipt" button. */}
             {TABS_WITH_HISTORY_WINDOW.includes(activeTab) ? null : historyOpen ? (
               <Card className="flex-[2] min-h-[220px] flex flex-col overflow-hidden rounded-lg border border-slate-200 shadow-sm p-0">
                 <button

@@ -2,7 +2,7 @@ import { test, expect } from "./support/test";
 import { E2E_ORG_ID, E2E_ORG_SLUG } from "./support/mockBackend";
 
 /**
- * Payments → Supplier Payment: the "Supplier Payments" button opens the floating history
+ * Payments → Supplier Payment: the "Payment Receipt" button opens the floating history
  * window. Each payment shows its supplier and bill number (looked up from the bill it paid),
  * an advance shows "Advance", and the grand total adds every row. The bottom history bar is
  * not shown on this tab.
@@ -62,11 +62,11 @@ const vouchers = [
 // Pictures for the project files: SHOT_DIR=/some/dir npx playwright test <this file>
 if (process.env.SHOT_DIR) test.use({ deviceScaleFactor: 2 });
 
-test("Supplier Payments button opens the payment history window", async ({ page, backend }) => {
+test("Payment Receipt button opens the payment history window", async ({ page, backend }) => {
   backend.addRows("suppliers", suppliers).addRows("purchase_bills", bills).addRows("voucher_entries", vouchers);
 
   await page.goto(`/${E2E_ORG_SLUG}/accounts-payments?tab=supplier-payment`);
-  const openButton = page.getByRole("button", { name: "Supplier Payments" });
+  const openButton = page.getByRole("button", { name: "Payment Receipt" });
   await expect(openButton).toBeVisible({ timeout: 60_000 });
   // The old bottom bar ("Supplier payments … Click to view") is gone on this tab.
   await expect(page.getByText("Click to view")).toHaveCount(0);
