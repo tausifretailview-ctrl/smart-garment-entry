@@ -93,7 +93,7 @@ function saveBlob(blob: Blob, fileName: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-export function useProductCatalogue() {
+export function useProductCatalogue({ noSalePrice = false }: { noSalePrice?: boolean } = {}) {
   const { currentOrganization } = useOrganization();
   const orgId = currentOrganization?.id;
   const { data: settings } = useSettings();
@@ -116,7 +116,9 @@ export function useProductCatalogue() {
   const nameAscending = sort !== "name-desc";
   const [showSizes, setShowSizes] = useState(true);
   const [showStock, setShowStock] = useState(false);
-  const [priceMode, setPriceMode] = useState<CataloguePriceMode>("sale");
+  // MRP by default (Dec 2026: "product catalog default set on MRP").
+  const [priceMode, setPriceMode] = useState<CataloguePriceMode>("mrp");
+  const sortByMrp = noSalePrice || priceMode === "mrp";
   const [title, setTitle] = useState("Product Catalogue");
   const [layout, setLayoutState] = useState<CatalogueLayout>(readCatalogueLayout);
   const setLayout = (v: CatalogueLayout) => {
@@ -295,9 +297,10 @@ export function useProductCatalogue() {
               images: new Map(Object.entries(data.images)),
             }),
             sort,
+            sortByMrp,
           )
         : [],
-    [data, stockFilter, onlyWithPhoto, sort],
+    [data, stockFilter, onlyWithPhoto, sort, sortByMrp],
   );
   const stockCounts = useMemo(
     () =>
@@ -340,6 +343,7 @@ export function useProductCatalogue() {
           shop,
           title: many ? `${title} (${i + 1}/${parts.length})` : title,
           priceMode,
+          noSale: noSalePrice,
           showSizes,
           showStock,
           layout,
@@ -474,6 +478,7 @@ export function useProductCatalogue() {
     showSizes, setShowSizes,
     showStock, setShowStock,
     priceMode, setPriceMode,
+    noSalePrice,
     title, setTitle,
     layout, setLayout,
     phone, setPhone,

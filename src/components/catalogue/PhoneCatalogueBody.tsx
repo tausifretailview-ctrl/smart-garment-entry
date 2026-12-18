@@ -50,13 +50,17 @@ export function PhoneCatalogueBody({
   optionsOpen,
   onOptionsOpenChange,
   sendBarStyle,
+  noSalePrice = false,
 }: {
   optionsOpen: boolean;
   onOptionsOpenChange: (open: boolean) => void;
   /** Where the PDF / WhatsApp bar sticks: bottom and padding for the phone's nav or gesture bar. */
   sendBarStyle: CSSProperties;
+  /** Field Sales: the sale price is never offered or printed, only MRP or no price. */
+  noSalePrice?: boolean;
 }) {
-  const c = useProductCatalogue();
+  const c = useProductCatalogue({ noSalePrice });
+  const priceModes = noSalePrice ? PRICE_MODES.filter((m) => m.key === "mrp" || m.key === "none") : PRICE_MODES;
   const [photo, setPhoto] = useState<{ url: string; name: string } | null>(null);
   const [previewFiles, setPreviewFiles] = useState<File[] | null>(null);
 
@@ -267,7 +271,7 @@ export function PhoneCatalogueBody({
                     </span>
                   )}
                   <span className="mt-0.5 block truncate text-[13px] font-bold text-orange-700">
-                    {cataloguePriceLine(item, c.priceMode)}
+                    {cataloguePriceLine(item, c.priceMode, { noSale: noSalePrice })}
                   </span>
                 </button>
               );
@@ -320,7 +324,7 @@ export function PhoneCatalogueBody({
           <div className="space-y-1.5">
             <p className="text-sm font-semibold text-slate-700">Price on catalogue</p>
             <div className="grid grid-cols-2 gap-1.5">
-              {PRICE_MODES.map((m) => (
+              {priceModes.map((m) => (
                 <button
                   key={m.key}
                   type="button"

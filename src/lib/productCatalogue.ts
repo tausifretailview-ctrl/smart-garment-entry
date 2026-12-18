@@ -170,11 +170,16 @@ export function catalogueStockCounts(
 const rupees = (r: { min: number; max: number } | null) =>
   !r ? "" : r.min === r.max ? `Rs.${Math.round(r.min).toLocaleString("en-IN")}` : `Rs.${Math.round(r.min).toLocaleString("en-IN")} - ${Math.round(r.max).toLocaleString("en-IN")}`;
 
-/** The price line printed on a card for the chosen mode ("" = none). */
-export function cataloguePriceLine(item: CatalogueItem, mode: CataloguePriceMode): string {
+/**
+ * The price line printed on a card for the chosen mode ("" = none). With `noSale` (Field Sales
+ * catalogue, Dec 2026: "no sale price require") the sale price is never shown, not even when an
+ * article has no MRP: only "MRP Rs.…" or nothing.
+ */
+export function cataloguePriceLine(item: CatalogueItem, mode: CataloguePriceMode, opts?: { noSale?: boolean }): string {
   if (mode === "none") return "";
   const sale = rupees(item.salePrice);
   const mrp = rupees(item.mrp);
+  if (opts?.noSale) return mrp ? `MRP ${mrp}` : "";
   if (mode === "sale") return sale;
   if (mode === "mrp") return mrp ? `MRP ${mrp}` : sale;
   if (sale && mrp && sale !== mrp) return `${sale}  (MRP ${mrp})`;
@@ -300,21 +305,24 @@ export const CATALOGUE_SORTS: Array<{ key: CatalogueSort; label: string }> = [
 const byName = (a: CatalogueItem, b: CatalogueItem) =>
   a.name.localeCompare(b.name, "en", { numeric: true, sensitivity: "base" });
 
-/** The price an article sorts by: its lowest sale price, else its lowest MRP; none sorts last. */
-function sortPrice(i: CatalogueItem): number | null {
-  const p = i.salePrice?.min || i.mrp?.min;
+/**
+ * The price an article sorts by: its lowest sale price, else its lowest MRP (with `byMrp`, the
+ * MRP first, for a catalogue that shows MRP); none sorts last.
+ */
+function sortPrice(i: CatalogueItem, byMrp = false): number | null {
+  const p = byMrp ? i.mrp?.min || i.salePrice?.min : i.salePrice?.min || i.mrp?.min;
   return p && p > 0 ? p : null;
 }
 
 /** A sorted copy (ties by name A→Z). Articles without a price go last either way. */
-export function sortCatalogueItems(items: CatalogueItem[], sort: CatalogueSort): CatalogueItem[] {
+export function sortCatalogueItems(items: CatalogueItem[], sort: CatalogueSort, byMrp = false): CatalogueItem[] {
   const out = [...items];
   if (sort === "name-asc") return out.sort(byName);
   if (sort === "name-desc") return out.sort((a, b) => byName(b, a));
   const dir = sort === "price-asc" ? 1 : -1;
   return out.sort((a, b) => {
-    const pa = sortPrice(a);
-    const pb = sortPrice(b);
+    const pa = sortPrice(a, byMrp);
+    const pb = sortPrice(b, byMrp);
     if (pa == null || pb == null) return pa == null && pb == null ? byName(a, b) : pa == null ? 1 : -1;
     return pa === pb ? byName(a, b) : (pa - pb) * dir;
   });
@@ -343,6 +351,8 @@ export async function buildProductCataloguePdf(
     shop: CatalogueShop;
     title?: string;
     priceMode: CataloguePriceMode;
+    /** Never print the sale price (Field Sales catalogue). */
+    noSale?: boolean;
     showStock?: boolean;
     showSizes?: boolean;
     layout?: CatalogueLayout;
@@ -440,7 +450,7 @@ export async function buildProductCataloguePdf(
         doc.text((doc.splitTextToSize(`Sizes: ${item.sizes.join(", ")}`, cardW - 4) as string[])[0], x + 2, ty);
       }
       ty += 4.6 * k;
-      const price = cataloguePriceLine(item, opts.priceMode);
+      const price = cataloguePriceLine(item, opts.priceMode, { noSale: opts.noSale });
       if (price) {
         doc.setFont("helvetica", "bold");
         doc.setFontSize(9.5 * k);

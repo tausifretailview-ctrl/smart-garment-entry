@@ -108,6 +108,12 @@ describe("cataloguePriceLine", () => {
     expect(cataloguePriceLine(jeans, "mrp")).toBe("Rs.800");
     expect(cataloguePriceLine(jeans, "both")).toBe("Rs.800");
   });
+  it("never shows the sale price with noSale (Field Sales)", () => {
+    expect(cataloguePriceLine(kurta, "mrp", { noSale: true })).toBe("MRP Rs.1,500");
+    expect(cataloguePriceLine(kurta, "sale", { noSale: true })).toBe("MRP Rs.1,500");
+    expect(cataloguePriceLine(jeans, "mrp", { noSale: true })).toBe("");
+    expect(cataloguePriceLine(kurta, "none", { noSale: true })).toBe("");
+  });
 });
 
 describe("product image helpers", () => {
