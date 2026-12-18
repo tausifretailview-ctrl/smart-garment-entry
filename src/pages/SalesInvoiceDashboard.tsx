@@ -76,6 +76,8 @@ import { useSearchParams, useLocation } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import { InvoiceWrapper } from "@/components/InvoiceWrapper";
 import { PrintPreviewDialog } from "@/components/PrintPreviewDialog";
+import { PrintFormatPickerDialog } from "@/components/print/PrintFormatPickerDialog";
+import { getPrintFormatChoices } from "@/utils/invoicePrintFormatChoice";
 import { EInvoicePrint } from "@/components/EInvoicePrint";
 import { SaleEwayBillDialog } from "@/components/ewaybill/SaleEwayBillDialog";
 import { EwayBillAlertStrip } from "@/components/ewaybill/EwayBillAlertStrip";
@@ -475,6 +477,8 @@ export default function SalesInvoiceDashboard() {
   // Print Preview opened from Sales → Dispatch "Print Invoice": that bill in a chosen layout
   // (A4 landscape size-wise, with its cartons / bundles / transport) instead of the shop's own.
   const [previewTemplateOverride, setPreviewTemplateOverride] = useState<string | null>(null);
+  /** Bill waiting for a Landscape / Portrait pick (Settings → Sale → Choose format when printing). */
+  const [formatPickInvoice, setFormatPickInvoice] = useState<any>(null);
   const [previewHydrating, setPreviewHydrating] = useState(false);
   const [billFormat, setBillFormat] = useState<'a4' | 'a5' | 'a5-horizontal' | 'thermal' | null>(null);
   const [invoiceTemplate, setInvoiceTemplate] = useState<string>('professional');
@@ -2376,7 +2380,13 @@ export default function SalesInvoiceDashboard() {
     }
   }, [bulkSelectedRows, currentOrganization?.id, describeBulkOutcome, handleBulkPrintJob, isThermalSaleBill, queryClient, saleThermalPaper, toast]);
 
+  const printFormatChoices = useMemo(() => getPrintFormatChoices(saleSettings), [saleSettings]);
+
   const handlePrintInvoice = async (invoice: any) => {
+    if (printFormatChoices) {
+      setFormatPickInvoice(invoice);
+      return;
+    }
     const invoiceWithItems = await ensureSaleItems(invoice);
     setInvoiceToPrint(invoiceWithItems);
     if (showInvoicePreviewSetting) {
@@ -2467,6 +2477,27 @@ export default function SalesInvoiceDashboard() {
     },
     [getInvoicePreviewItems, invoiceTemplate, invoiceToPrint, previewHydrating, previewTemplateOverride, settings?.sale_settings],
   );
+
+  /** Format picked: open Print Preview in that layout (same path Sales → Dispatch uses). */
+  const handlePrintFormatChosen = useCallback(
+    (template: string) => {
+      const invoice = formatPickInvoice;
+      setFormatPickInvoice(null);
+      if (!invoice) return;
+      setPreviewTemplateOverride(template === invoiceTemplate ? null : template);
+      void handleViewInvoicePreview(invoice);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [formatPickInvoice, invoiceTemplate],
+  );
+
+  const previewDefaultFormat = previewTemplateOverride
+    ? resolveSaleBillFormat(
+        previewTemplateOverride,
+        (billFormat || saleSettings?.sales_bill_format || "a4") as PosBillFormat,
+        saleSettings?.invoice_paper_format,
+      )
+    : effectiveSaleBillFormat || "a4";
 
   const closeOrOpenPrintPreview = (open: boolean) => {
     setShowPrintPreview(open);
@@ -3940,12 +3971,21 @@ export default function SalesInvoiceDashboard() {
         )}
 
         {/* Dialogs — shared with desktop */}
+        {printFormatChoices && (
+          <PrintFormatPickerDialog
+            open={!!formatPickInvoice}
+            onOpenChange={(open) => { if (!open) setFormatPickInvoice(null); }}
+            choices={printFormatChoices}
+            billNo={formatPickInvoice?.sale_number}
+            onChoose={handlePrintFormatChosen}
+          />
+        )}
         {/* Invoice preview (same as PDF layout) */}
         {invoiceToPrint && (
           <PrintPreviewDialog
             open={showPrintPreview}
             onOpenChange={closeOrOpenPrintPreview}
-            defaultFormat={previewTemplateOverride ? "a4" : effectiveSaleBillFormat || "a4"}
+            defaultFormat={previewDefaultFormat}
             thermalPaper={saleThermalPaper}
             renderInvoice={renderInvoiceForPreview}
           />
@@ -5675,11 +5715,20 @@ export default function SalesInvoiceDashboard() {
         </Dialog>
         
         {/* Print Preview Dialog */}
+        {printFormatChoices && (
+          <PrintFormatPickerDialog
+            open={!!formatPickInvoice}
+            onOpenChange={(open) => { if (!open) setFormatPickInvoice(null); }}
+            choices={printFormatChoices}
+            billNo={formatPickInvoice?.sale_number}
+            onChoose={handlePrintFormatChosen}
+          />
+        )}
         {invoiceToPrint && (
           <PrintPreviewDialog
             open={showPrintPreview}
             onOpenChange={closeOrOpenPrintPreview}
-            defaultFormat={previewTemplateOverride ? 'a4' : effectiveSaleBillFormat || 'a4'}
+            defaultFormat={previewDefaultFormat}
             thermalPaper={saleThermalPaper}
             renderInvoice={renderInvoiceForPreview}
           />

@@ -34,6 +34,7 @@ import { ArrowLeft, Home, Save, Eye, EyeOff, Shield, Printer, Package, Paintbrus
 import { FormPageSkeleton } from "@/components/skeletons/FormPageSkeleton";
 import { SaleInvoiceFormatBackupDialog } from "@/components/settings/SaleInvoiceFormatBackupDialog";
 import { InvoiceTemplateSelectItems } from "@/components/settings/InvoiceTemplateSelectItems";
+import { suggestedAltInvoiceTemplate } from "@/utils/invoicePrintFormatChoice";
 import { PosSettingsForm } from "@/components/settings/PosSettingsForm";
 import { SettingsInvoicePreview } from "@/components/settings/SettingsInvoicePreview";
 import { Button } from "@/components/ui/button";
@@ -432,6 +433,9 @@ interface SaleSettings {
   show_gst_breakdown?: boolean;
   show_bank_details?: boolean;
   show_invoice_preview?: boolean;  // Enable/disable invoice preview before printing
+  /** Sales Invoices print asks Landscape / Portrait (main template vs alt_invoice_template). Off by default. */
+  ask_print_format?: boolean;
+  alt_invoice_template?: string;
   min_item_rows?: number;
   show_total_quantity?: boolean;
   amount_with_decimal?: boolean;
@@ -4049,6 +4053,53 @@ export default function Settings() {
                           })
                         }
                       />
+                    )}
+
+                    <SettingsToggle
+                      label="Choose format when printing"
+                      description="Off: print uses the Sale Invoice Template. On: the Print button on Sales Invoices asks which of two formats to use (e.g. Landscape or Portrait)."
+                      id="ask_print_format"
+                      checked={settings.sale_settings?.ask_print_format === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            ask_print_format: checked === true,
+                            alt_invoice_template:
+                              settings.sale_settings?.alt_invoice_template ||
+                              suggestedAltInvoiceTemplate(resolveSaleInvoiceTemplate(settings.sale_settings)),
+                          },
+                        })
+                      }
+                    />
+
+                    {settings.sale_settings?.ask_print_format === true && (
+                      <SettingsField
+                        label="Second print format"
+                        htmlFor="alt_invoice_template"
+                        help="Offered beside the Sale Invoice Template when printing."
+                      >
+                        <Select
+                          value={
+                            settings.sale_settings?.alt_invoice_template ||
+                            suggestedAltInvoiceTemplate(resolveSaleInvoiceTemplate(settings.sale_settings))
+                          }
+                          onValueChange={(value) =>
+                            setSettings({
+                              ...settings,
+                              sale_settings: { ...settings.sale_settings, alt_invoice_template: value },
+                            })
+                          }
+                        >
+                          <SelectTrigger id="alt_invoice_template">
+                            <SelectValue placeholder="Select template" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <InvoiceTemplateSelectItems />
+                          </SelectContent>
+                        </Select>
+                      </SettingsField>
                     )}
 
                     <SettingsField
