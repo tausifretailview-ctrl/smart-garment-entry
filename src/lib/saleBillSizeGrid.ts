@@ -8,17 +8,27 @@
  */
 import { sizeMatrixKey, sortSizes } from "@/utils/sizeSort";
 
-export type SaleBillLinesView = "barcode" | "size_grid";
+export type SaleBillLinesView = "barcode" | "size_grid" | "simple";
 
 export const SALE_BILL_LINES_VIEWS: ReadonlyArray<{ id: SaleBillLinesView; label: string }> = [
   { id: "barcode", label: "Barcode wise" },
   { id: "size_grid", label: "Size wise" },
+  { id: "simple", label: "Simple" },
 ];
 
 /** sale_settings.sale_bill_lines_view; anything else is the default (barcode wise). */
 export function readSaleBillLinesView(saleSettings: unknown): SaleBillLinesView {
   const v = (saleSettings as { sale_bill_lines_view?: unknown } | null)?.sale_bill_lines_view;
-  return v === "size_grid" ? "size_grid" : "barcode";
+  return v === "size_grid" || v === "simple" ? v : "barcode";
+}
+
+/**
+ * The views the bill's switch offers. "Simple" (Dec 2026, wholesale shops used to an offline
+ * Windows billing software) shows only for shops that chose it in Settings → Sale.
+ */
+export function saleBillLinesViewsFor(defaultView: SaleBillLinesView, current: SaleBillLinesView) {
+  const simpleOn = defaultView === "simple" || current === "simple";
+  return SALE_BILL_LINES_VIEWS.filter((v) => v.id !== "simple" || simpleOn);
 }
 
 export type SizeGridLine = {
@@ -142,3 +152,71 @@ export function buildSizeGrid(lines: readonly SizeGridLine[]): SizeGrid {
 /** Columns that can be dragged in the size wise view (# and Product stay first, the remove button last). */
 export type SizeGridMovableCol = "hsn" | "sizes" | "qty" | "mrp" | "rate" | "disc" | "gst" | "amount";
 export const SIZE_GRID_MOVABLE_COLS: readonly SizeGridMovableCol[] = ["hsn", "sizes", "qty", "mrp", "rate", "disc", "gst", "amount"];
+
+/**
+ * Sale Bill "Simple" view: one row per article (product at one rate and MRP), its colours on
+ * lines inside the row, each with size | qty boxes, like an old wholesale software's remark
+ * ("BLACK- 2/1 3/1"). Built from the size wise rows, so grouping and totals are the same.
+ */
+export type SimpleBillColour = {
+  key: string;
+  color: string;
+  /** Sizes this colour has, in size order. */
+  sizes: Array<{ key: string; label: string; cell: SizeGridCell }>;
+};
+
+export type SimpleBillRow = {
+  key: string;
+  reactKey: string;
+  productId: string;
+  productName: string;
+  hsnCode: string;
+  salePrice: number;
+  mrp: number;
+  discountPercent: number | null;
+  gstPercent: number | null;
+  colours: SimpleBillColour[];
+  totalQty: number;
+  amount: number;
+  lineIds: string[];
+};
+
+export function buildSimpleBill(lines: readonly SizeGridLine[]): { rows: SimpleBillRow[]; totals: SizeGrid["totals"] } {
+  const grid = buildSizeGrid(lines);
+  const rows = new Map<string, SimpleBillRow>();
+  for (const g of grid.rows) {
+    const key = [g.productId, round2(g.salePrice), round2(g.mrp)].join("|");
+    let row = rows.get(key);
+    if (!row) {
+      row = {
+        key,
+        reactKey: g.reactKey,
+        productId: g.productId,
+        productName: g.productName,
+        hsnCode: g.hsnCode,
+        salePrice: g.salePrice,
+        mrp: g.mrp,
+        discountPercent: g.discountPercent,
+        gstPercent: g.gstPercent,
+        colours: [],
+        totalQty: 0,
+        amount: 0,
+        lineIds: [],
+      };
+      rows.set(key, row);
+    } else {
+      if (row.discountPercent !== g.discountPercent) row.discountPercent = null;
+      if (row.gstPercent !== g.gstPercent) row.gstPercent = null;
+      if (!row.hsnCode && g.hsnCode) row.hsnCode = g.hsnCode;
+    }
+    row.colours.push({
+      key: g.key,
+      color: g.color,
+      sizes: grid.columns.filter((c) => g.cells[c.key]).map((c) => ({ key: c.key, label: c.label, cell: g.cells[c.key] })),
+    });
+    row.totalQty = round2(row.totalQty + g.totalQty);
+    row.amount = round2(row.amount + g.amount);
+    row.lineIds.push(...g.lineIds);
+  }
+  return { rows: [...rows.values()], totals: grid.totals };
+}

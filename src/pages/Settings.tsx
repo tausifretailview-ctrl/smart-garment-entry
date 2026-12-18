@@ -3576,10 +3576,10 @@ export default function Settings() {
                     <SettingsField
                       label="Sale Bill lines view"
                       htmlFor="sale_bill_lines_view"
-                      help="How the Sale Bill opens: one line per barcode, or one row per article with a qty column per size. The bill can switch between them any time."
+                      help="How the Sale Bill opens: one line per barcode, one row per article with a qty column per size, or Simple (like old wholesale billing software: one row per item, its colours and sizes with qty in the row). The bill can switch between them any time; Simple shows on the bill only when chosen here."
                     >
                       <Select
-                        value={(settings.sale_settings as any)?.sale_bill_lines_view === "size_grid" ? "size_grid" : "barcode"}
+                        value={["size_grid", "simple"].includes((settings.sale_settings as any)?.sale_bill_lines_view) ? (settings.sale_settings as any).sale_bill_lines_view : "barcode"}
                         onValueChange={(value) =>
                           setSettings({
                             ...settings,
@@ -3596,6 +3596,7 @@ export default function Settings() {
                         <SelectContent>
                           <SelectItem value="barcode">Barcode wise (default)</SelectItem>
                           <SelectItem value="size_grid">Size wise (article × sizes)</SelectItem>
+                          <SelectItem value="simple">Simple (one row per item, colours &amp; sizes in the row)</SelectItem>
                         </SelectContent>
                       </Select>
                     </SettingsField>
