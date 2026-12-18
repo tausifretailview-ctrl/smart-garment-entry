@@ -1,0 +1,542 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Plus, X } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
+import { compareSizes } from "@/utils/sizeSort";
+import { stockKey } from "@/utils/stockByColorSize";
+
+export { buildStockByColorSize, stockKey } from "@/utils/stockByColorSize";
+
+/**
+ * Wholesale distributor qty window (Settings → Purchase "Wholesale: colour × size qty window").
+ * Sizes go down, colours go across, one qty box per colour + size, and the live stock of that
+ * colour + size under each box. Gives the same items as SizeGridDialog to its onConfirm.
+ */
+
+export type MatrixVariant = {
+  id: string;
+  size: string;
+  color?: string;
+  pur_price?: number;
+  sale_price?: number;
+  mrp?: number;
+  barcode?: string;
+  product_id?: string;
+  size_group_id?: string | null;
+  isCustomSize?: boolean;
+  [key: string]: unknown;
+};
+
+export type MatrixItem = { variant: MatrixVariant; qty: number };
+
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  product: { product_name?: string; gst_per?: number; purchase_gst_percent?: number; hsn_code?: string } | null;
+  variants: MatrixVariant[];
+  onConfirm: (items: MatrixItem[]) => void;
+  /** Live stock by stockKey(colour, size). */
+  stockByKey?: Record<string, number>;
+  sizeGroupNames?: Record<string, string>;
+  groupName?: string;
+  allowAddColor?: boolean;
+  showMrp?: boolean;
+  isLoading?: boolean;
+};
+
+type Row = { key: string; size: string; groupId: string | null; isNew?: boolean };
+
+const rowKeyOf = (groupId: string | null | undefined, size: string) => `${groupId || ""}|${size}`;
+const cellKey = (rowKey: string, color: string) => `${rowKey}::${color}`;
+const num = (s: string | undefined) => {
+  const n = Number(String(s ?? "").trim());
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
+/** Rows (sizes, per size group) and columns (colours) of the window. */
+export function buildMatrixLayout(variants: MatrixVariant[]) {
+  const rows = new Map<string, Row>();
+  const colors: string[] = [];
+  for (const v of variants) {
+    const k = rowKeyOf(v.size_group_id, v.size);
+    if (!rows.has(k)) rows.set(k, { key: k, size: v.size, groupId: v.size_group_id || null });
+    const c = v.color || "";
+    if (!colors.includes(c)) colors.push(c);
+  }
+  const groupOrder: (string | null)[] = [];
+  for (const v of variants) {
+    const g = v.size_group_id || null;
+    if (!groupOrder.includes(g)) groupOrder.push(g);
+  }
+  const sortedRows = [...rows.values()].sort(
+    (a, b) => groupOrder.indexOf(a.groupId) - groupOrder.indexOf(b.groupId) || compareSizes(a.size, b.size),
+  );
+  return { rows: sortedRows, colors };
+}
+
+/**
+ * Items for onConfirm: an existing size line for a colour + size that has one, else a new size
+ * (isCustomSize) on that colour, carrying the product of its size group. Typed prices at the
+ * top go on every item.
+ */
+export function buildMatrixItems(args: {
+  variants: MatrixVariant[];
+  rows: Row[];
+  colors: string[];
+  qty: Record<string, string>;
+  prices: { pur?: string; sale?: string; mrp?: string };
+}): MatrixItem[] {
+  const { variants, rows, colors, qty, prices } = args;
+  const pur = num(prices.pur);
+  const sale = num(prices.sale);
+  const mrp = num(prices.mrp);
+  const withPrices = (v: MatrixVariant): MatrixVariant => ({
+    ...v,
+    ...(pur > 0 ? { pur_price: pur } : {}),
+    ...(sale > 0 ? { sale_price: sale } : {}),
+    ...(mrp > 0 ? { mrp } : {}),
+  });
+  const first = variants[0];
+  const items: MatrixItem[] = [];
+  for (const color of colors) {
+    for (const row of rows) {
+      const q = num(qty[cellKey(row.key, color)]);
+      if (q <= 0) continue;
+      const existing = variants.find(
+        (v) => (v.color || "") === color && v.size === row.size && (v.size_group_id || null) === row.groupId,
+      );
+      if (existing) {
+        items.push({ variant: withPrices(existing), qty: q });
+        continue;
+      }
+      const sameGroup = variants.find((v) => (v.size_group_id || null) === row.groupId) || first;
+      const sameColor = variants.find((v) => (v.color || "") === color) || sameGroup;
+      items.push({
+        variant: withPrices({
+          id: `custom-${color}-${row.key}-${Math.random().toString(36).slice(2, 8)}`,
+          size: row.size,
+          color: color || undefined,
+          pur_price: Number(sameColor?.pur_price) || 0,
+          sale_price: Number(sameColor?.sale_price) || 0,
+          mrp: Number(sameColor?.mrp) || 0,
+          product_id: sameGroup?.product_id,
+          size_group_id: row.groupId,
+          stock_qty: 0,
+          barcode: undefined,
+          isCustomSize: true,
+        }),
+        qty: q,
+      });
+    }
+  }
+  return items;
+}
+
+export function PurchaseColourSizeMatrixDialog({
+  open,
+  onClose,
+  product,
+  variants,
+  onConfirm,
+  stockByKey,
+  sizeGroupNames,
+  groupName,
+  allowAddColor = true,
+  showMrp = true,
+  isLoading = false,
+}: Props) {
+  const { toast } = useToast();
+  const [qty, setQty] = useState<Record<string, string>>({});
+  const [addedColors, setAddedColors] = useState<string[]>([]);
+  const [addedRows, setAddedRows] = useState<Row[]>([]);
+  const [pur, setPur] = useState("");
+  const [sale, setSale] = useState("");
+  const [mrp, setMrp] = useState("");
+  const [newColor, setNewColor] = useState<string | null>(null);
+  const [newSize, setNewSize] = useState<string | null>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
+
+  const layout = useMemo(() => buildMatrixLayout(variants), [variants]);
+  const colors = useMemo(() => [...layout.colors, ...addedColors], [layout.colors, addedColors]);
+  const rows = useMemo(() => [...layout.rows, ...addedRows], [layout.rows, addedRows]);
+  const groupIds = useMemo(() => [...new Set(rows.map((r) => r.groupId))], [rows]);
+  const showGroupLabel = groupIds.length > 1;
+
+  useEffect(() => {
+    if (!open) return;
+    setQty({});
+    setAddedColors([]);
+    setAddedRows([]);
+    setPur("");
+    setSale("");
+    setMrp("");
+    setNewColor(null);
+    setNewSize(null);
+  }, [open, product?.product_name, variants]);
+
+  useEffect(() => {
+    if (!open || isLoading) return;
+    const t = setTimeout(() => {
+      const active = document.activeElement as HTMLElement | null;
+      if (active?.getAttribute("data-matrix-qty") === "1") return;
+      tableRef.current?.querySelector<HTMLInputElement>('input[data-matrix-qty="1"]')?.focus();
+    }, 120);
+    return () => clearTimeout(t);
+  }, [open, isLoading, variants]);
+
+  const ref = variants[0];
+  const startPur = Number(ref?.pur_price) || 0;
+  const startSale = Number(ref?.sale_price) || 0;
+  const startMrp = Number(ref?.mrp) || 0;
+  const rateForTotal = num(pur) || startPur;
+
+  const colorTotal = (c: string) => rows.reduce((s, r) => s + num(qty[cellKey(r.key, c)]), 0);
+  const rowTotal = (r: Row) => colors.reduce((s, c) => s + num(qty[cellKey(r.key, c)]), 0);
+  const totalQty = colors.reduce((s, c) => s + colorTotal(c), 0);
+  const filledCells = Object.values(qty).filter((v) => num(v) > 0).length;
+
+  const confirm = () => {
+    const items = buildMatrixItems({ variants, rows, colors, qty, prices: { pur, sale, mrp } });
+    if (items.length === 0) {
+      toast({ title: "No qty", description: "Type a qty in at least one box.", variant: "destructive" });
+      return;
+    }
+    onConfirm(items);
+    onClose();
+  };
+
+  /** Enter / arrows: down the colour, then the top of the next colour. */
+  const moveFrom = (el: HTMLElement, dir: "down" | "up" | "left" | "right") => {
+    const r = Number(el.dataset.r);
+    const c = Number(el.dataset.c);
+    let nr = r;
+    let nc = c;
+    if (dir === "down") {
+      nr = r + 1;
+      if (nr >= rows.length) {
+        nr = 0;
+        nc = c + 1;
+      }
+    } else if (dir === "up") nr = Math.max(0, r - 1);
+    else if (dir === "left") nc = Math.max(0, c - 1);
+    else nc = Math.min(colors.length - 1, c + 1);
+    const next = tableRef.current?.querySelector<HTMLInputElement>(`input[data-r="${nr}"][data-c="${nc}"]`);
+    if (next) {
+      next.focus();
+      next.select();
+    }
+  };
+
+  const addColor = (raw: string) => {
+    const c = raw.trim().toUpperCase();
+    if (!c) return setNewColor(null);
+    if (colors.some((x) => x.toUpperCase() === c)) {
+      toast({ title: "Colour exists", description: `${c} is already in the window.`, variant: "destructive" });
+      return;
+    }
+    setAddedColors((p) => [...p, c]);
+    setNewColor(null);
+  };
+  const addSize = (raw: string) => {
+    const s = raw.trim().toUpperCase();
+    if (!s) return setNewSize(null);
+    const g = groupIds[groupIds.length - 1] ?? null;
+    if (rows.some((r) => r.size.toUpperCase() === s && r.groupId === g)) {
+      toast({ title: "Size exists", description: `Size ${s} is already in the window.`, variant: "destructive" });
+      return;
+    }
+    setAddedRows((p) => [...p, { key: rowKeyOf(g, s), size: s, groupId: g, isNew: true }]);
+    setNewSize(null);
+  };
+
+  const gst = product?.purchase_gst_percent ?? product?.gst_per ?? 0;
+  const stockOf = (color: string, size: string) =>
+    stockByKey ? stockByKey[stockKey(color, size)] ?? 0 : undefined;
+  const money = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        className="max-h-[92vh] max-w-[min(96vw,1200px)] gap-0 overflow-hidden p-0"
+        data-testid="purchase-matrix-dialog"
+        onKeyDown={(e) => {
+          if ((e.ctrlKey || e.metaKey) && (e.key === "Enter" || e.key === "a")) {
+            e.preventDefault();
+            confirm();
+          }
+        }}
+      >
+        <DialogHeader className="bg-slate-800 px-5 py-3 text-white">
+          <DialogTitle className="flex flex-wrap items-center gap-2 text-[18px] text-white">
+            {product?.product_name || "…"}
+            {groupName ? (
+              <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[12px] font-bold text-violet-700">
+                Size group {groupName}
+              </span>
+            ) : null}
+          </DialogTitle>
+        </DialogHeader>
+
+        {isLoading ? (
+          <div className="space-y-3 p-5" aria-busy="true">
+            <Skeleton className="h-8 w-80" />
+            <Skeleton className="h-48 w-full" />
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-end gap-3 border-b bg-slate-50 px-5 py-3">
+              {showMrp && (
+                <PriceBox label="MRP" value={mrp} placeholder={startMrp} onChange={setMrp} testId="matrix-mrp" />
+              )}
+              <PriceBox label="Pur. Rate" value={pur} placeholder={startPur} onChange={setPur} testId="matrix-pur" />
+              <PriceBox label="Sale Rate" value={sale} placeholder={startSale} onChange={setSale} testId="matrix-sale" />
+              <div className="text-[13px]">
+                <div className="mb-1 font-semibold text-slate-600">GST</div>
+                <div className="rounded-md border bg-white px-3 py-2 font-bold">{gst}%</div>
+              </div>
+              <div className="text-[13px]">
+                <div className="mb-1 font-semibold text-slate-600">HSN</div>
+                <div className="rounded-md border bg-white px-3 py-2 font-bold">{product?.hsn_code || "—"}</div>
+              </div>
+              <div className="ml-auto text-right text-[12px] leading-5 text-slate-500">
+                Green / red under each box = <b>live stock now</b>
+                <br />
+                Enter = next box · Ctrl+Enter = add to bill
+              </div>
+            </div>
+
+            <div className="max-h-[58vh] overflow-auto">
+              <table ref={tableRef} className="w-full border-separate border-spacing-0" data-testid="purchase-matrix-table">
+                <thead className="sticky top-0 z-10">
+                  <tr>
+                    <th className="w-24 bg-slate-700 px-2 py-2 text-center text-[14px] font-bold text-white">SIZE</th>
+                    {colors.map((c) => (
+                      <th
+                        key={c || "-"}
+                        className="min-w-[110px] border-l border-slate-600 bg-slate-800 px-2 py-2 text-center text-[14px] font-bold text-white"
+                        data-testid="purchase-matrix-color"
+                      >
+                        {c || "—"}
+                        {addedColors.includes(c) && (
+                          <span className="ml-1 rounded bg-amber-200 px-1 text-[10px] text-amber-900">NEW</span>
+                        )}
+                      </th>
+                    ))}
+                    <th className="w-24 border-l border-slate-600 bg-slate-700 px-2 py-2 text-center text-[13px] font-bold text-white">
+                      SIZE TOTAL
+                    </th>
+                    {allowAddColor && (
+                      <th className="w-36 border-l border-slate-600 bg-slate-600 px-2 py-1 text-center">
+                        {newColor === null ? (
+                          <button
+                            type="button"
+                            className="text-[13px] font-bold text-blue-200 hover:text-white"
+                            onClick={() => setNewColor("")}
+                          >
+                            + Add colour
+                          </button>
+                        ) : (
+                          <Input
+                            autoFocus
+                            className="h-8 bg-white text-[13px] text-slate-900"
+                            placeholder="Colour"
+                            value={newColor}
+                            onChange={(e) => setNewColor(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                addColor(newColor);
+                              } else if (e.key === "Escape") {
+                                e.stopPropagation();
+                                setNewColor(null);
+                              }
+                            }}
+                            onBlur={() => addColor(newColor)}
+                          />
+                        )}
+                      </th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r, ri) => (
+                    <tr key={r.key} className="hover:bg-blue-50/40">
+                      <td className="border-b bg-slate-100 px-2 py-1.5 text-center">
+                        <div className="text-[17px] font-extrabold text-slate-800">{r.size}</div>
+                        {showGroupLabel && (
+                          <div className="text-[10px] font-semibold text-violet-700">
+                            {(r.groupId && sizeGroupNames?.[r.groupId]) || ""}
+                          </div>
+                        )}
+                        {r.isNew && (
+                          <button
+                            type="button"
+                            className="text-[10px] font-semibold text-red-600"
+                            onClick={() => setAddedRows((p) => p.filter((x) => x.key !== r.key))}
+                          >
+                            remove
+                          </button>
+                        )}
+                      </td>
+                      {colors.map((c, ci) => {
+                        const k = cellKey(r.key, c);
+                        const val = qty[k] ?? "";
+                        const stock = stockOf(c, r.size);
+                        return (
+                          <td key={k} className="border-b border-l px-2 py-1.5 text-center">
+                            <input
+                              type="number"
+                              min={0}
+                              inputMode="numeric"
+                              data-matrix-qty="1"
+                              data-r={ri}
+                              data-c={ci}
+                              aria-label={`${c || "—"} size ${r.size} qty`}
+                              className={cn(
+                                "mx-auto block h-9 w-20 rounded-md border-[1.5px] text-center text-[17px] font-extrabold outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200",
+                                num(val) > 0 ? "border-emerald-400 bg-emerald-50 text-emerald-800" : "border-slate-300 bg-white",
+                              )}
+                              placeholder="0"
+                              value={val}
+                              onFocus={(e) => e.currentTarget.select()}
+                              onChange={(e) => setQty((p) => ({ ...p, [k]: e.target.value }))}
+                              onKeyDown={(e) => {
+                                if (e.ctrlKey || e.metaKey) return;
+                                const map: Record<string, "down" | "up" | "left" | "right"> = {
+                                  Enter: "down",
+                                  ArrowDown: "down",
+                                  ArrowUp: "up",
+                                  ArrowLeft: "left",
+                                  ArrowRight: "right",
+                                };
+                                const dir = map[e.key];
+                                if (dir) {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  moveFrom(e.currentTarget, dir);
+                                }
+                              }}
+                            />
+                            {stock !== undefined && (
+                              <span
+                                className={cn("mt-0.5 block text-[11px] font-bold", stock > 0 ? "text-green-600" : "text-red-600")}
+                                data-testid="purchase-matrix-stock"
+                              >
+                                Stock {stock.toLocaleString("en-IN")}
+                              </span>
+                            )}
+                          </td>
+                        );
+                      })}
+                      <td className="border-b border-l text-center text-[15px] font-extrabold">{rowTotal(r) || ""}</td>
+                      {allowAddColor && <td className="border-b border-l" />}
+                    </tr>
+                  ))}
+                  <tr>
+                    <td className="border-b bg-slate-100 px-2 py-1 text-center">
+                      {newSize === null ? (
+                        <button
+                          type="button"
+                          className="text-[13px] font-bold text-blue-600"
+                          onClick={() => setNewSize("")}
+                        >
+                          + Size
+                        </button>
+                      ) : (
+                        <Input
+                          autoFocus
+                          className="h-8 text-[13px]"
+                          placeholder="Size"
+                          value={newSize}
+                          onChange={(e) => setNewSize(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              addSize(newSize);
+                            } else if (e.key === "Escape") {
+                              e.stopPropagation();
+                              setNewSize(null);
+                            }
+                          }}
+                          onBlur={() => addSize(newSize)}
+                        />
+                      )}
+                    </td>
+                    <td colSpan={colors.length + (allowAddColor ? 2 : 1)} className="border-b" />
+                  </tr>
+                  <tr className="bg-blue-50 text-[15px] font-extrabold text-blue-700">
+                    <td className="px-2 py-2 text-center">TOTAL</td>
+                    {colors.map((c) => (
+                      <td key={c || "-"} className="border-l text-center">
+                        {colorTotal(c)}
+                      </td>
+                    ))}
+                    <td className="border-l text-center" data-testid="purchase-matrix-total">
+                      {totalQty}
+                    </td>
+                    {allowAddColor && <td className="border-l" />}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-slate-50 px-5 py-3">
+              <div className="text-[14px] text-slate-600">
+                Amount: <b className="text-[17px] text-slate-900">{money(totalQty * rateForTotal)}</b>
+                {" · "}
+                {filledCells} boxes filled
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="rounded-full bg-blue-600 px-3 py-1 text-[15px] font-extrabold text-white">
+                  Total Qty {totalQty}
+                </span>
+                <Button variant="outline" onClick={onClose}>
+                  <X className="mr-1 h-4 w-4" /> Cancel (Esc)
+                </Button>
+                <Button onClick={confirm} data-testid="purchase-matrix-confirm">
+                  <Plus className="mr-1 h-4 w-4" /> Add to bill (Ctrl+Enter)
+                </Button>
+              </div>
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PriceBox({
+  label,
+  value,
+  placeholder,
+  onChange,
+  testId,
+}: {
+  label: string;
+  value: string;
+  placeholder: number;
+  onChange: (v: string) => void;
+  testId: string;
+}) {
+  return (
+    <label className="text-[13px]">
+      <div className="mb-1 font-semibold text-slate-600">{label}</div>
+      <Input
+        type="number"
+        min={0}
+        tabIndex={-1}
+        className="h-9 w-28 bg-white text-[15px] font-bold"
+        value={value}
+        placeholder={placeholder ? placeholder.toFixed(2) : "0"}
+        onChange={(e) => onChange(e.target.value)}
+        data-testid={testId}
+      />
+    </label>
+  );
+}

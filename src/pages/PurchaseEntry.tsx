@@ -194,6 +194,7 @@ import { restrictProductsToExactNameMatches } from "@/utils/productSearch";
 import {
   filterVariantsToTier,
   groupPurchaseSearchByProductMaster,
+  mergePurchaseSearchByName,
   purchaseGroupTierFilter,
   type PurchaseTierFilter,
 } from "@/utils/purchaseProductSearchGroup";
@@ -333,6 +334,8 @@ import {
   isSizeGridBrandBarcodeEnabled,
   isUniversalBrandBarcode,
 } from "@/utils/sizeGridBrandBarcode";
+import { readWholesalePurchaseOptions } from "@/utils/wholesalePurchaseOptions";
+import { buildStockByColorSize } from "@/utils/stockByColorSize";
 import {
   NewSizeBarcodeScanDialog,
   type NewSizeBarcodeRow,
@@ -792,6 +795,14 @@ const PhotoPurchaseImportDialog = lazy(() =>
 const SizeGridDialog = lazy(() =>
   import("@/components/SizeGridDialog").then((m) => ({ default: m.SizeGridDialog })),
 );
+const PurchaseColourSizeMatrixDialog = lazy(() =>
+  import("@/components/purchase/PurchaseColourSizeMatrixDialog").then((m) => ({
+    default: m.PurchaseColourSizeMatrixDialog,
+  })),
+);
+const PurchaseSizeWiseView = lazy(() =>
+  import("@/components/purchase/PurchaseSizeWiseView").then((m) => ({ default: m.PurchaseSizeWiseView })),
+);
 const RepurchaseDialog = lazy(() =>
   import("@/components/RepurchaseDialog").then((m) => ({ default: m.RepurchaseDialog })),
 );
@@ -906,6 +917,8 @@ const PurchaseEntry = () => {
   const [repurchaseRows, setRepurchaseRows] = useState<RepurchaseVariantRow[]>([]);
   const [repurchaseConfirming, setRepurchaseConfirming] = useState(false);
   const [sizeGridVariants, setSizeGridVariants] = useState<SizeGridVariant[]>([]);
+  /** Live stock by colour + size of the product in the size window (wholesale qty window). */
+  const [sizeGridStock, setSizeGridStock] = useState<Record<string, number> | undefined>(undefined);
   const [sizeQty, setSizeQty] = useState<{ [size: string]: number }>({});
   const [selectedProduct, setSelectedProduct] = useState<any>(null);
   const [lineItems, setLineItems] = useState<LineItem[]>(
@@ -913,6 +926,22 @@ const PurchaseEntry = () => {
   );
   const lineItemsCountRef = useRef(lineItems.length);
   lineItemsCountRef.current = lineItems.length;
+  // Wholesale "Size wise" view of the bill lines (Settings → Purchase), remembered on this computer.
+  const [lineViewPref, setLineViewPref] = useState<"barcode" | "size">(() => {
+    try {
+      return localStorage.getItem("ezzy:purchase-line-view") === "size" ? "size" : "barcode";
+    } catch {
+      return "barcode";
+    }
+  });
+  const chooseLineView = (v: "barcode" | "size") => {
+    setLineViewPref(v);
+    try {
+      localStorage.setItem("ezzy:purchase-line-view", v);
+    } catch {
+      /* private mode */
+    }
+  };
   const [entryMode, setEntryMode] = useState<"grid" | "inline">(
     initialBrowserSnapshot?.entryMode === "inline" ? "inline" : "grid",
   );
@@ -2774,6 +2803,16 @@ const PurchaseEntry = () => {
   // Settings → Purchase → "Size grid: keep brand barcode, scan new sizes" (DEEJAY & SONS, Dec 2026):
   // a branded product's sizes keep their universal code; its new sizes are scanned first.
   const sizeGridBrandBarcodeOn = isSizeGridBrandBarcodeEnabled(settings?.purchase_settings);
+  // Wholesale distributor options (Settings → Purchase), all off by default.
+  const wholesaleOpts = useMemo(
+    () => readWholesalePurchaseOptions(settings?.purchase_settings),
+    [settings?.purchase_settings],
+  );
+  /** Search rows: grouped by product master; one row per name with "search shows product name only". */
+  const groupedSearchRows = <T extends Parameters<typeof groupPurchaseSearchByProductMaster>[0][number]>(rows: T[]) => {
+    const grouped = groupPurchaseSearchByProductMaster(rows, { showMrp: purchaseShowMrp });
+    return wholesaleOpts.searchNameOnly ? mergePurchaseSearchByName(grouped) : grouped;
+  };
   const [newSizeScan, setNewSizeScan] = useState<{
     rows: NewSizeBarcodeRow[];
     resolve: (codes: Record<string, string> | null) => void;
@@ -3477,7 +3516,7 @@ const PurchaseEntry = () => {
       }
 
       setInlineSearchResults(
-        groupPurchaseSearchByProductMaster(sortedResults, { showMrp: purchaseShowMrp }),
+        groupedSearchRows(sortedResults),
       );
       setSelectedInlineIndex(0);
       setShowInlineSearch(true);
@@ -4401,7 +4440,7 @@ const PurchaseEntry = () => {
       }
 
       setSearchResults(
-        groupPurchaseSearchByProductMaster(sortedResults, { showMrp: purchaseShowMrp }),
+        groupedSearchRows(sortedResults),
       );
       setSelectedSearchIndex(0);
       setShowSearch(true);
@@ -4510,6 +4549,7 @@ const PurchaseEntry = () => {
     setSelectedProduct({ id: ids[0], product_name: "Loading…" });
     setSizeGridGroupName("");
     setSizeGridVariants([]);
+    setSizeGridStock(undefined);
     setSizeGridLoading(true);
     setShowSizeGrid(true);
     
@@ -4715,6 +4755,8 @@ const PurchaseEntry = () => {
 
     // Show size grid modal (already open with loading skeleton)
     setSelectedProduct(productData);
+    // Stock of every rate / barcode of a colour + size together (all sizes read, not one tier).
+    setSizeGridStock(buildStockByColorSize(data as any[]));
     setSizeGridVariants(mappedVariants);
     setSizeQty({});
     setSizeGridLoading(false);
@@ -6138,6 +6180,59 @@ const PurchaseEntry = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [currentOrganization?.id, mobileERPSettings, updateLineItem, lineItems],
   );
+
+  // Wholesale "let users type their own barcode" (Settings → Purchase): the line's size gets the
+  // typed code (its saved size row too, so stock / labels / old bills follow it). A code another
+  // size of the shop or another line of this bill already has is refused.
+  const handleOwnBarcodeEdit = async (item: LineItem, rawBarcode: string) => {
+    if (!currentOrganization?.id || !wholesaleOpts.manualBarcodeEdit || isBillLocked) return;
+    const code = rawBarcode.replace(/\s/g, "").toUpperCase();
+    if (!code || code === (item.barcode || "").toUpperCase()) return;
+    const inBill = lineItems.find(
+      (l) => l.temp_id !== item.temp_id && (l.barcode || "").toUpperCase() === code && l.sku_id !== item.sku_id,
+    );
+    if (inBill) {
+      toast({
+        title: "Barcode already on this bill",
+        description: `${code} is on ${inBill.product_name} ${inBill.size || ""}`.trim(),
+        variant: "destructive",
+      });
+      return;
+    }
+    try {
+      if (item.sku_id) {
+        const conflict = await checkBarcodeExists(code, currentOrganization.id, item.sku_id);
+        if (conflict.exists) {
+          toast({
+            title: "Barcode already exists",
+            description: `Used on ${conflict.productName || "another item"}`,
+            variant: "destructive",
+          });
+          return;
+        }
+        const { error } = await supabase
+          .from("product_variants")
+          .update({ barcode: code, barcode_source: "external" })
+          .eq("id", item.sku_id)
+          .eq("organization_id", currentOrganization.id);
+        if (error) throw error;
+        await syncPurchaseItemBarcodesForSku(currentOrganization.id, item.sku_id, code);
+      }
+      // Every line of the same size row carries the same code.
+      setLineItems((prev) =>
+        prev.map((l) =>
+          l.temp_id === item.temp_id || (item.sku_id && l.sku_id === item.sku_id) ? { ...l, barcode: code } : l,
+        ),
+      );
+      toast({ title: "Barcode changed", description: `${item.product_name} ${item.size || ""} → ${code}` });
+    } catch (err: any) {
+      toast({
+        title: "Could not change barcode",
+        description: err?.message || "Update failed",
+        variant: "destructive",
+      });
+    }
+  };
 
   // Handle Roll Entry confirmation — each roll becomes a variant with unique barcode
   const handleRollEntryConfirm = async (rolls: Array<{ color: string; meters: number }>) => {
@@ -8540,10 +8635,14 @@ const PurchaseEntry = () => {
 
   // Stable handles for the memo line rows (PurchaseLineRow): always run the latest handlers, so
   // typing in one line does not redraw every other line.
-  const lineHandlersRef = useRef({ updateLineItem, removeLineItem, toggleSelectAll, handleImeiCorrection });
+  const lineHandlersRef = useRef({ updateLineItem, removeLineItem, toggleSelectAll, handleImeiCorrection, handleOwnBarcodeEdit });
   useLayoutEffect(() => {
-    lineHandlersRef.current = { updateLineItem, removeLineItem, toggleSelectAll, handleImeiCorrection };
+    lineHandlersRef.current = { updateLineItem, removeLineItem, toggleSelectAll, handleImeiCorrection, handleOwnBarcodeEdit };
   });
+  const handleOwnBarcodeEditStable = useCallback(
+    (item: LineItem, rawBarcode: string) => void lineHandlersRef.current.handleOwnBarcodeEdit(item, rawBarcode),
+    [],
+  );
   const updateLineItemStable = useCallback(
     (tempId: string, field: PurchaseLineEditableField, value: number) =>
       lineHandlersRef.current.updateLineItem(tempId, field, value),
@@ -9549,6 +9648,7 @@ const PurchaseEntry = () => {
       initialBarcode={productDialogInitialBarcode}
       onUseExistingProduct={handleUseExistingProductFromDialog}
       onUseExistingProductSizes={handleUseExistingProductSizesFromDialog}
+      hideCategoryStyleBrand={wholesaleOpts.hideCategoryStyleBrand}
       createdInPurchase
     />
   );
@@ -9584,7 +9684,23 @@ const PurchaseEntry = () => {
   // go to every new size and colour (KS Footwear); the grid now takes each colour's own prices.
   // MRP box follows the org's MRP setting, not the bill's MRP column, so a hidden column never
   // hides a new colour's MRP.
-  const sizeGridDialog = (
+  const sizeGridDialog = wholesaleOpts.matrixQtyWindow ? (
+    <LazyOpen open={showSizeGrid}>
+      <PurchaseColourSizeMatrixDialog
+        open={showSizeGrid}
+        onClose={() => { setShowSizeGrid(false); setSizeGridLoading(false); }}
+        product={selectedProduct}
+        variants={sizeGridVariants as any}
+        onConfirm={(items) => handleSizeGridConfirm(items as any)}
+        stockByKey={sizeGridStock}
+        sizeGroupNames={sizeGridGroupNames}
+        groupName={sizeGridGroupName}
+        allowAddColor={isColorFieldEnabled}
+        showMrp={purchaseShowMrp}
+        isLoading={sizeGridLoading}
+      />
+    </LazyOpen>
+  ) : (
     <LazyOpen open={showSizeGrid}>
       <SizeGridDialog
         open={showSizeGrid}
@@ -9969,6 +10085,26 @@ const PurchaseEntry = () => {
               <div ref={setSheetToolbarEl} className="flex min-w-0 flex-1 items-center" data-testid="purchase-sheet-toolbar-slot" />
             ) : (
             <>
+            {wholesaleOpts.sizeWiseView && (
+              <div className="flex shrink-0 items-center rounded-lg bg-slate-100 p-0.5" data-testid="purchase-line-view-switch">
+                {([
+                  { v: "barcode", label: "Barcode wise" },
+                  { v: "size", label: "Size wise" },
+                ] as const).map((o) => (
+                  <button
+                    key={o.v}
+                    type="button"
+                    onClick={() => chooseLineView(o.v)}
+                    className={cn(
+                      "h-9 rounded-md px-3 text-sm font-semibold transition",
+                      lineViewPref === o.v ? "bg-slate-900 text-white shadow-sm" : "text-slate-500 hover:text-slate-800",
+                    )}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="flex items-center gap-2 shrink-0">
               <span className={cn("text-sm", entryMode === "grid" ? "font-semibold text-foreground" : "text-muted-foreground")}>
                 Size Grid
@@ -10085,6 +10221,8 @@ const PurchaseEntry = () => {
                       selectedIndex={selectedSearchIndex}
                       onHoverIndex={setSelectedSearchIndex}
                       onSelect={handleProductSelect}
+                      nameOnly={wholesaleOpts.searchNameOnly}
+                      hideCategoryStyleBrand={wholesaleOpts.hideCategoryStyleBrand}
                       onAddAllVariants={(result) => {
                         if (result.product_id) {
                           addAllVariantsRows(
@@ -10155,6 +10293,20 @@ const PurchaseEntry = () => {
               columnDragOn={purchaseColDragOn}
               userId={user?.id}
             />
+          ) : wholesaleOpts.sizeWiseView && lineViewPref === "size" ? (
+            <div className="h-full overflow-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+              <Suspense fallback={null}>
+                <PurchaseSizeWiseView
+                  lines={lineItems}
+                  showMrp={showMrp}
+                  showGst={showPurCol.gst}
+                  showDiscPercent={showPurCol.disc_percent}
+                  disabled={isBillLocked}
+                  onUpdate={updateLineItemStable}
+                  onRemove={removeLineItemStable}
+                />
+              </Suspense>
+            </div>
           ) : (
           <div className="h-full flex flex-col overflow-hidden rounded-lg border border-slate-200 shadow-sm bg-white">
             <PurchaseLargeBillNotice lineCount={lineItems.length} shownCount={visibleItemCount} />
@@ -10215,6 +10367,8 @@ const PurchaseEntry = () => {
                       onImeiCorrection={handleImeiCorrectionStable}
                       showBatchExpiry={trackBatchExpiry && !noBarcodeMode}
                       onUpdateText={updateLineTextStable}
+                      hideCategoryStyleBrand={wholesaleOpts.hideCategoryStyleBrand}
+                      onBarcodeEdit={wholesaleOpts.manualBarcodeEdit && !isBillLocked ? handleOwnBarcodeEditStable : undefined}
                     />
                   ))}
                   
@@ -10250,6 +10404,8 @@ const PurchaseEntry = () => {
                           onHoverIndex={setSelectedInlineIndex}
                           onSelect={handleInlineProductSelect}
                           onAddNew={handleAddNewProductFromInline}
+                          nameOnly={wholesaleOpts.searchNameOnly}
+                          hideCategoryStyleBrand={wholesaleOpts.hideCategoryStyleBrand}
                         />
                       ) : null
                     }

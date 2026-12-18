@@ -161,7 +161,13 @@ export function PurchaseInlineSearchMenu<T extends PurchaseSearchRow>({
   onHoverIndex,
   onSelect,
   onAddNew,
+  nameOnly = false,
+  hideCategoryStyleBrand = false,
 }: {
+  /** Wholesale: each row shows the product name (and MRP) only. */
+  nameOnly?: boolean;
+  /** Wholesale: no category / style / brand in the row. */
+  hideCategoryStyleBrand?: boolean;
   anchor: HTMLElement;
   query: string;
   results: T[];
@@ -215,6 +221,18 @@ export function PurchaseInlineSearchMenu<T extends PurchaseSearchRow>({
           )}
           {results.slice(0, displayLimit).map((result, idx) => {
             const rates = purchaseSearchRateLabels(result);
+            if (nameOnly) {
+              return (
+                <NameOnlyRow
+                  key={result.id + idx}
+                  name={result.product_name}
+                  mrp={rates.mrp}
+                  selected={idx === selectedIndex}
+                  onSelect={() => onSelect(result)}
+                  onHover={() => onHoverIndex(idx)}
+                />
+              );
+            }
             return (
               <button
                 key={result.id + idx}
@@ -232,9 +250,9 @@ export function PurchaseInlineSearchMenu<T extends PurchaseSearchRow>({
                   <span>
                     {formatProductDescription({
                       product_name: result.product_name,
-                      category: result.category,
-                      brand: result.brand,
-                      style: result.style,
+                      category: hideCategoryStyleBrand ? null : result.category,
+                      brand: hideCategoryStyleBrand ? null : result.brand,
+                      style: hideCategoryStyleBrand ? null : result.style,
                       color: purchaseSearchRowColors(result).join("/"),
                     })}
                   </span>
@@ -288,7 +306,13 @@ export function PurchaseToolbarSearchDropdown<T extends PurchaseSearchRow & { pr
   onSelect,
   onAddAllVariants,
   header,
+  nameOnly = false,
+  hideCategoryStyleBrand = false,
 }: {
+  /** Wholesale: each row shows the product name (and MRP) only; details come after the pick. */
+  nameOnly?: boolean;
+  /** Wholesale: no category / style / brand chips. */
+  hideCategoryStyleBrand?: boolean;
   /** Shown above the results (Purchase: "Load & add" a barcode another group shop has). */
   header?: ReactNode;
   results: T[];
@@ -304,6 +328,18 @@ export function PurchaseToolbarSearchDropdown<T extends PurchaseSearchRow & { pr
       {results.map((result, idx) => {
         const selected = idx === selectedIndex;
         const rates = purchaseSearchRateLabels(result);
+        if (nameOnly) {
+          return (
+            <NameOnlyRow
+              key={result.product_id + idx}
+              name={result.product_name}
+              mrp={rates.mrp}
+              selected={selected}
+              onSelect={() => onSelect(result)}
+              onHover={() => onHoverIndex(idx)}
+            />
+          );
+        }
         return (
           <div
             key={result.product_id + idx}
@@ -330,9 +366,9 @@ export function PurchaseToolbarSearchDropdown<T extends PurchaseSearchRow & { pr
                     )}
                   </div>
                   <div className="flex flex-wrap gap-1 mt-1">
-                    {result.brand && <span className="text-[10px] bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-1 py-0.5 rounded">{result.brand}</span>}
-                    {result.category && <span className="text-[10px] bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300 border border-purple-200 dark:border-purple-800 px-1 py-0.5 rounded">{result.category}</span>}
-                    {result.style && <span className="text-[10px] bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 border border-amber-200 dark:border-amber-800 px-1 py-0.5 rounded">{result.style}</span>}
+                    {!hideCategoryStyleBrand && result.brand && <span className="text-[10px] bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-1 py-0.5 rounded">{result.brand}</span>}
+                    {!hideCategoryStyleBrand && result.category && <span className="text-[10px] bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300 border border-purple-200 dark:border-purple-800 px-1 py-0.5 rounded">{result.category}</span>}
+                    {!hideCategoryStyleBrand && result.style && <span className="text-[10px] bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 border border-amber-200 dark:border-amber-800 px-1 py-0.5 rounded">{result.style}</span>}
                     <ColorChips result={result} size="xs" />
                     <SizeGroupChip result={result} size="xs" />
                   </div>
@@ -377,5 +413,41 @@ export function PurchaseToolbarSearchDropdown<T extends PurchaseSearchRow & { pr
         );
       })}
     </div>
+  );
+}
+
+/** Wholesale name-only search row: big product name, MRP on the right. */
+function NameOnlyRow({
+  name,
+  mrp,
+  selected,
+  onSelect,
+  onHover,
+}: {
+  name: string;
+  mrp: string;
+  selected: boolean;
+  onSelect: () => void;
+  onHover: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid="purchase-search-name-only"
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onSelect}
+      onMouseEnter={onHover}
+      className={cn(
+        "flex w-full items-center justify-between gap-3 border-b border-border px-4 py-2.5 text-left last:border-0",
+        selected ? "bg-primary text-primary-foreground" : "text-popover-foreground hover:bg-accent/50",
+      )}
+    >
+      <span className="truncate text-[16px] font-bold">{name}</span>
+      {mrp && mrp !== "—" ? (
+        <span className={cn("shrink-0 text-[12px] tabular-nums", selected ? "text-primary-foreground/90" : "text-muted-foreground")}>
+          MRP {mrp}
+        </span>
+      ) : null}
+    </button>
   );
 }

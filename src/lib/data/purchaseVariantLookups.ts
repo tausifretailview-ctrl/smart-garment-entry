@@ -23,7 +23,7 @@ export type PurchaseVariantRow = any;
 
 // created_at / last_purchase_date: the newest of a size repeated at several rates comes first.
 const VARIANT_COLUMNS =
-  "id, size, pur_price, sale_price, mrp, barcode, barcode_source, active, color, product_id, created_at, last_purchase_date";
+  "id, size, pur_price, sale_price, mrp, barcode, barcode_source, active, color, product_id, created_at, last_purchase_date, stock_qty";
 
 /** Variant + its product; the product must be live (inner join). */
 export const PURCHASE_VARIANT_SELECT = `${VARIANT_COLUMNS}, products!inner (${PRODUCT_COLUMNS})`;
