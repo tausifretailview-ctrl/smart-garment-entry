@@ -13,7 +13,7 @@ import { isInvoiceNumberReuseOn } from "@/lib/data/freeInvoiceNumbers";
 import { isSaleNumberActiveUniqueViolation } from "@/utils/saleRestoreNumber";
 import { useSaleBillViewPrefs } from "@/hooks/useSaleBillViewPrefs";
 import { useSaleLinesCost } from "@/hooks/useSaleLinesCost";
-import { saleLineMargin, type SaleLineMargin } from "@/lib/saleLineLandingCost";
+import { saleLineBelowCost, saleLineMargin, type SaleLineBelowCost, type SaleLineMargin } from "@/lib/saleLineLandingCost";
 import { applySaleBillViewPrefs, orderSaleBillLines, SALE_BILL_MOVABLE_COLS, type SaleBillChoosableCol, type SaleBillMovableCol } from "@/lib/saleBillViewPrefs";
 import { isBillColumnDragOn } from "@/lib/billColumnOrder";
 import { BILL_COL_DRAG_CLASS, useBillColumnOrder } from "@/hooks/useBillColumnOrder";
@@ -3883,15 +3883,61 @@ export default function SalesInvoice() {
     () => orderSaleBillLines(filledLineItems, saleViewPrefs.newestFirst),
     [filledLineItems, saleViewPrefs.newestFirst],
   );
-  // Margin column (Columns → Margin): purchase cost with GST of each barcode, read only while it is on.
-  const marginVariantIds = useMemo(
-    () => (showCol.margin ? filledLineItems.map((l) => l.variantId) : []),
-    [showCol.margin, filledLineItems],
-  );
+  // Purchase cost of each barcode on the bill: for the "at or below purchase rate" warning (all
+  // users) and the Margin column (Columns → Margin, users who may see cost).
+  const lineCostVariantIds = useMemo(() => filledLineItems.map((l) => l.variantId), [filledLineItems]);
   const { costs: saleLineCosts, loading: saleLineCostsLoading } = useSaleLinesCost(
-    showCol.margin ? saleLineCostOrgId : null,
-    marginVariantIds,
+    currentOrganization?.id ?? null,
+    lineCostVariantIds,
   );
+  // Lines selling at or below the purchase rate (per piece, without GST, after line discount).
+  const belowCostByLineId = useMemo(() => {
+    const out = new Map<string, SaleLineBelowCost>();
+    for (const l of filledLineItems) {
+      const b = saleLineBelowCost({
+        salePrice: l.salePrice,
+        units: getMtrMultiplier(l),
+        markdownAmount: l.markdownAmount,
+        discountAmount: l.discountAmount,
+        gstPercent: l.gstPercent,
+        priceIncludesGst: taxType === "inclusive",
+        cost: saleLineCosts[l.variantId],
+      });
+      if (b) out.set(l.id, b);
+    }
+    return out;
+  }, [filledLineItems, saleLineCosts, taxType]);
+  // Message once per line and rate: a new line, or a price / discount changed to at or below cost.
+  const belowCostWarnedRef = useRef<Set<string>>(new Set());
+  // Waits until typing stops, so typing "450" gives one message, not one per digit.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+    const fresh: { name: string; b: SaleLineBelowCost }[] = [];
+    const now = new Set<string>();
+    for (const l of filledLineItems) {
+      const b = belowCostByLineId.get(l.id);
+      if (!b) continue;
+      const key = `${l.id}|${l.variantId}|${b.saleRate}`;
+      now.add(key);
+      if (!belowCostWarnedRef.current.has(key)) fresh.push({ name: [l.productName, l.size].filter(Boolean).join(" - "), b });
+    }
+    belowCostWarnedRef.current = now;
+    if (!fresh.length) return;
+    const showRates = !!saleLineCostOrgId;
+    const first = fresh[0];
+    toast({
+      variant: "destructive",
+      title: fresh.length === 1 ? "Sale rate at or below purchase rate" : `${fresh.length} items at or below purchase rate`,
+      description:
+        fresh.length === 1
+          ? showRates
+            ? `${first.name}: sale rate ₹${first.b.saleRate.toFixed(2)} (after discount, without GST), purchase rate ₹${first.b.purchaseRate.toFixed(2)}.`
+            : `${first.name}: please check the rate.`
+          : `${fresh.slice(0, 3).map((f) => f.name).join(", ")}${fresh.length > 3 ? " and more" : ""}. Please check the rates (shown in red).`,
+    });
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [filledLineItems, belowCostByLineId, saleLineCostOrgId, toast]);
   const marginByLineId = useMemo(() => {
     const out = new Map<string, SaleLineMargin | null>();
     if (!showCol.margin) return out;
@@ -7096,6 +7142,7 @@ Thank you for choosing us!`;
                       }
                       costOrganizationId={saleLineCostOrgId}
                       showMarginCol={!!showCol.margin}
+                      belowCost={belowCostByLineId.get(item.id) ?? null}
                       marginAmount={margin ? margin.amount : null}
                       marginPercent={margin ? margin.percent : null}
                       marginCostEach={margin ? margin.costEachWithGst : null}

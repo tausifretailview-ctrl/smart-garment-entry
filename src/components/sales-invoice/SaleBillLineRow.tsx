@@ -89,6 +89,8 @@ export type SaleBillLineRowProps = {
   costOrganizationId?: string | null;
   /** Margin column after Total (Columns → Margin; users who may see purchase cost). */
   showMarginCol?: boolean;
+  /** The line sells at or below its purchase rate: the price shows in red. Null when fine. */
+  belowCost?: { saleRate: number; purchaseRate: number } | null;
   /** Line total less the purchase cost with GST; null when the cost is not known. */
   marginAmount?: number | null;
   /** Margin as % of the line total. */
@@ -157,6 +159,7 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
   historicalRate,
   costOrganizationId = null,
   showMarginCol = false,
+  belowCost = null,
   marginAmount = null,
   marginPercent = null,
   marginCostEach = null,
@@ -393,9 +396,20 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
     price: (
       <td
         {...cellProps("price", {
-          baseClassName: "sale-col-price relative text-right px-1.5 py-1 align-middle overflow-hidden",
+          baseClassName: cn(
+            "sale-col-price relative text-right px-1.5 py-1 align-middle overflow-hidden",
+            belowCost && "bg-red-50",
+          ),
           onActivateEdit: () => actions.beginEditWithSnapshot(item.salePrice),
         })}
+        title={
+          belowCost
+            ? costOrganizationId
+              ? `At or below purchase rate: sale ₹${belowCost.saleRate.toFixed(2)} (after discount, without GST), purchase ₹${belowCost.purchaseRate.toFixed(2)}`
+              : "At or below purchase rate"
+            : undefined
+        }
+        data-below-cost={belowCost ? "true" : undefined}
       >
         {costOrganizationId && item.variantId ? (
           <SaleLineCostPopover
@@ -416,7 +430,10 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
             if (!priceEditing) actions.beginEditWithSnapshot(item.salePrice);
           }}
           onWheel={(e) => (e.target as HTMLInputElement).blur()}
-          className="sale-num-box w-full max-w-full h-9 text-right text-[15px] font-semibold bg-white border border-slate-200 shadow-none focus-visible:ring-1 tabular-nums rounded-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+          className={cn(
+            "sale-num-box w-full max-w-full h-9 text-right text-[15px] font-semibold bg-white border border-slate-200 shadow-none focus-visible:ring-1 tabular-nums rounded-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
+            belowCost && "border-red-500 text-red-600 bg-red-50",
+          )}
         />
       </td>
     ),

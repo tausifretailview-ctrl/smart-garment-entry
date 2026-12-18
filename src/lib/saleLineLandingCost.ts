@@ -264,3 +264,37 @@ export function saleLineMargin(input: {
   const amount = round2(sale - costEachWithGst * n(input.units));
   return { costEachWithGst, amount, percent: sale > 0.005 ? Math.round((amount / sale) * 1000) / 10 : null };
 }
+
+export type SaleLineBelowCost = {
+  /** Sale rate of one piece after markdown and line discount, without GST. */
+  saleRate: number;
+  /** Purchase rate of one piece (latest purchase bill line, else the product's purchase rate). */
+  purchaseRate: number;
+};
+
+/**
+ * Sale Bill warning: the line sells at or below its purchase rate. Both rates are per piece and
+ * without GST; the sale rate is after markdown and the line's Disc % / Disc ₹ (not the bill's flat
+ * discount). Null when the line is fine or its purchase rate is not known.
+ */
+export function saleLineBelowCost(input: {
+  salePrice: number;
+  /** Pieces (or metres) the price is multiplied by. */
+  units: number;
+  markdownAmount?: number;
+  discountAmount?: number;
+  gstPercent: number;
+  priceIncludesGst: boolean;
+  cost: SaleLineCostInfo | undefined;
+}): SaleLineBelowCost | null {
+  const { cost } = input;
+  if (!cost || cost.source === "none") return null;
+  const purchaseRate = n(cost.purchaseRate);
+  if (!(purchaseRate > 0)) return null;
+  const units = n(input.units) > 0 ? n(input.units) : 1;
+  const afterDiscount = n(input.salePrice) * units - n(input.markdownAmount) - n(input.discountAmount);
+  let each = afterDiscount / units;
+  if (input.priceIncludesGst) each = each / (1 + n(input.gstPercent) / 100);
+  const saleRate = round2(each);
+  return saleRate <= purchaseRate + 0.005 ? { saleRate, purchaseRate: round2(purchaseRate) } : null;
+}

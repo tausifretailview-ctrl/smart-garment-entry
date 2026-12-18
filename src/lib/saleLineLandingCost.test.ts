@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { landingCostFromPurchase } from "./saleLineLandingCost";
+import { landingCostFromPurchase, saleLineBelowCost } from "./saleLineLandingCost";
 import { computePurchaseBillTotals } from "@/utils/excelImportUtils";
 
 describe("landingCostFromPurchase", () => {
@@ -50,5 +50,35 @@ describe("landingCostFromPurchase", () => {
   it("no quantity or value: null", () => {
     const bill = { gross_amount: 0, discount_amount: 0, other_charges: 0, round_off: 0 };
     expect(landingCostFromPurchase({ pur_price: 10, qty: 0, line_total: 0, gst_per: 5 }, bill, 0)).toBeNull();
+  });
+});
+
+describe("saleLineBelowCost", () => {
+  const product = (rate: number) => ({ source: "product" as const, purchaseRate: rate });
+  const base = { units: 2, gstPercent: 5, priceIncludesGst: false };
+
+  it("warns when the rate equals the purchase rate", () => {
+    expect(saleLineBelowCost({ ...base, salePrice: 400, cost: product(400) })).toEqual({ saleRate: 400, purchaseRate: 400 });
+  });
+
+  it("does not warn above the purchase rate", () => {
+    expect(saleLineBelowCost({ ...base, salePrice: 401, cost: product(400) })).toBeNull();
+  });
+
+  it("counts the line discount", () => {
+    // 500 x 2 = 1000, Disc ₹ 200 → 400 each.
+    expect(saleLineBelowCost({ ...base, salePrice: 500, discountAmount: 200, cost: product(420) })).toEqual({ saleRate: 400, purchaseRate: 420 });
+  });
+
+  it("takes GST out of an inclusive price", () => {
+    // 420 incl. 5% = 400 without GST.
+    expect(saleLineBelowCost({ ...base, priceIncludesGst: true, salePrice: 420, cost: product(400) })?.saleRate).toBe(400);
+    expect(saleLineBelowCost({ ...base, priceIncludesGst: true, salePrice: 430, cost: product(400) })).toBeNull();
+  });
+
+  it("is silent when the cost is not known", () => {
+    expect(saleLineBelowCost({ ...base, salePrice: 10, cost: { source: "none" } })).toBeNull();
+    expect(saleLineBelowCost({ ...base, salePrice: 10, cost: undefined })).toBeNull();
+    expect(saleLineBelowCost({ ...base, salePrice: 10, cost: product(0) })).toBeNull();
   });
 });
