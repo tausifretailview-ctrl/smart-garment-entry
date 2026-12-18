@@ -2,7 +2,12 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { WholesaleSizeA4Template } from "./WholesaleSizeA4Template";
-import { groupWholesaleSizeRows, lineAmountBeforeGst, wholesaleSizeColumns } from "@/utils/wholesaleSizeInvoice";
+import {
+  groupWholesaleSizeRows,
+  lineAmountBeforeGst,
+  wholesaleBrandSizeColumns,
+  wholesaleSizeColumns,
+} from "@/utils/wholesaleSizeInvoice";
 
 const line = (sr: number, particulars: string, color: string, size: string, qty: number, rate: number, extra: Record<string, unknown> = {}) => ({
   sr, particulars, color, size, qty, rate, total: rate * qty, mrp: 495, hsn: "62121000", gstPercent: 5, brand: "SONARI", barcode: "", sp: rate, ...extra,
@@ -68,9 +73,10 @@ describe("WholesaleSizeA4Template", () => {
     expect(html).toContain("GODOWN 7, BEGUM BAZAR, HYDERABAD");
     expect(html).not.toContain("Same as buyer");
     for (const v of ["LOCAL DELIVERY", "TS09AB1234", "LR-55", "20/11/2026", "00790"]) expect(html).toContain(v);
-    // Size-group order, first to last size sold: 34 … 42, XL (not 28–32).
-    for (const sz of ["34", "36", "38", "40", "42", "XL"]) expect(html).toContain(`>${sz}</th>`);
+    // Two brands with different sizes: each brand row prints its own sizes (SONARI 34 … 40, KYANDO XL).
+    for (const sz of ["34", "36", "38", "40", "XL"]) expect(html).toContain(`>${sz}</th>`);
     expect(html).not.toContain(">28</th>");
+    expect(html).not.toContain(">42</th>");
     // HSN and Color in their own columns (Color right after the description, before HSN).
     expect(html).toContain(">HSN</th>");
     expect(html).toContain(">Color</th>");
@@ -348,4 +354,55 @@ describe("WholesaleSizeA4Template", () => {
     expect(head.indexOf(">HSN</th>")).toBeLessThan(head.indexOf(">MRP</th>"));
     expect(head.indexOf(">Pcs</th>")).toBeLessThan(head.indexOf(">MRP</th>"));
   });
+
+  describe("brands with different size groups", () => {
+    const shoe = (particulars: string, brand: string, size: string, qty: number) =>
+      line(0, particulars, "NAVY", size, qty, 900, { brand, hsn: "64041990", mrp: 1499 });
+    const shoes = [
+      shoe("CAMPUS-ROCKEE PRO", "CAMPUS", "6", 1),
+      shoe("CAMPUS-ROCKEE PRO", "CAMPUS", "9", 2),
+      shoe("CAMPUS-SLAY", "CAMPUS", "10", 1),
+      shoe("BINGO VELCRO", "BINGO", "12", 2),
+      shoe("BINGO VELCRO", "BINGO", "1", 1),
+      shoe("BINGO KIDS", "BINGO", "3", 4),
+    ];
+    const groupsOfShop = [["6", "7", "8", "9", "10"], ["11", "12", "13", "1"], ["1", "2", "3", "4", "5"], ["11", "12", "13", "1", "2", "3", "4", "5"]];
+
+    it("gives each brand its own size group columns", () => {
+      const cols = wholesaleBrandSizeColumns(shoes, null, groupsOfShop);
+      expect(cols?.get("CAMPUS")).toEqual(["6", "7", "8", "9", "10"]);
+      expect(cols?.get("BINGO")).toEqual(["12", "13", "1", "2", "3"]);
+    });
+
+    it("keeps one size header when every brand prints the same sizes", () => {
+      const same = shoes.filter((s) => s.brand === "CAMPUS").concat([shoe("LIFTO", "LIFTO", "7", 1)]);
+      expect(wholesaleBrandSizeColumns(same, null, groupsOfShop)).toBeNull();
+      expect(wholesaleBrandSizeColumns(shoes.filter((s) => s.brand === "CAMPUS"), null, groupsOfShop)).toBeNull();
+    });
+
+    for (const landscape of [false, true]) {
+      it(`prints sizes on each brand row and fills them per brand (${landscape ? "landscape" : "portrait"})`, () => {
+        const html = renderToStaticMarkup(
+          createElement(WholesaleSizeA4Template, {
+            businessName: "DEEJAY & SONS",
+            invoiceNumber: "INV/26-27/6",
+            invoiceDate: new Date(2026, 11, 18),
+            customerName: "SHOE KINGS",
+            items: shoes,
+            grandTotal: 9900,
+            sizeGroupHints: groupsOfShop,
+            landscape,
+          }),
+        );
+        const brandSizes = [...html.matchAll(/data-testid="wsa4-brand-size"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
+        expect(brandSizes).toEqual(["6", "7", "8", "9", "10", "12", "13", "1", "2", "3"]);
+        expect(html).toContain("sizes on brand row");
+        // BINGO KIDS: 4 pcs of size 3 sit in the 5th size column, under BINGO's "3".
+        const row = html.split('data-testid="wsa4-row"').find((r) => r.includes("BINGO KIDS"))!;
+        const sizeCells = [...row.matchAll(/font-weight:700">([^<]*)<\/td>/g)].map((m) => m[1]);
+        expect(sizeCells.slice(0, 5)).toEqual(["", "", "", "", "4"]);
+      });
+    }
+  });
 });
+
