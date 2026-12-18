@@ -3753,6 +3753,22 @@ export default function Settings() {
                     />
 
                     <SettingsToggle
+                      label="Warn when sale rate is at or below purchase rate"
+                      description="Sale Bill: show a message and a red Price box when an item's rate (one piece, without GST, after line discount) is at or below its purchase rate. Saving is not blocked. Default: OFF"
+                      id="sale_warn_below_purchase_rate"
+                      checked={(settings.sale_settings as { sale_warn_below_purchase_rate?: boolean } | undefined)?.sale_warn_below_purchase_rate === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            sale_warn_below_purchase_rate: checked,
+                          } as typeof settings.sale_settings,
+                        })
+                      }
+                    />
+
+                    <SettingsToggle
                       label="Sale Return Price"
                       description="Use original price (before discount) for sale returns. Default: OFF (uses actual paid price after discount)"
                       id="sale_return_use_original_price"
