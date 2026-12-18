@@ -23,6 +23,34 @@ const sale = {
   sale_items: [item],
 };
 
+/** No real print dialog in the test browser; count what react-to-print sends to print. */
+async function stubPrint(page: import("@playwright/test").Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __printed: string[] };
+    w.__printed = [];
+    window.print = () => {};
+    const desc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, "contentWindow")!;
+    Object.defineProperty(HTMLIFrameElement.prototype, "contentWindow", {
+      get() {
+        const cw = desc.get!.call(this) as Window | null;
+        if (cw) {
+          cw.print = () => {
+            const doc = cw.document;
+            const css = Array.from(doc.querySelectorAll("style")).map((st) => st.textContent || "").join("\n");
+            const layout = doc.querySelector('[data-testid="wholesale-size-a4-landscape"]')
+              ? "landscape"
+              : doc.querySelector('[data-testid="wholesale-size-a4"]')
+                ? "portrait"
+                : "other";
+            w.__printed.push(`${layout}|${/size:\s*A4 landscape/.test(css) ? "A4 landscape" : "A4 portrait"}`);
+          };
+        }
+        return cw;
+      },
+    });
+  });
+}
+
 async function openPrint(page: import("@playwright/test").Page) {
   await page.goto(`/${E2E_ORG_SLUG}/sales-invoice-dashboard`);
   const row = page.locator("tr", { hasText: "INV/26-27/4" }).first();
@@ -30,7 +58,7 @@ async function openPrint(page: import("@playwright/test").Page) {
   await row.getByTitle("Print Invoice").click();
 }
 
-test("Choose format when printing: picker offers Portrait and Landscape, preview uses the one picked", async ({ page, backend }) => {
+test("Choose format when printing: picker offers Portrait and Landscape, then prints directly in the one picked", async ({ page, backend }) => {
   backend.tables.settings[0].sale_settings = {
     sales_bill_format: "a4",
     invoice_template: "wholesale-size-a4",
@@ -38,28 +66,27 @@ test("Choose format when printing: picker offers Portrait and Landscape, preview
     alt_invoice_template: "wholesale-size-a4-landscape",
   };
   backend.addRows("products", [product]).addRows("sales", [sale]).addRows("sale_items", [item]);
+  await stubPrint(page);
+  const printed = () => page.evaluate(() => (window as unknown as { __printed: string[] }).__printed);
 
   await openPrint(page);
   const picker = page.getByTestId("print-format-picker");
   await expect(picker).toBeVisible({ timeout: 30_000 });
   await expect(picker).toContainText("Portrait (standing)");
   await expect(picker).toContainText("Landscape (sideways)");
-
-  await picker.getByTestId("print-format-choice-wholesale-size-a4-landscape").click();
-  const preview = page.getByRole("dialog").filter({ hasText: "ORIGINAL FOR BUYER" });
-  await expect(preview).toBeVisible({ timeout: 30_000 });
-  await expect(preview.getByTestId("wholesale-size-a4-landscape").first()).toBeVisible();
-  await page.screenshot({ path: "test-results/print-format-landscape.png" });
-
-  await page.keyboard.press("Escape");
-  await expect(preview).toBeHidden();
-  await openPrint(page);
-  await expect(picker).toBeVisible({ timeout: 30_000 });
   await page.screenshot({ path: "test-results/print-format-picker.png" });
+
+  // Landscape: no Print Preview window, straight to print on a sideways A4.
+  await picker.getByTestId("print-format-choice-wholesale-size-a4-landscape").click();
+  await expect.poll(printed, { timeout: 30_000 }).toEqual(["landscape|A4 landscape"]);
+  await expect(page.getByRole("dialog").filter({ hasText: "Print Preview" })).toHaveCount(0);
+
+  // Key 1: the shop's own portrait layout.
+  await page.locator("tr", { hasText: "INV/26-27/4" }).first().getByTitle("Print Invoice").click();
+  await expect(picker).toBeVisible({ timeout: 30_000 });
   await page.keyboard.press("1");
-  await expect(preview).toBeVisible({ timeout: 30_000 });
-  await expect(preview.getByTestId("wholesale-size-a4").first()).toBeVisible();
-  await expect(preview.getByTestId("wholesale-size-a4-landscape")).toHaveCount(0);
+  await expect.poll(printed, { timeout: 30_000 }).toEqual(["landscape|A4 landscape", "portrait|A4 portrait"]);
+  await expect(page.getByRole("dialog").filter({ hasText: "Print Preview" })).toHaveCount(0);
 });
 
 test("Choose format when printing is off by default: Print goes straight to the preview", async ({ page, backend }) => {

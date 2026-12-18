@@ -479,6 +479,8 @@ export default function SalesInvoiceDashboard() {
   const [previewTemplateOverride, setPreviewTemplateOverride] = useState<string | null>(null);
   /** Bill waiting for a Landscape / Portrait pick (Settings → Sale → Choose format when printing). */
   const [formatPickInvoice, setFormatPickInvoice] = useState<any>(null);
+  /** Layout picked there: the hidden print copy and @page use it, then it prints directly. */
+  const [directPrintTemplate, setDirectPrintTemplate] = useState<string | null>(null);
   const [previewHydrating, setPreviewHydrating] = useState(false);
   const [billFormat, setBillFormat] = useState<'a4' | 'a5' | 'a5-horizontal' | 'thermal' | null>(null);
   const [invoiceTemplate, setInvoiceTemplate] = useState<string>('professional');
@@ -797,14 +799,17 @@ export default function SalesInvoiceDashboard() {
     [currentOrganization?.slug, saleSettings],
   );
 
+  /** Template the hidden print copy uses: the format picked at print time, else the shop's. */
+  const activePrintTemplate = directPrintTemplate ?? invoiceTemplate;
+
   const effectiveSaleBillFormat = useMemo((): PosBillFormat => {
     const raw = (billFormat || saleSettings?.sales_bill_format || "a4") as PosBillFormat;
     return resolveSaleBillFormat(
-      invoiceTemplate,
+      activePrintTemplate,
       raw,
       saleSettings?.invoice_paper_format,
     );
-  }, [billFormat, invoiceTemplate, saleSettings?.sales_bill_format, saleSettings?.invoice_paper_format]);
+  }, [billFormat, activePrintTemplate, saleSettings?.sales_bill_format, saleSettings?.invoice_paper_format]);
 
   const saleInvoiceWrapperFormat = useMemo(
     () => toInvoiceWrapperFormat(effectiveSaleBillFormat),
@@ -819,7 +824,7 @@ export default function SalesInvoiceDashboard() {
     (): React.CSSProperties => ({
       width:
         effectiveSaleBillFormat === "a4"
-          ? isA4LandscapeInvoiceTemplate(invoiceTemplate)
+          ? isA4LandscapeInvoiceTemplate(activePrintTemplate)
             ? "297mm"
             : "210mm"
           : effectiveSaleBillFormat === "thermal"
@@ -836,7 +841,7 @@ export default function SalesInvoiceDashboard() {
               ? "148mm"
               : "210mm",
       maxHeight:
-        invoiceTemplate === "tally-tax-invoice" || effectiveSaleBillFormat === "thermal"
+        activePrintTemplate === "tally-tax-invoice" || effectiveSaleBillFormat === "thermal"
           ? "none"
           : effectiveSaleBillFormat === "a4"
             ? "297mm"
@@ -844,7 +849,7 @@ export default function SalesInvoiceDashboard() {
               ? "148mm"
               : "210mm",
     }),
-    [effectiveSaleBillFormat, invoiceTemplate],
+    [effectiveSaleBillFormat, activePrintTemplate],
   );
 
   // Debounce search input — keeps invoice line-item RPC off the keystroke path.
@@ -1995,11 +2000,11 @@ export default function SalesInvoiceDashboard() {
   };
 
   const getPageStyle = () => {
-    if (invoiceTemplate === 'krishna-mobile-a5') {
+    if (activePrintTemplate === 'krishna-mobile-a5') {
       return appendInvoicePrintVisibilityCss(getKrishnaA5HorizontalPrintPageStyle());
     }
 
-    if (invoiceTemplate === 'retail-erp-preprinted') {
+    if (activePrintTemplate === 'retail-erp-preprinted') {
       const isA5 =
         effectiveSaleBillFormat === 'a5' || effectiveSaleBillFormat === 'a5-horizontal';
       const isA5Landscape = effectiveSaleBillFormat === 'a5-horizontal';
@@ -2054,7 +2059,7 @@ export default function SalesInvoiceDashboard() {
     `);
     }
 
-    if (isA5PortraitInvoiceTemplate(invoiceTemplate)) {
+    if (isA5PortraitInvoiceTemplate(activePrintTemplate)) {
       return appendInvoicePrintVisibilityCss(`
       @page {
         size: A5 portrait;
@@ -2124,7 +2129,7 @@ export default function SalesInvoiceDashboard() {
     `;
       }
       default: // a4
-        size = isA4LandscapeInvoiceTemplate(invoiceTemplate) ? 'A4 landscape' : 'A4 portrait';
+        size = isA4LandscapeInvoiceTemplate(activePrintTemplate) ? 'A4 landscape' : 'A4 portrait';
         margin = '6mm';
         break;
     }
@@ -2146,17 +2151,22 @@ export default function SalesInvoiceDashboard() {
     `);
   };
 
+  const handlePrintRef = useRef<() => void>(() => {});
   const handlePrint = useReactToPrint({
     contentRef: printRef,
     pageStyle: getPageStyle(),
     onAfterPrint: () => {
       setInvoiceToPrint(null);
+      setDirectPrintTemplate(null);
       toast({
         title: "Success",
         description: "Invoice printed successfully",
       });
     },
   });
+
+  // Latest handlePrint (its page style follows the format picked at print time).
+  handlePrintRef.current = handlePrint;
 
   const ensureSaleItems = async (invoice: any) => {
     const needsItems = !invoice.sale_items || invoice.sale_items.length === 0;
@@ -2478,14 +2488,23 @@ export default function SalesInvoiceDashboard() {
     [getInvoicePreviewItems, invoiceTemplate, invoiceToPrint, previewHydrating, previewTemplateOverride, settings?.sale_settings],
   );
 
-  /** Format picked: open Print Preview in that layout (same path Sales → Dispatch uses). */
+  /** Format picked: print straight away in that layout, no Print Preview window (Tausif, 18 Dec 2026). */
   const handlePrintFormatChosen = useCallback(
     (template: string) => {
       const invoice = formatPickInvoice;
       setFormatPickInvoice(null);
       if (!invoice) return;
-      setPreviewTemplateOverride(template === invoiceTemplate ? null : template);
-      void handleViewInvoicePreview(invoice);
+      void (async () => {
+        const invoiceWithItems = await ensureSaleItems(invoice);
+        setDirectPrintTemplate(template === invoiceTemplate ? null : template);
+        setInvoiceToPrint(invoiceWithItems);
+        // One frame so the hidden copy redraws in the picked layout before the wait starts.
+        requestAnimationFrame(() =>
+          waitForPrintReady(printRef, () => {
+            handlePrintRef.current();
+          }),
+        );
+      })();
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [formatPickInvoice, invoiceTemplate],
@@ -4018,7 +4037,7 @@ export default function SalesInvoiceDashboard() {
               shippingAddress={invoiceToPrint.shipping_address || ""}
               customerMobile={invoiceToPrint.customer_phone || ""}
               customerGSTIN={invoiceToPrint.customers?.gst_number || ""}
-              template={wappConnectCaptureTemplate ?? invoiceTemplate}
+              template={wappConnectCaptureTemplate ?? activePrintTemplate}
               showMRP={(settings?.sale_settings as any)?.show_mrp_column ?? false}
               showHSN={(settings?.sale_settings as any)?.show_hsn_column ?? true}
               items={(loadedItems[invoiceToPrint.id] || invoiceToPrint.sale_items || []).map((item: any, index: number) => ({
@@ -5759,7 +5778,7 @@ export default function SalesInvoiceDashboard() {
               shippingAddress={invoiceToPrint.shipping_address || ""}
               customerMobile={invoiceToPrint.customer_phone || ""}
               customerGSTIN={invoiceToPrint.customers?.gst_number || ""}
-              template={wappConnectCaptureTemplate ?? invoiceTemplate}
+              template={wappConnectCaptureTemplate ?? activePrintTemplate}
               showMRP={(settings?.sale_settings as any)?.show_mrp_column ?? false}
               showHSN={(settings?.sale_settings as any)?.show_hsn_column ?? true}
               items={(loadedItems[invoiceToPrint.id] || invoiceToPrint.sale_items || []).map((item: any, index: number) => ({
