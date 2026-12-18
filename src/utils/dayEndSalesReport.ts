@@ -88,7 +88,7 @@ export type DayEndInput = {
   drawer: DayEndDrawer | null;
 };
 
-export type ModeTotals = { cash: number; card: number; upi: number; credit: number; total: number; bills: number };
+export type ModeTotals = { cash: number; card: number; upi: number; credit: number; srAdjust: number; total: number; bills: number };
 export type CashierRow = ModeTotals & { label: string };
 export type CategoryRow = {
   name: string;
@@ -162,13 +162,14 @@ export function istYmd(iso: string | null | undefined): string {
 const daysBetween = (fromYmd: string, toYmd: string) =>
   Math.max(1, Math.round((Date.parse(`${toYmd}T00:00:00Z`) - Date.parse(`${fromYmd}T00:00:00Z`)) / 86_400_000) + 1);
 
-const emptyTotals = (): ModeTotals => ({ cash: 0, card: 0, upi: 0, credit: 0, total: 0, bills: 0 });
+const emptyTotals = (): ModeTotals => ({ cash: 0, card: 0, upi: 0, credit: 0, srAdjust: 0, total: 0, bills: 0 });
 
 function addBill(t: ModeTotals, b: DayEndBill) {
   t.cash += b.cash;
   t.card += b.card;
   t.upi += b.upi;
   t.credit += b.credit;
+  t.srAdjust += b.srAdjust;
   t.total += b.total;
   t.bills += 1;
 }
@@ -179,6 +180,7 @@ const roundTotals = <T extends ModeTotals>(t: T): T => ({
   card: r2(t.card),
   upi: r2(t.upi),
   credit: r2(t.credit),
+  srAdjust: r2(t.srAdjust),
   total: r2(t.total),
 });
 
@@ -388,18 +390,21 @@ export function dayEndReportHtml(report: DayEndReport, opts: { detailed: boolean
 <div class="sub">Printed On: ${esc(dayEndStamp(inp.printedAt))}${inp.gstin ? ` &nbsp; GSTIN: ${esc(inp.gstin)}` : ""}</div></div>`);
 
   // Payment summary per counter / cashier
-  const cashierRows = report.cashiers
-    .map((c) => `<tr><td>${esc(c.label)}</td><td class="n">${m(c.cash)}</td><td class="n">${m(c.card)}</td><td class="n">${m(c.upi)}</td>${
-      report.cashierTotal.credit > 0 ? `<td class="n">${m(c.credit)}</td>` : ""
-    }<td class="n">${m(c.total)}</td><td class="n">${c.bills}</td></tr>`)
-    .join("");
   const t = report.cashierTotal;
+  // Optional columns: Credit only when a bill is really unpaid; Cr.Note Adj when a sale return /
+  // credit note was adjusted on a bill, so Cash + Card + UPI + these = Total.
+  const showCredit = t.credit > 0;
+  const showAdj = t.srAdjust > 0;
+  const optTds = (c: ModeTotals) =>
+    `${showAdj ? `<td class="n">${m(c.srAdjust)}</td>` : ""}${showCredit ? `<td class="n">${m(c.credit)}</td>` : ""}`;
+  const cashierRows = report.cashiers
+    .map((c) => `<tr><td>${esc(c.label)}</td><td class="n">${m(c.cash)}</td><td class="n">${m(c.card)}</td><td class="n">${m(c.upi)}</td>${optTds(c)}<td class="n">${m(c.total)}</td><td class="n">${c.bills}</td></tr>`)
+    .join("");
+  const cols = 6 + (showAdj ? 1 : 0) + (showCredit ? 1 : 0);
   parts.push(`<table class="blk"><thead><tr><th>Mc:Csh/Pmt</th><th class="n">Cash</th><th class="n">Credit<br>/Debit Card</th><th class="n">UPI<br>(QR)</th>${
-    t.credit > 0 ? `<th class="n">Credit<br>(Udhaar)</th>` : ""
-  }<th class="n">Total</th><th class="n">Pmt.<br>Bill#</th></tr></thead><tbody>${cashierRows || `<tr><td colspan="6">No bills on this day.</td></tr>`}
-<tr class="t"><td>*Bills= ${t.bills}</td><td class="n">${m(t.cash)}</td><td class="n">${m(t.card)}</td><td class="n">${m(t.upi)}</td>${
-    t.credit > 0 ? `<td class="n">${m(t.credit)}</td>` : ""
-  }<td class="n">${m(t.total)}</td><td class="n">${t.bills}</td></tr></tbody></table>`);
+    showAdj ? `<th class="n">Cr.Note<br>Adj</th>` : ""
+  }${showCredit ? `<th class="n">Credit</th>` : ""}<th class="n">Total</th><th class="n">Pmt.<br>Bill#</th></tr></thead><tbody>${cashierRows || `<tr><td colspan="${cols}">No bills on this day.</td></tr>`}
+<tr class="t"><td>*Bills= ${t.bills}</td><td class="n">${m(t.cash)}</td><td class="n">${m(t.card)}</td><td class="n">${m(t.upi)}</td>${optTds(t)}<td class="n">${m(t.total)}</td><td class="n">${t.bills}</td></tr></tbody></table>`);
 
   // Branch row
   const branchCells = [

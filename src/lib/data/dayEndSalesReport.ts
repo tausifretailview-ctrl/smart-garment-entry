@@ -152,6 +152,8 @@ export async function loadDayEndReportInput(o: DayEndLoadOptions): Promise<DayEn
     const part = s.sale_type === "pos" ? f.posSales : f.invoiceSales;
     const total = r2(num(s.net_amount));
     const paid = part.cash + part.card + part.upi;
+    // A sale return / credit note adjusted on the bill is not money still owed (udhaar).
+    const srAdjust = r2(num(s.sale_return_adjust));
     const biller = billerById.get(s.id);
     return {
       id: s.id,
@@ -164,9 +166,9 @@ export async function loadDayEndReportInput(o: DayEndLoadOptions): Promise<DayEn
       cash: r2(part.cash),
       card: r2(part.card),
       upi: r2(part.upi),
-      credit: r2(Math.max(0, total - paid)),
+      credit: r2(Math.max(0, total - paid - srAdjust)),
       total,
-      srAdjust: r2(num(s.sale_return_adjust)),
+      srAdjust,
     };
   });
 
