@@ -301,6 +301,12 @@ interface PurchaseSettings {
   same_barcode_series?: boolean;
   /** Size grid: branded sizes keep their universal code, a new branded size must be scanned. Default off. */
   size_grid_brand_barcode?: boolean;
+  /** Wholesale distributor options (utils/wholesalePurchaseOptions). All default off. */
+  wholesale_matrix_qty_window?: boolean;
+  wholesale_size_wise_view?: boolean;
+  wholesale_search_name_only?: boolean;
+  wholesale_hide_category_style_brand?: boolean;
+  wholesale_manual_barcode_edit?: boolean;
   /** Batch no + expiry date boxes on purchase lines (SQL 74). Default off; Supermarket setup turns it on. */
   track_batch_expiry?: boolean;
   auto_focus_search?: boolean;
@@ -3271,6 +3277,81 @@ export default function Settings() {
                         purchase_settings: {
                           ...settings.purchase_settings,
                           size_grid_brand_barcode: checked,
+                        },
+                      })
+                    }
+                  />
+                  <SettingsToggle
+                    id="wholesale_matrix_qty_window"
+                    label="Wholesale: colour × size qty window with live stock"
+                    description="After you pick a product, the size window shows sizes going down and colours going across, one qty box for each, with the live stock under every box."
+                    checked={settings.purchase_settings?.wholesale_matrix_qty_window === true}
+                    onCheckedChange={(checked) =>
+                      setSettings({
+                        ...settings,
+                        purchase_settings: {
+                          ...settings.purchase_settings,
+                          wholesale_matrix_qty_window: checked,
+                        },
+                      })
+                    }
+                  />
+                  <SettingsToggle
+                    id="wholesale_size_wise_view"
+                    label="Wholesale: Size wise view on purchase bill"
+                    description="Shows a Barcode wise / Size wise switch on the bill. Size wise shows one row per product, each colour on its own line with size | qty boxes."
+                    checked={settings.purchase_settings?.wholesale_size_wise_view === true}
+                    onCheckedChange={(checked) =>
+                      setSettings({
+                        ...settings,
+                        purchase_settings: {
+                          ...settings.purchase_settings,
+                          wholesale_size_wise_view: checked,
+                        },
+                      })
+                    }
+                  />
+                  <SettingsToggle
+                    id="wholesale_search_name_only"
+                    label="Wholesale: search shows product name only"
+                    description="The product search list shows each name once, without brand, category, colour or size chips. Details show in the size window after you pick."
+                    checked={settings.purchase_settings?.wholesale_search_name_only === true}
+                    onCheckedChange={(checked) =>
+                      setSettings({
+                        ...settings,
+                        purchase_settings: {
+                          ...settings.purchase_settings,
+                          wholesale_search_name_only: checked,
+                        },
+                      })
+                    }
+                  />
+                  <SettingsToggle
+                    id="wholesale_hide_category_style_brand"
+                    label="Wholesale: hide category, style and brand"
+                    description="Category, style and brand are not shown on the purchase bill (item name, search list and Add New Product form)."
+                    checked={settings.purchase_settings?.wholesale_hide_category_style_brand === true}
+                    onCheckedChange={(checked) =>
+                      setSettings({
+                        ...settings,
+                        purchase_settings: {
+                          ...settings.purchase_settings,
+                          wholesale_hide_category_style_brand: checked,
+                        },
+                      })
+                    }
+                  />
+                  <SettingsToggle
+                    id="wholesale_manual_barcode_edit"
+                    label="Wholesale: let users type their own barcode"
+                    description="Click the barcode on a purchase line to type or scan your own barcode. A barcode that already belongs to another item is blocked."
+                    checked={settings.purchase_settings?.wholesale_manual_barcode_edit === true}
+                    onCheckedChange={(checked) =>
+                      setSettings({
+                        ...settings,
+                        purchase_settings: {
+                          ...settings.purchase_settings,
+                          wholesale_manual_barcode_edit: checked,
                         },
                       })
                     }

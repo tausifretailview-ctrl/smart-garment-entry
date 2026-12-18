@@ -105,7 +105,65 @@ export type PurchaseLineRowProps<T extends PurchaseLineRowItem> = PurchaseLineCo
   /** "Batch / Expiry" tick under the description (boxes when ticked); needs onUpdateText (stable). */
   showBatchExpiry?: boolean;
   onUpdateText?: (tempId: string, field: PurchaseLineTextField, value: string) => void;
+  /** Wholesale (Settings → Purchase): item name without category / style / brand. */
+  hideCategoryStyleBrand?: boolean;
+  /**
+   * Wholesale "let users type their own barcode": click the barcode to type / scan a new one.
+   * Stable (useCallback). Absent = the barcode is shown only.
+   */
+  onBarcodeEdit?: (item: T, rawBarcode: string) => void;
 };
+
+/** Barcode badge that turns into a box on click; Enter / ✓ / leaving the box saves, Esc cancels. */
+function EditableBarcode({ barcode, onSave }: { barcode: string; onSave: (code: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(barcode);
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        data-testid="purchase-line-barcode-edit"
+        title="Click to type or scan your own barcode"
+        onClick={() => {
+          setValue(barcode);
+          setEditing(true);
+        }}
+        className="rounded-md border border-slate-300 bg-white px-2 py-1 font-mono text-[14px] text-blue-700 underline decoration-dotted underline-offset-2 hover:border-blue-400 hover:bg-blue-50"
+      >
+        {barcode || "—"}
+      </button>
+    );
+  }
+  const commit = () => {
+    setEditing(false);
+    const code = value.replace(/\s/g, "");
+    if (code && code !== barcode) onSave(code);
+  };
+  return (
+    <div className="flex items-center gap-1">
+      <Input
+        autoFocus
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onFocus={(e) => e.currentTarget.select()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            e.stopPropagation();
+            commit();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            setEditing(false);
+          }
+        }}
+        onBlur={commit}
+        aria-label="Own barcode"
+        className="h-8 w-[8.5rem] px-2 font-mono text-[13px]"
+      />
+    </div>
+  );
+}
 
 /** Batch no + expiry date under the description; saved on blur / pick so typing does not redraw the bill. */
 function BatchExpiryInputs({
@@ -294,9 +352,13 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
   showBatchExpiry,
   onUpdateText,
   colOrder = PURCHASE_MOVABLE_COLS,
+  hideCategoryStyleBrand = false,
+  onBarcodeEdit,
 }: PurchaseLineRowProps<T>) {
   const subTotal = computePurchaseLineSubTotal(item);
-  const description = formatProductDescription(item);
+  const description = formatProductDescription(
+    hideCategoryStyleBrand ? { ...item, category: null, brand: null, style: null } : item,
+  );
   const warningInBill = !!barcodeWarning && barcodeWarning.includes("Duplicate barcode in this bill");
 
   const cells: Record<PurchaseMovableCol, ReactNode> = {
@@ -316,6 +378,8 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
             placeholder="IMEI..."
             title="Edit IMEI — tab out to save"
           />
+        ) : onBarcodeEdit && !isMobileERPMode ? (
+          <EditableBarcode barcode={item.barcode || ""} onSave={(code) => onBarcodeEdit(item, code)} />
         ) : (
           <Badge variant="outline" className={cn("text-[14px] font-mono px-2 py-1", isMobileERPMode && "tracking-wider")}>
             {item.barcode || "—"}

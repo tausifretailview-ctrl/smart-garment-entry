@@ -354,3 +354,43 @@ export function purchaseSearchRateLabels(
     sale: purchaseRateLabel(v.sale_price, v.salePriceMin, v.salePriceMax),
   };
 }
+
+/**
+ * Wholesale "search shows product name only" (Settings → Purchase): one row per product name.
+ * The rows of one name (rate / MRP tiers, size groups, brands) become one row holding every
+ * product of the name and no tier, so the size window opens with all of its colours and sizes.
+ * MRP range spans all of them. Order: the first row of each name keeps its place.
+ */
+export function mergePurchaseSearchByName<T extends PurchaseSearchVariantLike>(rows: readonly T[]): T[] {
+  const byName = new Map<string, T>();
+  const nameKey = (r: T) => String(r.product_name || "").trim().toUpperCase();
+  for (const r of rows) {
+    const k = nameKey(r);
+    const ids = r.groupedProductIds && r.groupedProductIds.length > 0 ? r.groupedProductIds : [r.product_id];
+    const prev = byName.get(k);
+    const mrps = [r.mrpMin ?? r.mrp, r.mrpMax ?? r.mrp].map((n) => Number(n) || 0).filter((n) => n > 0);
+    if (!prev) {
+      byName.set(k, {
+        ...r,
+        groupedProductIds: [...new Set(ids)],
+        groupedMrpTierCount: undefined,
+        groupedRateTierCount: undefined,
+        rateTier: undefined,
+        // Several sizes / colours: always open the size window.
+        groupedVariantCount: Math.max(2, r.groupedVariantCount ?? 1),
+        mrpMin: mrps.length ? Math.min(...mrps) : r.mrpMin,
+        mrpMax: mrps.length ? Math.max(...mrps) : r.mrpMax,
+      });
+      continue;
+    }
+    const allMrps = [prev.mrpMin, prev.mrpMax, ...mrps].map((n) => Number(n) || 0).filter((n) => n > 0);
+    byName.set(k, {
+      ...prev,
+      groupedProductIds: [...new Set([...(prev.groupedProductIds ?? []), ...ids])],
+      groupedVariantCount: (prev.groupedVariantCount ?? 1) + (r.groupedVariantCount ?? 1),
+      mrpMin: allMrps.length ? Math.min(...allMrps) : prev.mrpMin,
+      mrpMax: allMrps.length ? Math.max(...allMrps) : prev.mrpMax,
+    });
+  }
+  return [...byName.values()];
+}

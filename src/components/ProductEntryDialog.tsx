@@ -246,6 +246,8 @@ interface ProductEntryDialogProps {
   onUseExistingProductSizes?: (payload: UseExistingProductSizesPayload) => void;
   /** Tag the new master so purchase-bill delete can recycle it when it has no other history. */
   createdInPurchase?: boolean;
+  /** Purchase (Settings → Purchase "Wholesale: hide category, style and brand"): those fields are not shown. */
+  hideCategoryStyleBrand?: boolean;
   /**
    * Sale Order: create the product master only — every size/colour with 0 stock,
    * no opening qty and purchase price optional. Stock arrives later from the
@@ -762,6 +764,7 @@ export const ProductEntryDialog = ({
   onUseExistingProduct,
   onUseExistingProductSizes,
   createdInPurchase = false,
+  hideCategoryStyleBrand = false,
   masterOnly = false,
   masterOnlyNote,
 }: ProductEntryDialogProps) => {
@@ -2035,6 +2038,9 @@ export const ProductEntryDialog = ({
   };
 
   const isFieldEnabled = (fieldName: string) => {
+    if (hideCategoryStyleBrand && (fieldName === "category" || fieldName === "brand" || fieldName === "style")) {
+      return false;
+    }
     const key = fieldName as ProductFieldKey;
     if (key in productFieldSettings) {
       return productFieldSettings[key]?.enabled !== false;

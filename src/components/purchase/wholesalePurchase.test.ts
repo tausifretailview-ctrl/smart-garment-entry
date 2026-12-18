@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import { buildMatrixItems, buildMatrixLayout } from "./PurchaseColourSizeMatrixDialog";
+import { buildSizeWiseRows } from "./PurchaseSizeWiseView";
+import { buildStockByColorSize, stockKey } from "@/utils/stockByColorSize";
+import { mergePurchaseSearchByName } from "@/utils/purchaseProductSearchGroup";
+import { readWholesalePurchaseOptions } from "@/utils/wholesalePurchaseOptions";
+
+const v = (id: string, color: string, size: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  color,
+  size,
+  pur_price: 100,
+  sale_price: 150,
+  mrp: 200,
+  product_id: "p1",
+  size_group_id: "g1",
+  ...extra,
+});
+
+describe("wholesale options", () => {
+  it("are all off by default and read per key", () => {
+    expect(readWholesalePurchaseOptions(undefined)).toEqual({
+      matrixQtyWindow: false,
+      sizeWiseView: false,
+      searchNameOnly: false,
+      hideCategoryStyleBrand: false,
+      manualBarcodeEdit: false,
+    });
+    expect(readWholesalePurchaseOptions({ wholesale_size_wise_view: true }).sizeWiseView).toBe(true);
+  });
+});
+
+describe("colour × size window", () => {
+  const variants = [v("a", "NAVY", "8"), v("b", "NAVY", "6"), v("c", "BLACK", "6")];
+
+  it("puts sizes down (sorted) and colours across", () => {
+    const { rows, colors } = buildMatrixLayout(variants);
+    expect(rows.map((r) => r.size)).toEqual(["6", "8"]);
+    expect(colors).toEqual(["NAVY", "BLACK"]);
+  });
+
+  it("gives existing sizes, new colour+size boxes and typed prices", () => {
+    const { rows, colors } = buildMatrixLayout(variants);
+    const items = buildMatrixItems({
+      variants,
+      rows,
+      colors,
+      qty: { "g1|6::NAVY": "2", "g1|8::BLACK": "3", "g1|8::NAVY": "0" },
+      prices: { pur: "110" },
+    });
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({ qty: 2, variant: { id: "b", pur_price: 110, sale_price: 150 } });
+    expect(items[1].qty).toBe(3);
+    expect(items[1].variant).toMatchObject({ isCustomSize: true, color: "BLACK", size: "8", product_id: "p1", pur_price: 110 });
+  });
+
+  it("sums live stock over every rate of a colour + size", () => {
+    const stock = buildStockByColorSize([
+      { color: "navy", size: "6", stock_qty: 2 },
+      { color: "NAVY ", size: "6", stock_qty: -1 },
+      { color: null, size: "7", stock_qty: 4, products: { color: "RED" } },
+    ]);
+    expect(stock[stockKey("NAVY", "6")]).toBe(1);
+    expect(stock[stockKey("RED", "7")]).toBe(4);
+  });
+});
+
+describe("size wise bill rows", () => {
+  const line = (temp_id: string, color: string, size: string, qty: number, pur = 100) => ({
+    temp_id,
+    product_id: "p1",
+    product_name: "CAMP",
+    size,
+    color,
+    qty,
+    pur_price: pur,
+    sale_price: 150,
+    mrp: 200,
+    gst_per: 5,
+    discount_percent: 0,
+    line_total: qty * pur,
+  });
+
+  it("one row per product and rate, colours on their own line, sizes sorted", () => {
+    const rows = buildSizeWiseRows([
+      line("1", "GREY", "9", 2),
+      line("2", "GREY", "6", 1),
+      line("3", "NAVY", "7", 1),
+      line("4", "GREY", "6", 1, 120),
+    ]);
+    expect(rows).toHaveLength(2);
+    expect(rows[0].qty).toBe(4);
+    expect(rows[0].total).toBe(400);
+    expect(rows[0].colours.map((c) => c.color)).toEqual(["GREY", "NAVY"]);
+    expect(rows[0].colours[0].cells.map((c) => c.size)).toEqual(["6", "9"]);
+    expect(rows[1].pur_price).toBe(120);
+  });
+});
+
+describe("search shows product name only", () => {
+  it("merges rows of one name with all their products and no tier", () => {
+    const base = { brand: "", style: "", color: "", size: "", barcode: "", sale_price: 0 };
+    const merged = mergePurchaseSearchByName([
+      { ...base, id: "1", product_id: "p1", product_name: "PACER", pur_price: 1, mrp: 1575, groupedMrpTierCount: 2, rateTier: { pur: 1, sale: 2 } },
+      { ...base, id: "2", product_id: "p2", product_name: "Pacer ", pur_price: 1, mrp: 1699, groupedProductIds: ["p2", "p3"] },
+      { ...base, id: "3", product_id: "p4", product_name: "PACER KIDS", pur_price: 1, mrp: 999 },
+    ]);
+    expect(merged.map((r) => r.product_name)).toEqual(["PACER", "PACER KIDS"]);
+    expect(merged[0].groupedProductIds).toEqual(["p1", "p2", "p3"]);
+    expect(merged[0].rateTier).toBeUndefined();
+    expect(merged[0].groupedMrpTierCount).toBeUndefined();
+    expect([merged[0].mrpMin, merged[0].mrpMax]).toEqual([1575, 1699]);
+    expect(merged[0].groupedVariantCount).toBeGreaterThan(1);
+  });
+});
