@@ -72,6 +72,7 @@ export default function SalesmanCatalogue() {
       <PhoneCatalogueBody
         optionsOpen={optionsOpen}
         onOptionsOpenChange={setOptionsOpen}
+        noSalePrice
         sendBarStyle={{ bottom: 0, paddingBottom: `calc(${FIELD_SALES_SAFE_BOTTOM} + 10px)` }}
       />
     </div>

@@ -63,6 +63,12 @@ describe("sortCatalogueItems", () => {
     expect(names("price-desc")).toEqual(["kurta 9", "kurta 10", "Belt", "Apron"]);
   });
 
+  it("sorts by MRP first when the catalogue shows MRP", () => {
+    const l = [it2("A", 500, 2000), it2("B", 900, 1000), it2("C", null, 1500)];
+    expect(sortCatalogueItems(l, "price-asc", true).map((i) => i.name)).toEqual(["B", "C", "A"]);
+    expect(sortCatalogueItems(l, "price-asc").map((i) => i.name)).toEqual(["A", "B", "C"]);
+  });
+
   it("does not change the list it is given", () => {
     sortCatalogueItems(list, "name-desc");
     expect(list.map((i) => i.name)).toEqual(["kurta 10", "Apron", "kurta 9", "Belt"]);
