@@ -148,7 +148,7 @@ import {
 import {
   describeImportDbError,
   formatImportFailureSummary,
-  normalizeImportGstPercent,
+  resolvePurchaseImportGst,
   type ImportRowFailure,
 } from "@/utils/purchaseImportErrors";
 import { cleanProductName } from "@/utils/productNameMerge";
@@ -8821,7 +8821,7 @@ const PurchaseEntry = () => {
         pur_price: effectivePurPrice,
         sale_price: parseLocalizedNumber(row.sale_price) || 0,
         mrp: parseLocalizedNumber(row.mrp) || 0,
-        gst_per: normalizeImportGstPercent(parseLocalizedNumber(row.gst_per)),
+        gst_per: resolvePurchaseImportGst(row.gst_per, purchaseDefaults?.default_tax_rate),
         hsn_code: row.hsn_code?.toString().trim() || '',
         barcode,
         discount_percent: 0,
@@ -8969,7 +8969,7 @@ const PurchaseEntry = () => {
             style: row.style?.toString().trim() || null,
             color: row.color?.toString().trim() || null,
             hsn_code: row.hsn_code?.toString().trim() || null,
-            gst_per: Math.round(normalizeImportGstPercent(parseLocalizedNumber(row.gst_per))),
+            gst_per: Math.round(resolvePurchaseImportGst(row.gst_per, purchaseDefaults?.default_tax_rate)),
             default_pur_price: parseLocalizedNumber(row.pur_price),
             default_sale_price: parseLocalizedNumber(row.sale_price),
             ...newProductExtrasFromImportRow(row),

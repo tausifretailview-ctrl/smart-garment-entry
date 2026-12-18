@@ -3,6 +3,7 @@ import {
   describeImportDbError,
   formatImportFailureSummary,
   normalizeImportGstPercent,
+  resolvePurchaseImportGst,
 } from "@/utils/purchaseImportErrors";
 
 describe("purchaseImportErrors", () => {
@@ -12,6 +13,16 @@ describe("purchaseImportErrors", () => {
     expect(normalizeImportGstPercent(12)).toBe(12);
     expect(normalizeImportGstPercent(0)).toBe(0);
     expect(normalizeImportGstPercent(Number.NaN)).toBe(0);
+  });
+
+  it("uses the shop default GST when the Excel GST cell is blank", () => {
+    expect(resolvePurchaseImportGst(undefined, 5)).toBe(5);
+    expect(resolvePurchaseImportGst("", 5)).toBe(5);
+    expect(resolvePurchaseImportGst("  ", 12)).toBe(12);
+    expect(resolvePurchaseImportGst(null, undefined)).toBe(0);
+    expect(resolvePurchaseImportGst(0, 5)).toBe(0);
+    expect(resolvePurchaseImportGst("18%", 5)).toBe(18);
+    expect(resolvePurchaseImportGst(0.05, 18)).toBe(5);
   });
 
   it("explains common insert failures in plain words", () => {

@@ -25,6 +25,21 @@ export function normalizeImportGstPercent(value: number): number {
   return Math.round(pct * 100) / 100;
 }
 
+/**
+ * GST % for a Purchase Excel row. A blank cell (or no GST column at all) takes the
+ * shop's Default Tax Rate (Settings > Purchase); a typed 0 stays 0.
+ */
+export function resolvePurchaseImportGst(cell: unknown, defaultRate: unknown): number {
+  const blank =
+    cell === null || cell === undefined || (typeof cell === "string" && cell.trim() === "");
+  if (blank) {
+    const d = Number(defaultRate);
+    return Number.isFinite(d) && d > 0 ? d : 0;
+  }
+  const raw = typeof cell === "string" ? cell.trim().replace(/%$/, "").replace(/,/g, ".") : cell;
+  return normalizeImportGstPercent(Number(raw));
+}
+
 /** Turn a Supabase/Postgres insert error into a short reason a shop user can act on. */
 export function describeImportDbError(
   error: DbErrorLike | unknown,
