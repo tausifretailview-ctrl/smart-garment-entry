@@ -140,3 +140,28 @@ describe("searchSaleOrderVariants round trips", () => {
     expect(results).toHaveLength(150);
   });
 });
+
+describe("buildSaleOrderProductGroupKey", () => {
+  const p = (product_name: string, brand = "GO RIDE") => ({ product_name, brand, category: "GENTS", style: "" });
+
+  it("keeps two products that only share a first word on separate rows", async () => {
+    const { buildSaleOrderProductGroupKey } = await import("./saleOrderProductSearch");
+    expect(buildSaleOrderProductGroupKey(p("COASTER"), "COAS")).not.toBe(
+      buildSaleOrderProductGroupKey(p("Coaster Pro"), "COAS"),
+    );
+  });
+
+  it("still joins colour products of one article code", async () => {
+    const { buildSaleOrderProductGroupKey } = await import("./saleOrderProductSearch");
+    expect(buildSaleOrderProductGroupKey(p("0667109 WOMENS CML"), "0667109")).toBe(
+      buildSaleOrderProductGroupKey(p("0667109 WOMENS KHK"), "0667109"),
+    );
+  });
+
+  it("joins the same name typed in a different case", async () => {
+    const { buildSaleOrderProductGroupKey } = await import("./saleOrderProductSearch");
+    expect(buildSaleOrderProductGroupKey(p("COASTER PRO"), "coas")).toBe(
+      buildSaleOrderProductGroupKey(p("Coaster Pro"), "coas"),
+    );
+  });
+});
