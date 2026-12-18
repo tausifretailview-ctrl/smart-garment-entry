@@ -241,7 +241,8 @@ interface ColumnSettings {
   [key: string]: boolean;
   phone: boolean;
   status: boolean;
-  delivery: boolean;
+  deliveryColumn: boolean;
+  packedBy: boolean;
   whatsappActions: boolean;
   copyLinkIcon: boolean;
   print: boolean;
@@ -253,7 +254,10 @@ interface ColumnSettings {
 const defaultColumnSettings: ColumnSettings = {
   phone: true,  // Visible by default
   status: true,
-  delivery: true,
+  // Delivery and Packed by: hidden by default for every shop (Tausif, 18 Dec 2026). New key
+  // "deliveryColumn" so a shop's older saved "delivery: on" no longer shows it.
+  deliveryColumn: false,
+  packedBy: false,
   whatsappActions: false,
   // Hidden by default; turn on from Column Settings. New key so older saved "on" values don't apply.
   copyLinkIcon: false,
@@ -507,8 +511,9 @@ export default function SalesInvoiceDashboard() {
       9 +
       (columnSettings.phone ? 1 : 0) +
       (columnSettings.status ? 2 : 0) +
-      (columnSettings.delivery ? 1 : 0),
-    [columnSettings.phone, columnSettings.status, columnSettings.delivery]
+      (columnSettings.deliveryColumn ? 1 : 0) +
+      (columnSettings.packedBy ? 1 : 0),
+    [columnSettings.phone, columnSettings.status, columnSettings.deliveryColumn, columnSettings.packedBy]
   );
 
   /** Columns from checkbox through date (inclusive), before qty — for "Page total" label cell. */
@@ -528,7 +533,8 @@ export default function SalesInvoiceDashboard() {
     if (columnSettings.phone) slots.push({ pct: 7 });
     slots.push({ pct: 6 }, { pct: 3.5 }, { pct: 5.5 }, { pct: 7 });
     if (columnSettings.status) slots.push({ pct: 6.5 }, { pct: 6.5 });
-    if (columnSettings.delivery) slots.push({ pct: 5.5 });
+    if (columnSettings.deliveryColumn) slots.push({ pct: 5.5 });
+    if (columnSettings.packedBy) slots.push({ pct: 7 });
     slots.push({ pct: columnSettings.whatsappActions ? 14 : 11 });
     const total = slots.reduce((sum, slot) => sum + slot.pct, 0);
     const scale = 100 / total;
@@ -536,7 +542,8 @@ export default function SalesInvoiceDashboard() {
   }, [
     columnSettings.phone,
     columnSettings.status,
-    columnSettings.delivery,
+    columnSettings.deliveryColumn,
+    columnSettings.packedBy,
     columnSettings.whatsappActions,
   ]);
 
@@ -4507,8 +4514,16 @@ export default function SalesInvoiceDashboard() {
                         <Label htmlFor="inv-col-delivery" className="text-sm">Delivery</Label>
                         <Checkbox
                           id="inv-col-delivery"
-                          checked={columnSettings.delivery}
-                          onCheckedChange={(checked) => updateColumnSetting("delivery", !!checked)}
+                          checked={columnSettings.deliveryColumn}
+                          onCheckedChange={(checked) => updateColumnSetting("deliveryColumn", !!checked)}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <Label htmlFor="inv-col-packed-by" className="text-sm">Packed by</Label>
+                        <Checkbox
+                          id="inv-col-packed-by"
+                          checked={columnSettings.packedBy}
+                          onCheckedChange={(checked) => updateColumnSetting("packedBy", !!checked)}
                         />
                       </div>
                     </div>
@@ -4606,7 +4621,8 @@ export default function SalesInvoiceDashboard() {
                       <TableHead className="text-right text-white">Amount</TableHead>
                       {columnSettings.status && <TableHead className="px-1 text-white">Status</TableHead>}
                       {columnSettings.status && <TableHead className="text-right px-1 text-white">Balance</TableHead>}
-                      {columnSettings.delivery && <TableHead className="px-1 text-white">Delivery</TableHead>}
+                      {columnSettings.deliveryColumn && <TableHead className="px-1 text-white">Delivery</TableHead>}
+                      {columnSettings.packedBy && <TableHead className="px-1 text-white">Packed by</TableHead>}
                       <TableHead className="text-right px-1 text-white">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -4768,7 +4784,7 @@ export default function SalesInvoiceDashboard() {
                                  ₹{isSaleInvoiceCancelled(invoice) ? 0 : Math.round(invoiceOutstandingAmount(invoice)).toLocaleString('en-IN')}
                               </TableCell>
                             )}
-                            {columnSettings.delivery && (
+                            {columnSettings.deliveryColumn && (
                               <TableCell onClick={(e) => e.stopPropagation()}>
                                 <Badge 
                                   className={`cursor-pointer text-xs px-1.5 py-0.5 leading-tight ${getDeliveryBadgeClass(invoice.delivery_status || 'undelivered')}`}
@@ -4776,6 +4792,11 @@ export default function SalesInvoiceDashboard() {
                                 >
                                   {getDeliveryLabel(invoice.delivery_status || 'undelivered')}
                                 </Badge>
+                              </TableCell>
+                            )}
+                            {columnSettings.packedBy && (
+                              <TableCell className="px-1 text-sm truncate" title={invoice.packed_by || undefined}>
+                                {invoice.packed_by || <span className="text-slate-400">—</span>}
                               </TableCell>
                             )}
                             <TableCell className="text-right align-middle whitespace-nowrap py-1 max-w-0 overflow-hidden" onClick={(e) => e.stopPropagation()}>
@@ -5150,7 +5171,8 @@ export default function SalesInvoiceDashboard() {
                         <TableCell>₹{Math.round(pageTotals.amount).toLocaleString('en-IN')}</TableCell>
                         {columnSettings.status && <TableCell></TableCell>}
                         {columnSettings.status && <TableCell className="text-right">₹{Math.round(pageTotals.balance).toLocaleString('en-IN')}</TableCell>}
-                        {columnSettings.delivery && <TableCell></TableCell>}
+                        {columnSettings.deliveryColumn && <TableCell></TableCell>}
+                        {columnSettings.packedBy && <TableCell></TableCell>}
                         <TableCell></TableCell>
                       </TableRow>
                     )}
