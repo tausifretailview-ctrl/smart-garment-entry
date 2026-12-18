@@ -18,7 +18,8 @@ import { applySaleBillViewPrefs, orderSaleBillLines, SALE_BILL_MOVABLE_COLS, typ
 import { isBillColumnDragOn } from "@/lib/billColumnOrder";
 import { BILL_COL_DRAG_CLASS, useBillColumnOrder } from "@/hooks/useBillColumnOrder";
 import { BillColumnOrderReset } from "@/components/BillColumnOrderReset";
-import { SALE_BILL_LINES_VIEWS, readSaleBillLinesView, type SaleBillLinesView } from "@/lib/saleBillSizeGrid";
+import { readSaleBillLinesView, saleBillLinesViewsFor, type SaleBillLinesView } from "@/lib/saleBillSizeGrid";
+import { SaleBillSimpleLines } from "@/components/sales-invoice/SaleBillSimpleLines";
 import { LIVE_STOCK_REFRESH_MS, fetchVariantStock, qtyByVariant, saleLineLiveStock } from "@/lib/saleLineLiveStock";
 import {
   parseScaleBarcode,
@@ -113,7 +114,7 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { CalendarIcon, Home, Plus, X, Search, Eye, Check, Loader2, Scan, Printer, ChevronLeft, ChevronRight, SkipBack, Lock, FileText, Coins, Trash2, Save, RefreshCw, FileSpreadsheet, FileDown, History as HistoryIcon, BarChart3, CopyPlus, Upload } from "lucide-react";
-import { Banknote, Smartphone, Wallet, Grid3x3, ScanBarcode } from "lucide-react";
+import { Banknote, Smartphone, Wallet, Grid3x3, ScanBarcode, ListOrdered } from "lucide-react";
 import { MixPaymentDialog } from "@/components/MixPaymentDialog";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import { CameraScanButton } from "@/components/CameraBarcodeScannerDialog";
@@ -1210,8 +1211,8 @@ export default function SalesInvoice() {
   // Lines view: barcode wise (one line per barcode) or size wise (article × size). Settings →
   // Sale picks the one the bill opens with; the switch above the lines changes it for now.
   const [linesViewPicked, setLinesViewPicked] = useState<SaleBillLinesView | null>(null);
-  const linesView: SaleBillLinesView =
-    linesViewPicked ?? readSaleBillLinesView((settingsData as { sale_settings?: unknown } | null)?.sale_settings);
+  const defaultLinesView = readSaleBillLinesView((settingsData as { sale_settings?: unknown } | null)?.sale_settings);
+  const linesView: SaleBillLinesView = linesViewPicked ?? defaultLinesView;
 
   // Lines restored from a saved bill, draft or duplicate carry no product type, so a
   // service line couldn't take 0.5 qty. Look the type up once per product and fill it in.
@@ -6991,8 +6992,8 @@ Thank you for choosing us!`;
               aria-label="Lines view"
               data-testid="sale-lines-view"
             >
-              {SALE_BILL_LINES_VIEWS.map((v) => {
-                const Icon = v.id === "barcode" ? ScanBarcode : Grid3x3;
+              {saleBillLinesViewsFor(defaultLinesView, linesView).map((v) => {
+                const Icon = v.id === "barcode" ? ScanBarcode : v.id === "simple" ? ListOrdered : Grid3x3;
                 const on = linesView === v.id;
                 return (
                   <button
@@ -7013,6 +7014,16 @@ Thank you for choosing us!`;
               })}
             </div>
 
+            {/* Simple view: the bill's net amount, big, as the old wholesale software showed it. */}
+            {linesView === "simple" ? (
+              <div className="flex items-baseline gap-2 rounded-lg bg-slate-900 px-4 py-1.5" data-testid="sale-simple-net">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Net</span>
+                <span className="font-mono text-[24px] font-black leading-none tabular-nums text-emerald-400">
+                  ₹{netAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+            ) : null}
+
             {/* Total Qty Pill */}
             <div className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-lg cursor-default transition-colors">
               <span className="text-[12px] font-semibold text-white/80">Total Qty</span>
@@ -7030,7 +7041,15 @@ Thank you for choosing us!`;
           className="sale-bill-lines-scroll h-full w-full min-w-0 overflow-x-auto overflow-y-auto isolate rounded-lg border border-slate-200 shadow-sm bg-white"
           onKeyDown={linesView === "barcode" ? lineGrid.handleGridKeyDown : undefined}
         >
-         {linesView === "size_grid" ? (
+         {linesView === "simple" ? (
+          <SaleBillSimpleLines
+            lines={displayLineItems}
+            showMrp={!!showCol.mrp}
+            showDiscPercent={!!showCol.disc_percent}
+            showGst={!!showCol.gst}
+            actions={sizeGridActions}
+          />
+         ) : linesView === "size_grid" ? (
           <SaleBillSizeGrid
             lines={displayLineItems}
             showMrp={!!showCol.mrp}

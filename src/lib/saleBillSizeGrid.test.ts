@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSizeGrid, readSaleBillLinesView, type SizeGridLine } from "./saleBillSizeGrid";
+import { buildSimpleBill, buildSizeGrid, readSaleBillLinesView, saleBillLinesViewsFor, type SizeGridLine } from "./saleBillSizeGrid";
 
 let n = 0;
 const line = (over: Partial<SizeGridLine>): SizeGridLine => ({
@@ -72,5 +72,41 @@ describe("Sale Bill size grid", () => {
     expect(readSaleBillLinesView(null)).toBe("barcode");
     expect(readSaleBillLinesView({ sale_bill_lines_view: "nonsense" })).toBe("barcode");
     expect(readSaleBillLinesView({ sale_bill_lines_view: "size_grid" })).toBe("size_grid");
+  });
+});
+
+describe("Sale Bill simple view", () => {
+  it("one row per item and rate, each colour a line with its sizes in size order", () => {
+    const b = buildSimpleBill([
+      line({ productName: "META", color: "BEG/BRN", size: "9", quantity: 2, salePrice: 624.4, mrp: 999, lineTotal: 1311.24 }),
+      line({ productName: "META", color: "BEG/BRN", size: "7", quantity: 1, salePrice: 624.4, mrp: 999, lineTotal: 655.62 }),
+      line({ productName: "META", color: "NAVY/SKY", size: "8", quantity: 1, salePrice: 624.4, mrp: 999, lineTotal: 655.62 }),
+      line({ productId: "p2", productName: "GOKU", color: "BLACK", size: "5", quantity: 1, salePrice: 136.5, mrp: 210, lineTotal: 143.32, discountPercent: 5 }),
+    ]);
+    expect(b.rows).toHaveLength(2);
+    const meta = b.rows[0];
+    expect(meta.colours.map((c) => c.color)).toEqual(["BEG/BRN", "NAVY/SKY"]);
+    expect(meta.colours[0].sizes.map((s) => [s.label, s.cell.qty])).toEqual([["7", 1], ["9", 2]]);
+    expect(meta.totalQty).toBe(4);
+    expect(meta.amount).toBe(2622.48);
+    expect(meta.lineIds).toHaveLength(3);
+    expect(b.rows[1].discountPercent).toBe(5);
+    expect(b.totals.qty).toBe(5);
+  });
+
+  it("a different rate of the same item is its own row; mixed Disc % shows as null", () => {
+    const b = buildSimpleBill([
+      line({ color: "BLUE", size: "M", discountPercent: 0 }),
+      line({ color: "RED", size: "M", discountPercent: 10 }),
+      line({ color: "BLUE", size: "L", salePrice: 2000 }),
+    ]);
+    expect(b.rows).toHaveLength(2);
+    expect(b.rows[0].discountPercent).toBeNull();
+  });
+
+  it("Simple is offered on the bill only when Settings picks it", () => {
+    expect(readSaleBillLinesView({ sale_bill_lines_view: "simple" })).toBe("simple");
+    expect(saleBillLinesViewsFor("barcode", "barcode").map((v) => v.id)).toEqual(["barcode", "size_grid"]);
+    expect(saleBillLinesViewsFor("simple", "barcode").map((v) => v.id)).toEqual(["barcode", "size_grid", "simple"]);
   });
 });
