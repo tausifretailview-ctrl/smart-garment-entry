@@ -63,8 +63,12 @@ export function buildSaleOrderProductGroupKey(
   const term = searchTerm?.trim().toLowerCase();
   if (term && term.length >= 2) {
     if (matchesProductSearchFields(v, term)) {
+      // An article code first word ("0667109 WOMENS CML" / "0667109 WOMENS KHK") joins the
+      // colour products into one row. A plain word does not: "COASTER" and "Coaster Pro" are
+      // two products and stay on two rows.
       const lead = leadingProductToken(v.product_name);
-      return `search:${compactProductToken(lead || v.product_name)}||${(v.brand || "").trim().toLowerCase()}`;
+      const nameKey = lead && /\d/.test(lead) ? lead : v.product_name;
+      return `search:${compactProductToken(nameKey)}||${(v.brand || "").trim().toLowerCase()}`;
     }
   }
   const brand = (v.brand || "").trim().toLowerCase();
