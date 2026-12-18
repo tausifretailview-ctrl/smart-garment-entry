@@ -3885,14 +3885,23 @@ export default function SalesInvoice() {
   );
   // Purchase cost of each barcode on the bill: for the "at or below purchase rate" warning (all
   // users) and the Margin column (Columns → Margin, users who may see cost).
-  const lineCostVariantIds = useMemo(() => filledLineItems.map((l) => l.variantId), [filledLineItems]);
+  // The warning is on only with Settings → Sale "Warn when sale rate is at or below purchase rate".
+  const belowCostWarnOn =
+    (settingsData as { sale_settings?: { sale_warn_below_purchase_rate?: boolean } } | null)?.sale_settings
+      ?.sale_warn_below_purchase_rate === true;
+  const needLineCosts = belowCostWarnOn || !!showCol.margin;
+  const lineCostVariantIds = useMemo(
+    () => (needLineCosts ? filledLineItems.map((l) => l.variantId) : []),
+    [needLineCosts, filledLineItems],
+  );
   const { costs: saleLineCosts, loading: saleLineCostsLoading } = useSaleLinesCost(
-    currentOrganization?.id ?? null,
+    needLineCosts ? (currentOrganization?.id ?? null) : null,
     lineCostVariantIds,
   );
   // Lines selling at or below the purchase rate (per piece, without GST, after line discount).
   const belowCostByLineId = useMemo(() => {
     const out = new Map<string, SaleLineBelowCost>();
+    if (!belowCostWarnOn) return out;
     for (const l of filledLineItems) {
       const b = saleLineBelowCost({
         salePrice: l.salePrice,
@@ -3906,7 +3915,7 @@ export default function SalesInvoice() {
       if (b) out.set(l.id, b);
     }
     return out;
-  }, [filledLineItems, saleLineCosts, taxType]);
+  }, [belowCostWarnOn, filledLineItems, saleLineCosts, taxType]);
   // Message once per line and rate: a new line, or a price / discount changed to at or below cost.
   const belowCostWarnedRef = useRef<Set<string>>(new Set());
   // Waits until typing stops, so typing "450" gives one message, not one per digit.
