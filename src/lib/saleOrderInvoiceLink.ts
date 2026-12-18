@@ -21,6 +21,8 @@ export type LinkableSaleOrder = {
   order_date: string | null;
   net_amount: number | null;
   salesman: string | null;
+  /** Login that booked it (field app orders keep the login email in `salesman`). */
+  created_by?: string | null;
   status: string;
 };
 
@@ -40,7 +42,7 @@ export async function fetchLinkableSaleOrders(
   customerId: string,
   alsoOrderId?: string | null,
 ): Promise<LinkableSaleOrder[]> {
-  const cols = "id, order_number, order_date, net_amount, salesman, status";
+  const cols = "id, order_number, order_date, net_amount, salesman, created_by, status";
   const { data, error } = await client
     .from("sale_orders")
     .select(cols)

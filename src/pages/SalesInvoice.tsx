@@ -232,6 +232,8 @@ import {
 } from "@/lib/markdown";
 import { brandMarkdownMap, useBrandMarkdowns, useProductMarkdownMap, type BrandMarkdown } from "@/lib/data/markdowns";
 import { recordSaleCommission } from "@/utils/posSalesmanCommission";
+import { packedByOf, withPackedBy } from "@/lib/saleBillPackedBy";
+import { fetchSaleOrderStaff, saleOrderSalesmanName } from "@/utils/saleOrderListQueries";
 import { entryWindowId, entryWindowInstance, MULTI_WINDOW_PAGES, nextFreeEntryWindow, tabIdOf } from "@/lib/entryWindows";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { DEBIT_NOTE_SALE_TYPE } from "@/utils/debitNote";
@@ -863,6 +865,10 @@ export default function SalesInvoice() {
   const printInvoiceData = hasSavedPrintData ? savedInvoiceData : exportDraftData;
   const [whatsappCaptureTemplate, setWhatsappCaptureTemplate] = useState<string | null>(null);
   const [salesman, setSalesman] = useState<string>("");
+  // Packed by (staff name), kept in sales.b2b_details.packed_by (src/lib/saleBillPackedBy.ts).
+  const [packedBy, setPackedBy] = useState<string>("");
+  /** The edited bill's b2b_details as loaded, so saving Packed by keeps its dispatch keys. */
+  const loadedB2bRawRef = useRef<unknown>(null);
   const [flatDiscountPercent, setFlatDiscountPercent] = useState<number>(0);
   const [flatDiscountRupees, setFlatDiscountRupees] = useState<number>(0);
   const [otherCharges, setOtherCharges] = useState<number>(0);
@@ -961,6 +967,7 @@ export default function SalesInvoice() {
     setShippingInstructions(data.shippingInstructions || "");
     setTaxType(data.taxType || "inclusive");
     setSalesman(data.salesman || "");
+    setPackedBy(data.packedBy || "");
     setFlatDiscountPercent(data.flatDiscountPercent || 0);
     setFlatDiscountRupees(data.flatDiscountRupees || 0);
     setOtherCharges(data.otherCharges || 0);
@@ -1011,6 +1018,7 @@ export default function SalesInvoice() {
     shippingInstructions,
     taxType,
     salesman,
+    packedBy,
     flatDiscountPercent,
     flatDiscountRupees,
     otherCharges,
@@ -1030,7 +1038,7 @@ export default function SalesInvoice() {
       updateCurrentData(null);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invoiceDate, dueDate, lineItems, selectedCustomerId, selectedCustomer, paymentTerm, termsConditions, notes, shippingAddress, shippingInstructions, taxType, salesman, flatDiscountPercent, flatDiscountRupees, otherCharges, roundOff, b2bForm, editingInvoiceId, updateCurrentData]);
+  }, [invoiceDate, dueDate, lineItems, selectedCustomerId, selectedCustomer, paymentTerm, termsConditions, notes, shippingAddress, shippingInstructions, taxType, salesman, packedBy, flatDiscountPercent, flatDiscountRupees, otherCharges, roundOff, b2bForm, editingInvoiceId, updateCurrentData]);
 
   // Start auto-save when not in edit mode
   useEffect(() => {
@@ -1313,6 +1321,13 @@ export default function SalesInvoice() {
 
   // Fetch employees for Salesman dropdown
   const { data: employeesData } = useActiveStaff();
+  // All staff with login / email: names a field app order's salesman (saved as login email).
+  const { data: saleOrderStaff = [] } = useQuery({
+    queryKey: ["employees", "sale-order-staff", currentOrganization?.id],
+    enabled: !!currentOrganization?.id,
+    staleTime: 5 * 60_000,
+    queryFn: () => fetchSaleOrderStaff(currentOrganization!.id),
+  });
 
   // Sale Order No.: a bill made by hand for a booked order (not converted because some items
   // were not available). On save the order is marked Invoiced with this bill's number.
@@ -1561,6 +1576,8 @@ export default function SalesInvoice() {
       
       b2bLoadedForEditRef.current = Object.prototype.hasOwnProperty.call(invoiceData, "b2b_details");
       setB2bForm(saleB2BToForm((invoiceData as { b2b_details?: unknown }).b2b_details));
+      loadedB2bRawRef.current = (invoiceData as { b2b_details?: unknown }).b2b_details ?? null;
+      setPackedBy(packedByOf(loadedB2bRawRef.current));
       setTermsConditions(invoiceData.terms_conditions || "");
       setNotes(invoiceData.notes || "");
       setShippingAddress(invoiceData.shipping_address || "");
@@ -1658,6 +1675,8 @@ export default function SalesInvoice() {
         setShippingAddress(q.shipping_address || "");
         setSalesman(q.salesman || "");
         setB2bForm(EMPTY_SALE_B2B_FORM);
+        loadedB2bRawRef.current = null;
+        setPackedBy("");
         const flatPct = Number(q.flat_discount_percent || 0);
         setFlatDiscountPercent(flatPct > 0 ? flatPct : 0);
         setFlatDiscountRupees(flatPct > 0 ? 0 : Number(q.flat_discount_amount || 0));
@@ -1733,6 +1752,8 @@ export default function SalesInvoice() {
           setPaymentTerm(invoiceData.payment_term || "");
           // A duplicate is a new bill: new PO and dispatch details.
           setB2bForm(EMPTY_SALE_B2B_FORM);
+          loadedB2bRawRef.current = null;
+          setPackedBy("");
           setTermsConditions(invoiceData.terms_conditions || "");
           setNotes(invoiceData.notes || "");
           setShippingAddress(invoiceData.shipping_address || "");
@@ -3317,6 +3338,8 @@ export default function SalesInvoice() {
       setPaymentTerm(invoiceData.payment_term || "");
       b2bLoadedForEditRef.current = Object.prototype.hasOwnProperty.call(invoiceData, "b2b_details");
       setB2bForm(saleB2BToForm((invoiceData as { b2b_details?: unknown }).b2b_details));
+      loadedB2bRawRef.current = (invoiceData as { b2b_details?: unknown }).b2b_details ?? null;
+      setPackedBy(packedByOf(loadedB2bRawRef.current));
       setTermsConditions(invoiceData.terms_conditions || "");
       setNotes(invoiceData.notes || "");
       setShippingAddress(invoiceData.shipping_address || "");
@@ -4554,10 +4577,25 @@ Thank you for choosing us!`;
       }
     }
     // Only shops with Industrial mode on write the column (others may not have run its SQL).
+    // Packed by rides in b2b_details too: written for any shop when it changed (an edit only
+    // when the bill row carried the column, so a missing column never blanks it).
+    const packedByName = packedBy.trim();
+    const canWriteB2b = !editingInvoiceId || b2bLoadedForEditRef.current;
     const b2bPatch =
-      industrialMode.enabled && (!editingInvoiceId || b2bLoadedForEditRef.current)
-        ? { b2b_details: b2bDetails as unknown as Json }
-        : {};
+      industrialMode.enabled && canWriteB2b
+        ? {
+            b2b_details: (packedByName
+              ? { ...(b2bDetails ?? {}), packed_by: packedByName }
+              : b2bDetails) as unknown as Json,
+          }
+        : canWriteB2b && packedByName !== packedByOf(editingInvoiceId ? loadedB2bRawRef.current : null)
+          ? {
+              b2b_details: withPackedBy(
+                editingInvoiceId ? loadedB2bRawRef.current : null,
+                packedByName,
+              ) as unknown as Json,
+            }
+          : {};
 
     if (
       editingInvoiceId &&
@@ -5303,6 +5341,8 @@ Thank you for choosing us!`;
         setShippingAddress("");
         setShippingInstructions("");
         setSalesman("");
+        setPackedBy("");
+        loadedB2bRawRef.current = null;
         setFlatDiscountPercent(0);
         setFlatDiscountRupees(0);
         setOtherCharges(0);
@@ -6354,6 +6394,8 @@ Thank you for choosing us!`;
                 setRoundOff(0);
                 setIsManualRoundOff(false);
                 setSalesman("");
+                setPackedBy("");
+                loadedB2bRawRef.current = null;
                 setNavInvoiceIndex(null);
                 setShowNotesSection(false);
                 setShowPrintDialog(false);
@@ -6715,6 +6757,9 @@ Thank you for choosing us!`;
               </SelectTrigger>
               <SelectContent className="z-50">
                 <SelectItem value="none">None</SelectItem>
+                {salesman && !employeesData?.some((emp) => emp.employee_name === salesman) && (
+                  <SelectItem value={salesman}>{salesman}</SelectItem>
+                )}
                 {employeesData?.map(emp => (
                   <SelectItem key={emp.id} value={emp.employee_name}>
                     {emp.employee_name}
@@ -6739,8 +6784,11 @@ Thank you for choosing us!`;
                   if (!v) return;
                   const id = v === "none" ? "" : v;
                   setLinkedSaleOrderId(id);
+                  // Salesman follows the picked order (field app orders save the login email, so
+                  // the staff name is looked up the same way the Sale Order dashboard does).
                   const order = linkableSaleOrders.find((o) => o.id === id);
-                  if (order?.salesman && !salesman) setSalesman(order.salesman);
+                  const orderSalesman = order ? saleOrderSalesmanName(order, saleOrderStaff) : "";
+                  if (orderSalesman) setSalesman(orderSalesman);
                 }}
               >
                 <SelectTrigger
@@ -6754,7 +6802,7 @@ Thank you for choosing us!`;
                   <SelectItem value="none">None</SelectItem>
                   {linkableSaleOrders.map((o) => (
                     <SelectItem key={o.id} value={o.id}>
-                      {linkableSaleOrderLabel(o)}
+                      {linkableSaleOrderLabel({ ...o, salesman: saleOrderSalesmanName(o, saleOrderStaff) || null })}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -6977,6 +7025,29 @@ Thank you for choosing us!`;
                 color: productFieldSettings.color?.label?.trim() || "Colour",
               }}
             />
+
+            {/* Packed by: staff who packed this bill (shows on the Sale dashboard's Packed by column). */}
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="sale-bill-packed-by" className="text-[13px] font-medium text-muted-foreground whitespace-nowrap">
+                Packed by
+              </label>
+              <Select value={packedBy || "none"} onValueChange={(v) => setPackedBy(v === "none" ? "" : v)}>
+                <SelectTrigger id="sale-bill-packed-by" className="h-10 w-[160px] text-sm" data-testid="sale-bill-packed-by">
+                  <SelectValue placeholder="Select staff" />
+                </SelectTrigger>
+                <SelectContent className="z-50">
+                  <SelectItem value="none">None</SelectItem>
+                  {packedBy && !employeesData?.some((emp) => emp.employee_name === packedBy) && (
+                    <SelectItem value={packedBy}>{packedBy}</SelectItem>
+                  )}
+                  {employeesData?.map((emp) => (
+                    <SelectItem key={emp.id} value={emp.employee_name}>
+                      {emp.employee_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
             {saleCols.enabled && linesView === "barcode" ? (
               <BillColumnOrderReset isCustom={saleCols.isCustom} onReset={saleCols.reset} testId="sale-col-order-reset" />
