@@ -209,9 +209,10 @@ async function runScheduled(db: Db, now: Date) {
     const auto = readWhatsAppAutoSettings(row.sale_settings);
     const { data: wa } = await db
       .from("whatsapp_api_settings")
-      .select("is_active, send_provider")
+      .select("*")
       .eq("organization_id", orgId)
       .maybeSingle();
+    if (wa?.website_only === true) return { orgId, skipped: "WhatsApp for website only" };
     const provider = String(wa?.send_provider ?? "");
     if (!wa?.is_active || (provider !== "builtin" && provider !== "wappconnect")) return { orgId, skipped: "no linked number" };
     let instanceId = "";

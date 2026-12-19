@@ -69,6 +69,8 @@ interface SendWhatsAppRequest {
   useWappConnect?: boolean;
   /** Manual resend from POS/Sale dashboard — bypass 60-minute duplicate guard. */
   manualResend?: boolean;
+  /** Reply typed in WhatsApp Inbox: still allowed when the shop uses WhatsApp for website only. */
+  inboxReply?: boolean;
 }
 
 async function resolveOutboundSendProvider(
@@ -554,6 +556,7 @@ serve(async (req) => {
       pdfBlob,
       useWappConnect,
       manualResend,
+      inboxReply,
     }: SendWhatsAppRequest = await req.json();
 
     // Validate required fields - message is optional for template messages
@@ -621,6 +624,21 @@ serve(async (req) => {
           error: 'Error fetching WhatsApp API settings' 
         }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Settings > WhatsApp > "Website only": the shop's number is kept for website order
+    // messages (storefront-order-whatsapp). Test messages and Inbox replies still go.
+    if (orgSettings?.website_only === true && templateType !== 'test' && inboxReply !== true) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          skipped: true,
+          websiteOnly: true,
+          reason: 'WhatsApp is set to website orders only (Settings > WhatsApp)',
+          error: 'WhatsApp is set to website orders only (Settings > WhatsApp)',
+        }),
+        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
       );
     }
 

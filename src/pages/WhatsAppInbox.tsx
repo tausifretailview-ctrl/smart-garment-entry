@@ -174,6 +174,7 @@ const WhatsAppInbox = () => {
           message: messageText,
           messageType: 'text',
           organizationId: currentOrganization.id,
+          inboxReply: true,
         },
       });
 
