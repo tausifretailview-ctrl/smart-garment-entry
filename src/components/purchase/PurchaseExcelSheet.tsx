@@ -9,6 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { UOM_OPTIONS } from "@/constants/uom";
 import { cn } from "@/lib/utils";
 import { fetchProductAttributeLists, type AttributeListsDb } from "@/lib/data/productAttributeLists";
+import { productPurchaseDiscountPercent } from "@/utils/purchaseProductDiscount";
 import { searchPurchaseProducts, searchPurchaseVariants, type PurchaseVariantRow } from "@/lib/data/purchaseVariantLookups";
 import { purchaseLineMargin } from "@/utils/purchaseLinesTable";
 import { BILL_COL_DRAG_CLASS, useBillColumnOrder } from "@/hooks/useBillColumnOrder";
@@ -366,7 +367,11 @@ export function PurchaseExcelSheet<T extends SheetLine>({
   };
 
   const pick = (tempId: string, item: PurchaseVariantRow, row: number) => {
-    const fields = sheetLineFromVariant(item);
+    // Product Master "Purchase Discount" fills Disc %, as on the normal screen.
+    const fields = {
+      ...sheetLineFromVariant(item),
+      discount_percent: productPurchaseDiscountPercent(item.products, Number(item.pur_price) || 0),
+    };
     setRowSaleDisc(tempId, null); // the item's own MRP and Sale rate show its Sale Disc %
     const existing = linesRef.current.find((l) => l.temp_id === tempId);
     if (existing) updateLine(tempId, fields);

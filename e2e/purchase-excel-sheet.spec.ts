@@ -156,6 +156,10 @@ test("Excel-style purchase: a row without qty is not saved and nothing is made",
   const row1 = sheet.getByTestId("purchase-sheet-row").nth(0);
   await expect(row1.getByTestId("purchase-sheet-pur_price")).toHaveAttribute("title", "pur rate is missing");
   await expect(row1.getByTestId("purchase-sheet-hsn_code")).toHaveAttribute("title", "HSN is missing");
+  // "Fill the sheet first" is a modal: close it before typing in the sheet (typing behind it
+  // was lost now and then, so the HSN stayed red).
+  await page.getByRole("alertdialog").getByRole("button", { name: "OK" }).click();
+  await expect(page.getByRole("alertdialog")).toBeHidden();
   await row1.getByTestId("purchase-sheet-hsn_code").fill("6109");
   await expect(row1.getByTestId("purchase-sheet-hsn_code")).not.toHaveAttribute("title", /./);
   expect(backend.tables.products ?? []).toHaveLength(0);
