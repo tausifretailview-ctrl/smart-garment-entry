@@ -384,7 +384,7 @@ export function parseMfgProcessAccess(raw: unknown): MfgProcessAccess {
 }
 
 /** What Employee Master saves in `employees.mfg_processes`. */
-export function mfgProcessAccessToJson(a: MfgProcessAccess): Record<string, unknown> {
+export function mfgProcessAccessToJson(a: MfgProcessAccess) {
   return { cutting: a.cutting, stages: [...new Set(a.stages)], finish: a.finish, packing: a.packing, only: a.appOnly };
 }
 
