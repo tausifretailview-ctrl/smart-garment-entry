@@ -298,6 +298,7 @@ const PurchaseReturnDashboard = () => {
       const SEL_LINKED = `${SEL_CORE}, linked_bill_id`;
       const SEL_CREDIT = `${SEL_LINKED}, credit_available_balance`;
       const SEL_FULL = `${SEL_CREDIT}, is_dc`;
+      const SEL_ROUND = `${SEL_FULL}, round_off`;
 
       const runReturnsQuery = async (
         selectFields: string,
@@ -331,6 +332,7 @@ const PurchaseReturnDashboard = () => {
 
       /** Try select tiers from richest to minimal so older DBs without migrations still load. */
       const tiers: { fields: string; filterMode: "is_dc" | "gst_amount" }[] = [
+        { fields: SEL_ROUND, filterMode: "is_dc" },
         { fields: SEL_FULL, filterMode: "is_dc" },
         { fields: SEL_CREDIT, filterMode: "gst_amount" },
         { fields: SEL_LINKED, filterMode: "gst_amount" },
