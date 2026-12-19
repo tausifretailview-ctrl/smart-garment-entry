@@ -3482,7 +3482,7 @@ const PurchaseEntry = () => {
           category: v.products?.category || "",
           color: v.color || v.products?.color || "",
           style: v.products?.style || "",
-          gst_per: v.products?.purchase_gst_percent || v.products?.gst_per || 0,
+          gst_per: v.products?.purchase_gst_percent ?? v.products?.gst_per ?? 0,
           hsn_code: v.products?.hsn_code || "",
           size_range: sizeRange,
           size_group_id: sizeGroupId || null,
@@ -3597,7 +3597,7 @@ const PurchaseEntry = () => {
             // for why: a genuinely 0/unset mrp must stay 0, not get silently written back
             // to the master record as a copy of sale_price on next re-purchase).
             mrp: variant.mrp || 0,
-            gst_per: product.purchase_gst_percent || product.gst_per || 0,
+            gst_per: product.purchase_gst_percent ?? product.gst_per ?? 0,
             hsn_code: product.hsn_code || "",
             barcode: variant.barcode || "",
             discount_percent: discountPercent,
@@ -3692,7 +3692,7 @@ const PurchaseEntry = () => {
           category: product.category || '',
           color: product.color || '',
           style: product.style || '',
-          gst_per: product.purchase_gst_percent || product.gst_per,
+          gst_per: product.purchase_gst_percent ?? product.gst_per,
           hsn_code: product.hsn_code || '',
         });
         
@@ -4395,7 +4395,7 @@ const PurchaseEntry = () => {
           category: v.products?.category || "",
           color: v.color || v.products?.color || "",
           style: v.products?.style || "",
-          gst_per: v.products?.purchase_gst_percent || v.products?.gst_per || 0,
+          gst_per: v.products?.purchase_gst_percent ?? v.products?.gst_per ?? 0,
           hsn_code: v.products?.hsn_code || "",
           size_range: sizeRange,
           size_group_id: sizeGroupId || null,
@@ -4691,7 +4691,7 @@ const PurchaseEntry = () => {
         pur_price: tierPurPrice,
         sale_price: tierSalePrice,
         mrp: v.mrp || 0,
-        gst_per: product.purchase_gst_percent || product.gst_per || 0,
+        gst_per: product.purchase_gst_percent ?? product.gst_per ?? 0,
         hsn_code: product.hsn_code || "",
         barcode: barcode,
         discount_percent: (() => {
@@ -4895,7 +4895,7 @@ const PurchaseEntry = () => {
           pur_price: newPur,
           sale_price: newSale,
           mrp: newMrp,
-          gst_per: repurchaseProduct.purchase_gst_percent || repurchaseProduct.gst_per || 0,
+          gst_per: repurchaseProduct.purchase_gst_percent ?? repurchaseProduct.gst_per ?? 0,
           hsn_code: repurchaseProduct.hsn_code || "",
           barcode: requiresImei ? "" : barcode,
           discount_percent: (() => {
@@ -5120,7 +5120,7 @@ const PurchaseEntry = () => {
           pur_price: variant.pur_price || gridProduct.default_pur_price || 0,
           sale_price: variant.sale_price || gridProduct.default_sale_price || 0,
           mrp: variant.mrp || 0,
-          gst_per: gridProduct.purchase_gst_percent || gridProduct.gst_per || 0,
+          gst_per: gridProduct.purchase_gst_percent ?? gridProduct.gst_per ?? 0,
           hsn_code: gridProduct.hsn_code || "",
           barcode: "",
           discount_percent: (() => {
@@ -5269,7 +5269,7 @@ const PurchaseEntry = () => {
         // as a placeholder would get silently saved as if it were a real,
         // deliberately-set MRP the next time this item is re-purchased.
         mrp: variant.mrp || 0,
-        gst_per: gridProduct.purchase_gst_percent || gridProduct.gst_per || 0,
+        gst_per: gridProduct.purchase_gst_percent ?? gridProduct.gst_per ?? 0,
         hsn_code: gridProduct.hsn_code || "",
         barcode: barcode,
         discount_percent: (() => {
@@ -5344,7 +5344,7 @@ const PurchaseEntry = () => {
         pur_price: row.pur_price > 0 ? row.pur_price : Number(match?.pur_price) || 0,
         sale_price: row.sale_price > 0 ? row.sale_price : Number(match?.sale_price) || 0,
         mrp: row.mrp != null && row.mrp > 0 ? row.mrp : Number(match?.mrp) || 0,
-        gst_per: product.purchase_gst_percent || product.gst_per || 0,
+        gst_per: product.purchase_gst_percent ?? product.gst_per ?? 0,
         hsn_code: product.hsn_code || "",
         barcode: "",
         discount_percent: discountPercent,
@@ -6281,7 +6281,7 @@ const PurchaseEntry = () => {
             pur_price: purPrice,
             sale_price: product.default_sale_price || 0,
             mrp: 0,
-            gst_per: product.purchase_gst_percent || product.gst_per || 0,
+            gst_per: product.purchase_gst_percent ?? product.gst_per ?? 0,
             hsn_code: product.hsn_code || "",
             barcode: freshBarcode,
             discount_percent: discountPercent,
@@ -6329,7 +6329,7 @@ const PurchaseEntry = () => {
           pur_price: purPrice,
           sale_price: product.default_sale_price || 0,
           mrp: 0,
-          gst_per: product.purchase_gst_percent || product.gst_per || 0,
+          gst_per: product.purchase_gst_percent ?? product.gst_per ?? 0,
           hsn_code: product.hsn_code || "",
           barcode: rollBarcode,
           discount_percent: discountPercent,

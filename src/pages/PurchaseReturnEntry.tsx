@@ -729,7 +729,7 @@ const PurchaseReturnEntry = () => {
       product_name: String(products.product_name || ""),
       brand: String(products.brand || ""),
       style: String(products.style || ""),
-      gst_per: Number(products.purchase_gst_percent || products.gst_per || 0),
+      gst_per: Number(products.purchase_gst_percent ?? products.gst_per ?? 0),
       hsn_code: String(products.hsn_code || ""),
       stock_qty: Number(v.stock_qty || 0),
       mrp: Number(v.mrp ?? 0),
