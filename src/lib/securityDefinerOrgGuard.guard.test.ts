@@ -37,6 +37,11 @@ const PUBLIC_BY_DESIGN = new Set([
   // Website checkout (SQL 190): scoped by store slug, checks free stock of that shop's sizes and
   // saves one order row through submit_public_storefront_enquiry (same rate limit).
   "submit_public_storefront_order",
+  // SQL 198: same checkout, then remembers the shopper by a random browser key (only its hash
+  // is stored) and adds / finds the customer by mobile in the store's own shop.
+  "submit_public_storefront_order_v2",
+  // "My orders": the random browser key is the key; only that browser's orders of that shop.
+  "get_public_storefront_shopper",
   // Spin & Win page (/spin/<bill id>): the unguessable bill id is the key, as for the online
   // invoice. They return only the shop name, the wheel's prize names and this bill's result,
   // and write at most one result per bill. Rate limited per bill.

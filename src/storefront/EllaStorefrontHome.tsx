@@ -43,6 +43,10 @@ type Props = {
   onOpenProduct: (product: EllaStorefrontProduct) => void;
   onOpenGeneralEnquire: () => void;
   onOpenCart: () => void;
+  /** "My orders": the shopper's orders from this phone/computer. */
+  onOpenOrders?: () => void;
+  /** Name of the shopper remembered on this device, if any. */
+  shopperName?: string | null;
   onNavigate: () => void;
 };
 
@@ -156,6 +160,15 @@ function BagIcon() {
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
       <path d="M6 8h12l-1 12H7L6 8Z" />
       <path d="M9 8V6.5a3 3 0 0 1 6 0V8" />
+    </svg>
+  );
+}
+
+function OrdersIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+      <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" />
+      <path d="M9 8h6M9 12h6M9 16h3" />
     </svg>
   );
 }
@@ -314,6 +327,8 @@ export function EllaStorefrontHome({
   onOpenProduct,
   onOpenGeneralEnquire,
   onOpenCart,
+  onOpenOrders,
+  shopperName,
   onNavigate,
 }: Props) {
   const nav = useMemo(() => resolveEllaHeaderNav(menus, sections), [menus, sections]);
@@ -460,6 +475,17 @@ export function EllaStorefrontHome({
           <button type="button" className="en-icon" aria-label="Enquire" onClick={onOpenGeneralEnquire}>
             <UserIcon />
           </button>
+          {onOpenOrders ? (
+            <button
+              type="button"
+              className="en-icon en-icon-orders"
+              aria-label={shopperName ? `My orders (${shopperName})` : "My orders"}
+              title={shopperName ? `Hi ${shopperName.split(" ")[0]} · My orders` : "My orders"}
+              onClick={onOpenOrders}
+            >
+              <OrdersIcon />
+            </button>
+          ) : null}
           <button type="button" className="en-icon" aria-label="Bag" onClick={onOpenCart}>
             <BagIcon />
             {cartCount > 0 ? <span className="en-badge">{cartCount}</span> : null}
@@ -938,6 +964,14 @@ export function EllaStorefrontHome({
           </span>
           <span>Bag</span>
         </button>
+        {onOpenOrders ? (
+          <button type="button" className="en-tab" onClick={onOpenOrders}>
+            <span className="en-tab-ico">
+              <OrdersIcon />
+            </span>
+            <span>Orders</span>
+          </button>
+        ) : null}
         {waHref ? (
           <a className="en-tab en-tab-wa" href={waHref} target="_blank" rel="noreferrer">
             <span className="en-tab-ico">
