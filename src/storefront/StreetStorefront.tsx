@@ -29,6 +29,7 @@ import type {
 } from "@/lib/websiteTypes";
 import { isNewArrivalSlug, type PublicStorefrontSection } from "@/lib/websiteSections";
 import { EllaCartSheet } from "./EllaCartSheet";
+import { readSavedWebsiteOrder } from "./upiApps";
 import { addToEllaCart, ellaCartCount, ellaCartLineKey, type EllaCartLine } from "./ellaCart";
 import { useLockBodyScroll } from "./ellaLockBody";
 import {
@@ -1078,7 +1079,8 @@ export function StreetStorefront({
   // (streetHeroRatio). The photo loads again when the window crosses the phone width.
   const [heroRatio, setHeroRatio] = useState<number | null>(null);
   const [cart, setCart] = useState<EllaCartLine[]>([]);
-  const [cartOpen, setCartOpen] = useState(false);
+  // Back from a UPI app (the page may have reloaded): show the order just placed.
+  const [cartOpen, setCartOpen] = useState(() => Boolean(readSavedWebsiteOrder(orgSlug)));
   const [quickAdd, setQuickAdd] = useState<EllaStorefrontProduct | null>(null);
   const [enquiry, setEnquiry] = useState<{ product: EllaStorefrontProduct | null } | null>(null);
   const [wishlist, setWishlist] = useState<string[]>(() => parseStreetWishlist(readStorage("local", streetWishlistKey(orgSlug))));
