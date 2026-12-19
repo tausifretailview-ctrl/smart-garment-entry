@@ -63,3 +63,25 @@ describe("purchase return totals", () => {
     expect(inferPurchaseReturnTaxType({ isDc: true, grossAmount: 1000, gstAmount: 0, lineTotal: 1000 })).toBe("dc");
   });
 });
+
+describe("purchase return round off", () => {
+  it("rounds the net to the nearest rupee", async () => {
+    const { purchaseReturnAutoRoundOff } = await import("./purchaseReturnDc");
+    expect(purchaseReturnAutoRoundOff(88152.75)).toBe(0.25);
+    expect(purchaseReturnAutoRoundOff(1084.4)).toBe(-0.4);
+    expect(purchaseReturnAutoRoundOff(500)).toBe(0);
+  });
+
+  it("saves again without round_off when the column is missing", async () => {
+    const { withoutRoundOffIfMissing } = await import("./purchaseReturnDc");
+    const seen: Record<string, unknown>[] = [];
+    const res = await withoutRoundOffIfMissing({ net_amount: 10, round_off: 0.25 }, async (p) => {
+      seen.push(p);
+      return "round_off" in p
+        ? { error: { message: "Could not find the 'round_off' column of 'purchase_returns' in the schema cache" } }
+        : { error: null };
+    });
+    expect(res.error).toBeNull();
+    expect(seen).toEqual([{ net_amount: 10, round_off: 0.25 }, { net_amount: 10 }]);
+  });
+});

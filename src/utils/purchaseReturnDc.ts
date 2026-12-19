@@ -128,3 +128,41 @@ export function derivePurchaseReturnLineDiscount(item: {
     discount_percent: Math.round((gap / base) * 10000) / 100,
   };
 }
+
+/**
+ * Round off for the debit note: the amount that takes the net to the nearest rupee
+ * (Dec 2026: Tausif asked for round off on Purchase Return, e.g. ₹88,152.75 → +0.25 → ₹88,153).
+ */
+export function purchaseReturnAutoRoundOff(netBeforeRoundOff: number): number {
+  const net = toPaise(netBeforeRoundOff);
+  return toPaise(Math.round(net) - net);
+}
+
+/** True when the database has no purchase_returns.round_off yet (SQL not run). */
+export function isMissingRoundOffColumnError(err: unknown): boolean {
+  const e = err as { message?: string } | null;
+  const msg = String(e?.message ?? err ?? "").toLowerCase();
+  return msg.includes("round_off") && (msg.includes("column") || msg.includes("schema cache"));
+}
+
+/**
+ * Runs a purchase_returns write; when the round_off column is missing, runs it again without
+ * round_off so a return still saves before the SQL is run (net_amount already has it).
+ */
+export async function withoutRoundOffIfMissing<P extends Record<string, unknown>, R extends { error: unknown }>(
+  payload: P,
+  run: (p: Record<string, unknown>) => PromiseLike<R>,
+): Promise<R> {
+  const retry = () => {
+    const { round_off: _drop, ...rest } = payload;
+    return run(rest);
+  };
+  try {
+    const res = await run(payload);
+    if (res.error && "round_off" in payload && isMissingRoundOffColumnError(res.error)) return await retry();
+    return res;
+  } catch (err) {
+    if (!("round_off" in payload) || !isMissingRoundOffColumnError(err)) throw err;
+    return await retry();
+  }
+}

@@ -69,6 +69,7 @@ interface PurchaseReturnPrintProps {
     notes?: string;
     discount_amount?: number;
     discount_percent?: number;
+    round_off?: number | null;
   };
   items: PurchaseReturnItem[];
   businessDetails?: {
@@ -176,7 +177,8 @@ export const PurchaseReturnPrint = forwardRef<HTMLDivElement, PurchaseReturnPrin
     // in sync with the Purchase Return summary (Net Amount on the form).
     const totalAfterTax = Number(returnData.net_amount) || 0;
     const gstAmount = Number(returnData.gst_amount) || 0;
-    const amountBeforeTax = totalAfterTax - gstAmount;
+    const roundOff = Number(returnData.round_off) || 0;
+    const amountBeforeTax = totalAfterTax - gstAmount - roundOff;
 
     const orgGstin = businessDetails?.gst_number || null;
     const supplierGstin = returnData.supplier_gst || null;
@@ -597,11 +599,23 @@ export const PurchaseReturnPrint = forwardRef<HTMLDivElement, PurchaseReturnPrin
                       </div>
                     </>
                   )}
+                  {roundOff !== 0 && (
+                    <div className="flex pr-border-b">
+                      <div className="w-2/3 pr-border-r p-1 text-sm font-bold">Round Off</div>
+                      <div className="w-1/3 p-1 text-right text-sm">{roundOff > 0 ? "+" : ""}{roundOff.toFixed(2)}</div>
+                    </div>
+                  )}
                   <div className="flex pr-border-b" style={{ backgroundColor: "#f0f0f0" }}>
                     <div className="w-2/3 pr-border-r p-1 text-sm pr-total-highlight">Total Amount After Tax</div>
                     <div className="w-1/3 p-1 text-right pr-total-highlight">{totalAfterTax.toFixed(2)}</div>
                   </div>
                 </>
+              )}
+              {isDC && roundOff !== 0 && (
+                <div className="flex pr-border-b">
+                  <div className="w-2/3 pr-border-r p-1 text-sm font-bold">Round Off</div>
+                  <div className="w-1/3 p-1 text-right text-sm">{roundOff > 0 ? "+" : ""}{roundOff.toFixed(2)}</div>
+                </div>
               )}
               {isDC && (
                 <div className="flex pr-border-b">
