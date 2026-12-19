@@ -957,6 +957,8 @@
   .zari-store .zr-float { bottom: 22px; right: 18px; }
   .ella-store.zari-store .zr-float-btn { height: 54px; width: 54px; }
   .ella-store.zari-store .zr-float-ig { display: inline-flex; }
+  /* PC: Instagram sits alone at the bottom left so the right side keeps only top + WhatsApp */
+  .ella-store.zari-store .zr-float-ig { bottom: 22px; left: 18px; position: fixed; }
   .ella-store.zari-store .zr-float-btn:hover { transform: translateY(-4px) scale(1.06); }
   .zari-store .zr-float-icon { height: 29px; width: 29px; }
 }

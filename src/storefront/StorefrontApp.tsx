@@ -153,6 +153,13 @@ export function StorefrontApp() {
     applyStorefrontThemeVars(accent);
   }, [shopName, accent, payload?.published]);
 
+  // Browser tab icon: the shop's own logo instead of the app icon (e.g. on ellanoor.in).
+  const shopLogo = payload?.published ? payload.shop?.logo_url || null : null;
+  useEffect(() => {
+    if (!shopLogo) return;
+    setShopTabIcon(shopLogo);
+  }, [shopLogo]);
+
   if (!parsed) {
     return (
       <Unavailable
@@ -293,4 +300,17 @@ function Unavailable({
       </div>
     </div>
   );
+}
+
+/** Points every favicon / home-screen icon link at the shop logo. */
+function setShopTabIcon(url: string) {
+  const head = document.head;
+  head.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"]').forEach((el) => el.remove());
+  const icon = document.createElement("link");
+  icon.rel = "icon";
+  icon.href = url;
+  head.appendChild(icon);
+  head.querySelectorAll<HTMLLinkElement>('link[rel="apple-touch-icon"]').forEach((el) => {
+    el.href = url;
+  });
 }

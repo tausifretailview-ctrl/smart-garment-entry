@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   isWebsiteOrder,
+  orderNeedsApproval,
   orderQtyByVariant,
+  orderReadyToBill,
   orderStockNote,
   parseWebsiteOrderMessage,
   reservedQtyByVariant,
@@ -53,6 +55,17 @@ describe("website order book", () => {
     expect(orderStockNote({ status: "new", order_lines: null }).text).toBe("Stock not held (older order)");
     expect(orderStockNote({ status: "closed", order_lines: lines }).tone).toBe("slate");
     expect(orderQtyByVariant({ order_lines: lines })).toEqual({ [V1]: 2, [V2]: 1 });
+  });
+
+  it("bills only after the payment is approved", () => {
+    expect(orderNeedsApproval("new")).toBe(true);
+    expect(orderReadyToBill("new")).toBe(false);
+    expect(orderNeedsApproval("contacted")).toBe(false);
+    expect(orderReadyToBill("contacted")).toBe(true);
+    expect(orderReadyToBill("converted")).toBe(false);
+    expect(orderStockNote({ status: "contacted", order_lines: [{ variant_id: V1, qty: 1 }] }).text).toBe(
+      "1 pc held · make bill to take stock out",
+    );
   });
 
   it("bills the ordered qty per barcode in POS", () => {
