@@ -15,7 +15,7 @@
 export const config = {
   // Page loads only. Static files never need the cookie set again.
   matcher: [
-    "/((?!assets/|fonts/|downloads/|sw\\.js|registerSW\\.js|workbox-|manifest|favicon|robots\\.txt|.*\\.(?:png|jpg|jpeg|svg|ico|webp|woff2?|css|js|json|webmanifest|apk|exe)$).*)",
+    "/((?!api/|assets/|fonts/|downloads/|sw\\.js|registerSW\\.js|workbox-|manifest|favicon|robots\\.txt|.*\\.(?:png|jpg|jpeg|svg|ico|webp|woff2?|css|js|json|webmanifest|apk|exe)$).*)",
   ],
 };
 

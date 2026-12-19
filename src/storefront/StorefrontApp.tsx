@@ -18,6 +18,8 @@ import {
 import "./ella-storefront.css";
 
 const THEME_HINT_PREFIX = "ezzy:store-theme:";
+/** Shortest gap between catalogue reloads when the shopper comes back to the tab. */
+const STOCK_REFRESH_MIN_MS = 60_000;
 
 /** Theme this browser saw last time, so the loading screen already matches the store. */
 function readThemeHint(slug: string | null | undefined): StorefrontThemeId | null {
@@ -90,6 +92,7 @@ export function StorefrontApp() {
       return;
     }
     let cancelled = false;
+    let lastLoadAt = Date.now();
     const load = () => {
       loadPublicStorefront(parsed.orgSlug)
         .then((data) => {
@@ -110,6 +113,11 @@ export function StorefrontApp() {
     const onFocus = () => {
       if (!liveStockRef.current) return;
       if (document.visibilityState === "hidden") return;
+      // At most once a minute: the catalogue is the heaviest read on the shared database, and
+      // focus + visibilitychange both fire on every return (e.g. back from the UPI app).
+      // Checkout re-checks stock, so a minute-old size list is safe.
+      if (Date.now() - lastLoadAt < STOCK_REFRESH_MIN_MS) return;
+      lastLoadAt = Date.now();
       loadPublicStorefront(parsed.orgSlug)
         .then((data) => {
           if (!cancelled) setPayload(data);
