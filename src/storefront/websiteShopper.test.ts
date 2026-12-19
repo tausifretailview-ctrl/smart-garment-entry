@@ -32,7 +32,7 @@ describe("website shopper", () => {
 
   it("labels order status for the shopper", () => {
     expect(shopperOrderStatusLabel("new", false)).toBe("Order placed");
-    expect(shopperOrderStatusLabel("contacted", false)).toBe("Payment checked");
+    expect(shopperOrderStatusLabel("contacted", false)).toBe("Payment confirmed");
     expect(shopperOrderStatusLabel("new", true)).toBe("Confirmed · bill made");
     expect(shopperOrderStatusLabel("closed", false)).toBe("Cancelled");
   });

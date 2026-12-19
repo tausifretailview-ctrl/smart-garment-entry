@@ -146,7 +146,7 @@ export function parseOrderMessage(message: string): {
 /** What the shopper sees for the Order Book status. */
 export function shopperOrderStatusLabel(status: string, billed: boolean): string {
   if (billed || status === "converted") return "Confirmed · bill made";
-  if (status === "contacted") return "Payment checked";
+  if (status === "contacted") return "Payment confirmed";
   if (status === "closed") return "Cancelled";
   return "Order placed";
 }

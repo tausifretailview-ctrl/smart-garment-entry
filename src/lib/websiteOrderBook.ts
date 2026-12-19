@@ -3,9 +3,10 @@
  *
  * A website checkout is saved as a website_enquiries row (kind 'order', message
  * "STORE ORDER · …"). It holds its stock (order_lines) while the status is new (Booked) or
- * contacted (Payment checked); Billed (converted) and Cancelled (closed) let it go. The shop
- * makes the bill by hand from the Order Book (POS "Make bill"); saving that bill marks the
- * order Billed (mark_website_order_billed).
+ * contacted (Payment approved); Billed (converted) and Cancelled (closed) let it go.
+ * Dec 2026: the shop first presses "Approve payment" once the money is seen in the bank (new →
+ * contacted). Only then can it make the bill (POS "Make bill"), which takes the stock out; saving
+ * that bill marks the order Billed (mark_website_order_billed).
  */
 import { enquiryMessageForDisplay } from "@/lib/storefrontVariantSummary";
 import type { WebsiteEnquiry, WebsiteEnquiryStatus, WebsiteOrderLine } from "@/lib/websiteTypes";
@@ -21,10 +22,20 @@ export function isWebsiteOrder(row: { kind?: string | null; message?: string | n
 
 export const ORDER_STATUS_LABEL: Record<WebsiteEnquiryStatus, string> = {
   new: "Booked",
-  contacted: "Payment checked",
+  contacted: "Payment approved",
   converted: "Billed",
   closed: "Cancelled",
 };
+
+/** Booked order whose payment the shop has not approved yet (no bill allowed). */
+export function orderNeedsApproval(status: WebsiteEnquiryStatus | string | null | undefined): boolean {
+  return status === "new";
+}
+
+/** Payment approved: ready for Make bill. */
+export function orderReadyToBill(status: WebsiteEnquiryStatus | string | null | undefined): boolean {
+  return status === "contacted";
+}
 
 /** Statuses that still hold stock. */
 export function orderHoldsStock(status: WebsiteEnquiryStatus | string | null | undefined): boolean {
@@ -133,7 +144,10 @@ export function orderStockNote(row: Pick<WebsiteEnquiry, "status" | "order_lines
   const held = cleanLines(row.order_lines).filter((l) => l.reserved).reduce((s, l) => s + l.qty, 0);
   if (row.status === "converted") return { tone: "emerald", text: "Billed · stock taken out by the bill" };
   if (row.status === "closed") return { tone: "slate", text: "Cancelled · stock free again" };
-  if (held > 0) return { tone: "amber", text: `${held} pc${held === 1 ? "" : "s"} held for this order` };
+  const pcs = `${held} pc${held === 1 ? "" : "s"}`;
+  if (held > 0 && row.status === "contacted")
+    return { tone: "amber", text: `${pcs} held · make bill to take stock out` };
+  if (held > 0) return { tone: "amber", text: `${pcs} held for this order` };
   return { tone: "slate", text: "Stock not held (older order)" };
 }
 

@@ -128,7 +128,7 @@ import { displaySaleStockQty } from "@/utils/productStockDisplay";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { POS_WEBSITE_ENQUIRY_PARAM, websiteEnquiryBillPrefill } from "@/lib/websiteEnquiryBill";
-import { isWebsiteOrder } from "@/lib/websiteOrderBook";
+import { isWebsiteOrder, orderNeedsApproval } from "@/lib/websiteOrderBook";
 import { markWebsiteOrderBilled } from "@/lib/websiteOrderBookIo";
 import { websiteFrom } from "@/lib/websiteDb";
 import { supabase } from "@/integrations/supabase/client";
@@ -1756,6 +1756,14 @@ export default function POSSales() {
           .maybeSingle();
         if (error || !data) {
           toast.error("Could not open this website order");
+          return;
+        }
+        const orderRow = data as { kind?: string | null; message?: string | null; status?: string | null };
+        // Website Order Book: bill only after the shop approved the payment (status contacted).
+        if (isWebsiteOrder(orderRow) && orderNeedsApproval(orderRow.status)) {
+          toast.error("Approve the payment first", {
+            description: "Website → Order Book → Approve payment, after you see the money in your bank.",
+          });
           return;
         }
         const prefill = websiteEnquiryBillPrefill(data as unknown as Parameters<typeof websiteEnquiryBillPrefill>[0]);
