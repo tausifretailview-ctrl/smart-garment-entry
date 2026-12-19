@@ -4,8 +4,11 @@ import { formatStorefrontPrice } from "@/lib/storefrontStock";
 import {
   checkShopOfferCode,
   loadShopperPerks,
+  checkStorefrontOnlinePayment,
+  createStorefrontPaymentLink,
   requestOrderWhatsAppConfirmation,
   submitStorefrontOrder,
+  type StorefrontOnlineGateway,
 } from "./storefrontClient";
 import { EllaUpiPayBlock } from "./EllaUpiPayBlock";
 import { ellaCopy } from "./storefrontTheme";
@@ -41,15 +44,15 @@ import { useLockBodyScroll } from "./ellaLockBody";
 import { loadSavedShopper, saveShopperDetails, shopperKeyFor } from "./websiteShopper";
 import { buildEllaOrderWhatsAppText, ellaShopWhatsAppUrl, openEllaWhatsApp } from "./ellaWhatsApp";
 import {
-  UPI_APPS,
-  buildUpiAppLink,
+  clearCheckoutDraft,
   clearSavedWebsiteOrder,
+  gatewayReturnSaysPaid,
   isPhoneBrowser,
+  readCheckoutDraft,
   readSavedWebsiteOrder,
-  upiAppLabel,
+  writeCheckoutDraft,
   writeSavedWebsiteOrder,
-  type UpiAppId,
-} from "./upiApps";
+} from "./websiteCheckout";
 
 type Step = "bag" | "details" | "payment" | "done";
 
@@ -76,27 +79,36 @@ export function EllaCartSheet({
   onOrderPlaced?: () => void;
 }) {
   useLockBodyScroll(true);
-  // An order saved just before a UPI app opened: after the phone comes back (often with a
-  // page reload) the shopper sees "Order placed" again, not an empty bag.
+  // The phone often reloads the store when the shopper comes back from paying. An order placed
+  // just before opens on "Order placed" again; a checkout on its way keeps its details and step.
   const [savedOrder] = useState(() => readSavedWebsiteOrder(slug));
-  const [step, setStep] = useState<Step>(savedOrder ? "done" : "bag");
+  const [draft] = useState(() => (savedOrder ? null : readCheckoutDraft(slug)));
+  const [rawStep, setStep] = useState<Step>(savedOrder ? "done" : draft?.step ?? "bag");
+  // A restored checkout waits on the bag until the bag itself is back (it reloads after the page).
+  const step: Step = (rawStep === "details" || rawStep === "payment") && cart.length === 0 ? "bag" : rawStep;
   // A shopper who ordered from this phone/computer before gets their details filled in.
   const [saved] = useState(() => loadSavedShopper(slug));
-  const [customerName, setCustomerName] = useState(saved?.customerName ?? "");
-  const [customerPhone, setCustomerPhone] = useState(saved?.customerPhone ?? "");
-  const [address, setAddress] = useState(saved?.address ?? "");
-  const [pincode, setPincode] = useState(saved?.pincode ?? "");
+  const [customerName, setCustomerName] = useState(draft?.customerName || saved?.customerName || "");
+  const [customerPhone, setCustomerPhone] = useState(draft?.customerPhone || saved?.customerPhone || "");
+  const [address, setAddress] = useState(draft?.address || saved?.address || "");
+  const [pincode, setPincode] = useState(draft?.pincode || saved?.pincode || "");
   const [method, setMethod] = useState<EllaPaymentMethod>("upi");
   const [upiReference, setUpiReference] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [orderRef, setOrderRef] = useState(savedOrder?.ref ?? "");
   const [orderWaHref, setOrderWaHref] = useState<string | null>(savedOrder?.waHref ?? null);
-  const [paidInApp, setPaidInApp] = useState<UpiAppId | null>(savedOrder?.payApp ?? null);
+  // Shop with its own payment gateway (Razorpay / PhonePe): each order gets a payment page that
+  // opens Google Pay / PhonePe / Paytm. Without one, the order's QR / UPI ID (apps refuse a plain
+  // UPI ID opened from a website: NPCI allows that only for verified merchants).
+  const [gateway, setGateway] = useState<StorefrontOnlineGateway | null>(null);
+  const [showQr, setShowQr] = useState(false);
+  const [paymentUrl, setPaymentUrl] = useState<string | null>(savedOrder?.paymentUrl ?? null);
   const [paidAmount, setPaidAmount] = useState(savedOrder?.amount ?? 0);
+  const [linkFailed, setLinkFailed] = useState(false);
+  const [paidOnGateway] = useState(() => Boolean(savedOrder?.paymentUrl) && gatewayReturnSaysPaid(window.location.search));
   const [upiCopied, setUpiCopied] = useState(false);
-  // Google Pay / PhonePe refuse amount links to a personal UPI ID ("exceeded the bank limit");
-  // paying the copied ID by hand is a normal person-to-person payment and goes through.
+  // Paying the copied UPI ID by hand is a normal UPI payment and goes through for any UPI ID.
   const copyUpiId = async () => {
     if (!upiId) return;
     try {
@@ -181,8 +193,25 @@ export function EllaCartSheet({
   // Closing after an order was placed forgets it, so the bag opens normally next time.
   const closeSheet = useCallback(() => {
     if (step === "done") clearSavedWebsiteOrder(slug);
+    clearCheckoutDraft(slug);
     onClose();
   }, [step, slug, onClose]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void checkStorefrontOnlinePayment(slug).then((next) => {
+      if (!cancelled) setGateway(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [slug]);
+
+  // Keep the checkout for this tab while it is on its way, so a reload after paying loses nothing.
+  useEffect(() => {
+    if (rawStep !== "details" && rawStep !== "payment") return;
+    writeCheckoutDraft(slug, { step: rawStep, customerName, customerPhone, address, pincode, savedAt: Date.now() });
+  }, [slug, rawStep, customerName, customerPhone, address, pincode]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -232,36 +261,19 @@ export function EllaCartSheet({
   };
 
   /**
-   * `app`: the shopper tapped PhonePe / Google Pay / … — the order is saved first (no UTR
-   * needed), then the app opens with the amount. Without `app` the shopper already paid
-   * (QR on a computer) and types the UTR.
+   * `online`: the shop has a payment gateway — the order is saved first (holds the stock), then
+   * a payment page for it opens (Google Pay / PhonePe / Paytm / cards); the gateway tells the shop
+   * when it is paid. `manual`: the shopper paid the QR / UPI ID and types the UPI reference.
    */
-  const placeOrder = async (app?: UpiAppId) => {
+  const placeOrder = async (mode: "online" | "manual" = "manual") => {
     setError(null);
-    const payLink =
-      app && upiId && payNow > 0
-        ? buildUpiAppLink(
-            app,
-            {
-              upiId,
-              payeeName: (upiBusinessName || shopName || "").trim() || "Store",
-              amount: payNow,
-              note: `Order ${cart.map((l) => l.code).join(",")}`.slice(0, 40),
-            },
-            navigator.userAgent,
-          )
-        : "";
-    if (app && !payLink) {
-      setError("UPI is not set up for this store. Please send the order on WhatsApp.");
-      return;
-    }
-    const detailsCheck = validateEllaOrderDetails(customer, payNow > 0 && !app ? method : "cod", upiReference);
+    const online = mode === "online" && gateway !== null && payNow > 0;
+    const detailsCheck = validateEllaOrderDetails(customer, payNow > 0 && !online ? method : "cod", upiReference);
     if (detailsCheck.ok === false) {
       setError(detailsCheck.error);
       return;
     }
-    const payAppLabel = app ? upiAppLabel(app) : undefined;
-    const message = buildEllaOrderMessage({ cart, total, method, customer, upiReference, savings, payAppLabel });
+    const message = buildEllaOrderMessage({ cart, total, method, customer, upiReference, savings, payOnline: online });
     const checked = validateEnquiryInput({
       customerName,
       customerPhone: mobile ?? customerPhone,
@@ -324,17 +336,28 @@ export function EllaCartSheet({
         pincode: pincode.trim(),
       });
       onOrderPlaced?.();
+      clearCheckoutDraft(slug);
       setOrderRef(ref);
       setOrderWaHref(waHref);
-      setStep("done");
-      if (app) {
+      if (online) {
         // Saved with the shop: now the bag can go, and a reload still shows this order.
-        writeSavedWebsiteOrder(slug, { ref, waHref, payApp: app, amount: payNow, savedAt: Date.now() });
-        setPaidInApp(app);
+        const link = await createStorefrontPaymentLink({
+          slug,
+          customerPhone: checked.value.customerPhone,
+          message: checked.value.message ?? message,
+          orderRef: ref,
+          returnUrl: `${window.location.origin}${window.location.pathname}`,
+        });
+        const url = link.ok ? link.paymentUrl : null;
+        writeSavedWebsiteOrder(slug, { ref, waHref, paymentUrl: url, amount: payNow, savedAt: Date.now() });
+        setPaymentUrl(url);
         setPaidAmount(payNow);
+        setLinkFailed(!url);
         onCartChange([]);
-        window.location.href = payLink;
+        setStep("done");
+        if (url) window.location.href = url;
       } else {
+        setStep("done");
         openEllaWhatsApp(waHref);
       }
     } catch {
@@ -582,9 +605,11 @@ export function EllaCartSheet({
                   active={method === "upi"}
                   title="UPI — pay now"
                   body={
-                    onPhone && upiId
-                      ? "Tap your UPI app below. It opens with the amount filled in; your order is saved first."
-                      : "Scan the QR with any UPI app, then paste the reference number so the studio can verify it."
+                    gateway
+                      ? "Google Pay, PhonePe, Paytm or card on a secure payment page. The shop sees your payment at once."
+                      : onPhone
+                        ? "Save the QR and scan it from your gallery in any UPI app, or pay the UPI ID. Then type the UPI reference."
+                        : "Scan the QR with any UPI app, then type the UPI reference so the shop can verify it."
                   }
                   amount={formatStorefrontPrice(total)}
                   onPick={setMethod}
@@ -601,63 +626,53 @@ export function EllaCartSheet({
                 ) : null}
               </div>
 
-              {onPhone && upiId && payNow > 0 ? (
-                <div className="ella-upi-apps" role="group" aria-label="Pay with a UPI app">
-                  {UPI_APPS.map((app) => (
-                    <button
-                      key={app.id}
-                      type="button"
-                      className={`ella-upi-app ella-upi-app-${app.id}`}
-                      disabled={submitting}
-                      onClick={() => void placeOrder(app.id)}
-                    >
-                      <UpiAppMark app={app.id} />
-                      <span className="ella-upi-app-name">{app.label}</span>
-                      <span className="ella-upi-app-amount">Pay {formatStorefrontPrice(payNow)}</span>
-                    </button>
-                  ))}
-                  <p className="ella-form-note ella-upi-apps-note">
-                    {submitting ? "Saving your order" : `Pays ${upiId}. Your order is saved before the app opens.`}
+              {gateway && payNow > 0 ? (
+                <div className="ella-online-pay">
+                  <button
+                    type="button"
+                    className="ella-btn ella-online-pay-btn"
+                    disabled={submitting}
+                    onClick={() => void placeOrder("online")}
+                  >
+                    {submitting ? "Opening payment page" : `Place order & pay ${formatStorefrontPrice(payNow)}`}
+                  </button>
+                  <p className="ella-form-note">
+                    Your order is saved first, then the payment page opens with Google Pay, PhonePe, Paytm and other
+                    UPI apps.
                   </p>
-                  <div className="ella-upi-manual">
-                    <p className="ella-form-note">
-                      App says &quot;bank limit&quot; or &quot;declined&quot;? Pay {formatStorefrontPrice(payNow)} another way:
-                      copy the UPI ID and pay it by hand, or save the QR below and scan it from your gallery. Then type
-                      the UPI reference below and place the order.
-                    </p>
-                    <button type="button" className="ella-btn ella-btn-outline" onClick={() => void copyUpiId()}>
+                  {upiId && !showQr ? (
+                    <button type="button" className="ella-link-underline ella-online-pay-alt" onClick={() => setShowQr(true)}>
+                      Pay by UPI QR / UPI ID instead
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+              {!gateway || payNow <= 0 || showQr ? (
+                <>
+                  <EllaUpiPayBlock
+                    upiId={upiId}
+                    upiBusinessName={upiBusinessName || shopName}
+                    amount={payNow}
+                    note={`Order ${cart.map((l) => l.code).join(",")}`.slice(0, 40)}
+                    saveQr={onPhone}
+                  />
+                  {upiId && payNow > 0 ? (
+                    <button type="button" className="ella-btn ella-btn-outline ella-copy-upi" onClick={() => void copyUpiId()}>
                       {upiCopied ? "UPI ID copied" : `Copy UPI ID ${upiId}`}
                     </button>
-                    <EllaUpiPayBlock
-                      upiId={upiId}
-                      upiBusinessName={upiBusinessName || shopName}
-                      amount={payNow}
-                      note={`Order ${cart.map((l) => l.code).join(",")}`.slice(0, 40)}
-                      saveQr
+                  ) : null}
+                  <label className="ella-utr-field">
+                    <span>UPI reference number</span>
+                    <input
+                      value={upiReference}
+                      onChange={(e) => setUpiReference(e.target.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 24))}
+                      inputMode="numeric"
+                      placeholder="12-digit UTR from your payment app"
+                      required
                     />
-                  </div>
-                </div>
-              ) : (
-                <EllaUpiPayBlock
-                  upiId={upiId}
-                  upiBusinessName={upiBusinessName || shopName}
-                  amount={payNow}
-                  note={`Ella order ${cart.map((l) => l.code).join(",").slice(0, 40)}`}
-                />
-              )}
-              {onPhone && upiId && payNow > 0 ? (
-                <p className="ella-form-note">Already paid another way? Type the UPI reference and place the order.</p>
+                  </label>
+                </>
               ) : null}
-              <label className="ella-utr-field">
-                <span>UPI reference number</span>
-                <input
-                  value={upiReference}
-                  onChange={(e) => setUpiReference(e.target.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 24))}
-                  inputMode="numeric"
-                  placeholder="12-digit UTR from your payment app"
-                  required
-                />
-              </label>
 
               <div className="ella-pay-summary">
                 {savings.codeDiscount > 0 ? (
@@ -693,9 +708,16 @@ export function EllaCartSheet({
               {error ? <p className="ella-error">{error}</p> : null}
 
               <div className="ella-form-actions">
-                <button type="button" className="ella-btn" disabled={submitting} onClick={() => void placeOrder()}>
-                  {submitting ? "Placing order" : onPhone && upiId && payNow > 0 ? "I have paid — place order" : "Place order"}
-                </button>
+                {!gateway || payNow <= 0 || showQr ? (
+                  <button
+                    type="button"
+                    className={gateway && payNow > 0 ? "ella-btn ella-btn-outline" : "ella-btn"}
+                    disabled={submitting}
+                    onClick={() => void placeOrder("manual")}
+                  >
+                    {submitting ? "Placing order" : payNow > 0 ? "I have paid — place order" : "Place order"}
+                  </button>
+                ) : null}
                 <button type="button" className="ella-btn ella-btn-outline" onClick={() => setStep("details")}>
                   Back
                 </button>
@@ -707,12 +729,36 @@ export function EllaCartSheet({
           {step === "done" ? (
             <div className="ella-success" role="status">
               <div className="ella-display ella-success-title">Thank you</div>
-              {paidInApp ? (
+              {paidOnGateway ? (
                 <p>
-                  Order {orderRef} is saved with the shop. Finish paying {paidAmount > 0 ? formatStorefrontPrice(paidAmount) : ""}{" "}
-                  in {upiAppLabel(paidInApp)}; the shop checks the payment and confirms on WhatsApp. If the app did not
-                  open, send the order on WhatsApp below and pay to {upiId || "the shop's UPI ID"}.
+                  Order {orderRef} is paid{paidAmount > 0 ? ` (${formatStorefrontPrice(paidAmount)})` : ""}. The shop
+                  sees the payment and confirms on WhatsApp.
                 </p>
+              ) : paymentUrl ? (
+                <>
+                  <p>
+                    Order {orderRef} is saved with the shop. If you have not finished paying{" "}
+                    {paidAmount > 0 ? formatStorefrontPrice(paidAmount) : ""} yet, open the payment page again.
+                  </p>
+                  <a className="ella-btn" href={paymentUrl}>
+                    Pay {paidAmount > 0 ? formatStorefrontPrice(paidAmount) : "now"}
+                  </a>
+                </>
+              ) : linkFailed ? (
+                <>
+                  <p>
+                    Order {orderRef} is saved with the shop, but the payment page did not open. Pay{" "}
+                    {paidAmount > 0 ? formatStorefrontPrice(paidAmount) : "the amount"} by the QR or UPI ID below and send
+                    the payment screenshot on WhatsApp.
+                  </p>
+                  <EllaUpiPayBlock
+                    upiId={upiId}
+                    upiBusinessName={upiBusinessName || shopName}
+                    amount={paidAmount}
+                    note={`Order ${orderRef}`}
+                    saveQr={onPhone}
+                  />
+                </>
               ) : (
                 <p>
                   Order {orderRef} is in. We will mark payment verified once your UPI reference lands — usually within an hour on working days.
@@ -749,7 +795,7 @@ export function EllaCartSheet({
               {orderWaHref ? (
                 <div className="ella-wa-confirm">
                   <p>
-                    {paidInApp
+                    {linkFailed
                       ? "After paying, send the order with your payment screenshot on WhatsApp so the shop can confirm it faster."
                       : "Send your order details to the studio on WhatsApp so we can confirm it faster."}
                   </p>
@@ -815,16 +861,6 @@ function PayOption({
         <span className="ella-pay-body">{body}</span>
       </span>
     </button>
-  );
-}
-
-/** Simple coloured marks (not the apps' own logos) so each button is easy to spot. */
-function UpiAppMark({ app }: { app: UpiAppId }) {
-  const letter = app === "phonepe" ? "Pe" : app === "gpay" ? "G" : app === "paytm" ? "P" : "₹";
-  return (
-    <span className={`ella-upi-app-mark ella-upi-app-mark-${app}`} aria-hidden="true">
-      {letter}
-    </span>
   );
 }
 

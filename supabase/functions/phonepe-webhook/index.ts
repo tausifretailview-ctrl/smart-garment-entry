@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { markWebsiteOrderPaidOnline } from "../_shared/websiteOrderPayment.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -95,7 +96,8 @@ serve(async (req) => {
     // organization's own salt key. Nothing is acted on before verification.
     const { data: paymentLink, error: linkError } = await supabase
       .from('payment_links')
-      .select('id, organization_id, sale_id, legacy_invoice_id, amount, status')
+      // '*' so website_order_id (SQL 200) is read when it exists, without failing before it does.
+      .select('*')
       .eq('gateway_link_id', transactionId)
       .maybeSingle();
 
@@ -169,6 +171,18 @@ serve(async (req) => {
     }
 
     const gatewayPaymentId: string = responseData?.data?.transactionId ?? transactionId;
+
+    // A website order (SQL 200) has no bill yet: mark the order paid online instead of writing a
+    // receipt against a sale. The shop bills it later from Website → Order Book.
+    if (paymentLink.website_order_id && !paymentLink.sale_id) {
+      const { error: orderError } = await markWebsiteOrderPaidOnline(supabase, paymentLink, amount, gatewayPaymentId);
+      if (orderError) {
+        console.error('PhonePe webhook: website order update failed:', orderError);
+        return json({ error: 'Failed to record payment' }, 500);
+      }
+      console.log(`PhonePe webhook: website order paid ${amount}`);
+      return json({ success: true });
+    }
 
     // Receipt voucher, not a direct paid_amount write: the existing triggers
     // recompute the sale total and the customer ledger from it.

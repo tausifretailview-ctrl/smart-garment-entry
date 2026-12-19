@@ -433,3 +433,50 @@ export async function requestTryOn(payload: {
     return { ok: false, error: "No internet connection. Please try again." };
   }
 }
+
+export type StorefrontOnlineGateway = "razorpay" | "phonepe";
+
+function storefrontFunctionUrl(name: string): { url: string; headers: Record<string, string> } {
+  const key = String(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "");
+  return {
+    url: `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${name}`,
+    headers: { "Content-Type": "application/json", apikey: key, Authorization: `Bearer ${key}` },
+  };
+}
+
+/**
+ * Does this shop take payments through its own gateway (Settings → Payments, live keys)?
+ * Then every website order gets a payment link that opens Google Pay / PhonePe / Paytm.
+ * Any failure (function not deployed, network) means "no": the QR / UPI ID checkout stays.
+ */
+export async function checkStorefrontOnlinePayment(slug: string): Promise<StorefrontOnlineGateway | null> {
+  try {
+    const { url, headers } = storefrontFunctionUrl("storefront-payment-link");
+    const res = await fetch(url, { method: "POST", headers, body: JSON.stringify({ mode: "check", slug }) });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { gateway?: unknown };
+    return data.gateway === "razorpay" || data.gateway === "phonepe" ? data.gateway : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Payment page for an order that was just saved (the server reads the amount from that order). */
+export async function createStorefrontPaymentLink(payload: {
+  slug: string;
+  customerPhone: string;
+  message: string;
+  orderRef: string;
+  returnUrl: string;
+}): Promise<{ ok: true; paymentUrl: string } | { ok: false; error: string }> {
+  try {
+    const { url, headers } = storefrontFunctionUrl("storefront-payment-link");
+    const res = await fetch(url, { method: "POST", headers, body: JSON.stringify({ mode: "create", ...payload }) });
+    const data = (await res.json().catch(() => null)) as { paymentUrl?: unknown; error?: unknown } | null;
+    const paymentUrl = typeof data?.paymentUrl === "string" ? data.paymentUrl : "";
+    if (res.ok && /^https:\/\//.test(paymentUrl)) return { ok: true, paymentUrl };
+    return { ok: false, error: typeof data?.error === "string" ? data.error : "Could not open the payment page" };
+  } catch {
+    return { ok: false, error: "Could not open the payment page" };
+  }
+}

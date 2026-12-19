@@ -77,6 +77,10 @@ export type WebsiteEnquiry = {
   /** Bill made from this website order. */
   sale_id?: string | null;
   billed_at?: string | null;
+  /** Paid on the shop's payment gateway page (Razorpay / PhonePe webhook, SQL 200). */
+  online_paid_amount?: number | string | null;
+  online_paid_at?: string | null;
+  online_payment_id?: string | null;
 };
 
 export type PublicStorefrontShop = {
