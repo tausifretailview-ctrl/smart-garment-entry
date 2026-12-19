@@ -87,18 +87,24 @@ export function buildEllaOrderMessage(input: {
   upiReference?: string;
   /** Offer code / reward points the shopper used; `total` is already after them. */
   savings?: EllaOrderSavings;
+  /** UPI app the shopper opened from the website; the order is saved before paying. */
+  payAppLabel?: string;
 }): string {
-  const { cart, total, method, customer, upiReference, savings } = input;
+  const { cart, total, method, customer, upiReference, savings, payAppLabel } = input;
   const payNow = ellaPayableNow(total, method);
   const later = ellaOrderDueLater(total, method);
+  // Saved just before the UPI app opens: the money is not confirmed yet.
+  const payPending = Boolean(payAppLabel) && !upiReference?.trim() && payNow > 0;
 
   const parts = [
     "STORE ORDER",
     ellaOrderLinesText(cart),
     ...ellaSavingsLines(savings, "short"),
     `Total ${formatStorefrontPrice(total)}`,
-    `Pay ${ellaPaymentMethodLabel(method)}`,
-    payNow > 0 ? `Paid now ${formatStorefrontPrice(payNow)}` : null,
+    payPending
+      ? `Pay ${formatStorefrontPrice(payNow)} by UPI in ${payAppLabel} (not checked - see bank)`
+      : `Pay ${ellaPaymentMethodLabel(method)}`,
+    payNow > 0 && !payPending ? `Paid now ${formatStorefrontPrice(payNow)}` : null,
     later > 0 ? `Due later ${formatStorefrontPrice(later)}` : null,
     upiReference ? `UTR ${upiReference.trim()}` : null,
     customer.address ? `Ship: ${customer.address.replace(/\s+/g, " ").trim()}` : null,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { validateEnquiryInput } from "@/lib/storefrontEnquiry";
 import { formatStorefrontPrice } from "@/lib/storefrontStock";
 import {
@@ -40,6 +40,16 @@ import {
 import { useLockBodyScroll } from "./ellaLockBody";
 import { loadSavedShopper, saveShopperDetails, shopperKeyFor } from "./websiteShopper";
 import { buildEllaOrderWhatsAppText, ellaShopWhatsAppUrl, openEllaWhatsApp } from "./ellaWhatsApp";
+import {
+  UPI_APPS,
+  buildUpiAppLink,
+  clearSavedWebsiteOrder,
+  isPhoneBrowser,
+  readSavedWebsiteOrder,
+  upiAppLabel,
+  writeSavedWebsiteOrder,
+  type UpiAppId,
+} from "./upiApps";
 
 type Step = "bag" | "details" | "payment" | "done";
 
@@ -66,7 +76,10 @@ export function EllaCartSheet({
   onOrderPlaced?: () => void;
 }) {
   useLockBodyScroll(true);
-  const [step, setStep] = useState<Step>("bag");
+  // An order saved just before a UPI app opened: after the phone comes back (often with a
+  // page reload) the shopper sees "Order placed" again, not an empty bag.
+  const [savedOrder] = useState(() => readSavedWebsiteOrder(slug));
+  const [step, setStep] = useState<Step>(savedOrder ? "done" : "bag");
   // A shopper who ordered from this phone/computer before gets their details filled in.
   const [saved] = useState(() => loadSavedShopper(slug));
   const [customerName, setCustomerName] = useState(saved?.customerName ?? "");
@@ -77,8 +90,11 @@ export function EllaCartSheet({
   const [upiReference, setUpiReference] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [orderRef, setOrderRef] = useState("");
-  const [orderWaHref, setOrderWaHref] = useState<string | null>(null);
+  const [orderRef, setOrderRef] = useState(savedOrder?.ref ?? "");
+  const [orderWaHref, setOrderWaHref] = useState<string | null>(savedOrder?.waHref ?? null);
+  const [paidInApp, setPaidInApp] = useState<UpiAppId | null>(savedOrder?.payApp ?? null);
+  const [paidAmount, setPaidAmount] = useState(savedOrder?.amount ?? 0);
+  const onPhone = useMemo(() => isPhoneBrowser(typeof navigator === "undefined" ? "" : navigator.userAgent), []);
   const [perks, setPerks] = useState<StorefrontPerks | null>(null);
   const [usePoints, setUsePoints] = useState(false);
   const [codeInput, setCodeInput] = useState("");
@@ -149,13 +165,19 @@ export function EllaCartSheet({
     }
   };
 
+  // Closing after an order was placed forgets it, so the bag opens normally next time.
+  const closeSheet = useCallback(() => {
+    if (step === "done") clearSavedWebsiteOrder(slug);
+    onClose();
+  }, [step, slug, onClose]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") closeSheet();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [closeSheet]);
 
   const customer: EllaCustomerDetails = { customerName, customerPhone, address, pincode };
 
@@ -196,14 +218,37 @@ export function EllaCartSheet({
     setStep("payment");
   };
 
-  const placeOrder = async () => {
+  /**
+   * `app`: the shopper tapped PhonePe / Google Pay / … — the order is saved first (no UTR
+   * needed), then the app opens with the amount. Without `app` the shopper already paid
+   * (QR on a computer) and types the UTR.
+   */
+  const placeOrder = async (app?: UpiAppId) => {
     setError(null);
-    const detailsCheck = validateEllaOrderDetails(customer, payNow > 0 ? method : "cod", upiReference);
+    const payLink =
+      app && upiId && payNow > 0
+        ? buildUpiAppLink(
+            app,
+            {
+              upiId,
+              payeeName: (upiBusinessName || shopName || "").trim() || "Store",
+              amount: payNow,
+              note: `Order ${cart.map((l) => l.code).join(",")}`.slice(0, 40),
+            },
+            navigator.userAgent,
+          )
+        : "";
+    if (app && !payLink) {
+      setError("UPI is not set up for this store. Please send the order on WhatsApp.");
+      return;
+    }
+    const detailsCheck = validateEllaOrderDetails(customer, payNow > 0 && !app ? method : "cod", upiReference);
     if (detailsCheck.ok === false) {
       setError(detailsCheck.error);
       return;
     }
-    const message = buildEllaOrderMessage({ cart, total, method, customer, upiReference, savings });
+    const payAppLabel = app ? upiAppLabel(app) : undefined;
+    const message = buildEllaOrderMessage({ cart, total, method, customer, upiReference, savings, payAppLabel });
     const checked = validateEnquiryInput({
       customerName,
       customerPhone: mobile ?? customerPhone,
@@ -269,7 +314,16 @@ export function EllaCartSheet({
       setOrderRef(ref);
       setOrderWaHref(waHref);
       setStep("done");
-      openEllaWhatsApp(waHref);
+      if (app) {
+        // Saved with the shop: now the bag can go, and a reload still shows this order.
+        writeSavedWebsiteOrder(slug, { ref, waHref, payApp: app, amount: payNow, savedAt: Date.now() });
+        setPaidInApp(app);
+        setPaidAmount(payNow);
+        onCartChange([]);
+        window.location.href = payLink;
+      } else {
+        openEllaWhatsApp(waHref);
+      }
     } catch {
       setError("Could not place the order. Please try again.");
     } finally {
@@ -282,7 +336,7 @@ export function EllaCartSheet({
 
   return (
     <>
-      <button type="button" className="ella-scrim" aria-label="Close bag" onClick={onClose} />
+      <button type="button" className="ella-scrim" aria-label="Close bag" onClick={closeSheet} />
       <section
         className="ella-sheet ella-sheet-tall"
         role="dialog"
@@ -297,7 +351,7 @@ export function EllaCartSheet({
                 {heading}
               </h2>
             </div>
-            <button type="button" className="ella-close" onClick={onClose} aria-label="Close">
+            <button type="button" className="ella-close" onClick={closeSheet} aria-label="Close">
               ×
             </button>
           </div>
@@ -514,7 +568,11 @@ export function EllaCartSheet({
                   id="upi"
                   active={method === "upi"}
                   title="UPI — pay now"
-                  body="Scan the QR or open any UPI app, then paste the reference number so the studio can verify it against the bank feed."
+                  body={
+                    onPhone && upiId
+                      ? "Tap your UPI app below. It opens with the amount filled in; your order is saved first."
+                      : "Scan the QR with any UPI app, then paste the reference number so the studio can verify it."
+                  }
                   amount={formatStorefrontPrice(total)}
                   onPick={setMethod}
                 />
@@ -530,12 +588,36 @@ export function EllaCartSheet({
                 ) : null}
               </div>
 
-              <EllaUpiPayBlock
-                upiId={upiId}
-                upiBusinessName={upiBusinessName || shopName}
-                amount={payNow}
-                note={`Ella order ${cart.map((l) => l.code).join(",").slice(0, 40)}`}
-              />
+              {onPhone && upiId && payNow > 0 ? (
+                <div className="ella-upi-apps" role="group" aria-label="Pay with a UPI app">
+                  {UPI_APPS.map((app) => (
+                    <button
+                      key={app.id}
+                      type="button"
+                      className={`ella-upi-app ella-upi-app-${app.id}`}
+                      disabled={submitting}
+                      onClick={() => void placeOrder(app.id)}
+                    >
+                      <UpiAppMark app={app.id} />
+                      <span className="ella-upi-app-name">{app.label}</span>
+                      <span className="ella-upi-app-amount">Pay {formatStorefrontPrice(payNow)}</span>
+                    </button>
+                  ))}
+                  <p className="ella-form-note ella-upi-apps-note">
+                    {submitting ? "Saving your order" : `Pays ${upiId}. Your order is saved before the app opens.`}
+                  </p>
+                </div>
+              ) : (
+                <EllaUpiPayBlock
+                  upiId={upiId}
+                  upiBusinessName={upiBusinessName || shopName}
+                  amount={payNow}
+                  note={`Ella order ${cart.map((l) => l.code).join(",").slice(0, 40)}`}
+                />
+              )}
+              {onPhone && upiId && payNow > 0 ? (
+                <p className="ella-form-note">Already paid another way? Type the UPI reference and place the order.</p>
+              ) : null}
               <label className="ella-utr-field">
                 <span>UPI reference number</span>
                 <input
@@ -582,7 +664,7 @@ export function EllaCartSheet({
 
               <div className="ella-form-actions">
                 <button type="button" className="ella-btn" disabled={submitting} onClick={() => void placeOrder()}>
-                  {submitting ? "Placing order" : "Place order"}
+                  {submitting ? "Placing order" : onPhone && upiId && payNow > 0 ? "I have paid — place order" : "Place order"}
                 </button>
                 <button type="button" className="ella-btn ella-btn-outline" onClick={() => setStep("details")}>
                   Back
@@ -595,9 +677,17 @@ export function EllaCartSheet({
           {step === "done" ? (
             <div className="ella-success" role="status">
               <div className="ella-display ella-success-title">Thank you</div>
-              <p>
-                Order {orderRef} is in. We will mark payment verified once your UPI reference lands — usually within an hour on working days.
-              </p>
+              {paidInApp ? (
+                <p>
+                  Order {orderRef} is saved with the shop. Finish paying {paidAmount > 0 ? formatStorefrontPrice(paidAmount) : ""}{" "}
+                  in {upiAppLabel(paidInApp)}; the shop checks the payment and confirms on WhatsApp. If the app did not
+                  open, send the order on WhatsApp below and pay to {upiId || "the shop's UPI ID"}.
+                </p>
+              ) : (
+                <p>
+                  Order {orderRef} is in. We will mark payment verified once your UPI reference lands — usually within an hour on working days.
+                </p>
+              )}
               <p className="ella-form-note">
                 Your details are saved on this device for next time. See this order and its bill any time under My orders.
               </p>
@@ -628,7 +718,11 @@ export function EllaCartSheet({
               ) : null}
               {orderWaHref ? (
                 <div className="ella-wa-confirm">
-                  <p>Send your order details to the studio on WhatsApp so we can confirm it faster.</p>
+                  <p>
+                    {paidInApp
+                      ? "After paying, send the order with your payment screenshot on WhatsApp so the shop can confirm it faster."
+                      : "Send your order details to the studio on WhatsApp so we can confirm it faster."}
+                  </p>
                   <a className="ella-btn ella-btn-wa" href={orderWaHref} target="_blank" rel="noreferrer">
                     <WhatsAppMark />
                     Send order on WhatsApp
@@ -640,6 +734,7 @@ export function EllaCartSheet({
                   type="button"
                   className={orderWaHref ? "ella-btn ella-btn-outline" : "ella-btn"}
                   onClick={() => {
+                    clearSavedWebsiteOrder(slug);
                     onCartChange([]);
                     onClose();
                   }}
@@ -690,6 +785,16 @@ function PayOption({
         <span className="ella-pay-body">{body}</span>
       </span>
     </button>
+  );
+}
+
+/** Simple coloured marks (not the apps' own logos) so each button is easy to spot. */
+function UpiAppMark({ app }: { app: UpiAppId }) {
+  const letter = app === "phonepe" ? "Pe" : app === "gpay" ? "G" : app === "paytm" ? "P" : "₹";
+  return (
+    <span className={`ella-upi-app-mark ella-upi-app-mark-${app}`} aria-hidden="true">
+      {letter}
+    </span>
   );
 }
 

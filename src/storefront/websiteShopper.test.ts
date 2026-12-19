@@ -25,6 +25,11 @@ describe("website shopper", () => {
     expect(parsed.dueLater).toBe(5248);
   });
 
+  it("hides the shop's unchecked-payment note", () => {
+    const parsed = parseOrderMessage("STORE ORDER · EN-1 x1 · Total ₹999 · Pay ₹999 by UPI in PhonePe (not checked - see bank)");
+    expect(parsed.payment).toBe("₹999 by UPI in PhonePe");
+  });
+
   it("labels order status for the shopper", () => {
     expect(shopperOrderStatusLabel("new", false)).toBe("Order placed");
     expect(shopperOrderStatusLabel("contacted", false)).toBe("Payment checked");

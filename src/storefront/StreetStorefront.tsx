@@ -31,6 +31,7 @@ import { isNewArrivalSlug, type PublicStorefrontSection } from "@/lib/websiteSec
 import { EllaCartSheet } from "./EllaCartSheet";
 import { EllaOrdersSheet } from "./EllaOrdersSheet";
 import { loadSavedShopper } from "./websiteShopper";
+import { readSavedWebsiteOrder } from "./upiApps";
 import { addToEllaCart, ellaCartCount, ellaCartLineKey, type EllaCartLine } from "./ellaCart";
 import { useLockBodyScroll } from "./ellaLockBody";
 import {
@@ -1086,7 +1087,8 @@ export function StreetStorefront({
   // (streetHeroRatio). The photo loads again when the window crosses the phone width.
   const [heroRatio, setHeroRatio] = useState<number | null>(null);
   const [cart, setCart] = useState<EllaCartLine[]>([]);
-  const [cartOpen, setCartOpen] = useState(false);
+  // Back from a UPI app (the page may have reloaded): show the order just placed.
+  const [cartOpen, setCartOpen] = useState(() => Boolean(readSavedWebsiteOrder(orgSlug)));
   const [ordersOpen, setOrdersOpen] = useState(false);
   // Shopper who ordered from this phone/computer before ("My orders" shows their orders).
   const [shopperName, setShopperName] = useState(() => loadSavedShopper(orgSlug)?.customerName ?? null);

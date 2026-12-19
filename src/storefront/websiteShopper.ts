@@ -136,7 +136,8 @@ export function parseOrderMessage(message: string): {
   return {
     itemsText,
     total: money(find("Total ")),
-    payment: find("Pay ") ?? null,
+    // "(not checked - see bank)" is the shop's note on a UPI-app order, not for the shopper.
+    payment: find("Pay ")?.replace(/\s*\(not checked[^)]*\)\s*$/i, "") || null,
     paidNow: money(find("Paid now ")),
     dueLater: money(find("Due later ")),
   };
