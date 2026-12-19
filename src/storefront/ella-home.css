@@ -452,6 +452,7 @@
   }
   .ella-store .storefront-floating-social-wa { background: #ffffff; color: #0b6b4a; }
   .ella-store .storefront-floating-social-ig { background: #ffffff; color: #201e1d; }
+  .ella-store .storefront-floating-social-ig { position: fixed; left: 24px; bottom: 24px; }
   .ella-store .storefront-floating-social-btn:hover {
     transform: translateY(-2px);
     box-shadow: 0 14px 32px rgba(32, 30, 29, 0.16);

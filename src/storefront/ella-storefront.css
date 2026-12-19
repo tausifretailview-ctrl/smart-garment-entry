@@ -2819,3 +2819,12 @@ body.ella-root {
   height: 28px;
   width: 28px;
 }
+
+/* PC: Instagram at the bottom left, WhatsApp stays bottom right */
+@media (min-width: 1024px) {
+  .storefront-floating-social-ig {
+    bottom: max(20px, env(safe-area-inset-bottom));
+    left: max(16px, env(safe-area-inset-left));
+    position: fixed;
+  }
+}
