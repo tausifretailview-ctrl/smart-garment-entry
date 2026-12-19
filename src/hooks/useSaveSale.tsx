@@ -146,6 +146,12 @@ interface SaleData {
   netAmount: number;
   creditApplied?: number;
   /**
+   * Set when the cashier billed a walk-in / typed party and the customer was only linked at save
+   * (attachSaleCustomerMasterId). The S/R typed on such a bill is the counter's own figure, not
+   * that customer's saved credit, so it is stored on the bill as for any walk-in.
+   */
+  srStoredOnBill?: boolean;
+  /**
    * Existing advance booking to consume after save via consumeAdvanceFIFO.
    * Reduces cashier tender only — do not subtract from persisted net_amount
    * and do not add it to paid_amount. Credit is applied after insert via apply_pos_credit.
@@ -1151,7 +1157,12 @@ export const useSaveSale = () => {
           customerPhone: saleData.customerPhone,
         });
         if (!linked) return saleData;
-        return { ...saleData, customerId: linked.id, customerName: linked.name ?? saleData.customerName };
+        return {
+          ...saleData,
+          customerId: linked.id,
+          customerName: linked.name ?? saleData.customerName,
+          srStoredOnBill: true,
+        };
       }
       const customerId = await linkOrCreateCustomerFromSaleParty(supabase, {
         organizationId,
@@ -1159,7 +1170,7 @@ export const useSaveSale = () => {
         customerPhone: saleData.customerPhone,
       });
       if (!customerId) return saleData;
-      return { ...saleData, customerId };
+      return { ...saleData, customerId, srStoredOnBill: true };
     } catch (err) {
       console.error("Could not add the POS customer to Customer Master:", err);
       return saleData;
@@ -1658,8 +1669,14 @@ export const useSaveSale = () => {
           // POS credit is added by apply_pos_credit after insert. Writing it here
           // would double sale_return_adjust. Walk-in bills have no customer credit
           // to apply later, so their same-bill return is stored directly.
+          // A walk-in mobile linked to its customer only at save (customer points) is still a
+          // walk-in bill for S/R: POS/26-27/136 (PRCM) typed ₹799 S/R, the bill went on the
+          // mobile's customer, the S/R was sent to that customer's credit notes, there were none,
+          // and the bill was left "partial" with ₹799 due.
           sale_return_adjust:
-            saleType === "pos" && saleData.customerId ? 0 : saleData.saleReturnAdjust,
+            saleType === "pos" && saleData.customerId && !saleData.srStoredOnBill
+              ? 0
+              : saleData.saleReturnAdjust,
           round_off: saleData.roundOff,
           net_amount: saleData.netAmount,
           payment_method: finalPaymentMethod,
@@ -1794,7 +1811,7 @@ export const useSaveSale = () => {
       // Credit is awaited. A failure is returned to the cashier with the same
       // idempotency key — never fire-and-forget a money write.
       const creditResult = await applyPosBillCredit({
-        customerId: saleData.customerId,
+        customerId: saleData.srStoredOnBill ? null : saleData.customerId,
         saleId: sale.id,
         netAmount: saleData.netAmount,
         paidAmount: paidAmt,
@@ -2512,7 +2529,8 @@ export const useSaveSale = () => {
         ? await fetchLiveCreditNoteAdjustTotal(supabase, saleId)
         : 0;
       const creditPlan = planPosUpdateCredit({
-        customerId: saleData.customerId,
+        // Customer linked only at save: S/R is stored on the bill, like a walk-in.
+        customerId: saleData.srStoredOnBill ? null : saleData.customerId,
         previousCustomerId,
         storedSaleReturnAdjust: Number(existingSale?.sale_return_adjust || 0),
         liveCreditNoteAdjust: liveCnCredit,
@@ -2683,7 +2701,7 @@ export const useSaveSale = () => {
       // cashier (bill saved, still pending) with a retry instead of a lost save.
       const creditResult = creditPlan.applyCredit
         ? await applyPosBillCredit({
-            customerId: saleData.customerId,
+            customerId: saleData.srStoredOnBill ? null : saleData.customerId,
             saleId: sale.id,
             netAmount: saleData.netAmount,
             paidAmount: paidAmt,
@@ -3111,7 +3129,9 @@ export const useSaveSale = () => {
           flat_discount_percent: saleData.flatDiscountPercent,
           flat_discount_amount: saleData.flatDiscountAmount,
           // Walk-in: no customer credit to apply later, store the same-bill return directly.
-          sale_return_adjust: saleData.customerId ? 0 : saleData.saleReturnAdjust,
+          // Customer linked only at save: S/R stays on the bill (see saveSale).
+          sale_return_adjust:
+            saleData.customerId && !saleData.srStoredOnBill ? 0 : saleData.saleReturnAdjust,
           round_off: saleData.roundOff,
           net_amount: saleData.netAmount,
           payment_method: finalPaymentMethod,
@@ -3189,7 +3209,7 @@ export const useSaveSale = () => {
       }
 
       const creditResult = await applyPosBillCredit({
-        customerId: saleData.customerId,
+        customerId: saleData.srStoredOnBill ? null : saleData.customerId,
         saleId: sale.id,
         netAmount: saleData.netAmount,
         paidAmount: paidAmt,
