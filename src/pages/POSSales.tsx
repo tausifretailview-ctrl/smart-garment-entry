@@ -7695,15 +7695,19 @@ export default function POSSales() {
     await refreshHeldBills();
   };
 
-  // Delete a held bill (soft delete)
+  // Delete a held bill (soft delete). A held bill has already taken its items out of stock, so
+  // it goes through soft_delete_sale, which puts the stock back and marks the lines deleted.
+  // (Setting sales.deleted_at directly left the stock out: VELVET, Hold/26-27/3, Aug 2026.)
   const handleDeleteHeldBill = async (billId: string) => {
     if (!confirm('Delete this held bill permanently?')) return;
     try {
-      const { error: holdDelError } = await supabase
-        .from('sales')
-        .update({ deleted_at: new Date().toISOString() } as any)
-        .eq('id', billId);
+      const { data: holdDelResult, error: holdDelError } = await supabase.rpc('soft_delete_sale', {
+        p_sale_id: billId,
+        p_user_id: user?.id as string,
+      });
       if (holdDelError) throw holdDelError;
+      const holdDel = holdDelResult as { success?: boolean; error?: string } | null;
+      if (holdDel && holdDel.success === false) throw new Error(holdDel.error || 'Could not delete the held bill');
       await refreshHeldBills();
       toast.success('Held bill deleted');
     } catch (err: any) {
