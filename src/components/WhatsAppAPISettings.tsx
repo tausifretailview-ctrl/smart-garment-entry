@@ -160,7 +160,7 @@ function WhatsAppWebhookConfigSection() {
 export const WhatsAppAPISettings = () => {
   const queryClient = useQueryClient();
   const { 
-    settings, 
+    savedSettings: settings, 
     settingsLoading, 
     updateSettingsAsync,
     isUpdating,
@@ -239,6 +239,7 @@ export const WhatsAppAPISettings = () => {
     invoice_pdf_template: "professional",
     wappconnect_pdf_invoice_template: "",
     wappconnect_single_message: false,
+    website_only: false,
     // Document header template (PDF embedded in template - bypasses 24h window)
     use_document_header_template: false,
     invoice_document_template_name: "",
@@ -319,6 +320,7 @@ export const WhatsAppAPISettings = () => {
         wappconnect_pdf_invoice_template:
           (settings as any).wappconnect_pdf_invoice_template?.trim() || "",
         wappconnect_single_message: (settings as any).wappconnect_single_message === true,
+        website_only: (settings as { website_only?: boolean }).website_only === true,
         // Document header template
         use_document_header_template: (settings as any).use_document_header_template || false,
         invoice_document_template_name: (settings as any).invoice_document_template_name || "",
@@ -478,6 +480,10 @@ export const WhatsAppAPISettings = () => {
       // Column arrives with the 20270117120000 migration; never send it before that.
       if (!settings || !("wappconnect_single_message" in settings)) {
         delete (payload as { wappconnect_single_message?: boolean }).wappconnect_single_message;
+      }
+      // Column arrives with the 20271229120000 migration; never send it before that.
+      if (!settings || !("website_only" in settings)) {
+        delete (payload as { website_only?: boolean }).website_only;
       }
       const businessId = payload.business_id?.trim();
       const wabaId = payload.waba_id?.trim();
@@ -993,6 +999,33 @@ export const WhatsAppAPISettings = () => {
               />
               <Label htmlFor="is_active">Enable WhatsApp API Integration</Label>
             </div>
+          </div>
+
+          <div className="flex items-start justify-between gap-3 rounded-md border p-3">
+            <div className="space-y-1">
+              <Label htmlFor="website_only">Use WhatsApp for website only</Label>
+              <p className="text-xs text-muted-foreground">
+                When on, this number only sends website order messages to shoppers. Bills, quotations,
+                sale orders, payment receipts, pick lists, day close and birthday wishes are not sent on WhatsApp.
+                Test messages and Inbox replies still work.
+              </p>
+              {formData.website_only && !isWappConnect && (
+                <p className="text-xs text-amber-700 dark:text-amber-400">
+                  Website order messages go only from Ezzy ERP WhatsApp or WappConnect. Choose one of them above.
+                </p>
+              )}
+              {settings && !("website_only" in settings) && (
+                <p className="text-xs text-amber-700 dark:text-amber-400">
+                  Run the latest SQL update (website_only column) to use this switch.
+                </p>
+              )}
+            </div>
+            <Switch
+              id="website_only"
+              checked={formData.website_only}
+              onCheckedChange={(checked) => handleInputChange("website_only", checked)}
+              disabled={!formData.is_active || !settings || !("website_only" in settings)}
+            />
           </div>
 
           {!formData.is_active && (
