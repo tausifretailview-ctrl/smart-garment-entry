@@ -79,6 +79,14 @@ export function isCleanDashboardEnabled(saleSettings: unknown): boolean {
   return (saleSettings as Record<string, unknown>)[CLEAN_DASHBOARD_KEY] === true;
 }
 
+export const CLEAN_HIDE_OVERVIEW_KEY = "clean_dashboard_hide_overview";
+
+/** Settings → Company "Hide Overview tab" (with Clean Dashboard on): home shows only the buttons. */
+export function isCleanOverviewHidden(saleSettings: unknown): boolean {
+  if (!isCleanDashboardEnabled(saleSettings)) return false;
+  return (saleSettings as Record<string, unknown>)[CLEAN_HIDE_OVERVIEW_KEY] === true;
+}
+
 /** Every button with its starting on/off state: the shape saved in dashboard_settings. */
 export function defaultCleanTileChoice(tiles: CleanTile[] = CLEAN_TILES): Record<string, boolean> {
   const out: Record<string, boolean> = {};
