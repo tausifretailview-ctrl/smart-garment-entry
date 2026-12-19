@@ -202,6 +202,11 @@ serve(async (req) => {
       return await handleControl(supabaseAdmin, action, organizationId, phone);
     }
   }
+  // Any login of the shop may list its WhatsApp groups (Sale Order pick list → send to the staff group).
+  if (action === "groups") {
+    const { data: member } = await supabaseAdmin.rpc("user_belongs_to_org", { user_id: userId, org_id: organizationId });
+    if (member === true) return await handleControl(supabaseAdmin, action, organizationId);
+  }
   return json({ error: "Not authorized for this organization" }, 403);
 });
 

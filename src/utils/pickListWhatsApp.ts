@@ -21,6 +21,38 @@ export function rememberPickListNumber(phone: string) {
   }
 }
 
+/** Last WhatsApp group the pick list went to on this computer (shown first next time). */
+const LAST_GROUP_KEY = "ezzy.pickListWhatsAppGroup";
+
+export function readLastPickListGroupId(): string {
+  try {
+    return localStorage.getItem(LAST_GROUP_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function rememberPickListGroup(groupId: string) {
+  try {
+    localStorage.setItem(LAST_GROUP_KEY, groupId);
+  } catch {
+    /* private window: not remembered */
+  }
+}
+
+/** Groups to offer: the last one used first, then groups where the shop number is admin, then by name. */
+export function sortPickListGroups<T extends { id: string; name: string; isAdmin?: boolean }>(
+  groups: T[],
+  lastId: string,
+): T[] {
+  return [...groups].sort(
+    (a, b) =>
+      Number(b.id === lastId) - Number(a.id === lastId) ||
+      Number(Boolean(b.isAdmin)) - Number(Boolean(a.isAdmin)) ||
+      a.name.localeCompare(b.name),
+  );
+}
+
 /** Digits of a typed mobile, or "" when it is too short to be one. */
 export function cleanPickListPhone(raw: string): string {
   const t = raw.trim();

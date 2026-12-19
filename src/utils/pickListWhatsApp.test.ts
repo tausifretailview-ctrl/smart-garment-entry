@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPickListWhatsAppMessage, cleanPickListPhone } from "./pickListWhatsApp";
+import { buildPickListWhatsAppMessage, cleanPickListPhone, sortPickListGroups } from "./pickListWhatsApp";
 
 /** Sale Order → Print Available Stock → Send on WhatsApp (to staff or any number), Dec 2026. */
 describe("pick list WhatsApp send", () => {
@@ -23,5 +23,18 @@ describe("pick list WhatsApp send", () => {
     expect(m).toContain("- JINDAL TRADING COMPANY");
     expect(m).not.toContain("Party: \n");
     expect(buildPickListWhatsAppMessage({ businessName: "", orderNumber: "X", orderedPcs: 1 })).not.toContain("Party");
+  });
+
+  it("shows the last used group first, then admin groups, then by name", () => {
+    const g = sortPickListGroups(
+      [
+        { id: "1@g.us", name: "Zeta", isAdmin: false },
+        { id: "2@g.us", name: "Beta", isAdmin: true },
+        { id: "3@g.us", name: "Alpha", isAdmin: false },
+        { id: "4@g.us", name: "Godown staff", isAdmin: false },
+      ],
+      "4@g.us",
+    );
+    expect(g.map((x) => x.name)).toEqual(["Godown staff", "Beta", "Alpha", "Zeta"]);
   });
 });
