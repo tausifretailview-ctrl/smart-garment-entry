@@ -621,13 +621,20 @@ export function EllaCartSheet({
                   </p>
                   <div className="ella-upi-manual">
                     <p className="ella-form-note">
-                      App says &quot;bank limit&quot; or &quot;declined&quot;? Copy the UPI ID, pay{" "}
-                      {formatStorefrontPrice(payNow)} to it by hand in your UPI app (Pay to UPI ID), then type the UPI
-                      reference below and place the order.
+                      App says &quot;bank limit&quot; or &quot;declined&quot;? Pay {formatStorefrontPrice(payNow)} another way:
+                      copy the UPI ID and pay it by hand, or save the QR below and scan it from your gallery. Then type
+                      the UPI reference below and place the order.
                     </p>
                     <button type="button" className="ella-btn ella-btn-outline" onClick={() => void copyUpiId()}>
                       {upiCopied ? "UPI ID copied" : `Copy UPI ID ${upiId}`}
                     </button>
+                    <EllaUpiPayBlock
+                      upiId={upiId}
+                      upiBusinessName={upiBusinessName || shopName}
+                      amount={payNow}
+                      note={`Order ${cart.map((l) => l.code).join(",")}`.slice(0, 40)}
+                      saveQr
+                    />
                   </div>
                 </div>
               ) : (
