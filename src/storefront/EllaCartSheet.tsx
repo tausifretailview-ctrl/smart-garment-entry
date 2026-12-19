@@ -94,6 +94,19 @@ export function EllaCartSheet({
   const [orderWaHref, setOrderWaHref] = useState<string | null>(savedOrder?.waHref ?? null);
   const [paidInApp, setPaidInApp] = useState<UpiAppId | null>(savedOrder?.payApp ?? null);
   const [paidAmount, setPaidAmount] = useState(savedOrder?.amount ?? 0);
+  const [upiCopied, setUpiCopied] = useState(false);
+  // Google Pay / PhonePe refuse amount links to a personal UPI ID ("exceeded the bank limit");
+  // paying the copied ID by hand is a normal person-to-person payment and goes through.
+  const copyUpiId = async () => {
+    if (!upiId) return;
+    try {
+      await navigator.clipboard.writeText(upiId);
+      setUpiCopied(true);
+      window.setTimeout(() => setUpiCopied(false), 2500);
+    } catch {
+      window.prompt("Copy this UPI ID", upiId);
+    }
+  };
   const onPhone = useMemo(() => isPhoneBrowser(typeof navigator === "undefined" ? "" : navigator.userAgent), []);
   const [perks, setPerks] = useState<StorefrontPerks | null>(null);
   const [usePoints, setUsePoints] = useState(false);
@@ -606,6 +619,16 @@ export function EllaCartSheet({
                   <p className="ella-form-note ella-upi-apps-note">
                     {submitting ? "Saving your order" : `Pays ${upiId}. Your order is saved before the app opens.`}
                   </p>
+                  <div className="ella-upi-manual">
+                    <p className="ella-form-note">
+                      App says &quot;bank limit&quot; or &quot;declined&quot;? Copy the UPI ID, pay{" "}
+                      {formatStorefrontPrice(payNow)} to it by hand in your UPI app (Pay to UPI ID), then type the UPI
+                      reference below and place the order.
+                    </p>
+                    <button type="button" className="ella-btn ella-btn-outline" onClick={() => void copyUpiId()}>
+                      {upiCopied ? "UPI ID copied" : `Copy UPI ID ${upiId}`}
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <EllaUpiPayBlock

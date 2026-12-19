@@ -2293,6 +2293,19 @@ body.ella-root {
   text-align: center;
 }
 
+.ella-upi-manual {
+  border-top: 1px dashed var(--ella-gold-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  grid-column: 1 / -1;
+  padding-top: 12px;
+}
+
+.ella-upi-manual .ella-btn {
+  word-break: break-all;
+}
+
 /* --- forms, states ------------------------------------------------------- */
 
 .ella-form {
