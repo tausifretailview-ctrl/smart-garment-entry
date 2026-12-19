@@ -14281,6 +14281,7 @@ export type Database = {
           wappconnect_connected_number: string | null
           wappconnect_pdf_invoice_template: string | null
           wappconnect_single_message: boolean
+          website_only: boolean
           webhook_verify_token: string | null
         }
         ComputedFields: never
@@ -14358,6 +14359,7 @@ export type Database = {
           wappconnect_connected_number?: string | null
           wappconnect_pdf_invoice_template?: string | null
           wappconnect_single_message?: boolean
+          website_only?: boolean
           webhook_verify_token?: string | null
         }
         Update: {
@@ -14434,6 +14436,7 @@ export type Database = {
           wappconnect_connected_number?: string | null
           wappconnect_pdf_invoice_template?: string | null
           wappconnect_single_message?: boolean
+          website_only?: boolean
           webhook_verify_token?: string | null
         }
         Relationships: [
