@@ -46,7 +46,13 @@ test("1366px screen: every column fits, boxes show their whole value, net to the
   await discPct.fill("12.5");
   expect(await discPct.evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await expect(page.getByLabel("Line discount ₹").filter({ visible: true })).toHaveValue("129.17");
-  // 1033.33 − 129.17 = 904.16; GST 5% = 45.21; net 949.37.
+  // 1033.33 − 129.17 = 904.16; GST 5% = 45.21; net 949.37, rounded off to ₹949 (R/O −0.37).
+  await expect(footer).toHaveText("Net ₹949.00");
+  await expect(page.getByText("R/O ₹0.37").filter({ visible: true }).first()).toBeVisible();
+  // A round off typed by hand is kept: 0 gives the net to the paisa again.
+  const roundOff = page.getByTestId("return-round-off").filter({ visible: true });
+  await expect(roundOff).toHaveValue("-0.37");
+  await roundOff.fill("0");
   await expect(footer).toHaveText("Net ₹949.37");
   await page.screenshot({ path: test.info().outputPath("purchase-return-1366.png") });
 });
