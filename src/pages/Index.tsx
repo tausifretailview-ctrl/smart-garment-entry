@@ -2,7 +2,7 @@ import { getOrgSettingsRow, useSettings } from "@/hooks/useSettings";
 import { WholesaleLauncher } from "@/components/dashboard/WholesaleLauncher";
 import { LAUNCHER_VIEW_KEY, isWholesaleDashboardEnabled } from "@/lib/wholesaleLauncher";
 import { CleanDashboard } from "@/components/dashboard/CleanDashboard";
-import { isCleanDashboardEnabled } from "@/lib/cleanDashboard";
+import { isCleanDashboardEnabled, isCleanOverviewHidden } from "@/lib/cleanDashboard";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { flushSync } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1516,7 +1516,10 @@ const DashboardContent = () => {
   /** Settings → Company "Clean Dashboard": the board of chosen buttons (wins over the Apps launcher). */
   const cleanOn = isCleanDashboardEnabled(saleSettings);
   const launcherOn = cleanOn || isWholesaleDashboardEnabled(saleSettings);
-  const [view, setView] = useState<"apps" | "overview">(readLauncherView);
+  /** Settings → Company "Hide Overview tab": only the buttons, no figures page. */
+  const overviewHidden = isCleanOverviewHidden(saleSettings);
+  const [savedView, setView] = useState<"apps" | "overview">(readLauncherView);
+  const view = overviewHidden ? "apps" : savedView;
   const choose = (next: "apps" | "overview") => {
     setView(next);
     try {
@@ -1535,6 +1538,7 @@ const DashboardContent = () => {
   }
   return (
     <div className="relative h-full min-h-0 flex flex-col">
+      {!overviewHidden && (
       <div className="absolute right-3 top-3 z-10 flex rounded-full border border-slate-200 bg-white/90 p-0.5 text-xs font-semibold shadow-sm backdrop-blur" role="tablist" aria-label="Home view">
         {(["apps", "overview"] as const).map((v) => (
           <button
@@ -1552,6 +1556,7 @@ const DashboardContent = () => {
           </button>
         ))}
       </div>
+      )}
       <div className={cn("min-h-0 flex-1", view === "overview" && "pt-10")}>
         {view !== "apps" ? <DesktopDashboard /> : cleanOn ? <CleanDashboard /> : <WholesaleLauncher />}
       </div>

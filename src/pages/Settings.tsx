@@ -376,6 +376,8 @@ interface SaleSettings {
   wholesale_dashboard?: boolean;
   /** Home is a board of chosen colour buttons and the top menu bar is removed (Settings → Company). */
   clean_dashboard?: boolean;
+  /** With Clean Dashboard on: hide the "Overview" (figures) tab on home, buttons only. */
+  clean_dashboard_hide_overview?: boolean;
   /** Settings > Product: Industrial mode (Platform Admin feature `industrial_mode` + this switch). */
   industrial_mode?: IndustrialModeConfig;
   /** Settings > WhatsApp: gift voucher buttons (off until turned on). */
@@ -1648,6 +1650,30 @@ export default function Settings() {
                     })
                   }
                 />
+                {settings.sale_settings?.clean_dashboard === true && (
+                  <div className="mt-2 ml-4 flex items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+                    <Checkbox
+                      id="clean_dashboard_hide_overview"
+                      className="mt-0.5"
+                      checked={settings.sale_settings?.clean_dashboard_hide_overview === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            clean_dashboard_hide_overview: checked === true,
+                          },
+                        })
+                      }
+                    />
+                    <Label htmlFor="clean_dashboard_hide_overview" className="cursor-pointer">
+                      <span className="block text-sm font-medium">Hide Overview tab</span>
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        Home shows only the colour buttons. The Buttons / Overview switch and the figures page are removed for every user of this shop.
+                      </span>
+                    </Label>
+                  </div>
+                )}
               </div>
             </SettingsSection>
             <div className="grid grid-cols-1 xl:grid-cols-3 gap-3 items-start">

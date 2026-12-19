@@ -8,6 +8,7 @@ import {
   chosenCleanTiles,
   defaultCleanTileChoice,
   isCleanDashboardEnabled,
+  isCleanOverviewHidden,
 } from "./cleanDashboard";
 import { getMenuPermissionForPath } from "./menuPermissions";
 
@@ -54,5 +55,14 @@ describe("Clean Dashboard (home board of chosen buttons)", () => {
     const settings = read("src/pages/Settings.tsx");
     expect(settings).toContain('id="clean_dashboard"');
     expect(settings).toContain("checked={settings.sale_settings?.clean_dashboard === true}");
+  });
+});
+
+describe("isCleanOverviewHidden", () => {
+  it("is off unless Clean Dashboard and the switch are both on", () => {
+    expect(isCleanOverviewHidden(null)).toBe(false);
+    expect(isCleanOverviewHidden({ clean_dashboard_hide_overview: true })).toBe(false);
+    expect(isCleanOverviewHidden({ clean_dashboard: true })).toBe(false);
+    expect(isCleanOverviewHidden({ clean_dashboard: true, clean_dashboard_hide_overview: true })).toBe(true);
   });
 });
