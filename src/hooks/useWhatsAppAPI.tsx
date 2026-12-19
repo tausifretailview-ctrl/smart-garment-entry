@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { bestEffortWrite } from "@/lib/rollbackStep";
@@ -98,6 +99,8 @@ export interface WhatsAppSettings {
   wappconnect_pdf_invoice_template: string | null;
   /** Missing until the 20270117120000 migration runs. */
   wappconnect_single_message?: boolean;
+  /** Settings > WhatsApp > "Website only". Missing until the 20271229120000 SQL is run (treated as off). */
+  website_only?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -722,8 +725,17 @@ export const useWhatsAppAPI = () => {
     return stats;
   };
 
+  // "Website only": the shop's number sends website order messages only, so every bill,
+  // quotation, receipt and pick list screen sees WhatsApp as off. The settings page reads
+  // savedSettings (the row as saved).
+  const sendSettings = useMemo(
+    () => (settings && settings.website_only === true ? { ...settings, is_active: false } : settings),
+    [settings],
+  );
+
   return {
-    settings,
+    settings: sendSettings,
+    savedSettings: settings,
     settingsLoading,
     refetchSettings,
     maskedWappConnectInstanceId,

@@ -47,6 +47,8 @@ import {
   derivePurchaseReturnLineDiscount,
   inferPurchaseReturnTaxType,
   calculatePurchaseReturnTotals,
+  purchaseReturnAutoRoundOff,
+  withoutRoundOffIfMissing,
 } from "@/utils/purchaseReturnDc";
 import { inferPurchaseLineDiscount } from "@/utils/inferPurchaseLineDiscount";
 import {
@@ -179,6 +181,7 @@ type PurchaseReturnRouteState = {
     net_amount?: number;
     discount_percent?: number;
     discount_amount?: number;
+    round_off?: number | null;
     linked_bill_id?: string | null;
     is_dc?: boolean | null;
     payment_method?: string | null;
@@ -264,6 +267,9 @@ const PurchaseReturnEntry = () => {
   const [taxType, setTaxType] = useState<"exclusive" | "inclusive" | "dc">("exclusive");
   const [discountPercent, setDiscountPercent] = useState(0);
   const [discountAmount, setDiscountAmount] = useState(0);
+  /** Round off to the nearest rupee: worked out by itself until the user types one. */
+  const [roundOff, setRoundOff] = useState(0);
+  const [roundOffManual, setRoundOffManual] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -316,6 +322,10 @@ const PurchaseReturnEntry = () => {
 
     setDiscountPercent(Number(typedReturn.discount_percent || 0));
     setDiscountAmount(Number(typedReturn.discount_amount || 0));
+    if (typedReturn.round_off != null) {
+      setRoundOff(Number(typedReturn.round_off) || 0);
+      setRoundOffManual(true);
+    }
     setGrossAmount(Number(typedReturn.gross_amount || 0));
     setGstAmount(Number(typedReturn.gst_amount || 0));
     setNetAmount(Number(typedReturn.net_amount || 0));
@@ -360,6 +370,8 @@ const PurchaseReturnEntry = () => {
     setTaxType(data.taxType || "exclusive");
     setDiscountPercent(data.discountPercent || 0);
     setDiscountAmount(data.discountAmount || 0);
+    setRoundOff(Number(data.roundOff) || 0);
+    setRoundOffManual(!!data.roundOffManual);
   }, []);
 
   // Back on this page after switching window (Alt+W, tab, menu): the same unsaved bill again.
@@ -390,13 +402,15 @@ const PurchaseReturnEntry = () => {
         taxType,
         discountPercent,
         discountAmount,
+        roundOff,
+        roundOffManual,
         isEditMode,
         editId,
       });
     } else {
       updateCurrentData(null);
     }
-  }, [returnData, returnNumber, returnDate, lineItems, taxType, discountPercent, discountAmount, isEditMode, editId, updateCurrentData]);
+  }, [returnData, returnNumber, returnDate, lineItems, taxType, discountPercent, discountAmount, roundOff, roundOffManual, isEditMode, editId, updateCurrentData]);
 
   // Start auto-save
   useEffect(() => {
@@ -640,6 +654,15 @@ const PurchaseReturnEntry = () => {
     setNetAmount(totals.netAmount);
   }, [lineItems, taxType, discountAmount]);
 
+  // Net before round off (DC: no GST), and the final net the return is saved at.
+  const netBeforeRoundOff = taxType === "dc" ? round2(grossAmount - discountAmount) : netAmount;
+  const finalNetAmount = round2(netBeforeRoundOff + roundOff);
+
+  useEffect(() => {
+    if (roundOffManual) return;
+    setRoundOff(lineItems.length > 0 ? purchaseReturnAutoRoundOff(netBeforeRoundOff) : 0);
+  }, [netBeforeRoundOff, roundOffManual, lineItems.length]);
+
   // If DC mode is enabled, force per-line GST% to 0 so save/print are consistent.
   useEffect(() => {
     if (!isDC) return;
@@ -729,7 +752,7 @@ const PurchaseReturnEntry = () => {
       product_name: String(products.product_name || ""),
       brand: String(products.brand || ""),
       style: String(products.style || ""),
-      gst_per: Number(products.purchase_gst_percent || products.gst_per || 0),
+      gst_per: Number(products.purchase_gst_percent ?? products.gst_per ?? 0),
       hsn_code: String(products.hsn_code || ""),
       stock_qty: Number(v.stock_qty || 0),
       mrp: Number(v.mrp ?? 0),
@@ -1460,7 +1483,8 @@ const PurchaseReturnEntry = () => {
           gross_amount: grossAmount,
           is_dc: isDC,
           gst_amount: isDC ? 0 : gstAmount,
-          net_amount: isDC ? grossAmount - discountAmount : netAmount,
+          net_amount: finalNetAmount,
+          round_off: roundOff,
           notes: returnData.notes || null,
           payment_method: paymentMethodForReturnRow,
         };
@@ -1476,26 +1500,23 @@ const PurchaseReturnEntry = () => {
         // Note: missing column errors can be thrown (not only returned in `{ error }`), so we retry in catch.
         const updateReturnPromise = (async () => {
           try {
-            const { error } = await supabase
-              .from("purchase_returns" as any)
-              .update(updatePayload)
-              .eq("id", editId);
+            const { error } = await withoutRoundOffIfMissing(updatePayload, (p) =>
+              supabase.from("purchase_returns" as any).update(p).eq("id", editId),
+            );
 
             if (!error) return { error: null as any };
             if (!isMissingDcColumnError(error)) return { error };
 
-            const { error: fallbackError } = await supabase
-              .from("purchase_returns" as any)
-              .update(fallbackUpdatePayload)
-              .eq("id", editId);
+            const { error: fallbackError } = await withoutRoundOffIfMissing(fallbackUpdatePayload, (p) =>
+              supabase.from("purchase_returns" as any).update(p).eq("id", editId),
+            );
             return { error: fallbackError };
           } catch (err: any) {
             if (!isMissingDcColumnError(err)) throw err;
 
-            const { error: fallbackError } = await supabase
-              .from("purchase_returns" as any)
-              .update(fallbackUpdatePayload)
-              .eq("id", editId);
+            const { error: fallbackError } = await withoutRoundOffIfMissing(fallbackUpdatePayload, (p) =>
+              supabase.from("purchase_returns" as any).update(p).eq("id", editId),
+            );
             return { error: fallbackError };
           }
         })();
@@ -1526,7 +1547,7 @@ const PurchaseReturnEntry = () => {
             await recordPurchaseReturnJournalEntry(
               editId,
               currentOrganization!.id,
-              netAmount,
+              finalNetAmount,
               format(returnDate, "yyyy-MM-dd"),
               `Purchase return ${returnNumber}`,
               supabase,
@@ -1594,7 +1615,8 @@ const PurchaseReturnEntry = () => {
           gross_amount: grossAmount,
           is_dc: isDC,
           gst_amount: isDC ? 0 : gstAmount,
-          net_amount: isDC ? grossAmount - discountAmount : netAmount,
+          net_amount: finalNetAmount,
+          round_off: roundOff,
           notes: returnData.notes || null,
           return_number: freshReturnNumber,
           credit_status: "pending",
@@ -1639,19 +1661,15 @@ const PurchaseReturnEntry = () => {
         if (!returnRecord) {
           const { is_dc: _ignoreIsDc, ...fallbackHeaderPayload } = headerPayload;
           try {
-            const insertResult = await supabase
-              .from("purchase_returns" as any)
-              .insert(headerPayload)
-              .select()
-              .single();
+            const insertResult = await withoutRoundOffIfMissing(headerPayload, (p) =>
+              supabase.from("purchase_returns" as any).insert(p).select().single(),
+            );
 
             if (insertResult.error) {
               if (!isMissingDcColumnError(insertResult.error)) throw insertResult.error;
-              const fallbackInsertResult = await supabase
-                .from("purchase_returns" as any)
-                .insert(fallbackHeaderPayload)
-                .select()
-                .single();
+              const fallbackInsertResult = await withoutRoundOffIfMissing(fallbackHeaderPayload, (p) =>
+                supabase.from("purchase_returns" as any).insert(p).select().single(),
+              );
               if (fallbackInsertResult.error) throw fallbackInsertResult.error;
               returnRecord = fallbackInsertResult.data;
             } else {
@@ -1659,11 +1677,9 @@ const PurchaseReturnEntry = () => {
             }
           } catch (insertErr: any) {
             if (!isMissingDcColumnError(insertErr)) throw insertErr;
-            const fallbackInsertResult = await supabase
-              .from("purchase_returns" as any)
-              .insert(fallbackHeaderPayload)
-              .select()
-              .single();
+            const fallbackInsertResult = await withoutRoundOffIfMissing(fallbackHeaderPayload, (p) =>
+              supabase.from("purchase_returns" as any).insert(p).select().single(),
+            );
             if (fallbackInsertResult.error) throw fallbackInsertResult.error;
             returnRecord = fallbackInsertResult.data;
           }
@@ -1703,7 +1719,7 @@ const PurchaseReturnEntry = () => {
             await recordPurchaseReturnJournalEntry(
               prId,
               currentOrganization!.id,
-              netAmount,
+              finalNetAmount,
               format(returnDate, "yyyy-MM-dd"),
               `Purchase return ${freshReturnNumber}`,
               supabase,
@@ -1763,7 +1779,7 @@ const PurchaseReturnEntry = () => {
               reference_type: "supplier",
               reference_id: returnData.supplier_id,
               description: `Supplier Credit Note for Purchase Return: ${freshReturnNumber}`,
-              total_amount: netAmount,
+              total_amount: finalNetAmount,
               created_by: user?.id ?? null,
             })
             .select()
@@ -1823,8 +1839,8 @@ const PurchaseReturnEntry = () => {
     }
   };
 
-  const displayNetAmount = isDC ? grossAmount - discountAmount : netAmount;
-  const taxableAmount = isDC ? grossAmount - discountAmount : Math.max(0, displayNetAmount - gstAmount);
+  const displayNetAmount = finalNetAmount;
+  const taxableAmount = isDC ? grossAmount - discountAmount : Math.max(0, netBeforeRoundOff - gstAmount);
   const totalReturnQty = lineItems.reduce((sum, item) => sum + item.qty, 0);
   const isReturnHydrating = isEditMode && loadingReturn;
   const isReturnEditBlocked = isReturnHydrating || !!returnLoadError;
@@ -2426,6 +2442,34 @@ const PurchaseReturnEntry = () => {
                 placeholder="0"
                 className="w-[90px] h-11 text-[16px] text-right bg-white text-slate-900 font-extrabold font-mono border-2 border-slate-300 rounded-sm"
               />
+              <div className="w-px h-8 bg-black/15 mx-3 shrink-0" />
+              <span className="text-[14px] font-extrabold uppercase tracking-wide text-black mr-2 whitespace-nowrap">Round Off</span>
+              <Input
+                type="number"
+                step="0.01"
+                value={roundOff || ""}
+                onChange={(e) => {
+                  setRoundOffManual(true);
+                  setRoundOff(round2(parseFloat(e.target.value) || 0));
+                }}
+                onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                placeholder="0"
+                title="Worked out to the nearest rupee. Type to change it."
+                data-testid="return-round-off"
+                className="w-[90px] h-11 text-[16px] text-right bg-white text-slate-900 font-extrabold font-mono border-2 border-slate-300 rounded-sm"
+              />
+              {roundOffManual && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setRoundOffManual(false)}
+                  title="Round to the nearest rupee again"
+                  className="ml-1 h-9 px-2 text-[12px] font-bold text-slate-700 border border-slate-300"
+                >
+                  Auto
+                </Button>
+              )}
             </div>
             <div className="flex items-center gap-4 shrink-0">
               <div className="hidden md:flex flex-col gap-0.5 pl-4 border-l border-black/15">
@@ -2470,6 +2514,12 @@ const PurchaseReturnEntry = () => {
               <>
                 <span className="text-black/30">+</span>
                 <span>GST <span className="font-extrabold">₹{gstAmount.toFixed(2)}</span></span>
+              </>
+            )}
+            {roundOff !== 0 && (
+              <>
+                <span className="text-black/30">{roundOff > 0 ? "+" : "−"}</span>
+                <span>R/O <span className="font-extrabold">₹{Math.abs(roundOff).toFixed(2)}</span></span>
               </>
             )}
             <span className="text-black/30">=</span>

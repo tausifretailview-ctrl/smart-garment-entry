@@ -376,6 +376,8 @@ interface SaleSettings {
   wholesale_dashboard?: boolean;
   /** Home is a board of chosen colour buttons and the top menu bar is removed (Settings → Company). */
   clean_dashboard?: boolean;
+  /** With Clean Dashboard on: hide the "Overview" (figures) tab on home, buttons only. */
+  clean_dashboard_hide_overview?: boolean;
   /** Settings > Product: Industrial mode (Platform Admin feature `industrial_mode` + this switch). */
   industrial_mode?: IndustrialModeConfig;
   /** Settings > WhatsApp: gift voucher buttons (off until turned on). */
@@ -681,7 +683,7 @@ export default function Settings() {
   const { currentOrganization, organizations } = useOrganization();
   const manufacturerErpAvailable = useManufacturerERPAvailable();
   const industrialModeAvailable = useIndustrialModeAvailable();
-  const { data: cachedSettings } = useSettings();
+  const { data: cachedSettings, isSuccess: settingsLoaded, isError: settingsLoadFailed, refetch: refetchSettings } = useSettings();
   const settingsHydratedRef = useRef(false);
   /** The settings as loaded into the form (the columns Save writes). */
   const savedBaselineRef = useRef<Record<string, unknown> | null>(null);
@@ -1111,6 +1113,16 @@ export default function Settings() {
       toast({
         title: "Invalid purchase code alphabet",
         description: "Enter exactly 10 unique characters (A-Z or 0-9). First letter = 0, last = 9.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // The form is blank until the shop's settings load; saving then wiped the business details.
+    if (!settingsLoaded) {
+      toast({
+        title: "Settings not loaded yet",
+        description: "Wait for the business details to appear (or reload the page), then save.",
         variant: "destructive",
       });
       return;
@@ -1567,11 +1579,23 @@ export default function Settings() {
               size="sm"
               className="h-9 px-4 text-sm font-semibold shrink-0 bg-blue-600 hover:bg-blue-700 shadow-sm"
               onClick={handleSave}
-              disabled={loading}
+              disabled={loading || !settingsLoaded}
+              title={settingsLoaded ? undefined : "Settings are still loading"}
+              data-testid="settings-save"
             >
               <Save className="h-4 w-4 mr-1.5" />
               Save Settings
             </Button>
+            {settingsLoadFailed && (
+              <button
+                type="button"
+                className="text-xs font-semibold text-red-600 underline shrink-0"
+                onClick={() => void refetchSettings()}
+                data-testid="settings-load-retry"
+              >
+                Settings did not load. Try again
+              </button>
+            )}
           </div>
         </div>
 
@@ -1648,6 +1672,30 @@ export default function Settings() {
                     })
                   }
                 />
+                {settings.sale_settings?.clean_dashboard === true && (
+                  <div className="mt-2 ml-4 flex items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+                    <Checkbox
+                      id="clean_dashboard_hide_overview"
+                      className="mt-0.5"
+                      checked={settings.sale_settings?.clean_dashboard_hide_overview === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            clean_dashboard_hide_overview: checked === true,
+                          },
+                        })
+                      }
+                    />
+                    <Label htmlFor="clean_dashboard_hide_overview" className="cursor-pointer">
+                      <span className="block text-sm font-medium">Hide Overview tab</span>
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        Home shows only the colour buttons. The Buttons / Overview switch and the figures page are removed for every user of this shop.
+                      </span>
+                    </Label>
+                  </div>
+                )}
               </div>
             </SettingsSection>
             <div className="grid grid-cols-1 xl:grid-cols-3 gap-3 items-start">

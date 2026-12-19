@@ -14,6 +14,7 @@ import { parseStorefrontSignals } from "@/lib/storefrontSignals";
 import { parseStorefrontRequests, type StorefrontRequestKind } from "@/lib/storefrontRequests";
 import { parseStorefrontCurrency, parseStorefrontStrips } from "@/lib/storefrontStrips";
 import { enrichPublicStorefrontShop, type OrgPublicInfoSlice } from "./storefrontTheme";
+import { shopperAccountFromRpc, type ShopperAccount } from "./websiteShopper";
 import { offerFromRpc, perksFromRpc, type StorefrontOffer, type StorefrontPerks } from "./ellaPerks";
 import { parseStorefrontHideOutOfStock, storefrontVisibleProducts } from "@/lib/storefrontOutOfStock";
 import { applyStorefrontDiscount, parseStorefrontDiscount } from "@/lib/storefrontDiscount";
@@ -229,8 +230,10 @@ export async function submitStorefrontOrder(payload: {
   message: string;
   productId?: string | null;
   lines: Array<{ productId: string; variantId: string | null; qty: number; madeToOrder?: boolean }>;
+  /** SQL 198: remember the shopper on this browser and save them in Customer Master. */
+  shopper?: { key: string; address: string; pincode: string } | null;
 }): Promise<{ ok: boolean; error?: string; status?: number }> {
-  const { data, error } = await storefrontClient.rpc("submit_public_storefront_order" as never, {
+  const args = {
     p_slug: payload.slug,
     p_customer_name: payload.customerName,
     p_customer_phone: payload.customerPhone,
@@ -242,7 +245,20 @@ export async function submitStorefrontOrder(payload: {
       qty: line.qty,
       mto: line.madeToOrder === true,
     })),
-  } as never);
+  };
+  type RpcReply = { data: unknown; error: { code?: string; message?: string } | null };
+  let reply: RpcReply | null = null;
+  if (payload.shopper) {
+    reply = (await storefrontClient.rpc("submit_public_storefront_order_v2" as never, {
+      ...args,
+      p_shopper: payload.shopper,
+    } as never)) as RpcReply;
+  }
+  // No shopper, or a database without SQL 198: place the order the SQL 190 way.
+  if (!reply || (reply.error && isMissingRpcError(reply.error))) {
+    reply = (await storefrontClient.rpc("submit_public_storefront_order" as never, args as never)) as RpcReply;
+  }
+  const { data, error } = reply;
   if (error) {
     if (isMissingRpcError(error)) return submitStorefrontEnquiry(payload);
     return { ok: false, error: error.message || "Could not place the order" };
@@ -252,6 +268,20 @@ export async function submitStorefrontOrder(payload: {
     return { ok: false, error: result?.error || "Could not place the order", status: result?.status };
   }
   return { ok: true };
+}
+
+/** "My orders" (SQL 198): the orders placed from this browser. Null when unknown / not set up. */
+export async function loadStorefrontShopper(slug: string, key: string): Promise<ShopperAccount | null> {
+  try {
+    const { data, error } = await storefrontClient.rpc("get_public_storefront_shopper" as never, {
+      p_slug: slug,
+      p_key: key,
+    } as never);
+    if (error) return null;
+    return shopperAccountFromRpc(data);
+  } catch {
+    return null;
+  }
 }
 
 /** PostgREST "function not found" (the SQL that adds it has not run on this database). */

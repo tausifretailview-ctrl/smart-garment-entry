@@ -11,6 +11,9 @@ import { EllaEnquiryForm } from "./EllaEnquiryForm";
 import { EllaStorefrontHome } from "./EllaStorefrontHome";
 import { EllaProductSheet } from "./EllaProductSheet";
 import { EllaCartSheet } from "./EllaCartSheet";
+import { EllaOrdersSheet } from "./EllaOrdersSheet";
+import { loadSavedShopper } from "./websiteShopper";
+import { readSavedWebsiteOrder } from "./upiApps";
 import { ellaCartCount, type EllaCartLine } from "./ellaCart";
 import { useLockBodyScroll } from "./ellaLockBody";
 import { ellaWhatsAppNumber } from "./ellaWhatsApp";
@@ -44,7 +47,11 @@ export function EllaStorefront({
   const [selected, setSelected] = useState<EllaStorefrontProduct | null>(() => findById(initialProductId));
   const [generalOpen, setGeneralOpen] = useState(false);
   const [cart, setCart] = useState<EllaCartLine[]>([]);
-  const [cartOpen, setCartOpen] = useState(false);
+  // Back from a UPI app (the page may have reloaded): show the order just placed.
+  const [cartOpen, setCartOpen] = useState(() => Boolean(readSavedWebsiteOrder(orgSlug)));
+  const [ordersOpen, setOrdersOpen] = useState(false);
+  // Shopper who ordered from this phone/computer before (name for the header "My orders").
+  const [shopperName, setShopperName] = useState(() => loadSavedShopper(orgSlug)?.customerName ?? null);
 
   useEffect(() => {
     if (initialProductId) setSelected(findById(initialProductId));
@@ -113,6 +120,13 @@ export function EllaStorefront({
           setGeneralOpen(true);
         }}
         onOpenCart={openCart}
+        shopperName={shopperName}
+        onOpenOrders={() => {
+          setSelected(null);
+          setGeneralOpen(false);
+          setCartOpen(false);
+          setOrdersOpen(true);
+        }}
         onNavigate={() => {
           setSelected(null);
           setGeneralOpen(false);
@@ -165,6 +179,16 @@ export function EllaStorefront({
           cart={cart}
           onCartChange={setCart}
           onClose={() => setCartOpen(false)}
+          onOrderPlaced={() => setShopperName(loadSavedShopper(orgSlug)?.customerName ?? null)}
+        />
+      ) : null}
+
+      {ordersOpen ? (
+        <EllaOrdersSheet
+          slug={orgSlug}
+          shopName={shopName}
+          onForget={() => setShopperName(null)}
+          onClose={() => setOrdersOpen(false)}
         />
       ) : null}
 

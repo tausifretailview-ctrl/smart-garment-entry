@@ -129,6 +129,7 @@ import {
   isPurchaseFreightOrChargeRow,
   extractChargeAmountFromRow,
 } from "@/utils/excelImportUtils";
+import { productPurchaseDiscountPercent, savedPurchaseLineDiscountPercent } from "@/utils/purchaseProductDiscount";
 import { validatePurchaseBill, validatePurchaseLineItem } from "@/lib/validations";
 import {
   type RepurchaseProductInfo,
@@ -472,6 +473,9 @@ interface ProductVariant {
   colors?: string[];
   uom?: string;
   requires_imei?: boolean;
+  /** Product Master "Purchase Discount" (percent or flat ₹), copied to the line's DISC %. */
+  purchase_discount_type?: string | null;
+  purchase_discount_value?: number | null;
   groupedVariantCount?: number;
   groupedProductIds?: string[];
   groupedMrpTierCount?: number;
@@ -3041,7 +3045,8 @@ const PurchaseEntry = () => {
       setBillEntryAt(getPurchaseBillEntryAt(existingBill as { bill_entry_at?: string | null; created_at?: string }));
       setRoundOff(Number(existingBill.round_off) || 0);
       setOtherCharges(Number(existingBill.other_charges) || 0);
-      setDiscountAmount(Number(existingBill.discount_amount) || 0);
+      let loadedBillDiscount = Number(existingBill.discount_amount) || 0;
+      setDiscountAmount(loadedBillDiscount);
       setIsDcPurchase(existingBill.is_dc_purchase === true);
       loadedBillWasDcRef.current = existingBill.is_dc_purchase === true;
       setIsBillLocked(existingBill.is_locked === true);
@@ -3100,6 +3105,34 @@ const PurchaseEntry = () => {
         return base;
       });
 
+      // purchase_items has no DISC % column: the line total is saved after the line discount and
+      // the bill's discount_amount holds line discounts + bill discount. Read each line's DISC %
+      // back from its saved total and keep only the rest as the bill discount, so a reopened bill
+      // shows the discount on the lines it was given on (it used to show 0 on every line and move
+      // the whole discount to the footer). Only when the saved numbers agree; else as before.
+      {
+        const savedBillDiscount = Number(existingBill.discount_amount) || 0;
+        const lineDiscounts = itemsData.map((item: any) => {
+          const lineItem = loadedItems.find((li) => li.temp_id === item.id);
+          if (!lineItem) return { pct: 0, amount: 0 };
+          const sub = getMtrMultiplier(lineItem) * lineItem.pur_price;
+          const pct = savedPurchaseLineDiscountPercent(sub, Number(item.line_total));
+          return { pct, amount: pct > 0 ? roundMoney(sub - Number(item.line_total)) : 0 };
+        });
+        const lineDiscountTotal = roundMoney(lineDiscounts.reduce((s, d) => s + d.amount, 0));
+        if (lineDiscountTotal > 0 && lineDiscountTotal <= savedBillDiscount + 0.05) {
+          itemsData.forEach((item: any, idx: number) => {
+            const d = lineDiscounts[idx];
+            const lineItem = loadedItems.find((li) => li.temp_id === item.id);
+            if (!lineItem || !(d.pct > 0)) return;
+            lineItem.discount_percent = d.pct;
+            lineItem.line_total = Number(item.line_total);
+          });
+          loadedBillDiscount = Math.max(0, roundMoney(savedBillDiscount - lineDiscountTotal));
+          setDiscountAmount(loadedBillDiscount);
+        }
+      }
+
       editBaselineHeaderRef.current = buildPurchaseEditBaselineHeader({
         billData: {
           supplier_id: existingBill.supplier_id || '',
@@ -3109,7 +3142,7 @@ const PurchaseEntry = () => {
         billDate: new Date(existingBill.bill_date).toISOString(),
         roundOff: Number(existingBill.round_off) || 0,
         otherCharges: Number(existingBill.other_charges) || 0,
-        discountAmount: Number(existingBill.discount_amount) || 0,
+        discountAmount: loadedBillDiscount,
         isDcPurchase: existingBill.is_dc_purchase === true,
       });
       setLineItems(loadedItems);
@@ -3482,13 +3515,15 @@ const PurchaseEntry = () => {
           category: v.products?.category || "",
           color: v.color || v.products?.color || "",
           style: v.products?.style || "",
-          gst_per: v.products?.purchase_gst_percent || v.products?.gst_per || 0,
+          gst_per: v.products?.purchase_gst_percent ?? v.products?.gst_per ?? 0,
           hsn_code: v.products?.hsn_code || "",
           size_range: sizeRange,
           size_group_id: sizeGroupId || null,
           size_group_name: sizeGroup?.group_name || null,
           uom: v.products?.uom || 'NOS',
           requires_imei: v.products?.requires_imei !== false,
+          purchase_discount_type: v.products?.purchase_discount_type ?? null,
+          purchase_discount_value: Number(v.products?.purchase_discount_value) || 0,
           created_at: v.created_at ?? null,
           last_purchase_date: v.last_purchase_date ?? null,
         };
@@ -3577,12 +3612,7 @@ const PurchaseEntry = () => {
       const variantsWithQty = product.variants.filter((v: any) => (v.purchase_qty || 0) > 0);
 
       if (variantsWithQty.length > 0) {
-        const discountPercent = (() => {
-          const pdt = product.purchase_discount_type;
-          const pdv = product.purchase_discount_value || 0;
-          if (pdv > 0 && (!pdt || pdt === 'percent')) return pdv;
-          return 0;
-        })();
+        const discountPercentFor = (rate: number) => productPurchaseDiscountPercent(product, rate);
 
         const newRows = variantsWithQty.map((variant: any) =>
           createLineItemRow({
@@ -3597,10 +3627,10 @@ const PurchaseEntry = () => {
             // for why: a genuinely 0/unset mrp must stay 0, not get silently written back
             // to the master record as a copy of sale_price on next re-purchase).
             mrp: variant.mrp || 0,
-            gst_per: product.purchase_gst_percent || product.gst_per || 0,
+            gst_per: product.purchase_gst_percent ?? product.gst_per ?? 0,
             hsn_code: product.hsn_code || "",
             barcode: variant.barcode || "",
-            discount_percent: discountPercent,
+            discount_percent: discountPercentFor(variant.pur_price || 0),
             brand: product.brand || "",
             category: product.category || "",
             color: variant.color || product.color || "",
@@ -3692,7 +3722,7 @@ const PurchaseEntry = () => {
           category: product.category || '',
           color: product.color || '',
           style: product.style || '',
-          gst_per: product.purchase_gst_percent || product.gst_per,
+          gst_per: product.purchase_gst_percent ?? product.gst_per,
           hsn_code: product.hsn_code || '',
         });
         
@@ -3827,6 +3857,8 @@ const PurchaseEntry = () => {
       hsn_code: String(p?.hsn_code ?? ""),
       uom: String(p?.uom ?? "NOS"),
       requires_imei: p?.requires_imei === true,
+      purchase_discount_type: (p?.purchase_discount_type as string | null | undefined) ?? null,
+      purchase_discount_value: Number(p?.purchase_discount_value) || 0,
     };
   }, []);
 
@@ -3968,7 +4000,7 @@ const PurchaseEntry = () => {
           gst_per: variant.gst_per || 0,
           hsn_code: variant.hsn_code || "",
           barcode: variant.barcode || "",
-          discount_percent: 0,
+          discount_percent: productPurchaseDiscountPercent(variant, linePrices.pur_price || 0),
           brand: variant.brand || "",
           category: variant.category || "",
           color: variant.color || "",
@@ -4395,13 +4427,15 @@ const PurchaseEntry = () => {
           category: v.products?.category || "",
           color: v.color || v.products?.color || "",
           style: v.products?.style || "",
-          gst_per: v.products?.purchase_gst_percent || v.products?.gst_per || 0,
+          gst_per: v.products?.purchase_gst_percent ?? v.products?.gst_per ?? 0,
           hsn_code: v.products?.hsn_code || "",
           size_range: sizeRange,
           size_group_id: sizeGroupId || null,
           size_group_name: sizeGroup?.group_name || null,
           uom: v.products?.uom || 'NOS',
           requires_imei: v.products?.requires_imei !== false,
+          purchase_discount_type: v.products?.purchase_discount_type ?? null,
+          purchase_discount_value: Number(v.products?.purchase_discount_value) || 0,
           created_at: v.created_at ?? null,
           last_purchase_date: v.last_purchase_date ?? null,
         };
@@ -4477,6 +4511,7 @@ const PurchaseEntry = () => {
     const resolvedUom = await ensureVariantUom(variant);
     const mtrMult = getMtrMultiplier({ uom: resolvedUom, size: variant.size || '', qty: 1 });
     const subTotal = mtrMult * (variant.pur_price || 0);
+    const sameBarcodeDisc = productPurchaseDiscountPercent(variant, variant.pur_price || 0);
     const newItem: LineItem = {
       temp_id: Date.now().toString() + Math.random(),
       product_id: variant.product_id,
@@ -4490,8 +4525,8 @@ const PurchaseEntry = () => {
       gst_per: variant.gst_per || 0,
       hsn_code: variant.hsn_code || "",
       barcode: variant.barcode,
-      discount_percent: 0,
-      line_total: subTotal,
+      discount_percent: sameBarcodeDisc,
+      line_total: roundMoney(subTotal * (1 - sameBarcodeDisc / 100)),
       brand: variant.brand || "",
       category: variant.category || "",
       color: variant.color || "",
@@ -4691,15 +4726,10 @@ const PurchaseEntry = () => {
         pur_price: tierPurPrice,
         sale_price: tierSalePrice,
         mrp: v.mrp || 0,
-        gst_per: product.purchase_gst_percent || product.gst_per || 0,
+        gst_per: product.purchase_gst_percent ?? product.gst_per ?? 0,
         hsn_code: product.hsn_code || "",
         barcode: barcode,
-        discount_percent: (() => {
-          const pdt = (product as any).purchase_discount_type;
-          const pdv = (product as any).purchase_discount_value || 0;
-          if (pdv > 0 && (!pdt || pdt === 'percent')) return pdv;
-          return 0;
-        })(),
+        discount_percent: productPurchaseDiscountPercent(product, tierPurPrice),
         brand: product.brand || "",
         category: product.category || "",
         color: v.color || product.color || "",
@@ -4895,15 +4925,10 @@ const PurchaseEntry = () => {
           pur_price: newPur,
           sale_price: newSale,
           mrp: newMrp,
-          gst_per: repurchaseProduct.purchase_gst_percent || repurchaseProduct.gst_per || 0,
+          gst_per: repurchaseProduct.purchase_gst_percent ?? repurchaseProduct.gst_per ?? 0,
           hsn_code: repurchaseProduct.hsn_code || "",
           barcode: requiresImei ? "" : barcode,
-          discount_percent: (() => {
-            const pdt = repurchaseProduct.purchase_discount_type;
-            const pdv = repurchaseProduct.purchase_discount_value || 0;
-            if (pdv > 0 && (!pdt || pdt === "percent")) return pdv;
-            return 0;
-          })(),
+          discount_percent: productPurchaseDiscountPercent(repurchaseProduct, newPur),
           brand: repurchaseProduct.brand || "",
           category: repurchaseProduct.category || "",
           color: row.color || repurchaseProduct.color || "",
@@ -5120,15 +5145,10 @@ const PurchaseEntry = () => {
           pur_price: variant.pur_price || gridProduct.default_pur_price || 0,
           sale_price: variant.sale_price || gridProduct.default_sale_price || 0,
           mrp: variant.mrp || 0,
-          gst_per: gridProduct.purchase_gst_percent || gridProduct.gst_per || 0,
+          gst_per: gridProduct.purchase_gst_percent ?? gridProduct.gst_per ?? 0,
           hsn_code: gridProduct.hsn_code || "",
           barcode: "",
-          discount_percent: (() => {
-            const pdt = (gridProduct as any).purchase_discount_type;
-            const pdv = (gridProduct as any).purchase_discount_value || 0;
-            if (pdv > 0 && (!pdt || pdt === 'percent')) return pdv;
-            return 0;
-          })(),
+          discount_percent: productPurchaseDiscountPercent(gridProduct, variant.pur_price || gridProduct.default_pur_price || 0),
           brand: gridProduct.brand || "",
           category: gridProduct.category || "",
           color: newColor || variant.color || gridProduct.color || "",
@@ -5269,15 +5289,10 @@ const PurchaseEntry = () => {
         // as a placeholder would get silently saved as if it were a real,
         // deliberately-set MRP the next time this item is re-purchased.
         mrp: variant.mrp || 0,
-        gst_per: gridProduct.purchase_gst_percent || gridProduct.gst_per || 0,
+        gst_per: gridProduct.purchase_gst_percent ?? gridProduct.gst_per ?? 0,
         hsn_code: gridProduct.hsn_code || "",
         barcode: barcode,
-        discount_percent: (() => {
-          const pdt = (gridProduct as any).purchase_discount_type;
-          const pdv = (gridProduct as any).purchase_discount_value || 0;
-          if (pdv > 0 && (!pdt || pdt === 'percent')) return pdv;
-          return 0;
-        })(),
+        discount_percent: productPurchaseDiscountPercent(gridProduct, variant.pur_price || gridProduct.default_pur_price || 0),
         brand: gridProduct.brand || "",
         category: gridProduct.category || "",
         color: newColor || variant.color || gridProduct.color || "",
@@ -5323,12 +5338,7 @@ const PurchaseEntry = () => {
     variants: any[],
     rows: UseExistingProductSizesPayload["rows"],
   ) => {
-    const discountPercent = (() => {
-      const pdt = product.purchase_discount_type;
-      const pdv = product.purchase_discount_value || 0;
-      if (pdv > 0 && (!pdt || pdt === "percent")) return pdv;
-      return 0;
-    })();
+    const discountPercentFor = (rate: number) => productPurchaseDiscountPercent(product, rate);
     const added: LineItem[] = [];
     const needScan: { tempId: string; qty: number; item: LineItem }[] = [];
     const problems: string[] = [];
@@ -5344,10 +5354,10 @@ const PurchaseEntry = () => {
         pur_price: row.pur_price > 0 ? row.pur_price : Number(match?.pur_price) || 0,
         sale_price: row.sale_price > 0 ? row.sale_price : Number(match?.sale_price) || 0,
         mrp: row.mrp != null && row.mrp > 0 ? row.mrp : Number(match?.mrp) || 0,
-        gst_per: product.purchase_gst_percent || product.gst_per || 0,
+        gst_per: product.purchase_gst_percent ?? product.gst_per ?? 0,
         hsn_code: product.hsn_code || "",
         barcode: "",
-        discount_percent: discountPercent,
+        discount_percent: discountPercentFor(row.pur_price > 0 ? row.pur_price : Number(match?.pur_price) || 0),
         brand: product.brand || "",
         category: product.category || "",
         color: row.color || match?.color || product.color || "",
@@ -5562,12 +5572,7 @@ const PurchaseEntry = () => {
       const purPrice = v.pur_price || product?.default_pur_price || 0;
       const salePrice = v.sale_price || product?.default_sale_price || 0;
       const gstPer = product?.purchase_gst_percent ?? product?.gst_per ?? 0;
-      const discountPercent = (() => {
-        const pdt = product?.purchase_discount_type;
-        const pdv = product?.purchase_discount_value || 0;
-        if (pdv > 0 && (!pdt || pdt === 'percent')) return pdv;
-        return 0;
-      })();
+      const discountPercent = productPurchaseDiscountPercent(product, purPrice);
       const uom = product?.uom || 'NOS';
       const mtrMult = getMtrMultiplier({ uom, size: v.size || '', qty: 1 });
       const subTotal = mtrMult * purPrice;
@@ -5626,7 +5631,7 @@ const PurchaseEntry = () => {
         gst_per: variant.gst_per,
         hsn_code: variant.hsn_code,
         barcode: "",
-        discount_percent: 0,
+        discount_percent: productPurchaseDiscountPercent(variant, variant.pur_price || 0),
         brand: variant.brand || "",
         category: variant.category || "",
         color: variant.color || "",
@@ -5671,8 +5676,9 @@ const PurchaseEntry = () => {
     const resolvedUom = await ensureVariantUom(variant);
     const mtrMult = getMtrMultiplier({ uom: resolvedUom, size: variant.size || '', qty: 1 });
     const subTotal = mtrMult * variant.pur_price;
-    const discountAmount = 0;
-    const lineTotal = subTotal - discountAmount;
+    const inlineDisc = productPurchaseDiscountPercent(variant, variant.pur_price || 0);
+    const discountAmount = roundMoney(subTotal * (inlineDisc / 100));
+    const lineTotal = roundMoney(subTotal - discountAmount);
     const newItem: LineItem = {
       temp_id: Date.now().toString() + Math.random(),
       product_id: variant.product_id,
@@ -5686,7 +5692,7 @@ const PurchaseEntry = () => {
       gst_per: variant.gst_per,
       hsn_code: variant.hsn_code,
       barcode: barcode,
-      discount_percent: 0,
+      discount_percent: inlineDisc,
       line_total: lineTotal,
       brand: variant.brand || "",
       category: variant.category || "",
@@ -6241,12 +6247,7 @@ const PurchaseEntry = () => {
     try {
       const newRows: LineItem[] = [];
       const product = rollEntryProduct;
-      const discountPercent = (() => {
-        const pdt = product.purchase_discount_type;
-        const pdv = product.purchase_discount_value || 0;
-        if (pdv > 0 && (!pdt || pdt === 'percent')) return pdv;
-        return 0;
-      })();
+      const discountPercent = productPurchaseDiscountPercent(product, product.default_pur_price || 0);
 
       for (let idx = 0; idx < rolls.length; idx++) {
         const roll = rolls[idx];
@@ -6281,7 +6282,7 @@ const PurchaseEntry = () => {
             pur_price: purPrice,
             sale_price: product.default_sale_price || 0,
             mrp: 0,
-            gst_per: product.purchase_gst_percent || product.gst_per || 0,
+            gst_per: product.purchase_gst_percent ?? product.gst_per ?? 0,
             hsn_code: product.hsn_code || "",
             barcode: freshBarcode,
             discount_percent: discountPercent,
@@ -6329,7 +6330,7 @@ const PurchaseEntry = () => {
           pur_price: purPrice,
           sale_price: product.default_sale_price || 0,
           mrp: 0,
-          gst_per: product.purchase_gst_percent || product.gst_per || 0,
+          gst_per: product.purchase_gst_percent ?? product.gst_per ?? 0,
           hsn_code: product.hsn_code || "",
           barcode: rollBarcode,
           discount_percent: discountPercent,

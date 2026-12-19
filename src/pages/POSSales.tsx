@@ -132,7 +132,7 @@ import { isWebsiteOrder } from "@/lib/websiteOrderBook";
 import { markWebsiteOrderBilled } from "@/lib/websiteOrderBookIo";
 import { websiteFrom } from "@/lib/websiteDb";
 import { supabase } from "@/integrations/supabase/client";
-import { assignSameBillReturnsToCustomer } from "@/utils/assignSameBillReturnsToCustomer";
+import { assignSameBillReturnsToCustomer, linkSameBillReturnsToSale } from "@/utils/assignSameBillReturnsToCustomer";
 import { isJwtExpiredError, withJwtRetry } from "@/lib/jwtRetry";
 import { useVisibilityRefetch } from "@/hooks/useVisibilityRefetch";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -1014,14 +1014,34 @@ export default function POSSales() {
   useEffect(() => {
     if (sameBillReturnGross <= 0.005) sameBillExchangeReturnIdsRef.current = [];
   }, [sameBillReturnGross]);
-  const attachSameBillReturnsToCustomer = async () => {
-    if (!sameBillExchangeReturnIdsRef.current.length || !currentOrganization?.id) return;
+  /**
+   * Before the save: move this bill's exchange returns to the picked customer. Returns the step to
+   * run after the save: with no customer picked (walk-in, or a mobile linked only inside the save)
+   * the returns are tied to the saved bill, else they stayed "Exchange Credit Pending".
+   */
+  const attachSameBillReturnsToCustomer = async (): Promise<
+    (saved: { id?: string | null; customer_id?: string | null; customer_name?: string | null } | null | undefined) => Promise<void>
+  > => {
+    const orgId = currentOrganization?.id;
+    const returnIds = [...sameBillExchangeReturnIdsRef.current];
+    if (!returnIds.length || !orgId) return async () => {};
     await assignSameBillReturnsToCustomer(supabase, {
-      organizationId: currentOrganization.id,
+      organizationId: orgId,
       customerId,
       customerName,
-      returnIds: sameBillExchangeReturnIdsRef.current,
+      returnIds,
     });
+    if (customerId) return async () => {};
+    return async (saved) => {
+      if (!saved?.id) return;
+      await linkSameBillReturnsToSale(supabase, {
+        organizationId: orgId,
+        saleId: saved.id,
+        customerId: saved.customer_id ?? null,
+        customerName: saved.customer_name ?? null,
+        returnIds,
+      });
+    };
   };
   const { checkStock, validateCartStock, allowNegativeStock } = useStockValidation();
   const { lockedVariantIds, isLocked: isVariantLockedForSettlement } = useOpenSettlementVariantIds();
@@ -6071,7 +6091,7 @@ export default function POSSales() {
       printFirm: posPrintFirm,
     };
 
-    await attachSameBillReturnsToCustomer();
+    const linkReturnsAfterSave = await attachSameBillReturnsToCustomer();
     const result = isHeldSale && currentSaleId
       ? await resumeHeldSale(currentSaleId, withPosShift(saleData), effectiveMethod, undefined, buildPosRuntimeOpts())
       : currentSaleId
@@ -6079,6 +6099,7 @@ export default function POSSales() {
       : await saveSale(withPosShift(saleData), effectiveMethod, undefined, "pos", buildPosRuntimeOpts());
     
     if (result) {
+      await linkReturnsAfterSave(result);
       announceOtherDayBill(result);
       // Save financer details if provided
       await saveFinancerAfterSave(result);
@@ -6338,7 +6359,7 @@ export default function POSSales() {
     const saveMethod = exchangeBreakdown ? "multiple" : method;
 
     // Use resumeHeldSale if this is a held sale, updateSale if editing, otherwise create new
-    await attachSameBillReturnsToCustomer();
+    const linkReturnsAfterSave = await attachSameBillReturnsToCustomer();
     posSaveMark("attach_returns");
     let result;
     if (isHeldSale && currentSaleId) {
@@ -6352,6 +6373,7 @@ export default function POSSales() {
     
     // Release lock after save attempt completes
     paymentLockRef.current = false;
+    if (result) await linkReturnsAfterSave(result);
 
     if (machinePayment) {
       if (result) {
@@ -6546,7 +6568,7 @@ export default function POSSales() {
     }
 
     // Completing a parked Hold/ bill must assign a POS number (resumeHeldSale).
-    await attachSameBillReturnsToCustomer();
+    const linkReturnsAfterSave = await attachSameBillReturnsToCustomer();
     posSaveMark("attach_returns");
     const result = isHeldSale && currentSaleId
       ? await resumeHeldSale(currentSaleId, withPosShift(saleData), paymentMethodType as any, breakdownForSave, buildPosRuntimeOpts())
@@ -6554,6 +6576,7 @@ export default function POSSales() {
       ? await updateSale(currentSaleId, saleData, paymentMethodType as any, breakdownForSave, buildPosRuntimeOpts())
       : await saveSale(withPosShift(saleData), paymentMethodType as any, breakdownForSave, 'pos', buildPosRuntimeOpts());
     posSaveMark("save_sale_total");
+    if (result) await linkReturnsAfterSave(result);
     
     if (result) {
       announceOtherDayBill(result);
@@ -7695,15 +7718,19 @@ export default function POSSales() {
     await refreshHeldBills();
   };
 
-  // Delete a held bill (soft delete)
+  // Delete a held bill (soft delete). A held bill has already taken its items out of stock, so
+  // it goes through soft_delete_sale, which puts the stock back and marks the lines deleted.
+  // (Setting sales.deleted_at directly left the stock out: VELVET, Hold/26-27/3, Aug 2026.)
   const handleDeleteHeldBill = async (billId: string) => {
     if (!confirm('Delete this held bill permanently?')) return;
     try {
-      const { error: holdDelError } = await supabase
-        .from('sales')
-        .update({ deleted_at: new Date().toISOString() } as any)
-        .eq('id', billId);
+      const { data: holdDelResult, error: holdDelError } = await supabase.rpc('soft_delete_sale', {
+        p_sale_id: billId,
+        p_user_id: user?.id as string,
+      });
       if (holdDelError) throw holdDelError;
+      const holdDel = holdDelResult as { success?: boolean; error?: string } | null;
+      if (holdDel && holdDel.success === false) throw new Error(holdDel.error || 'Could not delete the held bill');
       await refreshHeldBills();
       toast.success('Held bill deleted');
     } catch (err: any) {

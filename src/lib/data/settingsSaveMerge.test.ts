@@ -29,4 +29,11 @@ describe("Settings Save writes only what was changed on the screen", () => {
     const form = { business_name: "NEW", address: "", sale_settings: { a: 1 }, report_settings: {} };
     expect(buildSettingsSavePatch(null, form, null, cols)).toEqual(form);
   });
+
+  it("a form that never loaded the row does not blank the business details or drop settings", () => {
+    const now = { business_name: "JOCKEY STORE", address: "MAIN ROAD", sale_settings: { a: 1, b: 2 }, report_settings: { r: 1 } };
+    // Settings opened, the row did not load, the user ticked one switch and saved:
+    const form = { business_name: "", address: "", sale_settings: { clean_dashboard: true }, report_settings: {} };
+    expect(buildSettingsSavePatch(null, form, now, cols)).toEqual({ sale_settings: { a: 1, b: 2, clean_dashboard: true } });
+  });
 });
