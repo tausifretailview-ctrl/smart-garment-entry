@@ -11,6 +11,7 @@ import { EllaEnquiryForm } from "./EllaEnquiryForm";
 import { EllaStorefrontHome } from "./EllaStorefrontHome";
 import { EllaProductSheet } from "./EllaProductSheet";
 import { EllaCartSheet } from "./EllaCartSheet";
+import { readSavedWebsiteOrder } from "./upiApps";
 import { ellaCartCount, type EllaCartLine } from "./ellaCart";
 import { useLockBodyScroll } from "./ellaLockBody";
 import { ellaWhatsAppNumber } from "./ellaWhatsApp";
@@ -44,7 +45,8 @@ export function EllaStorefront({
   const [selected, setSelected] = useState<EllaStorefrontProduct | null>(() => findById(initialProductId));
   const [generalOpen, setGeneralOpen] = useState(false);
   const [cart, setCart] = useState<EllaCartLine[]>([]);
-  const [cartOpen, setCartOpen] = useState(false);
+  // Back from a UPI app (the page may have reloaded): show the order just placed.
+  const [cartOpen, setCartOpen] = useState(() => Boolean(readSavedWebsiteOrder(orgSlug)));
 
   useEffect(() => {
     if (initialProductId) setSelected(findById(initialProductId));

@@ -2230,6 +2230,69 @@ body.ella-root {
   word-break: break-all;
 }
 
+/* Pay buttons for phones: each opens that UPI app with the amount filled in. */
+.ella-upi-apps {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 16px;
+}
+
+.ella-upi-app {
+  align-items: center;
+  background: #fff;
+  border: 1px solid var(--ella-gold-line);
+  border-radius: 12px;
+  color: #1a1a1a;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 108px;
+  padding: 14px 8px;
+  text-align: center;
+}
+
+.ella-upi-app:disabled {
+  opacity: 0.6;
+}
+
+.ella-upi-app:active {
+  transform: scale(0.98);
+}
+
+.ella-upi-app-mark {
+  align-items: center;
+  border-radius: 50%;
+  color: #fff;
+  display: inline-flex;
+  font-size: 15px;
+  font-weight: 700;
+  height: 40px;
+  justify-content: center;
+  width: 40px;
+}
+
+.ella-upi-app-mark-phonepe { background: #5f259f; }
+.ella-upi-app-mark-gpay { background: #1a73e8; }
+.ella-upi-app-mark-paytm { background: #00baf2; }
+.ella-upi-app-mark-any { background: #2e7d32; }
+
+.ella-upi-app-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ella-upi-app-amount {
+  color: var(--ella-paper-muted);
+  font-size: 12px;
+}
+
+.ella-upi-apps-note {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+
 /* --- forms, states ------------------------------------------------------- */
 
 .ella-form {
