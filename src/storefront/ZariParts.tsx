@@ -112,6 +112,8 @@ export function ZariHeader({
   onSearch,
   onWishlist,
   onBag,
+  onOrders,
+  shopperName = null,
   onContact,
   currency = null,
 }: {
@@ -131,6 +133,9 @@ export function ZariHeader({
   onSearch: () => void;
   onWishlist: () => void;
   onBag: () => void;
+  /** "My orders": the shopper's orders from this phone/computer. */
+  onOrders?: () => void;
+  shopperName?: string | null;
   onContact: () => void;
   /** Currency picker (flag and code), shown before the wishlist and bag. */
   currency?: ReactNode;
@@ -172,6 +177,20 @@ export function ZariHeader({
             </ZIcon>
             {wishCount > 0 ? <span className="st-count">{wishCount}</span> : null}
           </button>
+          {onOrders ? (
+            <button
+              type="button"
+              className="st-iconbtn"
+              aria-label={shopperName ? `My orders (${shopperName})` : "My orders"}
+              title={shopperName ? `Hi ${shopperName.split(" ")[0]} · My orders` : "My orders"}
+              onClick={onOrders}
+            >
+              <ZIcon>
+                <path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2v-17Z" />
+                <path d="M9 8.5h6M9 12h6M9 15.5h3" />
+              </ZIcon>
+            </button>
+          ) : null}
           <button type="button" className="st-iconbtn" aria-label="Bag" onClick={onBag}>
             <ZIcon>
               <path d="M5.5 8h13l-1 12h-11l-1-12Z" />

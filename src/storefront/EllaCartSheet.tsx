@@ -38,6 +38,7 @@ import {
   type StorefrontPerks,
 } from "./ellaPerks";
 import { useLockBodyScroll } from "./ellaLockBody";
+import { loadSavedShopper, saveShopperDetails, shopperKeyFor } from "./websiteShopper";
 import { buildEllaOrderWhatsAppText, ellaShopWhatsAppUrl, openEllaWhatsApp } from "./ellaWhatsApp";
 
 type Step = "bag" | "details" | "payment" | "done";
@@ -51,6 +52,7 @@ export function EllaCartSheet({
   cart,
   onCartChange,
   onClose,
+  onOrderPlaced,
 }: {
   slug: string;
   shopName: string;
@@ -60,13 +62,17 @@ export function EllaCartSheet({
   cart: EllaCartLine[];
   onCartChange: (next: EllaCartLine[]) => void;
   onClose: () => void;
+  /** After an order is saved (the store shows "My orders" for this shopper). */
+  onOrderPlaced?: () => void;
 }) {
   useLockBodyScroll(true);
   const [step, setStep] = useState<Step>("bag");
-  const [customerName, setCustomerName] = useState("");
-  const [customerPhone, setCustomerPhone] = useState("");
-  const [address, setAddress] = useState("");
-  const [pincode, setPincode] = useState("");
+  // A shopper who ordered from this phone/computer before gets their details filled in.
+  const [saved] = useState(() => loadSavedShopper(slug));
+  const [customerName, setCustomerName] = useState(saved?.customerName ?? "");
+  const [customerPhone, setCustomerPhone] = useState(saved?.customerPhone ?? "");
+  const [address, setAddress] = useState(saved?.address ?? "");
+  const [pincode, setPincode] = useState(saved?.pincode ?? "");
   const [method, setMethod] = useState<EllaPaymentMethod>("upi");
   const [upiReference, setUpiReference] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -209,6 +215,7 @@ export function EllaCartSheet({
       return;
     }
     setSubmitting(true);
+    const shopperKey = saved?.key ?? shopperKeyFor(slug);
     try {
       // Holds the stock of every size until the shop bills or cancels the order (Order Book).
       const result = await submitStorefrontOrder({
@@ -223,6 +230,7 @@ export function EllaCartSheet({
           qty: line.qty,
           madeToOrder: line.madeToOrder,
         })),
+        shopper: { key: shopperKey, address: address.trim(), pincode: pincode.trim() },
       });
       if (!result.ok) {
         setError(
@@ -250,6 +258,14 @@ export function EllaCartSheet({
           priceLabel: line.priceLabel,
         })),
       });
+      saveShopperDetails(slug, {
+        key: shopperKey,
+        customerName: checked.value.customerName,
+        customerPhone: checked.value.customerPhone,
+        address: address.trim(),
+        pincode: pincode.trim(),
+      });
+      onOrderPlaced?.();
       setOrderRef(ref);
       setOrderWaHref(waHref);
       setStep("done");
@@ -581,6 +597,9 @@ export function EllaCartSheet({
               <div className="ella-display ella-success-title">Thank you</div>
               <p>
                 Order {orderRef} is in. We will mark payment verified once your UPI reference lands — usually within an hour on working days.
+              </p>
+              <p className="ella-form-note">
+                Your details are saved on this device for next time. See this order and its bill any time under My orders.
               </p>
               <div className="ella-track">
                 {[

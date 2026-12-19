@@ -29,6 +29,8 @@ import type {
 } from "@/lib/websiteTypes";
 import { isNewArrivalSlug, type PublicStorefrontSection } from "@/lib/websiteSections";
 import { EllaCartSheet } from "./EllaCartSheet";
+import { EllaOrdersSheet } from "./EllaOrdersSheet";
+import { loadSavedShopper } from "./websiteShopper";
 import { addToEllaCart, ellaCartCount, ellaCartLineKey, type EllaCartLine } from "./ellaCart";
 import { useLockBodyScroll } from "./ellaLockBody";
 import {
@@ -195,6 +197,12 @@ const BagIcon = () => (
   <Icon>
     <path d="M5.5 8h13l-1 12h-11l-1-12Z" />
     <path d="M9 8V6.5a3 3 0 0 1 6 0V8" />
+  </Icon>
+);
+const OrdersIcon = () => (
+  <Icon>
+    <path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2v-17Z" />
+    <path d="M9 8.5h6M9 12h6M9 15.5h3" />
   </Icon>
 );
 const HomeIcon = () => (
@@ -1079,6 +1087,9 @@ export function StreetStorefront({
   const [heroRatio, setHeroRatio] = useState<number | null>(null);
   const [cart, setCart] = useState<EllaCartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
+  const [ordersOpen, setOrdersOpen] = useState(false);
+  // Shopper who ordered from this phone/computer before ("My orders" shows their orders).
+  const [shopperName, setShopperName] = useState(() => loadSavedShopper(orgSlug)?.customerName ?? null);
   const [quickAdd, setQuickAdd] = useState<EllaStorefrontProduct | null>(null);
   const [enquiry, setEnquiry] = useState<{ product: EllaStorefrontProduct | null } | null>(null);
   const [wishlist, setWishlist] = useState<string[]>(() => parseStreetWishlist(readStorage("local", streetWishlistKey(orgSlug))));
@@ -1438,6 +1449,8 @@ export function StreetStorefront({
           onSearch={() => setSearchOpen(true)}
           onWishlist={() => goList({ kind: "wishlist" })}
           onBag={() => setCartOpen(true)}
+          onOrders={() => setOrdersOpen(true)}
+          shopperName={shopperName}
           onContact={() => setEnquiry({ product: null })}
           currency={currencyPicker}
         />
@@ -1517,6 +1530,15 @@ export function StreetStorefront({
             <button type="button" className="st-iconbtn st-hide-phone" aria-label="Wishlist" onClick={() => goList({ kind: "wishlist" })}>
               <HeartIcon />
               {wished.length > 0 ? <span className="st-count">{wished.length}</span> : null}
+            </button>
+            <button
+              type="button"
+              className="st-iconbtn"
+              aria-label={shopperName ? `My orders (${shopperName})` : "My orders"}
+              title={shopperName ? `Hi ${shopperName.split(" ")[0]} · My orders` : "My orders"}
+              onClick={() => setOrdersOpen(true)}
+            >
+              <OrdersIcon />
             </button>
             <button type="button" className="st-iconbtn" aria-label="Bag" onClick={() => setCartOpen(true)}>
               <BagIcon />
@@ -2051,6 +2073,16 @@ export function StreetStorefront({
                 className="st-drawer-link"
                 onClick={() => {
                   setMenuOpen(false);
+                  setOrdersOpen(true);
+                }}
+              >
+                My orders{shopperName ? ` (${shopperName.split(" ")[0]})` : ""}
+              </button>
+              <button
+                type="button"
+                className="st-drawer-link"
+                onClick={() => {
+                  setMenuOpen(false);
                   setEnquiry({ product: null });
                 }}
               >
@@ -2156,6 +2188,16 @@ export function StreetStorefront({
           cart={cart}
           onCartChange={setCart}
           onClose={() => setCartOpen(false)}
+          onOrderPlaced={() => setShopperName(loadSavedShopper(orgSlug)?.customerName ?? null)}
+        />
+      ) : null}
+
+      {ordersOpen ? (
+        <EllaOrdersSheet
+          slug={orgSlug}
+          shopName={shopName}
+          onForget={() => setShopperName(null)}
+          onClose={() => setOrdersOpen(false)}
         />
       ) : null}
 
