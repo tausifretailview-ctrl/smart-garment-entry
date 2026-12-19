@@ -30,6 +30,7 @@ export function mergeChangedKeys(baseline: unknown, form: unknown, fresh: unknow
 /**
  * The row to write. `jsonColumns` are merged key by key; `plainColumns` are written only when
  * changed on the form. With no row in the database yet (`fresh` null) the whole form is written.
+ * With a row but no loaded form (`baseline` null) nothing is blanked: only filled values go over the row.
  */
 export function buildSettingsSavePatch<T extends Json>(
   baseline: T | null,
@@ -38,8 +39,26 @@ export function buildSettingsSavePatch<T extends Json>(
   columns: { json: ReadonlyArray<keyof T & string>; plain: ReadonlyArray<keyof T & string> },
 ): Json {
   const patch: Json = {};
-  if (!fresh || !baseline) {
+  if (!fresh) {
     for (const c of [...columns.plain, ...columns.json]) patch[c] = form[c];
+    return patch;
+  }
+  if (!baseline) {
+    // The row exists but the form never loaded it (slow or failed load, JOCKEY STORE Dec 2026):
+    // the form is mostly blank, so writing it whole wiped the business details and every setting.
+    // Only fill what the form has, and never blank a value the database holds.
+    for (const c of columns.plain) {
+      const v = form[c];
+      if (typeof v === "string" ? v.trim() !== "" : v != null) {
+        if (!same(v, fresh[c])) patch[c] = v;
+      }
+    }
+    for (const c of columns.json) {
+      const f = isObj(form[c]) ? (form[c] as Json) : {};
+      const merged: Json = { ...(isObj(fresh[c]) ? (fresh[c] as Json) : {}) };
+      for (const [k, v] of Object.entries(f)) if (v !== undefined) merged[k] = v;
+      if (!same(merged, fresh[c])) patch[c] = merged;
+    }
     return patch;
   }
   for (const c of columns.plain) {
