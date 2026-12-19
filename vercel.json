@@ -5,7 +5,7 @@
     { "source": "/~oauth/:path*", "destination": "https://5542c4f6-5687-49fc-a3ae-a105152e96ae.lovableproject.com/~oauth/:path*" },
     { "source": "/downloads/(.*)", "destination": "/downloads/$1" },
     {
-      "source": "/((?!assets/|fonts/|downloads/|registerSW\\.js|sw\\.js|workbox-[^/]+\\.js|manifest\\.webmanifest|favicon\\.ico|robots\\.txt).*)",
+      "source": "/((?!api/|assets/|fonts/|downloads/|registerSW\\.js|sw\\.js|workbox-[^/]+\\.js|manifest\\.webmanifest|favicon\\.ico|robots\\.txt).*)",
       "destination": "/index.html"
     }
   ],

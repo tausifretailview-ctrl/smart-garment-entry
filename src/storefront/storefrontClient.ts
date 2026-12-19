@@ -30,7 +30,43 @@ const storefrontClient = createClient(
   },
 );
 
-export async function loadPublicStorefront(slug: string): Promise<PublicStorefrontPayload> {
+type StorefrontRaw = {
+  store: unknown;
+  org: unknown;
+  reviews: unknown;
+  signals: unknown;
+  /** get_public_website_product_details rows; null = read them separately (fallback). */
+  details: unknown[] | null;
+};
+
+/**
+ * The shared 1-minute copy of the catalogue (api/storefront.ts on Vercel), so a rush of shoppers
+ * does not read the whole catalogue from the database once per phone. Null when it is not there
+ * (local dev, another host, an error): the page then reads the database directly as before.
+ */
+async function loadStorefrontFromCache(slug: string): Promise<StorefrontRaw | null> {
+  if (typeof fetch !== "function") return null;
+  try {
+    const res = await fetch(`/api/storefront?slug=${encodeURIComponent(slug.trim().toLowerCase())}`, {
+      headers: { Accept: "application/json" },
+      signal: typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(10000) : undefined,
+    });
+    if (!res.ok || !(res.headers.get("content-type") || "").includes("application/json")) return null;
+    const body = (await res.json()) as Partial<StorefrontRaw> & { v?: number };
+    if (body?.v !== 1 || !body.store || typeof body.store !== "object") return null;
+    return {
+      store: body.store,
+      org: body.org ?? null,
+      reviews: body.reviews ?? null,
+      signals: body.signals ?? null,
+      details: Array.isArray(body.details) ? body.details : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function loadStorefrontFromDatabase(slug: string): Promise<StorefrontRaw> {
   const [storeRes, orgRes, reviewsRes, signalsRes] = await Promise.all([
     storefrontClient.rpc("get_public_storefront" as never, { p_slug: slug } as never),
     storefrontClient.rpc("get_org_public_info" as never, { p_slug: slug } as never),
@@ -44,11 +80,22 @@ export async function loadPublicStorefront(slug: string): Promise<PublicStorefro
     ),
   ]);
   if (storeRes.error) throw storeRes.error;
-  const data = storeRes.data;
+  return {
+    store: storeRes.data,
+    org: orgRes.error ? null : orgRes.data,
+    reviews: reviewsRes.error ? null : reviewsRes.data,
+    signals: signalsRes.error ? null : signalsRes.data,
+    details: null,
+  };
+}
+
+export async function loadPublicStorefront(slug: string): Promise<PublicStorefrontPayload> {
+  const raw = (await loadStorefrontFromCache(slug)) ?? (await loadStorefrontFromDatabase(slug));
+  const data = raw.store;
   if (!data || typeof data !== "object") return { published: false };
 
   const payload = data as PublicStorefrontPayload;
-  const orgInfo = (orgRes.error ? null : orgRes.data) as OrgPublicInfoSlice | null;
+  const orgInfo = raw.org as OrgPublicInfoSlice | null;
 
   if (payload.shop) {
     payload.shop = enrichPublicStorefrontShop(payload.shop, orgInfo);
@@ -61,7 +108,9 @@ export async function loadPublicStorefront(slug: string): Promise<PublicStorefro
   }
 
   if (orgInfo?.id && payload.products?.length) {
-    const { details, spins } = await loadWebsiteProductExtras(slug, orgInfo.id);
+    const { details, spins } = raw.details
+      ? websiteProductExtrasFromRows(raw.details)
+      : await loadWebsiteProductExtras(slug, orgInfo.id);
     payload.products = applyProductSpins(applyWebsiteProductDetails(payload.products, details), spins);
   }
 
@@ -79,13 +128,26 @@ export async function loadPublicStorefront(slug: string): Promise<PublicStorefro
   payload.trialRoom = storefrontTrialRoomForStore(orgInfo);
   payload.strips = parseStorefrontStrips(orgInfo?.settings);
   payload.currency = parseStorefrontCurrency(orgInfo?.settings);
-  payload.signals = parseStorefrontSignals(signalsRes.error ? null : signalsRes.data);
-  payload.reviews = parsePublicProductReviews(reviewsRes.error ? null : reviewsRes.data);
+  payload.signals = parseStorefrontSignals(raw.signals);
+  payload.reviews = parsePublicProductReviews(raw.reviews);
 
   return attachSectionsToPublicPayload(payload, orgInfo?.settings);
 }
 
 type WebsiteProductExtraRow = { id: string; display_name?: string | null; description?: string | null; spin_urls?: unknown };
+
+function websiteProductExtrasFromRows(data: unknown[]): {
+  details: Array<{ id: string; display_name: string | null; description: string | null }>;
+  spins: Array<{ id: string; spin_urls: unknown }>;
+} {
+  const rows = (data as WebsiteProductExtraRow[]).filter((r) => r && typeof r.id === "string");
+  return {
+    details: rows
+      .filter((r) => r.display_name || r.description)
+      .map((r) => ({ id: r.id, display_name: r.display_name ?? null, description: r.description ?? null })),
+    spins: rows.filter((r) => Array.isArray(r.spin_urls) && r.spin_urls.length > 0).map((r) => ({ id: r.id, spin_urls: r.spin_urls })),
+  };
+}
 
 /**
  * Website name, description and 360° frames per listing. First through
@@ -102,15 +164,7 @@ async function loadWebsiteProductExtras(
 }> {
   try {
     const { data, error } = await storefrontClient.rpc("get_public_website_product_details" as never, { p_slug: slug } as never);
-    if (!error && Array.isArray(data)) {
-      const rows = (data as WebsiteProductExtraRow[]).filter((r) => r && typeof r.id === "string");
-      return {
-        details: rows
-          .filter((r) => r.display_name || r.description)
-          .map((r) => ({ id: r.id, display_name: r.display_name ?? null, description: r.description ?? null })),
-        spins: rows.filter((r) => Array.isArray(r.spin_urls) && r.spin_urls.length > 0).map((r) => ({ id: r.id, spin_urls: r.spin_urls })),
-      };
-    }
+    if (!error && Array.isArray(data)) return websiteProductExtrasFromRows(data);
   } catch {
     /* function not added yet: read the table below */
   }
