@@ -1535,7 +1535,7 @@ export function StreetStorefront({
             </button>
             <button
               type="button"
-              className="st-iconbtn"
+              className="st-iconbtn st-hide-phone"
               aria-label={shopperName ? `My orders (${shopperName})` : "My orders"}
               title={shopperName ? `Hi ${shopperName.split(" ")[0]} · My orders` : "My orders"}
               onClick={() => setOrdersOpen(true)}
