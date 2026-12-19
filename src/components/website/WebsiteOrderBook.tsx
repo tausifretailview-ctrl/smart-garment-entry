@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessageCircle, Phone, Receipt, XCircle } from "lucide-react";
+import { BadgeCheck, MessageCircle, Phone, Receipt, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
@@ -34,6 +34,8 @@ import {
   ORDER_STATUS_LABEL,
   STORE_ORDER_PREFIX,
   orderHoldsStock,
+  orderNeedsApproval,
+  orderReadyToBill,
   orderStockNote,
   parseWebsiteOrderMessage,
 } from "@/lib/websiteOrderBook";
@@ -41,10 +43,11 @@ import { formatDateTimeDMY } from "@/lib/dateDisplay";
 import { cn } from "@/lib/utils";
 import type { WebsiteEnquiry, WebsiteEnquiryStatus } from "@/lib/websiteTypes";
 
-type OrderFilter = "open" | "converted" | "closed" | "all";
+type OrderFilter = "new" | "contacted" | "converted" | "closed" | "all";
 
 const FILTERS: Array<{ id: OrderFilter; label: string }> = [
-  { id: "open", label: "Booked" },
+  { id: "new", label: "Approve payment" },
+  { id: "contacted", label: "Approved" },
   { id: "converted", label: "Billed" },
   { id: "closed", label: "Cancelled" },
   { id: "all", label: "All" },
@@ -60,14 +63,16 @@ const TONE: Record<"amber" | "slate" | "emerald", string> = {
 
 /**
  * Website → Order Book: orders the shopper placed and paid for on the website. Each open order
- * holds its stock (SQL 190) until the shop makes the bill (Make bill → POS, saved bill marks it
- * Billed) or cancels it.
+ * holds its stock on the website (SQL 190). The shop first checks the money in its bank and
+ * presses Approve payment; only an approved order can be billed (Make bill → POS), and the saved
+ * bill takes the stock out and marks the order Billed. Cancel frees the held stock.
  */
 export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
   const queryClient = useQueryClient();
   const { orgNavigate } = useOrgNavigation();
-  const [filter, setFilter] = useState<OrderFilter>("open");
+  const [filter, setFilter] = useState<OrderFilter>("new");
   const [toCancel, setToCancel] = useState<WebsiteEnquiry | null>(null);
+  const [toApprove, setToApprove] = useState<WebsiteEnquiry | null>(null);
   const [saving, setSaving] = useState(false);
 
   const ordersQuery = useQuery({
@@ -88,11 +93,10 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
   });
 
   const all = ordersQuery.data ?? [];
-  const rows = all.filter((row) =>
-    filter === "all" ? true : filter === "open" ? orderHoldsStock(row.status) : row.status === filter,
-  );
+  const rows = all.filter((row) => (filter === "all" ? true : row.status === filter));
   const counts: Record<OrderFilter, number> = {
-    open: all.filter((r) => orderHoldsStock(r.status)).length,
+    new: all.filter((r) => r.status === "new").length,
+    contacted: all.filter((r) => r.status === "contacted").length,
     converted: all.filter((r) => r.status === "converted").length,
     closed: all.filter((r) => r.status === "closed").length,
     all: all.length,
@@ -114,10 +118,29 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
     toast.success(
       status === "closed"
         ? "Order cancelled. Its stock is free again."
-        : `Order set to ${ORDER_STATUS_LABEL[status]}`,
+        : status === "contacted"
+          ? "Payment approved. Make the bill to take the stock out."
+          : `Order set to ${ORDER_STATUS_LABEL[status]}`,
     );
     void queryClient.invalidateQueries({ queryKey: ["website_enquiries", orgId] });
     return true;
+  };
+
+  const makeBill = (row: WebsiteEnquiry) => orgNavigate(`/pos-sales?${POS_WEBSITE_ENQUIRY_PARAM}=${row.id}`);
+
+  const approvePayment = async (row: WebsiteEnquiry, thenBill: boolean) => {
+    const ok = await setStatus(row, "contacted");
+    if (!ok) return;
+    setToApprove(null);
+    if (thenBill) makeBill(row);
+  };
+
+  const approveText = (row: WebsiteEnquiry) => {
+    const order = parseWebsiteOrderMessage(row.message);
+    const amount = order.paidNow || order.total;
+    return `${row.customer_name} (${row.customer_phone})${amount ? ` paid ${amount}` : ""}${
+      order.payment ? ` · ${order.payment.replace(/\s*\(not checked[^)]*\)\s*$/i, "")}` : ""
+    }${order.utr ? ` · UTR ${order.utr}` : ""}. Approve only after you see this money in your bank or UPI app. After approval you can make the bill, and the bill takes the pieces out of stock.`;
   };
 
   return (
@@ -134,7 +157,7 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
         <TabsContent value={filter} className="mt-0 flex flex-1 min-h-0 flex-col focus-visible:outline-none">
           <InsightsPanel
             title="Website order book"
-            subtitle="Orders placed and paid on your website. Stock stays held for an order until you make its bill or cancel it."
+            subtitle="Orders placed on your website. Check the money in your bank, press Approve payment, then Make bill (the bill takes the stock out). Until then the pieces stay held on the website."
             className="flex-1 min-h-0"
             footer={
               <span className="text-xs text-muted-foreground">
@@ -157,6 +180,8 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
                   const order = parseWebsiteOrderMessage(row.message);
                   const note = orderStockNote(row);
                   const open = orderHoldsStock(row.status);
+                  const needsApproval = orderNeedsApproval(row.status);
+                  const readyToBill = orderReadyToBill(row.status);
                   return (
                     <TableRow key={row.id} className={cn(INSIGHTS_BODY_ROW, "align-top")} data-testid="website-order-row">
                       <TableCell className={cn(INSIGHTS_BODY_CELL, "whitespace-nowrap text-xs text-slate-700")}>
@@ -232,16 +257,32 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
                       <TableCell className={INSIGHTS_BODY_CELL}>
                         {open ? (
                           <div className="flex flex-col gap-1.5">
-                            <Button
-                              type="button"
-                              size="sm"
-                              className="h-8 px-2 text-xs"
-                              title="Open POS with this customer and the ordered pieces. Saving the bill marks the order Billed."
-                              onClick={() => orgNavigate(`/pos-sales?${POS_WEBSITE_ENQUIRY_PARAM}=${row.id}`)}
-                            >
-                              <Receipt className="mr-1 h-3.5 w-3.5" />
-                              Make bill
-                            </Button>
+                            {needsApproval ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="h-8 bg-emerald-600 px-2 text-xs text-white hover:bg-emerald-700"
+                                title="Press after you see the money in your bank. Then you can make the bill."
+                                disabled={saving}
+                                onClick={() => setToApprove(row)}
+                                data-testid="website-order-approve"
+                              >
+                                <BadgeCheck className="mr-1 h-3.5 w-3.5" />
+                                Approve payment
+                              </Button>
+                            ) : null}
+                            {readyToBill ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="h-8 px-2 text-xs"
+                                title="Open POS with this customer and the ordered pieces. Saving the bill takes the stock out and marks the order Billed."
+                                onClick={() => makeBill(row)}
+                              >
+                                <Receipt className="mr-1 h-3.5 w-3.5" />
+                                Make bill
+                              </Button>
+                            ) : null}
                             <Button
                               type="button"
                               size="sm"
@@ -270,6 +311,35 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
           </InsightsPanel>
         </TabsContent>
       </Tabs>
+      <AlertDialog open={!!toApprove} onOpenChange={(open) => (!open && !saving ? setToApprove(null) : undefined)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Payment received for this order?</AlertDialogTitle>
+            <AlertDialogDescription>{toApprove ? approveText(toApprove) : null}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={saving}>Not yet</AlertDialogCancel>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saving}
+              onClick={() => toApprove && void approvePayment(toApprove, false)}
+            >
+              Approve
+            </Button>
+            <AlertDialogAction
+              className="bg-emerald-600 text-white hover:bg-emerald-700"
+              disabled={saving}
+              onClick={(e) => {
+                e.preventDefault();
+                if (toApprove) void approvePayment(toApprove, true);
+              }}
+            >
+              Approve &amp; make bill
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={!!toCancel} onOpenChange={(open) => (!open && !saving ? setToCancel(null) : undefined)}>
         <AlertDialogContent>
           <AlertDialogHeader>
