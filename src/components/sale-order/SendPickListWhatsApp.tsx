@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, MessageCircle, Send, X } from "lucide-react";
+import { Loader2, MessageCircle, Send, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -10,20 +10,26 @@ import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
 import { isWappConnectSendProvider } from "@/constants/whatsappSendProvider";
 import { invokeSendWhatsAppMessage } from "@/utils/invokeSendWhatsAppMessage";
 import { cn } from "@/lib/utils";
+import { getEdgeFunctionErrorMessage } from "@/utils/edgeFunctionError";
 import {
   buildPickListWhatsAppMessage,
   cleanPickListPhone,
+  readLastPickListGroupId,
   readRecentPickListNumbers,
+  rememberPickListGroup,
   rememberPickListNumber,
+  sortPickListGroups,
 } from "@/utils/pickListWhatsApp";
 
 
 type Staff = { id: string; employee_name: string; phone: string; designation: string | null };
+type Group = { id: string; name: string; size: number; isAdmin?: boolean };
 
 /**
  * Sale Order → Print Available Stock → "Send on WhatsApp" (Dec 2026): the pick list PDF to a
  * staff member from Employee Master or any typed number. Sent through the shop's own WhatsApp
- * (Ezzy ERP WhatsApp / WappConnect). Shops on the Meta Business API get the PDF downloaded and
+ * (Ezzy ERP WhatsApp / WappConnect). With Ezzy ERP WhatsApp it can also go to a WhatsApp group the
+ * shop number is in (e.g. the godown staff group); the last group used is shown first. Shops on the Meta Business API get the PDF downloaded and
  * the WhatsApp chat opened, because Meta refuses a free PDF to a number that has not written first.
  */
 export function SendPickListWhatsApp({
@@ -51,6 +57,7 @@ export function SendPickListWhatsApp({
   const [phone, setPhone] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [group, setGroup] = useState<Group | null>(null);
   const { settings } = useWhatsAppAPI();
   const { sendWhatsApp } = useWhatsAppSend();
   const recent = useMemo(() => (open ? readRecentPickListNumbers() : []), [open]);
@@ -75,20 +82,37 @@ export function SendPickListWhatsApp({
     },
   });
 
+  const groupsEnabled = !!settings?.is_active && settings?.send_provider === "builtin";
+  const groups = useQuery({
+    queryKey: ["pick-list-whatsapp-groups", organizationId],
+    enabled: open && groupsEnabled && !!organizationId,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+    queryFn: async (): Promise<Group[]> => {
+      const { data, error: e } = await supabase.functions.invoke("whatsapp-gateway-proxy", {
+        body: { action: "groups", organizationId },
+      });
+      if (e) throw new Error(await getEdgeFunctionErrorMessage(e, data, "Could not load WhatsApp groups"));
+      return sortPickListGroups((data?.groups ?? []) as Group[], readLastPickListGroupId());
+    },
+  });
+
   const viaShopWhatsApp = !!settings?.is_active && isWappConnectSendProvider(settings?.send_provider);
   const cleaned = cleanPickListPhone(phone);
   const message = buildPickListWhatsAppMessage({ businessName, orderNumber, customerName, orderedPcs });
   const fileName = `PickList_${String(orderNumber).replace(/[^\w-]+/g, "_")}.pdf`;
 
+  const target = group?.id || cleaned;
+
   const send = async () => {
-    if (!cleaned || !organizationId) return;
+    if (!target || !organizationId) return;
     setSending(true);
     setError(null);
     try {
       if (viaShopWhatsApp) {
         const pdfBase64 = await buildPdfBase64();
         await invokeSendWhatsAppMessage(organizationId, settings?.send_provider, {
-          phone: cleaned,
+          phone: target,
           message,
           templateType: "stock_pick_list",
           referenceId: orderId || undefined,
@@ -98,14 +122,16 @@ export function SendPickListWhatsApp({
           documentCaption: `Pick list ${orderNumber}`,
           manualResend: true,
         });
-        toast.success(`Pick list sent on WhatsApp to ${cleaned}`);
+        toast.success(`Pick list sent on WhatsApp to ${group ? `group ${group.name}` : cleaned}`);
       } else {
         await downloadPdf();
         await sendWhatsApp(cleaned, `${message}\n\n(PDF downloaded: attach ${fileName})`);
       }
-      rememberPickListNumber(cleaned);
+      if (group) rememberPickListGroup(group.id);
+      else rememberPickListNumber(cleaned);
       setOpen(false);
       setPhone("");
+      setGroup(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -164,13 +190,14 @@ export function SendPickListWhatsApp({
       ) : chips.length > 0 ? (
         <div className="mb-2 flex flex-wrap gap-1.5" data-testid="pick-list-whatsapp-staff">
           {chips.map((c) => {
-            const active = cleaned !== "" && cleanPickListPhone(c.phone) === cleaned;
+            const active = !group && cleaned !== "" && cleanPickListPhone(c.phone) === cleaned;
             return (
               <button
                 key={c.key}
                 type="button"
                 onClick={() => {
                   setPhone(c.phone);
+                  setGroup(null);
                   setError(null);
                 }}
                 className={cn(
@@ -191,11 +218,59 @@ export function SendPickListWhatsApp({
         </p>
       )}
 
+      {groupsEnabled ? (
+        <div className="mb-2" data-testid="pick-list-whatsapp-groups">
+          <p className="mb-1 flex items-center gap-1 text-xs font-semibold text-emerald-900">
+            <Users className="h-3.5 w-3.5" /> WhatsApp groups
+          </p>
+          {groups.isLoading ? (
+            <p className="text-xs text-slate-500">Loading groups…</p>
+          ) : groups.isError ? (
+            <p className="text-xs text-slate-500">
+              Could not load the shop's WhatsApp groups ({(groups.error as Error).message}).
+            </p>
+          ) : (groups.data || []).length === 0 ? (
+            <p className="text-xs text-slate-500">
+              The shop's WhatsApp number is in no group. Add it to the staff group on the phone, then open this again.
+            </p>
+          ) : (
+            <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
+              {(groups.data || []).map((g) => {
+                const active = group?.id === g.id;
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => {
+                      setGroup(active ? null : g);
+                      setPhone("");
+                      setError(null);
+                    }}
+                    className={cn(
+                      "rounded-full border px-2.5 py-1 text-xs font-medium",
+                      active
+                        ? "border-emerald-600 bg-emerald-600 text-white"
+                        : "border-emerald-300 bg-white text-emerald-900 hover:border-emerald-500",
+                    )}
+                    title={`${g.size} members`}
+                  >
+                    {g.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-2">
         <Input
-          value={phone}
+          value={group ? `Group: ${group.name}` : phone}
           onChange={(e) => {
-            setPhone(e.target.value);
+            if (group) {
+              setGroup(null);
+              setPhone("");
+            } else setPhone(e.target.value);
             setError(null);
           }}
           onKeyDown={(e) => {
@@ -208,7 +283,7 @@ export function SendPickListWhatsApp({
         />
         <Button
           onClick={() => void send()}
-          disabled={!cleaned || sending || !organizationId}
+          disabled={!target || sending || !organizationId}
           className="h-9 bg-emerald-600 hover:bg-emerald-700"
           data-testid="pick-list-whatsapp-send"
         >

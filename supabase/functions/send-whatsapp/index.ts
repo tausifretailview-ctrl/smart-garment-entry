@@ -7,7 +7,7 @@ import {
 } from "../_shared/whatsappAuth.ts";
 import { isPublicHttpsUrl, normalizeWhatsAppApiBaseUrl, normalizeWhatsAppApiVersion } from "../_shared/whatsappUrl.ts";
 import { buildPublicInvoiceViewUrl, WHATSAPP_FALLBACK_HEADER_IMAGE_URL } from "../_shared/publicInvoiceLink.ts";
-import { formatPhoneNumber } from "../_shared/whatsappPhone.ts";
+import { formatPhoneNumber, isWhatsAppGroupId } from "../_shared/whatsappPhone.ts";
 import { getGatewayConfig, sendViaBuiltinGateway } from "../_shared/builtinGatewaySend.ts";
 import { groupInviteLine, joinBillCustomer, runInBackground } from "../_shared/builtinCustomerJoin.ts";
 import { loadCreditBlockReason } from "../_shared/whatsappCredits.ts";
@@ -658,6 +658,14 @@ serve(async (req) => {
           { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
         );
       }
+      // WhatsApp group (pick list to the staff group): only the shop's own linked number can post there.
+      const toGroup = isWhatsAppGroupId(formattedPhone);
+      if (toGroup && !isBuiltin) {
+        return new Response(
+          JSON.stringify({ success: false, error: 'Sending to a WhatsApp group needs Ezzy ERP WhatsApp (Settings > WhatsApp)' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+        );
+      }
 
       let instanceId = '';
       if (isBuiltin) {
@@ -956,15 +964,18 @@ serve(async (req) => {
 
       const inboxText = resolvedMessage
         || (resolvedFileUrl ? `File: ${documentFilename || 'attachment'}` : 'WhatsApp message');
-      await saveOutboundToInbox(
-        supabase,
-        organizationId,
-        formattedPhone,
-        saleData,
-        inboxText,
-        wappConnectResult.messageId || null,
-        resolvedFileUrl ? 'document' : 'text',
-      );
+      // A group is not a customer chat: keep it out of the WhatsApp inbox.
+      if (!toGroup) {
+        await saveOutboundToInbox(
+          supabase,
+          organizationId,
+          formattedPhone,
+          saleData,
+          inboxText,
+          wappConnectResult.messageId || null,
+          resolvedFileUrl ? 'document' : 'text',
+        );
+      }
 
       return new Response(
         JSON.stringify({
@@ -1093,7 +1104,7 @@ serve(async (req) => {
 
     const formattedPhone = formatPhoneNumber(phone);
     
-    if (!formattedPhone || formattedPhone.length < 10) {
+    if (!formattedPhone || formattedPhone.length < 10 || isWhatsAppGroupId(formattedPhone)) {
       return new Response(
         JSON.stringify({ 
           success: false, 
