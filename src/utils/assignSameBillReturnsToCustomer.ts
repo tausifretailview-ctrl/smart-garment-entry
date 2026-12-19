@@ -33,3 +33,41 @@ export async function assignSameBillReturnsToCustomer(
     .is("deleted_at", null);
   if (error) console.error("assignSameBillReturnsToCustomer failed:", error);
 }
+
+/**
+ * Same-bill POS exchange on a bill with no customer picked on screen: once the bill is saved,
+ * tie the exchange return to it (and to the customer the save linked by mobile, if any).
+ * The S/R is stored on the bill itself (walk-in rule), so nothing else links the return, and
+ * Sale Returns showed it as "Exchange Credit Pending" though it was used
+ * (PRCW SR/26-27/5 on POS/26-27/141, 19 Dec 2026). Only exchange returns already counted as
+ * used (credit_status adjusted) and not yet linked to any bill are touched.
+ */
+export async function linkSameBillReturnsToSale(
+  client: SupabaseClient,
+  params: {
+    organizationId: string;
+    saleId: string;
+    customerId: string | null | undefined;
+    customerName: string | null | undefined;
+    returnIds: string[];
+  },
+): Promise<void> {
+  const ids = [...new Set(params.returnIds.filter(Boolean))];
+  if (!ids.length || !params.saleId || !params.organizationId) return;
+  await assignSameBillReturnsToCustomer(client, {
+    organizationId: params.organizationId,
+    customerId: params.customerId,
+    customerName: params.customerName,
+    returnIds: ids,
+  });
+  const { error } = await client
+    .from("sale_returns")
+    .update({ linked_sale_id: params.saleId, credit_available_balance: 0 } as never)
+    .eq("organization_id", params.organizationId)
+    .in("id", ids)
+    .eq("refund_type", "exchange")
+    .eq("credit_status", "adjusted")
+    .is("linked_sale_id", null)
+    .is("deleted_at", null);
+  if (error) console.error("linkSameBillReturnsToSale failed:", error);
+}

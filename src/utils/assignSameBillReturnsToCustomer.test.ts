@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { assignSameBillReturnsToCustomer } from "./assignSameBillReturnsToCustomer";
+import { assignSameBillReturnsToCustomer, linkSameBillReturnsToSale } from "./assignSameBillReturnsToCustomer";
 
 function fakeClient() {
   const calls: Array<[string, unknown[]]> = [];
@@ -46,5 +46,36 @@ describe("assignSameBillReturnsToCustomer", () => {
     await assignSameBillReturnsToCustomer(client, { organizationId: "org", customerId: null, customerName: null, returnIds: ["sr25"] });
     await assignSameBillReturnsToCustomer(client, { organizationId: "org", customerId: "ziba", customerName: "ZIBA", returnIds: [] });
     expect(calls).toEqual([]);
+  });
+});
+
+describe("linkSameBillReturnsToSale", () => {
+  it("walk-in mobile linked at save: return goes to that customer and is tied to the saved bill", async () => {
+    const { client, calls } = fakeClient();
+    await linkSameBillReturnsToSale(client, {
+      organizationId: "org",
+      saleId: "pos141",
+      customerId: "mob7798",
+      customerName: "Walk-in Customer",
+      returnIds: ["sr5"],
+    });
+    expect(calls.slice(-8)).toEqual([
+      ["from", ["sale_returns"]],
+      ["update", [{ linked_sale_id: "pos141", credit_available_balance: 0 }]],
+      ["eq", ["organization_id", "org"]],
+      ["in", ["id", ["sr5"]]],
+      ["eq", ["refund_type", "exchange"]],
+      ["eq", ["credit_status", "adjusted"]],
+      ["is", ["linked_sale_id", null]],
+      ["is", ["deleted_at", null]],
+    ]);
+    expect(calls[1]).toEqual(["update", [{ customer_id: "mob7798", customer_name: "Walk-in Customer" }]]);
+  });
+
+  it("plain walk-in (no customer): only ties the return to the bill", async () => {
+    const { client, calls } = fakeClient();
+    await linkSameBillReturnsToSale(client, { organizationId: "org", saleId: "s1", customerId: null, customerName: null, returnIds: ["sr5"] });
+    expect(calls[0]).toEqual(["from", ["sale_returns"]]);
+    expect(calls[1]).toEqual(["update", [{ linked_sale_id: "s1", credit_available_balance: 0 }]]);
   });
 });
