@@ -180,7 +180,7 @@ export function ZariHeader({
           {onOrders ? (
             <button
               type="button"
-              className="st-iconbtn"
+              className="st-iconbtn st-hide-phone"
               aria-label={shopperName ? `My orders (${shopperName})` : "My orders"}
               title={shopperName ? `Hi ${shopperName.split(" ")[0]} · My orders` : "My orders"}
               onClick={onOrders}

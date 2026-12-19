@@ -87,26 +87,27 @@ export function buildEllaOrderMessage(input: {
   upiReference?: string;
   /** Offer code / reward points the shopper used; `total` is already after them. */
   savings?: EllaOrderSavings;
-  /** UPI app the shopper opened from the website; the order is saved before paying. */
-  payAppLabel?: string;
+  /**
+   * Paying on the shop's payment gateway page (link made right after the order is saved): the
+   * money is not in yet, so the text says "Pay ₹X online" (the gateway marks it paid), never
+   * "Paid now". storefront-payment-link reads that amount from the saved order.
+   */
+  payOnline?: boolean;
 }): string {
-  const { cart, total, method, customer, upiReference, savings, payAppLabel } = input;
+  const { cart, total, method, customer, upiReference, savings, payOnline } = input;
   const payNow = ellaPayableNow(total, method);
   const later = ellaOrderDueLater(total, method);
-  // Saved just before the UPI app opens: the money is not confirmed yet.
-  const payPending = Boolean(payAppLabel) && !upiReference?.trim() && payNow > 0;
+  const payPending = Boolean(payOnline) && payNow > 0;
 
   const parts = [
     "STORE ORDER",
     ellaOrderLinesText(cart),
     ...ellaSavingsLines(savings, "short"),
     `Total ${formatStorefrontPrice(total)}`,
-    payPending
-      ? `Pay ${formatStorefrontPrice(payNow)} by UPI in ${payAppLabel} (not checked - see bank)`
-      : `Pay ${ellaPaymentMethodLabel(method)}`,
+    payPending ? `Pay ${formatStorefrontPrice(payNow)} online` : `Pay ${ellaPaymentMethodLabel(method)}`,
     payNow > 0 && !payPending ? `Paid now ${formatStorefrontPrice(payNow)}` : null,
     later > 0 ? `Due later ${formatStorefrontPrice(later)}` : null,
-    upiReference ? `UTR ${upiReference.trim()}` : null,
+    upiReference && !payPending ? `UTR ${upiReference.trim()}` : null,
     customer.address ? `Ship: ${customer.address.replace(/\s+/g, " ").trim()}` : null,
     customer.pincode ? `PIN ${customer.pincode.trim()}` : null,
   ].filter(Boolean) as string[];

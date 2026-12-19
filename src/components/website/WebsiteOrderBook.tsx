@@ -226,6 +226,14 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
                         {order.total ? <div className="text-sm font-bold text-slate-900">{order.total}</div> : null}
                         {order.payment ? <div>{order.payment}</div> : null}
                         {order.paidNow ? <div className="text-emerald-700">Paid {order.paidNow}</div> : null}
+                        {Number(row.online_paid_amount) > 0 ? (
+                          <div className="font-semibold text-emerald-700">
+                            Paid online ₹{Number(row.online_paid_amount).toLocaleString("en-IN")}
+                            {row.online_payment_id ? (
+                              <span className="ml-1 font-mono text-[10px] font-normal text-slate-500">{row.online_payment_id}</span>
+                            ) : null}
+                          </div>
+                        ) : null}
                         {order.dueLater ? <div className="text-amber-700">Due {order.dueLater}</div> : null}
                         {order.utr ? <div className="font-mono">UTR {order.utr}</div> : null}
                         {order.savings.map((s) => (

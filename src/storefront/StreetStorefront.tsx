@@ -31,7 +31,7 @@ import { isNewArrivalSlug, type PublicStorefrontSection } from "@/lib/websiteSec
 import { EllaCartSheet } from "./EllaCartSheet";
 import { EllaOrdersSheet } from "./EllaOrdersSheet";
 import { loadSavedShopper } from "./websiteShopper";
-import { readSavedWebsiteOrder } from "./upiApps";
+import { shouldReopenBag } from "./websiteCheckout";
 import { addToEllaCart, ellaCartCount, ellaCartLineKey, type EllaCartLine } from "./ellaCart";
 import { useLockBodyScroll } from "./ellaLockBody";
 import {
@@ -1088,7 +1088,7 @@ export function StreetStorefront({
   const [heroRatio, setHeroRatio] = useState<number | null>(null);
   const [cart, setCart] = useState<EllaCartLine[]>([]);
   // Back from a UPI app (the page may have reloaded): show the order just placed.
-  const [cartOpen, setCartOpen] = useState(() => Boolean(readSavedWebsiteOrder(orgSlug)));
+  const [cartOpen, setCartOpen] = useState(() => shouldReopenBag(orgSlug));
   const [ordersOpen, setOrdersOpen] = useState(false);
   // Shopper who ordered from this phone/computer before ("My orders" shows their orders).
   const [shopperName, setShopperName] = useState(() => loadSavedShopper(orgSlug)?.customerName ?? null);
@@ -1535,7 +1535,7 @@ export function StreetStorefront({
             </button>
             <button
               type="button"
-              className="st-iconbtn"
+              className="st-iconbtn st-hide-phone"
               aria-label={shopperName ? `My orders (${shopperName})` : "My orders"}
               title={shopperName ? `Hi ${shopperName.split(" ")[0]} · My orders` : "My orders"}
               onClick={() => setOrdersOpen(true)}

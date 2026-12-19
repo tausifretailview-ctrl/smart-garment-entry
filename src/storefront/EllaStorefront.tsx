@@ -13,7 +13,7 @@ import { EllaProductSheet } from "./EllaProductSheet";
 import { EllaCartSheet } from "./EllaCartSheet";
 import { EllaOrdersSheet } from "./EllaOrdersSheet";
 import { loadSavedShopper } from "./websiteShopper";
-import { readSavedWebsiteOrder } from "./upiApps";
+import { shouldReopenBag } from "./websiteCheckout";
 import { ellaCartCount, type EllaCartLine } from "./ellaCart";
 import { useLockBodyScroll } from "./ellaLockBody";
 import { ellaWhatsAppNumber } from "./ellaWhatsApp";
@@ -48,7 +48,7 @@ export function EllaStorefront({
   const [generalOpen, setGeneralOpen] = useState(false);
   const [cart, setCart] = useState<EllaCartLine[]>([]);
   // Back from a UPI app (the page may have reloaded): show the order just placed.
-  const [cartOpen, setCartOpen] = useState(() => Boolean(readSavedWebsiteOrder(orgSlug)));
+  const [cartOpen, setCartOpen] = useState(() => shouldReopenBag(orgSlug));
   const [ordersOpen, setOrdersOpen] = useState(false);
   // Shopper who ordered from this phone/computer before (name for the header "My orders").
   const [shopperName, setShopperName] = useState(() => loadSavedShopper(orgSlug)?.customerName ?? null);
