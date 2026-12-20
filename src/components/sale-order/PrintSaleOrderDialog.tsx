@@ -82,6 +82,27 @@ function readSavedPrintStyle(): SaleOrderPrintStyle | null {
     return null;
   }
 }
+/**
+ * Pick list version picked last on this computer: with or without the Total column.
+ * Dec 2026, Tausif: the Total column was removed for Jindal (PR 2038 era), other users want it,
+ * so both reports are kept and the user chooses.
+ */
+const PICK_LIST_TOTAL_KEY = "ezzy.pickListTotalColumn";
+function readSavedPickListTotal(): boolean {
+  try {
+    return localStorage.getItem(PICK_LIST_TOTAL_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function savePickListTotal(v: boolean) {
+  try {
+    localStorage.setItem(PICK_LIST_TOTAL_KEY, v ? "1" : "0");
+  } catch {
+    /* private window: not remembered */
+  }
+}
+
 function savePrintStyle(v: SaleOrderPrintStyle) {
   try {
     localStorage.setItem(PRINT_STYLE_KEY, v);
@@ -203,6 +224,7 @@ export function PrintSaleOrderDialog({
   const [invoiceStyle, setInvoiceStyle] = useState<SaleOrderPrintStyle>(() =>
     isAvailableStock ? "standard" : readSavedPrintStyle() ?? "wholesale-size-grouping",
   );
+  const [pickListTotal, setPickListTotal] = useState<boolean>(() => readSavedPickListTotal());
   const isOrderDetails = !isAvailableStock && invoiceStyle === "order-details" && selectedFormat !== "thermal";
   const queryClient = useQueryClient();
   const orgContext = useOrganization();
@@ -441,6 +463,27 @@ export function PrintSaleOrderDialog({
                 </div>
               )}
               {isAvailableStock && (
+                <div className="flex items-center gap-4">
+                  <Label className="text-foreground">Report:</Label>
+                  <Select
+                    value={pickListTotal ? "with-total" : "without-total"}
+                    onValueChange={(v) => {
+                      const on = v === "with-total";
+                      setPickListTotal(on);
+                      savePickListTotal(on);
+                    }}
+                  >
+                    <SelectTrigger className="w-[250px]" data-testid="pick-list-total-select">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="without-total">Without Total column</SelectItem>
+                      <SelectItem value="with-total">With Total column</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              {isAvailableStock && (
                 <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1">
                   Picking list prints on A4 landscape. Each size shows STOCK (pieces in hand now) and ORDER (pieces ordered), only for sizes with order qty. Snapshot of on-hand stock, not a reservation. No prices.
                 </p>
@@ -531,6 +574,7 @@ export function PrintSaleOrderDialog({
               invoiceFormat={isAvailableStock || invoiceStyle === "order-details" ? "standard" : invoiceStyle}
               documentMode={isAvailableStock ? "available-stock" : "order"}
               printedAt={isAvailableStock ? (printedAt || new Date()) : undefined}
+              showTotalColumn={isAvailableStock && pickListTotal}
             />
           )}
         </div>
