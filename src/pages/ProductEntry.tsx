@@ -1,4 +1,5 @@
 import { confirmProductRename } from "@/utils/productRenameGuard";
+import { defaultMrpFromVariants } from "@/utils/productDefaultMrp";
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { barcodeSourceForNewRow, isNoBarcodeMode } from "@/lib/noBarcodeMode";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -422,7 +423,7 @@ const ProductEntry = () => {
         uom: product.uom || "NOS",
         default_pur_price: product.default_pur_price || 0,
         default_sale_price: product.default_sale_price || 0,
-        default_mrp: undefined,
+        default_mrp: defaultMrpFromVariants(product.product_variants),
       }));
       setIndustrialItemForm(industrialItemToForm(product));
 
@@ -861,7 +862,7 @@ const ProductEntry = () => {
           uom: product.uom || DEFAULT_UOM,
           default_pur_price: product.default_pur_price || 0,
           default_sale_price: product.default_sale_price || 0,
-          default_mrp: undefined,
+          default_mrp: defaultMrpFromVariants(product.product_variants),
           status: product.status || "active",
           image_url: product.image_url,
           purchase_discount_type: (product as any).purchase_discount_type || null,
