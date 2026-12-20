@@ -48,6 +48,8 @@ type SaleSlice = {
   day_close_owner_whatsapp?: boolean;
   /** Ask for the customer's mobile after the payment mode is chosen. Default false. */
   pos_require_customer_mobile?: boolean;
+  /** S/R (sale return) window needs a customer, a mobile or the original bill no. Default off. */
+  pos_sr_require_party?: boolean;
   /** F1 / F2 / F3 open a window for the amount received; Cash shows the return amount. Default off. */
   pos_ask_amount_received?: boolean;
   allow_pos_edit_unit_price?: boolean;
@@ -301,6 +303,20 @@ export function PosSettingsForm<T extends PosSettingsFormState>({
               active={sale.pos_require_customer_mobile === true ? "on" : "off"}
               on="After the payment mode is chosen, POS asks for the customer's 10-digit mobile before saving."
               off="Bills save without a mobile number."
+            />
+          </SettingsToggle>
+
+          <SettingsToggle
+            id="pos_sr_require_party"
+            label="S/R needs customer, mobile or bill no."
+            checked={sale.pos_sr_require_party === true}
+            onCheckedChange={(checked) => patchSale({ pos_sr_require_party: checked })}
+          >
+            <SettingOnOffHint
+              compact
+              active={sale.pos_sr_require_party === true ? "on" : "off"}
+              on="POS Sale Return (S/R) saves only after one of these is given: customer name, mobile number, or the original sale bill no. (Lookup)."
+              off="Sale returns can be saved for walk-in with no customer or bill no."
             />
           </SettingsToggle>
 

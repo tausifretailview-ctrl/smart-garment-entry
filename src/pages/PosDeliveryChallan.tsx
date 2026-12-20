@@ -225,6 +225,7 @@ export default function PosDeliveryChallan() {
           organizationId={currentOrganization.id}
           customerId={dc.customerId || undefined}
           customerName={dc.customerName || undefined}
+          customerPhone={dc.customerPhone || undefined}
           onReturnSaved={() => setShowFloatingSaleReturn(false)}
         />
       )}
