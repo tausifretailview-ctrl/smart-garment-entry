@@ -3617,6 +3617,8 @@ export type Database = {
           deleted_at: string | null
           deleted_by: string | null
           designation: string | null
+          dispatch_app_access: boolean
+          dispatch_app_only: boolean
           email: string | null
           employee_name: string
           field_sales_access: boolean | null
@@ -3639,6 +3641,8 @@ export type Database = {
           deleted_at?: string | null
           deleted_by?: string | null
           designation?: string | null
+          dispatch_app_access?: boolean
+          dispatch_app_only?: boolean
           email?: string | null
           employee_name: string
           field_sales_access?: boolean | null
@@ -3660,6 +3664,8 @@ export type Database = {
           deleted_at?: string | null
           deleted_by?: string | null
           designation?: string | null
+          dispatch_app_access?: boolean
+          dispatch_app_only?: boolean
           email?: string | null
           employee_name?: string
           field_sales_access?: boolean | null
@@ -7536,6 +7542,7 @@ export type Database = {
           sale_id: string | null
           status: string
           updated_at: string | null
+          website_order_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -7557,6 +7564,7 @@ export type Database = {
           sale_id?: string | null
           status?: string
           updated_at?: string | null
+          website_order_id?: string | null
         }
         Update: {
           amount?: number
@@ -7577,6 +7585,7 @@ export type Database = {
           sale_id?: string | null
           status?: string
           updated_at?: string | null
+          website_order_id?: string | null
         }
         Relationships: [
           {
@@ -7619,6 +7628,13 @@ export type Database = {
             columns: ["sale_id"]
             isOneToOne: false
             referencedRelation: "sales_with_customer"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_links_website_order_id_fkey"
+            columns: ["website_order_id"]
+            isOneToOne: false
+            referencedRelation: "website_enquiries"
             referencedColumns: ["id"]
           },
         ]
@@ -13916,10 +13932,14 @@ export type Database = {
           id: string
           kind: string
           message: string | null
+          online_paid_amount: number | null
+          online_paid_at: string | null
+          online_payment_id: string | null
           order_lines: Json | null
           organization_id: string
           product_id: string | null
           sale_id: string | null
+          shopper_id: string | null
           status: string
         }
         ComputedFields: never
@@ -13932,10 +13952,14 @@ export type Database = {
           id?: string
           kind?: string
           message?: string | null
+          online_paid_amount?: number | null
+          online_paid_at?: string | null
+          online_payment_id?: string | null
           order_lines?: Json | null
           organization_id: string
           product_id?: string | null
           sale_id?: string | null
+          shopper_id?: string | null
           status?: string
         }
         Update: {
@@ -13947,10 +13971,14 @@ export type Database = {
           id?: string
           kind?: string
           message?: string | null
+          online_paid_amount?: number | null
+          online_paid_at?: string | null
+          online_payment_id?: string | null
           order_lines?: Json | null
           organization_id?: string
           product_id?: string | null
           sale_id?: string | null
+          shopper_id?: string | null
           status?: string
         }
         Relationships: [
@@ -13973,6 +14001,13 @@ export type Database = {
             columns: ["product_id"]
             isOneToOne: false
             referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "website_enquiries_shopper_id_fkey"
+            columns: ["shopper_id"]
+            isOneToOne: false
+            referencedRelation: "website_shoppers"
             referencedColumns: ["id"]
           },
         ]
@@ -14206,6 +14241,68 @@ export type Database = {
           },
         ]
       }
+      website_shoppers: {
+        Row: {
+          address: string | null
+          created_at: string
+          customer_id: string | null
+          customer_name: string | null
+          id: string
+          key_hash: string
+          last_seen_at: string
+          organization_id: string
+          phone: string | null
+          pincode: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          address?: string | null
+          created_at?: string
+          customer_id?: string | null
+          customer_name?: string | null
+          id?: string
+          key_hash: string
+          last_seen_at?: string
+          organization_id: string
+          phone?: string | null
+          pincode?: string | null
+        }
+        Update: {
+          address?: string | null
+          created_at?: string
+          customer_id?: string | null
+          customer_name?: string | null
+          id?: string
+          key_hash?: string
+          last_seen_at?: string
+          organization_id?: string
+          phone?: string | null
+          pincode?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "website_shoppers_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "website_shoppers_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "website_shoppers_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+        ]
+      }
       whatsapp_api_settings: {
         Row: {
           access_token: string | null
@@ -14281,8 +14378,8 @@ export type Database = {
           wappconnect_connected_number: string | null
           wappconnect_pdf_invoice_template: string | null
           wappconnect_single_message: boolean
-          website_only: boolean
           webhook_verify_token: string | null
+          website_only: boolean
         }
         ComputedFields: never
         Insert: {
@@ -14359,8 +14456,8 @@ export type Database = {
           wappconnect_connected_number?: string | null
           wappconnect_pdf_invoice_template?: string | null
           wappconnect_single_message?: boolean
-          website_only?: boolean
           webhook_verify_token?: string | null
+          website_only?: boolean
         }
         Update: {
           access_token?: string | null
@@ -14436,8 +14533,8 @@ export type Database = {
           wappconnect_connected_number?: string | null
           wappconnect_pdf_invoice_template?: string | null
           wappconnect_single_message?: boolean
-          website_only?: boolean
           webhook_verify_token?: string | null
+          website_only?: boolean
         }
         Relationships: [
           {
@@ -16309,6 +16406,17 @@ export type Database = {
           variant_id: string
         }[]
       }
+      dispatch_app_allowed: { Args: { p_org: string }; Returns: boolean }
+      dispatch_app_save: {
+        Args: {
+          p_action: string
+          p_data?: Json
+          p_id: string
+          p_kind: string
+          p_org: string
+        }
+        Returns: Json
+      }
       dispatch_nightly_backups: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -17247,6 +17355,10 @@ export type Database = {
       get_public_storefront: { Args: { p_slug: string }; Returns: Json }
       get_public_storefront_customer_perks: {
         Args: { p_phone: string; p_slug: string }
+        Returns: Json
+      }
+      get_public_storefront_shopper: {
+        Args: { p_key: string; p_slug: string }
         Returns: Json
       }
       get_public_storefront_signals: { Args: { p_slug: string }; Returns: Json }
@@ -18724,6 +18836,18 @@ export type Database = {
           p_lines: Json
           p_message: string
           p_product_id: string
+          p_slug: string
+        }
+        Returns: Json
+      }
+      submit_public_storefront_order_v2: {
+        Args: {
+          p_customer_name: string
+          p_customer_phone: string
+          p_lines: Json
+          p_message: string
+          p_product_id: string
+          p_shopper: Json
           p_slug: string
         }
         Returns: Json
