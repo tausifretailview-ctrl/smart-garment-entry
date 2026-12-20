@@ -13,6 +13,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { bestEffortWrite } from "@/lib/rollbackStep";
 import { useToast } from "@/hooks/use-toast";
 import { useOrganization } from "@/contexts/OrganizationContext";
+import { compressImageFile } from "@/lib/compressImage";
 
 interface ProductImage {
   id: string;
@@ -30,7 +31,7 @@ interface ProductImageUploaderProps {
 }
 
 const MAX_IMAGES = 3;
-const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
+const MAX_FILE_SIZE = 15 * 1024 * 1024; // 15MB before compression
 
 function formatUploadError(error: unknown): string {
   if (!error) return "Failed to upload image";
@@ -84,7 +85,7 @@ export const ProductImageUploader = ({
     if (file.size > MAX_FILE_SIZE) {
       toast({
         title: "File too large",
-        description: "Maximum file size is 5MB",
+        description: "Maximum file size is 15MB",
         variant: "destructive",
       });
       return;
@@ -155,15 +156,27 @@ export const ProductImageUploader = ({
         return;
       }
 
+      // Shrink camera photos (often 2-5 MB) to at most 1400 px JPEG before upload, so uploads are
+      // quick on shop Wi-Fi and the website / catalogue load lighter photos. GIFs keep their frames.
+      let body: Blob = file;
+      if (file.type !== "image/gif") {
+        try {
+          const small = await compressImageFile(file);
+          if (small.size < file.size) body = small;
+        } catch {
+          body = file;
+        }
+      }
       // Storage RLS requires the first path segment to be organization_id.
-      const fileExt = file.name.split(".").pop() || "jpg";
+      const fileExt =
+        body === file ? file.name.split(".").pop() || "jpg" : body.type === "image/webp" ? "webp" : "jpg";
       const fileName = `${currentOrganization.id}/${productId}/${Date.now()}.${fileExt}`;
 
       // Upload to storage
       const { error: uploadError } = await supabase.storage
         .from("product-images")
-        .upload(fileName, file, {
-          contentType: file.type,
+        .upload(fileName, body, {
+          contentType: body.type || file.type,
           cacheControl: "3600",
           upsert: false,
         });
@@ -365,7 +378,7 @@ export const ProductImageUploader = ({
                   </div>
                   <p className="text-sm font-medium">Click to upload</p>
                   <p className="text-xs text-muted-foreground">
-                    PNG, JPG up to 5MB ({MAX_IMAGES - images.length} remaining)
+                    PNG, JPG up to 15MB (made smaller before upload) ({MAX_IMAGES - images.length} remaining)
                   </p>
                 </div>
               )}
