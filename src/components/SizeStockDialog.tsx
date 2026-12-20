@@ -31,9 +31,27 @@ import {
   SIZE_STOCK_GRID_QUERY_HEAD,
   SIZE_STOCK_GRID_REFRESH_MS,
   buildSizeStockGrid,
+  sizeStockHeld,
   type SizeStockGrid,
   type SizeStockVariantRow,
 } from "@/utils/sizeStockGrid";
+import { useWebsiteHeldOrders, websiteHeldStock } from "@/lib/websiteHeldStock";
+
+/** "1 online" under a stock number: pieces booked on the website (open orders). */
+function HeldNote({ qty, onDark = false }: { qty: number; onDark?: boolean }) {
+  return (
+    <div
+      className={cn(
+        "text-[9px] font-semibold leading-tight",
+        onDark ? "text-amber-100" : "text-amber-700 dark:text-amber-400",
+      )}
+      title={`${qty} booked on the website (still in stock until billed)`}
+      data-testid="size-stock-held"
+    >
+      {qty} online
+    </div>
+  );
+}
 
 interface SizeStockDialogProps {
   open: boolean;
@@ -492,6 +510,12 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
   const sizeWiseData = productIds.length > 0 ? (stockQuery.data ?? EMPTY_GRID) : EMPTY_GRID;
   const loading = productIds.length > 0 && stockQuery.isLoading;
   const updatedAt = stockQuery.dataUpdatedAt;
+  // Pieces held for open website orders: still counted in stock until the bill is made.
+  const heldOrdersQuery = useWebsiteHeldOrders(currentOrganization?.id, open);
+  const held = useMemo(
+    () => sizeStockHeld(sizeWiseData, websiteHeldStock(heldOrdersQuery.data)),
+    [sizeWiseData, heldOrdersQuery.data],
+  );
 
   // Calculate totals
   const sizeTotals: Record<string, number> = {};
@@ -697,7 +721,10 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
                 variant="outline"
                 size="sm"
                 className="h-6 px-2 text-xs gap-1"
-                onClick={() => void stockQuery.refetch()}
+                onClick={() => {
+                  void stockQuery.refetch();
+                  void heldOrdersQuery.refetch();
+                }}
                 disabled={stockQuery.isFetching}
                 aria-label="Refresh stock"
                 data-testid="size-stock-refresh"
@@ -904,6 +931,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
                           </td>
                           {sizeWiseData.sizes.map((size) => {
                             const qty = row.sizeStocks[size] || 0;
+                            const heldQty = held.cells[row.productKey]?.[size] ?? 0;
                             return (
                               <td
                                 key={size}
@@ -915,6 +943,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
                                 )}
                               >
                                 {qty === 0 ? "" : qty}
+                                {heldQty > 0 && <HeldNote qty={heldQty} />}
                               </td>
                             );
                           })}
@@ -923,6 +952,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
                             hasStock ? "bg-green-200 dark:bg-green-800/50 text-green-800 dark:text-green-200" : "bg-muted/50 text-muted-foreground"
                           )}>
                             {row.totalStock}
+                            {(held.rowTotals[row.productKey] ?? 0) > 0 && <HeldNote qty={held.rowTotals[row.productKey]} />}
                           </td>
                         </tr>
                       );
@@ -935,14 +965,27 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
                       {sizeWiseData.sizes.map((size) => (
                         <td key={size} className="text-center py-1.5 px-0.5 bg-red-500">
                           {sizeTotals[size] || 0}
+                          {(held.sizeTotals[size] ?? 0) > 0 && <HeldNote qty={held.sizeTotals[size]} onDark />}
                         </td>
                       ))}
-                      <td className="text-center py-1.5 px-1 bg-red-600" data-testid="size-stock-grand-total">{grandTotal}</td>
+                      <td className="text-center py-1.5 px-1 bg-red-600" data-testid="size-stock-grand-total">
+                        {grandTotal}
+                        {held.total > 0 && <HeldNote qty={held.total} onDark />}
+                      </td>
                     </tr>
                   </tbody>
                 </table>
-                <div className="mt-1 text-[10px] text-muted-foreground text-right pr-2">
-                  {sizeWiseData.rows.length} item{sizeWiseData.rows.length !== 1 ? "s" : ""}
+                <div className="mt-1 flex items-start justify-between gap-2 px-2 text-[10px] text-muted-foreground">
+                  {held.total > 0 ? (
+                    <span className="text-amber-700 dark:text-amber-400" data-testid="size-stock-held-note">
+                      online = pieces booked on the website (Website → Order Book). They stay in stock until the bill is made.
+                    </span>
+                  ) : (
+                    <span />
+                  )}
+                  <span className="shrink-0">
+                    {sizeWiseData.rows.length} item{sizeWiseData.rows.length !== 1 ? "s" : ""}
+                  </span>
                 </div>
               </div>
             </ScrollArea>

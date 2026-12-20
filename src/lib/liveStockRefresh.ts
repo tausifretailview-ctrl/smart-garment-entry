@@ -297,6 +297,9 @@ export const LIVE_STOCK_QUERY_HEADS = [
   "catalogue-products",
   // Manufacturing lot: Product ready details ("Stock now" per size).
   "mfg-ready-variants",
+  // Pieces held for open website orders (Size Stock, Stock Report, POS warning): a website
+  // order's bill is a stock write, and billing frees its held pieces.
+  "website-held-stock",
 ] as const;
 
 const HEADS: ReadonlySet<unknown> = new Set(LIVE_STOCK_QUERY_HEADS);

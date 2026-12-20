@@ -186,3 +186,18 @@ describe("PosCartRow", () => {
     expect(p.actions.requestUnitPriceCommit).toHaveBeenCalledWith(4, 850);
   });
 });
+
+describe("PosCartRow Online tag", () => {
+  it("shows ONLINE on a size booked on the website, with the shopper in the tooltip text", () => {
+    render(props({ onlineHeld: { qty: 1, customers: ["TAUSIF PATEL"] } }));
+    const tag = host.querySelector('[data-testid="website-online-tag"]') as HTMLElement;
+    expect(tag?.textContent).toBe("Online");
+    expect(tag.title).toContain("TAUSIF PATEL");
+  });
+  it("shows the count when more than one piece is booked, and nothing when none", () => {
+    render(props({ onlineHeld: { qty: 2, customers: ["A", "B"] } }));
+    expect(host.querySelector('[data-testid="website-online-tag"]')?.textContent).toBe("Online 2");
+    render(props());
+    expect(host.querySelector('[data-testid="website-online-tag"]')).toBeNull();
+  });
+});

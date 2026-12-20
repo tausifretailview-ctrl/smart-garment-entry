@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { SaleLineStockBadge } from "@/components/sales/SaleLineStockBadge";
+import { WebsiteOnlineTag } from "@/components/WebsiteOnlineTag";
+import type { WebsiteHeldPiece } from "@/lib/websiteHeldStock";
 import { SaleLineCostPopover } from "@/components/sales-invoice/SaleLineCostPopover";
 import { SaleLineOlderStock } from "@/components/sales-invoice/SaleLineOlderStock";
 import type { OlderStockOption } from "@/lib/data/olderStockSameItem";
@@ -127,6 +129,8 @@ export type SaleBillLineRowProps = {
    * the same array while it does not change (the row is a memo). Default: the app's order.
    */
   colOrder?: readonly SaleBillMovableCol[];
+  /** Pieces of this size booked on the website ("ONLINE" tag); undefined when none. */
+  onlineHeld?: WebsiteHeldPiece;
 };
 
 const NO_OLDER_STOCK: OlderStockOption[] = [];
@@ -175,6 +179,7 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
   editInputRef,
   actions,
   colOrder = SALE_BILL_MOVABLE_COLS,
+  onlineHeld,
 }: SaleBillLineRowProps) {
   const cellProps = (colKey: SaleLineGridColKey, opts?: CellOptions) =>
     buildCellProps(displayIndex, colKey, focusCol === colKey, editing && focusCol === colKey, opts);
@@ -614,6 +619,7 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
         >
           {item.productName}
         </button>
+        <WebsiteOnlineTag held={onlineHeld} className="ml-1.5" />
         {/* Colour has its own column when enabled; only repeat it here when that column is hidden. */}
         {item.color && !showCol.color && (
           <div className="text-xs text-muted-foreground mt-0.5">{item.color}</div>
