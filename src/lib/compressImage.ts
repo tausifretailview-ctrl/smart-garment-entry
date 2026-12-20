@@ -1,11 +1,15 @@
 const DEFAULT_MAX_EDGE = 1400;
 const DEFAULT_QUALITY = 0.82;
 
-/** Resize + JPEG-compress an image in the browser before upload. */
+/**
+ * Resize + compress an image in the browser before upload. JPEG by default; pass "image/webp"
+ * for a smaller file (a browser that can't write WebP gives JPEG instead, never PNG).
+ */
 export async function compressImageFile(
   file: File,
   maxEdge = DEFAULT_MAX_EDGE,
   quality = DEFAULT_QUALITY,
+  type: "image/jpeg" | "image/webp" = "image/jpeg",
 ): Promise<Blob> {
   if (typeof createImageBitmap !== "function") {
     return file;
@@ -24,9 +28,13 @@ export async function compressImageFile(
   }
   ctx.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
-  const blob = await new Promise<Blob | null>((resolve) => {
-    canvas.toBlob(resolve, "image/jpeg", quality);
-  });
+  const encode = (as: string) =>
+    new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, as, quality);
+    });
+  let blob = await encode(type);
+  // toBlob quietly falls back to PNG (large) for a type the browser can't write.
+  if (blob && type !== "image/jpeg" && blob.type !== type) blob = await encode("image/jpeg");
   if (!blob) return file;
   return blob;
 }

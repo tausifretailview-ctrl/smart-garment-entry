@@ -41,14 +41,25 @@ type StorefrontRaw = {
 };
 
 /**
- * The shared 1-minute copy of the catalogue (api/storefront.ts on Vercel), so a rush of shoppers
- * does not read the whole catalogue from the database once per phone. Null when it is not there
- * (local dev, another host, an error): the page then reads the database directly as before.
+ * Where the shared copy lives. The ERP's Vercel project serves /api/storefront on its own hosts
+ * (app.inventoryshop.in, ellanoor.in, *.vercel.app). The bare inventoryshop.in store links are
+ * served by another host with no /api there (the path answers with the page itself), so those
+ * stores ask the ERP host directly (the answer carries Access-Control-Allow-Origin: *).
  */
-async function loadStorefrontFromCache(slug: string): Promise<StorefrontRaw | null> {
-  if (typeof fetch !== "function") return null;
+export const STOREFRONT_CACHE_ORIGIN = "https://app.inventoryshop.in";
+
+export function storefrontCacheUrls(slug: string, hostname: string | null | undefined): string[] {
+  const q = `/api/storefront?slug=${encodeURIComponent(slug.trim().toLowerCase())}`;
+  const host = (hostname || "").toLowerCase();
+  if (host === "inventoryshop.in" || host === "www.inventoryshop.in") return [`${STOREFRONT_CACHE_ORIGIN}${q}`];
+  if (!host || host === "localhost" || host === "127.0.0.1" || `https://${host}` === STOREFRONT_CACHE_ORIGIN) return [q];
+  // Any other host (a shop's own domain): its own /api first, then the ERP host.
+  return [q, `${STOREFRONT_CACHE_ORIGIN}${q}`];
+}
+
+async function fetchStorefrontCache(url: string): Promise<StorefrontRaw | null> {
   try {
-    const res = await fetch(`/api/storefront?slug=${encodeURIComponent(slug.trim().toLowerCase())}`, {
+    const res = await fetch(url, {
       headers: { Accept: "application/json" },
       signal: typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(10000) : undefined,
     });
@@ -67,14 +78,61 @@ async function loadStorefrontFromCache(slug: string): Promise<StorefrontRaw | nu
   }
 }
 
+/**
+ * The shared 1-minute copy of the catalogue (api/storefront.ts on Vercel), so a rush of shoppers
+ * does not read the whole catalogue from the database once per phone. Null when it is not there
+ * (local dev, an error): the page then reads the database directly as before.
+ */
+async function loadStorefrontFromCache(slug: string): Promise<StorefrontRaw | null> {
+  if (typeof fetch !== "function") return null;
+  const hostname = typeof window !== "undefined" ? window.location?.hostname : "";
+  for (const url of storefrontCacheUrls(slug, hostname)) {
+    const raw = await fetchStorefrontCache(url);
+    if (raw) return raw;
+  }
+  return null;
+}
+
+/**
+ * get_public_product_reviews answers 404 on a database where the reviews SQL has not run. Once
+ * this browser has seen that, it stops asking for a day (one wasted round trip per visit).
+ */
+const REVIEWS_MISSING_KEY = "st-reviews-rpc-missing";
+const REVIEWS_MISSING_MS = 24 * 60 * 60 * 1000;
+
+function reviewsRpcKnownMissing(): boolean {
+  try {
+    const at = Number(window.localStorage.getItem(REVIEWS_MISSING_KEY));
+    return Number.isFinite(at) && at > 0 && Date.now() - at < REVIEWS_MISSING_MS;
+  } catch {
+    return false;
+  }
+}
+
+function rememberReviewsRpcMissing(error: unknown): void {
+  const e = error as { code?: unknown; status?: unknown; message?: unknown } | null;
+  // PostgREST: PGRST202 = function not found (HTTP 404).
+  if (!e || (e.code !== "PGRST202" && e.status !== 404)) return;
+  try {
+    window.localStorage.setItem(REVIEWS_MISSING_KEY, String(Date.now()));
+  } catch {
+    /* private mode: ask again next time */
+  }
+}
+
 async function loadStorefrontFromDatabase(slug: string): Promise<StorefrontRaw> {
   const [storeRes, orgRes, reviewsRes, signalsRes] = await Promise.all([
     storefrontClient.rpc("get_public_storefront" as never, { p_slug: slug } as never),
     storefrontClient.rpc("get_org_public_info" as never, { p_slug: slug } as never),
     // Stars + approved reviews. Any failure (including the function not existing yet) = no reviews.
-    Promise.resolve(storefrontClient.rpc("get_public_product_reviews" as never, { p_slug: slug } as never)).catch(
-      () => ({ data: null, error: true }),
-    ),
+    reviewsRpcKnownMissing()
+      ? Promise.resolve({ data: null, error: true })
+      : Promise.resolve(storefrontClient.rpc("get_public_product_reviews" as never, { p_slug: slug } as never))
+          .then((res) => {
+            if (res.error) rememberReviewsRpcMissing(res.error);
+            return res;
+          })
+          .catch(() => ({ data: null, error: true })),
     // Best sellers / selling fast / just arrived / bought together. Any failure = none.
     Promise.resolve(storefrontClient.rpc("get_public_storefront_signals" as never, { p_slug: slug } as never)).catch(
       () => ({ data: null, error: true }),
