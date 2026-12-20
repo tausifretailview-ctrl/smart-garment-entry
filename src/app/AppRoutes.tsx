@@ -79,6 +79,8 @@ import {
   ResetPassword,
   FieldSalesAuth,
   ProductionApp,
+  DispatchApp,
+  DispatchAppAuth,
   ProductionAuth,
   NotFound,
   PlatformAdmin,
@@ -210,6 +212,8 @@ import {
   AdminHealth,
 } from "@/app/lazyPages";
 
+import { isDispatchAppMode } from "@/lib/dispatchAppMode";
+
 // Check if this is a Field Sales PWA launch (check URL param or sessionStorage)
 function isFieldSalesPWA(): boolean {
   const urlParams = new URLSearchParams(window.location.search);
@@ -234,6 +238,10 @@ function RootRedirect() {
     // If launched from Field Sales PWA, redirect to salesman dashboard
     if (isFieldSales) {
       return <Navigate to={`/${savedOrgSlug}/salesman`} replace />;
+    }
+    // The Dispatch Android app (?app=dispatch) opens the Dispatch app of the shop.
+    if (isDispatchAppMode()) {
+      return <Navigate to={`/${savedOrgSlug}/dispatch-app`} replace />;
     }
     return <Navigate to={`/${savedOrgSlug}`} replace />;
   }
@@ -355,6 +363,9 @@ export function AppRoutes() {
         {/* Production app (manufacturing staff): own login, then the login's own process page */}
         <Route path="production-login" element={<ProductionAuth />} />
         <Route path="production" element={<ProductionApp />} />
+        {/* Dispatch app (packing / dispatch staff): own login, then the orders to pack and dispatch */}
+        <Route path="dispatch-app-login" element={<DispatchAppAuth />} />
+        <Route path="dispatch-app" element={<DispatchApp />} />
         {/* Per-organization install landing page - public */}
         <Route path="install" element={<InstallApp />} />
         {/* Public invoice view - org-scoped (no auth required) */}

@@ -27,7 +27,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Plus, Pencil, Trash2, Search, Smartphone, Link2, MessageCircle, Factory } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, Smartphone, Link2, MessageCircle, Factory, Truck } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useManufacturerERP } from "@/hooks/useManufacturerERP";
 import { useMfgStages } from "@/components/manufacturing/mfgData";
@@ -42,7 +42,8 @@ import {
   type MfgProcessAccess,
   type MfgProcessOption,
 } from "@/utils/manufacturing";
-import { fieldSalesInstallLink } from "@/lib/orgPwaManifest";
+import { dispatchAppLink, fieldSalesInstallLink } from "@/lib/orgPwaManifest";
+import { dispatchAppInviteText, isMissingDispatchAppSql, SQL201_HINT } from "@/lib/dispatchApp";
 import { whatsappShareUrl } from "@/lib/storefrontShare";
 import { useToast } from "@/hooks/use-toast";
 import { useSoftDelete } from "@/hooks/useSoftDelete";
@@ -87,6 +88,9 @@ interface Employee {
   /** SQL 179: Production app (manufacturing) and the processes this login records. */
   mfg_app_access?: boolean;
   mfg_processes?: unknown;
+  /** SQL 201: Dispatch app (packing / dispatch staff). */
+  dispatch_app_access?: boolean;
+  dispatch_app_only?: boolean;
 }
 
 interface OrgUser {
@@ -140,7 +144,21 @@ const EmployeeMaster = () => {
           : o.key === "packing" ? { ...p, packing: on }
             : { ...p, stages: on ? [...new Set([...p.stages, o.stage_id as string])] : p.stages.filter((id) => id !== o.stage_id) });
   /** A login is needed for the Field Sales app and for the Production app. */
-  const needsLogin = formData.field_sales_access || (mfgOn && mfgAccess);
+  // Dispatch app (SQL 201): the staff who pack and dispatch orders get their own phone app.
+  const [dispatchAccess, setDispatchAccess] = useState(false);
+  const [dispatchOnly, setDispatchOnly] = useState(true);
+  const dispatchLink = () => dispatchAppLink(currentOrganization?.slug || "");
+  const dispatchInvite = (employee: { employee_name?: string | null }) =>
+    dispatchAppInviteText(employee.employee_name, currentOrganization?.name, dispatchLink());
+  const copyDispatchLink = async (employee: { employee_name?: string | null }) => {
+    try {
+      await navigator.clipboard.writeText(dispatchInvite(employee));
+      toast({ title: "Dispatch app link copied", description: dispatchLink() });
+    } catch {
+      toast({ title: "Copy this link", description: dispatchLink() });
+    }
+  };
+  const needsLogin = formData.field_sales_access || (mfgOn && mfgAccess) || dispatchAccess;
   const loginPerson = formData.field_sales_access ? "salesman" : "employee";
   const productionLink = (origin?: string) => {
     const base = (origin || (typeof window !== "undefined" ? window.location.origin : "")).replace(/\/$/, "");
@@ -278,10 +296,14 @@ const EmployeeMaster = () => {
     ...(mfgOn && (mfgAccess || editingEmployee?.mfg_app_access === true)
       ? { mfg_app_access: mfgAccess, mfg_processes: mfgProcessAccessToJson(mfgAccess ? mfgProc : NO_MFG_PROCESS_ACCESS) }
       : {}),
+    // Same rule for the Dispatch app columns (SQL 201).
+    ...(dispatchAccess || editingEmployee?.dispatch_app_access === true
+      ? { dispatch_app_access: dispatchAccess, dispatch_app_only: dispatchOnly }
+      : {}),
   });
-  /** SQL 179 not run yet: say so instead of the raw "column does not exist". */
+  /** SQL 179 / SQL 201 not run yet: say so instead of the raw "column does not exist". */
   const saveError = (error: { message?: string; code?: string }) =>
-    isMissingMfgAccessColumn(error) ? new Error(SQL179_HINT) : error;
+    isMissingMfgAccessColumn(error) ? new Error(SQL179_HINT) : isMissingDispatchAppSql(error) ? new Error(SQL201_HINT) : error;
 
   const createEmployee = useMutation({
     mutationFn: async (data: typeof formData) => {
@@ -432,6 +454,8 @@ const EmployeeMaster = () => {
     setAllCustomers(false);
     setMfgAccess(false);
     setMfgProc(NO_MFG_PROCESS_ACCESS);
+    setDispatchAccess(false);
+    setDispatchOnly(true);
     setEditingEmployee(null);
   };
 
@@ -463,6 +487,14 @@ const EmployeeMaster = () => {
         return;
       }
     }
+    if (dispatchAccess && !formData.user_id) {
+      toast({
+        title: "Link a login account",
+        description: "Dispatch App needs a login. Pick one in \"Link User Account\", or create one with the employee's mobile number.",
+        variant: "destructive",
+      });
+      return;
+    }
     if (editingEmployee) { updateEmployee.mutate({ id: editingEmployee.id, data: formData }); }
     else { createEmployee.mutate(formData); }
   };
@@ -478,6 +510,8 @@ const EmployeeMaster = () => {
     setAllCustomers(employee.field_sales_all_customers === true);
     setMfgAccess(employee.mfg_app_access === true);
     setMfgProc(employee.mfg_app_access === true ? parseMfgProcessAccess(employee.mfg_processes) : NO_MFG_PROCESS_ACCESS);
+    setDispatchAccess(employee.dispatch_app_access === true);
+    setDispatchOnly(employee.dispatch_app_only !== false);
     setIsDialogOpen(true);
   };
 
@@ -646,6 +680,43 @@ const EmployeeMaster = () => {
           size: 200,
         } as ColumnDef<Employee, unknown>]
       : []),
+    {
+      id: "dispatch_app",
+      header: "Dispatch",
+      cell: ({ row }) =>
+        row.original.dispatch_app_access ? (
+          <div className="flex items-center gap-1">
+            <Badge
+              variant="default"
+              className={cn("text-sm px-2.5 py-0.5", row.original.user_id ? "bg-emerald-600" : "bg-amber-600")}
+              title={row.original.user_id ? "Dispatch app is on for this employee" : "No login account linked. Edit and pick Link User Account."}
+            >
+              <Truck className="h-3.5 w-3.5 mr-1" />
+              {row.original.user_id ? "Enabled" : "Not linked"}
+            </Badge>
+            {row.original.user_id && currentOrganization?.slug ? (
+              <>
+                <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-emerald-700"
+                  title="Copy Dispatch app link" aria-label={`Copy Dispatch app link for ${row.original.employee_name}`}
+                  onClick={(e) => { e.stopPropagation(); void copyDispatchLink(row.original); }}>
+                  <Link2 className="h-4 w-4" />
+                </Button>
+                <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-green-600"
+                  title="Send Dispatch app link on WhatsApp" aria-label={`Send Dispatch app link to ${row.original.employee_name} on WhatsApp`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    window.open(whatsappShareUrl(dispatchInvite(row.original), row.original.phone), "_blank", "noopener,noreferrer");
+                  }}>
+                  <MessageCircle className="h-4 w-4" />
+                </Button>
+              </>
+            ) : null}
+          </div>
+        ) : (
+          <Badge variant="outline" className="text-sm text-muted-foreground px-2.5 py-0.5">Disabled</Badge>
+        ),
+      size: 180,
+    },
     {
       id: "actions",
       header: "Actions",
@@ -858,6 +929,41 @@ const EmployeeMaster = () => {
                         }
                       />
                     </div>
+                    <div className="flex items-center justify-between p-3 border rounded-lg bg-muted/50" data-testid="employee-dispatch-access">
+                      <div className="space-y-0.5">
+                        <Label htmlFor="dispatch_app_access" className="text-base font-medium flex items-center gap-2">
+                          <Truck className="h-4 w-4" />
+                          Dispatch App Access
+                        </Label>
+                        <p className="text-sm text-muted-foreground">
+                          Phone app to pack, dispatch and deliver orders, with new order alerts
+                        </p>
+                      </div>
+                      <Switch id="dispatch_app_access" checked={dispatchAccess} onCheckedChange={(checked) => setDispatchAccess(checked === true)} />
+                    </div>
+                    {dispatchAccess && (
+                      <div className="sm:col-span-2 rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 space-y-3" data-testid="employee-dispatch-options">
+                        <label className="flex items-start gap-2 text-sm cursor-pointer">
+                          <Checkbox className="mt-0.5" checked={dispatchOnly} onCheckedChange={(v) => setDispatchOnly(v === true)} />
+                          <span>
+                            <span className="font-medium">This login opens only the Dispatch app</span>
+                            <span className="block text-muted-foreground">
+                              Untick only if the same login also works in the office software (billing, stock) as per User Rights.
+                            </span>
+                          </span>
+                        </label>
+                        {formData.user_id && currentOrganization?.slug && (
+                          <div className="flex flex-wrap items-center gap-2 text-sm">
+                            <span className="text-emerald-900/80">Staff open:</span>
+                            <span className="font-mono text-emerald-900 break-all">{dispatchLink()}</span>
+                            <Button type="button" variant="outline" size="sm" className="h-8 border-emerald-300 text-emerald-800"
+                              onClick={() => void copyDispatchLink({ employee_name: formData.employee_name })}>
+                              <Link2 className="h-4 w-4 mr-1" /> Copy
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    )}
                     {mfgOn && (
                       <div className="flex items-center justify-between p-3 border rounded-lg bg-muted/50" data-testid="employee-production-access">
                         <div className="space-y-0.5">

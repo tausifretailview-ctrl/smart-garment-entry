@@ -21,7 +21,7 @@ test("blank joining date saves; Create login makes and links the salesman's mobi
   const dialog = page.getByRole("dialog");
   await dialog.locator("#employee_name").fill("NARAYAN");
   await dialog.locator("#phone").fill("+91 73859 90258");
-  await dialog.getByRole("switch").click(); // Field Sales App Access
+  await dialog.locator("#field_sales_access").click(); // Field Sales App Access
 
   const box = dialog.getByTestId("employee-mobile-login");
   await expect(box).toContainText("Login ID: mobile 7385990258");
@@ -96,7 +96,7 @@ test("the same salesman in the owner's other shop: Use same login adds that logi
   const dialog = page.getByRole("dialog");
   await dialog.locator("#employee_name").fill("NARAYAN");
   await dialog.locator("#phone").fill("73859 90258");
-  await dialog.getByRole("switch").click(); // Field Sales App Access
+  await dialog.locator("#field_sales_access").click(); // Field Sales App Access
 
   const box = dialog.getByTestId("employee-other-shop-login");
   await expect(box).toContainText("is NARAYAN of DEEJAY & SONS");

@@ -6,6 +6,7 @@ import { hideAppBootSplash } from "@/lib/appBootSplash";
 import { getStoredOrgSlug, isValidOrgSlug, normalizeOrgSlug, getOrgSlugFromUrl, storeOrgSlug } from "@/lib/orgSlug";
 import { resolveOrgLoginPath } from "@/lib/orgLoginRedirect";
 import { resolveStartupOrgSlug } from "@/lib/bundledOrg";
+import { isDispatchAppMode } from "@/lib/dispatchAppMode";
 
 // Check if this is a Field Sales PWA context
 const isFieldSalesPWA = (): boolean => {
@@ -53,7 +54,7 @@ export const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 
   if (loading) {
     // Branded splash (HTML + React) — avoids white screen + tiny spinner on Windows app cold start
-    return <AppBootSplash message={isFieldSalesPWA() ? "Starting Field Sales…" : "Starting Ezzy ERP…"} />;
+    return <AppBootSplash message={isFieldSalesPWA() ? "Starting Field Sales…" : isDispatchAppMode() ? "Starting Dispatch…" : "Starting Ezzy ERP…"} />;
   }
 
   if (!user) {
@@ -75,6 +76,10 @@ export const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
       // owner / staff login of the shop.
       if (isFieldSalesPWA()) {
         return <Navigate to={`/${orgSlug}/field-sales`} replace />;
+      }
+      // The Dispatch app goes to its own green login.
+      if (isDispatchAppMode()) {
+        return <Navigate to={`/${orgSlug}/dispatch-app-login`} replace />;
       }
       // Redirect to organization-specific login
       return <Navigate to={`/${orgSlug}`} replace />;

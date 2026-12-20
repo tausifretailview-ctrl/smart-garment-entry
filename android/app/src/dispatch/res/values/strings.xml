@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- Dispatch app: installs next to EzzyERP and Field Sales (applicationId com.ezzyerp.app.dispatch). -->
+    <string name="app_name">Dispatch</string>
+    <string name="title_activity_main">Dispatch</string>
+</resources>
