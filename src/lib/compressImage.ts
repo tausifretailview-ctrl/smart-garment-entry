@@ -26,6 +26,11 @@ export async function compressImageFile(
     bitmap.close();
     return file;
   }
+  if (type === "image/jpeg") {
+    // JPEG has no transparency: a see-through PNG would otherwise turn black.
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+  }
   ctx.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
   const encode = (as: string) =>

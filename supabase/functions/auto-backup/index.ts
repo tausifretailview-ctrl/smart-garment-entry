@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { fetchAllRows } from "../_shared/backupFetch.ts";
 import { isInternalDispatch, isServiceRoleRequest } from "../_shared/internalDispatch.ts";
+import { purgeOldWappConnectPdfs } from "../_shared/wappConnectPdfCleanup.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -321,6 +322,12 @@ Deno.serve(async (req) => {
     // Retention purge (per-org, honors backup_retention_days)
     const purgeResult = await purgeOldBackups(supabase, organizationId, retentionDays ?? 3);
 
+    // Old WhatsApp (WappConnect) invoice PDF copies: only needed while the gateway sends them.
+    const pdfPurge = await purgeOldWappConnectPdfs(supabase, organizationId);
+    if (pdfPurge.error) {
+      console.error(`WappConnect PDF purge for ${organizationId}: ${pdfPurge.error}`);
+    }
+
     return new Response(
       JSON.stringify({
         success: true,
@@ -331,6 +338,7 @@ Deno.serve(async (req) => {
         records_count: recordsCounts,
         retention_days: retentionDays,
         purged: purgeResult,
+        wappconnect_pdfs_deleted: pdfPurge.files_deleted,
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
