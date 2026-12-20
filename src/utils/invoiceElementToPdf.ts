@@ -4,6 +4,10 @@ import { applyWappConnectInvoicePdfCloneFixes } from "@/utils/wappConnectInvoice
 import { PDF_IMAGE_COMPRESSION, resolveInvoicePdfRasterOptions } from "@/utils/invoicePdfRaster";
 import { applyThermalPdfColourTheme } from "@/utils/thermalPdfColourTheme";
 
+function yieldToBrowser(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 /** Lazily loaded — keeps html2canvas + jsPDF (~350 KB gz) off the initial payload. */
 let html2canvasPromise: Promise<typeof html2canvasType> | null = null;
 const loadHtml2Canvas = (): Promise<typeof html2canvasType> =>
@@ -42,12 +46,40 @@ export interface CaptureElementToPdfOptions {
    * so borders/fonts align. Does not affect print or Meta PDF paths.
    */
   wappConnectPdf?: boolean;
+  /**
+   * Clone only the invoice (and its parent chain + page styles) instead of the whole page.
+   * Use it for a fixed-width off-screen box (POS WhatsApp bill), where the invoice's width
+   * does not depend on the rest of the page.
+   */
+  isolateClone?: boolean;
+}
+
+/**
+ * html2canvas copies the WHOLE document into an iframe before drawing, calling
+ * getComputedStyle three times per element (and copying every style of every SVG icon).
+ * On the POS that is the cart, product lists and every page kept in the tab cache:
+ * thousands of nodes, 2-5 s of frozen counter on a Celeron/i3 after each WhatsApp bill
+ * (JAI BHAVANI MOBILE, ASHA ELECTRONICS). Skip everything that is not the invoice, one of
+ * its parents, or a stylesheet; the drawing only ever reads the invoice subtree.
+ */
+export function makeInvoiceCloneFilter(target: HTMLElement): (node: Element) => boolean {
+  const head = target.ownerDocument?.head ?? null;
+  return (node: Element) => {
+    if (node === target) return false;
+    const tag = node.tagName;
+    if (tag === "STYLE" || tag === "LINK" || tag === "HEAD") return false;
+    if (head && head.contains(node)) return false;
+    if (node.contains(target)) return false; // parent chain keeps position / width / fonts
+    if (target.contains(node)) return false; // the invoice itself
+    return true;
+  };
 }
 
 async function rasterizeElement(
   element: HTMLElement,
   mobileOptimized: boolean,
   wappConnectPdf = false,
+  isolateClone = false,
 ): Promise<HTMLCanvasElement> {
   const { scale } = resolveInvoicePdfRasterOptions({ mobileOptimized, wappConnectPdf });
   const html2canvas = await loadHtml2Canvas();
@@ -56,7 +88,7 @@ async function rasterizeElement(
     Boolean(element.querySelector(".thermal-receipt-container"));
   const releaseBaselineFix = thermalReceipt ? installHtml2CanvasBaselineFix() : () => {};
   try {
-    return await renderWithHtml2Canvas(html2canvas, element, scale, wappConnectPdf);
+    return await renderWithHtml2Canvas(html2canvas, element, scale, wappConnectPdf, isolateClone);
   } finally {
     releaseBaselineFix();
   }
@@ -86,8 +118,10 @@ function renderWithHtml2Canvas(
   element: HTMLElement,
   scale: number,
   wappConnectPdf: boolean,
+  isolateClone: boolean,
 ): Promise<HTMLCanvasElement> {
   return html2canvas(element, {
+    ...(isolateClone ? { ignoreElements: makeInvoiceCloneFilter(element) } : {}),
     scale,
     useCORS: true,
     allowTaint: true,
@@ -114,6 +148,7 @@ async function capturePagedInvoiceTemplatesToPdfBlob(
   pageFormat: "a4" | "a5",
   mobileOptimized: boolean,
   wappConnectPdf = false,
+  isolateClone = false,
 ): Promise<Blob | null> {
   const pageEls = Array.from(
     element.querySelectorAll<HTMLElement>(
@@ -141,7 +176,9 @@ async function capturePagedInvoiceTemplatesToPdfBlob(
 
   for (let i = 0; i < pageEls.length; i++) {
     if (i > 0) pdf.addPage(jsPdfFormat, landscape ? "landscape" : "portrait");
-    const canvas = await rasterizeElement(pageEls[i], mobileOptimized, wappConnectPdf);
+    // Let the browser handle clicks / scans between pages of a long bill.
+    if (i > 0) await yieldToBrowser();
+    const canvas = await rasterizeElement(pageEls[i], mobileOptimized, wappConnectPdf, isolateClone);
     const imgData = canvas.toDataURL(mimeType, imageQuality);
     // Fit without stretching — full-bleed stretch warped WhatsApp (WappConnect) A5 Retail ERP PDFs.
     const canvasAspect = canvas.width / Math.max(1, canvas.height);
@@ -177,6 +214,7 @@ export async function captureElementToPdfBlob(
     thermalPaper = "80mm",
     mobileOptimized = window.innerWidth < 768,
     wappConnectPdf = false,
+    isolateClone = false,
   } = options;
 
   if (pageFormat === "a4" || pageFormat === "a5") {
@@ -185,11 +223,12 @@ export async function captureElementToPdfBlob(
       pageFormat,
       mobileOptimized,
       wappConnectPdf,
+      isolateClone,
     );
     if (paged) return paged;
   }
 
-  const canvas = await rasterizeElement(element, mobileOptimized, wappConnectPdf);
+  const canvas = await rasterizeElement(element, mobileOptimized, wappConnectPdf, isolateClone);
 
   const { imageType, mimeType, imageQuality } = resolveInvoicePdfRasterOptions({
     mobileOptimized,
