@@ -10,6 +10,7 @@ import { validateAuth } from "@/lib/validations";
 import { fieldSalesLoginIdToEmail } from "@/lib/fieldSalesLogin";
 import { storeOrgSlug } from "@/lib/orgSlug";
 import { useDispatchManifest } from "@/hooks/useDispatchManifest";
+import { leaveDispatchAppMode } from "@/lib/dispatchAppMode";
 import { DispatchInstallCard } from "@/components/dispatch/DispatchInstallCard";
 
 interface ShopInfo {
@@ -337,7 +338,7 @@ export default function DispatchAppAuth() {
               <button
                 type="button"
                 className="font-semibold text-slate-800 underline underline-offset-2"
-                onClick={() => navigate(`/${shop.slug}`)}
+                onClick={() => { leaveDispatchAppMode(); navigate(`/${shop.slug}`); }}
               >
                 Open the shop login
               </button>

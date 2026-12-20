@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Dispatch app only (packing / dispatch staff). Like the owner app it does not use live location,
+  so the permissions the shared location plugin brings are taken out. New order alerts use
+  Local Notifications (POST_NOTIFICATIONS comes from the plugin).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
+    <!-- The location plugin's foreground service and GPS feature: Play reads a "location"
+         foreground service in the manifest as background location use, even with no permission. -->
+    <uses-feature android:name="android.hardware.location.gps" tools:node="remove" />
+
+    <application>
+        <service
+            android:name="com.equimaps.capacitor_background_geolocation.BackgroundGeolocationService"
+            tools:node="remove" />
+    </application>
+</manifest>

@@ -212,6 +212,8 @@ import {
   AdminHealth,
 } from "@/app/lazyPages";
 
+import { isDispatchAppMode } from "@/lib/dispatchAppMode";
+
 // Check if this is a Field Sales PWA launch (check URL param or sessionStorage)
 function isFieldSalesPWA(): boolean {
   const urlParams = new URLSearchParams(window.location.search);
@@ -236,6 +238,10 @@ function RootRedirect() {
     // If launched from Field Sales PWA, redirect to salesman dashboard
     if (isFieldSales) {
       return <Navigate to={`/${savedOrgSlug}/salesman`} replace />;
+    }
+    // The Dispatch Android app (?app=dispatch) opens the Dispatch app of the shop.
+    if (isDispatchAppMode()) {
+      return <Navigate to={`/${savedOrgSlug}/dispatch-app`} replace />;
     }
     return <Navigate to={`/${savedOrgSlug}`} replace />;
   }

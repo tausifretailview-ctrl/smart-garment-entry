@@ -207,3 +207,14 @@ test("login page: green Dispatch login with the mobile number, for this shop", a
     .toBe("Dispatch");
   await shot(page, "0_login");
 });
+
+test("Dispatch Android app start link (?app=dispatch): the shop's address opens the Dispatch app, also for the owner", async ({ page, backend }) => {
+  shop(backend);
+  await page.goto(`/${E2E_ORG_SLUG}?app=dispatch`);
+  await expect(page).toHaveURL(new RegExp(`/${E2E_ORG_SLUG}/dispatch-app$`), { timeout: 60_000 });
+  await expect(page.getByTestId("dispatch-app")).toContainText("Owner view");
+  // The office Dispatch screen is still reachable from the menu.
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "Office Dispatch screen" }).click();
+  await expect(page).toHaveURL(new RegExp(`/${E2E_ORG_SLUG}/dispatch$`));
+});

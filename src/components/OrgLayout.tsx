@@ -5,6 +5,7 @@ import { Navigate, Outlet, useParams, useLocation } from "react-router-dom";
 import { isFieldSalesAppPath, isFieldSalesLoggedOutPath } from "@/lib/fieldSalesPaths";
 import { useProductionOnlyLogin } from "@/hooks/useMfgStaffAccess";
 import { useDispatchOnlyLogin } from "@/hooks/useDispatchAppAccess";
+import { isDispatchAppMode } from "@/lib/dispatchAppMode";
 import { MANUFACTURER_ERP_FEATURE } from "@/utils/manufacturing";
 import { Capacitor } from "@capacitor/core";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -931,8 +932,10 @@ export const OrgLayout = () => {
     if (orgSlug && isProductionRoute && !signingIn) {
       return <Navigate to={`/${orgSlug}/production-login`} replace />;
     }
-    // Logged out of the Dispatch app: back to its own login.
-    if (orgSlug && isDispatchAppRoute && !signingIn) {
+    // Logged out of the Dispatch app, or the Dispatch Android app after its shop was picked
+    // (it lands on the shop's own address): the Dispatch login.
+    const dispatchAppAtShopRoot = !!orgSlug && new RegExp(`^/${orgSlug}/?$`, "i").test(location.pathname) && isDispatchAppMode();
+    if (orgSlug && (isDispatchAppRoute || dispatchAppAtShopRoot) && !signingIn) {
       return <Navigate to={`/${orgSlug}/dispatch-app-login`} replace />;
     }
     return <OrgAuthChunk />;
@@ -1035,6 +1038,10 @@ export const OrgLayout = () => {
   }
   if (productionLogin.checking || dispatchLogin.checking) {
     return <AppBootSplash message="Preparing workspace…" />;
+  }
+  // The Dispatch Android app, signed in (an owner too), opens on the Dispatch app, not the dashboard.
+  if (orgSlug && new RegExp(`^/${orgSlug}/?$`, "i").test(location.pathname) && isDispatchAppMode()) {
+    return <Navigate to={`/${orgSlug}/dispatch-app`} replace />;
   }
   if (dispatchLogin.dispatchOnly && !productionLogin.productionOnly && orgSlug) {
     return <Navigate to={`/${orgSlug}/dispatch-app`} replace />;

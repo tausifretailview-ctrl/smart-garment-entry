@@ -37,6 +37,12 @@ android {
             dimension "app"
             applicationIdSuffix ".fieldsales"
         }
+        // dispatch = Dispatch app for packing / dispatch staff (green). Start URL in
+        // src/dispatch/assets/capacitor.config.json, written by the same script.
+        dispatch {
+            dimension "app"
+            applicationIdSuffix ".dispatch"
+        }
     }
     signingConfigs {
         release {

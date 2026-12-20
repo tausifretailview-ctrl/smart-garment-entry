@@ -98,6 +98,23 @@ Output: `android/app/build/outputs/apk/fieldsales/debug/app-fieldsales-debug.apk
 
 Android Studio: pick the build variant (`ownerDebug` / `fieldsalesDebug`) in **Build → Select Build Variant**.
 
+## Dispatch app (packing / dispatch staff)
+
+A third app from the same project (Gradle flavor `dispatch`): app id `com.ezzyerp.app.dispatch`, name **Dispatch**, green icon and splash. It installs next to EzzyERP and Field Sales and opens the Dispatch app (`/{shop}/dispatch-app`) for a login with Dispatch App Access in Employee Master.
+
+```bash
+npm run build:apk:dispatch            # debug APK to test
+npm run build:apk:dispatch:release    # signed when android/keystore.properties exists
+npm run build:aab:dispatch            # Play Store bundle
+```
+
+Output: `android/app/build/outputs/apk/dispatch/debug/app-dispatch-debug.apk` (bundle: `android/app/build/outputs/bundle/dispatchRelease/app-dispatch-release.aab`).
+
+- Any shop (default): the staff pick the shop, sign in with the mobile number login, and land in the Dispatch app. One shop: `CAPACITOR_ORG_SLUG=<shop> npm run build:apk:dispatch`.
+- Start page: `android/app/src/dispatch/assets/capacitor.config.json`, written by `scripts/android-field-sales-config.mjs` with the Field Sales one.
+- Permissions: internet, camera (packing photo) and notifications (new order alert). No location (`android/app/src/dispatch/AndroidManifest.xml` removes it, like the owner app).
+- It loads the live site, so the Dispatch pages must be deployed (and SQL 201 run) before the app shows them.
+
 ## Live reload during development (optional)
 
 Terminal 1:

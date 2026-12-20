@@ -34,6 +34,29 @@ export function fieldSalesCapacitorConfig(ownerConfig, slugRaw = "") {
   return cfg;
 }
 
+const dispatchDest = path.join(root, "android/app/src/dispatch/assets/capacitor.config.json");
+const DISPATCH_GREEN = "#047857";
+
+export function dispatchStartUrl(ownerUrl, slugRaw = "") {
+  const origin = new URL(ownerUrl).origin;
+  const slug = String(slugRaw).trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
+  return slug ? `${origin}/${slug}/dispatch-app?app=dispatch` : `${origin}/?app=dispatch`;
+}
+
+/** Dispatch Android app (product flavor "dispatch"): green, opens the Dispatch app. */
+export function dispatchCapacitorConfig(ownerConfig, slugRaw = "") {
+  const cfg = structuredClone(ownerConfig);
+  cfg.appId = `${cfg.appId}.dispatch`;
+  cfg.appName = "Dispatch";
+  cfg.server = { ...(cfg.server ?? {}), url: dispatchStartUrl(cfg.server?.url ?? "https://app.inventoryshop.in", slugRaw) };
+  cfg.plugins = {
+    ...(cfg.plugins ?? {}),
+    SplashScreen: { ...(cfg.plugins?.SplashScreen ?? {}), backgroundColor: DISPATCH_GREEN },
+    StatusBar: { ...(cfg.plugins?.StatusBar ?? {}), backgroundColor: DISPATCH_GREEN },
+  };
+  return cfg;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (!fs.existsSync(src)) {
     console.error("android/app/src/main/assets/capacitor.config.json not found. Run: npx cap sync android");
@@ -44,4 +67,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, `${JSON.stringify(cfg, null, "\t")}\n`);
   console.log(`Field Sales app config → ${path.relative(root, dest)} (opens ${cfg.server.url})`);
+  const dispatchCfg = dispatchCapacitorConfig(owner, process.env.CAPACITOR_ORG_SLUG ?? process.env.VITE_BUNDLED_ORG_SLUG ?? "");
+  fs.mkdirSync(path.dirname(dispatchDest), { recursive: true });
+  fs.writeFileSync(dispatchDest, `${JSON.stringify(dispatchCfg, null, "\t")}\n`);
+  console.log(`Dispatch app config → ${path.relative(root, dispatchDest)} (opens ${dispatchCfg.server.url})`);
 }
