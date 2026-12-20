@@ -37,7 +37,7 @@ import {
 } from "@/utils/sizeStockGrid";
 import { useWebsiteHeldOrders, websiteHeldStock } from "@/lib/websiteHeldStock";
 
-/** "1 web" under a stock number: pieces held for open website orders. */
+/** "1 online" under a stock number: pieces booked on the website (open orders). */
 function HeldNote({ qty, onDark = false }: { qty: number; onDark?: boolean }) {
   return (
     <div
@@ -45,10 +45,10 @@ function HeldNote({ qty, onDark = false }: { qty: number; onDark?: boolean }) {
         "text-[9px] font-semibold leading-tight",
         onDark ? "text-amber-100" : "text-amber-700 dark:text-amber-400",
       )}
-      title={`${qty} held for website order${qty === 1 ? "" : "s"} (still in stock until billed)`}
+      title={`${qty} booked on the website (still in stock until billed)`}
       data-testid="size-stock-held"
     >
-      {qty} web
+      {qty} online
     </div>
   );
 }
@@ -978,7 +978,7 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
                 <div className="mt-1 flex items-start justify-between gap-2 px-2 text-[10px] text-muted-foreground">
                   {held.total > 0 ? (
                     <span className="text-amber-700 dark:text-amber-400" data-testid="size-stock-held-note">
-                      web = pieces held for website orders (Website → Order Book). They stay in stock until the bill is made.
+                      online = pieces booked on the website (Website → Order Book). They stay in stock until the bill is made.
                     </span>
                   ) : (
                     <span />

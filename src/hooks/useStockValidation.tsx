@@ -343,7 +343,7 @@ export const useStockValidation = (options?: StockValidationOptions) => {
       held: websiteHeldStock(held.data, excludeOrderId)[variantId],
     });
     if (!message) return;
-    toast({ title: "Held for a website order", description: message, variant: "destructive" });
+    toast({ title: "Booked online (website order)", description: message, variant: "destructive" });
   }, [toast]);
 
   /**

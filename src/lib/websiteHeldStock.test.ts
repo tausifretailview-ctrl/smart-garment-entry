@@ -55,7 +55,7 @@ describe("websiteHeldWarning", () => {
 
   it("warns when the counter sale uses a held piece", () => {
     const text = websiteHeldWarning({ productName: "LAM-109", size: "S", available: 1, requested: 1, held });
-    expect(text).toContain("LAM-109 (S): 1 of 1 in stock is held for a website order (TAUSIF PATEL)");
+    expect(text).toContain("LAM-109 (S): 1 of 1 in stock is booked online (TAUSIF PATEL)");
     expect(text).toContain("Website → Order Book");
   });
 
@@ -76,7 +76,7 @@ describe("websiteHeldWarning", () => {
       requested: 1,
       held: { qty: 3, customers: ["P", "Q", "R"] },
     });
-    expect(text).toContain("3 of 3 in stock are held for website orders (P, Q +1 more)");
+    expect(text).toContain("3 of 3 in stock are booked online (P, Q +1 more)");
   });
 });
 

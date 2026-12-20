@@ -210,6 +210,8 @@ import { fetchOlderStockData, boughtOnByVariant, isOlderStockHintOn, olderStockF
 import { useGodownsEnabled } from "@/hooks/useIndustrialMode";
 import { useOpenSettlementVariantIds, SETTLEMENT_LOCK_TOAST_DURATION_MS, settlementLockedAddToast, getSettlementLockedCartItems, settlementLockedSaveToast } from "@/hooks/useOpenSettlementVariantIds";
 import { useStockValidation, type KnownVariantStock } from "@/hooks/useStockValidation";
+import { useWebsiteHeldOrders, websiteHeldStock } from "@/lib/websiteHeldStock";
+import { ONLINE_TAG_IN_PICKED_ROW, WebsiteOnlineTag } from "@/components/WebsiteOnlineTag";
 import {
   insertSaleItemsInChunks,
   isStatementTimeoutError,
@@ -491,6 +493,9 @@ export default function SalesInvoice() {
     flushScheduledSalesInvalidation(currentOrganization?.id, { notifyPos: false });
   }, [currentOrganization?.id, flushScheduledSalesInvalidation]);
   const { checkStock, validateCartStock, allowNegativeStock } = useStockValidation();
+  // "ONLINE" tag on sizes booked on the website (search list and bill lines).
+  const websiteHeldOrdersQuery = useWebsiteHeldOrders(currentOrganization?.id);
+  const websiteHeld = useMemo(() => websiteHeldStock(websiteHeldOrdersQuery.data), [websiteHeldOrdersQuery.data]);
   const [showStockIssueDialog, setShowStockIssueDialog] = useState(false);
   const [stockIssuePresentation, setStockIssuePresentation] = useState<StockIssuePresentation | null>(null);
 
@@ -6972,6 +6977,7 @@ Thank you for choosing us!`;
                               <div className="flex justify-between items-center">
                                 <div className="flex items-center gap-2">
                                   <span className="font-medium group-data-[selected=true]:text-white">{product.product_name}</span>
+                                  <WebsiteOnlineTag held={websiteHeld[variant.id]} className={ONLINE_TAG_IN_PICKED_ROW} />
                                   {product.size_range && (
                                     <span className="text-xs px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white">
                                       {product.size_range}
@@ -7257,6 +7263,7 @@ Thank you for choosing us!`;
                       editInputRef={lineGrid.editInputRef}
                       actions={saleRowActions}
                       colOrder={saleCols.order}
+                      onlineHeld={item.variantId ? websiteHeld[item.variantId] : undefined}
                     />
                   );
                 });

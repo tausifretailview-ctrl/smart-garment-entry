@@ -202,6 +202,8 @@ import { useSaveSale } from "@/hooks/useSaveSale";
 import { openCartHasUnsavedItems, openCartLeaveMessage } from "@/utils/posOpenCartGuard";
 import { useOfflinePosSync } from "@/hooks/useOfflinePosSync";
 import { useStockValidation, type KnownVariantStock } from "@/hooks/useStockValidation";
+import { useWebsiteHeldOrders, websiteHeldStock } from "@/lib/websiteHeldStock";
+import { ONLINE_TAG_IN_PICKED_ROW, WebsiteOnlineTag } from "@/components/WebsiteOnlineTag";
 import { useOpenSettlementVariantIds, SETTLEMENT_LOCK_TOAST_DURATION_MS, settlementLockedAddToast, getSettlementLockedCartItems, settlementLockedSaveToast } from "@/hooks/useOpenSettlementVariantIds";
 import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
 import { useCustomerPoints, useCustomerPointsBalance } from "@/hooks/useCustomerPoints";
@@ -1049,6 +1051,10 @@ export default function POSSales() {
   const { checkStock, validateCartStock, allowNegativeStock } = useStockValidation({
     billingWebsiteOrderId: () => websiteOrderBillRef.current,
   });
+  // "ONLINE" tag on sizes booked on the website (search list and bill lines). Same cached read
+  // as the stock check's warning.
+  const websiteHeldOrdersQuery = useWebsiteHeldOrders(currentOrganization?.id);
+  const websiteHeld = useMemo(() => websiteHeldStock(websiteHeldOrdersQuery.data), [websiteHeldOrdersQuery.data]);
   const { lockedVariantIds, isLocked: isVariantLockedForSettlement } = useOpenSettlementVariantIds();
   const queryClient = useQueryClient();
 
@@ -9012,6 +9018,10 @@ export default function POSSales() {
                                 <div className="flex items-start justify-between gap-2">
                                   <span className="font-medium text-slate-900 dark:text-white group-data-[selected=true]:text-white">
                                     {product.product_name}
+                                    <WebsiteOnlineTag
+                                      held={websiteHeld[item.variant.id]}
+                                      className={cn("ml-2", ONLINE_TAG_IN_PICKED_ROW)}
+                                    />
                                     {isPosExactBarcodeRow(searchInput, item) ? (
                                       <span
                                         data-testid="pos-search-exact-barcode"
@@ -9562,6 +9572,7 @@ export default function POSSales() {
                           taxType={taxType}
                           canEditUnitPrice={canEditPosUnitPrice}
                           unitPriceDraft={unitPriceDraft?.index === index ? unitPriceDraft.value : null}
+                          onlineHeld={item.variantId ? websiteHeld[item.variantId] : undefined}
                           actions={cartRowActions}
                         />
                       ))}

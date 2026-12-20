@@ -5,6 +5,8 @@ import { Input } from "@/components/ui/input";
 import { QtyInput } from "@/components/ui/qty-input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { PosSchemeAppliedTag } from "@/components/pos/PosSchemeAppliedTag";
+import { WebsiteOnlineTag } from "@/components/WebsiteOnlineTag";
+import type { WebsiteHeldPiece } from "@/lib/websiteHeldStock";
 import { getUOMLabel } from "@/constants/uom";
 import { cn } from "@/lib/utils";
 import { getPosCartStockIndicator, posLineNetUnitPrice, type CartItem } from "@/lib/posBilling";
@@ -53,6 +55,8 @@ export type PosCartRowProps = {
   canEditUnitPrice: boolean;
   /** Text being typed in this line's unit price box; null when not editing it. */
   unitPriceDraft: string | null;
+  /** Pieces of this size booked on the website ("ONLINE" tag); undefined when none. */
+  onlineHeld?: WebsiteHeldPiece;
   actions: PosCartRowActions;
 };
 
@@ -76,6 +80,7 @@ export const PosCartRow = memo(function PosCartRow({
   taxType,
   canEditUnitPrice,
   unitPriceDraft,
+  onlineHeld,
   actions,
 }: PosCartRowProps) {
   // Informational only — checkStock / validateCartStock remain enforcement.
@@ -222,6 +227,7 @@ export const PosCartRow = memo(function PosCartRow({
           ) : null}
         </span>
         <PosSchemeAppliedTag applied={item.categoryTierApplied} />
+        <WebsiteOnlineTag held={onlineHeld} />
         {item.isDcProduct && (
           <span className="px-1 py-0.5 text-[9px] font-bold bg-orange-100 text-orange-700 border border-orange-300 rounded flex-shrink-0">DC</span>
         )}

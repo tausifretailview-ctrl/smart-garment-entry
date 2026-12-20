@@ -92,11 +92,10 @@ export function websiteHeldWarning(args: {
   if (held <= 0 || args.requested <= 0) return null;
   if (args.available - held >= args.requested) return null;
   const name = `${args.productName || "Item"}${args.size ? ` (${args.size})` : ""}`;
-  const orders = args.held!.customers.length === 1 ? "a website order" : "website orders";
   const verb = held === 1 ? "is" : "are";
   return (
-    `${name}: ${held} of ${Math.max(args.available, 0)} in stock ${verb} held for ${orders} ` +
-    `(${customersText(args.held!.customers)}). If you sell it, that order will be short. ` +
+    `${name}: ${held} of ${Math.max(args.available, 0)} in stock ${verb} booked online ` +
+    `(${customersText(args.held!.customers)}). If you sell it, the website order will be short. ` +
     "Check Website → Order Book."
   );
 }
