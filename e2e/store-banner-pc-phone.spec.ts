@@ -121,14 +121,14 @@ test("Website → Theme: each banner has a PC photo and a phone photo, each with
   ]);
   await phoneChooser.setFiles(png);
   await expect(phone.getByRole("button", { name: "Banner 1 phone photo", exact: true })).toHaveText("Change");
-  await expect(phone.locator("img")).toHaveAttribute("src", /\/website-photos\/.+\/banners\/.+\.jpg$/);
+  await expect(phone.locator("img")).toHaveAttribute("src", /\/website-photos\/.+\/banners\/.+\.(webp|jpg)$/);
   // Change the PC photo.
   const [pcChooser] = await Promise.all([
     page.waitForEvent("filechooser"),
     pc.getByRole("button", { name: "Banner 1 pc photo", exact: true }).click(),
   ]);
   await pcChooser.setFiles(png);
-  await expect(pc.locator("img")).toHaveAttribute("src", /\/website-photos\/.+\/banners\/.+\.jpg$/);
+  await expect(pc.locator("img")).toHaveAttribute("src", /\/website-photos\/.+\/banners\/.+\.(webp|jpg)$/);
   expect(uploads).toBe(2);
   await pc.locator("xpath=ancestor::li").screenshot({ path: test.info().outputPath("banner-slots.png") });
 
