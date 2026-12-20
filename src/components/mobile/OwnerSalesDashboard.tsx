@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { localDayBounds } from "@/lib/localDayBounds";
+import { fetchOwnerSalesSummary } from "@/lib/data/ownerSalesSummary";
 import {
   PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip,
 } from "recharts";
@@ -92,8 +93,18 @@ export const OwnerSalesDashboard = ({ period, setPeriod, customRange, setCustomR
   const [showFromCal, setShowFromCal] = useState(false);
   const [showToCal, setShowToCal] = useState(false);
 
+  /* ── Totals from the database (SQL 205): a few KB instead of every bill and line ── */
+  const { data: dbSummary, isLoading: dbSummaryLoading, isFetched: dbSummaryFetched } = useQuery({
+    queryKey: ["owner-sales-summary", currentOrganization?.id, start, end],
+    queryFn: () => fetchOwnerSalesSummary(currentOrganization!.id, startIso, endIso),
+    enabled: !!currentOrganization,
+    staleTime: 30000,
+  });
+  // Old path (download and add up on the phone) only while SQL 205 is not installed.
+  const downloadAll = !!currentOrganization && dbSummaryFetched && dbSummary === null;
+
   /* ── Sales data ── */
-  const { data: salesData, isLoading } = useQuery({
+  const { data: salesData, isLoading: salesLoading } = useQuery({
     queryKey: ["owner-sales-dash", currentOrganization?.id, start, end],
     queryFn: async () => {
       if (!currentOrganization) return null;
@@ -113,7 +124,7 @@ export const OwnerSalesDashboard = ({ period, setPeriod, customRange, setCustomR
           .order("id") as never,
       );
     },
-    enabled: !!currentOrganization,
+    enabled: downloadAll,
     staleTime: 30000,
   });
 
@@ -136,7 +147,7 @@ export const OwnerSalesDashboard = ({ period, setPeriod, customRange, setCustomR
           .order("id") as never,
       );
     },
-    enabled: !!currentOrganization,
+    enabled: downloadAll,
     staleTime: 30000,
   });
 
@@ -153,12 +164,18 @@ export const OwnerSalesDashboard = ({ period, setPeriod, customRange, setCustomR
         supabase.from("products").select("id, brand").in("id", batch).order("id") as never,
       );
     },
-    enabled: !!currentOrganization && (itemsData?.length || 0) > 0,
+    enabled: downloadAll && (itemsData?.length || 0) > 0,
     staleTime: 60000,
   });
 
   /* ── Computed stats ── */
+  const isLoading = dbSummaryLoading || (downloadAll && salesLoading);
+
   const stats = useMemo(() => {
+    if (dbSummary) {
+      const { total, count, qty, cash, upi, card } = dbSummary;
+      return { total, count, avg: count ? total / count : 0, qty, cash, upi, card, credit: Math.max(0, total - cash - upi - card) };
+    }
     if (!salesData) return { total: 0, count: 0, avg: 0, qty: 0, cash: 0, upi: 0, card: 0, credit: 0 };
     const total = salesData.reduce((s, r) => s + (r.net_amount || 0), 0);
     const count = salesData.length;
@@ -168,10 +185,11 @@ export const OwnerSalesDashboard = ({ period, setPeriod, customRange, setCustomR
     const card = salesData.reduce((s, r) => s + (r.card_amount || 0), 0);
     const credit = total - cash - upi - card;
     return { total, count, avg: count ? total / count : 0, qty, cash, upi, card, credit: Math.max(0, credit) };
-  }, [salesData]);
+  }, [dbSummary, salesData]);
 
   /* Top products */
   const topProducts = useMemo(() => {
+    if (dbSummary) return dbSummary.topProducts;
     if (!itemsData?.length) return [];
     const map = new Map<string, { name: string; size: string; qty: number; revenue: number }>();
     itemsData.forEach((i) => {
@@ -182,10 +200,11 @@ export const OwnerSalesDashboard = ({ period, setPeriod, customRange, setCustomR
       map.set(key, ex);
     });
     return [...map.values()].sort((a, b) => b.qty - a.qty).slice(0, 10);
-  }, [itemsData]);
+  }, [dbSummary, itemsData]);
 
   /* Top customers */
   const topCustomers = useMemo(() => {
+    if (dbSummary) return dbSummary.topCustomers;
     if (!salesData?.length) return [];
     const map = new Map<string, { name: string; bills: number; total: number }>();
     salesData.forEach((s) => {
@@ -196,10 +215,11 @@ export const OwnerSalesDashboard = ({ period, setPeriod, customRange, setCustomR
       map.set(key, ex);
     });
     return [...map.values()].sort((a, b) => b.total - a.total).slice(0, 10);
-  }, [salesData]);
+  }, [dbSummary, salesData]);
 
   /* Brand sales */
   const brandSales = useMemo(() => {
+    if (dbSummary) return dbSummary.brands;
     if (!itemsData?.length || !brandData?.length) return [];
     const prodBrand = new Map(brandData.map((p) => [p.id, p.brand || "Unknown"]));
     const map = new Map<string, number>();
@@ -208,7 +228,7 @@ export const OwnerSalesDashboard = ({ period, setPeriod, customRange, setCustomR
       map.set(brand, (map.get(brand) || 0) + (i.line_total || 0));
     });
     return [...map.entries()].map(([name, total]) => ({ name, total })).sort((a, b) => b.total - a.total);
-  }, [itemsData, brandData]);
+  }, [dbSummary, itemsData, brandData]);
 
   /* Payment pie data */
   const paymentPie = useMemo(() => {

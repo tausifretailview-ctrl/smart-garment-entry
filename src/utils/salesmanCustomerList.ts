@@ -4,7 +4,7 @@ import {
   fetchOrgLedgerCustomersReference,
   fetchOrgLedgerSalesSummaryReference,
 } from "@/hooks/useOrgLedgerReferenceData";
-import { fetchCustomerReceiptVouchers } from "@/utils/fetchAllRows";
+import { fetchCustomerReceiptVouchers, isMissingRpcFunctionError } from "@/utils/fetchAllRows";
 import { calculateCustomerInvoiceBalances } from "@/utils/customerBalanceUtils";
 import { fetchOrganizationReceivableRows } from "@/utils/organizationReceivables";
 import { isCustomerReceiptVoucher } from "@/utils/paymentVoucherFilters";
@@ -41,7 +41,7 @@ function sortSalesmanCustomers(rows: SalesmanCustomerRow[]) {
   });
 }
 
-function buildActivityMaps(
+export function buildActivityMaps(
   sales: Array<{
     id?: string;
     customer_id?: string | null;
@@ -252,21 +252,58 @@ export async function fetchSalesmanCustomerListCore(
   return rows;
 }
 
+type ActivityMaps = {
+  lastOrderByCustomer: Map<string, string>;
+  lastPaymentByCustomer: Map<string, string>;
+};
+
+/**
+ * Last order / last payment per customer from the database (SQL 204), one small row per
+ * customer. Returns null while the function is not installed, so the caller can fall back.
+ */
+async function fetchActivityMapsFromDb(organizationId: string): Promise<ActivityMaps | null> {
+  const { data, error } = await (supabase.rpc as any)("get_customer_last_activity", {
+    p_organization_id: organizationId,
+  });
+  if (error) {
+    if (isMissingRpcFunctionError(error)) return null;
+    throw error;
+  }
+  const lastOrderByCustomer = new Map<string, string>();
+  const lastPaymentByCustomer = new Map<string, string>();
+  for (const row of (data ?? []) as Array<{
+    customer_id: string | null;
+    last_order_date: string | null;
+    last_payment_date: string | null;
+  }>) {
+    if (!row.customer_id) continue;
+    if (row.last_order_date) lastOrderByCustomer.set(row.customer_id, row.last_order_date);
+    if (row.last_payment_date) lastPaymentByCustomer.set(row.customer_id, row.last_payment_date);
+  }
+  return { lastOrderByCustomer, lastPaymentByCustomer };
+}
+
+/** Old path: every sale and every receipt of the shop, worked out on the phone. */
+async function fetchActivityMapsByDownload(
+  organizationId: string,
+  queryClient?: QueryClient,
+): Promise<ActivityMaps> {
+  const [sales, receiptVouchers] = await Promise.all([
+    fetchOrgLedgerSalesSummaryReference(organizationId, queryClient),
+    fetchCustomerReceiptVouchers(organizationId),
+  ]);
+  return buildActivityMaps(sales || [], receiptVouchers || []);
+}
+
 /** Background enrich: last order / last payment dates for collection-priority sort. */
 export async function enrichSalesmanCustomerActivity(
   organizationId: string,
   rows: SalesmanCustomerRow[],
   queryClient?: QueryClient,
 ): Promise<SalesmanCustomerRow[]> {
-  const [sales, receiptVouchers] = await Promise.all([
-    fetchOrgLedgerSalesSummaryReference(organizationId, queryClient),
-    fetchCustomerReceiptVouchers(organizationId),
-  ]);
-
-  const { lastOrderByCustomer, lastPaymentByCustomer } = buildActivityMaps(
-    sales || [],
-    receiptVouchers || [],
-  );
+  const { lastOrderByCustomer, lastPaymentByCustomer } =
+    (await fetchActivityMapsFromDb(organizationId)) ??
+    (await fetchActivityMapsByDownload(organizationId, queryClient));
 
   const enriched = rows.map((row) => {
     const lastOrderDate = lastOrderByCustomer.get(row.id) ?? null;
