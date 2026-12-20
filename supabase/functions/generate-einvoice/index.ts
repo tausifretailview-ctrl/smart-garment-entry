@@ -523,6 +523,7 @@ Deno.serve(async (req) => {
       sale,
       (sale.sale_items || []) as Array<Record<string, any>>,
       einvoiceBillTaxType(sale.tax_type, sale.sale_type, saleSettings),
+      { intraState: !isInterState },
     );
 
     // Build item list

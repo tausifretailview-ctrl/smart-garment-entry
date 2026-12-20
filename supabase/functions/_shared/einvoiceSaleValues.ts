@@ -116,6 +116,7 @@ export function einvoiceSaleValues<L extends EInvoiceSaleLineIn>(
   },
   items: readonly L[],
   taxType: EInvoiceTaxType,
+  opts: { intraState?: boolean } = {},
 ): EInvoiceSaleValues<L> {
   const lines = items
     .filter((it) => !it.deleted_at)
@@ -124,7 +125,9 @@ export function einvoiceSaleValues<L extends EInvoiceSaleLineIn>(
       const rate = Number(line.gst_percent) || 0;
       const { taxable, gst } = lineTaxableAndGst(billLineValue(line, taxType, sale.sale_type), rate, taxType);
       const assAmt = r2(taxable);
-      const gstAmt = r2(gst);
+      // Inside the state the IRP wants CGST = SGST exactly, so an odd-paisa GST (Rs 12.35) is
+      // sent as two equal halves (6.18 + 6.18); the paisa difference goes to the round-off.
+      const gstAmt = opts.intraState ? evenGst(gst) : r2(gst);
       let unitPrice = r2(Number(line.unit_price) || 0);
       let totAmt = r2(qty * unitPrice);
       if (totAmt < assAmt) {
@@ -155,9 +158,23 @@ export function einvoiceSaleValues<L extends EInvoiceSaleLineIn>(
   return { lines, assVal, gstTotal, othChrg, discount, rndOffAmt, totInvVal };
 }
 
-/** CGST / SGST halves that add back up to the GST (the odd paisa goes to CGST). */
+/**
+ * Equal CGST / SGST halves of a GST amount. The IRP rejects a line whose CGST and SGST differ
+ * ("For Sl. No 1, SGST and CGST amounts are not equal"), so an odd paisa is never given to one
+ * side: each half is rounded to the paisa (Rs 12.35 -> 6.18 + 6.18). Pass a GST already made
+ * even (einvoiceSaleValues with intraState) and the halves add back up to it exactly.
+ */
 export function splitCgstSgst(gst: number): { cgst: number; sgst: number } {
+  const half = halfPaise(gst) / 100;
+  return { cgst: half, sgst: half };
+}
+
+function halfPaise(gst: number): number {
   const paise = Math.round((Number(gst) || 0) * 100);
-  const sgstPaise = Math.floor(paise / 2);
-  return { cgst: (paise - sgstPaise) / 100, sgst: sgstPaise / 100 };
+  return Math.sign(paise) * Math.round(Math.abs(paise) / 2);
+}
+
+/** A GST amount that splits into two equal paisa halves (twice the rounded half). */
+export function evenGst(gst: number): number {
+  return (halfPaise(gst) * 2) / 100;
 }

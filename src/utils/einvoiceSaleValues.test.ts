@@ -8,6 +8,7 @@ import {
   lineTaxableAndGst as sharedLineTaxableAndGst,
   normalizeEInvoiceTaxType,
   splitCgstSgst,
+  evenGst,
 } from "../../supabase/functions/_shared/einvoiceSaleValues";
 import { billLineValue, exclusiveLineTotalHasTax, lineTaxableAndGst } from "@/utils/gstOutwardTotals";
 import { normalizeGstTaxType } from "@/utils/gstRegisterUtils";
@@ -87,11 +88,29 @@ describe("e-invoice values of a regular B2B bill (review B5)", () => {
     expect(sumHolds(v)).toBe(true);
   });
 
-  it("CGST and SGST add back up to the GST", () => {
+  it("CGST and SGST are always equal (IRP rejects unequal halves)", () => {
     expect(splitCgstSgst(1620)).toEqual({ cgst: 810, sgst: 810 });
-    expect(splitCgstSgst(0.03)).toEqual({ cgst: 0.02, sgst: 0.01 });
-    const { cgst, sgst } = splitCgstSgst(47.63);
-    expect(Math.round((cgst + sgst) * 100)).toBe(4763);
+    expect(splitCgstSgst(12.35)).toEqual({ cgst: 6.18, sgst: 6.18 });
+    expect(splitCgstSgst(0.03)).toEqual({ cgst: 0.02, sgst: 0.02 });
+    expect(evenGst(12.35)).toBe(12.36);
+    expect(evenGst(12.34)).toBe(12.34);
+  });
+
+  it("intra-state: odd-paisa line GST is made even, round-off keeps the IRP sum", () => {
+    // 247 taxable at 5% = 12.35 GST (odd paise)
+    const v = einvoiceSaleValues(
+      { sale_type: "invoice", net_amount: 259 },
+      [{ quantity: 1, unit_price: 259.35, line_total: 259.35, gst_percent: 5 }],
+      "inclusive",
+      { intraState: true },
+    );
+    const line = v.lines[0].values;
+    expect(line.gst).toBe(12.36);
+    const { cgst, sgst } = splitCgstSgst(line.gst);
+    expect(cgst).toBe(sgst);
+    expect(Math.round((cgst + sgst) * 100)).toBe(Math.round(line.gst * 100));
+    expect(Math.round(line.totItemVal * 100)).toBe(Math.round((line.assAmt + cgst + sgst) * 100));
+    expect(sumHolds(v)).toBe(true);
   });
 
   it("the bill's tax type, else the shop's POS / sale default", () => {

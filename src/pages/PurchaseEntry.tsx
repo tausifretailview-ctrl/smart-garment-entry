@@ -9856,8 +9856,11 @@ const PurchaseEntry = () => {
                         return;
                       }
                       const typedCode = normalizeProductSearchTerm(searchQuery);
+                      // 5+ digit codes (12345) go to the exact barcode lookup below: the list on screen may
+                      // still be the old search (12340), and picking from it added a wrong extra line.
                       if (
                         isShortNumericProductCode(typedCode) &&
+                        !looksLikePurchaseBarcodeScan(typedCode) &&
                         !searchResults.some((r) => String(r.barcode || "") === typedCode)
                       ) {
                         void enterShortProductCode(
@@ -10167,8 +10170,11 @@ const PurchaseEntry = () => {
                           return;
                         }
                         const typedCode = normalizeProductSearchTerm(searchQuery);
+                        // 5+ digit codes (12345) go to the exact barcode lookup below: the list on screen may
+                        // still be the old search (12340), and picking from it added a wrong extra line.
                         if (
                           isShortNumericProductCode(typedCode) &&
+                          !looksLikePurchaseBarcodeScan(typedCode) &&
                           !searchResults.some((r) => String(r.barcode || "") === typedCode)
                         ) {
                           void enterShortProductCode(
