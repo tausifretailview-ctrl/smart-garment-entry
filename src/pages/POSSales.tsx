@@ -8479,6 +8479,7 @@ export default function POSSales() {
           organizationId={currentOrganization?.id || ""}
           customerId={customerId}
           customerName={customerName || undefined}
+          customerPhone={customerPhone || undefined}
           posCurrentSaleId={currentSaleId}
           onReturnSaved={handleSaleReturnSavedToBill}
         />
@@ -8612,6 +8613,7 @@ export default function POSSales() {
           organizationId={currentOrganization?.id || ""}
           customerId={customerId}
           customerName={customerName || undefined}
+          customerPhone={customerPhone || undefined}
           posCurrentSaleId={currentSaleId}
           onReturnSaved={handleSaleReturnSavedToBill}
         />
@@ -10252,6 +10254,7 @@ export default function POSSales() {
           organizationId={currentOrganization?.id || ""}
           customerId={customerId}
           customerName={customerName || undefined}
+          customerPhone={customerPhone || undefined}
           posCurrentSaleId={currentSaleId}
           onReturnSaved={handleSaleReturnSavedToBill}
         />

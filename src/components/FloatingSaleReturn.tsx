@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { logError } from "@/lib/errorLogger";
 import { bestEffortWrite, rollbackStep } from "@/lib/rollbackStep";
 import { useToast } from "@/hooks/use-toast";
+import { isPosSrPartyRequired, posSrNeedsParty, type PosSrPartySettings } from "@/utils/posSrRequiresParty";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -137,6 +138,8 @@ interface FloatingSaleReturnProps {
   organizationId: string;
   customerId?: string;
   customerName?: string;
+  /** Mobile typed on the POS bill (walk-in) — counts for Settings → POS "S/R needs customer, mobile or bill no.". */
+  customerPhone?: string;
   /** Saved POS / held sale id — CN redeem uses adjust_invoice_balance when set */
   posCurrentSaleId?: string | null;
   onReturnSaved: (
@@ -154,6 +157,7 @@ export const FloatingSaleReturn = ({
   organizationId,
   customerId,
   customerName,
+  customerPhone,
   posCurrentSaleId,
   onReturnSaved,
 }: FloatingSaleReturnProps) => {
@@ -164,6 +168,7 @@ export const FloatingSaleReturn = ({
   const [returnToPrint, setReturnToPrint] = useState<Record<string, unknown> | null>(null);
 
   const saleSettings = (settingsData as { sale_settings?: Record<string, unknown> } | null)?.sale_settings;
+  const srPartyRequired = isPosSrPartyRequired(saleSettings as PosSrPartySettings);
   const posBillFormat = useMemo(
     () => resolvePosBillFormatFromSaleSettings(saleSettings as Parameters<typeof resolvePosBillFormatFromSaleSettings>[0]),
     [saleSettings],
@@ -1090,6 +1095,25 @@ export const FloatingSaleReturn = ({
       return;
     }
 
+    // Settings → POS "S/R needs customer, mobile or bill no." (default off).
+    if (
+      returnItems.length > 0 &&
+      posSrNeedsParty(saleSettings as PosSrPartySettings, {
+        customerId: effectiveCustomerId,
+        customerName: effectiveCustomerName,
+        customerPhone,
+        originalSaleId: billSaleId,
+      })
+    ) {
+      toast({
+        title: "Customer or bill no. needed",
+        description:
+          "Select the customer (name or mobile), or type the original Sale Bill No and press Lookup, then save the return.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     // Credit Note path REQUIRES a customer (otherwise the credit cannot be tracked/applied later).
     // Cash refund and S/R Exchange do not require a customer (walk-in OK).
     if (refundType === "credit_note" && returnItems.length > 0 && !effectiveCustomerId) {
@@ -1775,7 +1799,11 @@ export const FloatingSaleReturn = ({
         {/* Bill Number Lookup */}
         <div className="flex gap-2 items-end">
           <div className="flex-1">
-            <Label className="text-xs mb-1">Original Sale Bill No (optional)</Label>
+            <Label className="text-xs mb-1">
+              {srPartyRequired
+                ? "Original Sale Bill No (or select customer / mobile — one is needed)"
+                : "Original Sale Bill No (optional)"}
+            </Label>
             <div className="relative">
               <FileText className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
