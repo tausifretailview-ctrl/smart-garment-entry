@@ -78,6 +78,7 @@ import {
 import { mergeActivityNavigationState } from "@/lib/activityCenterNavigation";
 import { escapeHtml } from "@/utils/escapeHtml";
 import { useDcVisibility } from "@/hooks/useDcVisibility";
+import { useWebsiteHeldOrders, websiteHeldStock, websiteHeldTotals } from "@/lib/websiteHeldStock";
 import { filterVariantsForDcView } from "@/utils/dcView";
 import {
   buildStockReportFilterOptions,
@@ -196,6 +197,10 @@ export default function StockReport() {
   const { hideDc, onlyDc } = useDcVisibility();
   const { orgNavigate } = useOrgNavigation();
   const queryClient = useQueryClient();
+  // Pieces held for open website orders: still in Current Stock until the bill (shown as "web").
+  const heldOrdersQuery = useWebsiteHeldOrders(currentOrganization?.id);
+  const heldByVariant = useMemo(() => websiteHeldStock(heldOrdersQuery.data), [heldOrdersQuery.data]);
+  const heldTotals = useMemo(() => websiteHeldTotals(heldOrdersQuery.data), [heldOrdersQuery.data]);
   const productFieldSettings = useProductFieldSettings();
   const fieldLabels = {
     brand: productFieldSettings.brand?.label || "Brand",
@@ -1851,6 +1856,11 @@ export default function StockReport() {
                   <p className={cn("text-lg font-bold tabular-nums", item.stock_qty <= 0 ? "text-destructive" : item.stock_qty <= lowStockThreshold ? "text-amber-600" : "text-foreground")}>
                     {item.stock_qty}{item.uom && item.uom !== 'NOS' && item.uom !== 'PCS' ? ` ${item.uom}` : ''}
                   </p>
+                  {(heldByVariant[item.id]?.qty ?? 0) > 0 && (
+                    <p className="text-[10px] font-semibold text-amber-700" data-testid="stock-report-held">
+                      {heldByVariant[item.id].qty} held for website
+                    </p>
+                  )}
                   <p className="text-[10px] text-muted-foreground">{item.uom && item.uom !== 'NOS' && item.uom !== 'PCS' ? item.uom : 'qty'}</p>
                   {item.pur_price && item.stock_qty > 0 && (
                     <p className="text-[10px] text-muted-foreground tabular-nums">
@@ -2194,6 +2204,16 @@ export default function StockReport() {
       </>
       ) : null}
 
+      {heldTotals.pieces > 0 && (
+        <div
+          className="shrink-0 rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 print:hidden dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300"
+          data-testid="stock-report-held-banner"
+        >
+          {heldTotals.pieces} pc{heldTotals.pieces === 1 ? "" : "s"} held for {heldTotals.orders} open website order
+          {heldTotals.orders === 1 ? "" : "s"} (shown as "web"). They stay in Current Stock until the bill is made;
+          cancel the order in Website → Order Book to free them.
+        </div>
+      )}
       <Card className="rounded-lg border border-slate-200 shadow-sm overflow-hidden p-0 flex-1 min-h-0 flex flex-col print:block">
         {activeTab === "articlesizes" && currentOrganization?.id ? (
           // Article sizes (wholesale): its own filters and data, no search needed first.
@@ -2469,6 +2489,15 @@ export default function StockReport() {
                             )}
                             <TableCell className={STOCK_QTY_HIGHLIGHT_CELL}>
                               {item.stock_qty}{item.uom && item.uom !== 'NOS' && item.uom !== 'PCS' ? ` ${item.uom}` : ''}
+                              {(heldByVariant[item.id]?.qty ?? 0) > 0 && (
+                                <span
+                                  className="ml-1 text-[10px] font-semibold text-amber-700 dark:text-amber-400"
+                                  title={`Held for website order: ${heldByVariant[item.id].customers.join(", ")}. Still in stock until the bill is made.`}
+                                  data-testid="stock-report-held"
+                                >
+                                  ({heldByVariant[item.id].qty} web)
+                                </span>
+                              )}
                             </TableCell>
                             <TableCell className={cn(STOCK_DATA_CELL, "text-right")}>
                               {item.pur_price ? (

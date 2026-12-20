@@ -1,10 +1,16 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { usePOSSettings } from "@/hooks/useSettings";
 import { isNegativeStockSaleAllowed } from "@/utils/negativeStockSale";
 import { isNetworkFailure } from "@/lib/offlinePos/offlinePosCore";
+import {
+  useWebsiteHeldOrders,
+  websiteHeldStock,
+  websiteHeldWarning,
+  WEBSITE_HELD_STOCK_STALE_MS,
+} from "@/lib/websiteHeldStock";
 import {
   noteNetworkFailure,
   offlineAvailableStock,
@@ -64,15 +70,31 @@ function offlineStockCheck(variantId: string, requestedQty: number, freedQty = 0
   return { isAvailable: availableStock >= requestedQty, availableStock, productName, size };
 }
 
+export type StockValidationOptions = {
+  /**
+   * The website order this screen is billing now (POS Make bill): its own held pieces are the
+   * ones being sold, so they do not raise the "held for a website order" warning.
+   */
+  billingWebsiteOrderId?: () => string | null | undefined;
+};
+
 /**
  * Hook for real-time stock validation to prevent overselling
  * Checks available stock before allowing transactions
  */
-export const useStockValidation = () => {
+export const useStockValidation = (options?: StockValidationOptions) => {
   const { toast } = useToast();
   const { currentOrganization } = useOrganization();
   const [checking, setChecking] = useState(false);
   const allowNegativeStock = isNegativeStockSaleAllowed(usePOSSettings());
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
+
+  // Pieces held for open website orders: stock still counts them until the bill, so a counter
+  // sale only gets a warning (Tausif, 20 Dec 2026). Read from cache; refreshed when older than 30 s.
+  const heldQuery = useWebsiteHeldOrders(currentOrganization?.id);
+  const heldRef = useRef(heldQuery);
+  heldRef.current = heldQuery;
 
   /**
    * Check if requested quantity is available in stock
@@ -305,6 +327,25 @@ export const useStockValidation = () => {
     return insufficientItems;
   }, [toast, currentOrganization?.id]);
 
+  /** Toast when this sale uses pieces held for a website order (warning only, never blocks). */
+  const warnIfHeldForWebsite = useCallback((variantId: string, requestedQty: number, result: StockCheckResult) => {
+    const held = heldRef.current;
+    if (held.dataUpdatedAt && Date.now() - held.dataUpdatedAt > WEBSITE_HELD_STOCK_STALE_MS && !held.isFetching) {
+      void held.refetch();
+    }
+    if (!held.data?.length || result.availableStock >= 999999) return;
+    const excludeOrderId = optionsRef.current?.billingWebsiteOrderId?.() ?? null;
+    const message = websiteHeldWarning({
+      productName: result.productName,
+      size: result.size,
+      available: result.availableStock,
+      requested: requestedQty,
+      held: websiteHeldStock(held.data, excludeOrderId)[variantId],
+    });
+    if (!message) return;
+    toast({ title: "Held for a website order", description: message, variant: "destructive" });
+  }, [toast]);
+
   /**
    * Settings > Sale "Allow sale without stock": short items are billed with a
    * warning and stock goes negative instead of being blocked.
@@ -316,13 +357,14 @@ export const useStockValidation = () => {
     known?: KnownVariantStock | null,
   ): Promise<StockCheckResult> => {
     const result = await checkStockStrict(variantId, requestedQty, freedQty, known);
+    if (result.isAvailable && !result.checkFailed) warnIfHeldForWebsite(variantId, requestedQty, result);
     if (!allowNegativeStock || result.isAvailable || result.checkFailed) return result;
     toast({
       title: "Selling without stock",
       description: `${result.productName}${result.size ? ` (${result.size})` : ""}: stock ${result.availableStock}, billing ${requestedQty}. Stock will go negative.`,
     });
     return { ...result, isAvailable: true };
-  }, [checkStockStrict, allowNegativeStock, toast]);
+  }, [checkStockStrict, allowNegativeStock, toast, warnIfHeldForWebsite]);
 
   const validateCartStock = useCallback(async (
     items: Array<{ variantId: string; quantity: number; productName?: string; size?: string }>,

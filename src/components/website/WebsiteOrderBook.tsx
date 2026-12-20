@@ -30,6 +30,7 @@ import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { STALE_LIVE } from "@/lib/queryStaleTimes";
 import { whatsappShareUrl } from "@/lib/storefrontShare";
 import { POS_WEBSITE_ENQUIRY_PARAM } from "@/lib/websiteEnquiryBill";
+import { WEBSITE_HELD_STOCK_QUERY_HEAD } from "@/lib/websiteHeldStock";
 import {
   ORDER_STATUS_LABEL,
   STORE_ORDER_PREFIX,
@@ -123,6 +124,8 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
           : `Order set to ${ORDER_STATUS_LABEL[status]}`,
     );
     void queryClient.invalidateQueries({ queryKey: ["website_enquiries", orgId] });
+    // Size Stock / Stock Report / POS warning: held pieces change with the order's status.
+    void queryClient.invalidateQueries({ queryKey: [WEBSITE_HELD_STOCK_QUERY_HEAD, orgId] });
     return true;
   };
 

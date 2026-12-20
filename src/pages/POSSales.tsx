@@ -1043,7 +1043,12 @@ export default function POSSales() {
       });
     };
   };
-  const { checkStock, validateCartStock, allowNegativeStock } = useStockValidation();
+  /** Website order being billed (Order Book → Make bill); cleared on save / new bill / clear. */
+  const websiteOrderBillRef = useRef<string | null>(null);
+  // Its own held pieces are the ones this bill sells: no "held for a website order" warning.
+  const { checkStock, validateCartStock, allowNegativeStock } = useStockValidation({
+    billingWebsiteOrderId: () => websiteOrderBillRef.current,
+  });
   const { lockedVariantIds, isLocked: isVariantLockedForSettlement } = useOpenSettlementVariantIds();
   const queryClient = useQueryClient();
 
@@ -1726,8 +1731,6 @@ export default function POSSales() {
   // Fills the shopper's name + mobile (POS links the customer with that mobile, or creates one on
   // save, so the bill shows in their app and earns points), the booked pieces and the order note.
   const websiteEnquiryLoadRef = useRef<string | null>(null);
-  /** Website order being billed (Order Book → Make bill); cleared on save / new bill / clear. */
-  const websiteOrderBillRef = useRef<string | null>(null);
   useEffect(() => {
     const enquiryId = searchParams.get(POS_WEBSITE_ENQUIRY_PARAM);
     const orgId = currentOrganization?.id;
@@ -1771,6 +1774,9 @@ export default function POSSales() {
         setCustomerName(prefill.customerName);
         setCustomerPhone(prefill.customerPhone);
         setSaleNotes(prefill.notes);
+        // Website Order Book: saving this new bill marks the order Billed (frees its held stock).
+        // Set before the pieces are added: they are this order's own held pieces.
+        websiteOrderBillRef.current = isWebsiteOrder(orderRow) ? enquiryId : null;
         for (const barcode of prefill.barcodes) {
           await searchAndAddProduct(barcode);
           const qty = prefill.qtyByBarcode[barcode];
@@ -1779,10 +1785,6 @@ export default function POSSales() {
             if (idx >= 0 && itemsRef.current[idx].quantity !== qty) billingUpdateQty(idx, qty);
           }
         }
-        // Website Order Book: saving this new bill marks the order Billed (frees its held stock).
-        websiteOrderBillRef.current = isWebsiteOrder(data as { kind?: string | null; message?: string | null })
-          ? enquiryId
-          : null;
         toast.success("Website order loaded", {
           description: "Check quantities, then apply the offer code and reward points shown in the note before saving.",
         });

@@ -121,6 +121,13 @@ function cleanLines(raw: unknown): WebsiteOrderLine[] {
     .filter((l) => l.variant_id && l.qty > 0);
 }
 
+/** Lines of one order that hold stock while the order is open (sizes not made to order). */
+export function heldOrderLines(row: { order_lines?: unknown }): Array<{ variant_id: string; qty: number }> {
+  return cleanLines(row.order_lines)
+    .filter((l) => l.reserved)
+    .map((l) => ({ variant_id: l.variant_id!, qty: l.qty }));
+}
+
 /** Pieces held per size by the open orders in `rows`. */
 export function reservedQtyByVariant(
   rows: Array<Pick<WebsiteEnquiry, "status" | "order_lines">>,
