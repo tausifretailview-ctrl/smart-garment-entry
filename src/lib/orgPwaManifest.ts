@@ -215,3 +215,74 @@ export function fieldSalesInstallLink(orgSlug: string, origin?: string): string 
   const base = (origin || (typeof window !== "undefined" ? window.location.origin : "")).replace(/\/$/, "");
   return `${base}/${normalizeOrgSlug(orgSlug)}/field-sales`;
 }
+
+/** The Dispatch app install (green icon), as a manifest object (exported for tests). */
+export function buildDispatchManifest(orgSlug: string, orgName: string | null | undefined, origin: string) {
+  const slug = normalizeOrgSlug(orgSlug);
+  const base = origin.replace(/\/$/, "");
+  const name = orgName?.trim() || "";
+  const icon192 = `${base}/icon-dispatch-192.png`;
+  const icon512 = `${base}/icon-dispatch-512.png`;
+  return {
+    // Its own app id: installs next to the owner app and Field Sales on the same phone.
+    id: `${base}/${slug}/dispatch-app`,
+    name: name ? `${name} · Dispatch` : "Dispatch - EzzyERP",
+    short_name: "Dispatch",
+    description: "Dispatch app: pack, dispatch and deliver orders",
+    theme_color: "#047857",
+    background_color: "#064E3B",
+    display: "standalone",
+    orientation: "portrait",
+    scope: `${base}/`,
+    start_url: `${base}/${slug}/dispatch-app`,
+    categories: ["business", "productivity"],
+    icons: [
+      { src: icon192, sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: icon192, sizes: "192x192", type: "image/png", purpose: "maskable" },
+      { src: icon512, sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: icon512, sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
+  };
+}
+
+let dispatchManifestBlobUrl: string | null = null;
+
+/**
+ * Dispatch app screens (login and app): Chrome's "Install" adds the green Dispatch icon that
+ * opens /{org}/dispatch-app. Uses the same "own app" mark as Field Sales, so the shop manifest
+ * does not replace it. Returns a function that puts the shop manifest back.
+ */
+export function applyDispatchPwaManifest(orgSlug: string, orgName?: string | null): () => void {
+  if (typeof document === "undefined" || !isValidOrgSlug(orgSlug)) return () => {};
+  const slug = normalizeOrgSlug(orgSlug);
+  let link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+  if (dispatchManifestBlobUrl) URL.revokeObjectURL(dispatchManifestBlobUrl);
+  dispatchManifestBlobUrl = URL.createObjectURL(
+    new Blob([JSON.stringify(buildDispatchManifest(slug, orgName, window.location.origin))], {
+      type: "application/manifest+json",
+    }),
+  );
+  if (!link) {
+    link = document.createElement("link");
+    link.rel = "manifest";
+    document.head.appendChild(link);
+  }
+  link.removeAttribute("data-ezzy-org-manifest");
+  link.setAttribute(FIELD_SALES_ATTR, slug);
+  link.href = dispatchManifestBlobUrl;
+
+  let appleTitle = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]');
+  if (!appleTitle) {
+    appleTitle = document.createElement("meta");
+    appleTitle.name = "apple-mobile-web-app-title";
+    document.head.appendChild(appleTitle);
+  }
+  appleTitle.content = "Dispatch";
+  return () => restoreShopManifest(slug, orgName);
+}
+
+/** The link dispatch staff open on the phone (log in, then install the Dispatch app). */
+export function dispatchAppLink(orgSlug: string, origin?: string): string {
+  const base = (origin || (typeof window !== "undefined" ? window.location.origin : "")).replace(/\/$/, "");
+  return `${base}/${normalizeOrgSlug(orgSlug)}/dispatch-app`;
+}

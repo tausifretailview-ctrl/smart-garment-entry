@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, Outlet, useParams, useLocation } from "react-router-dom";
 import { isFieldSalesAppPath, isFieldSalesLoggedOutPath } from "@/lib/fieldSalesPaths";
 import { useProductionOnlyLogin } from "@/hooks/useMfgStaffAccess";
+import { useDispatchOnlyLogin } from "@/hooks/useDispatchAppAccess";
 import { MANUFACTURER_ERP_FEATURE } from "@/utils/manufacturing";
 import { Capacitor } from "@capacitor/core";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -187,6 +188,8 @@ export const OrgLayout = () => {
     role: organizationRole,
     featureOn: hasFeature(MANUFACTURER_ERP_FEATURE),
   });
+  // Packing / dispatch staff login made for the Dispatch app only (Employee Master, SQL 201).
+  const dispatchLogin = useDispatchOnlyLogin({ orgId: currentOrganization?.id, role: organizationRole });
   const queryClient = useQueryClient();
   const [isOrgSynced, setIsOrgSynced] = useState(false);
   const [accessDeniedForSlug, setAccessDeniedForSlug] = useState<string | null>(null);
@@ -800,8 +803,12 @@ export const OrgLayout = () => {
   // Production app (manufacturing staff): its own login page, and its own page after sign-in.
   const isProductionLoginRoute = /^\/[^/]+\/production-login\/?$/.test(location.pathname);
   const isProductionRoute = /^\/[^/]+\/production(\/|$)/.test(location.pathname);
+  // Dispatch app (packing / dispatch staff): its own login page, and its own page after sign-in.
+  const isDispatchAppLoginRoute = /^\/[^/]+\/dispatch-app-login\/?$/.test(location.pathname);
+  const isDispatchAppRoute = /^\/[^/]+\/dispatch-app(\/|$)/.test(location.pathname);
   const isPublicRoute =
-    isPublicInvoiceRoute || isPublicInstallRoute || isPublicPortalRoute || isPublicStoreRoute || isFieldSalesRoute || isProductionLoginRoute;
+    isPublicInvoiceRoute || isPublicInstallRoute || isPublicPortalRoute || isPublicStoreRoute || isFieldSalesRoute || isProductionLoginRoute ||
+    isDispatchAppLoginRoute;
 
   // Per-page window/tab title (browser + Electron chrome). Skip public routes that
   // own their own title (e.g. PublicInvoiceView).
@@ -924,6 +931,10 @@ export const OrgLayout = () => {
     if (orgSlug && isProductionRoute && !signingIn) {
       return <Navigate to={`/${orgSlug}/production-login`} replace />;
     }
+    // Logged out of the Dispatch app: back to its own login.
+    if (orgSlug && isDispatchAppRoute && !signingIn) {
+      return <Navigate to={`/${orgSlug}/dispatch-app-login`} replace />;
+    }
     return <OrgAuthChunk />;
   }
 
@@ -1013,6 +1024,20 @@ export const OrgLayout = () => {
         <Outlet />
       </Suspense>
     );
+  }
+  // The Dispatch app draws itself too; a login made only for it is sent there from any other screen.
+  if (isDispatchAppRoute) {
+    return (
+      <Suspense fallback={<AppBootSplash message="Opening Dispatch…" />}>
+        <Outlet />
+      </Suspense>
+    );
+  }
+  if (productionLogin.checking || dispatchLogin.checking) {
+    return <AppBootSplash message="Preparing workspace…" />;
+  }
+  if (dispatchLogin.dispatchOnly && !productionLogin.productionOnly && orgSlug) {
+    return <Navigate to={`/${orgSlug}/dispatch-app`} replace />;
   }
   if (productionLogin.checking) {
     return <AppBootSplash message="Preparing workspace…" />;

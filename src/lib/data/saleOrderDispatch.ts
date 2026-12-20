@@ -111,6 +111,11 @@ export async function fetchDispatchOrders(
   return rows;
 }
 
+/** Accepted, billed orders by their database status ("pending" holds Pending and Packing). */
+export function fetchDispatchOrdersByStatus(db: DispatchDb, orgId: string, status: DispatchStatus): Promise<DispatchOrderRow[] | null> {
+  return readOrderRows(db, orgId, status);
+}
+
 async function readOrderRows(db: DispatchDb, orgId: string, dbStatus: DispatchStatus | null): Promise<DispatchOrderRow[] | null> {
   const read = (cols: string) => {
     let q = (db.from("sale_orders").select as (c: string) => Filterable<Record<string, unknown>>)(cols)

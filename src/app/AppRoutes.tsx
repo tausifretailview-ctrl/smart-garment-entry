@@ -79,6 +79,8 @@ import {
   ResetPassword,
   FieldSalesAuth,
   ProductionApp,
+  DispatchApp,
+  DispatchAppAuth,
   ProductionAuth,
   NotFound,
   PlatformAdmin,
@@ -355,6 +357,9 @@ export function AppRoutes() {
         {/* Production app (manufacturing staff): own login, then the login's own process page */}
         <Route path="production-login" element={<ProductionAuth />} />
         <Route path="production" element={<ProductionApp />} />
+        {/* Dispatch app (packing / dispatch staff): own login, then the orders to pack and dispatch */}
+        <Route path="dispatch-app-login" element={<DispatchAppAuth />} />
+        <Route path="dispatch-app" element={<DispatchApp />} />
         {/* Per-organization install landing page - public */}
         <Route path="install" element={<InstallApp />} />
         {/* Public invoice view - org-scoped (no auth required) */}
