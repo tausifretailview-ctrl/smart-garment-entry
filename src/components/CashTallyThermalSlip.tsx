@@ -87,10 +87,11 @@ export const CashTallyThermalSlip = forwardRef<HTMLDivElement, { data: CashTally
               />
             ) : null}
             <Line
-              label={`Less: Sale return${summary.returnCount ? ` (${summary.returnCount})` : ""}`}
+              label={`Less: S/R adjust${summary.returnCount ? ` (${summary.returnCount} bill${summary.returnCount === 1 ? "" : "s"})` : ""}`}
               value={minus(summary.returnAmount)}
               testId="sale-return"
             />
+            {summary.refund ? <Line label="Less: S/R refund" value={minus(summary.refund)} testId="sr-refund" /> : null}
             <div style={rule} />
             <div style={big}>
               <Line label="NET SALE" value={slipMoney(summary.net)} testId="net-sale" />

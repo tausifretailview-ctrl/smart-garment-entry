@@ -34,7 +34,10 @@ export type CashTallySlipData = {
   card: number;
   upi: number;
   sale: number | null;
+  /** Sale returns adjusted on the day's bills (S/R adjust ₹, bills). Returns issued are not shown (Dec 2026). */
   saleReturn: { amount: number; count: number } | null;
+  /** Return money paid back to customers (cash / UPI…); prints only when there is some. */
+  saleReturnRefund?: number | null;
   discount: number | null;
   pointsRedeemed: { amount: number; bills: number } | null;
   /** Account Tally "Points redeemed" check (₹): entered by the user, else the app's figure; null/undefined to leave out. */
@@ -61,6 +64,12 @@ type FlowModes = { cash: number; card: number; upi: number; bank: number; credit
  * Net sale by mode from the tally's drawer flows: what the bills took by Cash / Card / UPI / Bank,
  * less sale-return money paid back by that mode; Credit = pay-later bills.
  */
+/** Return money paid back by any mode (for the slip's "Less: S/R refund" line). */
+export function slipSaleReturnRefund(flows: { saleReturnRefunds?: FlowModes | null }): number {
+  const b = flows.saleReturnRefunds;
+  return b ? r2(num(b.cash) + num(b.card) + num(b.upi) + num(b.bank)) : 0;
+}
+
 export function slipReceivedFromFlows(flows: {
   posSales: FlowModes;
   invoiceSales?: FlowModes | null;
@@ -82,7 +91,9 @@ export type SlipSaleSummary = {
   pointBills: number;
   returnAmount: number;
   returnCount: number;
-  /** Bills' net less sale returns. */
+  /** Return money paid back (S/R refund). */
+  refund: number;
+  /** Bills' net less S/R adjust and S/R refund. */
   net: number;
   /** Net sale by mode; only modes with money, Cash / Card / UPI always. */
   received: SlipSummaryLine[];
@@ -100,8 +111,9 @@ export function slipSaleSummary(d: CashTallySlipData): SlipSaleSummary | null {
   const discount = r2(num(d.discount));
   const points = r2(num(d.pointsRedeemed?.amount));
   const returnAmount = r2(num(d.saleReturn?.amount));
+  const refund = r2(num(d.saleReturnRefund));
   const gross = r2(num(d.sale) + discount + points);
-  const net = r2(num(d.sale) - returnAmount);
+  const net = r2(num(d.sale) - returnAmount - refund);
   const rec: SlipReceived = d.received ?? { cash: num(d.cash), card: num(d.card), upi: num(d.upi), bank: 0, credit: 0 };
   const received: SlipSummaryLine[] = [
     { key: "cash", label: "Cash", amount: r2(num(rec.cash)) },
@@ -127,6 +139,7 @@ export function slipSaleSummary(d: CashTallySlipData): SlipSaleSummary | null {
     pointBills: num(d.pointsRedeemed?.bills),
     returnAmount,
     returnCount: num(d.saleReturn?.count),
+    refund,
     net,
     received,
     receivedTotal: r2(received.reduce((t, l) => t + l.amount, 0)),

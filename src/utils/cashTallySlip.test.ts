@@ -10,6 +10,7 @@ import {
   slipMoney,
   slipReceivedFromFlows,
   slipSaleAdjustments,
+  slipSaleReturnRefund,
   slipSaleSummary,
   slipTotal,
   type CashTallySlipData,
@@ -115,6 +116,23 @@ describe("cash tally slip", () => {
       ]);
       expect(out.received.at(-1)?.label).toBe("Return kept as credit note");
       expect(out.receivedTotal).toBe(4500);
+    });
+
+    it("S/R refund (money paid back) prints as its own line and comes off the net sale", () => {
+      const out = slipSaleSummary({
+        ...base,
+        sale: 5000, discount: 0, saleReturn: { amount: 300, count: 1 }, saleReturnRefund: 200,
+        received: { cash: 2500, card: 0, upi: 2000, bank: 0, credit: 0 },
+      })!;
+      expect(out.refund).toBe(200);
+      expect(out.net).toBe(4500);
+      expect(out.received.map((l) => l.key)).toEqual(["cash", "card", "upi"]);
+    });
+
+    it("S/R refund total is every mode's money back", () => {
+      const modes = (cash: number, card: number, upi: number, bank = 0, credit = 0) => ({ cash, card, upi, bank, credit });
+      expect(slipSaleReturnRefund({ saleReturnRefunds: modes(299, 0, 100, 50, 999) })).toBe(449);
+      expect(slipSaleReturnRefund({})).toBe(0);
     });
 
     it("no sale figures: no summary", () => {
