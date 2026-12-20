@@ -34,8 +34,8 @@ function line(particulars: string, size: string, orderQty: number, stockQty: num
   };
 }
 
-function render(items: ReturnType<typeof line>[]) {
-  const html = renderToStaticMarkup(<SaleOrderPrint {...(base as any)} items={items as any} />);
+function render(items: ReturnType<typeof line>[], extra: Record<string, unknown> = {}) {
+  const html = renderToStaticMarkup(<SaleOrderPrint {...(base as any)} {...extra} items={items as any} />);
   const doc = new DOMParser().parseFromString(html, "text/html");
   return { html, doc };
 }
@@ -112,6 +112,17 @@ describe("Available Stock Pick List: which figure is stock and which is the orde
     expect(heads).toEqual(["Sr", "Article / Colour", "5", "6"]);
     const rows = [...doc.querySelectorAll("tbody tr")];
     for (const r of rows) expect(r.textContent).not.toContain("Total");
+  });
+
+  it("With Total column report: per-article stock / order total at the right (Tausif, Dec 2026)", () => {
+    const { doc } = render(shoes, { showTotalColumn: true });
+    const heads = [...doc.querySelectorAll("thead th")].map((th) => th.textContent);
+    expect(heads).toEqual(["Sr", "Article / Colour", "5", "6", "Total"]);
+    const total = doc.querySelector<HTMLElement>("[data-pick-row-total]")!;
+    // Stock 22 + 9 = 31, ordered 1 + 12 = 13.
+    const figures = [...total.querySelectorAll("span")].map((s) => s.textContent);
+    expect(figures).toContain("31");
+    expect(figures).toContain("13");
   });
 
   it("each cell fills its column so labels and figures line up", () => {

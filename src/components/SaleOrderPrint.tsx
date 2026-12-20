@@ -7,6 +7,7 @@ import {
   pickListMaxDigits,
   pickListPageBudget,
   pickListSizeColPercent,
+  PICK_LIST_TOTAL_COL_PERCENT,
   paginateByHeight,
   pickListArticleText,
   type AvailableStockMatrixRow,
@@ -79,6 +80,11 @@ interface SaleOrderPrintProps {
   documentMode?: 'order' | 'available-stock';
   /** Snapshot time for available-stock disclaimer. */
   printedAt?: Date;
+  /**
+   * Available-stock pick list only: add a Total column (stock / order per article) at the right.
+   * Dec 2026, Tausif: some shops want it, some don't, so both versions are kept.
+   */
+  showTotalColumn?: boolean;
 }
 
 export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintProps>(
@@ -94,6 +100,7 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
       invoiceFormat = 'standard',
       documentMode = 'order',
       printedAt,
+      showTotalColumn = false,
     } = props;
 
     const PRIMARY = '#1a3a5c';
@@ -242,8 +249,8 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
           if (c.ordered > 0) figures.push(c.available ?? 0, c.ordered);
         }
       }
-      return pickListCellLayout({ sizeCount: matrixSizes.length, maxDigits: pickListMaxDigits(figures), isA4: format === 'a4' });
-    }, [matrixRows, matrixSizes, format]);
+      return pickListCellLayout({ sizeCount: matrixSizes.length, maxDigits: pickListMaxDigits(figures), isA4: format === 'a4', withTotal: showTotalColumn });
+    }, [matrixRows, matrixSizes, format, showTotalColumn]);
 
     // Pages sized by row height (long article names wrap to 2–3 lines), not a fixed row count:
     // a fixed 14 rows overflowed the landscape page and left a nearly blank sheet.
@@ -251,10 +258,10 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
       if (!isAvailableStock) return [];
       return paginateByHeight(
         matrixRows,
-        (row) => estimatePickListRowHeightMm(pickListArticleText(row), pickCellLayout.cellHeightMm, matrixSizes.length),
+        (row) => estimatePickListRowHeightMm(pickListArticleText(row), pickCellLayout.cellHeightMm, matrixSizes.length, showTotalColumn),
         pickListPageBudget(pickCellLayout.cellHeightMm),
       );
-    }, [matrixRows, isAvailableStock, pickCellLayout, matrixSizes.length]);
+    }, [matrixRows, isAvailableStock, pickCellLayout, matrixSizes.length, showTotalColumn]);
     /** Sr. no. of the first row on each page. */
     const matrixPageStart = React.useMemo(() => {
       const starts: number[] = [];
@@ -635,7 +642,7 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
     const renderSizeMatrixPage = (pageRows: MatrixRow[], pageIndex: number) => {
       const isLastPage = pageIndex === totalPages - 1;
       const isFirstPage = pageIndex === 0;
-      const sizeColWidth = `${pickListSizeColPercent(matrixSizes.length)}%`;
+      const sizeColWidth = `${pickListSizeColPercent(matrixSizes.length, showTotalColumn)}%`;
 
       return (
         <div
@@ -662,11 +669,20 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
                     {sz}
                   </th>
                 ))}
+                {showTotalColumn && (
+                  <th
+                    data-pick-total-col
+                    style={thStyle({ width: `${PICK_LIST_TOTAL_COL_PERCENT}%`, textAlign: 'center', fontSize: isA4 ? '11pt' : '9pt' })}
+                  >
+                    Total
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
               {pageRows.map((row, idx) => {
                 const details = [row.brand, row.style].filter(Boolean).join(' · ');
+                const rowShort = row.totalAvailable < row.totalOrdered;
                 return (
                   <tr key={row.key}>
                     <td style={tdStyle({ textAlign: 'center', color: '#333', fontWeight: 700 })}>
@@ -706,6 +722,18 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
                         </td>
                       );
                     })}
+                    {showTotalColumn && (
+                      <td
+                        data-pick-row-total
+                        style={tdStyle({
+                          textAlign: 'center',
+                          overflow: 'visible',
+                          background: rowShort ? '#fff5f5' : '#f2fbf4',
+                        })}
+                      >
+                        {renderAvlOrd(row.totalAvailable, row.totalOrdered)}
+                      </td>
+                    )}
                   </tr>
                 );
               })}

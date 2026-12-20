@@ -1,14 +1,26 @@
 import { sizeMatrixKey } from "@/utils/sizeSort";
 
 /**
- * Article code = the part of the product name before the first hyphen.
- * The same shoe is often re-created as several product rows
- * ("PUL228", "PUL228-PUL-RLX-LD") and under different style codes.
+ * Article code = the product name up to and including the first hyphen part
+ * that has a digit in it. The same shoe is often re-created as several product
+ * rows ("PUL228", "PUL228-PUL-RLX-LD") and under different style codes.
+ *
+ * Dec 2026 (JINDAL): "Ortho-2303" used to give just "ORTHO", so the Sale Order
+ * pick list added up the stock of every "Ortho-…" article of that brand and
+ * colour (Ortho-71, Ortho-2303, …). A word part with no digit is a model name,
+ * not the code, so we keep going until the number: "ORTHO-2303".
  */
 export function articleCodeKey(productName?: string | null): string {
   const raw = (productName ?? "").trim().toUpperCase();
-  const [code] = raw.split("-");
-  return (code ?? "").trim() || raw;
+  const parts = raw.split("-").map((p) => p.trim());
+  const taken: string[] = [];
+  for (const part of parts) {
+    if (!part) continue;
+    taken.push(part);
+    if (/\d/.test(part)) return taken.join("-");
+  }
+  // No number anywhere: the whole name is the article.
+  return raw;
 }
 
 /** Pick-list grouping: article code + brand + colour (style deliberately ignored). */

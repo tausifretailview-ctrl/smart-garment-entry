@@ -145,12 +145,18 @@ export function pickListArticleText(row: Pick<AvailableStockMatrixRow, "productN
 const PICK_LIST_INNER_WIDTH_MM = 285;
 /** Sr 4% + Article / Colour 16%. No Total column (Jindal, Dec 2026: not wanted on the print). */
 const PICK_LIST_FIXED_COLS_PERCENT = 20;
+/**
+ * Optional Total column (Dec 2026, Tausif: keep two pick lists, with and without Total).
+ * Width asked for it, in % of the table.
+ */
+export const PICK_LIST_TOTAL_COL_PERCENT = 12;
 const PICK_LIST_ARTICLE_COL_PERCENT = 16;
 const PT_TO_MM = 25.4 / 72;
 
 /** Width asked for each size column, in % of the table. */
-export function pickListSizeColPercent(sizeCount: number): number {
-  return Math.max(4.5, Math.floor(80 / Math.max(1, sizeCount)));
+export function pickListSizeColPercent(sizeCount: number, withTotal = false): number {
+  const room = withTotal ? 80 - PICK_LIST_TOTAL_COL_PERCENT : 80;
+  return Math.max(4.5, Math.floor(room / Math.max(1, sizeCount)));
 }
 
 /**
@@ -158,10 +164,10 @@ export function pickListSizeColPercent(sizeCount: number): number {
  * 100% wide, so the browser scales the asked widths to fit: with 18+ sizes every column,
  * the Article column included, gets narrower.
  */
-export function pickListColumnWidthsMm(sizeCount: number): { sizeMm: number; articleMm: number } {
+export function pickListColumnWidthsMm(sizeCount: number, withTotal = false): { sizeMm: number; articleMm: number } {
   const n = Math.max(1, sizeCount);
-  const pct = pickListSizeColPercent(n);
-  const sum = PICK_LIST_FIXED_COLS_PERCENT + n * pct;
+  const pct = pickListSizeColPercent(n, withTotal);
+  const sum = PICK_LIST_FIXED_COLS_PERCENT + (withTotal ? PICK_LIST_TOTAL_COL_PERCENT : 0) + n * pct;
   return {
     sizeMm: (PICK_LIST_INNER_WIDTH_MM * pct) / sum,
     articleMm: (PICK_LIST_INNER_WIDTH_MM * PICK_LIST_ARTICLE_COL_PERCENT) / sum,
@@ -206,8 +212,8 @@ const PICK_LIST_DIGIT_EM = 0.556;
  * 14pt figures for up to about 8 sizes, shorter labels and smaller figures as the sizes (or the
  * digits in the biggest number) grow, so a figure never runs into the next column.
  */
-export function pickListCellLayout(opts: { sizeCount: number; maxDigits: number; isA4: boolean }): PickListCellLayout {
-  const { sizeMm } = pickListColumnWidthsMm(opts.sizeCount);
+export function pickListCellLayout(opts: { sizeCount: number; maxDigits: number; isA4: boolean; withTotal?: boolean }): PickListCellLayout {
+  const { sizeMm } = pickListColumnWidthsMm(opts.sizeCount, opts.withTotal);
   const digits = Math.max(1, opts.maxDigits);
   // Cell padding and border, both sides.
   const sidesMm = opts.isA4 ? 2.4 : 1.9;
@@ -257,8 +263,9 @@ export function estimatePickListRowHeightMm(
   articleText: string,
   cellHeightMm: number = PICK_LIST_CELL_HEIGHT_MM,
   sizeCount = 1,
+  withTotal = false,
 ): number {
-  const { articleMm } = pickListColumnWidthsMm(sizeCount);
+  const { articleMm } = pickListColumnWidthsMm(sizeCount, withTotal);
   const perLine = Math.max(6, Math.floor((PICK_LIST_CHARS_PER_LINE * Math.min(articleMm, PICK_LIST_ARTICLE_USUAL_MM)) / PICK_LIST_ARTICLE_USUAL_MM));
   const lines = Math.max(1, Math.ceil(String(articleText || "").trim().length / perLine));
   return Math.max(cellHeightMm, 2.8 + 4 * lines);
