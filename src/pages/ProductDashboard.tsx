@@ -70,6 +70,7 @@ import { MergeProductsDialog } from "@/components/MergeProductsDialog";
 import { MergeIntoProductPicker, type MergeProductInfo } from "@/components/MergeIntoProductPicker";
 import { BulkHsnGstDialog } from "@/components/products/BulkHsnGstDialog";
 import { BulkSizeGroupDialog } from "@/components/products/BulkSizeGroupDialog";
+import { BulkEditProductsDialog } from "@/components/products/BulkEditProductsDialog";
 import { useSettings, useProductFieldSettings } from "@/hooks/useSettings";
 import { useDcVisibility } from "@/hooks/useDcVisibility";
 import { dcViewKey, filterVariantsForDcView } from "@/utils/dcView";
@@ -327,6 +328,8 @@ const ProductDashboard = () => {
   const [mergePair, setMergePair] = useState<MergeProductInfo[] | null>(null);
   const [showHsnGstDialog, setShowHsnGstDialog] = useState(false);
   const [showSizeGroupDialog, setShowSizeGroupDialog] = useState(false);
+  const [showBulkEditDialog, setShowBulkEditDialog] = useState(false);
+  const [selectingAllMatching, setSelectingAllMatching] = useState(false);
 
   type ProductCatalogPage = { rows: ProductRow[]; totalCount: number };
 
@@ -1118,6 +1121,38 @@ const ProductDashboard = () => {
       setSelectedProducts(new Set());
     } else {
       setSelectedProducts(new Set(paginatedRows.map(p => p.product_id)));
+    }
+  };
+
+  /** Every product the list's search and filters find, not only this page (500 per request). */
+  const selectAllMatching = async () => {
+    if (!currentOrganization?.id) return;
+    setSelectingAllMatching(true);
+    try {
+      const ids = new Set<string>(selectedProducts);
+      const PAGE = 500;
+      const MAX = 20000;
+      for (let page = 1; page <= Math.ceil(Math.min(totalCount, MAX) / PAGE); page++) {
+        const params = { ...buildRpcParams(), p_page: page, p_page_size: PAGE };
+        let { data, error } = await supabase.rpc("get_product_catalog_page", params);
+        if (error && hideDc && isMissingDcHideSql(error)) {
+          const { p_hide_dc: _skip, ...withoutDc } = params as typeof params & { p_hide_dc?: boolean };
+          ({ data, error } = await supabase.rpc("get_product_catalog_page", withoutDc));
+        }
+        if (error) throw error;
+        const rows = (data || []) as Array<{ product_id: string }>;
+        for (const r of rows) if (r.product_id) ids.add(r.product_id);
+        if (rows.length < PAGE) break;
+      }
+      setSelectedProducts(ids);
+      toast({
+        title: `${ids.size.toLocaleString("en-IN")} products selected`,
+        description: totalCount > MAX ? `Only the first ${MAX.toLocaleString("en-IN")} can be selected at once.` : undefined,
+      });
+    } catch (e) {
+      toast({ title: "Could not select all", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+    } finally {
+      setSelectingAllMatching(false);
     }
   };
 
@@ -2248,6 +2283,19 @@ const ProductDashboard = () => {
                   <span className="text-sm font-medium">
                     {selectedProducts.size} product(s) selected
                   </span>
+                  {selectedProducts.size < totalCount && totalCount > paginatedRows.length && (
+                    <Button
+                      variant="link"
+                      size="sm"
+                      className="h-auto p-0"
+                      disabled={selectingAllMatching}
+                      onClick={() => void selectAllMatching()}
+                      data-testid="select-all-matching-button"
+                    >
+                      {selectingAllMatching && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
+                      Select all {totalCount.toLocaleString("en-IN")} matching products
+                    </Button>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <Button
@@ -2303,6 +2351,14 @@ const ProductDashboard = () => {
                       Send to website
                     </Button>
                   )}
+                  <Button
+                    size="sm"
+                    onClick={() => setShowBulkEditDialog(true)}
+                    title="Change name, brand, category, style, size group, HSN, GST, colour or status of the selected products"
+                    data-testid="bulk-edit-selected-button"
+                  >
+                    Edit selected
+                  </Button>
                   <Button
                     variant="outline"
                     size="sm"
@@ -2584,6 +2640,52 @@ const ProductDashboard = () => {
               (colorSkipped > 0
                 ? ` ${colorSkipped} kept their colours (more than one colour) — change those per size in Product Entry.`
                 : ""),
+          });
+          setSelectedProducts(new Set());
+          void refreshProductDashboard();
+        }}
+        onError={(message) => toast({ title: "Could not update", description: message, variant: "destructive" })}
+      />
+
+      <BulkEditProductsDialog
+        open={showBulkEditDialog}
+        onOpenChange={setShowBulkEditDialog}
+        organizationId={currentOrganization?.id}
+        productIds={Array.from(selectedProducts)}
+        sizeGroups={sizeGroups}
+        categories={categories}
+        onUpdated={({ updated, colorUpdated, colorSkipped, failed, undo }) => {
+          const parts = [`${updated} product${updated === 1 ? "" : "s"} updated.`];
+          if (colorUpdated > 0) parts.push(`Colour set on ${colorUpdated}.`);
+          if (colorSkipped > 0) parts.push(`${colorSkipped} kept their colours (more than one colour).`);
+          if (failed.length > 0) {
+            parts.push(
+              `Not changed: ${failed.slice(0, 3).map((f) => `${f.name} (${f.message})`).join(", ")}${failed.length > 3 ? ` and ${failed.length - 3} more` : ""}.`,
+            );
+          }
+          toast({
+            title: failed.length > 0 ? "Some products not updated" : "Products updated",
+            description: parts.join(" "),
+            variant: failed.length > 0 && updated === 0 ? "destructive" : undefined,
+            duration: 15000,
+            action: undo ? (
+              <ToastAction
+                altText="Undo the change"
+                onClick={() => {
+                  void undo()
+                    .then(({ restored, failed: undoFailed }) => {
+                      toast({
+                        title: "Change undone",
+                        description: `${restored} product${restored === 1 ? "" : "s"} put back${undoFailed ? `, ${undoFailed} could not be` : ""}.`,
+                      });
+                      void refreshProductDashboard();
+                    })
+                    .catch((e) => toast({ title: "Could not undo", description: e instanceof Error ? e.message : String(e), variant: "destructive" }));
+                }}
+              >
+                Undo
+              </ToastAction>
+            ) : undefined,
           });
           setSelectedProducts(new Set());
           void refreshProductDashboard();
