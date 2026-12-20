@@ -30,7 +30,7 @@ import { localDayBounds } from "@/lib/localDayBounds";
 import DailyTallyReport from "@/components/DailyTallyReport";
 import { CashTallyThermalSlip } from "@/components/CashTallyThermalSlip";
 import { useCashTallySlipPrint } from "@/hooks/useCashTallySlipPrint";
-import { resolveBranchCode, slipReceivedFromFlows, slipSaleAdjustments, type CashTallySlipData } from "@/utils/cashTallySlip";
+import { resolveBranchCode, shiftSlipAdjustments, slipReceivedFromFlows, slipSaleReturnRefund, type CashTallySlipData } from "@/utils/cashTallySlip";
 import { fetchDayCloseSlipNo } from "@/lib/data/cashTallySlipNo";
 import { readDeviceCounter } from "@/lib/data/posShifts";
 import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
@@ -411,7 +411,9 @@ export const FloatingCashTally = ({ open, onOpenChange }: FloatingCashTallyProps
       cash: physicalCash,
       card: totalIn.card,
       upi: totalIn.upi,
-      ...slipSaleAdjustments(salesData as never, refundsData as never),
+      // S/R adjust on the day's bills, not returns issued (Dec 2026, PRC: show only the adjust).
+      ...shiftSlipAdjustments(salesData as never),
+      saleReturnRefund: slipSaleReturnRefund(aggregated),
       received: slipReceivedFromFlows(aggregated),
       openingCash,
       difference,

@@ -3,8 +3,8 @@ import { E2E_ORG_ID, E2E_ORG_SLUG } from "./support/mockBackend";
 
 /**
  * Patel R Choice (Nov 2026): the day's cash handed over is printed on the thermal printer like a
- * bank acknowledgement receipt. Dec 2026: as a calculation, Sale − Discount − Points − Sale return =
- * Net sale, then Cash / Card / UPI adding up to it, then the cash count.
+ * bank acknowledgement receipt. Dec 2026: as a calculation, Sale − Discount − Points − S/R adjust
+ * (− S/R refund) = Net sale, then Cash / Card / UPI adding up to it, then the cash count.
  */
 const today = (() => {
   const d = new Date();
@@ -67,7 +67,10 @@ test("Account Tally prints the thermal acknowledgement slip", async ({ page, bac
   await expect(slip.locator('[data-slip-line="sale"]')).toHaveText("Sale (3 bills)22818.00");
   await expect(slip.locator('[data-slip-line="discount"]')).toHaveText("Less: Discount-170.00");
   await expect(slip.locator('[data-slip-line="points"]')).toHaveText("Less: Points (1 bill)-30.00");
-  await expect(slip.locator('[data-slip-line="sale-return"]')).toHaveText("Less: Sale return (1)-299.00");
+  // Dec 2026: S/R adjust on bills (none here), not returns issued; the cash refund is its own line.
+  await expect(slip.locator('[data-slip-line="sale-return"]')).toHaveText("Less: S/R adjust0.00");
+  await expect(slip.locator('[data-slip-line="sr-refund"]')).toHaveText("Less: S/R refund-299.00");
+  await expect(slip).not.toContainText("Sale return");
   await expect(slip.locator('[data-slip-line="net-sale"]')).toHaveText("NET SALE22319.00");
   await expect(slip.locator('[data-slip-line="cash"]')).toHaveText("Cash3849.00");
   await expect(slip.locator('[data-slip-line="card"]')).toHaveText("Card6840.00");

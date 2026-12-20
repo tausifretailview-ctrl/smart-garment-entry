@@ -37,4 +37,12 @@ describe("thermal slip: Account Tally points check", () => {
   it("leaves S/R adjust out when not given", () => {
     expect(renderToStaticMarkup(<CashTallyThermalSlip data={base} />)).not.toContain("S/R ADJUST");
   });
+  it("sale summary shows S/R adjust (not sale return issued) and S/R refund only when paid back", () => {
+    const data = { ...base, sale: 36503, discount: 0, saleReturn: { amount: 2878, count: 2 }, pointsRedeemed: { amount: 600, bills: 1 } };
+    const html = renderToStaticMarkup(<CashTallyThermalSlip data={data} />);
+    expect(html).toContain("Less: S/R adjust (2 bills)");
+    expect(html).not.toContain("Sale return");
+    expect(html).not.toContain("S/R refund");
+    expect(renderToStaticMarkup(<CashTallyThermalSlip data={{ ...data, saleReturnRefund: 500 }} />)).toContain("Less: S/R refund");
+  });
 });

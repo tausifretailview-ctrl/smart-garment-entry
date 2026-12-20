@@ -19,7 +19,7 @@ import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useReactToPrint } from "@/hooks/useGuardedReactToPrint";
 import { useCashTallySlipPrint } from "@/hooks/useCashTallySlipPrint";
 import { CashTallyThermalSlip } from "@/components/CashTallyThermalSlip";
-import { resolveBranchCode, shiftSlipAdjustments, slipReceivedFromFlows, slipSaleAdjustments, type CashTallySlipData } from "@/utils/cashTallySlip";
+import { resolveBranchCode, shiftSlipAdjustments, slipReceivedFromFlows, slipSaleAdjustments, slipSaleReturnRefund, type CashTallySlipData } from "@/utils/cashTallySlip";
 import { fetchDayCloseSlipNo } from "@/lib/data/cashTallySlipNo";
 import { POS_BUSINESS_DAY_QUERY_HEAD, POS_PENDING_CLOSE_QUERY_HEAD, usePosPendingDayClose } from "@/hooks/usePosBusinessDay";
 import { useSearchParams } from "react-router-dom";
@@ -614,7 +614,9 @@ export default function DailyAccountTally() {
       pointsCheck: crmPointsOn ? (actualPoints ?? expectedPoints) : null,
       dayPoints: crmPointsOn ? dayPointsQ.data ?? null : null,
       srAdjustCheck: actualSrAdjust ?? expectedSrAdjust,
-      ...slipSaleAdjustments(salesQ.data, refundsQ.data),
+      // S/R adjust on the day's bills, not returns issued (Dec 2026, PRC: show only the adjust).
+      ...shiftSlipAdjustments(salesQ.data),
+      saleReturnRefund: slipSaleReturnRefund(flows),
       received: slipReceivedFromFlows(flows),
       openingCash,
       difference,
