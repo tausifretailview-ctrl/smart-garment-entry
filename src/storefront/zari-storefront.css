@@ -710,8 +710,7 @@
   transition: transform 350ms var(--zr-ease), opacity 300ms ease;
   width: 50px;
 }
-/* phones: Instagram is in the footer and the follow-us band; one chat button is enough over the cards */
-.ella-store.zari-store .zr-float-ig { display: none; }
+/* phones: Instagram stacks with WhatsApp on the right, above the bottom bar (Tausif, 20 Dec 2026) */
 .zari-store .zr-float-icon { display: block; height: 27px; width: 27px; }
 .ella-store.zari-store .zr-float-wa { background: #25d366; }
 .ella-store.zari-store .zr-float-ig {
@@ -956,7 +955,6 @@
 
   .zari-store .zr-float { bottom: 22px; right: 18px; }
   .ella-store.zari-store .zr-float-btn { height: 54px; width: 54px; }
-  .ella-store.zari-store .zr-float-ig { display: inline-flex; }
   /* PC: Instagram sits alone at the bottom left so the right side keeps only top + WhatsApp */
   .ella-store.zari-store .zr-float-ig { bottom: 22px; left: 18px; position: fixed; }
   .ella-store.zari-store .zr-float-btn:hover { transform: translateY(-4px) scale(1.06); }
