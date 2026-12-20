@@ -56,6 +56,9 @@ function json(body: unknown, status: number, cache: string): Response {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": cache,
+      // Public catalogue data only. Lets the bare inventoryshop.in store links (served by another
+      // host with no /api of its own) read this shared copy from app.inventoryshop.in.
+      "Access-Control-Allow-Origin": "*",
     },
   });
 }

@@ -27,6 +27,20 @@ function prefersReducedMotion(): boolean {
 }
 
 /**
+ * True on a phone that asked to save data (Data Saver / Lite mode) or is on a slow (2G/3G)
+ * connection. A shop clip is several MB, so there it waits for a tap instead of playing by itself.
+ */
+function prefersLightVideo(): boolean {
+  try {
+    const c = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (!c) return false;
+    return c.saveData === true || /^(slow-2g|2g|3g)$/.test(c.effectiveType || "");
+  } catch {
+    return false;
+  }
+}
+
+/**
  * One portrait clip. The file is only fetched once the card comes near the screen, plays muted
  * on loop while visible and pauses when scrolled away, so a row of clips stays light.
  */
@@ -44,7 +58,8 @@ function StreetVideoCard({
   const ref = useRef<HTMLVideoElement | null>(null);
   const [src, setSrc] = useState<string | null>(null);
   const [paused, setPaused] = useState(true);
-  const autoplay = useRef(!prefersReducedMotion());
+  const light = useRef(prefersLightVideo());
+  const autoplay = useRef(!prefersReducedMotion() && !light.current);
   const visible = useRef(false);
 
   useEffect(() => {
@@ -58,7 +73,8 @@ function StreetVideoCard({
         for (const entry of entries) {
           visible.current = entry.isIntersecting;
           if (entry.isIntersecting) {
-            setSrc((prev) => prev ?? item.video_url);
+            // Data saver / slow network: nothing is downloaded until the shopper taps play.
+            if (!light.current) setSrc((prev) => prev ?? item.video_url);
             // First time in view the file is attached on the next render (effect below plays it).
             if (autoplay.current && el.currentSrc) void el.play().catch(() => setPaused(true));
           } else if (!el.paused) {
@@ -100,7 +116,9 @@ function StreetVideoCard({
         muted
         loop
         playsInline
-        preload="metadata"
+        // The file is attached only near the screen (src stays empty until then). On data saver
+        // not even the first frame is fetched before a tap.
+        preload={light.current ? "none" : "metadata"}
         onPlay={() => setPaused(false)}
         onPause={() => setPaused(true)}
         onClick={toggle}

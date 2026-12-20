@@ -270,11 +270,16 @@ export async function uploadStorefrontVideo(orgId: string, file: File): Promise<
 
 /** Upload one banner image to the store's public photo bucket and return its URL. */
 export async function uploadStorefrontBannerImage(orgId: string, file: File): Promise<string> {
-  // Banners run edge to edge on a desktop screen, so keep more pixels than a product photo.
-  const blob = await compressImageFile(file, 2200, 0.84);
-  const path = `${orgId}/banners/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  // Banners run edge to edge on a desktop screen, so keep more pixels than a product photo,
+  // but as WebP: about a third of the JPEG's size for the same look, which phones on mobile
+  // data feel most (Ella Noor's 1760×2200 JPEG banner was 375 KB; WebP at 1600×2000 ≈ 160 KB).
+  const blob = await compressImageFile(file, 2000, 0.8, "image/webp");
+  const webp = blob.type === "image/webp";
+  const path = `${orgId}/banners/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${webp ? "webp" : "jpg"}`;
   const { error } = await supabase.storage.from("website-photos").upload(path, blob, {
-    contentType: "image/jpeg",
+    contentType: webp ? "image/webp" : "image/jpeg",
+    // Each upload gets a new file name, so phones and the CDN may keep it for a week.
+    cacheControl: "604800",
     upsert: true,
   });
   if (error) throw error;
