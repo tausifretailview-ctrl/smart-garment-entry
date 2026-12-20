@@ -351,6 +351,7 @@ import { QuickServiceProductDialog } from "@/components/QuickServiceProductDialo
 import { resolveServiceDefaultQty } from "@/utils/serviceDefaultQty";
 import { printInvoicePDF, generateInvoiceFromHTML, printInvoiceDirectly, printA5BillFormat, generateInvoiceBase64 } from "@/utils/pdfGenerator";
 import { captureElementToPdfBase64 } from "@/utils/captureInvoicePdf";
+import { trackCounterInput, waitForInputIdle } from "@/utils/waitForInputIdle";
 import type { SaveSaleRuntimeOptions } from "@/utils/saveSaleRuntimeOptions";
 import { isWappConnectSendProvider } from "@/constants/whatsappSendProvider";
 import { billDiscountForPoints, buildSalesInvoiceWhatsAppCaption } from "@/utils/whatsappInvoiceCaption";
@@ -1408,6 +1409,11 @@ export default function POSSales() {
   // attaches the SAME design the customer would see when printing.
   const whatsappPdfRef = useRef<HTMLDivElement>(null);
   const [whatsappPdfSnapshot, setWhatsappPdfSnapshot] = useState<any>(null);
+  const whatsappPdfQueueRef = useRef<Promise<string | null>>(Promise.resolve(null));
+  // Note keys / clicks from the start so the first bill's WhatsApp PDF waits for a quiet counter.
+  useEffect(() => {
+    trackCounterInput();
+  }, []);
   const whatsappPdfResolverRef = useRef<
     { resolve: (v: string | null) => void } | null
   >(null);
@@ -5296,6 +5302,8 @@ export default function POSSales() {
                     pageFormat: waPageFormat,
                     thermalPaper: posThermalPaper,
                     wappConnectPdf: true,
+                    // Clone only this off-screen bill, not the whole POS + cached tabs.
+                    isolateClone: true,
                   })) || null;
                 resolve(captured);
               } catch (err) {
@@ -5415,17 +5423,30 @@ export default function POSSales() {
           showMRP: snapEnableMrp,
           showYouSaved: snapEnableMrp ? undefined : false,
         };
-        return new Promise<string | null>((resolve) => {
-          whatsappPdfResolverRef.current = { resolve };
-          flushSync(() => setWhatsappPdfSnapshot(props));
-          // Safety: never block save flow more than 15s on PDF capture.
-          setTimeout(() => {
-            if (whatsappPdfResolverRef.current) {
-              whatsappPdfResolverRef.current.resolve(null);
-              whatsappPdfResolverRef.current = null;
-            }
-          }, 15000);
-        });
+        // One capture at a time (a quick second bill used to replace the first one's
+        // off-screen invoice and its pending promise), and only once the counter is quiet:
+        // the html2canvas pass blocks the page, so straight after Save it froze the next
+        // customer's scans (JAI BHAVANI MOBILE / ASHA ELECTRONICS, Dec 2026). The WhatsApp
+        // bill is fire-and-forget, so a few seconds' delay costs nothing.
+        const run = async (): Promise<string | null> => {
+          await waitForInputIdle({ quietMs: 1200, maxWaitMs: 12000 });
+          return new Promise<string | null>((resolve) => {
+            const entry = { resolve };
+            whatsappPdfResolverRef.current = entry;
+            flushSync(() => setWhatsappPdfSnapshot(props));
+            // Safety: never hold the WhatsApp send more than 15s on PDF capture.
+            setTimeout(() => {
+              if (whatsappPdfResolverRef.current === entry) {
+                whatsappPdfResolverRef.current = null;
+                setWhatsappPdfSnapshot(null);
+                resolve(null);
+              }
+            }, 15000);
+          });
+        };
+        const job = whatsappPdfQueueRef.current.then(run, run);
+        whatsappPdfQueueRef.current = job.catch(() => null);
+        return job;
       } catch (err) {
         console.error('captureWhatsAppPdf failed to snapshot props:', err);
         return Promise.resolve(null);

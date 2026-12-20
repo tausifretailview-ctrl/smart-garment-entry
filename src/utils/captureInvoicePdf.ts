@@ -53,6 +53,8 @@ export async function captureElementToPdfBase64(
     wappConnectPdf?: boolean;
     // Force JPEG + lower scale for smaller PDFs (WhatsApp / storage-bucket limits).
     mobileOptimized?: boolean;
+    /** Clone only the invoice, not the whole page (see makeInvoiceCloneFilter). */
+    isolateClone?: boolean;
   } = {},
 ): Promise<string> {
   // Let React commit + layout settle (settings/logo may still be loading).
@@ -76,6 +78,7 @@ export async function captureElementToPdfBase64(
     wappConnectPdf: opts.wappConnectPdf === true,
     // Force JPEG + lower scale for smaller PDFs (WhatsApp / storage-bucket limits).
     mobileOptimized: opts.mobileOptimized ?? true,
+    isolateClone: opts.isolateClone === true,
   });
   const buffer = await blob.arrayBuffer();
   const bytes = new Uint8Array(buffer);
