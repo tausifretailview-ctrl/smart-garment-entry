@@ -2,6 +2,7 @@ import { CUSTOMER_PRINT_COLUMNS, readCustomerPrintDetails, resolveBillParty } fr
 import React, { useState, useEffect } from 'react';
 import { formatSaleTransportLine, type SaleB2BDetails } from "@/utils/industrialMode";
 import { useQuery } from '@tanstack/react-query';
+import { missingSettingsFallback } from '@/utils/invoiceMissingSettings';
 import { supabase } from '@/integrations/supabase/client';
 import { useOrganization } from '@/contexts/OrganizationContext';
 import { STALE_SETTINGS } from '@/lib/queryStaleTimes';
@@ -258,7 +259,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
     const useParentOrgSettings = props.orgSettings !== undefined;
     const orgId = currentOrganization?.id;
 
-    const { data: fetchedOrgSettings } = useQuery({
+    const { data: fetchedOrgSettings, isSuccess: orgSettingsRead, isError: orgSettingsFailed } = useQuery({
       queryKey: ['org-settings', orgId],
       queryFn: async () => {
         if (!orgId) return null;
@@ -298,10 +299,18 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
 
     const { data: orgSizeGroups = [] } = useSizeGroups(orgId || undefined);
 
+    // A shop with no settings row yet (new shops: create_organization does not add one) or a
+    // failed read used to leave the bill on "Loading..." for ever, and POS printed that page.
+    // Print with the shop's own name instead; the real row replaces it once it is there.
+    const orgSettingsMissing =
+      !useParentOrgSettings && !fetchedOrgSettings && (orgSettingsRead || orgSettingsFailed);
     useEffect(() => {
-      const source = useParentOrgSettings ? props.orgSettings : fetchedOrgSettings;
+      const source = useParentOrgSettings
+        ? props.orgSettings
+        : fetchedOrgSettings ||
+          (orgSettingsMissing ? missingSettingsFallback(currentOrganization?.name) : null);
       if (source) setSettings(applyShopFssaiToSettings(applyPrintFirmToSettings(source as Record<string, any>, props.printFirm)));
-    }, [useParentOrgSettings, props.orgSettings, fetchedOrgSettings, props.printFirm]);
+    }, [useParentOrgSettings, props.orgSettings, fetchedOrgSettings, orgSettingsMissing, currentOrganization?.name, props.printFirm]);
 
     useEffect(() => {
       if (resolveInvoiceUpiId(settings?.bill_barcode_settings, props.isDcInvoice)) {
