@@ -99,6 +99,8 @@ test("POS: a stray F7 or Hold click does not park the bill until the cashier say
   const confirm = page.getByTestId("pos-hold-confirm");
   await expect(confirm).toBeVisible();
   await expect(confirm).toContainText("1 qty");
+  // Wait until the window has finished opening (focus is on Hold) so a slow CI run does not press Esc too early.
+  await expect(page.getByTestId("pos-hold-confirm-yes")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(confirm).toHaveCount(0);
   await expect(line).toHaveCount(1);
