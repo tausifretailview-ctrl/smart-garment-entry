@@ -22,7 +22,9 @@ import { useToast } from "@/hooks/use-toast";
 import { PurchaseBillPrint, type PurchaseBillPrintBill } from "@/components/PurchaseBillPrint";
 import {
   mapPurchaseItemsToPrintLines,
+  persistPurchaseBillPdfGstInclusive,
   persistPurchaseBillPdfItemLayout,
+  readPurchaseBillPdfGstInclusive,
   readPurchaseBillPdfItemLayout,
   type PurchaseBillPdfItemLayout,
   type PurchaseBillPrintLineInput,
@@ -86,6 +88,11 @@ export function PrintPurchaseBillDialog({
   const [includeMargin, setIncludeMargin] = useState(true);
   // Sale price column is on by default; untick to leave it off a copy for the supplier.
   const [includeSalePrice, setIncludeSalePrice] = useState(true);
+  // GST-inclusive view (no size/colour, GST amount column, rates and margin with GST, no GST
+  // total row). Remembered per shop on this device, like the layout.
+  const [gstInclusive, setGstInclusive] = useState(() =>
+    readPurchaseBillPdfGstInclusive(organizationId),
+  );
 
   const printLines = mapPurchaseItemsToPrintLines(items);
   const billLabel = bill?.software_bill_no || bill?.supplier_invoice_no || "Purchase Bill";
@@ -93,6 +100,10 @@ export function PrintPurchaseBillDialog({
   useEffect(() => {
     persistPurchaseBillPdfItemLayout(itemLayout, organizationId);
   }, [itemLayout, organizationId]);
+
+  useEffect(() => {
+    persistPurchaseBillPdfGstInclusive(gstInclusive, organizationId);
+  }, [gstInclusive, organizationId]);
 
   const handlePrint = useReactToPrint({
     contentRef: printRef,
@@ -205,8 +216,19 @@ export function PrintPurchaseBillDialog({
               Show margin ₹ / %
             </label>
           )}
+          <label
+            className="flex items-center gap-2 text-sm cursor-pointer"
+            title="Hide size and colour, add GST amount column, show buy rate, amount and margin with GST included, and drop the GST row from the totals"
+          >
+            <Checkbox
+              checked={gstInclusive}
+              onCheckedChange={(v) => setGstInclusive(v === true)}
+              disabled={loading || !bill}
+            />
+            Rates incl. GST (hide size / colour)
+          </label>
           <p className="text-xs text-muted-foreground">
-            Layout choice is remembered for this organization on this device.
+            Layout and GST choice is remembered for this organization on this device.
           </p>
         </div>
 
@@ -223,6 +245,7 @@ export function PrintPurchaseBillDialog({
               itemLayout={itemLayout}
               showMargin={marginAllowed && includeMargin}
               showSalePrice={includeSalePrice}
+              gstInclusive={gstInclusive}
               shopShortName={shopShortName}
               businessDetails={{
                 business_name: settings?.business_name,

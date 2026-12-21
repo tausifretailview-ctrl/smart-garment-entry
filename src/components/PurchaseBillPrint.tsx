@@ -4,7 +4,9 @@ import {
   buildPurchaseBillSizeGrid,
   formatPurchaseBillProductSubtitle,
   purchasePrintMargin,
+  purchasePrintLineGst,
   purchasePrintNetRate,
+  purchasePrintRateWithGst,
   type PurchaseBillPdfItemLayout,
   type PurchaseBillPrintLine,
 } from "@/utils/purchaseBillPrintLayouts";
@@ -45,6 +47,9 @@ export type PurchaseBillPrintProps = {
   showSalePrice?: boolean;
   /** MARGIN ₹ / MARGIN % after Amount (Settings → Purchase margin columns + user column right). */
   showMargin?: boolean;
+  /** GST-inclusive view: no Size/Color columns, GST AMT column, Buy Rate / Amount / Margin with
+   *  GST added, and no separate GST row in the totals. */
+  gstInclusive?: boolean;
 };
 
 const fmt = (n: number) =>
@@ -67,8 +72,11 @@ const td: React.CSSProperties = {
 };
 
 export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintProps>(
-  ({ bill, items, businessDetails, logoUrl, itemLayout, shopShortName, showSalePrice = false, showMargin = false }, ref) => {
+  ({ bill, items, businessDetails, logoUrl, itemLayout, shopShortName, showSalePrice = false, showMargin = false, gstInclusive = false }, ref) => {
     const isDc = !!bill.is_dc_purchase;
+    // DC bills carry no GST, so only the column hiding applies there.
+    const inclGst = gstInclusive && !isDc;
+    const showSizeColor = !gstInclusive;
     const billNo = bill.software_bill_no || "—";
     const billDate = bill.bill_date
       ? format(new Date(bill.bill_date + "T12:00:00"), "dd MMM yyyy")
@@ -106,36 +114,40 @@ export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintPro
               <th style={{ ...th, textAlign: "left" }}>Product</th>
               {showBarcode && <th style={{ ...th, width: "14%" }}>Barcode</th>}
               {!showBarcode && !isDc && <th style={{ ...th, width: "8%" }}>HSN</th>}
-              {!showBarcode && (
+              {showSizeColor && (
                 <>
-                  <th style={{ ...th, width: "7%" }}>Size</th>
-                  <th style={{ ...th, width: "8%" }}>Color</th>
-                </>
-              )}
-              {showBarcode && (
-                <>
-                  <th style={{ ...th, width: "6%" }}>Size</th>
+                  <th style={{ ...th, width: showBarcode ? "6%" : "7%" }}>Size</th>
                   <th style={{ ...th, width: "8%" }}>Color</th>
                 </>
               )}
               <th style={{ ...th, width: "6%" }}>Qty</th>
-              <th style={{ ...th, width: "10%", textAlign: "right" }}>Buy Rate</th>
+              <th style={{ ...th, width: "10%", textAlign: "right" }}>
+                {inclGst ? "Buy Rate (incl. GST)" : "Buy Rate"}
+              </th>
               {showSalePrice && <th style={{ ...th, width: "10%", textAlign: "right" }}>Sale Price</th>}
               {!isDc && <th style={{ ...th, width: "6%" }}>GST%</th>}
-              <th style={{ ...th, width: "11%", textAlign: "right" }}>Amount</th>
+              {inclGst && <th style={{ ...th, width: "9%", textAlign: "right" }}>GST Amt</th>}
+              <th style={{ ...th, width: "11%", textAlign: "right" }}>
+                {inclGst ? "Amount (incl. GST)" : "Amount"}
+              </th>
               {showMargin && marginHeads}
             </tr>
           </thead>
           <tbody>
             {items.length === 0 ? (
               <tr>
-                <td colSpan={(showBarcode ? 9 : isDc ? 8 : 9) + (showSalePrice ? 1 : 0) + (showMargin ? 2 : 0)} style={{ ...td, textAlign: "center" }}>
+                <td colSpan={(showBarcode ? 9 : isDc ? 8 : 9) - (showSizeColor ? 0 : 2) + (inclGst ? 1 : 0) + (showSalePrice ? 1 : 0) + (showMargin ? 2 : 0)} style={{ ...td, textAlign: "center" }}>
                   No line items
                 </td>
               </tr>
             ) : (
               items.map((item, idx) => {
-                const subtitle = formatPurchaseBillProductSubtitle(item);
+                const subtitle = showSizeColor
+                  ? formatPurchaseBillProductSubtitle(item)
+                  : item.brand || "";
+                const netRate = purchasePrintNetRate(item);
+                const lineGst = inclGst ? purchasePrintLineGst(item.lineTotal, item.gstPercent) : 0;
+                const rate = inclGst ? purchasePrintRateWithGst(netRate, item.gstPercent) : item.purPrice;
                 return (
                   <tr key={item.id} style={{ breakInside: "avoid" }}>
                     <td style={{ ...td, textAlign: "center" }}>{idx + 1}</td>
@@ -160,20 +172,29 @@ export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintPro
                     {!showBarcode && !isDc && (
                       <td style={{ ...td, textAlign: "center" }}>{item.hsn || "—"}</td>
                     )}
-                    <td style={{ ...td, textAlign: "center" }}>{item.size || "—"}</td>
-                    <td style={{ ...td, textAlign: "center" }}>{item.color || "—"}</td>
+                    {showSizeColor && (
+                      <>
+                        <td style={{ ...td, textAlign: "center" }}>{item.size || "—"}</td>
+                        <td style={{ ...td, textAlign: "center" }}>{item.color || "—"}</td>
+                      </>
+                    )}
                     <td style={{ ...td, textAlign: "center", fontWeight: 600 }}>{item.qty}</td>
-                    <td style={{ ...td, textAlign: "right" }}>{fmt(item.purPrice)}</td>
+                    <td style={{ ...td, textAlign: "right" }}>{fmt(rate)}</td>
                     {showSalePrice && (
                       <td style={{ ...td, textAlign: "right" }}>{fmt(item.salePrice || 0)}</td>
                     )}
                     {!isDc && (
                       <td style={{ ...td, textAlign: "center" }}>{item.gstPercent}%</td>
                     )}
+                    {inclGst && <td style={{ ...td, textAlign: "right" }}>{fmt(lineGst)}</td>}
                     <td style={{ ...td, textAlign: "right", fontWeight: 600 }}>
-                      {fmt(item.lineTotal)}
+                      {fmt(item.lineTotal + lineGst)}
                     </td>
-                    {showMargin && marginCells(item.salePrice || 0, purchasePrintNetRate(item))}
+                    {showMargin &&
+                      marginCells(
+                        item.salePrice || 0,
+                        inclGst ? purchasePrintRateWithGst(netRate, item.gstPercent) : netRate,
+                      )}
                   </tr>
                 );
               })
@@ -192,7 +213,7 @@ export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintPro
             <tr>
               <th style={{ ...th, width: "4%" }}>#</th>
               <th style={{ ...th, textAlign: "left" }}>Product</th>
-              <th style={{ ...th, width: "8%" }}>Color</th>
+              {showSizeColor && <th style={{ ...th, width: "8%" }}>Color</th>}
               {!isDc && <th style={{ ...th, width: "7%" }}>HSN</th>}
               {columns.map((sz) => (
                 <th key={sz} style={{ ...th, width: "5%", textAlign: "center" }}>
@@ -200,19 +221,27 @@ export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintPro
                 </th>
               ))}
               <th style={{ ...th, width: "6%" }}>Total</th>
-              <th style={{ ...th, width: "9%", textAlign: "right" }}>Buy Rate</th>
+              <th style={{ ...th, width: "9%", textAlign: "right" }}>
+                {inclGst ? "Buy Rate (incl. GST)" : "Buy Rate"}
+              </th>
               {showSalePrice && <th style={{ ...th, width: "9%", textAlign: "right" }}>Sale Price</th>}
               {!isDc && <th style={{ ...th, width: "5%" }}>GST%</th>}
-              <th style={{ ...th, width: "10%", textAlign: "right" }}>Amount</th>
+              {inclGst && <th style={{ ...th, width: "8%", textAlign: "right" }}>GST Amt</th>}
+              <th style={{ ...th, width: "10%", textAlign: "right" }}>
+                {inclGst ? "Amount (incl. GST)" : "Amount"}
+              </th>
               {showMargin && marginHeads}
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, idx) => (
+            {rows.map((row, idx) => {
+              const rowGst = inclGst ? purchasePrintLineGst(row.amount, row.gstPercent) : 0;
+              const rate = inclGst ? purchasePrintRateWithGst(row.netRate, row.gstPercent) : row.netRate;
+              return (
               <tr key={row.key} style={{ breakInside: "avoid" }}>
                 <td style={{ ...td, textAlign: "center" }}>{idx + 1}</td>
                 <td style={{ ...td, fontWeight: 600 }}>{row.productName}</td>
-                <td style={{ ...td, textAlign: "center" }}>{row.color || "—"}</td>
+                {showSizeColor && <td style={{ ...td, textAlign: "center" }}>{row.color || "—"}</td>}
                 {!isDc && <td style={{ ...td, textAlign: "center" }}>{row.hsn || "—"}</td>}
                 {columns.map((sz) => (
                   <td key={sz} style={{ ...td, textAlign: "center", fontWeight: 600 }}>
@@ -220,15 +249,17 @@ export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintPro
                   </td>
                 ))}
                 <td style={{ ...td, textAlign: "center", fontWeight: 700 }}>{row.totalPairs}</td>
-                <td style={{ ...td, textAlign: "right" }}>{fmt(row.netRate)}</td>
+                <td style={{ ...td, textAlign: "right" }}>{fmt(rate)}</td>
                 {showSalePrice && <td style={{ ...td, textAlign: "right" }}>{fmt(row.saleRate || 0)}</td>}
                 {!isDc && (
                   <td style={{ ...td, textAlign: "center" }}>{row.gstPercent}%</td>
                 )}
-                <td style={{ ...td, textAlign: "right", fontWeight: 600 }}>{fmt(row.amount)}</td>
-                {showMargin && marginCells(row.saleRate, row.netRate)}
+                {inclGst && <td style={{ ...td, textAlign: "right" }}>{fmt(rowGst)}</td>}
+                <td style={{ ...td, textAlign: "right", fontWeight: 600 }}>{fmt(row.amount + rowGst)}</td>
+                {showMargin && marginCells(row.saleRate, rate)}
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       );
@@ -349,8 +380,12 @@ export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintPro
               borderBottom: "1px solid #eee",
             }}
           >
-            <span>Gross</span>
-            <span>{fmt(Number(bill.gross_amount) || 0)}</span>
+            <span>{inclGst ? "Gross (incl. GST)" : "Gross"}</span>
+            <span>
+              {fmt(
+                (Number(bill.gross_amount) || 0) + (inclGst ? Number(bill.gst_amount) || 0 : 0),
+              )}
+            </span>
           </div>
           <div
             style={{
@@ -363,7 +398,7 @@ export const PurchaseBillPrint = forwardRef<HTMLDivElement, PurchaseBillPrintPro
             <span>Discount</span>
             <span>{fmt(Number(bill.discount_amount) || 0)}</span>
           </div>
-          {!isDc && (
+          {!isDc && !inclGst && (
             <div
               style={{
                 display: "flex",
