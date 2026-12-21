@@ -241,6 +241,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocation } from "react-router-dom";
 import { MAX_WINDOWS, useWindowTabs } from "@/contexts/WindowTabsContext";
+import { BillQuickTabs } from "@/components/BillQuickTabs";
 import {
   clampMarkdownPercent,
   combinedDiscountPercent,
@@ -6709,7 +6710,8 @@ Thank you for choosing us!`;
 
   return (
     <TooltipProvider delayDuration={200}>
-    <div className={cn(entryPageShellClass, "sale-bill-workspace bg-slate-50 dark:bg-background sale-bill-readable")} data-entry-form>
+    <div className={cn(entryPageShellClass, "sale-bill-workspace bg-slate-50 dark:bg-background sale-bill-readable bill-text-premium")} data-entry-form>
+      <BillQuickTabs />
       {/* Professional Header Bar */}
       <header className="bg-gradient-to-r from-slate-900 to-slate-800 shrink-0 flex flex-col">
         <div className={cn("entry-page-header-row h-[52px] flex items-center gap-2", entryPageSectionX)}>
@@ -7035,21 +7037,25 @@ Thank you for choosing us!`;
                   </span>
                 ) : hasBrandDiscounts && brandDiscounts.length > 0 ? (
                   <div className="flex flex-col gap-1">
-                    <div className="flex flex-wrap gap-1 items-center">
-                      <span className="text-xs text-muted-foreground">
-                        {editingInvoiceId ? "Current Brand Rates:" : "Brand Discounts:"}
+                    <div className="flex flex-nowrap gap-1 items-center overflow-x-auto whitespace-nowrap">
+                      <span
+                        className="text-[13px] font-medium text-muted-foreground shrink-0"
+                        title={editingInvoiceId ? "Line items below use the discount saved at time of sale — may differ from current rates" : undefined}
+                      >
+                        {editingInvoiceId ? "Current Brand Rates" : "Brand Discounts"}
+                        {editingInvoiceId && <span className="ml-0.5 cursor-help text-sky-600">ⓘ</span>}:
                       </span>
                       {brandDiscounts.map((bd, idx) => (
                         <span
                           key={idx}
-                          className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded font-medium"
+                          className="shrink-0 text-[14px] leading-5 bg-primary/10 text-primary px-2 py-0.5 rounded font-bold"
                         >
                           {bd.brand}: {bd.discount_percent}%
                         </span>
                       ))}
                       {Number(selectedCustomer.discount_percent) > 0 && (
-                        <span className="text-[11px] text-muted-foreground">
-                          (master {selectedCustomer.discount_percent}% ignored — brand rates apply)
+                        <span className="shrink-0 text-[11px] text-muted-foreground" title="Customer master discount is ignored — brand rates apply">
+                          (master {selectedCustomer.discount_percent}% ignored)
                         </span>
                       )}
                       {editingInvoiceId && lineItemsWithStaleBrandDiscount > 0 && (
@@ -7065,17 +7071,11 @@ Thank you for choosing us!`;
                         </Button>
                       )}
                     </div>
-                    {editingInvoiceId && (
-                      <p className="text-[11px] text-muted-foreground leading-snug">
-                        ℹ️ Line items below use the discount saved at time of sale — may differ from
-                        current rates
-                      </p>
-                    )}
                   </div>
                 ) : selectedCustomer.discount_percent > 0 ? (
                   <div className="flex items-center gap-1">
-                    <span className="text-xs text-muted-foreground">Customer Discount:</span>
-                    <span className="text-xs bg-green-500/10 text-green-600 px-1.5 py-0.5 rounded font-medium">
+                    <span className="text-[13px] font-medium text-muted-foreground">Customer Discount:</span>
+                    <span className="text-[14px] bg-green-500/10 text-green-600 px-2 py-0.5 rounded font-bold">
                       {selectedCustomer.discount_percent}%
                     </span>
                   </div>
@@ -7261,7 +7261,7 @@ Thank you for choosing us!`;
       </section>
 
       {/* Product Entry Bar */}
-      <section className={cn("bg-slate-50 border-b border-slate-200 py-3 shrink-0", entryPageSectionX)}>
+      <section className={cn("sale-bill-toolbar bg-slate-50 border-b border-slate-200 py-3 shrink-0", entryPageSectionX)}>
           <div className="flex items-center gap-3 flex-wrap">
             {/* Entry Mode Toggle */}
             {sizeGridEnabled && (
@@ -7562,6 +7562,7 @@ Thank you for choosing us!`;
             showDiscPercent={!!showCol.disc_percent}
             showGst={!!showCol.gst}
             actions={sizeGridActions}
+            orderLines={showOrderQtyCol ? linkedOrderLines : null}
           />
          ) : linesView === "size_grid" ? (
           <SaleBillSizeGrid

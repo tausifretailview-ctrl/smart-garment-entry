@@ -34,7 +34,7 @@ const firstRow = (table: HTMLElement) =>
 describe("Sale Bill size wise view: column order", () => {
   it("app order when nothing is saved", () => {
     const { getByTestId } = render(<SaleBillSizeGrid {...props} />);
-    expect(headings(getByTestId("sale-size-grid"))).toEqual(["#", "PRODUCT", "HSN", "SIZE-WISE QTY", "QTY", "MRP", "RATE", "DISC%", "GST%", "AMOUNT", ""]);
+    expect(headings(getByTestId("sale-size-grid"))).toEqual(["#", "PRODUCT", "COLOUR", "HSN", "SIZE-WISE QTY", "QTY", "MRP", "RATE", "DISC%", "GST%", "AMOUNT", ""]);
   });
 
   it("headings, cells and totals follow the user's order; draggable when on", () => {
@@ -46,15 +46,15 @@ describe("Sale Bill size wise view: column order", () => {
       />,
     );
     const t = getByTestId("sale-size-grid");
-    expect(headings(t)).toEqual(["#", "PRODUCT", "SIZE-WISE QTY", "QTY", "RATE", "MRP", "AMOUNT", "DISC%", "GST%", "HSN", ""]);
+    expect(headings(t)).toEqual(["#", "PRODUCT", "COLOUR", "SIZE-WISE QTY", "QTY", "RATE", "MRP", "AMOUNT", "DISC%", "GST%", "HSN", ""]);
     const row = firstRow(t);
-    expect(row[2]).toBe(""); // size box (an input)
-    expect(row[3]).toBe("1");
-    expect(row[5]).toBe("4,145");
-    expect(row[6]).toBe("₹2,388.75");
-    expect(row[9]).toBe("640320");
+    expect(row[3]).toBe(""); // size box (an input)
+    expect(row[4]).toBe("1");
+    expect(row[6]).toBe("4,145");
+    expect(row[7]).toBe("₹2,388.75");
+    expect(row[10]).toBe("640320");
     expect(t.querySelector('th[data-col-drag="rate"]')?.getAttribute("draggable")).toBe("true");
     const foot = Array.from((getByTestId("sale-size-grid-total") as HTMLElement).children).map((td) => td.textContent?.trim());
-    expect(foot[6]).toBe("₹2,388.75");
+    expect(foot[7]).toBe("₹2,388.75");
   });
 });

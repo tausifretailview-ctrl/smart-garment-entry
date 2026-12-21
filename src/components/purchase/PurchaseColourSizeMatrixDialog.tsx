@@ -501,8 +501,8 @@ export function PurchaseColourSizeMatrixDialog({
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className="whitespace-nowrap rounded-full bg-blue-600 px-3 py-1 text-[14px] font-extrabold text-white" data-testid="purchase-matrix-total">
-                  Total Qty {totalQty}
+                <span className="whitespace-nowrap rounded-full bg-blue-600 px-3 py-1 text-[14px] font-extrabold text-white">
+                  Total Qty <span data-testid="purchase-matrix-total">{totalQty}</span>
                 </span>
                 <Button size="sm" variant="outline" onClick={onClose}>
                   <X className="mr-1 h-4 w-4" /> Cancel (Esc)
