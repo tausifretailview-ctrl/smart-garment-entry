@@ -290,33 +290,18 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
                   <span className="h-3.5 w-3.5 rounded-sm border-2 border-red-500 bg-red-50" /> Not matching the order (short / extra)
                 </span>
                 <span>“of N” = quantity in the sale order</span>
+                <span
+                  className={cn("font-bold", order.totals.tone === "match" ? "text-emerald-700" : "text-red-700")}
+                  data-testid="sale-simple-total-qty"
+                >
+                  Billed {plain(bill.totals.qty)} of {plain(order.totals.required)} ordered
+                </span>
                 {notOnBill}
               </div>
             </td>
           </tr>
         ) : null}
       </tbody>
-      <tfoot className="sticky bottom-0 z-10">
-        <tr className="bg-slate-900 text-white" data-testid="sale-simple-total">
-          <td className="px-2 py-2" />
-          <td className="px-2 py-2 text-[12px] font-bold uppercase tracking-wider text-slate-300" colSpan={showMrp ? 3 : 2}>
-            Total · {bill.rows.length} item{bill.rows.length === 1 ? "" : "s"}
-          </td>
-          <td
-            className={cn(
-              "px-1 py-2 text-center text-[15px] font-black",
-              order ? (order.totals.tone === "match" ? "text-emerald-300" : "text-red-300") : "text-amber-300",
-            )}
-            title={order ? `Billed ${plain(bill.totals.qty)} · ordered ${plain(order.totals.required)}` : undefined}
-            data-testid="sale-simple-total-qty"
-          >
-            {order ? `${plain(bill.totals.qty)}/${plain(order.totals.required)}` : plain(bill.totals.qty)}
-          </td>
-          <td className="p-0" colSpan={1 + (showGst ? 1 : 0) + (showDiscPercent ? 1 : 0)} />
-          <td className="bg-blue-700 px-2 py-2 text-right text-[15px] font-black">{money(bill.totals.amount)}</td>
-          <td className="p-0" />
-        </tr>
-      </tfoot>
     </table>
   );
 });

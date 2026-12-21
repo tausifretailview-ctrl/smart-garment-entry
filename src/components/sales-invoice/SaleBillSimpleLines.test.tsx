@@ -45,6 +45,7 @@ describe("Sale Bill simple view with a sale order", () => {
     expect(q("sale-simple-size-6")?.getAttribute("data-order-tone")).toBe("short");
     expect(q("sale-simple-order-only-7")?.textContent).toBe("70of 1");
     expect(q("sale-simple-row-qty")?.textContent).toBe("1/3");
-    expect(q("sale-simple-total-qty")?.textContent).toBe("1/3");
+    expect(q("sale-simple-total-qty")?.textContent).toBe("Billed 1 of 3 ordered");
+    expect(q("sale-simple-total")).toBeNull();
   });
 });
