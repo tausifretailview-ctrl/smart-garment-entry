@@ -9,6 +9,7 @@ import {
   reservedQtyByVariant,
   websiteOrderCustomerPaymentText,
   websiteOrderPaymentShareText,
+  websiteOrderPieceRefs,
 } from "./websiteOrderBook";
 import { websiteEnquiryBillPrefill } from "./websiteEnquiryBill";
 
@@ -121,5 +122,34 @@ describe("website order payment WhatsApp text", () => {
     expect(approved).toContain("from ELLA NOOR. We have received your payment.");
     expect(approved).toContain("Paid online: ₹3,298 (pay_1)");
     expect(approved).not.toContain("Status:");
+  });
+});
+
+describe("websiteOrderPieceRefs (Order Book photo + barcode)", () => {
+  it("lists order lines in cart order, one per size", () => {
+    expect(
+      websiteOrderPieceRefs({
+        barcode: null,
+        booked_pieces: null,
+        order_lines: [
+          { variant_id: "v2", qty: 1 },
+          { variant_id: "v1", qty: 2 },
+          { variant_id: "v2", qty: 1 },
+        ],
+      }),
+    ).toEqual([
+      { variantId: "v2", barcode: null, qty: 2 },
+      { variantId: "v1", barcode: null, qty: 2 },
+    ]);
+  });
+
+  it("falls back to booked pieces and the single barcode", () => {
+    expect(
+      websiteOrderPieceRefs({ barcode: "9", booked_pieces: [{ variant_id: "v1", barcode: "1" }, { barcode: "2" }] }),
+    ).toEqual([
+      { variantId: "v1", barcode: "1", qty: 1 },
+      { variantId: null, barcode: "2", qty: 1 },
+    ]);
+    expect(websiteOrderPieceRefs({ barcode: "9", booked_pieces: [] })).toEqual([{ variantId: null, barcode: "9", qty: 1 }]);
   });
 });
