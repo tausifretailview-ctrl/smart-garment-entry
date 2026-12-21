@@ -46,6 +46,7 @@ describe("fetchCustomerInvoiceDetails", () => {
     const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
     const page = readFileSync(join(root, "src/pages/SalesInvoice.tsx"), "utf8");
     expect(page).not.toMatch(/\.from\(\s*["']customers["']\s*\)/);
-    expect(page.match(/fetchCustomerInvoiceDetails\(/g)).toHaveLength(3);
+    // Open for edit, step to another invoice, bill from a quotation, bill from a website order.
+    expect(page.match(/fetchCustomerInvoiceDetails\(/g)).toHaveLength(4);
   });
 });
