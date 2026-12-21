@@ -1165,7 +1165,10 @@ export const ProductEntryDialog = ({
     if (!open || authLoading || !session || !currentOrganization?.id) return;
     void retrySizeGroupSetup();
     void fetchPreviousValues();
-  }, [open, currentOrganization?.id, authLoading, session]);
+    // Depend on the signed-in user, not the session object: the session object changes on every
+    // token refresh (e.g. coming back to the tab/window), and re-running this rebuilt the Variant
+    // Details rows and wiped barcodes typed by hand, and reset size group / GST to shop defaults.
+  }, [open, currentOrganization?.id, authLoading, session?.user?.id]);
 
   // Name-dupe gate: fresh confirmation state each time the dialog opens.
   useEffect(() => {
@@ -1461,7 +1464,12 @@ export const ProductEntryDialog = ({
             const existingSalePriceMap = new Map<string, number>();
             const existingPurPriceMap = new Map<string, number>();
             const existingMrpMap = new Map<string, number>();
+            // Keep barcodes already on a colour/size row (typed by hand or generated) when rows are rebuilt.
+            const existingBarcodeMap = new Map<string, ProductVariant>();
             variants.forEach(v => {
+              if (String(v.barcode || "").trim()) {
+                existingBarcodeMap.set(`${v.color}||${v.size}`, v);
+              }
               const key = `${v.color}||${v.size}`;
               if ((v.purchase_qty || 0) > 0) {
                 existingQtyMap.set(key, v.purchase_qty || 0);
@@ -1481,13 +1489,15 @@ export const ProductEntryDialog = ({
             for (const color of colorsToUse) {
               for (const size of allSizesForGroup) {
                 const key = `${color}||${size}`;
+                const keptBarcode = existingBarcodeMap.get(key);
                 newVariants.push({
                   color,
                   size,
                   pur_price: existingPurPriceMap.get(key) ?? formData.default_pur_price ?? 0,
                   sale_price: existingSalePriceMap.get(key) ?? formData.default_sale_price ?? 0,
                   mrp: existingMrpMap.get(key) ?? formData.default_mrp ?? null,
-                  barcode: "",
+                  barcode: keptBarcode ? String(keptBarcode.barcode).trim() : "",
+                  ...(keptBarcode?.barcode_source ? { barcode_source: keptBarcode.barcode_source } : {}),
                   active: true,
                   opening_qty: 0,
                   purchase_qty: existingQtyMap.get(key) || 0,
