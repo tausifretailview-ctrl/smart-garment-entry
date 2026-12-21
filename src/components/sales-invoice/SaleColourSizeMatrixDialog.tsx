@@ -15,8 +15,9 @@ import {
 /**
  * Sale Bill "Wholesale search" qty window (Tausif, 21 Dec 2026: "size box compact with bigger
  * font, easy to add product like we done in purchase"). The Purchase colour × size window
- * (PurchaseColourSizeMatrixDialog) for selling: sizes down, colours across, stock beside each
- * box, and each size group with its own sale rate (heading row above its sizes). Only sizes the
+ * (PurchaseColourSizeMatrixDialog) for selling, laid out across (Tausif: "window as horizontal
+ * format"): one block per size group with its sale rate, sizes across the top, one row per colour,
+ * stock under each box. Only sizes the
  * article has can be sold, so a colour + size with no size line has no box.
  */
 
@@ -94,7 +95,7 @@ export function SaleColourSizeMatrixDialog({
   const { toast } = useToast();
   const [qty, setQty] = useState<Record<string, string>>({});
   const [groupRates, setGroupRates] = useState<Record<string, string>>({});
-  const tableRef = useRef<HTMLTableElement>(null);
+  const tableRef = useRef<HTMLDivElement>(null);
 
   const { rows, colors } = useMemo(() => buildMatrixLayout(variants), [variants]);
   const groupIds = useMemo(() => [...new Set(rows.map((r) => r.groupId))], [rows]);
@@ -117,9 +118,8 @@ export function SaleColourSizeMatrixDialog({
     return () => clearTimeout(t);
   }, [open, isLoading, variants]);
 
-  const colorTotal = (c: string) => rows.reduce((s, r) => s + num(qty[cellKey(r.key, c)]), 0);
   const rowTotal = (r: MatrixRow) => colors.reduce((s, c) => s + num(qty[cellKey(r.key, c)]), 0);
-  const totalQty = colors.reduce((s, c) => s + colorTotal(c), 0);
+  const totalQty = rows.reduce((s, r) => s + rowTotal(r), 0);
   const amount = rows.reduce((s, r) => s + rowTotal(r) * rateOf(r.groupId), 0);
 
   const confirm = () => {
@@ -132,21 +132,23 @@ export function SaleColourSizeMatrixDialog({
     onClose();
   };
 
-  /** Enter / arrows: down the colour, then the top of the next colour; skips sizes with no box. */
+  /**
+   * Enter / → : next box along the colour's row, then the next colour, then the next size group.
+   * ↑ / ↓ : same size in the colour above / below (same size group).
+   */
   const moveFrom = (el: HTMLElement, dir: "down" | "up" | "left" | "right") => {
     const inputs = Array.from(tableRef.current?.querySelectorAll<HTMLInputElement>('input[data-matrix-qty="1"]') ?? []);
-    const r = Number(el.dataset.r);
-    const c = Number(el.dataset.c);
-    const at = (rr: number, cc: number) => inputs.find((i) => Number(i.dataset.r) === rr && Number(i.dataset.c) === cc);
     let next: HTMLInputElement | undefined;
-    if (dir === "down" || dir === "up") {
-      const order = colors.flatMap((_, cc) => rows.map((__, rr) => [rr, cc] as const)).filter(([rr, cc]) => at(rr, cc));
-      const i = order.findIndex(([rr, cc]) => rr === r && cc === c);
-      const pick = order[dir === "down" ? i + 1 : i - 1];
-      next = pick ? at(pick[0], pick[1]) : undefined;
+    if (dir === "left" || dir === "right") {
+      const i = inputs.indexOf(el as HTMLInputElement);
+      next = inputs[dir === "right" ? i + 1 : i - 1];
     } else {
-      const step = dir === "left" ? -1 : 1;
-      for (let cc = c + step; cc >= 0 && cc < colors.length && !next; cc += step) next = at(r, cc);
+      const { g, c, s: size } = el.dataset;
+      const ci = colors.indexOf(c ?? "");
+      const step = dir === "down" ? 1 : -1;
+      for (let k = ci + step; k >= 0 && k < colors.length && !next; k += step) {
+        next = inputs.find((i) => i.dataset.g === g && i.dataset.s === size && i.dataset.c === colors[k]);
+      }
     }
     if (next) {
       next.focus();
@@ -187,129 +189,113 @@ export function SaleColourSizeMatrixDialog({
           </div>
         ) : (
           <>
-            <div className="max-h-[66vh] overflow-auto">
-              <table ref={tableRef} className="w-full border-separate border-spacing-0" data-testid="sale-matrix-table">
-                <thead className="sticky top-0 z-10">
-                  <tr>
-                    <th className="w-16 bg-slate-700 px-2 py-2 text-center text-[14px] font-bold text-white">SIZE</th>
-                    {colors.map((c) => (
-                      <th
-                        key={c || "-"}
-                        className="min-w-[120px] border-l border-slate-600 bg-slate-800 px-2 py-2 text-center text-[14px] font-bold text-white"
-                        data-testid="sale-matrix-color"
-                      >
-                        {c || "QTY"}
-                      </th>
-                    ))}
-                    <th className="w-20 border-l border-slate-600 bg-slate-700 px-2 py-1.5 text-center text-[12px] font-bold leading-tight text-white">
-                      SIZE TOTAL
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r, ri) => {
-                    const groupStart = ri === 0 || rows[ri - 1].groupId !== r.groupId;
-                    const g = r.groupId || "";
-                    return [
-                      groupStart ? (
-                        <tr key={`g:${g}`} className="bg-violet-50" data-testid="sale-matrix-group">
-                          <td colSpan={colors.length + 2} className="border-b px-2 py-1">
-                            <div className="flex items-center gap-2 text-[14px] font-bold text-violet-800">
-                              {groupLabel(r.groupId) ? <span>Size group {groupLabel(r.groupId)}</span> : oneGroup ? null : <span>Other sizes</span>}
-                              <label className="flex items-center gap-1 text-[13px] text-slate-600">
-                                Rate ₹
-                                <input
-                                  type="number"
-                                  min={0}
-                                  tabIndex={-1}
-                                  className="h-8 w-24 rounded-md border border-violet-300 bg-white px-2 text-[15px] font-bold text-slate-900"
-                                  value={groupRates[g] ?? ""}
-                                  placeholder={saleMatrixGroupRate(variants, r.groupId).toFixed(2)}
-                                  onChange={(e) => setGroupRates((p) => ({ ...p, [g]: e.target.value }))}
-                                  data-testid="sale-matrix-rate"
-                                />
-                              </label>
-                            </div>
-                          </td>
+            <div ref={tableRef} className="max-h-[66vh] space-y-3 overflow-auto p-3" data-testid="sale-matrix-table">
+              {groupIds.map((gid) => {
+                const g = gid || "";
+                const groupRows = rows.filter((r) => r.groupId === gid);
+                const groupColors = colors.filter((c) => groupRows.some((r) => saleMatrixCell(variants, r, c)));
+                const colorGroupTotal = (c: string) => groupRows.reduce((s, r) => s + num(qty[cellKey(r.key, c)]), 0);
+                return (
+                  <div key={`g:${g}`} className="overflow-hidden rounded-lg border border-slate-300" data-testid="sale-matrix-group">
+                    <div className="flex flex-wrap items-center gap-3 bg-violet-50 px-3 py-1.5 text-[15px] font-bold text-violet-800">
+                      {groupLabel(gid) ? <span>Size group {groupLabel(gid)}</span> : oneGroup ? <span>Sizes</span> : <span>Other sizes</span>}
+                      <label className="flex items-center gap-1 text-[13px] text-slate-600">
+                        Rate ₹
+                        <input
+                          type="number"
+                          min={0}
+                          tabIndex={-1}
+                          className="h-8 w-24 rounded-md border border-violet-300 bg-white px-2 text-[15px] font-bold text-slate-900"
+                          value={groupRates[g] ?? ""}
+                          placeholder={saleMatrixGroupRate(variants, gid).toFixed(2)}
+                          onChange={(e) => setGroupRates((p) => ({ ...p, [g]: e.target.value }))}
+                          data-testid="sale-matrix-rate"
+                        />
+                      </label>
+                    </div>
+                    <table className="w-full border-separate border-spacing-0">
+                      <thead>
+                        <tr>
+                          <th className="min-w-[110px] bg-slate-700 px-2 py-1.5 text-left text-[13px] font-bold text-white">COLOUR / SIZE</th>
+                          {groupRows.map((r) => (
+                            <th key={r.key} className="min-w-[70px] border-l border-slate-600 bg-slate-800 px-1 py-1.5 text-center text-[17px] font-extrabold text-white">
+                              {r.size}
+                            </th>
+                          ))}
+                          <th className="w-16 border-l border-slate-600 bg-slate-700 px-2 py-1.5 text-center text-[12px] font-bold text-white">TOTAL</th>
                         </tr>
-                      ) : null,
-                      <tr key={r.key} className="hover:bg-blue-50/40">
-                        <td className="border-b bg-slate-100 px-2 py-1 text-center text-[17px] font-extrabold text-slate-800">{r.size}</td>
-                        {colors.map((c, ci) => {
-                          const k = cellKey(r.key, c);
-                          const cell = saleMatrixCell(variants, r, c);
-                          if (!cell) return <td key={k} className="border-b border-l bg-slate-50 text-center text-slate-300">—</td>;
-                          const val = qty[k] ?? "";
-                          const stock = Number(cell.stock_qty) || 0;
-                          const over = validateStock && num(val) > stock;
-                          return (
-                            <td key={k} className="border-b border-l px-2 py-1 text-center">
-                              <div className="flex items-center justify-center gap-1.5">
-                                <input
-                                  type="number"
-                                  min={0}
-                                  inputMode="numeric"
-                                  data-matrix-qty="1"
-                                  data-r={ri}
-                                  data-c={ci}
-                                  aria-label={`${c || "—"} size ${r.size} qty`}
-                                  className={cn(
-                                    "block h-10 w-16 shrink-0 rounded-md border-[1.5px] text-center text-[18px] font-extrabold outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200",
-                                    over
-                                      ? "border-red-500 bg-red-50 text-red-700"
-                                      : num(val) > 0
-                                        ? "border-emerald-400 bg-emerald-50 text-emerald-800"
-                                        : "border-slate-300 bg-white",
-                                  )}
-                                  placeholder="0"
-                                  value={val}
-                                  onFocus={(e) => e.currentTarget.select()}
-                                  onChange={(e) => setQty((p) => ({ ...p, [k]: e.target.value }))}
-                                  onKeyDown={(e) => {
-                                    if (e.ctrlKey || e.metaKey) return;
-                                    const map: Record<string, "down" | "up" | "left" | "right"> = {
-                                      Enter: "down",
-                                      ArrowDown: "down",
-                                      ArrowUp: "up",
-                                      ArrowLeft: "left",
-                                      ArrowRight: "right",
-                                    };
-                                    const dir = map[e.key];
-                                    if (dir) {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      moveFrom(e.currentTarget, dir);
-                                    }
-                                  }}
-                                />
-                                <span
-                                  className={cn("w-12 whitespace-nowrap text-left text-[13px] font-bold leading-none", stock > 0 ? "text-green-600" : "text-red-600")}
-                                  title="Stock now"
-                                  data-testid="sale-matrix-stock"
-                                >
-                                  Stk {stock.toLocaleString("en-IN")}
-                                </span>
-                              </div>
+                      </thead>
+                      <tbody>
+                        {groupColors.map((c) => (
+                          <tr key={c || "-"} className="hover:bg-blue-50/40">
+                            <td className="border-b bg-slate-100 px-2 py-1 text-[15px] font-extrabold text-slate-800" data-testid="sale-matrix-color">
+                              {c || "QTY"}
                             </td>
-                          );
-                        })}
-                        <td className="border-b border-l text-center text-[15px] font-extrabold">{rowTotal(r) || ""}</td>
-                      </tr>,
-                    ];
-                  })}
-                  <tr className="sticky bottom-0 bg-blue-50 text-[15px] font-extrabold text-blue-700">
-                    <td className="bg-blue-50 px-2 py-1.5 text-center">TOTAL</td>
-                    {colors.map((c) => (
-                      <td key={c || "-"} className="border-l text-center">
-                        {colorTotal(c)}
-                      </td>
-                    ))}
-                    <td className="border-l text-center" data-testid="sale-matrix-total">
-                      {totalQty}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+                            {groupRows.map((r) => {
+                              const k = cellKey(r.key, c);
+                              const cell = saleMatrixCell(variants, r, c);
+                              if (!cell) return <td key={k} className="border-b border-l bg-slate-50 text-center text-slate-300">—</td>;
+                              const val = qty[k] ?? "";
+                              const stock = Number(cell.stock_qty) || 0;
+                              const over = validateStock && num(val) > stock;
+                              return (
+                                <td key={k} className="border-b border-l px-1 py-1 text-center">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    inputMode="numeric"
+                                    data-matrix-qty="1"
+                                    data-g={g}
+                                    data-c={c}
+                                    data-s={r.size}
+                                    aria-label={`${c || "—"} size ${r.size} qty`}
+                                    className={cn(
+                                      "mx-auto block h-10 w-14 rounded-md border-[1.5px] text-center text-[18px] font-extrabold outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200",
+                                      over
+                                        ? "border-red-500 bg-red-50 text-red-700"
+                                        : num(val) > 0
+                                          ? "border-emerald-400 bg-emerald-50 text-emerald-800"
+                                          : "border-slate-300 bg-white",
+                                    )}
+                                    placeholder="0"
+                                    value={val}
+                                    onFocus={(e) => e.currentTarget.select()}
+                                    onChange={(e) => setQty((p) => ({ ...p, [k]: e.target.value }))}
+                                    onKeyDown={(e) => {
+                                      if (e.ctrlKey || e.metaKey) return;
+                                      const map: Record<string, "down" | "up" | "left" | "right"> = {
+                                        Enter: "right",
+                                        ArrowDown: "down",
+                                        ArrowUp: "up",
+                                        ArrowLeft: "left",
+                                        ArrowRight: "right",
+                                      };
+                                      const dir = map[e.key];
+                                      if (dir) {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        moveFrom(e.currentTarget, dir);
+                                      }
+                                    }}
+                                  />
+                                  <div
+                                    className={cn("mt-0.5 text-[12px] font-bold leading-none", stock > 0 ? "text-green-600" : "text-red-600")}
+                                    title="Stock now"
+                                    data-testid="sale-matrix-stock"
+                                  >
+                                    Stk {stock.toLocaleString("en-IN")}
+                                  </div>
+                                </td>
+                              );
+                            })}
+                            <td className="border-b border-l text-center text-[16px] font-extrabold">{colorGroupTotal(c) || ""}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })}
             </div>
 
             <div className="flex w-0 min-w-full flex-wrap items-center justify-between gap-2 border-t bg-slate-50 px-4 py-2">
