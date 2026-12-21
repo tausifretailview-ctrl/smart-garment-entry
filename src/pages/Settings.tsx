@@ -3929,6 +3929,22 @@ export default function Settings() {
                     </SettingsField>
 
                     <SettingsToggle
+                      label="Wholesale search"
+                      description="Sale Bill: product search shows each article once (all colours, size groups and prices in one row). After picking it, a window shows every colour with its sizes divided by size group, each at its own price. Default: OFF"
+                      id="sale_wholesale_search"
+                      checked={(settings.sale_settings as { sale_wholesale_search?: boolean } | undefined)?.sale_wholesale_search === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            sale_wholesale_search: checked,
+                          } as typeof settings.sale_settings,
+                        })
+                      }
+                    />
+
+                    <SettingsToggle
                       label="Sale Return Price"
                       description="Use original price (before discount) for sale returns. Default: OFF (uses actual paid price after discount)"
                       id="sale_return_use_original_price"

@@ -127,6 +127,14 @@ import { useMobileERP } from "@/hooks/useMobileERP";
 import { FinancerDetailsForm, FinancerDetails } from "@/components/FinancerDetailsForm";
 
 import { SizeGridDialog } from "@/components/SizeGridDialog";
+import { variantSizeGroupResolver } from "@/utils/saleOrderProductSearch";
+import type { SizeGroupDef } from "@/utils/stockSearchGrouping";
+import {
+  formatSearchPriceRange,
+  groupSaleBillSearchRows,
+  isSaleWholesaleSearchOn,
+  type SaleBillSearchGroup,
+} from "@/utils/saleBillWholesaleSearch";
 import { displaySaleStockQty } from "@/utils/productStockDisplay";
 import { format } from "date-fns";
 import { cn, sortSearchResults, buildProductDisplayName } from "@/lib/utils";
@@ -959,6 +967,9 @@ export default function SalesInvoice() {
   } | null>(null);
   const [sizeGridProduct, setSizeGridProduct] = useState<any>(null);
   const [sizeGridVariants, setSizeGridVariants] = useState<any[]>([]);
+  // Wholesale search: the size window can hold several products of one article (one per size
+  // group); each line is billed on its own product (name, GST, HSN).
+  const [sizeGridProductsById, setSizeGridProductsById] = useState<Record<string, any>>({});
   
   // Product history dialog state
   const [historyProduct, setHistoryProduct] = useState<{ id: string; name: string } | null>(null);
@@ -1261,6 +1272,9 @@ export default function SalesInvoice() {
   const [linesViewPicked, setLinesViewPicked] = useState<SaleBillLinesView | null>(null);
   const defaultLinesView = readSaleBillLinesView((settingsData as { sale_settings?: unknown } | null)?.sale_settings);
   const linesView: SaleBillLinesView = linesViewPicked ?? defaultLinesView;
+  // Settings → Sale "Wholesale search": one search row per article; colours and size groups
+  // (each at its own price) in the size window after picking it.
+  const wholesaleSearchOn = isSaleWholesaleSearchOn((settingsData as { sale_settings?: unknown } | null)?.sale_settings as never);
 
   // Lines restored from a saved bill, draft or duplicate carry no product type, so a
   // service line couldn't take 0.5 qty. Look the type up once per product and fill it in.
@@ -1344,6 +1358,13 @@ export default function SalesInvoice() {
       map.set(sg.id, Array.isArray(sg.sizes) ? (sg.sizes as string[]) : []);
     });
     return map;
+  }, [sizeGroupsData]);
+  const sizeGroupNames = useMemo(() => {
+    const names: Record<string, string> = {};
+    for (const g of (sizeGroupsData || []) as Array<{ id: string; group_name?: string | null }>) {
+      if (g.group_name) names[g.id] = String(g.group_name);
+    }
+    return names;
   }, [sizeGroupsData]);
 
   // Brand fallback for invoice line items (targeted: only product_ids added to this invoice).
@@ -2339,12 +2360,31 @@ export default function SalesInvoice() {
       abort.abort();
     };
   }, [searchInput, currentOrganization?.id, sizeGroupSizesById, allowNegativeStock, isMobile, openProductSearch]);
+  // Wholesale search (Settings → Sale): the search rows of one article joined into one row.
+  const wholesaleSearchGroups = useMemo(
+    () => (wholesaleSearchOn ? groupSaleBillSearchRows(productSearchResults, searchInput) : []),
+    // searchInput is read only when the results change (they are built for that text).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [wholesaleSearchOn, productSearchResults],
+  );
+  const pickWholesaleSearchGroup = (group: SaleBillSearchGroup) => {
+    lastAddFromBrowseRef.current = true;
+    if (group.rows.length === 1 || group.productIds.length === 0) {
+      void addProductToInvoice(group.first.product, group.first.variant);
+      return;
+    }
+    setOpenProductSearch(false);
+    setSearchInput("");
+    void openSizeGridForProduct(group.first.product, undefined, group.productIds);
+  };
+
   // Open size grid modal for a product - fetch ALL variants fresh from DB
-  const openSizeGridForProduct = async (product: any, selectedSalePrice?: number) => {
+  const openSizeGridForProduct = async (product: any, selectedSalePrice?: number, groupProductIds?: string[]) => {
     if (!currentOrganization) return;
 
     // Acknowledge click immediately; hydrate variants into the open dialog.
     setSizeGridProduct(product);
+    setSizeGridProductsById(product?.id ? { [product.id]: product } : {});
     setSizeGridVariants([]);
     setSizeGridLoading(true);
     setShowSizeGrid(true);
@@ -2352,7 +2392,27 @@ export default function SalesInvoice() {
     // Fetch variants ONLY for the specific product the user selected.
     // (Earlier code broadened this to all products with same name+brand, which caused
     //  cross-product dedup bugs when tenants had duplicate product records.)
-    const matchingProductIds = [product.id];
+    // Wholesale search passes the products of the one search row it picked (same article,
+    // one product per size group), as Sale Order does.
+    const matchingProductIds =
+      groupProductIds && groupProductIds.length > 1 ? groupProductIds : [product.id];
+
+    let groupProducts: any[] | null = null;
+    if (matchingProductIds.length > 1) {
+      const orgId = currentOrganization.id;
+      const rows = await fetchInIdBatches<any>(matchingProductIds, (batch) =>
+        supabase
+          .from("products")
+          .select("id, product_name, brand, category, style, color, hsn_code, gst_per, sale_gst_percent, purchase_gst_percent, size_group_id, sale_discount_type, sale_discount_value, uom, product_type")
+          .eq("organization_id", orgId)
+          .in("id", batch)
+          .order("id"),
+      ).catch(() => [] as any[]);
+      groupProducts = rows.length ? rows : null;
+      if (groupProducts?.length) {
+        setSizeGridProductsById(Object.fromEntries(groupProducts.map((p) => [p.id, p])));
+      }
+    }
 
     // Fetch variants from ALL matching products
     const { data, error } = await supabase
@@ -2381,10 +2441,24 @@ export default function SalesInvoice() {
       }
     }
 
+    // Wholesale search: boxes split by size group (the product's own group, or the shop group a
+    // size belongs to), so each group's sizes show with that group's price.
+    const groupInfo = groupProducts?.length ? groupProducts : [product];
+    const sizeGroupOf = wholesaleSearchOn
+      ? variantSizeGroupResolver(
+          data.map((v) => ({ ...v, product_id: v.product_id || product.id })),
+          new Map(groupInfo.map((p: any) => [p.id, p.size_group_id ?? null])),
+          (sizeGroupsData || []) as SizeGroupDef[],
+        )
+      : null;
     const mergedVariants = mergeSizeColorVariantsForGrid(data, {
       selectedSalePrice,
       cartQtyByVariant,
       defaultColor: product.color || "",
+      ...(groupProducts?.length ? { products: groupProducts } : {}),
+      ...(sizeGroupOf
+        ? { sizeGroupOf: (v: { product_id?: string; size: string | null }) => sizeGroupOf({ product_id: v.product_id || product.id, size: v.size }) }
+        : {}),
     });
 
     setSizeGridVariants(mergedVariants);
@@ -2429,8 +2503,8 @@ export default function SalesInvoice() {
 
   // Handle size grid confirmation
   const handleSizeGridConfirm = async (items: Array<{ variant: any; qty: number }>) => {
-    const product = sizeGridProduct;
-    if (!product) return;
+    const gridProduct = sizeGridProduct;
+    if (!gridProduct) return;
     if (editingInvoiceId && recordedReceiptAmount > 0.005 && !paidLineEditAcknowledgedRef.current) {
       pendingPaidLineEditRef.current = () => {
         void handleSizeGridConfirm(items);
@@ -2444,6 +2518,8 @@ export default function SalesInvoice() {
     let addedCount = 0;
 
     for (const { variant, qty } of items) {
+      // Wholesale search: a box may come from another product of the article (another size group).
+      const product = (variant.product_id && sizeGridProductsById[variant.product_id]) || gridProduct;
       if (
         blockSettlementLockedVariant(
           variant,
@@ -6381,7 +6457,41 @@ Thank you for choosing us!`;
             {/* Mobile Search Results Dropdown */}
             {productSearchResults.length > 0 && searchInput.length >= 2 && (
               <div className="bg-popover border border-border rounded-xl shadow-lg max-h-72 overflow-auto -mx-0.5">
-                {productSearchResults.slice(0, 50).map(({ product, variant }) => (
+                {wholesaleSearchOn ? wholesaleSearchGroups.slice(0, 50).map((group) => {
+                  const { product } = group.first;
+                  const stockDisp = displaySaleStockQty(product.product_type, group.totalStock);
+                  return (
+                  <button
+                    key={group.key}
+                    type="button"
+                    onClick={() => pickWholesaleSearchGroup(group)}
+                    className="w-full text-left px-3.5 py-2.5 border-b border-border/30 last:border-0 active:bg-accent/70 transition-colors"
+                  >
+                    <div className="flex justify-between items-start gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-foreground truncate">{product.product_name}</p>
+                        <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                          {product.brand && <span className="text-[11px] bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-1.5 py-0.5 rounded">{product.brand}</span>}
+                          {group.colors.map((c) => (
+                            <span key={c} className="text-[11px] bg-muted text-muted-foreground px-1.5 py-0.5 rounded">{c}</span>
+                          ))}
+                          {group.sizeGroups.map((sg) => (
+                            <span key={sg.key} className="text-[11px] bg-primary/10 text-primary px-1.5 py-0.5 rounded font-semibold">
+                              {sg.label} · {formatSearchPriceRange(sg.minPrice, sg.maxPrice)}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="text-sm font-bold text-primary">{formatSearchPriceRange(group.minPrice, group.maxPrice)}</p>
+                        <p className={cn("text-[11px] font-medium", stockDisp > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-destructive")}>
+                          Stock: {stockDisp}
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+                  );
+                }) : productSearchResults.slice(0, 50).map(({ product, variant }) => (
                   <button
                     key={variant.id}
                     type="button"
@@ -6515,7 +6625,7 @@ Thank you for choosing us!`;
         {creditLimitDialog}
         {saleExcelImportDialogs}
         {printConfirmDialog}
-        <SizeGridDialog open={showSizeGrid} onClose={() => { setShowSizeGrid(false); setSizeGridLoading(false); }} product={sizeGridProduct} variants={sizeGridVariants} onConfirm={handleSizeGridConfirm} showStock validateStock={!allowNegativeStock} title="Enter Size-wise Qty" isLoading={sizeGridLoading} allowMultiColor={noBarcodeMode} />
+        <SizeGridDialog open={showSizeGrid} onClose={() => { setShowSizeGrid(false); setSizeGridLoading(false); }} product={sizeGridProduct} variants={sizeGridVariants} onConfirm={handleSizeGridConfirm} showStock validateStock={!allowNegativeStock} title="Enter Size-wise Qty" isLoading={sizeGridLoading} allowMultiColor={noBarcodeMode || wholesaleSearchOn} sizeGroupNames={wholesaleSearchOn ? sizeGroupNames : undefined} showGroupPrice={wholesaleSearchOn} />
         <div style={{ position: 'absolute', left: '-9999px', top: 0 }}>
           {savedInvoiceData?.invoiceNumber && (savedInvoiceData?.filledItems?.length ?? 0) > 0 ? (
             <InvoiceWrapper customerId={savedInvoiceData?.customer?.id || selectedCustomer?.id || null} ref={printRef} template={effectiveInvoicePrintTemplate} billNo={savedInvoiceData.invoiceNumber} date={invoiceDate} dueDate={dueDate} customerName={savedInvoiceData?.customer?.customer_name || selectedCustomer?.customer_name || ""} customerAddress={savedInvoiceData?.customer?.address || selectedCustomer?.address || ""} shippingAddress={savedInvoiceData?.shippingAddress || ""} customerMobile={savedInvoiceData?.customer?.phone || selectedCustomer?.phone || ""} customerGSTIN={savedInvoiceData?.customer?.gst_number || selectedCustomer?.gst_number || ""} customerTransportDetails={savedInvoiceData?.customer?.transport_details || selectedCustomer?.transport_details || ""} b2bDetails={savedInvoiceData?.b2bDetails as SaleB2BDetails | null | undefined} items={(savedInvoiceData.filledItems).map((item: any, index: number) => ({ sr: index + 1, particulars: item.productName, productId: item.productId, size: item.size, barcode: item.barcode || "", hsn: item.hsnCode || "", sp: item.salePrice, mrp: item.mrp, qty: item.quantity, rate: item.salePrice, total: item.lineTotal, color: item.color || "", gstPercent: item.gstPercent || 0, discountPercent: ((item.markdownPercent || 0) > 0 ? persistedLineDiscount(item).discount_percent : item.discountPercent) || 0 }))} subTotal={savedInvoiceData?.grossAmount ?? grossAmount} discount={savedInvoiceData?.totalDiscount ?? totalDiscount} grandTotal={savedInvoiceData?.netAmount ?? netAmount} notes={savedInvoiceData?.notes ?? notes} pointsBalance={savedInvoiceData?.pointsBalance} pointsRedeemed={savedInvoiceData?.pointsRedeemed} otherCharges={savedInvoiceData?.otherCharges ?? otherCharges} roundOff={savedInvoiceData?.roundOff ?? roundOff} paymentMethod={formatInvoicePaymentModeFallback(savedInvoiceData?.paymentMethod)} taxType={savedInvoiceData?.taxType ?? taxType} financerDetails={financerDetails} />
@@ -7190,9 +7300,9 @@ Thank you for choosing us!`;
                       </div>
                     ) : (
                       <>
-                        {productSearchResults.length > productDisplayLimit && (
+                        {(wholesaleSearchOn ? wholesaleSearchGroups.length : productSearchResults.length) > productDisplayLimit && (
                           <div className="px-3 py-2 text-sm text-muted-foreground bg-muted/50 border-b flex items-center justify-between">
-                            <span>Showing {productDisplayLimit} of {productSearchResults.length} results</span>
+                            <span>Showing {productDisplayLimit} of {wholesaleSearchOn ? wholesaleSearchGroups.length : productSearchResults.length} results</span>
                             <Button
                               variant="link"
                               size="sm"
@@ -7206,6 +7316,52 @@ Thank you for choosing us!`;
                             </Button>
                           </div>
                         )}
+                        {wholesaleSearchOn ? (
+                        <CommandGroup>
+                          {wholesaleSearchGroups.slice(0, productDisplayLimit).map((group) => {
+                            const { product } = group.first;
+                            const chip = "px-1.5 py-0.5 rounded group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white";
+                            const stockDisp = displaySaleStockQty(product.product_type, group.totalStock);
+                            return (
+                          <CommandItem
+                            key={group.key}
+                            value={group.key}
+                            onSelect={() => pickWholesaleSearchGroup(group)}
+                            className="cursor-pointer py-2 group"
+                            data-testid="sale-wholesale-search-row"
+                          >
+                            <div className="flex flex-col w-full gap-1">
+                              <div className="flex justify-between items-center gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="font-medium truncate group-data-[selected=true]:text-white">{product.product_name}</span>
+                                  {product.brand && <span className={`text-xs bg-muted ${chip}`}>{product.brand}</span>}
+                                  {product.category && <span className={`text-xs bg-muted text-muted-foreground ${chip}`}>{product.category}</span>}
+                                </div>
+                                <span className="font-semibold text-primary whitespace-nowrap group-data-[selected=true]:text-white">
+                                  {formatSearchPriceRange(group.minPrice, group.maxPrice)}
+                                </span>
+                              </div>
+                              <div className="flex justify-between items-start gap-2 text-xs text-muted-foreground group-data-[selected=true]:text-white/80">
+                                <div className="flex gap-1.5 flex-wrap">
+                                  {group.colors.map((c) => (
+                                    <span key={c} className={`bg-accent/50 text-accent-foreground font-medium ${chip}`}>{c}</span>
+                                  ))}
+                                  {group.sizeGroups.map((sg) => (
+                                    <span key={sg.key} className={`bg-primary/10 text-primary font-semibold ${chip}`}>
+                                      {sg.label} · {formatSearchPriceRange(sg.minPrice, sg.maxPrice)}
+                                    </span>
+                                  ))}
+                                </div>
+                                <span className={`whitespace-nowrap ${stockDisp > 5 ? 'text-green-600' : 'text-orange-500'} group-data-[selected=true]:text-white/90`}>
+                                  Stock: {stockDisp}
+                                </span>
+                              </div>
+                            </div>
+                          </CommandItem>
+                            );
+                          })}
+                        </CommandGroup>
+                        ) : (
                         <CommandGroup>
                           {productSearchResults.slice(0, productDisplayLimit).map(({ product, variant }) => (
                           <CommandItem
@@ -7258,6 +7414,7 @@ Thank you for choosing us!`;
                           </CommandItem>
                           ))}
                         </CommandGroup>
+                        )}
                       </>
                     )}
                   </CommandList>
@@ -8074,7 +8231,10 @@ Thank you for choosing us!`;
         title="Enter Size-wise Qty (Stock Validated)"
         isLoading={sizeGridLoading}
         // Wholesale (no barcode): every colour of the product in one grid, like Purchase.
-        allowMultiColor={noBarcodeMode}
+        // Wholesale search: every colour, sizes split by size group with each group's price.
+        allowMultiColor={noBarcodeMode || wholesaleSearchOn}
+        sizeGroupNames={wholesaleSearchOn ? sizeGroupNames : undefined}
+        showGroupPrice={wholesaleSearchOn}
       />
 
 
