@@ -50,7 +50,7 @@ test("Colour × size window: sizes down, colours across, live stock, adds the ty
 
   const dialog = page.getByTestId("purchase-matrix-dialog");
   await expect(dialog.getByTestId("purchase-matrix-color")).toHaveText(["BLK/GREY", "NAVY/RUST", "WHT/NAVY"]);
-  await expect(dialog.getByLabel("NAVY/RUST size 7 qty").locator("..")).toContainText("Stock -1");
+  await expect(dialog.getByLabel("NAVY/RUST size 7 qty").locator("..")).toContainText("Stk -1");
   await dialog.getByLabel("NAVY/RUST size 6 qty").fill("2");
   await dialog.getByLabel("NAVY/RUST size 6 qty").press("Enter");
   await page.keyboard.type("3");

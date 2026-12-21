@@ -261,7 +261,7 @@ export function PurchaseColourSizeMatrixDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        className="max-h-[92vh] max-w-[min(96vw,1200px)] gap-0 overflow-hidden p-0"
+        className="max-h-[92vh] w-max min-w-[min(96vw,600px)] max-w-[min(96vw,1200px)] gap-0 overflow-hidden p-0"
         data-testid="purchase-matrix-dialog"
         onKeyDown={(e) => {
           if ((e.ctrlKey || e.metaKey) && (e.key === "Enter" || e.key === "a")) {
@@ -270,8 +270,8 @@ export function PurchaseColourSizeMatrixDialog({
           }
         }}
       >
-        <DialogHeader className="bg-slate-800 px-5 py-3 text-white">
-          <DialogTitle className="flex flex-wrap items-center gap-2 text-[18px] text-white">
+        <DialogHeader className="bg-slate-800 px-4 py-2 pr-10 text-white">
+          <DialogTitle className="flex flex-wrap items-center gap-2 text-[16px] text-white">
             {product?.product_name || "…"}
             {groupName ? (
               <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[12px] font-bold text-violet-700">
@@ -288,36 +288,31 @@ export function PurchaseColourSizeMatrixDialog({
           </div>
         ) : (
           <>
-            <div className="flex flex-wrap items-end gap-3 border-b bg-slate-50 px-5 py-3">
+            <div className="flex w-0 min-w-full flex-wrap items-end gap-2 border-b bg-slate-50 px-4 py-2">
               {showMrp && (
                 <PriceBox label="MRP" value={mrp} placeholder={startMrp} onChange={setMrp} testId="matrix-mrp" />
               )}
               <PriceBox label="Pur. Rate" value={pur} placeholder={startPur} onChange={setPur} testId="matrix-pur" />
               <PriceBox label="Sale Rate" value={sale} placeholder={startSale} onChange={setSale} testId="matrix-sale" />
-              <div className="text-[13px]">
-                <div className="mb-1 font-semibold text-slate-600">GST</div>
-                <div className="rounded-md border bg-white px-3 py-2 font-bold">{gst}%</div>
+              <div className="text-[12px]">
+                <div className="mb-0.5 font-semibold text-slate-600">GST</div>
+                <div className="flex h-8 items-center rounded-md border bg-white px-2 text-[14px] font-bold">{gst}%</div>
               </div>
-              <div className="text-[13px]">
-                <div className="mb-1 font-semibold text-slate-600">HSN</div>
-                <div className="rounded-md border bg-white px-3 py-2 font-bold">{product?.hsn_code || "—"}</div>
-              </div>
-              <div className="ml-auto text-right text-[12px] leading-5 text-slate-500">
-                Green / red under each box = <b>live stock now</b>
-                <br />
-                Enter = next box · Ctrl+Enter = add to bill
+              <div className="text-[12px]">
+                <div className="mb-0.5 font-semibold text-slate-600">HSN</div>
+                <div className="flex h-8 items-center rounded-md border bg-white px-2 text-[14px] font-bold">{product?.hsn_code || "—"}</div>
               </div>
             </div>
 
-            <div className="max-h-[58vh] overflow-auto">
+            <div className="max-h-[62vh] overflow-auto">
               <table ref={tableRef} className="w-full border-separate border-spacing-0" data-testid="purchase-matrix-table">
                 <thead className="sticky top-0 z-10">
                   <tr>
-                    <th className="w-24 bg-slate-700 px-2 py-2 text-center text-[14px] font-bold text-white">SIZE</th>
+                    <th className="w-16 bg-slate-700 px-2 py-1.5 text-center text-[13px] font-bold text-white">SIZE</th>
                     {colors.map((c) => (
                       <th
                         key={c || "-"}
-                        className="min-w-[110px] border-l border-slate-600 bg-slate-800 px-2 py-2 text-center text-[14px] font-bold text-white"
+                        className="min-w-[110px] border-l border-slate-600 bg-slate-800 px-2 py-1.5 text-center text-[13px] font-bold text-white"
                         data-testid="purchase-matrix-color"
                       >
                         {c || "—"}
@@ -326,15 +321,15 @@ export function PurchaseColourSizeMatrixDialog({
                         )}
                       </th>
                     ))}
-                    <th className="w-24 border-l border-slate-600 bg-slate-700 px-2 py-2 text-center text-[13px] font-bold text-white">
+                    <th className="w-20 border-l border-slate-600 bg-slate-700 px-2 py-1.5 text-center text-[12px] font-bold leading-tight text-white">
                       SIZE TOTAL
                     </th>
                     {allowAddColor && (
-                      <th className="w-36 border-l border-slate-600 bg-slate-600 px-2 py-1 text-center">
+                      <th className="w-28 border-l border-slate-600 bg-slate-600 px-2 py-1 text-center">
                         {newColor === null ? (
                           <button
                             type="button"
-                            className="text-[13px] font-bold text-blue-200 hover:text-white"
+                            className="whitespace-nowrap text-[12px] font-bold text-blue-200 hover:text-white"
                             onClick={() => setNewColor("")}
                           >
                             + Add colour
@@ -366,8 +361,8 @@ export function PurchaseColourSizeMatrixDialog({
                 <tbody>
                   {rows.map((r, ri) => (
                     <tr key={r.key} className="hover:bg-blue-50/40">
-                      <td className="border-b bg-slate-100 px-2 py-1.5 text-center">
-                        <div className="text-[17px] font-extrabold text-slate-800">{r.size}</div>
+                      <td className="border-b bg-slate-100 px-2 py-1 text-center">
+                        <div className="text-[15px] font-extrabold text-slate-800">{r.size}</div>
                         {showGroupLabel && (
                           <div className="text-[10px] font-semibold text-violet-700">
                             {(r.groupId && sizeGroupNames?.[r.groupId]) || ""}
@@ -388,7 +383,8 @@ export function PurchaseColourSizeMatrixDialog({
                         const val = qty[k] ?? "";
                         const stock = stockOf(c, r.size);
                         return (
-                          <td key={k} className="border-b border-l px-2 py-1.5 text-center">
+                          <td key={k} className="border-b border-l px-2 py-1 text-center">
+                            <div className="flex items-center justify-center gap-1.5">
                             <input
                               type="number"
                               min={0}
@@ -398,7 +394,7 @@ export function PurchaseColourSizeMatrixDialog({
                               data-c={ci}
                               aria-label={`${c || "—"} size ${r.size} qty`}
                               className={cn(
-                                "mx-auto block h-9 w-20 rounded-md border-[1.5px] text-center text-[17px] font-extrabold outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200",
+                                "block h-8 w-16 shrink-0 rounded-md border-[1.5px] text-center text-[16px] font-extrabold outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200",
                                 num(val) > 0 ? "border-emerald-400 bg-emerald-50 text-emerald-800" : "border-slate-300 bg-white",
                               )}
                               placeholder="0"
@@ -424,25 +420,27 @@ export function PurchaseColourSizeMatrixDialog({
                             />
                             {stock !== undefined && (
                               <span
-                                className={cn("mt-0.5 block text-[11px] font-bold", stock > 0 ? "text-green-600" : "text-red-600")}
+                                className={cn("w-12 whitespace-nowrap text-left text-[11px] font-bold leading-none", stock > 0 ? "text-green-600" : "text-red-600")}
+                                title="Stock now"
                                 data-testid="purchase-matrix-stock"
                               >
-                                Stock {stock.toLocaleString("en-IN")}
+                                Stk {stock.toLocaleString("en-IN")}
                               </span>
                             )}
+                            </div>
                           </td>
                         );
                       })}
-                      <td className="border-b border-l text-center text-[15px] font-extrabold">{rowTotal(r) || ""}</td>
+                      <td className="border-b border-l text-center text-[14px] font-extrabold">{rowTotal(r) || ""}</td>
                       {allowAddColor && <td className="border-b border-l" />}
                     </tr>
                   ))}
                   <tr>
-                    <td className="border-b bg-slate-100 px-2 py-1 text-center">
+                    <td className="border-b bg-slate-100 px-1 py-0.5 text-center">
                       {newSize === null ? (
                         <button
                           type="button"
-                          className="text-[13px] font-bold text-blue-600"
+                          className="text-[12px] font-bold text-blue-600"
                           onClick={() => setNewSize("")}
                         >
                           + Size
@@ -450,7 +448,7 @@ export function PurchaseColourSizeMatrixDialog({
                       ) : (
                         <Input
                           autoFocus
-                          className="h-8 text-[13px]"
+                          className="h-7 w-16 text-[13px]"
                           placeholder="Size"
                           value={newSize}
                           onChange={(e) => setNewSize(e.target.value)}
@@ -470,8 +468,8 @@ export function PurchaseColourSizeMatrixDialog({
                     </td>
                     <td colSpan={colors.length + (allowAddColor ? 2 : 1)} className="border-b" />
                   </tr>
-                  <tr className="bg-blue-50 text-[15px] font-extrabold text-blue-700">
-                    <td className="px-2 py-2 text-center">TOTAL</td>
+                  <tr className="sticky bottom-0 bg-blue-50 text-[14px] font-extrabold text-blue-700">
+                    <td className="bg-blue-50 px-2 py-1.5 text-center">TOTAL</td>
                     {colors.map((c) => (
                       <td key={c || "-"} className="border-l text-center">
                         {colorTotal(c)}
@@ -486,20 +484,23 @@ export function PurchaseColourSizeMatrixDialog({
               </table>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-slate-50 px-5 py-3">
-              <div className="text-[14px] text-slate-600">
-                Amount: <b className="text-[17px] text-slate-900">{money(totalQty * rateForTotal)}</b>
+            <div className="flex w-0 min-w-full flex-wrap items-center justify-between gap-2 border-t bg-slate-50 px-4 py-2">
+              <div className="text-[13px] leading-tight text-slate-600">
+                Amount: <b className="text-[16px] text-slate-900">{money(totalQty * rateForTotal)}</b>
                 {" · "}
                 {filledCells} boxes filled
+                <div className="text-[11px] text-slate-500">
+                  Stk = live stock · Enter = next box · Ctrl+Enter = add
+                </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className="rounded-full bg-blue-600 px-3 py-1 text-[15px] font-extrabold text-white">
+                <span className="whitespace-nowrap rounded-full bg-blue-600 px-3 py-1 text-[14px] font-extrabold text-white">
                   Total Qty {totalQty}
                 </span>
-                <Button variant="outline" onClick={onClose}>
+                <Button size="sm" variant="outline" onClick={onClose}>
                   <X className="mr-1 h-4 w-4" /> Cancel (Esc)
                 </Button>
-                <Button onClick={confirm} data-testid="purchase-matrix-confirm">
+                <Button size="sm" onClick={confirm} data-testid="purchase-matrix-confirm">
                   <Plus className="mr-1 h-4 w-4" /> Add to bill (Ctrl+Enter)
                 </Button>
               </div>
@@ -525,13 +526,13 @@ function PriceBox({
   testId: string;
 }) {
   return (
-    <label className="text-[13px]">
-      <div className="mb-1 font-semibold text-slate-600">{label}</div>
+    <label className="text-[12px]">
+      <div className="mb-0.5 font-semibold text-slate-600">{label}</div>
       <Input
         type="number"
         min={0}
         tabIndex={-1}
-        className="h-9 w-28 bg-white text-[15px] font-bold"
+        className="h-8 w-24 bg-white px-2 text-[14px] font-bold"
         value={value}
         placeholder={placeholder ? placeholder.toFixed(2) : "0"}
         onChange={(e) => onChange(e.target.value)}
