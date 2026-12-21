@@ -119,7 +119,8 @@ import {
   creditTermsToForm,
   type CustomerCreditTermsForm,
 } from "@/components/customers/CustomerCreditTermsFields";
-import { customerCreditTermsKey, fetchCustomerCreditTerms, useIndustrialMode } from "@/hooks/useIndustrialMode";
+import { customerCreditTermsKey, fetchCustomerCreditTerms, useCustomerCreditControl } from "@/hooks/useIndustrialMode";
+import { creditTermsPatch } from "@/utils/customerCreditControl";
 import { parseCustomerCreditTermsInput, type CustomerCreditTerms } from "@/utils/industrialMode";
 import { customerFssaiPatch, normalizeFssaiNumber } from "@/utils/fssai";
 import {
@@ -233,7 +234,7 @@ const CustomerMaster = () => {
   const toastRef = useRef(toast);
   toastRef.current = toast;
   const queryClient = useQueryClient();
-  const industrialMode = useIndustrialMode();
+  const creditControl = useCustomerCreditControl();
   const [creditTermsForm, setCreditTermsForm] = useState<CustomerCreditTermsForm>(EMPTY_CREDIT_TERMS_FORM);
   const { user } = useAuth();
   const { currentOrganization, organizationRole } = useOrganization();
@@ -718,7 +719,7 @@ const CustomerMaster = () => {
 
   /** Saved in a second step (like birthdays) so shops without the shipping SQL can still save customers. */
   /** Industrial mode only: credit terms live in columns the retail select never reads. */
-  const saveCustomerCreditTerms = async (customerId: string, terms: CustomerCreditTerms | null) => {
+  const saveCustomerCreditTerms = async (customerId: string, terms: Partial<CustomerCreditTerms> | null) => {
     if (!terms || !currentOrganization?.id) return;
     const { error } = await supabase
       .from("customers" as any)
@@ -762,7 +763,9 @@ const CustomerMaster = () => {
       assertNoCustomerDuplicate(duplicateCheck);
       
       const pointsBalance = allowManualPoints ? parseCustomerPointsInput(data.points_balance) : 0;
-      const creditTerms = industrialMode.enabled ? parseCustomerCreditTermsInput(creditTermsForm) : null;
+      const creditTerms = creditControl.fieldsVisible
+        ? creditTermsPatch(parseCustomerCreditTermsInput(creditTermsForm), creditControl.industrial)
+        : null;
 
       const customerData: any = {
         customer_name: (data.customer_name.trim() || normalizedPhone || "WALK-IN").toUpperCase(),
@@ -846,7 +849,9 @@ const CustomerMaster = () => {
       
       const previousPoints = Number(editingCustomer?.points_balance ?? 0);
       const nextPoints = allowManualPoints ? parseCustomerPointsInput(data.points_balance) : previousPoints;
-      const creditTerms = industrialMode.enabled ? parseCustomerCreditTermsInput(creditTermsForm) : null;
+      const creditTerms = creditControl.fieldsVisible
+        ? creditTermsPatch(parseCustomerCreditTermsInput(creditTermsForm), creditControl.industrial)
+        : null;
 
       const customerData: any = {
         customer_name: (data.customer_name.trim() || normalizedPhone || "WALK-IN").toUpperCase(),
@@ -1104,7 +1109,7 @@ const CustomerMaster = () => {
           setShippingAddresses(rows);
         })
         .catch(() => undefined);
-      if (industrialMode.enabled) {
+      if (creditControl.fieldsVisible) {
         void fetchCustomerCreditTerms(currentOrganization.id, customer.id)
           .then((t) => setCreditTermsForm(creditTermsToForm(t)))
           .catch(() => undefined);
@@ -2008,8 +2013,8 @@ const CustomerMaster = () => {
                 </div>
               )}
               <div><Label htmlFor="m-fssai">FSSAI Number</Label><Input id="m-fssai" inputMode="numeric" value={formData.fssai_number} onChange={(e) => setFormData({ ...formData, fssai_number: e.target.value })} placeholder="Food shops only (optional)" /></div>
-              {industrialMode.enabled && (
-                <CustomerCreditTermsFields value={creditTermsForm} onChange={setCreditTermsForm} idPrefix="m-ct" />
+              {creditControl.fieldsVisible && (
+                <CustomerCreditTermsFields value={creditTermsForm} onChange={setCreditTermsForm} idPrefix="m-ct" showContactPan={creditControl.industrial} />
               )}
               <div className="grid grid-cols-2 gap-3">
                 <div><Label htmlFor="m-birthday">Birthday</Label><Input id="m-birthday" type="date" value={formData.birthday} onChange={(e) => setFormData({ ...formData, birthday: e.target.value })} /></div>
@@ -2303,8 +2308,8 @@ const CustomerMaster = () => {
                       customerAddress={formData.address}
                     />
                     <CustomerShippingAddressesEditor value={shippingAddresses} onChange={setShippingAddresses} compact />
-                    {industrialMode.enabled && (
-                      <CustomerCreditTermsFields value={creditTermsForm} onChange={setCreditTermsForm} compact idPrefix="ct" />
+                    {creditControl.fieldsVisible && (
+                      <CustomerCreditTermsFields value={creditTermsForm} onChange={setCreditTermsForm} compact idPrefix="ct" showContactPan={creditControl.industrial} />
                     )}
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                       <div>

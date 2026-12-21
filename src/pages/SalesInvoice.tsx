@@ -45,7 +45,8 @@ import { SalesInvoiceCustomerPicker } from "@/components/sales-invoice/SalesInvo
 import { invalidateQuotationViewsAfterSave } from "@/utils/quotationViews";
 import { CustomerBalanceBadge } from "@/components/CustomerBalanceBadge";
 import { CustomerCreditChip } from "@/components/customers/CustomerCreditChip";
-import { useCustomerCreditTerms, useIndustrialMode } from "@/hooks/useIndustrialMode";
+import { useCustomerCreditControl, useCustomerCreditTerms, useCustomerOpenBills, useIndustrialMode } from "@/hooks/useIndustrialMode";
+import { summarizeOverdueBills } from "@/utils/customerCreditControl";
 import {
   EMPTY_SALE_B2B_FORM,
   checkCreditLimit,
@@ -655,7 +656,13 @@ export default function SalesInvoice() {
   const handleSaveInvoiceRef = useRef<(() => Promise<void>) | null>(null);
   // Industrial mode: party credit limit / credit days (off for every shop unless turned on).
   const industrialMode = useIndustrialMode();
-  const { data: customerCreditTerms } = useCustomerCreditTerms(selectedCustomerId || null, industrialMode.enabled);
+  // Credit limit / due days: Settings → Sale "Customer credit limit & due days", or Industrial mode.
+  const creditControl = useCustomerCreditControl();
+  const { data: customerCreditTerms } = useCustomerCreditTerms(selectedCustomerId || null, creditControl.fieldsVisible);
+  const { data: customerOpenBills } = useCustomerOpenBills(
+    selectedCustomerId || null,
+    creditControl.overdueAction !== "off" && customerCreditTerms?.credit_days != null,
+  );
   const [showCreditLimitDialog, setShowCreditLimitDialog] = useState(false);
   // Industrial mode: customer PO + dispatch details (sales.b2b_details).
   const [b2bForm, setB2bForm] = useState<SaleB2BDetailsForm>(EMPTY_SALE_B2B_FORM);
@@ -4863,13 +4870,17 @@ Thank you for choosing us!`;
       return;
     }
 
-    if (industrialMode.enabled && creditLimitCheck.exceeded && !creditLimitAcknowledgedRef.current) {
+    if ((limitCrossed || overdueHit) && !creditLimitAcknowledgedRef.current) {
       savingLockRef.current = false;
-      if (industrialMode.credit_limit_action === "block" && organizationRole !== "admin") {
+      const limitBlocks = limitCrossed && creditControl.limitAction === "block";
+      const overdueBlocks = overdueHit && creditControl.overdueAction === "block";
+      if ((limitBlocks || overdueBlocks) && organizationRole !== "admin") {
         toast({
           variant: "destructive",
-          title: "Credit limit crossed",
-          description: `${selectedCustomer.customer_name} goes over the credit limit by ${formatInr(creditLimitCheck.overBy)}. Take payment on this bill or ask an admin to save it.`,
+          title: limitBlocks ? "Credit limit crossed" : "Bills overdue",
+          description: limitBlocks
+            ? `${selectedCustomer.customer_name} goes over the credit limit by ${formatInr(creditLimitCheck.overBy)}. Take payment on this bill or ask an admin to save it.`
+            : `${selectedCustomer.customer_name} has ${formatInr(overdueSummary.amount)} unpaid past ${customerCreditTerms?.credit_days ?? 0} credit days. Take payment on this bill or ask an admin to save it.`,
         });
         return;
       }
@@ -6143,14 +6154,32 @@ Thank you for choosing us!`;
   const creditLimitCheck = useMemo(
     () =>
       checkCreditLimit({
-        creditLimit: industrialMode.enabled ? customerCreditTerms?.credit_limit : null,
+        creditLimit: creditControl.limitAction !== "off" ? customerCreditTerms?.credit_limit : null,
         currentBalance: customerBalance || 0,
         billAmount: netAmount,
         paidNow: paymentOverride?.totalPaid ?? 0,
         originalBillAmount: editingInvoiceId ? originalNetAmount : 0,
       }),
-    [industrialMode.enabled, customerCreditTerms?.credit_limit, customerBalance, netAmount, paymentOverride?.totalPaid, editingInvoiceId, originalNetAmount],
+    [creditControl.limitAction, customerCreditTerms?.credit_limit, customerBalance, netAmount, paymentOverride?.totalPaid, editingInvoiceId, originalNetAmount],
   );
+
+  // Bills of this party unpaid past bill date + credit days (Settings → Sale decides warn or lock).
+  const overdueSummary = useMemo(
+    () =>
+      summarizeOverdueBills(
+        creditControl.overdueAction !== "off" ? customerOpenBills ?? [] : [],
+        customerCreditTerms?.credit_days,
+        {
+          balanceCap: (customerBalance || 0) - (editingInvoiceId ? originalNetAmount || 0 : 0),
+          skipBillId: editingInvoiceId,
+        },
+      ),
+    [creditControl.overdueAction, customerOpenBills, customerCreditTerms?.credit_days, customerBalance, editingInvoiceId, originalNetAmount],
+  );
+  // Checked only when part of this bill stays unpaid (cash / UPI bills always save).
+  const billLeavesCredit = netAmount - Math.max(0, paymentOverride?.totalPaid ?? 0) > 0.5;
+  const limitCrossed = creditControl.limitAction !== "off" && creditLimitCheck.exceeded;
+  const overdueHit = creditControl.overdueAction !== "off" && billLeavesCredit && overdueSummary.count > 0;
 
   // A "save anyway" answer covers only this party and amount.
   useEffect(() => {
@@ -6158,7 +6187,7 @@ Thank you for choosing us!`;
   }, [selectedCustomerId, netAmount]);
 
   // Industrial mode: due date = bill date + party credit days (new bills only).
-  const creditDays = industrialMode.enabled && industrialMode.auto_due_date ? customerCreditTerms?.credit_days ?? null : null;
+  const creditDays = creditControl.autoDueDate ? customerCreditTerms?.credit_days ?? null : null;
   const invoiceDayKey = invoiceDate.toDateString();
   useEffect(() => {
     if (editingInvoiceId || creditDays == null) return;
@@ -6182,15 +6211,24 @@ Thank you for choosing us!`;
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Credit limit crossed</AlertDialogTitle>
+          <AlertDialogTitle>{limitCrossed ? "Credit limit crossed" : "Bills overdue"}</AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="space-y-2 text-sm">
-              <p>
-                {selectedCustomer?.customer_name || "This party"} has a credit limit of{" "}
-                <b>{formatInr(customerCreditTerms?.credit_limit || 0)}</b>. After this bill the balance will be{" "}
-                <b>{formatInr(creditLimitCheck.balanceAfter)}</b>, which is <b className="text-red-600">{formatInr(creditLimitCheck.overBy)}</b> over.
-              </p>
-              <p>Take part payment on this bill, or save it anyway.</p>
+              {limitCrossed && (
+                <p>
+                  {selectedCustomer?.customer_name || "This party"} has a credit limit of{" "}
+                  <b>{formatInr(customerCreditTerms?.credit_limit || 0)}</b>. After this bill the balance will be{" "}
+                  <b>{formatInr(creditLimitCheck.balanceAfter)}</b>, which is <b className="text-red-600">{formatInr(creditLimitCheck.overBy)}</b> over.
+                </p>
+              )}
+              {overdueHit && (
+                <p data-testid="credit-overdue-text">
+                  {selectedCustomer?.customer_name || "This party"} has <b className="text-red-600">{formatInr(overdueSummary.amount)}</b> unpaid
+                  in {overdueSummary.count} bill{overdueSummary.count === 1 ? "" : "s"} past {customerCreditTerms?.credit_days ?? 0} credit days
+                  {overdueSummary.oldestBillNo ? <> (oldest {overdueSummary.oldestBillNo}, {overdueSummary.maxDays} days late)</> : null}.
+                </p>
+              )}
+              <p>Take payment on this bill, or save it anyway.</p>
             </div>
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -7992,12 +8030,13 @@ Thank you for choosing us!`;
                 customerName={selectedCustomer?.customer_name}
               />
             )}
-            {selectedCustomerId && industrialMode.enabled && customerCreditTerms && (
+            {selectedCustomerId && creditControl.fieldsVisible && customerCreditTerms && (
               <CustomerCreditChip
                 creditLimit={customerCreditTerms.credit_limit}
                 creditDays={customerCreditTerms.credit_days}
                 check={creditLimitCheck}
                 dueDate={creditDays != null ? dueDate : null}
+                overdue={creditControl.overdueAction !== "off" ? overdueSummary : null}
               />
             )}
           </div>
