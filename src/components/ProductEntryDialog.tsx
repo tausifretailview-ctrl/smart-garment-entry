@@ -101,6 +101,7 @@ import {
   pickUnusedSameNameProduct,
   normalizeProductNameKey,
   findProductNameMatch,
+  productNameMatchKey,
   type SameNameProductMatch,
 } from "@/utils/productNameDedupe";
 import {
@@ -804,6 +805,18 @@ export const ProductEntryDialog = ({
   /** Name-dupe gate: same normalized name + category already in the org. Bypass is an explicit second click. */
   const [showNameDupeDialog, setShowNameDupeDialog] = useState(false);
   const [nameDupeMatches, setNameDupeMatches] = useState<SameNameProductMatch[]>([]);
+  // Purchase: the name box still holds the last product's name (pre-filled on open) and
+  // Save would add a new colour to that product. Ask before doing it (JINDAL, 21 Dec 2026:
+  // FLINT Beige barcodes went silently onto TIGER).
+  const [prefilledNameReuse, setPrefilledNameReuse] = useState<
+    { productId: string; productName: string; newColours: string[] } | null
+  >(null);
+  /** True once the user typed or picked the Product Name in this opening of the window. */
+  const productNameTouchedRef = useRef(false);
+  /** Name put in the box from the last product when the window opened ("" = none). */
+  const prefilledProductNameRef = useRef("");
+  /** Reuse already confirmed for this product id in this opening. */
+  const prefilledReuseConfirmedRef = useRef<string | null>(null);
   // Ref, not state: "Create anyway" re-runs handleSave in the same render, and
   // state would still hold the old key there, so the warning reopened forever.
   const nameDupeConfirmedKeyRef = useRef<string | null>(null);
@@ -1121,6 +1134,34 @@ export const ProductEntryDialog = ({
     onUseExistingProductSizes({ productId, rows });
   };
 
+  /** Colours on the typed qty rows that the product has no live size in (case-insensitive). */
+  const coloursMissingOnProduct = async (productId: string): Promise<string[]> => {
+    const typed = [
+      ...new Set(
+        variants
+          .filter(
+            (v) =>
+              (Number(v.purchase_qty) || 0) > 0 &&
+              !disabledSizes.has(v.size) &&
+              (formData.colors.length === 0 || !v.color || formData.colors.includes(v.color)),
+          )
+          .map((v) => String(v.color || "").trim())
+          .filter(Boolean),
+      ),
+    ];
+    if (typed.length === 0) return [];
+    const { data, error } = await supabase
+      .from("product_variants")
+      .select("color")
+      .eq("product_id", productId)
+      .is("deleted_at", null);
+    if (error || !data) return [];
+    const have = new Set(
+      (data as Array<{ color: string | null }>).map((r) => String(r.color || "").trim().toLowerCase()),
+    );
+    return typed.filter((c) => !have.has(c.toLowerCase()));
+  };
+
   // Resolve a size group by id. The "none" sentinel represents a product with no
   // sizes (sweet shops, supermarkets, etc.) — stored as a single "None" variant.
   const resolveSizeGroup = (id: string): SizeGroup | undefined =>
@@ -1151,12 +1192,20 @@ export const ProductEntryDialog = ({
       } else {
         resetForm();
       }
+      productNameTouchedRef.current = Boolean(draft);
+      prefilledReuseConfirmedRef.current = null;
+      setPrefilledNameReuse(null);
       setCopySearch("");
       setCopyResults([]);
       setShowCopyDropdown(false);
       prevPurchaseQtyTotalRef.current = 0;
-      // Auto-focus product name field
-      setTimeout(() => productNameInputRef.current?.focus(), 150);
+      // Auto-focus product name field. A name carried over from the last product is
+      // selected, so typing a new name replaces it instead of being added to it.
+      setTimeout(() => {
+        const input = productNameInputRef.current;
+        input?.focus();
+        if (!draft && input?.value) input.select();
+      }, 150);
     }
   }, [open, currentOrganization?.id, applySuggestionCache, initialBarcode]);
 
@@ -1701,6 +1750,7 @@ export const ProductEntryDialog = ({
       const stored = localStorage.getItem(LAST_PRODUCT_KEY);
       if (stored) lastProduct = JSON.parse(stored);
     } catch {}
+    prefilledProductNameRef.current = String(lastProduct.product_name || "").trim();
 
     setFormData({
       product_type: "goods",
@@ -2047,6 +2097,7 @@ export const ProductEntryDialog = ({
           .map((v: any) => v.color)
       )] as string[];
 
+      productNameTouchedRef.current = true;
       setFormData(prev => ({
         ...prev,
         product_name: product.product_name || "",
@@ -2790,16 +2841,31 @@ export const ProductEntryDialog = ({
           // vs cup C). None → it is a new product: create it as typed, no popup.
           const sameItem = filterSameProductIdentity(dupes, formData);
           const reuseId = await pickUnusedSameNameProduct(sameItem);
-          if (reuseId) {
-            useExistingProductForTypedSizes(reuseId);
-            return;
-          }
           // Owner request 2026-09-29: never ask in purchase entry. Use the same-name
           // product holding stock (oldest on a tie), also when several match
           // (e.g. MTR roll products duplicated by earlier "Create anyway").
-          const preferredId = pickPreferredSameNameProduct(sameItem);
-          if (preferredId) {
-            useExistingProductForTypedSizes(preferredId);
+          const targetId = reuseId || pickPreferredSameNameProduct(sameItem);
+          if (targetId) {
+            // Exception: the name was never typed this time (carried over from the last
+            // product) and the rows bring a colour that product does not have. That is
+            // usually a different article entered without changing the name → ask.
+            if (
+              !productNameTouchedRef.current &&
+              prefilledReuseConfirmedRef.current !== targetId &&
+              productNameMatchKey(productName) === productNameMatchKey(prefilledProductNameRef.current)
+            ) {
+              const newColours = await coloursMissingOnProduct(targetId);
+              if (newColours.length > 0) {
+                const target = sameItem.find((m) => m.id === targetId);
+                setPrefilledNameReuse({
+                  productId: targetId,
+                  productName: target?.product_name || productName,
+                  newColours,
+                });
+                return;
+              }
+            }
+            useExistingProductForTypedSizes(targetId);
             return;
           }
         } else {
@@ -3631,9 +3697,15 @@ export const ProductEntryDialog = ({
                       id="product_name"
                       inputRef={productNameInputRef}
                       value={formData.product_name}
-                      onChange={(product_name) => setFormData({ ...formData, product_name })}
+                      onChange={(product_name) => {
+                        productNameTouchedRef.current = true;
+                        setFormData({ ...formData, product_name });
+                      }}
                       onValueCommitted={(product_name) => commitPreviousValue("productNames", product_name)}
-                      onOptionPicked={autoFillFromExistingProductName}
+                      onOptionPicked={(picked) => {
+                        productNameTouchedRef.current = true;
+                        void autoFillFromExistingProductName(picked);
+                      }}
                       options={productNames}
                       placeholder={lastProductNameHint}
                       onKeyDown={handleEnterAsTab}
@@ -5522,6 +5594,50 @@ export const ProductEntryDialog = ({
               }}
             >
               Create anyway
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Purchase: name carried over from the last product + a new colour → confirm. */}
+      <AlertDialog
+        open={prefilledNameReuse !== null}
+        onOpenChange={(o) => {
+          if (!o) setPrefilledNameReuse(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Add to {prefilledNameReuse?.productName}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The Product Name is still &ldquo;{prefilledNameReuse?.productName}&rdquo; from the last
+              product. {prefilledNameReuse?.newColours.join(", ")} is a new colour for it. Is this a
+              new product? Type its name first.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => {
+                setPrefilledNameReuse(null);
+                setTimeout(() => {
+                  const input = productNameInputRef.current;
+                  input?.focus();
+                  input?.select();
+                }, 50);
+              }}
+            >
+              Change name
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const target = prefilledNameReuse;
+                setPrefilledNameReuse(null);
+                if (!target) return;
+                prefilledReuseConfirmedRef.current = target.productId;
+                useExistingProductForTypedSizes(target.productId);
+              }}
+            >
+              Yes, add to {prefilledNameReuse?.productName}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
