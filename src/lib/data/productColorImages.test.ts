@@ -199,3 +199,23 @@ describe("SQL 167: Photos search by several words in any order", () => {
     expect(sql).toContain("HAVING bool_or(k.hit)");
   });
 });
+
+/**
+ * SQL 206 (Dec 2026): GO RIDE "4 STAR" and "7 STAR" were one "STAR" card, because the first word
+ * looked like a size and was taken out of the article.
+ */
+describe("SQL 206: a number at the start of the name stays in the article", () => {
+  const sql = readFileSync("supabase/migrations/20280101160000_product_color_cards_leading_number_article.sql", "utf8");
+
+  it("never takes the first word out as a size", () => {
+    expect(sql).toContain("(t.ord > 1\n            AND (lower(t.w) IN (SELECT size_words.w FROM size_words)");
+  });
+
+  it("keeps the same columns, the membership check, and anon cannot run it", () => {
+    expect(sql).not.toMatch(/DROP FUNCTION/i);
+    expect(sql).toContain("brand_count integer");
+    expect(sql).toContain("p_org_id IN (SELECT public.get_user_organization_ids(auth.uid()))");
+    expect(sql).toMatch(/REVOKE ALL ON FUNCTION public\.get_product_color_cards\([^)]*\) FROM PUBLIC, anon;/);
+    expect(sql).toContain("lower(v_q) = ANY (n.bcodes)");
+  });
+});
