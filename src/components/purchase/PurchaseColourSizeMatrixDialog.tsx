@@ -13,8 +13,8 @@ export { buildStockByColorSize, stockKey } from "@/utils/stockByColorSize";
 
 /**
  * Wholesale distributor qty window (Settings → Purchase "Wholesale: colour × size qty window").
- * Sizes go down, colours go across, one qty box per colour + size, and the live stock of that
- * colour + size under each box. Gives the same items as SizeGridDialog to its onConfirm.
+ * Horizontal (Tausif, 21 Dec 2026): sizes across the top, one row per colour, one block per size
+ * group, one qty box per colour + size, and the live stock of that colour + size beside each box. Gives the same items as SizeGridDialog to its onConfirm.
  */
 
 export type MatrixVariant = {
@@ -48,10 +48,10 @@ type Props = {
   isLoading?: boolean;
 };
 
-type Row = { key: string; size: string; groupId: string | null; isNew?: boolean };
+export type MatrixRow = { key: string; size: string; groupId: string | null; isNew?: boolean };
 
-const rowKeyOf = (groupId: string | null | undefined, size: string) => `${groupId || ""}|${size}`;
-const cellKey = (rowKey: string, color: string) => `${rowKey}::${color}`;
+export const rowKeyOf = (groupId: string | null | undefined, size: string) => `${groupId || ""}|${size}`;
+export const cellKey = (rowKey: string, color: string) => `${rowKey}::${color}`;
 const num = (s: string | undefined) => {
   const n = Number(String(s ?? "").trim());
   return Number.isFinite(n) && n > 0 ? n : 0;
@@ -59,7 +59,7 @@ const num = (s: string | undefined) => {
 
 /** Rows (sizes, per size group) and columns (colours) of the window. */
 export function buildMatrixLayout(variants: MatrixVariant[]) {
-  const rows = new Map<string, Row>();
+  const rows = new Map<string, MatrixRow>();
   const colors: string[] = [];
   for (const v of variants) {
     const k = rowKeyOf(v.size_group_id, v.size);
@@ -85,7 +85,7 @@ export function buildMatrixLayout(variants: MatrixVariant[]) {
  */
 export function buildMatrixItems(args: {
   variants: MatrixVariant[];
-  rows: Row[];
+  rows: MatrixRow[];
   colors: string[];
   qty: Record<string, string>;
   prices: { pur?: string; sale?: string; mrp?: string };
@@ -152,13 +152,13 @@ export function PurchaseColourSizeMatrixDialog({
   const { toast } = useToast();
   const [qty, setQty] = useState<Record<string, string>>({});
   const [addedColors, setAddedColors] = useState<string[]>([]);
-  const [addedRows, setAddedRows] = useState<Row[]>([]);
+  const [addedRows, setAddedRows] = useState<MatrixRow[]>([]);
   const [pur, setPur] = useState("");
   const [sale, setSale] = useState("");
   const [mrp, setMrp] = useState("");
   const [newColor, setNewColor] = useState<string | null>(null);
   const [newSize, setNewSize] = useState<string | null>(null);
-  const tableRef = useRef<HTMLTableElement>(null);
+  const tableRef = useRef<HTMLDivElement>(null);
 
   const layout = useMemo(() => buildMatrixLayout(variants), [variants]);
   const colors = useMemo(() => [...layout.colors, ...addedColors], [layout.colors, addedColors]);
@@ -195,7 +195,7 @@ export function PurchaseColourSizeMatrixDialog({
   const rateForTotal = num(pur) || startPur;
 
   const colorTotal = (c: string) => rows.reduce((s, r) => s + num(qty[cellKey(r.key, c)]), 0);
-  const rowTotal = (r: Row) => colors.reduce((s, c) => s + num(qty[cellKey(r.key, c)]), 0);
+  const rowTotal = (r: MatrixRow) => colors.reduce((s, c) => s + num(qty[cellKey(r.key, c)]), 0);
   const totalQty = colors.reduce((s, c) => s + colorTotal(c), 0);
   const filledCells = Object.values(qty).filter((v) => num(v) > 0).length;
 
@@ -209,22 +209,24 @@ export function PurchaseColourSizeMatrixDialog({
     onClose();
   };
 
-  /** Enter / arrows: down the colour, then the top of the next colour. */
+  /**
+   * Enter / → : next box along the colour's row, then the next colour, then the next size group.
+   * ↑ / ↓ : same size in the colour above / below (same size group).
+   */
   const moveFrom = (el: HTMLElement, dir: "down" | "up" | "left" | "right") => {
-    const r = Number(el.dataset.r);
-    const c = Number(el.dataset.c);
-    let nr = r;
-    let nc = c;
-    if (dir === "down") {
-      nr = r + 1;
-      if (nr >= rows.length) {
-        nr = 0;
-        nc = c + 1;
+    const inputs = Array.from(tableRef.current?.querySelectorAll<HTMLInputElement>('input[data-matrix-qty="1"]') ?? []);
+    let next: HTMLInputElement | undefined;
+    if (dir === "left" || dir === "right") {
+      const i = inputs.indexOf(el as HTMLInputElement);
+      next = inputs[dir === "right" ? i + 1 : i - 1];
+    } else {
+      const { g, c, s: size } = el.dataset;
+      const ci = colors.indexOf(c ?? "");
+      const step = dir === "down" ? 1 : -1;
+      for (let k = ci + step; k >= 0 && k < colors.length && !next; k += step) {
+        next = inputs.find((i) => i.dataset.g === g && i.dataset.s === size && i.dataset.c === colors[k]);
       }
-    } else if (dir === "up") nr = Math.max(0, r - 1);
-    else if (dir === "left") nc = Math.max(0, c - 1);
-    else nc = Math.min(colors.length - 1, c + 1);
-    const next = tableRef.current?.querySelector<HTMLInputElement>(`input[data-r="${nr}"][data-c="${nc}"]`);
+    }
     if (next) {
       next.focus();
       next.select();
@@ -304,184 +306,189 @@ export function PurchaseColourSizeMatrixDialog({
               </div>
             </div>
 
-            <div className="max-h-[62vh] overflow-auto">
-              <table ref={tableRef} className="w-full border-separate border-spacing-0" data-testid="purchase-matrix-table">
-                <thead className="sticky top-0 z-10">
-                  <tr>
-                    <th className="w-16 bg-slate-700 px-2 py-1.5 text-center text-[13px] font-bold text-white">SIZE</th>
-                    {colors.map((c) => (
-                      <th
-                        key={c || "-"}
-                        className="min-w-[110px] border-l border-slate-600 bg-slate-800 px-2 py-1.5 text-center text-[13px] font-bold text-white"
-                        data-testid="purchase-matrix-color"
-                      >
-                        {c || "—"}
-                        {addedColors.includes(c) && (
-                          <span className="ml-1 rounded bg-amber-200 px-1 text-[10px] text-amber-900">NEW</span>
-                        )}
-                      </th>
-                    ))}
-                    <th className="w-20 border-l border-slate-600 bg-slate-700 px-2 py-1.5 text-center text-[12px] font-bold leading-tight text-white">
-                      SIZE TOTAL
-                    </th>
-                    {allowAddColor && (
-                      <th className="w-28 border-l border-slate-600 bg-slate-600 px-2 py-1 text-center">
-                        {newColor === null ? (
-                          <button
-                            type="button"
-                            className="whitespace-nowrap text-[12px] font-bold text-blue-200 hover:text-white"
-                            onClick={() => setNewColor("")}
-                          >
-                            + Add colour
-                          </button>
-                        ) : (
-                          <Input
-                            autoFocus
-                            className="h-8 bg-white text-[13px] text-slate-900"
-                            placeholder="Colour"
-                            value={newColor}
-                            onChange={(e) => setNewColor(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                addColor(newColor);
-                              } else if (e.key === "Escape") {
-                                e.stopPropagation();
-                                setNewColor(null);
-                              }
-                            }}
-                            onBlur={() => addColor(newColor)}
-                          />
-                        )}
-                      </th>
+            {/* Horizontal (Tausif, 21 Dec 2026): sizes across the top, one row per colour, one block
+                per size group; stock beside each box. */}
+            <div ref={tableRef} className="max-h-[62vh] space-y-3 overflow-auto p-3" data-testid="purchase-matrix-table">
+              {groupIds.map((gid, gi) => {
+                const g = gid || "";
+                const groupRows = rows.filter((r) => r.groupId === gid);
+                const lastGroup = gi === groupIds.length - 1;
+                const colorGroupTotal = (c: string) => groupRows.reduce((s, r) => s + num(qty[cellKey(r.key, c)]), 0);
+                const groupTotal = colors.reduce((s, c) => s + colorGroupTotal(c), 0);
+                return (
+                  <div key={`g:${g}`} className="overflow-hidden rounded-lg border border-slate-300" data-testid="purchase-matrix-group">
+                    {showGroupLabel && (
+                      <div className="bg-violet-50 px-3 py-1.5 text-[15px] font-bold text-violet-800">
+                        {(gid && sizeGroupNames?.[gid]) ? `Size group ${sizeGroupNames[gid]}` : "Other sizes"}
+                      </div>
                     )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r, ri) => (
-                    <tr key={r.key} className="hover:bg-blue-50/40">
-                      <td className="border-b bg-slate-100 px-2 py-1 text-center">
-                        <div className="text-[15px] font-extrabold text-slate-800">{r.size}</div>
-                        {showGroupLabel && (
-                          <div className="text-[10px] font-semibold text-violet-700">
-                            {(r.groupId && sizeGroupNames?.[r.groupId]) || ""}
-                          </div>
-                        )}
-                        {r.isNew && (
-                          <button
-                            type="button"
-                            className="text-[10px] font-semibold text-red-600"
-                            onClick={() => setAddedRows((p) => p.filter((x) => x.key !== r.key))}
-                          >
-                            remove
-                          </button>
-                        )}
-                      </td>
-                      {colors.map((c, ci) => {
-                        const k = cellKey(r.key, c);
-                        const val = qty[k] ?? "";
-                        const stock = stockOf(c, r.size);
-                        return (
-                          <td key={k} className="border-b border-l px-2 py-1 text-center">
-                            <div className="flex items-center justify-center gap-1.5">
-                            <input
-                              type="number"
-                              min={0}
-                              inputMode="numeric"
-                              data-matrix-qty="1"
-                              data-r={ri}
-                              data-c={ci}
-                              aria-label={`${c || "—"} size ${r.size} qty`}
-                              className={cn(
-                                "block h-8 w-16 shrink-0 rounded-md border-[1.5px] text-center text-[16px] font-extrabold outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200",
-                                num(val) > 0 ? "border-emerald-400 bg-emerald-50 text-emerald-800" : "border-slate-300 bg-white",
+                    <table className="w-full border-separate border-spacing-0">
+                      <thead>
+                        <tr>
+                          <th className="min-w-[110px] bg-slate-700 px-2 py-1.5 text-left text-[13px] font-bold text-white">COLOUR / SIZE</th>
+                          {groupRows.map((r) => (
+                            <th key={r.key} className="min-w-[100px] border-l border-slate-600 bg-slate-800 px-1 py-1 text-center text-white">
+                              <div className="text-[17px] font-extrabold leading-tight">{r.size}</div>
+                              {r.isNew && (
+                                <button
+                                  type="button"
+                                  className="text-[10px] font-semibold text-red-300 hover:text-white"
+                                  onClick={() => setAddedRows((p) => p.filter((x) => x.key !== r.key))}
+                                >
+                                  remove
+                                </button>
                               )}
-                              placeholder="0"
-                              value={val}
-                              onFocus={(e) => e.currentTarget.select()}
-                              onChange={(e) => setQty((p) => ({ ...p, [k]: e.target.value }))}
-                              onKeyDown={(e) => {
-                                if (e.ctrlKey || e.metaKey) return;
-                                const map: Record<string, "down" | "up" | "left" | "right"> = {
-                                  Enter: "down",
-                                  ArrowDown: "down",
-                                  ArrowUp: "up",
-                                  ArrowLeft: "left",
-                                  ArrowRight: "right",
-                                };
-                                const dir = map[e.key];
-                                if (dir) {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  moveFrom(e.currentTarget, dir);
-                                }
-                              }}
-                            />
-                            {stock !== undefined && (
-                              <span
-                                className={cn("w-12 whitespace-nowrap text-left text-[11px] font-bold leading-none", stock > 0 ? "text-green-600" : "text-red-600")}
-                                title="Stock now"
-                                data-testid="purchase-matrix-stock"
-                              >
-                                Stk {stock.toLocaleString("en-IN")}
-                              </span>
-                            )}
-                            </div>
-                          </td>
-                        );
-                      })}
-                      <td className="border-b border-l text-center text-[14px] font-extrabold">{rowTotal(r) || ""}</td>
-                      {allowAddColor && <td className="border-b border-l" />}
-                    </tr>
-                  ))}
-                  <tr>
-                    <td className="border-b bg-slate-100 px-1 py-0.5 text-center">
-                      {newSize === null ? (
-                        <button
-                          type="button"
-                          className="text-[12px] font-bold text-blue-600"
-                          onClick={() => setNewSize("")}
-                        >
-                          + Size
-                        </button>
-                      ) : (
-                        <Input
-                          autoFocus
-                          className="h-7 w-16 text-[13px]"
-                          placeholder="Size"
-                          value={newSize}
-                          onChange={(e) => setNewSize(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              addSize(newSize);
-                            } else if (e.key === "Escape") {
-                              e.stopPropagation();
-                              setNewSize(null);
-                            }
-                          }}
-                          onBlur={() => addSize(newSize)}
-                        />
-                      )}
-                    </td>
-                    <td colSpan={colors.length + (allowAddColor ? 2 : 1)} className="border-b" />
-                  </tr>
-                  <tr className="sticky bottom-0 bg-blue-50 text-[14px] font-extrabold text-blue-700">
-                    <td className="bg-blue-50 px-2 py-1.5 text-center">TOTAL</td>
-                    {colors.map((c) => (
-                      <td key={c || "-"} className="border-l text-center">
-                        {colorTotal(c)}
-                      </td>
-                    ))}
-                    <td className="border-l text-center" data-testid="purchase-matrix-total">
-                      {totalQty}
-                    </td>
-                    {allowAddColor && <td className="border-l" />}
-                  </tr>
-                </tbody>
-              </table>
+                            </th>
+                          ))}
+                          {lastGroup && (
+                            <th className="w-20 border-l border-slate-600 bg-slate-600 px-1 py-1 text-center">
+                              {newSize === null ? (
+                                <button
+                                  type="button"
+                                  className="whitespace-nowrap text-[12px] font-bold text-blue-200 hover:text-white"
+                                  onClick={() => setNewSize("")}
+                                >
+                                  + Size
+                                </button>
+                              ) : (
+                                <Input
+                                  autoFocus
+                                  className="h-8 w-16 bg-white text-[13px] text-slate-900"
+                                  placeholder="Size"
+                                  value={newSize}
+                                  onChange={(e) => setNewSize(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      addSize(newSize);
+                                    } else if (e.key === "Escape") {
+                                      e.stopPropagation();
+                                      setNewSize(null);
+                                    }
+                                  }}
+                                  onBlur={() => addSize(newSize)}
+                                />
+                              )}
+                            </th>
+                          )}
+                          <th className="w-16 border-l border-slate-600 bg-slate-700 px-2 py-1.5 text-center text-[12px] font-bold text-white">TOTAL</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {colors.map((c) => (
+                          <tr key={c || "-"} className="hover:bg-blue-50/40">
+                            <td className="border-b bg-slate-100 px-2 py-1 text-[15px] font-extrabold text-slate-800" data-testid="purchase-matrix-color">
+                              {c || "—"}
+                              {addedColors.includes(c) && (
+                                <span className="ml-1 rounded bg-amber-200 px-1 text-[10px] text-amber-900">NEW</span>
+                              )}
+                            </td>
+                            {groupRows.map((r) => {
+                              const k = cellKey(r.key, c);
+                              const val = qty[k] ?? "";
+                              const stock = stockOf(c, r.size);
+                              return (
+                                <td key={k} className="border-b border-l px-1.5 py-1 text-center">
+                                  <div className="flex items-center justify-center gap-1">
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      inputMode="numeric"
+                                      data-matrix-qty="1"
+                                      data-g={g}
+                                      data-c={c}
+                                      data-s={r.size}
+                                      aria-label={`${c || "—"} size ${r.size} qty`}
+                                      className={cn(
+                                        "block h-9 w-14 shrink-0 rounded-md border-[1.5px] text-center text-[17px] font-extrabold outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200",
+                                        num(val) > 0 ? "border-emerald-400 bg-emerald-50 text-emerald-800" : "border-slate-300 bg-white",
+                                      )}
+                                      placeholder="0"
+                                      value={val}
+                                      onFocus={(e) => e.currentTarget.select()}
+                                      onChange={(e) => setQty((p) => ({ ...p, [k]: e.target.value }))}
+                                      onKeyDown={(e) => {
+                                        if (e.ctrlKey || e.metaKey) return;
+                                        const map: Record<string, "down" | "up" | "left" | "right"> = {
+                                          Enter: "right",
+                                          ArrowDown: "down",
+                                          ArrowUp: "up",
+                                          ArrowLeft: "left",
+                                          ArrowRight: "right",
+                                        };
+                                        const dir = map[e.key];
+                                        if (dir) {
+                                          e.preventDefault();
+                                          e.stopPropagation();
+                                          moveFrom(e.currentTarget, dir);
+                                        }
+                                      }}
+                                    />
+                                    {stock !== undefined && (
+                                      <span
+                                        className={cn("whitespace-nowrap text-left text-[11px] font-bold leading-none", stock > 0 ? "text-green-600" : "text-red-600")}
+                                        title="Stock now"
+                                        data-testid="purchase-matrix-stock"
+                                      >
+                                        Stk {stock.toLocaleString("en-IN")}
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                              );
+                            })}
+                            {lastGroup && <td className="border-b border-l" />}
+                            <td className="border-b border-l text-center text-[15px] font-extrabold">{colorGroupTotal(c) || ""}</td>
+                          </tr>
+                        ))}
+                        <tr className="bg-blue-50 text-[14px] font-extrabold text-blue-700">
+                          <td className="px-2 py-1.5">SIZE TOTAL</td>
+                          {groupRows.map((r) => (
+                            <td key={r.key} className="border-l text-center">
+                              {rowTotal(r) || ""}
+                            </td>
+                          ))}
+                          {lastGroup && <td className="border-l" />}
+                          <td className="border-l text-center">{groupTotal}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })}
+              {allowAddColor && (
+                <div>
+                  {newColor === null ? (
+                    <button
+                      type="button"
+                      className="rounded-md border border-dashed border-blue-400 px-3 py-1 text-[13px] font-bold text-blue-600 hover:bg-blue-50"
+                      onClick={() => setNewColor("")}
+                    >
+                      + Add colour
+                    </button>
+                  ) : (
+                    <Input
+                      autoFocus
+                      className="h-8 w-40 text-[13px]"
+                      placeholder="Colour"
+                      value={newColor}
+                      onChange={(e) => setNewColor(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          addColor(newColor);
+                        } else if (e.key === "Escape") {
+                          e.stopPropagation();
+                          setNewColor(null);
+                        }
+                      }}
+                      onBlur={() => addColor(newColor)}
+                    />
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="flex w-0 min-w-full flex-wrap items-center justify-between gap-2 border-t bg-slate-50 px-4 py-2">
@@ -494,7 +501,7 @@ export function PurchaseColourSizeMatrixDialog({
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className="whitespace-nowrap rounded-full bg-blue-600 px-3 py-1 text-[14px] font-extrabold text-white">
+                <span className="whitespace-nowrap rounded-full bg-blue-600 px-3 py-1 text-[14px] font-extrabold text-white" data-testid="purchase-matrix-total">
                   Total Qty {totalQty}
                 </span>
                 <Button size="sm" variant="outline" onClick={onClose}>

@@ -3930,7 +3930,7 @@ export default function Settings() {
 
                     <SettingsToggle
                       label="Wholesale search"
-                      description="Sale Bill: product search shows each article once (all colours, size groups and prices in one row). After picking it, a window shows every colour with its sizes divided by size group, each at its own price. Default: OFF"
+                      description="Sale Bill: product search shows each article once (product name and size groups). After picking it, a compact window like Purchase shows sizes down and colours across, with stock beside each box and each size group at its own rate. Default: OFF"
                       id="sale_wholesale_search"
                       checked={(settings.sale_settings as { sale_wholesale_search?: boolean } | undefined)?.sale_wholesale_search === true}
                       onCheckedChange={(checked) =>
