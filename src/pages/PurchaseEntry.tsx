@@ -1,4 +1,5 @@
 import { posSaveBegin, posSaveMark } from "@/lib/posSaveTiming";
+import { BillQuickTabs } from "@/components/BillQuickTabs";
 import { findVariantIdByExtraBarcode, type VariantBarcodesDb } from "@/lib/data/variantBarcodes";
 import { packUnitOf, type PackUnit } from "@/lib/packUnits";
 import { isSupermarket, type BusinessTypeSettings } from "@/lib/businessType";
@@ -9997,6 +9998,7 @@ const PurchaseEntry = () => {
       {excelImportLoading && <ExcelImportLoadingOverlay progress={excelImportLoading} />}
       {/* Draft loading overlay for large bills */}
       {draftLoading && <PurchaseDraftLoadingOverlay loaded={draftLoadProgress.loaded} total={draftLoadProgress.total} />}
+      <BillQuickTabs />
       <PurchaseEntryHeader
         sectionX={entryPageSectionX}
         isEditMode={isEditMode}
