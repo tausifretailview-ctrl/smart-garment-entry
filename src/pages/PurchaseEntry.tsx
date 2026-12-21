@@ -9993,7 +9993,7 @@ const PurchaseEntry = () => {
   }
 
   return (
-    <div className={cn(entryPageShellClass, "bg-slate-50 purchase-entry-page purchase-bill-readable")} data-entry-form>
+    <div className={cn(entryPageShellClass, "bg-slate-50 purchase-entry-page purchase-bill-readable bill-text-premium")} data-entry-form>
       {excelImportLoading && <ExcelImportLoadingOverlay progress={excelImportLoading} />}
       {/* Draft loading overlay for large bills */}
       {draftLoading && <PurchaseDraftLoadingOverlay loaded={draftLoadProgress.loaded} total={draftLoadProgress.total} />}

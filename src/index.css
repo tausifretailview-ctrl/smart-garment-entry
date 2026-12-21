@@ -5292,3 +5292,150 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
 .dark .pos-cart-grid .pos-sales-cart-row > * {
   border-color: rgb(51 65 85) !important; /* slate-700 */
 }
+
+/* Sale Bill + Purchase Bill: big, bold "premium" text like the wholesale colour × size window
+   (Tausif, 21 Dec 2026: "font style like the product details added window, bigger for all
+   fields"). Laid over the readable rules above (same selectors, later in the file). */
+@media (min-width: 1024px) {
+  .bill-text-premium {
+    font-size: 16px;
+    color: #0f172a;
+  }
+  /* Header: field names small caps-like, values big and bold. */
+  .bill-text-premium .entry-vasy-key-fields .entry-key-label,
+  .bill-text-premium .entry-vasy-key-fields label {
+    font-size: 13px !important;
+    font-weight: 800 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.06em !important;
+    color: #475569 !important;
+  }
+  .bill-text-premium .entry-vasy-key-fields .entry-key-field input,
+  .bill-text-premium .entry-vasy-key-fields .entry-key-field button[role="combobox"],
+  .bill-text-premium .entry-vasy-key-fields .entry-key-field > div {
+    height: 3rem !important;
+    min-height: 3rem !important;
+    font-size: 18px !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    border-radius: 0.5rem !important;
+  }
+  .bill-text-premium .entry-vasy-key-fields .entry-key-field--party button[role="combobox"],
+  .bill-text-premium .entry-vasy-key-fields .entry-key-field--party input {
+    font-size: 19px !important;
+    font-weight: 800 !important;
+  }
+  .bill-text-premium .entry-vasy-key-fields .entry-key-field--doc-no input {
+    font-size: 18px !important;
+    font-weight: 800 !important;
+  }
+  /* Every header value (dates, Tax Type, Salesman, Sale Order...), not only the key fields. */
+  .bill-text-premium .entry-vasy-key-fields button:not([role="checkbox"]),
+  .bill-text-premium .entry-vasy-key-fields input:not([type="checkbox"]),
+  .bill-text-premium .sale-bill-details-section button[role="combobox"],
+  .bill-text-premium .sale-bill-details-section input {
+    font-size: 18px !important;
+    font-weight: 700 !important;
+    color: #0f172a;
+  }
+  /* A tick box's own name (DC Purchase) keeps its normal look. */
+  .bill-text-premium .entry-vasy-key-fields label:has(input[type="checkbox"]),
+  .bill-text-premium .entry-vasy-key-fields label:has(button[role="checkbox"]) {
+    text-transform: none !important;
+    letter-spacing: 0 !important;
+    font-size: 15px !important;
+    color: inherit !important;
+  }
+  /* Toolbar: search / scan boxes and buttons. */
+  .bill-text-premium .sale-bill-toolbar input,
+  .bill-text-premium .purchase-bill-toolbar input {
+    font-size: 16px !important;
+    font-weight: 600 !important;
+  }
+  .bill-text-premium .sale-bill-toolbar button,
+  .bill-text-premium .purchase-bill-toolbar button {
+    font-size: 15px !important;
+    font-weight: 700 !important;
+  }
+  /* Lines: dark header like the window, big bold rows. */
+  .bill-text-premium .erp-entry-lines-table thead th,
+  .bill-text-premium .erp-invoice-table-header th {
+    height: 3.1rem !important;
+    font-size: 14px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.06em !important;
+  }
+  .bill-text-premium .erp-entry-lines-table tbody tr:not(.sale-bill-pad-row),
+  .bill-text-premium .erp-entry-lines-table tbody tr.purchase-bill-line-row {
+    height: 58px;
+  }
+  .bill-text-premium .erp-entry-lines-table tbody td {
+    font-size: 17px !important;
+    font-weight: 700 !important;
+    color: #0f172a;
+  }
+  .bill-text-premium .erp-entry-lines-table tbody input,
+  .bill-text-premium .erp-entry-lines-table tbody button[role="combobox"] {
+    height: 2.6rem !important;
+    min-height: 2.6rem !important;
+    font-size: 18px !important;
+    font-weight: 800 !important;
+    border-radius: 0.375rem !important;
+  }
+  .bill-text-premium .erp-entry-lines-table tbody input.text-\[17px\] {
+    font-size: 18px !important;
+  }
+  .bill-text-premium .erp-entry-lines-table .col-product button,
+  .bill-text-premium .erp-entry-lines-table .col-product .truncate,
+  .bill-text-premium .erp-entry-lines-table .col-product div,
+  .bill-text-premium .erp-entry-lines-table .entry-line-product-desc {
+    font-size: 17px !important;
+    font-weight: 800 !important;
+    color: #0f172a !important;
+    letter-spacing: 0.01em;
+  }
+  .bill-text-premium .erp-entry-lines-table tbody .font-mono {
+    font-size: 16px !important;
+    font-weight: 700 !important;
+  }
+  .bill-text-premium .erp-entry-lines-table .pur-col-size {
+    font-size: 18px !important;
+    font-weight: 800 !important;
+  }
+  .bill-text-premium .erp-entry-lines-table tbody .text-\[11px\],
+  .bill-text-premium .erp-entry-lines-table tbody .text-\[12px\],
+  .bill-text-premium .erp-entry-lines-table tbody .text-xs {
+    font-size: 14px !important;
+    font-weight: 700 !important;
+  }
+  .bill-text-premium .erp-entry-lines-table tbody .text-\[13px\] {
+    font-size: 16px !important;
+    font-weight: 700 !important;
+  }
+  /* Footer: bigger names and boxes. */
+  .bill-text-premium .entry-page-footer label,
+  .bill-text-premium .entry-page-footer .text-\[12px\],
+  .bill-text-premium .entry-page-footer .text-\[13px\],
+  .bill-text-premium .entry-page-footer .text-\[14px\] {
+    font-size: 16px !important;
+    font-weight: 800 !important;
+  }
+  .bill-text-premium .entry-page-footer input {
+    height: 3rem !important;
+    font-size: 20px !important;
+    font-weight: 800 !important;
+  }
+  .bill-text-premium .entry-page-footer .text-\[15px\],
+  .bill-text-premium .entry-page-footer .text-\[16px\] {
+    font-size: 18px !important;
+    font-weight: 800 !important;
+  }
+  .bill-text-premium.purchase-bill-readable .entry-page-footer button {
+    font-size: 16px !important;
+    font-weight: 800 !important;
+  }
+  /* Sale Bill bottom strip shares its row with the payment buttons: its sum line stays 15px. */
+  .bill-text-premium.sale-bill-readable .entry-page-footer .font-mono.text-\[15px\] {
+    font-size: 15px !important;
+  }
+}
