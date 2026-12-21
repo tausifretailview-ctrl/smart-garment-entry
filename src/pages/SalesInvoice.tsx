@@ -561,6 +561,16 @@ export default function SalesInvoice() {
     (settingsForMarginCols as { sale_settings?: unknown } | null | undefined)?.sale_settings,
   );
   const saleMarginDefaultOn = useMemo(() => saleMarginDefaultOnCols(saleMarginSetting), [saleMarginSetting]);
+  // Settings → Sale "Item name on Sale Bill": shops that do not want Style / Category in the
+  // line name (it is saved and printed as shown). Brand discounts still match on the full name.
+  const saleItemNameOptsRef = useRef<{ hideStyle: boolean; hideCategory: boolean }>({ hideStyle: false, hideCategory: false });
+  {
+    const ss = (settingsForMarginCols as { sale_settings?: { sale_item_name_hide_style?: boolean; sale_item_name_hide_category?: boolean } | null } | null | undefined)?.sale_settings;
+    saleItemNameOptsRef.current = {
+      hideStyle: ss?.sale_item_name_hide_style === true,
+      hideCategory: ss?.sale_item_name_hide_category === true,
+    };
+  }
   /** Columns User Rights / product settings allow; the Columns button can only hide these. */
   const allowedCol = useMemo(
     () => ({
@@ -2579,7 +2589,7 @@ export default function SalesInvoice() {
           id: emptyRowIndex >= 0 ? updatedItems[emptyRowIndex].id : `row-${updatedItems.length}`,
           productId: product.id,
           variantId: variant.id,
-          productName: buildProductDisplayName(product),
+          productName: buildProductDisplayName(product, saleItemNameOptsRef.current),
           size: variant.size,
           barcode: variant.barcode || '',
           color: variant.color || product.color || '',
@@ -3184,8 +3194,8 @@ export default function SalesInvoice() {
       options?.quantity == null && !isServiceProduct ? saleAddQtyDefault : addQty;
     const descNote = (options?.description || "").trim();
     const displayName = descNote
-      ? `${buildProductDisplayName(product)} — ${descNote}`
-      : buildProductDisplayName(product);
+      ? `${buildProductDisplayName(product, saleItemNameOptsRef.current)} — ${descNote}`
+      : buildProductDisplayName(product, saleItemNameOptsRef.current);
     const typedSize = (options?.size || "").trim();
     const lineSize = typedSize || variant.size;
     // A line with its own size or description stays separate from other lines of the barcode.
@@ -3504,7 +3514,7 @@ export default function SalesInvoice() {
       const base: Omit<LineItem, "id"> = {
         productId: product.id,
         variantId: variant.id,
-        productName: buildProductDisplayName(product),
+        productName: buildProductDisplayName(product, saleItemNameOptsRef.current),
         size: variant.size,
         barcode: variant.barcode || "",
         color: variant.color || product.color || "",

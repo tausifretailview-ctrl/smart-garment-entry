@@ -110,17 +110,21 @@ export function numberToWords(num: number): string {
 }
 
 /** Build a descriptive product display name like "SHIRT-FULL SLEEVE-NIKE-FORMAL" */
-export function buildProductDisplayName(product: {
-  product_name?: string;
-  style?: string;
-  brand?: string;
-  category?: string;
-}): string {
+export function buildProductDisplayName(
+  product: {
+    product_name?: string;
+    style?: string;
+    brand?: string;
+    category?: string;
+  },
+  /** Settings → Sale "Item name on Sale Bill": leave Style and/or Category out of the name. */
+  opts?: { hideStyle?: boolean; hideCategory?: boolean },
+): string {
   const parts = [
     product.product_name,
-    product.style,
+    opts?.hideStyle ? undefined : product.style,
     product.brand,
-    product.category,
+    opts?.hideCategory ? undefined : product.category,
   ].filter(p => p && p.trim() && p.trim() !== '-');
   return parts.join('-') || product.product_name || '';
 }
