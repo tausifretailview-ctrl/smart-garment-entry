@@ -48,6 +48,7 @@ import {
 import { fetchAllSaleItems, fetchProductsByIds, fetchSaleReturnItemsWithDcFlag } from "@/utils/fetchAllRows";
 import { isHeldOrCancelledSale, isParkedHoldNumberSale } from "@/utils/posHoldBill";
 import { allDcDocumentIds, saleReturnAmountsWithoutDc, withoutDcLines } from "@/utils/gstDcExclusion";
+import { buildGstr3bJson, buildHsnSummaryJson, downloadJson, returnPeriod } from "@/utils/gstReportJson";
 import { buildGstr1Json, type Gstr1Bill, type Gstr1Build, type Gstr1Input, type Gstr1Issue } from "@/utils/gstr1Json";
 import { debitNoteGstr1Lines, debitNoteTaxHeads, isDebitNoteSale } from "@/utils/debitNote";
 import { fetchDebitNoteDetailsByIds, fetchPeriodDebitNoteTaxHeads } from "@/utils/debitNoteData";
@@ -1336,6 +1337,25 @@ const GSTReports = () => {
     await exportToExcel(flattenGstr3bForExcel(gstr3bData), "GSTR3B_Summary", "Summary");
   };
 
+  /** GSTR-3B in the GSTN return format (for GST software / CA); the portal fills 3B online. */
+  const exportGstr3bToJson = () => {
+    if (!gstr3bData) return;
+    const json = buildGstr3bJson({
+      gstin: businessInfo.gstin,
+      fromYmd: fromDate,
+      toYmd: toDate,
+      outward: gstr3bData.outwardSupplies,
+      zeroRated: gstr3bData.zeroRated,
+      itc: gstr3bData.itcAvailable,
+    });
+    downloadJson(json, `GSTR3B_${json.gstin || "GSTIN"}_${json.ret_period}`);
+  };
+
+  const exportHsnToJson = () => {
+    const json = buildHsnSummaryJson(businessInfo.gstin, fromDate, toDate, hsnData);
+    downloadJson(json, `HSN_Summary_${fromDate}_to_${toDate}`);
+  };
+
   // UI-3: Combined GSTR-1 Excel export
   const exportGSTR1ToExcel = async () => {
     if (!gstr1Data) return;
@@ -1433,6 +1453,36 @@ const GSTReports = () => {
       })),
       "B2B_Sales",
       "B2B Sales",
+    );
+  };
+
+  const exportB2BSalesJson = () => {
+    downloadJson(
+      {
+        gstin: businessInfo.gstin.trim().toUpperCase(),
+        fp: returnPeriod(fromDate, toDate),
+        from: fromDate,
+        to: toDate,
+        bills: b2bRows.map((r) => ({
+          billNo: r.invoiceNo,
+          date: r.invoiceDate,
+          customerName: r.partyName,
+          gstin: r.gstin,
+          taxableValue: round2(r.taxableValue),
+          cgst: round2(r.cgst),
+          sgst: round2(r.sgst),
+          igst: round2(r.igst),
+          total: round2(r.invoiceValue),
+        })),
+        totals: {
+          taxableValue: round2(b2bTotals.taxable),
+          cgst: round2(b2bTotals.cgst),
+          sgst: round2(b2bTotals.sgst),
+          igst: round2(b2bTotals.igst),
+          total: round2(b2bTotals.total),
+        },
+      },
+      `B2B_Sales_${fromDate}_to_${toDate}`,
     );
   };
 
@@ -1845,6 +1895,16 @@ const GSTReports = () => {
                   <Download className="h-3.5 w-3.5 mr-1" />
                   Export Excel
                 </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 border-slate-200"
+                  onClick={exportB2BSalesJson}
+                  disabled={b2bRows.length === 0}
+                >
+                  <FileText className="h-3.5 w-3.5 mr-1" />
+                  Export JSON
+                </Button>
               </div>
             </div>
 
@@ -1930,10 +1990,22 @@ const GSTReports = () => {
                   Monthly summary for {format(new Date(fromDate), "MMM yyyy")}
                 </p>
               </div>
-              <Button variant="outline" size="sm" className="h-8 border-slate-200" onClick={exportGstr3bToExcel}>
-                <Download className="h-3.5 w-3.5 mr-1" />
-                Export Excel
-              </Button>
+              <div className="flex gap-1.5 flex-wrap">
+                <Button variant="outline" size="sm" className="h-8 border-slate-200" onClick={exportGstr3bToExcel}>
+                  <Download className="h-3.5 w-3.5 mr-1" />
+                  Export Excel
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 border-slate-200"
+                  onClick={exportGstr3bToJson}
+                  title="GSTR-3B in the GSTN JSON format, for GST software or your CA"
+                >
+                  <FileText className="h-3.5 w-3.5 mr-1" />
+                  Export JSON
+                </Button>
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -2040,15 +2112,21 @@ const GSTReports = () => {
                 <h2 className="text-base font-bold text-teal-700">HSN-wise Summary</h2>
                 <p className="text-sm text-muted-foreground">Summary of outward supplies by HSN code</p>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 border-slate-200"
-                onClick={() => void exportToExcel(hsnData, "HSN_Summary", "HSN")}
-              >
-                <Download className="h-3.5 w-3.5 mr-1" />
-                Export Excel
-              </Button>
+              <div className="flex gap-1.5 flex-wrap">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 border-slate-200"
+                  onClick={() => void exportToExcel(hsnData, "HSN_Summary", "HSN")}
+                >
+                  <Download className="h-3.5 w-3.5 mr-1" />
+                  Export Excel
+                </Button>
+                <Button variant="outline" size="sm" className="h-8 border-slate-200" onClick={exportHsnToJson}>
+                  <FileText className="h-3.5 w-3.5 mr-1" />
+                  Export JSON
+                </Button>
+              </div>
             </div>
             <ScrollArea className="h-[400px] rounded-md border border-slate-200">
               <Table>

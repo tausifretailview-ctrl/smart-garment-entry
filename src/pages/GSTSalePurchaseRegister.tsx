@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import { useDashboardFilterPersistence } from "@/hooks/useDashboardFilterPersistence";
 import { restoreDashboardFilters, WINDOW_FILTER_IDS } from "@/lib/dashboardFilterPersistence";
 import { format, startOfMonth, endOfMonth, startOfQuarter, endOfQuarter, subMonths } from "date-fns";
-import { ArrowLeft, FileSpreadsheet, Download, Calendar, Building2, AlertTriangle } from "lucide-react";
+import { ArrowLeft, FileSpreadsheet, FileJson, Download, Calendar, Building2, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,6 +39,7 @@ import { InsightsKpiCard } from "@/components/business-insights/insightsLayout";
 import { ResetPersistedFiltersButton } from "@/components/ResetPersistedFiltersButton";
 import { getOrgSettingsRow } from "@/hooks/useSettings";
 import { useQueryClient } from "@tanstack/react-query";
+import { downloadJson } from "@/utils/gstReportJson";
 
 type PeriodType = "custom" | "this-month" | "last-month" | "this-quarter" | "last-quarter" | "this-fy" | "last-fy";
 
@@ -60,7 +61,7 @@ const GSTSalePurchaseRegister = () => {
   const [fromDate, setFromDate] = useState(format(startOfMonth(today), "yyyy-MM-dd"));
   const [toDate, setToDate] = useState(format(endOfMonth(today), "yyyy-MM-dd"));
   const [periodType, setPeriodType] = useState<PeriodType>("this-month");
-  const [isExporting, setIsExporting] = useState(false);
+  const [isExporting, setIsExporting] = useState<false | "excel" | "json">(false);
   const [stats, setStats] = useState<{
     salesCount: number;
     posSalesCount: number;
@@ -149,13 +150,13 @@ const GSTSalePurchaseRegister = () => {
     setToDate(format(end, "yyyy-MM-dd"));
   };
 
-  const handleExport = async () => {
+  const handleExport = async (kind: "excel" | "json" = "excel") => {
     if (!currentOrganization?.id) {
       toast({ title: "Error", description: "Organization not found", variant: "destructive" });
       return;
     }
 
-    setIsExporting(true);
+    setIsExporting(kind);
 
     try {
       // Fetch settings for business info
@@ -633,6 +634,28 @@ const GSTSalePurchaseRegister = () => {
         purchaseReturnCount: purchaseReturnRegister.length,
       });
 
+      if (kind === "json") {
+        downloadJson(
+          {
+            businessName,
+            gstin: businessGSTIN,
+            from: fromDate,
+            to: toDate,
+            sales: salesRegister,
+            posSales: posSalesRegister,
+            saleReturns: saleReturnRegister,
+            purchases: purchaseRegister,
+            purchaseReturns: purchaseReturnRegister,
+          },
+          `GST_Register_${businessGSTIN || "GSTIN"}_${fromDate}_to_${toDate}`,
+        );
+        toast({
+          title: "Export Successful",
+          description: `GST Register JSON saved with ${salesRegister.length} invoice sales, ${posSalesRegister.length} POS sales, ${saleReturnRegister.length} sale returns, ${purchaseRegister.length} purchases, ${purchaseReturnRegister.length} purchase returns.`,
+        });
+        return;
+      }
+
       // Generate and download Excel
       const workbook = await generateGSTRegisterExcel(
         salesRegister,
@@ -689,14 +712,25 @@ const GSTSalePurchaseRegister = () => {
               </p>
             </div>
           </div>
-          <Button
-            onClick={handleExport}
-            disabled={isExporting}
-            className="h-9 gap-2 shrink-0 bg-blue-600 hover:bg-blue-700 text-white"
-          >
-            <Download className="h-4 w-4" />
-            {isExporting ? "Generating…" : "Export to Excel"}
-          </Button>
+          <div className="flex gap-2 shrink-0">
+            <Button
+              onClick={() => void handleExport("excel")}
+              disabled={!!isExporting}
+              className="h-9 gap-2 shrink-0 bg-blue-600 hover:bg-blue-700 text-white"
+            >
+              <Download className="h-4 w-4" />
+              {isExporting === "excel" ? "Generating…" : "Export to Excel"}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => void handleExport("json")}
+              disabled={!!isExporting}
+              className="h-9 gap-2 shrink-0"
+            >
+              <FileJson className="h-4 w-4" />
+              {isExporting === "json" ? "Generating…" : "Export to JSON"}
+            </Button>
+          </div>
         </div>
 
         {/* Period filters — full-width row */}
