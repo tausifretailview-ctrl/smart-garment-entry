@@ -36,8 +36,15 @@ import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { STALE_LIVE } from "@/lib/queryStaleTimes";
 import { whatsappShareUrl } from "@/lib/storefrontShare";
-import { POS_WEBSITE_ENQUIRY_PARAM } from "@/lib/websiteEnquiryBill";
+import {
+  POS_WEBSITE_ENQUIRY_PARAM,
+  SALE_BILL_WEBSITE_ORDER_STATE,
+  readWebsiteBillScreen,
+  writeWebsiteBillScreen,
+  type WebsiteBillScreen,
+} from "@/lib/websiteEnquiryBill";
 import { WEBSITE_HELD_STOCK_QUERY_HEAD } from "@/lib/websiteHeldStock";
+import { fetchWebsiteOrderPieces, type WebsiteOrderPieceInfo } from "@/lib/websiteOrderBookIo";
 import {
   ORDER_STATUS_LABEL,
   STORE_ORDER_PREFIX,
@@ -47,6 +54,7 @@ import {
   orderStockNote,
   parseWebsiteOrderMessage,
   websiteOrderCustomerPaymentText,
+  websiteOrderPieceRefs,
   websiteOrderPaymentShareText,
 } from "@/lib/websiteOrderBook";
 import { formatDateTimeDMY } from "@/lib/dateDisplay";
@@ -74,7 +82,7 @@ const TONE: Record<"amber" | "slate" | "emerald", string> = {
 /**
  * Website → Order Book: orders the shopper placed and paid for on the website. Each open order
  * holds its stock on the website (SQL 190). The shop first checks the money in its bank and
- * presses Approve payment; only an approved order can be billed (Make bill → POS), and the saved
+ * presses Approve payment; only an approved order can be billed (Make bill → POS or Sale Bill), and the saved
  * bill takes the stock out and marks the order Billed. Cancel frees the held stock.
  */
 export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
@@ -106,6 +114,20 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
 
   const all = ordersQuery.data ?? [];
   const rows = all.filter((row) => (filter === "all" ? true : row.status === filter));
+  // Photo + barcode of each ordered size, to check the piece before billing (21 Dec 2026).
+  const pieceRefs = rows.flatMap((row) => websiteOrderPieceRefs(row));
+  const pieceVariantIds = [...new Set(pieceRefs.map((p) => p.variantId).filter((v): v is string => !!v))].sort();
+  const pieceBarcodes = [...new Set(pieceRefs.filter((p) => !p.variantId).map((p) => p.barcode).filter((b): b is string => !!b))].sort();
+  const piecesQuery = useQuery({
+    queryKey: ["website_enquiries", orgId, "order-book-pieces", pieceVariantIds.join(","), pieceBarcodes.join(",")],
+    enabled: !!orgId && (pieceVariantIds.length > 0 || pieceBarcodes.length > 0),
+    staleTime: 5 * 60_000,
+    queryFn: () => fetchWebsiteOrderPieces(orgId!, pieceVariantIds, pieceBarcodes),
+  });
+  const pieceInfo = (ref: { variantId: string | null; barcode: string | null }): WebsiteOrderPieceInfo | null =>
+    (ref.variantId ? piecesQuery.data?.byVariant.get(ref.variantId) : ref.barcode ? piecesQuery.data?.byBarcode.get(ref.barcode) : null) ??
+    null;
+
   const counts: Record<OrderFilter, number> = {
     new: all.filter((r) => r.status === "new").length,
     contacted: all.filter((r) => r.status === "contacted").length,
@@ -140,7 +162,15 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
     return true;
   };
 
-  const makeBill = (row: WebsiteEnquiry) => orgNavigate(`/pos-sales?${POS_WEBSITE_ENQUIRY_PARAM}=${row.id}`);
+  // Make bill opens POS or Sale Bill (Tausif, 21 Dec 2026: wholesale shops bill in Sale Bill).
+  // The last one used is remembered, so "Approve & make bill" opens the same screen.
+  const [billScreen, setBillScreen] = useState<WebsiteBillScreen>(() => readWebsiteBillScreen(orgId));
+  const makeBill = (row: WebsiteEnquiry, screen: WebsiteBillScreen = billScreen) => {
+    setBillScreen(screen);
+    writeWebsiteBillScreen(orgId, screen);
+    if (screen === "sale-bill") orgNavigate("/sales-invoice", { state: { [SALE_BILL_WEBSITE_ORDER_STATE]: row.id } });
+    else orgNavigate(`/pos-sales?${POS_WEBSITE_ENQUIRY_PARAM}=${row.id}`);
+  };
 
   const approvePayment = async (row: WebsiteEnquiry, thenBill: boolean) => {
     const ok = await setStatus(row, "contacted");
@@ -177,7 +207,7 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
         <TabsContent value={filter} className="mt-0 flex flex-1 min-h-0 flex-col focus-visible:outline-none">
           <InsightsPanel
             title="Website order book"
-            subtitle="Orders placed on your website. Check the money in your bank, press Approve payment, then Make bill (the bill takes the stock out). Until then the pieces stay held on the website."
+            subtitle="Orders placed on your website. Check the money in your bank, press Approve payment, then Make bill in POS or Sale Bill (the bill takes the stock out). Until then the pieces stay held on the website."
             className="flex-1 min-h-0"
             footer={
               <span className="text-xs text-muted-foreground">
@@ -232,7 +262,48 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
                         ) : null}
                       </TableCell>
                       <TableCell className={cn(INSIGHTS_BODY_CELL, "text-xs text-slate-800")}>
-                        {order.lines.length > 0
+                        {websiteOrderPieceRefs(row).length > 0 ? (
+                          <div className="flex flex-col gap-1.5" data-testid="website-order-pieces">
+                            {websiteOrderPieceRefs(row).map((ref, i) => {
+                              const info = pieceInfo(ref);
+                              const priceLine = order.lines[i];
+                              const sizeColour = [info?.size && info.size !== "None" ? info.size : null, info?.color]
+                                .filter(Boolean)
+                                .join(" · ");
+                              return (
+                                <div key={`${ref.variantId ?? ref.barcode}-${i}`} className="flex items-start gap-2">
+                                  {info?.imageUrl ? (
+                                    <a href={info.imageUrl} target="_blank" rel="noreferrer" title="Open photo">
+                                      <img
+                                        src={info.imageUrl}
+                                        alt={info.productName}
+                                        loading="lazy"
+                                        className="h-14 w-14 shrink-0 rounded border border-slate-200 bg-white object-cover"
+                                      />
+                                    </a>
+                                  ) : (
+                                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded border border-dashed border-slate-200 text-[10px] text-slate-400">
+                                      {piecesQuery.isLoading ? "…" : "No photo"}
+                                    </div>
+                                  )}
+                                  <div className="min-w-0">
+                                    <div className="font-medium text-slate-900">
+                                      {info?.productName ?? priceLine?.text ?? "Product"}
+                                      <span className="font-normal text-slate-500"> × {ref.qty}</span>
+                                      {priceLine?.price && priceLine.qty === ref.qty ? (
+                                        <span className="font-normal text-slate-500"> @ {priceLine.price}</span>
+                                      ) : null}
+                                    </div>
+                                    {sizeColour ? <div className="text-slate-600">{sizeColour}</div> : null}
+                                    <div className="font-mono text-[11px] text-slate-700">
+                                      Barcode {info?.barcode || ref.barcode || "—"}
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : order.lines.length > 0
                           ? order.lines.map((line, i) => (
                               <div key={i} className="whitespace-nowrap">
                                 <span className="font-medium">{line.text}</span>
@@ -328,16 +399,29 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
                               </Button>
                             ) : null}
                             {readyToBill ? (
-                              <Button
-                                type="button"
-                                size="sm"
-                                className="h-8 px-2 text-xs"
-                                title="Open POS with this customer and the ordered pieces. Saving the bill takes the stock out and marks the order Billed."
-                                onClick={() => makeBill(row)}
-                              >
-                                <Receipt className="mr-1 h-3.5 w-3.5" />
-                                Make bill
-                              </Button>
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    className="h-8 px-2 text-xs"
+                                    title="Open POS or Sale Bill with this customer and the ordered pieces. Saving the bill takes the stock out and marks the order Billed."
+                                    data-testid="website-order-make-bill"
+                                  >
+                                    <Receipt className="mr-1 h-3.5 w-3.5" />
+                                    Make bill
+                                    <ChevronDown className="ml-1 h-3.5 w-3.5" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem onSelect={() => makeBill(row, "pos")}>
+                                    In POS{billScreen === "pos" ? " (last used)" : ""}
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onSelect={() => makeBill(row, "sale-bill")}>
+                                    In Sale Bill{billScreen === "sale-bill" ? " (last used)" : ""}
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
                             ) : null}
                             <Button
                               type="button"
@@ -391,7 +475,7 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
                 if (toApprove) void approvePayment(toApprove, true);
               }}
             >
-              Approve &amp; make bill
+              Approve &amp; bill in {billScreen === "sale-bill" ? "Sale Bill" : "POS"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -211,7 +211,13 @@ import { fetchOlderStockData, boughtOnByVariant, isOlderStockHintOn, olderStockF
 import { useGodownsEnabled } from "@/hooks/useIndustrialMode";
 import { useOpenSettlementVariantIds, SETTLEMENT_LOCK_TOAST_DURATION_MS, settlementLockedAddToast, getSettlementLockedCartItems, settlementLockedSaveToast } from "@/hooks/useOpenSettlementVariantIds";
 import { useStockValidation, type KnownVariantStock } from "@/hooks/useStockValidation";
-import { useWebsiteHeldOrders, websiteHeldStock } from "@/lib/websiteHeldStock";
+import { WEBSITE_HELD_STOCK_QUERY_HEAD, useWebsiteHeldOrders, websiteHeldStock } from "@/lib/websiteHeldStock";
+import { SALE_BILL_WEBSITE_ORDER_STATE, websiteEnquiryBillPrefill, websiteOrderBillLines } from "@/lib/websiteEnquiryBill";
+import { isWebsiteOrder, orderNeedsApproval, parseWebsiteOrderMessage } from "@/lib/websiteOrderBook";
+import { markWebsiteOrderBilled } from "@/lib/websiteOrderBookIo";
+import { websiteFrom } from "@/lib/websiteDb";
+import type { WebsiteEnquiry } from "@/lib/websiteTypes";
+import { createOrGetCustomer, findCustomerByNormalizedPhone } from "@/utils/customerUtils";
 import { ONLINE_TAG_IN_PICKED_ROW, WebsiteOnlineTag } from "@/components/WebsiteOnlineTag";
 import {
   insertSaleItemsInChunks,
@@ -493,10 +499,26 @@ export default function SalesInvoice() {
   const refreshInvoiceDashboardAfterPrint = useCallback(() => {
     flushScheduledSalesInvalidation(currentOrganization?.id, { notifyPos: false });
   }, [currentOrganization?.id, flushScheduledSalesInvalidation]);
-  const { checkStock, validateCartStock, allowNegativeStock } = useStockValidation();
+  /**
+   * Website order being billed here (Website → Order Book → Make bill → In Sale Bill, Dec 2026).
+   * Saving the new bill marks the order Billed; New / opening another bill drops it.
+   */
+  const [billingWebsiteOrderId, setBillingWebsiteOrderIdState] = useState<string | null>(null);
+  const billingWebsiteOrderRef = useRef<string | null>(null);
+  const setBillingWebsiteOrderId = useCallback((id: string | null) => {
+    billingWebsiteOrderRef.current = id;
+    setBillingWebsiteOrderIdState(id);
+  }, []);
+  // Its own held pieces are the ones this bill sells: no "Booked online" warning for them.
+  const { checkStock, validateCartStock, allowNegativeStock } = useStockValidation({
+    billingWebsiteOrderId: () => billingWebsiteOrderRef.current,
+  });
   // "ONLINE" tag on sizes booked on the website (search list and bill lines).
   const websiteHeldOrdersQuery = useWebsiteHeldOrders(currentOrganization?.id);
-  const websiteHeld = useMemo(() => websiteHeldStock(websiteHeldOrdersQuery.data), [websiteHeldOrdersQuery.data]);
+  const websiteHeld = useMemo(
+    () => websiteHeldStock(websiteHeldOrdersQuery.data, billingWebsiteOrderId),
+    [websiteHeldOrdersQuery.data, billingWebsiteOrderId],
+  );
   const [showStockIssueDialog, setShowStockIssueDialog] = useState(false);
   const [stockIssuePresentation, setStockIssuePresentation] = useState<StockIssuePresentation | null>(null);
 
@@ -1738,6 +1760,173 @@ export default function SalesInvoice() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per navigation
   }, [location.state?.fromQuotationId, currentOrganization?.id]);
+
+  // Website → Order Book → Make bill → "In Sale Bill" (Tausif, 21 Dec 2026: the shop bills in
+  // Sale Bill, not POS). Fills the shopper as customer (found by mobile, else added to Customer
+  // Master), the ordered pieces and qty, the delivery address and the order text as the note.
+  // Saving the bill takes the stock out and marks the order Billed.
+  const websiteOrderLoadRef = useRef<string | null>(null);
+  useEffect(() => {
+    const orderId = location.state?.[SALE_BILL_WEBSITE_ORDER_STATE] as string | undefined;
+    const orgId = currentOrganization?.id;
+    if (!orderId || !orgId || websiteOrderLoadRef.current === orderId) return;
+    websiteOrderLoadRef.current = orderId;
+    const clearState = () => {
+      // Drop the state so coming back to this tab does not load the order again.
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: {} });
+    };
+    const hasLines = lineItems.some((item) => item.productId !== "");
+    if (editingInvoiceId || hasLines) {
+      toast({
+        variant: "destructive",
+        title: "Finish or clear the current bill first",
+        description: "Then press Make bill → In Sale Bill again in Website → Order Book.",
+      });
+      websiteOrderLoadRef.current = null;
+      clearState();
+      return;
+    }
+    void (async () => {
+      try {
+        const { data, error } = await websiteFrom("website_enquiries")
+          .select("*")
+          .eq("id", orderId)
+          .eq("organization_id", orgId)
+          .maybeSingle();
+        if (error || !data) throw error || new Error("Website order not found");
+        const row = data as unknown as WebsiteEnquiry;
+        if (isWebsiteOrder(row) && orderNeedsApproval(row.status)) {
+          toast({
+            variant: "destructive",
+            title: "Approve the payment first",
+            description: "Website → Order Book → Approve payment, after you see the money in your bank.",
+          });
+          return;
+        }
+        if (row.status === "converted" || row.status === "closed") {
+          toast({
+            variant: "destructive",
+            title: row.status === "converted" ? "This website order is already billed" : "This website order is cancelled",
+          });
+          return;
+        }
+        const prefill = websiteEnquiryBillPrefill(row);
+        const parsed = parseWebsiteOrderMessage(row.message);
+        const shipTo = [parsed.address, parsed.pincode ? `PIN ${parsed.pincode}` : null].filter(Boolean).join(", ");
+
+        // Customer: same mobile in Customer Master, else add the shopper (Sale Bill needs a party).
+        let customer: Record<string, unknown> | null = null;
+        if (prefill.customerPhone) {
+          customer = await findCustomerByNormalizedPhone(prefill.customerPhone, orgId);
+        }
+        if (!customer && (prefill.customerName || prefill.customerPhone)) {
+          try {
+            const created = await createOrGetCustomer({
+              customer_name: prefill.customerName,
+              phone: prefill.customerPhone || undefined,
+              address: shipTo || undefined,
+              organization_id: orgId,
+            });
+            customer = created.customer as Record<string, unknown>;
+            void queryClient.invalidateQueries({ queryKey: ["customers"] });
+          } catch (custErr) {
+            console.error("Website order customer:", custErr);
+            toast({
+              variant: "destructive",
+              title: "Pick the customer",
+              description: `${prefill.customerName || "The shopper"} ${prefill.customerPhone || ""} could not be added to Customer Master. Pick or add the customer, then save.`,
+            });
+          }
+        }
+        if (customer?.id) {
+          const customerId = String(customer.id);
+          const meta = await fetchCustomerInvoiceDetails(orgId, customerId);
+          setSelectedCustomerId(customerId);
+          setSelectedCustomer({
+            id: customerId,
+            customer_name: meta?.customer_name ?? customer.customer_name,
+            phone: meta?.phone ?? customer.phone ?? null,
+            email: meta?.email ?? customer.email ?? null,
+            address: meta?.address ?? customer.address ?? null,
+            gst_number: meta?.gst_number ?? null,
+            transport_details: meta?.transport_details || "",
+          });
+        }
+        setInvoiceDate(new Date());
+        setDueDate(new Date());
+        setNotes(prefill.notes);
+        setShowNotesSection(true);
+        if (shipTo) setShippingAddress(shipTo);
+        // Set before the pieces are added: they are this order's own held pieces (no warning).
+        setBillingWebsiteOrderId(isWebsiteOrder(row) ? row.id : null);
+
+        const { byVariant, barcodesWithoutVariant } = websiteOrderBillLines(row);
+        const variantIds = Object.keys(byVariant);
+        let added = 0;
+        if (variantIds.length > 0) {
+          const { data: variants, error: vErr } = await supabase
+            .from("product_variants")
+            .select(`
+          id, barcode, size, color, stock_qty, sale_price, mrp, pur_price, product_id, active,
+          last_purchase_sale_price, last_purchase_mrp, last_purchase_date,
+          products!inner(
+            id, product_name, brand, hsn_code, gst_per, sale_gst_percent, purchase_gst_percent,
+            category, style, color, product_type, organization_id, size_group_id,
+            sale_discount_type, sale_discount_value, uom, status, deleted_at
+          )
+        `)
+            .eq("organization_id", orgId)
+            .in("id", variantIds);
+          if (vErr) throw vErr;
+          const byId = new Map(((variants || []) as any[]).map((v) => [v.id as string, v]));
+          // Order of the shopper's cart.
+          for (const variantId of variantIds) {
+            const variant = byId.get(variantId);
+            if (!variant?.products) continue;
+            const masterSale = parseFloat(String(variant.sale_price || 0)) || 0;
+            const masterMrp = variant.mrp ? parseFloat(String(variant.mrp)) : masterSale;
+            await addProductToInvoice(
+              variant.products,
+              variant,
+              // Master rate, without the last-purchase / customer price question per line.
+              { sale_price: masterSale, mrp: masterMrp },
+              {
+                skipSizeGrid: true,
+                skipQtyDialog: true,
+                quantity: byVariant[variantId],
+                knownStock: knownStockOfScan(variant.products, variant),
+              },
+            );
+            added += 1;
+          }
+        }
+        // Orders saved before order lines existed: scan their barcodes (1 each).
+        for (const code of barcodesWithoutVariant) {
+          await searchAndAddProductRef.current(code);
+          added += 1;
+        }
+        toast({
+          title: "Website order loaded",
+          description:
+            added > 0
+              ? "Check quantities and rates, then save. Saving marks the order Billed in Website → Order Book."
+              : "No ordered pieces were found. Add them by barcode, then save.",
+        });
+      } catch (err) {
+        console.error("Website order → Sale Bill:", err);
+        setBillingWebsiteOrderId(null);
+        toast({ variant: "destructive", title: "Could not open this website order" });
+      } finally {
+        clearState();
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state?.[SALE_BILL_WEBSITE_ORDER_STATE], currentOrganization?.id]);
+
+  // Opening another bill for edit: it is not the website order's bill.
+  useEffect(() => {
+    if (editingInvoiceId && billingWebsiteOrderRef.current) setBillingWebsiteOrderId(null);
+  }, [editingInvoiceId, setBillingWebsiteOrderId]);
 
   // Load invoice for duplication when navigated from dashboard
   useEffect(() => {
@@ -5398,6 +5587,25 @@ Thank you for choosing us!`;
         if (linkedSaleOrderId) await linkSaleOrderAfterSave(saleData.id, saleNumber);
         setLinkedSaleOrderId("");
 
+        // Bill made from a website order (Order Book → Make bill → In Sale Bill): mark it Billed.
+        const websiteOrderId = billingWebsiteOrderRef.current;
+        setBillingWebsiteOrderId(null);
+        if (websiteOrderId && currentOrganization?.id) {
+          const websiteOrgId = currentOrganization.id;
+          void markWebsiteOrderBilled(websiteOrderId, saleData.id).then((ok) => {
+            if (ok) {
+              void queryClient.invalidateQueries({ queryKey: ["website_enquiries", websiteOrgId] });
+              void queryClient.invalidateQueries({ queryKey: [WEBSITE_HELD_STOCK_QUERY_HEAD, websiteOrgId] });
+            } else {
+              toast({
+                variant: "destructive",
+                title: "Website order not marked Billed",
+                description: "Set it to Billed in Website → Order Book.",
+              });
+            }
+          });
+        }
+
         // Bill made from a quotation: mark the quotation Confirmed (best effort, bill is already saved).
         const fromQuotation = fromQuotationRef.current;
         fromQuotationRef.current = null;
@@ -6425,6 +6633,7 @@ Thank you for choosing us!`;
                 setShippingInstructions("");
                 setEditingInvoiceId(null);
                 setDuplicateOf(null);
+                setBillingWebsiteOrderId(null);
                 setOriginalItemsForEdit([]);
                 resetPaidInvoiceGuard();
                 setSavedInvoiceData(null);

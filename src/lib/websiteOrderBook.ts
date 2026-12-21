@@ -237,3 +237,37 @@ export function websiteOrderCustomerPaymentText(row: PaymentShareRow, shopName?:
   if (pay.length) parts.push("", ...pay);
   return parts.join("\n");
 }
+
+/** One ordered piece to show in Order Book: variant id (or barcode for older orders) and qty. */
+export type WebsiteOrderPieceRef = { variantId: string | null; barcode: string | null; qty: number };
+
+/**
+ * Pieces of an order in cart order, so the shop can check photo and barcode before billing
+ * (Tausif, 21 Dec 2026). Order lines (SQL 190) first; older orders fall back to booked pieces.
+ */
+export function websiteOrderPieceRefs(
+  row: Pick<WebsiteEnquiry, "barcode" | "booked_pieces"> & Partial<Pick<WebsiteEnquiry, "order_lines">>,
+): WebsiteOrderPieceRef[] {
+  const lines = cleanLines(row.order_lines);
+  if (lines.length > 0) {
+    const out: WebsiteOrderPieceRef[] = [];
+    for (const line of lines) {
+      const hit = out.find((p) => p.variantId === line.variant_id);
+      if (hit) hit.qty += line.qty;
+      else out.push({ variantId: line.variant_id, barcode: null, qty: line.qty });
+    }
+    return out;
+  }
+  const pieces = Array.isArray(row.booked_pieces) ? row.booked_pieces : [];
+  const out: WebsiteOrderPieceRef[] = [];
+  for (const piece of pieces) {
+    const variantId = String(piece?.variant_id ?? "").trim() || null;
+    const barcode = String(piece?.barcode ?? "").trim() || null;
+    if (!variantId && !barcode) continue;
+    if (out.some((p) => (variantId && p.variantId === variantId) || (!variantId && barcode && p.barcode === barcode))) continue;
+    out.push({ variantId, barcode, qty: 1 });
+  }
+  const single = String(row.barcode ?? "").trim();
+  if (out.length === 0 && single) out.push({ variantId: null, barcode: single, qty: 1 });
+  return out;
+}

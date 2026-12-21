@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { websiteEnquiryBillPrefill } from "./websiteEnquiryBill";
+import { websiteEnquiryBillPrefill, websiteOrderBillLines } from "./websiteEnquiryBill";
 
 describe("websiteEnquiryBillPrefill", () => {
   it("fills the shopper, booked barcodes and the order note", () => {
@@ -30,5 +30,34 @@ describe("websiteEnquiryBillPrefill", () => {
     });
     expect(prefill.barcodes).toEqual(["77"]);
     expect(prefill.notes).toBe("Website order");
+  });
+});
+
+describe("websiteOrderBillLines (Sale Bill from a website order)", () => {
+  it("uses the order lines' qty per variant", () => {
+    const out = websiteOrderBillLines({
+      barcode: "111",
+      booked_pieces: [{ variant_id: "v1", barcode: "111" }],
+      order_lines: [
+        { variant_id: "v1", qty: 2 },
+        { variant_id: "v2", qty: 1 },
+      ],
+    });
+    expect(out.byVariant).toEqual({ v1: 2, v2: 1 });
+    expect(out.barcodesWithoutVariant).toEqual([]);
+  });
+
+  it("falls back to booked pieces, then barcodes, for older orders", () => {
+    const out = websiteOrderBillLines({
+      barcode: "222",
+      booked_pieces: [{ variant_id: "v9", barcode: "999" }, { barcode: "222" }],
+      order_lines: null,
+    });
+    expect(out.byVariant).toEqual({ v9: 1 });
+    expect(out.barcodesWithoutVariant).toEqual(["222"]);
+  });
+
+  it("bills the single barcode of an order without pieces", () => {
+    expect(websiteOrderBillLines({ barcode: "333", booked_pieces: null }).barcodesWithoutVariant).toEqual(["333"]);
   });
 });
