@@ -241,6 +241,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocation } from "react-router-dom";
 import { MAX_WINDOWS, useWindowTabs } from "@/contexts/WindowTabsContext";
+import { BillQuickTabs } from "@/components/BillQuickTabs";
 import {
   clampMarkdownPercent,
   combinedDiscountPercent,
@@ -6710,6 +6711,7 @@ Thank you for choosing us!`;
   return (
     <TooltipProvider delayDuration={200}>
     <div className={cn(entryPageShellClass, "sale-bill-workspace bg-slate-50 dark:bg-background sale-bill-readable")} data-entry-form>
+      <BillQuickTabs />
       {/* Professional Header Bar */}
       <header className="bg-gradient-to-r from-slate-900 to-slate-800 shrink-0 flex flex-col">
         <div className={cn("entry-page-header-row h-[52px] flex items-center gap-2", entryPageSectionX)}>
