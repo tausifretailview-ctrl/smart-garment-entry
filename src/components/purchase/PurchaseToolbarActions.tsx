@@ -27,17 +27,17 @@ export function PurchaseToolbarButtons({
   onPrefetchAddProduct: () => void;
 }) {
   return (
-    <div className="flex items-center gap-2 shrink-0 flex-wrap">
-      <Button onClick={onImportExcel} variant="outline" size="sm" className="h-10 gap-2 border-slate-300" disabled={importing}>
+    <div className="flex items-center gap-2 shrink-0">
+      <Button onClick={onImportExcel} variant="outline" size="sm" className="h-10 gap-1.5 px-2.5 whitespace-nowrap border-slate-300" disabled={importing}>
         <FileSpreadsheet className="h-4 w-4" />
-        <span className="hidden xl:inline">Import&nbsp;</span>Excel
+        <span className="hidden 2xl:inline">Import&nbsp;</span>Excel
       </Button>
       {photoImportOn && (
         <Button
           onClick={onImportPhoto}
           variant="outline"
           size="sm"
-          className="h-10 gap-2 border-teal-300 text-teal-700"
+          className="h-10 gap-1.5 px-2.5 whitespace-nowrap border-teal-300 text-teal-700"
           disabled={importing || isBillLocked}
           title="Read a supplier bill photo into this purchase"
         >
@@ -51,11 +51,11 @@ export function PurchaseToolbarButtons({
         onFocus={onPrefetchAddProduct}
         variant="outline"
         size="sm"
-        className="h-10 gap-2 border-slate-300"
+        className="h-10 gap-1.5 px-2.5 whitespace-nowrap border-slate-300"
         disabled={isBillLocked}
       >
         <Plus className="h-4 w-4" />
-        Add<span className="hidden xl:inline">&nbsp;New</span>&nbsp;Product
+        Add<span className="hidden 2xl:inline">&nbsp;New</span>&nbsp;Product
       </Button>
     </div>
   );
@@ -63,7 +63,7 @@ export function PurchaseToolbarButtons({
 
 export function PurchaseTotalQtyBadge({ totalQty }: { totalQty: number }) {
   return (
-    <div className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-lg ml-auto shrink-0">
+    <div className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 px-3 2xl:px-4 py-2 rounded-lg ml-auto shrink-0 whitespace-nowrap">
       <span className="text-[12px] font-semibold text-white/80">Total Qty</span>
       <span className="text-[18px] font-black text-white tabular-nums font-mono leading-none">{totalQty}</span>
     </div>

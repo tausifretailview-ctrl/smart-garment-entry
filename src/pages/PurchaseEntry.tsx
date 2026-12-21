@@ -10055,7 +10055,8 @@ const PurchaseEntry = () => {
         {isBillLocked && <PurchaseLockedBanner onUnlock={() => setShowUnlockConfirm(true)} />}
 
         <section className={cn("purchase-bill-toolbar bg-slate-50 border-b border-slate-200 py-2 shrink-0", entryPageSectionX)}>
-          <div className="flex items-center gap-3 flex-wrap">
+          {/* One row on PC: search box shrinks, labels shorten on narrower screens. */}
+          <div className="flex items-center gap-2 2xl:gap-3 flex-wrap lg:flex-nowrap">
             {sheetSettingOn && (
               <div
                 role="radiogroup"
@@ -10109,32 +10110,20 @@ const PurchaseEntry = () => {
               </div>
             )}
             <div className="flex items-center gap-2 shrink-0">
-              <span className={cn("text-sm", entryMode === "grid" ? "font-semibold text-foreground" : "text-muted-foreground")}>
-                Size Grid
+              <span className={cn("text-sm whitespace-nowrap", entryMode === "grid" ? "font-semibold text-foreground" : "text-muted-foreground")}>
+                <span className="hidden 2xl:inline">Size </span>Grid
               </span>
               <Switch
                 id="entry-mode"
                 checked={entryMode === "inline"}
                 onCheckedChange={(checked) => setEntryMode(checked ? "inline" : "grid")}
               />
-              <span className={cn("text-sm", entryMode === "inline" ? "font-semibold text-foreground" : "text-muted-foreground")}>
-                Inline Rows
+              <span className={cn("text-sm whitespace-nowrap", entryMode === "inline" ? "font-semibold text-foreground" : "text-muted-foreground")}>
+                Inline<span className="hidden 2xl:inline"> Rows</span>
               </span>
             </div>
 
-            <Button
-              type="button"
-              size="sm"
-              variant={repurchaseMode ? "default" : "outline"}
-              className="h-10 shrink-0"
-              disabled={isBillLocked}
-              onClick={() => setRepurchaseMode((prev) => !prev)}
-            >
-              <RotateCcw className="h-4 w-4 mr-1.5" />
-              Re-purchase<span className="hidden xl:inline">&nbsp;(existing product)</span>
-            </Button>
-
-              <div ref={searchDropdownRef} className="relative flex-1 min-w-[200px] xl:min-w-[280px]">
+              <div ref={searchDropdownRef} className="relative flex-1 min-w-[160px] xl:min-w-[220px]">
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
                   <Input
@@ -10272,11 +10261,6 @@ const PurchaseEntry = () => {
 
             <PurchaseTotalQtyBadge totalQty={lineItems.reduce((sum, item) => sum + item.qty, 0)} />
           </div>
-          {repurchaseMode && (
-            <p className="text-xs text-primary font-medium mt-2">
-              Re-purchase mode active — select an existing product from search to enter qty and new prices only.
-            </p>
-          )}
         </section>
 
         <section className={cn("purchase-bill-lines-panel flex-1 min-h-0 pb-1 overflow-hidden bg-slate-100 relative", entryPageSectionX)}>
