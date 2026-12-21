@@ -8,7 +8,7 @@
  *   product with each colour on its own line and size | qty boxes.
  * - search_name_only: the search list shows each product name once (no brand/category/colour
  *   chips); details come in the size window after the pick.
- * - hide_category_style_brand: category, style and brand are not shown on the purchase bill.
+ * - hide_category_style_brand: category, style and brand are not shown on the purchase bill lines and search (Add New Product still shows them, so the product master gets them).
  * - manual_barcode_edit: click a line's barcode to type or scan the shop's own barcode.
  */
 export type WholesalePurchaseOptions = {
