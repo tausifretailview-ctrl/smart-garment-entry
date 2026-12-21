@@ -3377,7 +3377,7 @@ export default function Settings() {
                   <SettingsToggle
                     id="wholesale_hide_category_style_brand"
                     label="Wholesale: hide category, style and brand"
-                    description="Category, style and brand are not shown on the purchase bill (item name, search list and Add New Product form)."
+                    description="Category, style and brand are not shown on the purchase bill (item name and search list). Add New Product still shows them."
                     checked={settings.purchase_settings?.wholesale_hide_category_style_brand === true}
                     onCheckedChange={(checked) =>
                       setSettings({

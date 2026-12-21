@@ -9649,7 +9649,6 @@ const PurchaseEntry = () => {
       initialBarcode={productDialogInitialBarcode}
       onUseExistingProduct={handleUseExistingProductFromDialog}
       onUseExistingProductSizes={handleUseExistingProductSizesFromDialog}
-      hideCategoryStyleBrand={wholesaleOpts.hideCategoryStyleBrand}
       createdInPurchase
     />
   );
