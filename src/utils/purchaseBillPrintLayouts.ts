@@ -141,6 +141,34 @@ export function purchasePrintNetRate(line: PurchaseBillPrintLine): number {
   return line.purPrice;
 }
 
+/** GST on a line's amount (line total × GST %), rounded to paise. */
+export function purchasePrintLineGst(lineTotal: number, gstPercent: number): number {
+  return Math.round((Number(lineTotal) || 0) * (Number(gstPercent) || 0)) / 100;
+}
+
+/** Rate with GST added: net rate × (1 + GST %), rounded to paise. */
+export function purchasePrintRateWithGst(netRate: number, gstPercent: number): number {
+  return Math.round((Number(netRate) || 0) * (100 + (Number(gstPercent) || 0))) / 100;
+}
+
+const PURCHASE_BILL_PDF_GST_INCL_KEY = "purchase_bill_pdf_gst_inclusive";
+
+export function readPurchaseBillPdfGstInclusive(orgId?: string | null): boolean {
+  try {
+    return localStorage.getItem(`${PURCHASE_BILL_PDF_GST_INCL_KEY}:${orgId || "default"}`) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function persistPurchaseBillPdfGstInclusive(on: boolean, orgId?: string | null): void {
+  try {
+    localStorage.setItem(`${PURCHASE_BILL_PDF_GST_INCL_KEY}:${orgId || "default"}`, on ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+}
+
 export function purchaseBillPrintSizeColumns(lines: PurchaseBillPrintLine[]): string[] {
   return collectSizesOnBill(toPivotLines(lines));
 }
