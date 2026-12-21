@@ -48,10 +48,10 @@ type Props = {
   isLoading?: boolean;
 };
 
-type Row = { key: string; size: string; groupId: string | null; isNew?: boolean };
+export type MatrixRow = { key: string; size: string; groupId: string | null; isNew?: boolean };
 
-const rowKeyOf = (groupId: string | null | undefined, size: string) => `${groupId || ""}|${size}`;
-const cellKey = (rowKey: string, color: string) => `${rowKey}::${color}`;
+export const rowKeyOf = (groupId: string | null | undefined, size: string) => `${groupId || ""}|${size}`;
+export const cellKey = (rowKey: string, color: string) => `${rowKey}::${color}`;
 const num = (s: string | undefined) => {
   const n = Number(String(s ?? "").trim());
   return Number.isFinite(n) && n > 0 ? n : 0;
@@ -59,7 +59,7 @@ const num = (s: string | undefined) => {
 
 /** Rows (sizes, per size group) and columns (colours) of the window. */
 export function buildMatrixLayout(variants: MatrixVariant[]) {
-  const rows = new Map<string, Row>();
+  const rows = new Map<string, MatrixRow>();
   const colors: string[] = [];
   for (const v of variants) {
     const k = rowKeyOf(v.size_group_id, v.size);
@@ -85,7 +85,7 @@ export function buildMatrixLayout(variants: MatrixVariant[]) {
  */
 export function buildMatrixItems(args: {
   variants: MatrixVariant[];
-  rows: Row[];
+  rows: MatrixRow[];
   colors: string[];
   qty: Record<string, string>;
   prices: { pur?: string; sale?: string; mrp?: string };
@@ -152,7 +152,7 @@ export function PurchaseColourSizeMatrixDialog({
   const { toast } = useToast();
   const [qty, setQty] = useState<Record<string, string>>({});
   const [addedColors, setAddedColors] = useState<string[]>([]);
-  const [addedRows, setAddedRows] = useState<Row[]>([]);
+  const [addedRows, setAddedRows] = useState<MatrixRow[]>([]);
   const [pur, setPur] = useState("");
   const [sale, setSale] = useState("");
   const [mrp, setMrp] = useState("");
@@ -195,7 +195,7 @@ export function PurchaseColourSizeMatrixDialog({
   const rateForTotal = num(pur) || startPur;
 
   const colorTotal = (c: string) => rows.reduce((s, r) => s + num(qty[cellKey(r.key, c)]), 0);
-  const rowTotal = (r: Row) => colors.reduce((s, c) => s + num(qty[cellKey(r.key, c)]), 0);
+  const rowTotal = (r: MatrixRow) => colors.reduce((s, c) => s + num(qty[cellKey(r.key, c)]), 0);
   const totalQty = colors.reduce((s, c) => s + colorTotal(c), 0);
   const filledCells = Object.values(qty).filter((v) => num(v) > 0).length;
 

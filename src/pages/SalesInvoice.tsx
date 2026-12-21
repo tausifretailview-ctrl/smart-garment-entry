@@ -127,10 +127,10 @@ import { useMobileERP } from "@/hooks/useMobileERP";
 import { FinancerDetailsForm, FinancerDetails } from "@/components/FinancerDetailsForm";
 
 import { SizeGridDialog } from "@/components/SizeGridDialog";
+import { SaleColourSizeMatrixDialog } from "@/components/sales-invoice/SaleColourSizeMatrixDialog";
 import { variantSizeGroupResolver } from "@/utils/saleOrderProductSearch";
 import type { SizeGroupDef } from "@/utils/stockSearchGrouping";
 import {
-  formatSearchPriceRange,
   groupSaleBillSearchRows,
   isSaleWholesaleSearchOn,
   type SaleBillSearchGroup,
@@ -6471,19 +6471,14 @@ Thank you for choosing us!`;
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold text-foreground truncate">{product.product_name}</p>
                         <div className="flex flex-wrap items-center gap-1 mt-0.5">
-                          {product.brand && <span className="text-[11px] bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-1.5 py-0.5 rounded">{product.brand}</span>}
-                          {group.colors.map((c) => (
-                            <span key={c} className="text-[11px] bg-muted text-muted-foreground px-1.5 py-0.5 rounded">{c}</span>
-                          ))}
                           {group.sizeGroups.map((sg) => (
                             <span key={sg.key} className="text-[11px] bg-primary/10 text-primary px-1.5 py-0.5 rounded font-semibold">
-                              {sg.label} · {formatSearchPriceRange(sg.minPrice, sg.maxPrice)}
+                              {sg.label}
                             </span>
                           ))}
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <p className="text-sm font-bold text-primary">{formatSearchPriceRange(group.minPrice, group.maxPrice)}</p>
                         <p className={cn("text-[11px] font-medium", stockDisp > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-destructive")}>
                           Stock: {stockDisp}
                         </p>
@@ -6625,7 +6620,11 @@ Thank you for choosing us!`;
         {creditLimitDialog}
         {saleExcelImportDialogs}
         {printConfirmDialog}
-        <SizeGridDialog open={showSizeGrid} onClose={() => { setShowSizeGrid(false); setSizeGridLoading(false); }} product={sizeGridProduct} variants={sizeGridVariants} onConfirm={handleSizeGridConfirm} showStock validateStock={!allowNegativeStock} title="Enter Size-wise Qty" isLoading={sizeGridLoading} allowMultiColor={noBarcodeMode || wholesaleSearchOn} sizeGroupNames={wholesaleSearchOn ? sizeGroupNames : undefined} showGroupPrice={wholesaleSearchOn} />
+        {wholesaleSearchOn ? (
+          <SaleColourSizeMatrixDialog open={showSizeGrid} onClose={() => { setShowSizeGrid(false); setSizeGridLoading(false); }} product={sizeGridProduct} variants={sizeGridVariants} onConfirm={(items) => void handleSizeGridConfirm(items)} sizeGroupNames={sizeGroupNames} validateStock={!allowNegativeStock} isLoading={sizeGridLoading} />
+        ) : (
+          <SizeGridDialog open={showSizeGrid} onClose={() => { setShowSizeGrid(false); setSizeGridLoading(false); }} product={sizeGridProduct} variants={sizeGridVariants} onConfirm={handleSizeGridConfirm} showStock validateStock={!allowNegativeStock} title="Enter Size-wise Qty" isLoading={sizeGridLoading} allowMultiColor={noBarcodeMode} />
+        )}
         <div style={{ position: 'absolute', left: '-9999px', top: 0 }}>
           {savedInvoiceData?.invoiceNumber && (savedInvoiceData?.filledItems?.length ?? 0) > 0 ? (
             <InvoiceWrapper customerId={savedInvoiceData?.customer?.id || selectedCustomer?.id || null} ref={printRef} template={effectiveInvoicePrintTemplate} billNo={savedInvoiceData.invoiceNumber} date={invoiceDate} dueDate={dueDate} customerName={savedInvoiceData?.customer?.customer_name || selectedCustomer?.customer_name || ""} customerAddress={savedInvoiceData?.customer?.address || selectedCustomer?.address || ""} shippingAddress={savedInvoiceData?.shippingAddress || ""} customerMobile={savedInvoiceData?.customer?.phone || selectedCustomer?.phone || ""} customerGSTIN={savedInvoiceData?.customer?.gst_number || selectedCustomer?.gst_number || ""} customerTransportDetails={savedInvoiceData?.customer?.transport_details || selectedCustomer?.transport_details || ""} b2bDetails={savedInvoiceData?.b2bDetails as SaleB2BDetails | null | undefined} items={(savedInvoiceData.filledItems).map((item: any, index: number) => ({ sr: index + 1, particulars: item.productName, productId: item.productId, size: item.size, barcode: item.barcode || "", hsn: item.hsnCode || "", sp: item.salePrice, mrp: item.mrp, qty: item.quantity, rate: item.salePrice, total: item.lineTotal, color: item.color || "", gstPercent: item.gstPercent || 0, discountPercent: ((item.markdownPercent || 0) > 0 ? persistedLineDiscount(item).discount_percent : item.discountPercent) || 0 }))} subTotal={savedInvoiceData?.grossAmount ?? grossAmount} discount={savedInvoiceData?.totalDiscount ?? totalDiscount} grandTotal={savedInvoiceData?.netAmount ?? netAmount} notes={savedInvoiceData?.notes ?? notes} pointsBalance={savedInvoiceData?.pointsBalance} pointsRedeemed={savedInvoiceData?.pointsRedeemed} otherCharges={savedInvoiceData?.otherCharges ?? otherCharges} roundOff={savedInvoiceData?.roundOff ?? roundOff} paymentMethod={formatInvoicePaymentModeFallback(savedInvoiceData?.paymentMethod)} taxType={savedInvoiceData?.taxType ?? taxType} financerDetails={financerDetails} />
@@ -7330,32 +7329,20 @@ Thank you for choosing us!`;
                             className="cursor-pointer py-2 group"
                             data-testid="sale-wholesale-search-row"
                           >
-                            <div className="flex flex-col w-full gap-1">
-                              <div className="flex justify-between items-center gap-2">
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <span className="font-medium truncate group-data-[selected=true]:text-white">{product.product_name}</span>
-                                  {product.brand && <span className={`text-xs bg-muted ${chip}`}>{product.brand}</span>}
-                                  {product.category && <span className={`text-xs bg-muted text-muted-foreground ${chip}`}>{product.category}</span>}
-                                </div>
-                                <span className="font-semibold text-primary whitespace-nowrap group-data-[selected=true]:text-white">
-                                  {formatSearchPriceRange(group.minPrice, group.maxPrice)}
-                                </span>
+                            {/* Simple row (Tausif, 21 Dec): product name and size groups only; colours,
+                                prices and stock by size are in the window after picking it. */}
+                            <div className="flex w-full items-center justify-between gap-2">
+                              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                <span className="truncate text-[15px] font-semibold group-data-[selected=true]:text-white">{product.product_name}</span>
+                                {group.sizeGroups.map((sg) => (
+                                  <span key={sg.key} className={`bg-primary/10 text-primary text-xs font-semibold ${chip}`}>
+                                    {sg.label}
+                                  </span>
+                                ))}
                               </div>
-                              <div className="flex justify-between items-start gap-2 text-xs text-muted-foreground group-data-[selected=true]:text-white/80">
-                                <div className="flex gap-1.5 flex-wrap">
-                                  {group.colors.map((c) => (
-                                    <span key={c} className={`bg-accent/50 text-accent-foreground font-medium ${chip}`}>{c}</span>
-                                  ))}
-                                  {group.sizeGroups.map((sg) => (
-                                    <span key={sg.key} className={`bg-primary/10 text-primary font-semibold ${chip}`}>
-                                      {sg.label} · {formatSearchPriceRange(sg.minPrice, sg.maxPrice)}
-                                    </span>
-                                  ))}
-                                </div>
-                                <span className={`whitespace-nowrap ${stockDisp > 5 ? 'text-green-600' : 'text-orange-500'} group-data-[selected=true]:text-white/90`}>
-                                  Stock: {stockDisp}
-                                </span>
-                              </div>
+                              <span className={`whitespace-nowrap text-xs ${stockDisp > 5 ? 'text-green-600' : 'text-orange-500'} group-data-[selected=true]:text-white/90`}>
+                                Stock: {stockDisp}
+                              </span>
                             </div>
                           </CommandItem>
                             );
@@ -8220,6 +8207,19 @@ Thank you for choosing us!`;
       {printConfirmDialog}
 
       {/* Size Grid Dialog */}
+      {wholesaleSearchOn ? (
+        // Wholesale search: the compact colour × size window of Purchase, each size group at its rate.
+        <SaleColourSizeMatrixDialog
+          open={showSizeGrid}
+          onClose={() => { setShowSizeGrid(false); setSizeGridLoading(false); }}
+          product={sizeGridProduct}
+          variants={sizeGridVariants}
+          onConfirm={(items) => void handleSizeGridConfirm(items)}
+          sizeGroupNames={sizeGroupNames}
+          validateStock={!allowNegativeStock}
+          isLoading={sizeGridLoading}
+        />
+      ) : (
       <SizeGridDialog
         open={showSizeGrid}
         onClose={() => { setShowSizeGrid(false); setSizeGridLoading(false); }}
@@ -8231,11 +8231,9 @@ Thank you for choosing us!`;
         title="Enter Size-wise Qty (Stock Validated)"
         isLoading={sizeGridLoading}
         // Wholesale (no barcode): every colour of the product in one grid, like Purchase.
-        // Wholesale search: every colour, sizes split by size group with each group's price.
-        allowMultiColor={noBarcodeMode || wholesaleSearchOn}
-        sizeGroupNames={wholesaleSearchOn ? sizeGroupNames : undefined}
-        showGroupPrice={wholesaleSearchOn}
+        allowMultiColor={noBarcodeMode}
       />
+      )}
 
 
 
