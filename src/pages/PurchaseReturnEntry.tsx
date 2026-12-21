@@ -32,7 +32,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Loader2, CalendarIcon, Trash2, Search, Barcode, ChevronLeft, Save, X, RotateCcw } from "lucide-react";
+import { Loader2, CalendarIcon, Trash2, Search, Barcode, ChevronLeft, Save, X, RotateCcw, Plus } from "lucide-react";
 import { FormPageSkeleton } from "@/components/skeletons/FormPageSkeleton";
 import { format } from "date-fns";
 import { cn, sortSearchResults } from "@/lib/utils";
@@ -73,6 +73,17 @@ import {
   lookupVariantRowsByScan,
   pickBestVariantScanRow,
 } from "@/utils/lookupVariantByScan";
+import {
+  type PurchaseReturnManualLine,
+  emptyManualLine,
+  isFilledManualLine,
+  isMissingManualLinesColumnError,
+  manualLineProblem,
+  manualLinesForSave,
+  MANUAL_LINES_SQL_MISSING_MESSAGE,
+  parseManualLines,
+  withManualLineTotal,
+} from "@/utils/purchaseReturnManualLines";
 
 /** Rupees to the paisa. */
 const round2 = (n: number): number => Math.round((Number(n) || 0) * 100) / 100;
@@ -255,6 +266,9 @@ const PurchaseReturnEntry = () => {
   const [searchResults, setSearchResults] = useState<ProductVariant[]>([]);
   const [showSearch, setShowSearch] = useState(false);
   const [lineItems, setLineItems] = useState<LineItem[]>([]);
+  // Hand-typed non-stock lines (scheme, discount, CM given against the supplier).
+  const [manualLines, setManualLines] = useState<PurchaseReturnManualLine[]>([]);
+  const editHadManualLinesRef = useRef(false);
   const [returnDate, setReturnDate] = useState<Date>(new Date());
   const [grossAmount, setGrossAmount] = useState(0);
   const [gstAmount, setGstAmount] = useState(0);
@@ -367,6 +381,7 @@ const PurchaseReturnEntry = () => {
     setReturnNumber(data.returnNumber || "");
     setReturnDate(data.returnDate ? new Date(data.returnDate) : new Date());
     setLineItems(data.lineItems || []);
+    setManualLines(parseManualLines(data.manualLines));
     setTaxType(data.taxType || "exclusive");
     setDiscountPercent(data.discountPercent || 0);
     setDiscountAmount(data.discountAmount || 0);
@@ -393,12 +408,13 @@ const PurchaseReturnEntry = () => {
 
   // Update current data for auto-save whenever form data changes
   useEffect(() => {
-    if (lineItems.length > 0) {
+    if (lineItems.length > 0 || manualLines.length > 0) {
       updateCurrentData({
         returnData,
         returnNumber,
         returnDate: returnDate.toISOString(),
         lineItems,
+        manualLines,
         taxType,
         discountPercent,
         discountAmount,
@@ -410,7 +426,7 @@ const PurchaseReturnEntry = () => {
     } else {
       updateCurrentData(null);
     }
-  }, [returnData, returnNumber, returnDate, lineItems, taxType, discountPercent, discountAmount, roundOff, roundOffManual, isEditMode, editId, updateCurrentData]);
+  }, [returnData, returnNumber, returnDate, lineItems, manualLines, taxType, discountPercent, discountAmount, roundOff, roundOffManual, isEditMode, editId, updateCurrentData]);
 
   // Start auto-save
   useEffect(() => {
@@ -509,6 +525,7 @@ const PurchaseReturnEntry = () => {
 
           const typedReturn = returnRecord as any;
           hydrateReturnHeader(typedReturn);
+          const loadedManualLines = parseManualLines(typedReturn.manual_lines);
 
           const { data: items, error: itemsError } = await supabase
             .from("purchase_return_items" as any)
@@ -575,10 +592,14 @@ const PurchaseReturnEntry = () => {
               isDc: typedReturn.is_dc === true || (typedReturn.is_dc == null && Number(typedReturn.gst_amount || 0) === 0),
               grossAmount: Number(typedReturn.gross_amount || 0),
               gstAmount: Number(typedReturn.gst_amount || 0),
-              lineTotal: loadedItems.reduce((sum, it) => sum + (Number(it.line_total) || 0), 0),
+              lineTotal:
+                loadedItems.reduce((sum, it) => sum + (Number(it.line_total) || 0), 0) +
+                loadedManualLines.reduce((sum, it) => sum + (Number(it.line_total) || 0), 0),
             }),
           );
           setLineItems(loadedItems);
+          editHadManualLinesRef.current = loadedManualLines.length > 0;
+          setManualLines(loadedManualLines);
         };
 
         await Promise.race([
@@ -648,11 +669,17 @@ const PurchaseReturnEntry = () => {
   });
 
   useEffect(() => {
-    const totals = calculatePurchaseReturnTotals(lineItems, taxType, discountAmount);
+    const totals = calculatePurchaseReturnTotals(
+      [...lineItems, ...manualLines.filter(isFilledManualLine)],
+      taxType,
+      discountAmount,
+    );
     setGrossAmount(totals.grossAmount);
     setGstAmount(totals.gstAmount);
     setNetAmount(totals.netAmount);
-  }, [lineItems, taxType, discountAmount]);
+  }, [lineItems, manualLines, taxType, discountAmount]);
+
+  const hasAnyLine = lineItems.length > 0 || manualLines.some(isFilledManualLine);
 
   // Net before round off (DC: no GST), and the final net the return is saved at.
   const netBeforeRoundOff = taxType === "dc" ? round2(grossAmount - discountAmount) : netAmount;
@@ -660,8 +687,8 @@ const PurchaseReturnEntry = () => {
 
   useEffect(() => {
     if (roundOffManual) return;
-    setRoundOff(lineItems.length > 0 ? purchaseReturnAutoRoundOff(netBeforeRoundOff) : 0);
-  }, [netBeforeRoundOff, roundOffManual, lineItems.length]);
+    setRoundOff(hasAnyLine ? purchaseReturnAutoRoundOff(netBeforeRoundOff) : 0);
+  }, [netBeforeRoundOff, roundOffManual, hasAnyLine]);
 
   // If DC mode is enabled, force per-line GST% to 0 so save/print are consistent.
   useEffect(() => {
@@ -673,16 +700,30 @@ const PurchaseReturnEntry = () => {
     });
   }, [isDC, lineItems]);
 
+  const linesGrossForDiscount = () =>
+    lineItems.reduce((sum, r) => sum + r.line_total, 0) +
+    manualLines.filter(isFilledManualLine).reduce((sum, r) => sum + r.line_total, 0);
+
+  const addManualLine = () => {
+    setManualLines((prev) => [...prev, emptyManualLine(isDC ? 0 : 18)]);
+  };
+  const updateManualLine = (id: string, patch: Partial<PurchaseReturnManualLine>) => {
+    setManualLines((prev) => prev.map((l) => (l.id === id ? withManualLineTotal({ ...l, ...patch }) : l)));
+  };
+  const removeManualLine = (id: string) => {
+    setManualLines((prev) => prev.filter((l) => l.id !== id));
+  };
+
   // Sync discount percent and amount
   const handleDiscountPercentChange = (percent: number) => {
     setDiscountPercent(percent);
-    const gross = lineItems.reduce((sum, r) => sum + r.line_total, 0);
+    const gross = linesGrossForDiscount();
     setDiscountAmount(round2(gross * percent / 100));
   };
 
   const handleDiscountAmountChange = (amount: number) => {
     setDiscountAmount(amount);
-    const gross = lineItems.reduce((sum, r) => sum + r.line_total, 0);
+    const gross = linesGrossForDiscount();
     setDiscountPercent(gross > 0 ? round2((amount / gross) * 100) : 0);
   };
 
@@ -1388,13 +1429,35 @@ const PurchaseReturnEntry = () => {
       return;
     }
 
-    if (lineItems.length === 0) {
+    const filledManualLines = manualLines.filter(isFilledManualLine);
+    if (lineItems.length === 0 && filledManualLines.length === 0) {
       toast({
         title: "Error",
-        description: "Please add at least one item",
+        description: "Please add at least one item or manual line",
         variant: "destructive",
       });
       return;
+    }
+    for (let i = 0; i < filledManualLines.length; i++) {
+      const problem = manualLineProblem(filledManualLines[i], i);
+      if (problem) {
+        toast({ title: "Manual line", description: problem, variant: "destructive" });
+        return;
+      }
+    }
+    // Manual lines are kept in purchase_returns.manual_lines (SQL207). Stop before saving if the
+    // column is missing, or the totals would include lines that are not saved.
+    const sendManualLines = filledManualLines.length > 0 || (isEditMode && editHadManualLinesRef.current);
+    if (filledManualLines.length > 0) {
+      const { error: colErr } = await supabase.from("purchase_returns" as any).select("manual_lines").limit(1);
+      if (colErr) {
+        toast({
+          title: "Manual lines",
+          description: isMissingManualLinesColumnError(colErr) ? MANUAL_LINES_SQL_MISSING_MESSAGE : colErr.message,
+          variant: "destructive",
+        });
+        return;
+      }
     }
 
     // Settings -> Purchase -> "Allow typing the return number": a changed number is kept.
@@ -1494,6 +1557,11 @@ const PurchaseReturnEntry = () => {
         })();
         updatePayload.discount_amount = discountAmount;
         updatePayload.discount_percent = discountPercent;
+        if (sendManualLines) {
+          const ml = manualLinesForSave(manualLines, isDC);
+          updatePayload.manual_lines = ml.length > 0 ? ml : null;
+          fallbackUpdatePayload.manual_lines = updatePayload.manual_lines;
+        }
         const itemsPayload = lineItems.map((item) => buildPurchaseReturnItemPayload(item, isDC));
 
         // Run the two independent operations in parallel for faster save.
@@ -1624,12 +1692,17 @@ const PurchaseReturnEntry = () => {
           discount_amount: discountAmount,
           discount_percent: discountPercent,
         };
+        if (filledManualLines.length > 0) {
+          headerPayload.manual_lines = manualLinesForSave(manualLines, isDC);
+        }
 
         // Plan Phase 2 (returns): number, header and lines in one database transaction, so a
         // return is never left without its lines. Unknown columns (is_dc before its SQL) are
         // dropped by the database. Old steps below while the SQL is missing or the switch is off.
         let returnRecord: any = null;
-        if (isAtomicBillSaveEnabled((settings as { sale_settings?: Record<string, unknown> } | null)?.sale_settings)) {
+        // The one-transaction save needs at least one stock line; a return of manual lines only
+        // goes through the steps below.
+        if (lineItems.length > 0 && isAtomicBillSaveEnabled((settings as { sale_settings?: Record<string, unknown> } | null)?.sale_settings)) {
           const atomic = await saveReturnWithItemsAtomic(
             supabase,
             "purchase_return",
@@ -1691,7 +1764,7 @@ const PurchaseReturnEntry = () => {
           }));
 
           const itemsToInsertWithoutDc = stripIsDcFromItems(itemsToInsertWithDc as any[]);
-          try {
+          if (itemsToInsertWithDc.length > 0) try {
             const itemsInsertRes = await supabase
               .from("purchase_return_items" as any)
               .insert(itemsToInsertWithDc);
@@ -2218,6 +2291,17 @@ const PurchaseReturnEntry = () => {
               }}
               className="h-11 border-slate-300"
             />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={addManualLine}
+              title="Add a line by hand that is not stock: scheme, discount, CM given to a customer, etc."
+              data-testid="add-manual-line"
+              className="h-11 border-slate-300 font-bold gap-1.5"
+            >
+              <Plus className="h-4 w-4" />
+              Manual line
+            </Button>
             <div className="flex items-center gap-2 bg-slate-900 text-white px-4 py-2.5 rounded-lg ml-auto shrink-0">
               <span className="text-[13px] font-bold opacity-80">Total Qty</span>
               <span className="font-black tabular-nums text-[18px]">{totalReturnQty}</span>
@@ -2403,11 +2487,121 @@ const PurchaseReturnEntry = () => {
                   ))}
                 </TableBody>
               </Table>
-            ) : (
+            ) : manualLines.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-16 text-black/45">
                 <Search className="h-10 w-10 mb-3 opacity-40" />
                 <p className="text-sm font-semibold">Scan barcode or search products to add return lines</p>
                 <p className="text-xs mt-1">Or load items from an original supplier invoice above</p>
+                <p className="text-xs mt-1">For a scheme, discount or CM, press "Manual line"</p>
+              </div>
+            ) : null}
+            {manualLines.length > 0 && (
+              <div className="border-t-2 border-slate-300" data-testid="manual-lines">
+                <div className="flex items-center justify-between px-3 py-2 bg-amber-50 border-b border-amber-200">
+                  <span className="text-[13px] font-extrabold uppercase tracking-wide text-amber-900">
+                    Manual lines (no stock): scheme, discount, CM
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={addManualLine}
+                    className="h-8 px-2 text-[12px] font-bold gap-1 text-amber-900"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Add
+                  </Button>
+                </div>
+                <Table className="table-fixed w-full min-w-[820px] border-separate border-spacing-0 erp-desktop-table">
+                  <TableHeader>
+                    <TableRow className="bg-slate-100 hover:bg-slate-100">
+                      <TableHead className="w-[40px] text-center uppercase font-bold text-slate-700 h-9">#</TableHead>
+                      <TableHead className="text-left uppercase font-bold text-slate-700 h-9">Product / description</TableHead>
+                      <TableHead className="w-[110px] text-center uppercase font-bold text-slate-700 h-9">HSN</TableHead>
+                      <TableHead className="w-[80px] text-center uppercase font-bold text-slate-700 h-9">Qty</TableHead>
+                      <TableHead className="w-[120px] text-right uppercase font-bold text-slate-700 h-9">
+                        {taxType === "inclusive" ? "Rate (incl. GST)" : "Rate"}
+                      </TableHead>
+                      <TableHead className="w-[80px] text-center uppercase font-bold text-slate-700 h-9">GST%</TableHead>
+                      <TableHead className="w-[110px] text-right uppercase font-bold text-slate-700 h-9">Total</TableHead>
+                      <TableHead className="w-[44px] h-9" />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {manualLines.map((ml, idx) => (
+                      <TableRow key={ml.id} className="hover:bg-amber-50/40">
+                        <TableCell className="text-center text-slate-500 font-mono py-1">{idx + 1}</TableCell>
+                        <TableCell className="py-1">
+                          <Input
+                            value={ml.description}
+                            autoFocus={idx === manualLines.length - 1 && !ml.description}
+                            onChange={(e) => updateManualLine(ml.id, { description: e.target.value })}
+                            placeholder="e.g. SCHEME DISCOUNT, CM AGAINST BILL 123"
+                            className="h-9 uppercase font-semibold"
+                          />
+                        </TableCell>
+                        <TableCell className="py-1">
+                          <Input
+                            value={ml.hsn_code}
+                            onChange={(e) => updateManualLine(ml.id, { hsn_code: e.target.value })}
+                            placeholder="HSN/SAC"
+                            className="h-9 text-center font-mono"
+                          />
+                        </TableCell>
+                        <TableCell className="py-1">
+                          <Input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={ml.qty || ""}
+                            onChange={(e) => updateManualLine(ml.id, { qty: parseFloat(e.target.value) || 0 })}
+                            onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                            className="h-9 text-center font-mono"
+                          />
+                        </TableCell>
+                        <TableCell className="py-1">
+                          <Input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={ml.rate || ""}
+                            onChange={(e) => updateManualLine(ml.id, { rate: parseFloat(e.target.value) || 0 })}
+                            onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                            placeholder="0"
+                            className="h-9 text-right font-mono"
+                          />
+                        </TableCell>
+                        <TableCell className="py-1">
+                          <Input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.01"
+                            value={isDC ? 0 : ml.gst_per}
+                            disabled={isDC}
+                            onChange={(e) => updateManualLine(ml.id, { gst_per: parseFloat(e.target.value) || 0 })}
+                            onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                            className="h-9 text-center font-mono"
+                          />
+                        </TableCell>
+                        <TableCell className="text-right font-bold font-mono tabular-nums text-slate-900 py-1">
+                          ₹{ml.line_total.toFixed(2)}
+                        </TableCell>
+                        <TableCell className="py-1 px-0 text-center">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0 hover:bg-red-50"
+                            aria-label="Remove manual line"
+                            onClick={() => removeManualLine(ml.id)}
+                          >
+                            <Trash2 className="h-4 w-4 text-red-600" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               </div>
             )}
           </div>
@@ -2475,7 +2669,7 @@ const PurchaseReturnEntry = () => {
               <div className="hidden md:flex flex-col gap-0.5 pl-4 border-l border-black/15">
                 <div className="flex items-center justify-between gap-3 min-w-[120px]">
                   <span className="text-[12px] uppercase tracking-wide font-extrabold text-black/70">Items</span>
-                  <span className="text-[16px] font-extrabold tabular-nums">{lineItems.length}</span>
+                  <span className="text-[16px] font-extrabold tabular-nums">{lineItems.length + manualLines.filter(isFilledManualLine).length}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3 min-w-[120px]">
                   <span className="text-[12px] uppercase tracking-wide font-extrabold text-black/70">Total Qty</span>
@@ -2538,7 +2732,7 @@ const PurchaseReturnEntry = () => {
             <Button
               size="sm"
               onClick={handleSave}
-              disabled={loading || isReturnEditBlocked || lineItems.length === 0}
+              disabled={loading || isReturnEditBlocked || !hasAnyLine}
               className="h-9 px-5 text-[14px] bg-black text-white hover:bg-black/90 font-extrabold gap-1.5"
             >
               {loading ? (

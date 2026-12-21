@@ -23,6 +23,7 @@ import { DesktopContextMenu, ContextMenuItem } from "@/components/DesktopContext
 import { format, formatDistanceToNow } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PurchaseReturnPrint } from "@/components/PurchaseReturnPrint";
+import { manualLinesAsPrintItems, parseManualLines } from "@/utils/purchaseReturnManualLines";
 import { derivePurchaseReturnLineDiscount } from "@/utils/purchaseReturnDc";
 import { PrintPreviewDialog } from "@/components/PrintPreviewDialog";
 import { captureElementToPdfBlob } from "@/utils/invoiceElementToPdf";
@@ -577,19 +578,33 @@ const PurchaseReturnDashboard = () => {
 
   const fetchReturnItems = async (returnId: string): Promise<PurchaseReturnItem[]> => {
     try {
-      // First fetch return items
-      const { data: itemsData, error: itemsError } = await supabase
-        .from("purchase_return_items" as any)
-        .select("*")
-        .eq("return_id", returnId);
+      // First fetch return items (and the hand-typed lines kept on the return, SQL207)
+      const [{ data: itemsData, error: itemsError }, manualRes] = await Promise.all([
+        supabase
+          .from("purchase_return_items" as any)
+          .select("*")
+          .eq("return_id", returnId),
+        supabase
+          .from("purchase_returns" as any)
+          .select("manual_lines")
+          .eq("id", returnId)
+          .maybeSingle(),
+      ]);
 
       if (itemsError) throw itemsError;
 
+      // Before SQL207 the column is missing: no manual lines, nothing else changes.
+      const manualItems = manualRes.error
+        ? []
+        : (manualLinesAsPrintItems(
+            parseManualLines((manualRes.data as { manual_lines?: unknown } | null)?.manual_lines),
+          ) as unknown as PurchaseReturnItem[]);
+
       if (!itemsData || itemsData.length === 0) {
         setReturns(prev => prev.map(ret => 
-          ret.id === returnId ? { ...ret, items: [] } : ret
+          ret.id === returnId ? { ...ret, items: manualItems } : ret
         ));
-        return [];
+        return manualItems;
       }
 
       // Get unique product IDs
@@ -617,6 +632,7 @@ const PurchaseReturnDashboard = () => {
           ...derivePurchaseReturnLineDiscount(item),
         };
       });
+      items.push(...manualItems);
 
       setReturns(prev => prev.map(ret => 
         ret.id === returnId ? { ...ret, items } : ret
