@@ -140,8 +140,9 @@ export const PurchaseBillDetailsFields = memo(function PurchaseBillDetailsFields
         />
       </div>
 
-      {/* self-end: its label is a flex row (icon + text), a few px shorter than the plain labels beside it. */}
-      {godownField ? <div className="min-w-0 self-end">{godownField}</div> : null}
+      {/* self-start, like the fields beside it: with self-end, a taller row (a hint under Software
+          Bill No that wraps, bigger bill text) pushed this box below the Supplier Invoice No box. */}
+      {godownField ? <div className="min-w-0 self-start">{godownField}</div> : null}
 
       <div className="space-y-1.5 min-w-0 entry-key-field entry-key-field--date">
         <Label htmlFor="bill_date" className="entry-key-label text-[14px] font-bold text-slate-800 leading-none">

@@ -31,7 +31,7 @@ function seed(backend: MockBackend, opts: Record<string, boolean>) {
   backend.addRows("product_variants", rows);
 }
 
-test("Colour × size window: sizes down, colours across, live stock, adds the typed qty", async ({ page, backend }) => {
+test("Colour × size window: sizes across, colours down, live stock, adds the typed qty", async ({ page, backend }) => {
   seed(backend, {
     wholesale_matrix_qty_window: true,
     wholesale_search_name_only: true,

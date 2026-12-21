@@ -6710,7 +6710,7 @@ Thank you for choosing us!`;
 
   return (
     <TooltipProvider delayDuration={200}>
-    <div className={cn(entryPageShellClass, "sale-bill-workspace bg-slate-50 dark:bg-background sale-bill-readable")} data-entry-form>
+    <div className={cn(entryPageShellClass, "sale-bill-workspace bg-slate-50 dark:bg-background sale-bill-readable bill-text-premium")} data-entry-form>
       <BillQuickTabs />
       {/* Professional Header Bar */}
       <header className="bg-gradient-to-r from-slate-900 to-slate-800 shrink-0 flex flex-col">
@@ -7261,7 +7261,7 @@ Thank you for choosing us!`;
       </section>
 
       {/* Product Entry Bar */}
-      <section className={cn("bg-slate-50 border-b border-slate-200 py-3 shrink-0", entryPageSectionX)}>
+      <section className={cn("sale-bill-toolbar bg-slate-50 border-b border-slate-200 py-3 shrink-0", entryPageSectionX)}>
           <div className="flex items-center gap-3 flex-wrap">
             {/* Entry Mode Toggle */}
             {sizeGridEnabled && (
