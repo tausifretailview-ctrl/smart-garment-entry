@@ -22,18 +22,23 @@ export function SaleBillColumnsButton({
   onChange,
   available,
   labels,
+  defaultOn,
 }: {
   prefs: SaleBillViewPrefs;
   onChange: (next: SaleBillViewPrefs) => void;
   /** Columns this user may see at all (User Rights, product settings). */
   available: ReadonlySet<SaleBillChoosableCol>;
+  /** Opt-in columns the shop turned on (Settings → Sale → Margin column on Sale Bill). */
+  defaultOn?: ReadonlySet<SaleBillChoosableCol>;
   /** Shop's own names (e.g. HSN code, Colour). */
   labels?: Partial<Record<SaleBillChoosableCol, string>>;
 }) {
   const cols = SALE_BILL_CHOOSABLE_COLS.filter((c) => available.has(c.key));
   // Off-by-default columns (Margin) are not counted as hidden.
-  const hiddenCount = prefs.hidden.filter((k) => available.has(k) && !SALE_BILL_OPT_IN_COLS.has(k)).length;
-  const toggle = (key: SaleBillChoosableCol, on: boolean) => onChange(setSaleBillColOn(prefs, key, on));
+  const hiddenCount = prefs.hidden.filter(
+    (k) => available.has(k) && (!SALE_BILL_OPT_IN_COLS.has(k) || !!defaultOn?.has(k)),
+  ).length;
+  const toggle = (key: SaleBillChoosableCol, on: boolean) => onChange(setSaleBillColOn(prefs, key, on, defaultOn));
   const order = (newestFirst: boolean) => onChange({ ...prefs, newestFirst });
 
   return (
@@ -52,12 +57,15 @@ export function SaleBillColumnsButton({
         <p className="mb-2 text-[11px] text-slate-500">Product, Qty, Price and Total always show. Saved for you on this computer.</p>
         {available.has("margin") ? (
           <p className="mb-2 text-[11px] text-slate-500" data-testid="sale-columns-margin-note">
-            Margin (after Total): line total less the purchase cost with GST, in ₹ and %. Off until you tick it.
+            Margin (after Total): line total less the purchase cost with GST, in ₹ and %.
           </p>
         ) : null}
+        <p className="mb-2 text-[11px] text-slate-500" data-testid="sale-columns-mrp-margin-note">
+          MRP margin: MRP × qty less the line total, in ₹ and % of MRP. Settings → Sale can turn margins on for everyone.
+        </p>
         <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
           {cols.map((c) => {
-            const on = isSaleBillColOn(prefs, c.key);
+            const on = isSaleBillColOn(prefs, c.key, defaultOn);
             const id = `sale-col-toggle-${c.key}`;
             return (
               <label key={c.key} htmlFor={id} className="flex cursor-pointer items-center gap-2 text-[13px] text-slate-700">
