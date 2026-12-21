@@ -14,7 +14,8 @@ import { isSaleNumberActiveUniqueViolation } from "@/utils/saleRestoreNumber";
 import { useSaleBillViewPrefs } from "@/hooks/useSaleBillViewPrefs";
 import { useSaleLinesCost } from "@/hooks/useSaleLinesCost";
 import { saleLineBelowCost, saleLineMargin, type SaleLineBelowCost, type SaleLineMargin } from "@/lib/saleLineLandingCost";
-import { applySaleBillViewPrefs, orderSaleBillLines, SALE_BILL_MOVABLE_COLS, type SaleBillChoosableCol, type SaleBillMovableCol } from "@/lib/saleBillViewPrefs";
+import { applySaleBillViewPrefs, orderSaleBillLines, readSaleMarginColumnsSetting, saleMarginDefaultOnCols, SALE_BILL_MOVABLE_COLS, type SaleBillChoosableCol, type SaleBillMovableCol } from "@/lib/saleBillViewPrefs";
+import { saleLineMrpMargin, type SaleLineMrpMargin } from "@/lib/saleLineMrpMargin";
 import { isBillColumnDragOn } from "@/lib/billColumnOrder";
 import { BILL_COL_DRAG_CLASS, useBillColumnOrder } from "@/hooks/useBillColumnOrder";
 import { BillColumnOrderReset } from "@/components/BillColumnOrderReset";
@@ -523,6 +524,13 @@ export default function SalesInvoice() {
   const showGstCol = isColumnVisible("sales_invoice", "gst");
   // Columns button: this user's hidden columns and line order (on this computer).
   const [saleViewPrefs, setSaleViewPrefs] = useSaleBillViewPrefs(currentOrganization?.id, user?.id);
+  // Settings → Sale "Margin column on Sale Bill": MRP − Sale and/or Sale − Purchase shown for
+  // everyone (purchase one still only for users who may see cost); Columns button can hide them.
+  const { data: settingsForMarginCols } = useSettings();
+  const saleMarginSetting = readSaleMarginColumnsSetting(
+    (settingsForMarginCols as { sale_settings?: unknown } | null | undefined)?.sale_settings,
+  );
+  const saleMarginDefaultOn = useMemo(() => saleMarginDefaultOnCols(saleMarginSetting), [saleMarginSetting]);
   /** Columns User Rights / product settings allow; the Columns button can only hide these. */
   const allowedCol = useMemo(
     () => ({
@@ -538,6 +546,8 @@ export default function SalesInvoice() {
       gst: showGstCol,
       // Margin after Total: only for users who may see purchase cost; off until ticked.
       margin: !!saleLineCostOrgId,
+      // MRP margin (MRP less the sale price): needs nothing private; off until ticked or set on.
+      mrp_margin: true,
     }),
     [showHsnCol, showBoxCol, showColorCol, showMrpCol, showDiscPercentCol, showDiscAmountCol, showGstCol, saleLineCostOrgId],
   );
@@ -546,7 +556,10 @@ export default function SalesInvoice() {
     [allowedCol],
   );
   // The same object until a column is switched: the line rows and the grid keyboard compare it.
-  const showCol = useMemo(() => applySaleBillViewPrefs(allowedCol, saleViewPrefs), [allowedCol, saleViewPrefs]);
+  const showCol = useMemo(
+    () => applySaleBillViewPrefs(allowedCol, saleViewPrefs, saleMarginDefaultOn),
+    [allowedCol, saleViewPrefs, saleMarginDefaultOn],
+  );
   const hsnColLabel = (productFieldSettings.hsn_code?.label?.trim() || "HSN").toUpperCase();
   const colorColLabel = (productFieldSettings.color?.label?.trim() || "Color").toUpperCase();
   const location = useLocation();
@@ -4005,6 +4018,28 @@ export default function SalesInvoice() {
     }
     return { amount: Math.round(amount * 100) / 100, percent: sale > 0.005 ? Math.round((amount / sale) * 1000) / 10 : null, known };
   }, [filledLineItems, marginByLineId]);
+  // MRP margin column: MRP × qty less the line total.
+  const mrpMarginByLineId = useMemo(() => {
+    const out = new Map<string, SaleLineMrpMargin | null>();
+    if (!showCol.mrp_margin) return out;
+    for (const l of filledLineItems) {
+      out.set(l.id, saleLineMrpMargin({ mrp: l.mrp, units: getMtrMultiplier(l), lineTotal: l.lineTotal }));
+    }
+    return out;
+  }, [showCol.mrp_margin, filledLineItems]);
+  const mrpMarginTotal = useMemo(() => {
+    let amount = 0;
+    let mrpValue = 0;
+    let known = 0;
+    for (const l of filledLineItems) {
+      const m = mrpMarginByLineId.get(l.id);
+      if (!m) continue;
+      amount += m.amount;
+      mrpValue += l.mrp * getMtrMultiplier(l);
+      known++;
+    }
+    return { amount: Math.round(amount * 100) / 100, percent: mrpValue > 0.005 ? Math.round((amount / mrpValue) * 1000) / 10 : null, known };
+  }, [filledLineItems, mrpMarginByLineId]);
   // New products at the bottom: a product just added (scan / search) is scrolled into view.
   // A bill opened for editing (many lines at once) stays at the top.
   const prevFilledCountRef = useRef(filledLineItems.length);
@@ -7026,6 +7061,7 @@ Thank you for choosing us!`;
               prefs={saleViewPrefs}
               onChange={setSaleViewPrefs}
               available={allowedColSet}
+              defaultOn={saleMarginDefaultOn}
               labels={{
                 hsn: productFieldSettings.hsn_code?.label?.trim() || "HSN",
                 color: productFieldSettings.color?.label?.trim() || "Colour",
@@ -7175,6 +7211,15 @@ Thank you for choosing us!`;
                     disc_amount: showCol.disc_amount ? <th className={`text-right ${th} px-2 w-[92px]`}>DISC ₹</th> : null,
                     gst: showCol.gst ? <th className={`text-center ${th} px-2 w-[88px]`}>GST%</th> : null,
                     total: <th className={`text-right ${th} px-2 sale-col-total bg-blue-700`}>TOTAL</th>,
+                    mrp_margin: showCol.mrp_margin ? (
+                      <th
+                        className="text-right text-[13px] uppercase tracking-[.04em] font-bold h-12 text-white px-2 w-[120px] leading-tight bg-teal-700"
+                        title="MRP less the sale price: MRP × qty less the line total (with GST, after discount), in ₹ and % of MRP. Screen only, not printed."
+                        data-testid="sale-col-mrp-margin-head"
+                      >
+                        MRP<br />MARGIN
+                      </th>
+                    ) : null,
                     margin: showCol.margin ? (
                       <th
                         className={`text-right ${th} px-2 w-[120px] bg-emerald-700`}
@@ -7205,7 +7250,7 @@ Thank you for choosing us!`;
                 if (filledLineItems.length === 0) {
                   // #, product, qty, price, total, action + stock, size, barcode when shown
                   const baseCols = 6 + (showCol.stock ? 1 : 0) + (showCol.size ? 1 : 0) + (showCol.barcode ? 1 : 0);
-                  const optCols = [showCol.color, showCol.hsn, showOrderQtyCol, showCol.box, showCol.mrp, showMarkdownCol, showCol.disc_percent, showCol.disc_amount, showCol.gst, showCol.margin].filter(Boolean).length;
+                  const optCols = [showCol.color, showCol.hsn, showOrderQtyCol, showCol.box, showCol.mrp, showMarkdownCol, showCol.disc_percent, showCol.disc_amount, showCol.gst, showCol.margin, showCol.mrp_margin].filter(Boolean).length;
                   const totalCols = baseCols + optCols;
                   return Array.from({ length: tablePadRowCount }, (_, i) => (
                     <tr key={`empty-${i}`} className="sale-bill-pad-row border-b border-muted/30">
@@ -7218,7 +7263,7 @@ Thank you for choosing us!`;
                 }
 
                 const baseCols = 6 + (showCol.stock ? 1 : 0) + (showCol.size ? 1 : 0) + (showCol.barcode ? 1 : 0);
-                const optCols = [showCol.color, showCol.hsn, showOrderQtyCol, showCol.box, showCol.mrp, showMarkdownCol, showCol.disc_percent, showCol.disc_amount, showCol.gst, showCol.margin].filter(Boolean).length;
+                const optCols = [showCol.color, showCol.hsn, showOrderQtyCol, showCol.box, showCol.mrp, showMarkdownCol, showCol.disc_percent, showCol.disc_amount, showCol.gst, showCol.margin, showCol.mrp_margin].filter(Boolean).length;
                 const totalCols = baseCols + optCols;
                 const padCount = tablePadRowCount;
 
@@ -7227,6 +7272,7 @@ Thank you for choosing us!`;
                   const stock = liveStockFor(item);
                   const orderNeed = showOrderQtyCol && item.productId ? orderQtyFor(item) : null;
                   const margin = showCol.margin ? marginByLineId.get(item.id) : undefined;
+                  const mrpMargin = showCol.mrp_margin ? mrpMarginByLineId.get(item.id) : undefined;
                   return (
                     <SaleBillLineRow
                       key={item.id}
@@ -7252,6 +7298,9 @@ Thank you for choosing us!`;
                       marginPercent={margin ? margin.percent : null}
                       marginCostEach={margin ? margin.costEachWithGst : null}
                       marginLoading={!margin && saleLineCostsLoading && !(item.variantId in saleLineCosts)}
+                      showMrpMarginCol={!!showCol.mrp_margin}
+                      mrpMarginAmount={mrpMargin ? mrpMargin.amount : null}
+                      mrpMarginPercent={mrpMargin ? mrpMargin.percent : null}
                       olderStock={olderStockByLine.get(item.id)}
                       shortOfStock={!!duplicateOf && stock?.tone === "out"}
                       showOrderQtyCol={showOrderQtyCol}
@@ -7305,6 +7354,29 @@ Thank you for choosing us!`;
                       total: (
                         <td className="sale-col-total text-right font-bold text-sm tabular-nums px-2 py-2">₹{grossAmount.toFixed(2)}</td>
                       ),
+                      mrp_margin: showCol.mrp_margin ? (
+                        <td
+                      className={cn(
+                        "text-right font-bold text-sm tabular-nums px-2 py-2 leading-tight",
+                        mrpMarginTotal.amount < 0 ? "text-red-600" : "text-teal-700",
+                      )}
+                      data-testid="sale-mrp-margin-total"
+                      title={
+                        mrpMarginTotal.known < filledLineItems.length
+                          ? `Lines with an MRP only (${mrpMarginTotal.known} of ${filledLineItems.length})`
+                          : "All lines, before the bill discount"
+                      }
+                    >
+                      {mrpMarginTotal.known > 0 ? (
+                        <>
+                          <span className="block">₹{mrpMarginTotal.amount.toFixed(2)}</span>
+                          {mrpMarginTotal.percent != null ? <span className="block text-[11px] font-semibold">{mrpMarginTotal.percent.toFixed(1)}%</span> : null}
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                      ) : null,
                       margin: showCol.margin ? (
                         <td
                       className={cn(
@@ -7332,7 +7404,7 @@ Thank you for choosing us!`;
                     const shownCol: Record<SaleBillMovableCol, boolean> = {
                       stock: !!showCol.stock, size: !!showCol.size, color: !!showCol.color, barcode: !!showCol.barcode, hsn: !!showCol.hsn,
                       qty: true, order_qty: showOrderQtyCol, box: !!showCol.box, mrp: !!showCol.mrp, price: true, markdown: showMarkdownCol,
-                      disc_percent: !!showCol.disc_percent, disc_amount: !!showCol.disc_amount, gst: !!showCol.gst, total: true, margin: !!showCol.margin,
+                      disc_percent: !!showCol.disc_percent, disc_amount: !!showCol.disc_amount, gst: !!showCol.gst, total: true, margin: !!showCol.margin, mrp_margin: !!showCol.mrp_margin,
                     };
                     return saleCols.order
                       .filter((k) => shownCol[k])

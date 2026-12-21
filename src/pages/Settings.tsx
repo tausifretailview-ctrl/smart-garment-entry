@@ -1,3 +1,4 @@
+import { readSaleMarginColumnsSetting, type SaleMarginColumnsSetting } from "@/lib/saleBillViewPrefs";
 import { useState, useEffect, useRef, Suspense, type ReactNode } from "react";
 import { kickCashDrawer } from "@/hooks/useCashDrawer";
 import { ScaleBarcodeSettings } from "@/components/settings/ScaleBarcodeSettings";
@@ -3897,6 +3898,35 @@ export default function Settings() {
                         })
                       }
                     />
+
+                    <SettingsField
+                      label="Margin column on Sale Bill"
+                      htmlFor="sale_margin_columns"
+                      help="Shows margin after TOTAL on every Sale Bill line, in ₹ and %, with a bill total. MRP − Sale Price: MRP × qty less the line total. Sale Price − Purchase Price: line total less the purchase cost with GST (only owner / users with the Sale Bill purchase cost right see it). Screen only, not printed. Each user can still hide it with the Columns button. Default: Off"
+                    >
+                      <Select
+                        value={readSaleMarginColumnsSetting(settings.sale_settings)}
+                        onValueChange={(value: SaleMarginColumnsSetting) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: {
+                              ...settings.sale_settings,
+                              sale_margin_columns: value,
+                            } as typeof settings.sale_settings,
+                          })
+                        }
+                      >
+                        <SelectTrigger id="sale_margin_columns" data-testid="sale-margin-columns">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="off">Off (each user can tick it in Columns)</SelectItem>
+                          <SelectItem value="mrp">MRP − Sale Price</SelectItem>
+                          <SelectItem value="purchase">Sale Price − Purchase Price</SelectItem>
+                          <SelectItem value="both">Both</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </SettingsField>
 
                     <SettingsToggle
                       label="Sale Return Price"

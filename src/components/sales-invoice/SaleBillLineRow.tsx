@@ -101,6 +101,11 @@ export type SaleBillLineRowProps = {
   marginCostEach?: number | null;
   /** The cost is still being read. */
   marginLoading?: boolean;
+  /** MRP margin column (MRP × qty less the line total; Settings → Sale or Columns). */
+  showMrpMarginCol?: boolean;
+  mrpMarginAmount?: number | null;
+  /** % of the MRP value. */
+  mrpMarginPercent?: number | null;
   /** Older barcodes of the same item with stock (icon in the STOCK column); empty for none. */
   olderStock?: OlderStockOption[];
   /** Copied bill (Duplicate Invoice): this line needs more than the stock has, so it shows in red. */
@@ -168,6 +173,9 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
   marginPercent = null,
   marginCostEach = null,
   marginLoading = false,
+  showMrpMarginCol = false,
+  mrpMarginAmount = null,
+  mrpMarginPercent = null,
   olderStock = NO_OLDER_STOCK,
   shortOfStock = false,
   showOrderQtyCol = false,
@@ -561,6 +569,28 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
         </span>
       </td>
     ),
+    mrp_margin: showMrpMarginCol ? (
+        <td
+          className="text-right px-2 py-1 align-middle overflow-hidden bg-teal-50/40 leading-tight"
+          data-testid="sale-line-mrp-margin"
+          title={mrpMarginAmount != null ? `MRP ₹${(item.mrp || 0).toFixed(2)} each` : "No MRP for this item"}
+        >
+          {mrpMarginAmount != null ? (
+            <>
+              <span className={cn("block font-mono text-[15px] font-bold tabular-nums truncate", mrpMarginAmount < 0 ? "text-red-600" : "text-teal-700")}>
+                ₹{mrpMarginAmount.toFixed(2)}
+              </span>
+              {mrpMarginPercent != null ? (
+                <span className={cn("block text-[11px] font-semibold tabular-nums", mrpMarginAmount < 0 ? "text-red-500" : "text-teal-600")}>
+                  {mrpMarginPercent.toFixed(1)}%
+                </span>
+              ) : null}
+            </>
+          ) : (
+            <span className="text-slate-400">—</span>
+          )}
+        </td>
+    ) : null,
     margin: showMarginCol ? (
         <td
           className="text-right px-2 py-1 align-middle overflow-hidden bg-emerald-50/40 leading-tight"

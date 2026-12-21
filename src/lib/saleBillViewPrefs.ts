@@ -4,14 +4,34 @@
  * bottom = oldest first). Kept on this computer for this login and shop; only narrows what User
  * Rights already allow (a column switched off there stays off).
  */
-export type SaleBillChoosableCol = "stock" | "size" | "color" | "barcode" | "hsn" | "box" | "mrp" | "disc_percent" | "disc_amount" | "gst" | "margin";
+export type SaleBillChoosableCol = "stock" | "size" | "color" | "barcode" | "hsn" | "box" | "mrp" | "disc_percent" | "disc_amount" | "gst" | "margin" | "mrp_margin";
 
 /**
  * Columns that stay off until the user ticks them (Dec 2026: Margin after Total, from the
- * purchase cost with GST; only for users who may see purchase cost).
+ * purchase cost with GST, only for users who may see purchase cost; MRP margin = MRP less the
+ * sale price). Settings → Sale "Margin column on Sale Bill" turns them on for the whole shop
+ * (`defaultOn` below); a user can still hide them with the Columns button.
  */
-export type SaleBillOptInCol = "margin";
-export const SALE_BILL_OPT_IN_COLS: ReadonlySet<SaleBillChoosableCol> = new Set<SaleBillChoosableCol>(["margin"]);
+export type SaleBillOptInCol = "margin" | "mrp_margin";
+export const SALE_BILL_OPT_IN_COLS: ReadonlySet<SaleBillChoosableCol> = new Set<SaleBillChoosableCol>(["margin", "mrp_margin"]);
+
+/** Settings → Sale "Margin column on Sale Bill" (sale_settings.sale_margin_columns). */
+export type SaleMarginColumnsSetting = "off" | "mrp" | "purchase" | "both";
+
+export function readSaleMarginColumnsSetting(saleSettings: unknown): SaleMarginColumnsSetting {
+  const v = (saleSettings as { sale_margin_columns?: unknown } | null | undefined)?.sale_margin_columns;
+  return v === "mrp" || v === "purchase" || v === "both" ? v : "off";
+}
+
+/** Opt-in columns the shop setting turns on by default. */
+export function saleMarginDefaultOnCols(setting: SaleMarginColumnsSetting): ReadonlySet<SaleBillChoosableCol> {
+  const out = new Set<SaleBillChoosableCol>();
+  if (setting === "mrp" || setting === "both") out.add("mrp_margin");
+  if (setting === "purchase" || setting === "both") out.add("margin");
+  return out;
+}
+
+const NO_DEFAULT_ON: ReadonlySet<SaleBillChoosableCol> = new Set();
 
 export const SALE_BILL_CHOOSABLE_COLS: ReadonlyArray<{ key: SaleBillChoosableCol; label: string }> = [
   { key: "stock", label: "Stock" },
@@ -24,6 +44,7 @@ export const SALE_BILL_CHOOSABLE_COLS: ReadonlyArray<{ key: SaleBillChoosableCol
   { key: "disc_percent", label: "Disc %" },
   { key: "disc_amount", label: "Disc ₹" },
   { key: "gst", label: "GST %" },
+  { key: "mrp_margin", label: "MRP margin" },
   { key: "margin", label: "Margin" },
 ];
 
@@ -37,17 +58,34 @@ export type SaleBillViewPrefs = {
 
 export const DEFAULT_SALE_BILL_VIEW_PREFS: SaleBillViewPrefs = { hidden: [], shown: [], newestFirst: true };
 
-const KEYS = new Set<string>(SALE_BILL_CHOOSABLE_COLS.filter((c) => !SALE_BILL_OPT_IN_COLS.has(c.key)).map((c) => c.key));
+// "hidden" may hold any column: an opt-in column there matters only while the shop setting has
+// it on by default (the user unticked it).
+const KEYS = new Set<string>(SALE_BILL_CHOOSABLE_COLS.map((c) => c.key));
 const OPT_IN_KEYS = new Set<string>(SALE_BILL_OPT_IN_COLS);
 
-/** Is this column on: an ordinary column unless hidden, an opt-in column only when switched on. */
-export function isSaleBillColOn(prefs: SaleBillViewPrefs, key: SaleBillChoosableCol): boolean {
-  return SALE_BILL_OPT_IN_COLS.has(key) ? prefs.shown.includes(key as SaleBillOptInCol) : !prefs.hidden.includes(key);
+const isOptIn = (key: SaleBillChoosableCol, defaultOn: ReadonlySet<SaleBillChoosableCol>) =>
+  SALE_BILL_OPT_IN_COLS.has(key) && !defaultOn.has(key);
+
+/**
+ * Is this column on: an ordinary column unless hidden, an opt-in column only when switched on.
+ * `defaultOn`: opt-in columns the shop setting turns on (they behave like ordinary ones).
+ */
+export function isSaleBillColOn(
+  prefs: SaleBillViewPrefs,
+  key: SaleBillChoosableCol,
+  defaultOn: ReadonlySet<SaleBillChoosableCol> = NO_DEFAULT_ON,
+): boolean {
+  return isOptIn(key, defaultOn) ? prefs.shown.includes(key as SaleBillOptInCol) : !prefs.hidden.includes(key);
 }
 
 /** Switch a column on or off in the user's choices. */
-export function setSaleBillColOn(prefs: SaleBillViewPrefs, key: SaleBillChoosableCol, on: boolean): SaleBillViewPrefs {
-  if (SALE_BILL_OPT_IN_COLS.has(key)) {
+export function setSaleBillColOn(
+  prefs: SaleBillViewPrefs,
+  key: SaleBillChoosableCol,
+  on: boolean,
+  defaultOn: ReadonlySet<SaleBillChoosableCol> = NO_DEFAULT_ON,
+): SaleBillViewPrefs {
+  if (isOptIn(key, defaultOn)) {
     const k = key as SaleBillOptInCol;
     return { ...prefs, shown: on ? [...new Set([...prefs.shown, k])] : prefs.shown.filter((x) => x !== k) };
   }
@@ -93,11 +131,14 @@ export function writeSaleBillViewPrefs(orgId: string | undefined, userId: string
 }
 
 /** The line columns on screen: allowed by User Rights / product settings, and not hidden by this user. */
-export function applySaleBillViewPrefs<T extends Record<SaleBillChoosableCol, boolean>>(allowed: T, prefs: SaleBillViewPrefs): T {
+export function applySaleBillViewPrefs<T extends Record<SaleBillChoosableCol, boolean>>(
+  allowed: T,
+  prefs: SaleBillViewPrefs,
+  defaultOn: ReadonlySet<SaleBillChoosableCol> = NO_DEFAULT_ON,
+): T {
   const out = { ...allowed };
-  for (const key of prefs.hidden) out[key] = false as T[typeof key];
-  for (const key of SALE_BILL_OPT_IN_COLS) {
-    if (!prefs.shown.includes(key as SaleBillOptInCol)) out[key] = false as T[typeof key];
+  for (const key of SALE_BILL_CHOOSABLE_COLS) {
+    if (!isSaleBillColOn(prefs, key.key, defaultOn)) out[key.key] = false as T[typeof key.key];
   }
   return out;
 }
@@ -128,6 +169,7 @@ export type SaleBillMovableCol =
   | "disc_amount"
   | "gst"
   | "total"
+  | "mrp_margin"
   | "margin";
 
 export const SALE_BILL_MOVABLE_COLS: readonly SaleBillMovableCol[] = [
@@ -146,5 +188,6 @@ export const SALE_BILL_MOVABLE_COLS: readonly SaleBillMovableCol[] = [
   "disc_amount",
   "gst",
   "total",
+  "mrp_margin",
   "margin",
 ];

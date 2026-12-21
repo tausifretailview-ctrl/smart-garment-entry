@@ -86,3 +86,46 @@ test("Margin column: off by default, then ₹ and % per line after Total, with a
   await expect(page.getByPlaceholder("Scan barcode...").filter({ visible: true })).toBeVisible({ timeout: 60_000 });
   expect(await headers(page)).toContain("MARGIN");
 });
+
+test("Settings → Sale margin columns: MRP − Sale and Sale − Purchase shown for the shop", async ({ page, backend }) => {
+  backend.tables.settings[0].sale_settings = { sale_margin_columns: "both" };
+  const mrpVariant = { ...variant("v1", shirt, "300001", 2650, 1000), mrp: 2999 };
+  backend
+    .addRows("products", [shirt, tee])
+    .addRows("product_variants", [mrpVariant, { ...variant("v2", tee, "300002", 499, 300), mrp: 0 }])
+    .addRows("purchase_items", [
+      { id: "pi1", sku_id: "v1", bill_id: "pb1", pur_price: 1000, qty: 1, line_total: 1000, gst_per: 18, created_at: "2026-11-20T10:00:00Z", deleted_at: null, purchase_bills: purchaseBill },
+    ])
+    .honourInFilters("purchase_items");
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(`/${E2E_ORG_SLUG}/sales-invoice`);
+  const scan = page.getByPlaceholder("Scan barcode...").filter({ visible: true });
+  await expect(scan).toBeVisible({ timeout: 60_000 });
+  for (const code of ["300001", "300002"]) {
+    await scan.fill(code);
+    await scan.press("Enter");
+    await expect(page.locator(`tbody tr[data-line-barcode='${code}']`)).toBeVisible();
+  }
+
+  // On without ticking anything in Columns, right after Total.
+  const h = await headers(page);
+  expect(h.indexOf("MRP MARGIN")).toBe(h.indexOf("TOTAL") + 1);
+  expect(h.indexOf("MARGIN")).toBe(h.indexOf("TOTAL") + 2);
+
+  // MRP 2,999 sold at 2,650 → ₹349, 11.6% of MRP. No MRP: the bill takes the sale price as MRP → ₹0.
+  const shirtMrp = page.locator("tbody tr[data-line-barcode='300001']").getByTestId("sale-line-mrp-margin");
+  await expect(shirtMrp).toContainText("₹349.00");
+  await expect(shirtMrp).toContainText("11.6%");
+  await expect(page.locator("tbody tr[data-line-barcode='300002']").getByTestId("sale-line-mrp-margin")).toContainText("₹0.00");
+  await expect(page.getByTestId("sale-mrp-margin-total")).toContainText("₹349.00");
+  await expect(page.locator("tbody tr[data-line-barcode='300001']").getByTestId("sale-line-margin")).toContainText("₹1470.00");
+  await page.locator(".sale-bill-lines-scroll").evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+  await page.screenshot({ path: test.info().outputPath("sale-bill-margin-setting.png") });
+
+  // A user can still hide one with the Columns button.
+  await page.getByTestId("sale-columns-button").click();
+  await page.getByTestId("sale-columns-panel").getByLabel("Show MRP margin").click();
+  await page.keyboard.press("Escape");
+  expect(await headers(page)).not.toContain("MRP MARGIN");
+  await expect(page.getByTestId("sale-columns-button")).toContainText("1 hidden");
+});
