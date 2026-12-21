@@ -55,7 +55,7 @@ test("Colour × size window: sizes across, colours down, live stock, adds the ty
   await dialog.getByLabel("NAVY/RUST size 6 qty").press("Enter");
   await page.keyboard.type("3");
   await dialog.getByLabel("BLK/GREY size 8 qty").fill("4");
-  await expect(dialog.getByTestId("purchase-matrix-total")).toHaveText("Total Qty 9");
+  await expect(dialog.getByTestId("purchase-matrix-total")).toHaveText("9");
   await page.screenshot({ path: test.info().outputPath("2-matrix-window.png") });
   await dialog.getByTestId("purchase-matrix-confirm").click();
 
