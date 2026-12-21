@@ -67,8 +67,8 @@ test("Account Tally prints the thermal acknowledgement slip", async ({ page, bac
   await expect(slip.locator('[data-slip-line="sale"]')).toHaveText("Sale (3 bills)22818.00");
   await expect(slip.locator('[data-slip-line="discount"]')).toHaveText("Less: Discount-170.00");
   await expect(slip.locator('[data-slip-line="points"]')).toHaveText("Less: Points (1 bill)-30.00");
-  // Dec 2026: S/R adjust on bills (none here), not returns issued; the cash refund is its own line.
-  await expect(slip.locator('[data-slip-line="sale-return"]')).toHaveText("Less: S/R adjust0.00");
+  // Dec 2026: S/R adjust on bills (none here, so a 0 line is left off); the cash refund is its own line.
+  await expect(slip.locator('[data-slip-line="sale-return"]')).toHaveCount(0);
   await expect(slip.locator('[data-slip-line="sr-refund"]')).toHaveText("Less: S/R refund-299.00");
   await expect(slip).not.toContainText("Sale return");
   await expect(slip.locator('[data-slip-line="net-sale"]')).toHaveText("NET SALE22319.00");
@@ -78,7 +78,7 @@ test("Account Tally prints the thermal acknowledgement slip", async ({ page, bac
   await expect(slip.locator('[data-slip-line="total"]')).toHaveText("TOTAL :22319.00");
   await expect(slip).toContainText("Rupees Twenty Two Thousand Three Hundred Nineteen Only");
   // Cash count: opening + cash received = expected; counted; no short / excess.
-  await expect(slip.locator('[data-slip-line="opening"]')).toHaveText("Opening cash0.00");
+  await expect(slip.locator('[data-slip-line="opening"]')).toHaveCount(0); // 0 lines are left off
   await expect(slip.locator('[data-slip-line="cash-received"]')).toHaveText("+ Cash received3849.00");
   await expect(slip.locator('[data-slip-line="expected"]')).toHaveText("Cash expected3849.00");
   await expect(slip.locator('[data-slip-line="counted"]')).toHaveText("CASH COUNTED3849.00");
