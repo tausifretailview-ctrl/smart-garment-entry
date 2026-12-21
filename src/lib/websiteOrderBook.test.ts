@@ -7,6 +7,8 @@ import {
   orderStockNote,
   parseWebsiteOrderMessage,
   reservedQtyByVariant,
+  websiteOrderCustomerPaymentText,
+  websiteOrderPaymentShareText,
 } from "./websiteOrderBook";
 import { websiteEnquiryBillPrefill } from "./websiteEnquiryBill";
 
@@ -85,5 +87,39 @@ describe("website order book", () => {
     });
     expect(prefill.barcodes).toEqual(["890001", "890002"]);
     expect(prefill.qtyByBarcode).toEqual({ "890001": 2, "890002": 1 });
+  });
+});
+
+describe("website order payment WhatsApp text", () => {
+  const row = {
+    customer_name: "Tanzeel",
+    customer_phone: "9699611308",
+    message: MSG.replace("UPI — paid in full", "UPI — paid in full (not checked by shop)"),
+    status: "new" as const,
+    online_paid_amount: null,
+    online_payment_id: null,
+    orderDate: "21/12/2026 01:47 PM",
+  };
+
+  it("lists the payment details for any chat", () => {
+    const text = websiteOrderPaymentShareText(row, "ELLA NOOR");
+    expect(text).toContain("*Website order payment · ELLA NOOR*");
+    expect(text).toContain("Order date: 21/12/2026 01:47 PM");
+    expect(text).toContain("Customer: Tanzeel (9699611308)");
+    expect(text).toContain("• EN-101 M × 2 @ ₹999");
+    expect(text).toContain("Order total: ₹3,298");
+    expect(text).toContain("Payment: UPI — paid in full\n");
+    expect(text).toContain("Paid: ₹3,298");
+    expect(text).toContain("UTR: 123456789012");
+    expect(text).toContain("Status: Booked");
+    expect(text).not.toContain("not checked");
+  });
+
+  it("tells the shopper the payment is being checked, then received", () => {
+    expect(websiteOrderCustomerPaymentText(row)).toContain("checking your payment");
+    const approved = websiteOrderCustomerPaymentText({ ...row, status: "contacted", online_paid_amount: 3298, online_payment_id: "pay_1" }, "ELLA NOOR");
+    expect(approved).toContain("from ELLA NOOR. We have received your payment.");
+    expect(approved).toContain("Paid online: ₹3,298 (pay_1)");
+    expect(approved).not.toContain("Status:");
   });
 });

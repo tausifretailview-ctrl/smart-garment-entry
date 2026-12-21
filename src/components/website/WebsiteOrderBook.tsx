@@ -1,8 +1,14 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, MessageCircle, Phone, Receipt, XCircle } from "lucide-react";
+import { BadgeCheck, ChevronDown, MessageCircle, Phone, Receipt, Share2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -27,6 +33,7 @@ import {
 } from "@/components/business-insights/insightsLayout";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
+import { useOrganization } from "@/contexts/OrganizationContext";
 import { STALE_LIVE } from "@/lib/queryStaleTimes";
 import { whatsappShareUrl } from "@/lib/storefrontShare";
 import { POS_WEBSITE_ENQUIRY_PARAM } from "@/lib/websiteEnquiryBill";
@@ -39,6 +46,8 @@ import {
   orderReadyToBill,
   orderStockNote,
   parseWebsiteOrderMessage,
+  websiteOrderCustomerPaymentText,
+  websiteOrderPaymentShareText,
 } from "@/lib/websiteOrderBook";
 import { formatDateTimeDMY } from "@/lib/dateDisplay";
 import { cn } from "@/lib/utils";
@@ -71,6 +80,8 @@ const TONE: Record<"amber" | "slate" | "emerald", string> = {
 export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
   const queryClient = useQueryClient();
   const { orgNavigate } = useOrgNavigation();
+  const { currentOrganization } = useOrganization();
+  const shopName = currentOrganization?.name || null;
   const [filter, setFilter] = useState<OrderFilter>("new");
   const [toCancel, setToCancel] = useState<WebsiteEnquiry | null>(null);
   const [toApprove, setToApprove] = useState<WebsiteEnquiry | null>(null);
@@ -137,6 +148,12 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
     setToApprove(null);
     if (thenBill) makeBill(row);
   };
+
+  const openWhatsApp = (text: string, phone?: string | null) => {
+    window.open(whatsappShareUrl(text, phone), "_blank", "noopener,noreferrer");
+  };
+
+  const shareRow = (row: WebsiteEnquiry) => ({ ...row, orderDate: formatDateTimeDMY(row.created_at) });
 
   const approveText = (row: WebsiteEnquiry) => {
     const order = parseWebsiteOrderMessage(row.message);
@@ -244,6 +261,34 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
                             {s}
                           </div>
                         ))}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="mt-1.5 h-7 border-emerald-200 px-2 text-[11px] text-emerald-700 hover:bg-emerald-50"
+                              title="Share this order's payment details on WhatsApp"
+                              data-testid="website-order-share-payment"
+                            >
+                              <Share2 className="mr-1 h-3 w-3" />
+                              Share payment
+                              <ChevronDown className="ml-1 h-3 w-3" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="start">
+                            <DropdownMenuItem
+                              onSelect={() => openWhatsApp(websiteOrderCustomerPaymentText(shareRow(row), shopName), row.customer_phone)}
+                            >
+                              <MessageCircle className="mr-2 h-4 w-4 text-emerald-600" />
+                              Send to customer on WhatsApp
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => openWhatsApp(websiteOrderPaymentShareText(shareRow(row), shopName))}>
+                              <Share2 className="mr-2 h-4 w-4 text-emerald-600" />
+                              Share on WhatsApp (pick any chat)
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </TableCell>
                       <TableCell className={INSIGHTS_BODY_CELL}>
                         <span className={cn("inline-block rounded px-1.5 py-0.5 text-[11px] font-semibold", TONE[note.tone])}>

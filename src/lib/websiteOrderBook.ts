@@ -166,3 +166,74 @@ export function orderQtyByVariant(row: Pick<WebsiteEnquiry, "order_lines">): Rec
   }
   return out;
 }
+
+type PaymentShareRow = Pick<
+  WebsiteEnquiry,
+  "customer_name" | "customer_phone" | "message" | "status" | "online_paid_amount" | "online_payment_id"
+> & { orderDate?: string | null };
+
+function rupees(value: number): string {
+  return `₹${value.toLocaleString("en-IN")}`;
+}
+
+/** Strips the shop-side "(not checked …)" note from the saved payment text. */
+function cleanPaymentText(payment: string | null): string | null {
+  if (!payment) return null;
+  return payment.replace(/\s*\(not checked[^)]*\)\s*$/i, "").trim() || null;
+}
+
+function paymentDetailLines(row: PaymentShareRow, order: ParsedWebsiteOrder): string[] {
+  const out: string[] = [];
+  if (order.total) out.push(`Order total: ${order.total}`);
+  const payment = cleanPaymentText(order.payment);
+  if (payment) out.push(`Payment: ${payment}`);
+  if (order.paidNow) out.push(`Paid: ${order.paidNow}`);
+  const online = Number(row.online_paid_amount) || 0;
+  if (online > 0) out.push(`Paid online: ${rupees(online)}${row.online_payment_id ? ` (${row.online_payment_id})` : ""}`);
+  if (order.dueLater) out.push(`Due: ${order.dueLater}`);
+  if (order.utr) out.push(`UTR: ${order.utr}`);
+  return out;
+}
+
+function itemLines(order: ParsedWebsiteOrder): string[] {
+  return order.lines.map((l) => `• ${l.text} × ${l.qty}${l.price ? ` @ ${l.price}` : ""}`);
+}
+
+/**
+ * WhatsApp text with one website order's payment details, to forward to any chat (owner,
+ * accountant, staff) so they can match the money in the bank.
+ */
+export function websiteOrderPaymentShareText(row: PaymentShareRow, shopName?: string | null): string {
+  const order = parseWebsiteOrderMessage(row.message);
+  const parts: string[] = [`*Website order payment${shopName ? ` · ${shopName}` : ""}*`];
+  if (row.orderDate) parts.push(`Order date: ${row.orderDate}`);
+  parts.push(`Customer: ${row.customer_name}${row.customer_phone ? ` (${row.customer_phone})` : ""}`);
+  const items = itemLines(order);
+  if (items.length) parts.push("", "Items:", ...items);
+  const pay = paymentDetailLines(row, order);
+  if (pay.length) parts.push("", ...pay);
+  parts.push("", `Status: ${ORDER_STATUS_LABEL[row.status as WebsiteEnquiryStatus] ?? row.status}`);
+  return parts.join("\n");
+}
+
+/**
+ * WhatsApp text to the shopper about their payment. Before the shop approves the payment it says
+ * the payment is being checked; after approval (or once billed) it confirms the payment.
+ */
+export function websiteOrderCustomerPaymentText(row: PaymentShareRow, shopName?: string | null): string {
+  const order = parseWebsiteOrderMessage(row.message);
+  const from = shopName ? ` from ${shopName}` : "";
+  const confirmed = row.status === "contacted" || row.status === "converted";
+  const cancelled = row.status === "closed";
+  const head = cancelled
+    ? `Hi ${row.customer_name}, this is about your website order${from}. Your order has been cancelled.`
+    : confirmed
+      ? `Hi ${row.customer_name}, thank you for your website order${from}. We have received your payment.`
+      : `Hi ${row.customer_name}, thank you for your website order${from}. We have your order and are checking your payment.`;
+  const parts: string[] = [head];
+  const items = itemLines(order);
+  if (items.length) parts.push("", "Items:", ...items);
+  const pay = paymentDetailLines(row, order);
+  if (pay.length) parts.push("", ...pay);
+  return parts.join("\n");
+}
