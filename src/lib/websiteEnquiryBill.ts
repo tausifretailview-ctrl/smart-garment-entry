@@ -56,3 +56,48 @@ export function websiteEnquiryBillPrefill(
     notes: text ? `Website order: ${text}`.slice(0, 500) : "Website order",
   };
 }
+
+/** Sale Bill navigation state key: a new Sale Bill filled from this website order. */
+export const SALE_BILL_WEBSITE_ORDER_STATE = "fromWebsiteOrderId";
+
+/** Screen the Order Book's Make bill opens: POS (counter) or Sale Bill (wholesale / GST bill). */
+export type WebsiteBillScreen = "pos" | "sale-bill";
+
+const BILL_SCREEN_KEY = "website-order-bill-screen";
+
+/** Last screen this browser used for Make bill (Approve & make bill opens the same one). */
+export function readWebsiteBillScreen(orgId: string | null | undefined): WebsiteBillScreen {
+  try {
+    return localStorage.getItem(`${BILL_SCREEN_KEY}:${orgId ?? ""}`) === "sale-bill" ? "sale-bill" : "pos";
+  } catch {
+    return "pos";
+  }
+}
+
+export function writeWebsiteBillScreen(orgId: string | null | undefined, screen: WebsiteBillScreen): void {
+  try {
+    localStorage.setItem(`${BILL_SCREEN_KEY}:${orgId ?? ""}`, screen);
+  } catch {
+    /* private mode: keep the default */
+  }
+}
+
+/** Ordered qty per variant, or per booked barcode for orders saved before SQL 190 (1 each). */
+export function websiteOrderBillLines(
+  row: Pick<WebsiteEnquiry, "barcode" | "booked_pieces"> & Partial<Pick<WebsiteEnquiry, "order_lines">>,
+): { byVariant: Record<string, number>; barcodesWithoutVariant: string[] } {
+  const byVariant = orderQtyByVariant({ order_lines: row.order_lines ?? null });
+  const barcodesWithoutVariant: string[] = [];
+  if (Object.keys(byVariant).length === 0) {
+    const pieces = Array.isArray(row.booked_pieces) ? row.booked_pieces : [];
+    for (const piece of pieces) {
+      const variantId = String(piece?.variant_id ?? "").trim();
+      const code = String(piece?.barcode ?? "").trim();
+      if (variantId) byVariant[variantId] = Math.max(byVariant[variantId] ?? 0, 1);
+      else if (code && !barcodesWithoutVariant.includes(code)) barcodesWithoutVariant.push(code);
+    }
+    const single = String(row.barcode ?? "").trim();
+    if (pieces.length === 0 && single) barcodesWithoutVariant.push(single);
+  }
+  return { byVariant, barcodesWithoutVariant };
+}

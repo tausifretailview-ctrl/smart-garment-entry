@@ -36,7 +36,13 @@ import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { STALE_LIVE } from "@/lib/queryStaleTimes";
 import { whatsappShareUrl } from "@/lib/storefrontShare";
-import { POS_WEBSITE_ENQUIRY_PARAM } from "@/lib/websiteEnquiryBill";
+import {
+  POS_WEBSITE_ENQUIRY_PARAM,
+  SALE_BILL_WEBSITE_ORDER_STATE,
+  readWebsiteBillScreen,
+  writeWebsiteBillScreen,
+  type WebsiteBillScreen,
+} from "@/lib/websiteEnquiryBill";
 import { WEBSITE_HELD_STOCK_QUERY_HEAD } from "@/lib/websiteHeldStock";
 import {
   ORDER_STATUS_LABEL,
@@ -74,7 +80,7 @@ const TONE: Record<"amber" | "slate" | "emerald", string> = {
 /**
  * Website → Order Book: orders the shopper placed and paid for on the website. Each open order
  * holds its stock on the website (SQL 190). The shop first checks the money in its bank and
- * presses Approve payment; only an approved order can be billed (Make bill → POS), and the saved
+ * presses Approve payment; only an approved order can be billed (Make bill → POS or Sale Bill), and the saved
  * bill takes the stock out and marks the order Billed. Cancel frees the held stock.
  */
 export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
@@ -140,7 +146,15 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
     return true;
   };
 
-  const makeBill = (row: WebsiteEnquiry) => orgNavigate(`/pos-sales?${POS_WEBSITE_ENQUIRY_PARAM}=${row.id}`);
+  // Make bill opens POS or Sale Bill (Tausif, 21 Dec 2026: wholesale shops bill in Sale Bill).
+  // The last one used is remembered, so "Approve & make bill" opens the same screen.
+  const [billScreen, setBillScreen] = useState<WebsiteBillScreen>(() => readWebsiteBillScreen(orgId));
+  const makeBill = (row: WebsiteEnquiry, screen: WebsiteBillScreen = billScreen) => {
+    setBillScreen(screen);
+    writeWebsiteBillScreen(orgId, screen);
+    if (screen === "sale-bill") orgNavigate("/sales-invoice", { state: { [SALE_BILL_WEBSITE_ORDER_STATE]: row.id } });
+    else orgNavigate(`/pos-sales?${POS_WEBSITE_ENQUIRY_PARAM}=${row.id}`);
+  };
 
   const approvePayment = async (row: WebsiteEnquiry, thenBill: boolean) => {
     const ok = await setStatus(row, "contacted");
@@ -177,7 +191,7 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
         <TabsContent value={filter} className="mt-0 flex flex-1 min-h-0 flex-col focus-visible:outline-none">
           <InsightsPanel
             title="Website order book"
-            subtitle="Orders placed on your website. Check the money in your bank, press Approve payment, then Make bill (the bill takes the stock out). Until then the pieces stay held on the website."
+            subtitle="Orders placed on your website. Check the money in your bank, press Approve payment, then Make bill in POS or Sale Bill (the bill takes the stock out). Until then the pieces stay held on the website."
             className="flex-1 min-h-0"
             footer={
               <span className="text-xs text-muted-foreground">
@@ -328,16 +342,29 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
                               </Button>
                             ) : null}
                             {readyToBill ? (
-                              <Button
-                                type="button"
-                                size="sm"
-                                className="h-8 px-2 text-xs"
-                                title="Open POS with this customer and the ordered pieces. Saving the bill takes the stock out and marks the order Billed."
-                                onClick={() => makeBill(row)}
-                              >
-                                <Receipt className="mr-1 h-3.5 w-3.5" />
-                                Make bill
-                              </Button>
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    className="h-8 px-2 text-xs"
+                                    title="Open POS or Sale Bill with this customer and the ordered pieces. Saving the bill takes the stock out and marks the order Billed."
+                                    data-testid="website-order-make-bill"
+                                  >
+                                    <Receipt className="mr-1 h-3.5 w-3.5" />
+                                    Make bill
+                                    <ChevronDown className="ml-1 h-3.5 w-3.5" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem onSelect={() => makeBill(row, "pos")}>
+                                    In POS{billScreen === "pos" ? " (last used)" : ""}
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onSelect={() => makeBill(row, "sale-bill")}>
+                                    In Sale Bill{billScreen === "sale-bill" ? " (last used)" : ""}
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
                             ) : null}
                             <Button
                               type="button"
@@ -391,7 +418,7 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
                 if (toApprove) void approvePayment(toApprove, true);
               }}
             >
-              Approve &amp; make bill
+              Approve &amp; bill in {billScreen === "sale-bill" ? "Sale Bill" : "POS"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
