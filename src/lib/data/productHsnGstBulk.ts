@@ -2,7 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchInIdBatches, ID_BATCH_SIZE } from "@/lib/data/fetchInIdBatches";
 
 /** GST rates a product can carry (0.25% / 3% are for debit notes and gold, not product masters). */
-export const PRODUCT_GST_RATES = [0, 5, 12, 18, 28, 40] as const;
+export const PRODUCT_GST_RATES = [0, 3, 5, 12, 18, 28, 40] as const;
 
 /** HSN / SAC: 2 to 8 digits. */
 export function normalizeHsnInput(raw: string): string {
