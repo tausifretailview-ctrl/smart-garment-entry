@@ -16,5 +16,6 @@ describe("Product edit Save removes rows taken off the form", () => {
     expect(block).toContain("checkVariantHasTransactions(row.id)");
     expect(block).toMatch(/update\(\{ deleted_at: new Date\(\)\.toISOString\(\), active: false \}/);
     expect(block).toContain(".update({ active: false })");
+    expect(block).toContain("fetchInIdBatches");
   });
 });
