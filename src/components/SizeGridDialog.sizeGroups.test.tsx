@@ -51,4 +51,30 @@ describe("Sale Order size window: size group rows", () => {
     expect(text).toContain("Stock: 132");
     act(() => root.unmount());
   });
+
+  it("Sale Bill wholesale search: each size group heading shows its price", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => root.render(
+      <SizeGridDialog
+        open
+        onClose={() => {}}
+        product={{ id: "p", product_name: "skipper Matrix" }}
+        variants={[
+          { ...cell("a13", "13", "OLIVE", "g113", 4), sale_price: 418.15 },
+          { ...cell("b5", "5", "OLIVE", "g25", 1), sale_price: 405.65 },
+          { ...cell("c4", "4", "carbon", "g113", 16), sale_price: 436.9 },
+        ]}
+        onConfirm={() => {}}
+        showStock
+        allowMultiColor
+        sizeGroupNames={{ g113: "1-13", g25: "2-5" }}
+        showGroupPrice
+      />,
+    ));
+    const prices = Array.from(document.querySelectorAll('[data-testid="size-group-price"]')).map((n) => n.textContent);
+    expect(prices).toEqual(["₹418.15", "₹405.65"]);
+    act(() => root.unmount());
+  });
 });

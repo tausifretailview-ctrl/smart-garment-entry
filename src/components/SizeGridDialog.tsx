@@ -89,6 +89,21 @@ interface SizeGridDialogProps {
    * (kids 8-10 and adult 6-11 of one article), each group is its own labelled row of boxes.
    */
   sizeGroupNames?: Record<string, string>;
+  /**
+   * Sale Bill wholesale search: each size group row's heading also shows that group's sale price
+   * ("Size group 1-13 · ₹436.90"), since each size group of an article sells at its own price.
+   */
+  showGroupPrice?: boolean;
+}
+
+/** "₹436.90" or "₹405.65–₹418.15" from a size group row's boxes; empty when none has a price. */
+function groupPriceText(list: ReadonlyArray<{ sale_price?: number }>): string {
+  const prices = list.map((v) => Number(v.sale_price) || 0).filter((n) => n > 0);
+  if (!prices.length) return "";
+  const lo = Math.min(...prices);
+  const hi = Math.max(...prices);
+  const f = (n: number) => `₹${n.toFixed(2)}`;
+  return hi - lo < 0.005 ? f(lo) : `${f(lo)}–${f(hi)}`;
 }
 
 export function SizeGridDialog({
@@ -116,6 +131,7 @@ export function SizeGridDialog({
   enterAdvancesSize = false,
   reservedByVariant,
   sizeGroupNames,
+  showGroupPrice = false,
 }: SizeGridDialogProps) {
   const { toast } = useToast();
   const [sizeQty, setSizeQty] = useState<{ [size: string]: string }>({});
@@ -787,7 +803,14 @@ export function SizeGridDialog({
                     {colorVariants.length > 0 && sizeGroupSectionsOf(colorVariants).map((section, sectionIndex) => (
                       <div key={section.key} className="mb-2">
                         {section.label && (
-                          <div className="mb-1 text-xs font-semibold text-amber-800 dark:text-amber-300">Size group {section.label}</div>
+                          <div className="mb-1 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                            Size group {section.label}
+                            {showGroupPrice && groupPriceText(section.variants) ? (
+                              <span className="ml-2 rounded bg-primary/10 px-1.5 py-0.5 text-primary" data-testid="size-group-price">
+                                {groupPriceText(section.variants)}
+                              </span>
+                            ) : null}
+                          </div>
                         )}
                       <div className="flex gap-3 flex-wrap">
                         {section.variants.map((v, index) => (
@@ -1300,7 +1323,14 @@ export function SizeGridDialog({
                 {filteredVariants.length > 0 && sizeGroupSectionsOf(filteredVariants).map((section, sectionIndex) => (
                   <div key={section.key} className="mb-4">
                     {section.label && (
-                          <div className="mb-1 text-xs font-semibold text-amber-800 dark:text-amber-300">Size group {section.label}</div>
+                          <div className="mb-1 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                            Size group {section.label}
+                            {showGroupPrice && groupPriceText(section.variants) ? (
+                              <span className="ml-2 rounded bg-primary/10 px-1.5 py-0.5 text-primary" data-testid="size-group-price">
+                                {groupPriceText(section.variants)}
+                              </span>
+                            ) : null}
+                          </div>
                         )}
                   <div className="flex gap-3 flex-wrap">
                     {section.variants.map((v, index) => (
