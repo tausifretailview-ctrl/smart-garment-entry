@@ -33,10 +33,12 @@ type Props = {
   /** Smaller inputs for the desktop dialog. */
   compact?: boolean;
   idPrefix?: string;
+  /** Contact person and PAN (Industrial mode). Off: only Credit limit and Credit days. */
+  showContactPan?: boolean;
 };
 
 /** Customer Master: B2B credit terms block (Industrial mode only). */
-export function CustomerCreditTermsFields({ value, onChange, compact, idPrefix = "ct" }: Props) {
+export function CustomerCreditTermsFields({ value, onChange, compact, idPrefix = "ct", showContactPan = true }: Props) {
   const set = (patch: Partial<CustomerCreditTermsForm>) => onChange({ ...value, ...patch });
   const labelCls = compact ? "text-xs" : undefined;
   const inputCls = compact ? "h-9" : undefined;
@@ -47,7 +49,7 @@ export function CustomerCreditTermsFields({ value, onChange, compact, idPrefix =
         <Building2 className="h-3.5 w-3.5" />
         Credit terms
       </legend>
-      <div className={cn("grid grid-cols-2 gap-3", compact && "sm:grid-cols-4")}>
+      <div className={cn("grid grid-cols-2 gap-3", compact && showContactPan && "sm:grid-cols-4")}>
         <div>
           <Label htmlFor={`${idPrefix}-credit-limit`} className={labelCls}>Credit limit (₹)</Label>
           <Input
@@ -66,10 +68,11 @@ export function CustomerCreditTermsFields({ value, onChange, compact, idPrefix =
             inputMode="numeric"
             value={value.credit_days}
             onChange={(e) => set({ credit_days: e.target.value.replace(/[^0-9]/g, "") })}
-            placeholder="e.g. 30"
+            placeholder="Due days, e.g. 30"
             className={cn(inputCls, "tabular-nums")}
           />
         </div>
+        {showContactPan && (<>
         <div>
           <Label htmlFor={`${idPrefix}-contact`} className={labelCls}>Contact person</Label>
           <Input
@@ -90,9 +93,10 @@ export function CustomerCreditTermsFields({ value, onChange, compact, idPrefix =
             className={cn(inputCls, "uppercase")}
           />
         </div>
+        </>)}
       </div>
       <p className="text-[11px] text-muted-foreground">
-        Sale Invoice warns when a credit bill takes this party over the limit, and sets the due date from credit days.
+        Sale Bill checks the limit, and bills unpaid after the credit days are overdue (Settings → Sale decides warn or lock). Blank = no check.
       </p>
     </fieldset>
   );
