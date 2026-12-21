@@ -5309,6 +5309,15 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
     text-transform: uppercase !important;
     letter-spacing: 0.06em !important;
     color: #475569 !important;
+    /* One line: a narrow column (8 fields with godowns on) must not wrap a name and drop its box. */
+    white-space: nowrap !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* A block, not inline: an inline name sat ~5px down in its 16px line, so boxes under plain
+     names and under the godown name (a flex row) did not line up. */
+  .bill-text-premium .entry-vasy-key-fields label.entry-key-label:not(:has(svg)) {
+    display: block;
   }
   .bill-text-premium .entry-vasy-key-fields .entry-key-field input,
   .bill-text-premium .entry-vasy-key-fields .entry-key-field button[role="combobox"],

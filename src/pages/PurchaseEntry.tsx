@@ -1305,8 +1305,9 @@ const PurchaseEntry = () => {
           onChange={purchaseGodown.setValue}
           disabled={isBillLocked}
           loading={purchaseGodown.loading}
-          className="entry-key-field"
-          labelClassName="entry-key-label mb-1.5 text-slate-500"
+          // Built like Supplier Invoice No beside it (gap from space-y), so the boxes line up.
+          className="entry-key-field space-y-1.5"
+          labelClassName="entry-key-label mb-0 text-slate-500"
           triggerClassName="h-11 text-base font-semibold"
           mainHint="Goods go into the shop stock (Main), as before."
           godownHint={(name) => `When you save, the goods on this bill move from Main into ${name}.`}
