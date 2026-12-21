@@ -57,7 +57,7 @@ describe("BarcodePrintFooter", () => {
     expect(p.onTestLabel).toHaveBeenCalled();
     expect(p.onDirectPrint).toHaveBeenCalled();
     const print = [...host.querySelectorAll("button")][1];
-    expect(print.title).toBe("Print settings may be incomplete — use Retry if labels look wrong");
+    expect(print.title).toBe("Shop label settings did not load — press Retry settings");
   });
 
   it("Print shows Loading… / Printing… and its tooltip follows settings loading", () => {

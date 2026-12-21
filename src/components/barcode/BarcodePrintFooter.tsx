@@ -63,7 +63,7 @@ export function BarcodePrintFooter({
           settingsLoading
             ? "Loading print settings…"
             : settingsStale
-              ? "Print settings may be incomplete — use Retry if labels look wrong"
+              ? "Shop label settings did not load — press Retry settings"
               : "Print labels"
         }
       >
