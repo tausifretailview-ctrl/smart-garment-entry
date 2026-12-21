@@ -113,7 +113,7 @@ import {
 import { getOrgSettingsRow, refreshOrgSettingsCache } from "@/hooks/useSettings";
 import { fetchSizeGroupRows, insertSizeGroup, readSizeGroups, refreshSizeGroupsCache, updateSizeGroup } from "@/lib/data/sizeGroups";
 import { addSizesToGroupOrder, orderSizeGroupSizes } from "@/utils/sizeSort";
-import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
+import { fetchAllRows, fetchInIdBatches, ID_BATCH_SIZE } from "@/lib/data/fetchInIdBatches";
 import { adjustVariantStock } from "@/lib/data/adjustVariantStock";
 import {
   findVariantForRow,
@@ -1557,6 +1557,54 @@ const ProductEntry = () => {
         productData = data;
         await saveMarkdownForProduct(productData?.id);
         if (industrialItem && productData?.id) await saveIndustrialItemDetails(productData.id, industrialItem);
+
+        // Rows removed with × (or with their colour) used to vanish only from the
+        // form: Save never touched them, so they came back on reopen. Remove them now.
+        // A size with bills or stock is never deleted; it is switched off instead.
+        const keptVariantIds = new Set(variants.map((v) => v.id).filter(Boolean) as string[]);
+        const removedVariantIds = [...originalSizes.keys()].filter((id) => !keptVariantIds.has(id));
+        if (removedVariantIds.length > 0) {
+          const removedRows = await fetchInIdBatches<{ id: string; stock_qty: number | null }>(
+            removedVariantIds,
+            (batch) =>
+              supabase
+                .from("product_variants")
+                .select("id, stock_qty")
+                .in("id", batch)
+                .eq("organization_id", currentOrganization.id)
+                .is("deleted_at", null)
+                .order("id") as never,
+          );
+          const deleteIds: string[] = [];
+          const deactivateIds: string[] = [];
+          for (const row of removedRows) {
+            const { hasTransactions } = await checkVariantHasTransactions(row.id);
+            if (hasTransactions || (Number(row.stock_qty) || 0) !== 0) deactivateIds.push(row.id);
+            else deleteIds.push(row.id);
+          }
+          for (let i = 0; i < deleteIds.length; i += ID_BATCH_SIZE) {
+            const { error: deleteError } = await supabase
+              .from("product_variants")
+              .update({ deleted_at: new Date().toISOString(), active: false } as never)
+              .in("id", deleteIds.slice(i, i + ID_BATCH_SIZE))
+              .eq("organization_id", currentOrganization.id);
+            if (deleteError) throw deleteError;
+          }
+          if (deactivateIds.length > 0) {
+            for (let i = 0; i < deactivateIds.length; i += ID_BATCH_SIZE) {
+              const { error: deactivateError } = await supabase
+                .from("product_variants")
+                .update({ active: false })
+                .in("id", deactivateIds.slice(i, i + ID_BATCH_SIZE))
+                .eq("organization_id", currentOrganization.id);
+              if (deactivateError) throw deactivateError;
+            }
+            toast({
+              title: "Some sizes kept",
+              description: `${deactivateIds.length} removed size(s) have bills or stock, so they were switched off (inactive) instead of deleted.`,
+            });
+          }
+        }
 
         // For updates, separate existing variants (with ID) from new variants
         if (variants.length > 0) {
