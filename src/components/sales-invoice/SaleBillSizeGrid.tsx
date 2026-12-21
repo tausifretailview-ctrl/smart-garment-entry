@@ -65,7 +65,7 @@ const TH = "h-12 px-2 text-[13px] font-bold uppercase tracking-[.06em] text-whit
  * fits; the product column takes whatever is left. Past the screen's width the lines area
  * scrolls sideways, with # and Product pinned on the left.
  */
-const W = { idx: 2.5, product: 13, colour: 7, hsn: 5, size: 3.5, qty: 4.25, mrp: 5.5, rate: 7, disc: 5, gst: 4, amount: 8, action: 2.5 } as const;
+const W = { idx: 2.5, product: 12, colour: 6, hsn: 5, size: 3.5, qty: 4.25, mrp: 5.5, rate: 7, disc: 5, gst: 4, amount: 8, action: 2.5 } as const;
 /** Pinned columns: solid backgrounds so the sizes scroll underneath them. */
 const PIN_IDX = "sticky left-0 z-[2]";
 const PIN_PRODUCT = "sticky left-[2.5rem] z-[2] shadow-[1px_0_0_#e2e8f0]";
