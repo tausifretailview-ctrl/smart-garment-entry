@@ -83,6 +83,7 @@ export const LIVE_MONEY_QUERY_HEADS = [
   "customer-invoices",
   "customer-invoice-voucher-splits",
   "unpaid-customer-sales",
+  "customer-open-bills",
   "settle-pending-invoices",
   "customer-advance-balance",
   "customer-opening-balance-remaining",

@@ -40,6 +40,12 @@ import {
 import { isSaleInvoiceCancelled } from "@/utils/saleInvoiceStatus";
 import { entryPageMainClass, entryPageSectionX, entryPageShellClass } from "@/lib/entryPageLayout";
 import { useEntryViewportSync } from "@/hooks/useEntryViewportSync";
+import {
+  clearSaleReturnKeepCopy,
+  readSaleReturnKeepCopy,
+  writeSaleReturnKeepCopy,
+} from "@/lib/saleReturnKeepCopy";
+import { BillQuickTabs } from "@/components/BillQuickTabs";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import { cn } from "@/lib/utils";
 import { invalidateStatusBarSummary } from "@/utils/invalidateDashboardQueries";
@@ -227,6 +233,71 @@ export default function SaleReturnEntry() {
   const [saleLoaded, setSaleLoaded] = useState(false);
   const [selectedSaleItemIds, setSelectedSaleItemIds] = useState<Set<string>>(new Set());
 
+  // A new return being typed is kept in this browser tab while the user is on another window
+  // (Sale Bill / Purchase Bill tabs on top) and put back here on return. Runs before the
+  // customer list loads, so the kept customer stays in that list.
+  const keptCustomerRef = useRef<Customer | null>(null);
+  const keepRestoredForOrgRef = useRef<string | null>(null);
+  useEffect(() => {
+    const orgId = currentOrganization?.id;
+    if (!orgId || isEditMode || keepRestoredForOrgRef.current === orgId) return;
+    keepRestoredForOrgRef.current = orgId;
+    const kept = readSaleReturnKeepCopy(orgId);
+    if (!kept) return;
+    if (kept.customer) {
+      keptCustomerRef.current = kept.customer;
+      setCustomers((prev) => (prev.some((c) => c.id === kept.customer!.id) ? prev : [kept.customer!, ...prev]));
+      setSelectedCustomer(kept.customer.id);
+    }
+    if (kept.keptOnDay === istCalendarYmd() && kept.returnDate) setReturnDate(kept.returnDate);
+    setOriginalSaleNumber(kept.originalSaleNumber);
+    setNotes(kept.notes);
+    if (kept.taxType === "exclusive" || kept.taxType === "inclusive") setTaxType(kept.taxType);
+    setReturnItems(kept.returnItems as ReturnItem[]);
+    setOriginalSaleId(kept.originalSaleId || "");
+    setLinkedSaleFlatDiscount(Number(kept.linkedSaleFlatDiscount) || 0);
+    setLinkedSaleRoundOff(Number(kept.linkedSaleRoundOff) || 0);
+    setSaleItems(kept.saleItems as typeof saleItems);
+    setSaleLoaded(!!kept.saleLoaded);
+    setSelectedSaleItemIds(new Set(kept.selectedSaleItemIds));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentOrganization?.id, isEditMode]);
+
+  const keepCopyDoneRef = useRef(false);
+  useEffect(() => {
+    const orgId = currentOrganization?.id;
+    if (!orgId || isEditMode || keepRestoredForOrgRef.current !== orgId || keepCopyDoneRef.current) return;
+    const cust = selectedCustomer
+      ? customers.find((c) => c.id === selectedCustomer) ??
+        (keptCustomerRef.current?.id === selectedCustomer ? keptCustomerRef.current : null)
+      : null;
+    writeSaleReturnKeepCopy(orgId, {
+      savedAt: Date.now(),
+      keptOnDay: istCalendarYmd(),
+      customer: cust ? { id: cust.id, customer_name: cust.customer_name, phone: cust.phone ?? null } : null,
+      returnDate,
+      originalSaleNumber,
+      notes,
+      taxType,
+      returnItems,
+      originalSaleId,
+      linkedSaleFlatDiscount,
+      linkedSaleRoundOff,
+      saleItems,
+      saleLoaded,
+      selectedSaleItemIds: [...selectedSaleItemIds],
+    });
+  }, [
+    currentOrganization?.id, isEditMode, selectedCustomer, customers, returnDate, originalSaleNumber, notes,
+    taxType, returnItems, originalSaleId, linkedSaleFlatDiscount, linkedSaleRoundOff, saleItems, saleLoaded,
+    selectedSaleItemIds,
+  ]);
+  /** Saved or cancelled: forget the kept copy (and stop writing it while the page leaves). */
+  const dropKeepCopy = () => {
+    keepCopyDoneRef.current = true;
+    clearSaleReturnKeepCopy(currentOrganization?.id);
+  };
+
   useEffect(() => {
     if (!currentOrganization) return;
 
@@ -238,7 +309,11 @@ export default function SaleReturnEntry() {
       .is("deleted_at", null)
       .order("customer_name")
       .limit(50)
-      .then(({ data }) => setCustomers(data || []));
+      .then(({ data }) => {
+        const list = data || [];
+        const kept = keptCustomerRef.current;
+        setCustomers(kept && !list.some((c) => c.id === kept.id) ? [kept, ...list] : list);
+      });
 
     // Only generate new return number if not editing
     if (!isEditMode) {
@@ -1379,6 +1454,7 @@ export default function SaleReturnEntry() {
       if (currentOrganization?.id) {
         invalidateStatusBarSummary(queryClient, currentOrganization.id);
       }
+      if (!isEditMode) dropKeepCopy();
       orgNavigate("/sale-returns");
     } catch (error) {
       logError(
@@ -1441,6 +1517,7 @@ export default function SaleReturnEntry() {
 
   return (
     <div className={cn(entryPageShellClass, "bg-white sale-order-readable min-h-0 relative")} data-entry-form>
+      <BillQuickTabs />
       <header className="bg-white border-b-2 border-black shrink-0 flex flex-col">
         <div className={cn("entry-page-header-row h-[52px] flex items-center gap-2", entryPageSectionX)}>
           <div className="entry-page-header-leading flex items-center gap-2 sm:gap-3 min-w-0">
@@ -2129,7 +2206,10 @@ export default function SaleReturnEntry() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => orgNavigate("/sale-returns")}
+              onClick={() => {
+                if (!isEditMode) dropKeepCopy();
+                orgNavigate("/sale-returns");
+              }}
               className="h-9 px-3 text-[13px] font-bold text-red-700 hover:bg-red-50 gap-1.5 border border-red-200"
             >
               <X className="h-4 w-4" />

@@ -6,7 +6,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useSettings } from "@/hooks/useSettings";
 import { useToast } from "@/hooks/use-toast";
 import { useDashboardInvalidation } from "@/hooks/useDashboardInvalidation";
-import { useIndustrialMode } from "@/hooks/useIndustrialMode";
+import { useCustomerCreditControl } from "@/hooks/useIndustrialMode";
+import { creditTermsPatch } from "@/utils/customerCreditControl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -137,7 +138,7 @@ export function CustomerCreateDialog({
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { invalidateCustomers } = useDashboardInvalidation();
-  const industrialMode = useIndustrialMode();
+  const creditControl = useCustomerCreditControl();
   const { data: orgSettings } = useSettings();
   const saleSettings = (orgSettings as { sale_settings?: any } | null)?.sale_settings;
   const ownCustomersRule = readFieldSalesOwnCustomersOnly(saleSettings);
@@ -206,7 +207,7 @@ export function CustomerCreateDialog({
   };
 
   /** Second-step saves (like Customer Master) so shops without the newer SQL still save customers. */
-  const saveExtras = async (orgId: string, customerId: string, creditTerms: ReturnType<typeof parseCustomerCreditTermsInput> | null) => {
+  const saveExtras = async (orgId: string, customerId: string, creditTerms: Partial<ReturnType<typeof parseCustomerCreditTermsInput>> | null) => {
     const days: { birthday?: string | null; anniversary?: string | null } = {};
     const birthday = toDateInputValue(formData.birthday);
     const anniversary = toDateInputValue(formData.anniversary);
@@ -275,7 +276,9 @@ export function CustomerCreateDialog({
       assertNoCustomerDuplicate(duplicateCheck);
 
       const pointsBalance = allowManualPoints ? parsePointsInput(data.points_balance) : 0;
-      const creditTerms = industrialMode.enabled ? parseCustomerCreditTermsInput(creditTermsForm) : null;
+      const creditTerms = creditControl.fieldsVisible
+        ? creditTermsPatch(parseCustomerCreditTermsInput(creditTermsForm), creditControl.industrial)
+        : null;
 
       const customerData: any = {
         customer_name: (data.customer_name.trim() || normalizedPhone || "WALK-IN").toUpperCase(),
@@ -470,8 +473,8 @@ export function CustomerCreateDialog({
               <CustomerShippingAddressesEditor value={shippingAddresses} onChange={setShippingAddresses} compact />
             </HideableSection>
           )}
-          {industrialMode.enabled && (
-            <CustomerCreditTermsFields value={creditTermsForm} onChange={setCreditTermsForm} compact idPrefix="cc-ct" />
+          {creditControl.fieldsVisible && (
+            <CustomerCreditTermsFields value={creditTermsForm} onChange={setCreditTermsForm} compact idPrefix="cc-ct" showContactPan={creditControl.industrial} />
           )}
 
           {shown("portal") && (

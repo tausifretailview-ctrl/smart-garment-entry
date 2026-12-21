@@ -197,6 +197,9 @@ import { FloatingSaleReturn } from "@/components/FloatingSaleReturn";
 import { CameraScanButton } from "@/components/CameraBarcodeScannerDialog";
 
 import { toast } from "sonner";
+import { useCustomerCreditControl, useCustomerCreditTerms, useCustomerOpenBills } from "@/hooks/useIndustrialMode";
+import { summarizeOverdueBills } from "@/utils/customerCreditControl";
+import { checkCreditLimit, formatInr } from "@/utils/industrialMode";
 import { expiredStockGate, readExpirySettings, type BatchExpiryDb } from "@/lib/data/batchExpiry";
 import { useSaveSale } from "@/hooks/useSaveSale";
 import { openCartHasUnsavedItems, openCartLeaveMessage } from "@/utils/posOpenCartGuard";
@@ -1094,6 +1097,13 @@ export default function POSSales() {
     currentOrganization?.id || null
   );
   const customerBalance = posFooterCustomerBalance(customerLedgerBalance);
+  // Customer credit limit & due days (Settings → Sale): checked when a bill goes on Credit (F4).
+  const creditControl = useCustomerCreditControl();
+  const { data: customerCreditTerms } = useCustomerCreditTerms(customerId || null, creditControl.fieldsVisible);
+  const { data: customerOpenBills } = useCustomerOpenBills(
+    customerId || null,
+    creditControl.overdueAction !== "off" && customerCreditTerms?.credit_days != null,
+  );
   
   // Customer points hooks
   const { calculatePoints, isPointsEnabled, isRedemptionEnabled, calculateMaxRedeemablePoints, calculateRedemptionValue, pointsSettings } = useCustomerPoints();
@@ -5098,6 +5108,46 @@ export default function POSSales() {
   /** Advance on this bill: applied now + already adjusted on the saved bill (edit). */
   const totalBillAdvance = advanceApplied + billAdvanceOnSale;
   const posTenderDue = posTenderDueAfterAdvance(finalAmount, totalBillAdvance);
+
+  /** Credit limit / overdue problems if this bill is saved on Credit (none when editing a saved bill). */
+  const posCreditProblems = (() => {
+    const out: { text: string; block: boolean }[] = [];
+    if (!customerId || (currentSaleId && !isHeldSale) || posTenderDue <= 0.5) return out;
+    if (creditControl.limitAction !== "off") {
+      const lim = checkCreditLimit({
+        creditLimit: customerCreditTerms?.credit_limit,
+        currentBalance: customerNetBalance || 0,
+        billAmount: posTenderDue,
+      });
+      if (lim.exceeded) {
+        out.push({
+          text: `Credit limit ${formatInr(customerCreditTerms?.credit_limit || 0)}: balance after this bill ${formatInr(lim.balanceAfter)}, over by ${formatInr(lim.overBy)}.`,
+          block: creditControl.limitAction === "block",
+        });
+      }
+    }
+    if (creditControl.overdueAction !== "off") {
+      const od = summarizeOverdueBills(customerOpenBills ?? [], customerCreditTerms?.credit_days, {
+        balanceCap: customerNetBalance || 0,
+      });
+      if (od.count > 0) {
+        out.push({
+          text: `${formatInr(od.amount)} unpaid in ${od.count} bill(s) past ${customerCreditTerms?.credit_days ?? 0} credit days${od.oldestBillNo ? ` (oldest ${od.oldestBillNo}, ${od.maxDays} days late)` : ""}.`,
+          block: creditControl.overdueAction === "block",
+        });
+      }
+    }
+    return out;
+  })();
+  /** False (with a message) when a lock setting stops this user saving the bill on Credit. */
+  const posCreditAllowed = (): boolean => {
+    const blocked = posCreditProblems.filter((p) => p.block);
+    if (blocked.length === 0 || organizationRole === "admin") return true;
+    toast.error("Credit not allowed for this customer", {
+      description: `${blocked.map((p) => p.text).join(" ")} Take Cash / UPI or ask an admin to save it.`,
+    });
+    return false;
+  };
   /** Advance / gift voucher on the bill: the total box shows what is left to collect (bill net is unchanged). */
   const showToCollect = totalBillAdvance > 0.01 && finalAmount > 0.005 && exchangeRefundDue <= 0.005;
   useEffect(() => {
@@ -6113,6 +6163,12 @@ export default function POSSales() {
       showCustomerNameRequiredWindow();
       return;
     }
+    if (effectiveMethod === 'pay_later') {
+      if (!posCreditAllowed()) return;
+      if (posCreditProblems.length > 0) {
+        toast.warning("Customer credit warning", { description: posCreditProblems.map((p) => p.text).join(" ") });
+      }
+    }
 
     const saleData = {
       ...withPosAdvance(buildSaleData({
@@ -6269,6 +6325,7 @@ export default function POSSales() {
         showCustomerNameRequiredWindow();
         return;
       }
+      if (!posCreditAllowed()) return;
       setCreditConfirm({ customer: customerName.trim(), billAmount: finalAmount, due: posTenderDue });
       return;
     }
@@ -8245,6 +8302,13 @@ export default function POSSales() {
                 <span className="font-semibold text-foreground">{fmtInr(creditConfirm?.due ?? 0)}</span> will be
                 left unpaid on <span className="font-semibold text-foreground">{creditConfirm?.customer}</span>.
               </p>
+              {!creditNothingDue && posCreditProblems.length > 0 && (
+                <div className="rounded border border-red-300 bg-red-50 p-2 text-red-700 text-sm font-medium" data-testid="pos-credit-warning">
+                  {posCreditProblems.map((p) => (
+                    <p key={p.text}>{p.text}</p>
+                  ))}
+                </div>
+              )}
               {creditNothingDue && (
                 <p className="text-orange-600 font-medium">
                   Nothing is due on this bill (sale return / advance covers it). Use Cash — Credit is not needed.

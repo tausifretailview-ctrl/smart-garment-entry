@@ -24,6 +24,7 @@ import { UOM_OPTIONS } from "@/constants/uom";
 import { useManufacturerERPAvailable } from "@/hooks/useManufacturerERP";
 import { useIndustrialModeAvailable } from "@/hooks/useIndustrialMode";
 import { IndustrialModeSettingsCard } from "@/components/settings/IndustrialModeSettingsCard";
+import { readCustomerCreditControlConfig, type CreditControlAction } from "@/utils/customerCreditControl";
 import type { IndustrialModeConfig } from "@/utils/industrialMode";
 import { EwayBillSettingsSection } from "@/components/ewaybill/EwayBillSettingsSection";
 import { DISPATCH_SALE_BILLS_FROM_KEY, dispatchSaleBillsFrom } from "@/lib/data/saleBillDispatch";
@@ -3900,6 +3901,47 @@ export default function Settings() {
                     />
 
                     <SettingsField
+                      label="Customer credit limit & due days"
+                      htmlFor="credit_control_limit"
+                      help="Adds Credit limit (₹) and Credit days (due days) to Customer Master. Sale Bill then checks each credit bill: is the party's balance going over the limit, and does the party have bills unpaid longer than its credit days? Warn: a message, the user can still save. Lock: only an admin can save; others must take payment on the bill. Cash / UPI paid on the bill is not credit. Leave a customer's fields blank for no check. Default: Off"
+                    >
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {([
+                          ["limit_action", "credit_control_limit", "Over credit limit"],
+                          ["overdue_action", "credit_control_overdue", "Bills past due days"],
+                        ] as const).map(([key, id, label]) => {
+                          const cfg = readCustomerCreditControlConfig(settings.sale_settings);
+                          return (
+                            <div key={key} className="space-y-1">
+                              <Label htmlFor={id} className="text-xs text-muted-foreground">{label}</Label>
+                              <Select
+                                value={cfg[key] ?? (key === "limit_action" && settings.sale_settings?.industrial_mode?.enabled && industrialModeAvailable ? (settings.sale_settings.industrial_mode.credit_limit_action ?? "warn") : "off")}
+                                onValueChange={(value: CreditControlAction) =>
+                                  setSettings({
+                                    ...settings,
+                                    sale_settings: {
+                                      ...settings.sale_settings,
+                                      customer_credit_control: { ...cfg, [key]: value },
+                                    } as typeof settings.sale_settings,
+                                  })
+                                }
+                              >
+                                <SelectTrigger id={id} data-testid={id}>
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="off">Off</SelectItem>
+                                  <SelectItem value="warn">Warn (user can still save)</SelectItem>
+                                  <SelectItem value="block">Lock (only admin can save)</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </SettingsField>
+
+                    <SettingsField
                       label="Margin column on Sale Bill"
                       htmlFor="sale_margin_columns"
                       help="Shows margin after TOTAL on every Sale Bill line, in ₹ and %, with a bill total. MRP − Sale Price: MRP × qty less the line total. Sale Price − Purchase Price: line total less the purchase cost with GST (only owner / users with the Sale Bill purchase cost right see it). Screen only, not printed. Each user can still hide it with the Columns button. Default: Off"
@@ -3939,6 +3981,38 @@ export default function Settings() {
                           sale_settings: {
                             ...settings.sale_settings,
                             sale_wholesale_search: checked,
+                          } as typeof settings.sale_settings,
+                        })
+                      }
+                    />
+
+                    <SettingsToggle
+                      label="Hide Style in Sale Bill item name"
+                      description="Sale Bill: new lines show the item name without the product's Style (for example TOKYO-GENTS-GO RIDE-GENT'S SPORTS becomes TOKYO-GO RIDE-GENT'S SPORTS). The bill is saved and printed with that name. Lines already on a bill keep their name. Default: OFF"
+                      id="sale_item_name_hide_style"
+                      checked={(settings.sale_settings as { sale_item_name_hide_style?: boolean } | undefined)?.sale_item_name_hide_style === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            sale_item_name_hide_style: checked,
+                          } as typeof settings.sale_settings,
+                        })
+                      }
+                    />
+
+                    <SettingsToggle
+                      label="Hide Category in Sale Bill item name"
+                      description="Sale Bill: new lines show the item name without the product's Category (for example TOKYO-GENTS-GO RIDE-GENT'S SPORTS becomes TOKYO-GENTS-GO RIDE). The bill is saved and printed with that name. Lines already on a bill keep their name. Default: OFF"
+                      id="sale_item_name_hide_category"
+                      checked={(settings.sale_settings as { sale_item_name_hide_category?: boolean } | undefined)?.sale_item_name_hide_category === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            sale_item_name_hide_category: checked,
                           } as typeof settings.sale_settings,
                         })
                       }
