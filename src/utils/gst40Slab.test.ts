@@ -38,11 +38,11 @@ describe("40% GST slab", () => {
       expect(readFileSync(join(root, rel), "utf8")).toMatch(pattern);
     has40("src/components/pos/PosCartRow.tsx", /<option value="40">40%<\/option>/);
     has40("src/components/purchase/PurchaseLineRow.tsx", /<SelectItem value="40">40%<\/SelectItem>/);
-    has40("src/components/ProductEditPanel.tsx", /GST_RATES = \[0, 5, 12, 18, 28, 40\]/);
-    has40("src/components/ProductEntryDialog.tsx", /\[0, 5, 12, 18, 28, 40\]\.map/);
-    has40("src/pages/ProductEntry.tsx", /\[0, 5, 12, 18, 28, 40\]\.map/);
-    has40("src/pages/BulkProductUpdate.tsx", /GST_OPTIONS = \[0, 5, 12, 18, 28, 40\]/);
+    has40("src/components/ProductEditPanel.tsx", /GST_RATES = \[0, 3, 5, 12, 18, 28, 40\]/);
+    has40("src/components/ProductEntryDialog.tsx", /\[0, 3, 5, 12, 18, 28, 40\]\.map/);
+    has40("src/pages/ProductEntry.tsx", /\[0, 3, 5, 12, 18, 28, 40\]\.map/);
+    has40("src/pages/BulkProductUpdate.tsx", /GST_OPTIONS = \[0, 3, 5, 12, 18, 28, 40\]/);
     has40("src/components/mobile/QuickAddProductDialog.tsx", /value: "40", label: "40%"/);
-    has40("src/lib/validations.ts", /\[0, 5, 12, 18, 28, 40\]\.includes/);
+    has40("src/lib/validations.ts", /\[0, 3, 5, 12, 18, 28, 40\]\.includes/);
   });
 });

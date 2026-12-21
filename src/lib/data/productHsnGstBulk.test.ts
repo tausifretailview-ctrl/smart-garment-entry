@@ -146,7 +146,7 @@ describe("product HSN / GST bulk edit", () => {
       updateProductsHsnGst({ organizationId: "org-1", productIds: ["p1"], patch: { hsn: "6" } }),
     ).rejects.toThrow(/2 to 8 digits/);
     await expect(
-      updateProductsHsnGst({ organizationId: "org-1", productIds: ["p1"], patch: { gstPercent: 3 } }),
+      updateProductsHsnGst({ organizationId: "org-1", productIds: ["p1"], patch: { gstPercent: 7 } }),
     ).rejects.toThrow(/not a product GST rate/);
     expect(updates).toHaveLength(0);
   });

@@ -480,6 +480,7 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
             </SelectTrigger>
             <SelectContent className="bg-background z-50">
               <SelectItem value="0">0%</SelectItem>
+              <SelectItem value="3">3%</SelectItem>
               <SelectItem value="5">5%</SelectItem>
               <SelectItem value="12">12%</SelectItem>
               <SelectItem value="18">18%</SelectItem>

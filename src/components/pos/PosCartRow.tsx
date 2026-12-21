@@ -298,6 +298,7 @@ export const PosCartRow = memo(function PosCartRow({
           className="h-8 w-full rounded-md text-sm border border-border/60 bg-muted/30 px-1.5 text-center focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-60 disabled:cursor-not-allowed"
         >
           <option value="0">0%</option>
+          <option value="3">3%</option>
           <option value="5">5%</option>
           <option value="12">12%</option>
           <option value="18">18%</option>
