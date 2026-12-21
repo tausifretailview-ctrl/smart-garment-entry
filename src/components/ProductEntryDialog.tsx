@@ -356,6 +356,7 @@ function FreeTextFieldCombobox({
   placeholder,
   onKeyDown,
   onValueCommitted,
+  onOptionPicked,
   inputRef: externalInputRef,
   className,
 }: {
@@ -366,6 +367,8 @@ function FreeTextFieldCombobox({
   placeholder?: string;
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   onValueCommitted?: (value: string) => void;
+  /** Fired when the value set is one of the listed options (click, or Enter on a highlighted/typed exact match). */
+  onOptionPicked?: (value: string) => void;
   inputRef?: React.RefObject<HTMLInputElement | null>;
   className?: string;
 }) {
@@ -412,9 +415,17 @@ function FreeTextFieldCombobox({
     el?.scrollIntoView({ block: "nearest" });
   }, [highlightIndex, open, displayItems.length]);
 
+  const findListedOption = (val: string) => {
+    const key = val.trim().toLowerCase();
+    if (!key) return undefined;
+    return options.find((opt) => opt.trim().toLowerCase() === key);
+  };
+
   const handleSelect = (selected: string) => {
     onChange(selected);
     onValueCommitted?.(selected);
+    const listed = findListedOption(selected);
+    if (listed) onOptionPicked?.(listed);
     setOpen(false);
     suppressOpenRef.current = true;
     inputRef.current?.focus();
@@ -453,6 +464,7 @@ function FreeTextFieldCombobox({
       e.stopPropagation();
       // Accept an explicitly arrow-highlighted suggestion that differs from the
       // typed text, then close the list and advance to the next field in one Enter.
+      let accepted = value;
       if (open && displayItems.length > 0) {
         const item = displayItems[highlightIndex];
         if (
@@ -461,8 +473,11 @@ function FreeTextFieldCombobox({
           value.trim().toLowerCase() !== item.value.trim().toLowerCase()
         ) {
           onChange(item.value);
+          accepted = item.value;
         }
       }
+      const listed = findListedOption(accepted);
+      if (listed) onOptionPicked?.(listed);
       setOpen(false);
       suppressOpenRef.current = true;
       onKeyDown?.(e);
@@ -1924,6 +1939,86 @@ export const ProductEntryDialog = ({
       window.removeEventListener("resize", update);
     };
   }, [showCopyDropdown, updateCopyDropdownPos]);
+
+  // Product Name picked from the list → fill category, brand, HSN, GST, unit, size
+  // group (and article no. / prices / markdown when still empty) from that product.
+  const lastAutoFilledNameRef = useRef("");
+  useEffect(() => {
+    if (open) lastAutoFilledNameRef.current = "";
+  }, [open]);
+  const autoFillFromExistingProductName = useCallback(
+    async (pickedName: string) => {
+      const orgId = currentOrganization?.id;
+      const name = pickedName.trim();
+      if (!orgId || !name || formData.product_type === "service") return;
+      const key = name.toLowerCase();
+      if (lastAutoFilledNameRef.current === key) return;
+      lastAutoFilledNameRef.current = key;
+      try {
+        const match = await findProductNameMatch(orgId, name);
+        if (!match?.id) return;
+        const { data: product, error } = await supabase
+          .from("products")
+          .select("*")
+          .eq("id", match.id)
+          .maybeSingle();
+        if (error || !product) return;
+        const p = product as any;
+        let filledName = "";
+        setFormData((prev) => {
+          // Name changed again while loading → leave the form alone.
+          if (prev.product_name.trim().toLowerCase() !== key) return prev;
+          filledName = p.product_name || prev.product_name;
+          const purGst = p.purchase_gst_percent ?? p.gst_per ?? prev.purchase_gst_percent;
+          const salePrice = prev.default_sale_price || p.default_sale_price || 0;
+          const isEmptyPrice = (v: number | undefined) => v === undefined || v === null || Number(v) === 0;
+          return {
+            ...prev,
+            category: p.category || prev.category,
+            brand: p.brand || prev.brand,
+            style: prev.style || p.style || "",
+            hsn_code: p.hsn_code || prev.hsn_code,
+            gst_per: p.gst_per ?? prev.gst_per,
+            purchase_gst_percent: purGst,
+            sale_gst_percent: resolveGarmentGstForLine(
+              salePrice,
+              purGst,
+              p.sale_gst_percent ?? p.gst_per ?? prev.sale_gst_percent,
+              garmentGstSettings,
+            ),
+            uom: p.uom || prev.uom,
+            size_group_id: p.size_group_id || prev.size_group_id,
+            default_pur_price: isEmptyPrice(prev.default_pur_price)
+              ? (p.default_pur_price ?? prev.default_pur_price)
+              : prev.default_pur_price,
+            default_sale_price: isEmptyPrice(prev.default_sale_price)
+              ? (p.default_sale_price ?? prev.default_sale_price)
+              : prev.default_sale_price,
+            default_mrp: isEmptyPrice(prev.default_mrp)
+              ? (p.default_mrp ?? prev.default_mrp)
+              : prev.default_mrp,
+          };
+        });
+        if (p.markdown_percent !== null && p.markdown_percent !== undefined) {
+          setMarkdownInput((cur) => (cur.trim() ? cur : String(p.markdown_percent)));
+        }
+        if (p.pricing_sale_disc_percent !== null && p.pricing_sale_disc_percent !== undefined) {
+          setPricingDiscPercent((cur) =>
+            cur.trim() ? cur : pricingSaleDiscPercentInputValue(p.pricing_sale_disc_percent),
+          );
+        }
+        if (filledName) {
+          toast({
+            title: "Details filled",
+            description: `Category, brand, HSN and GST taken from "${filledName}".`,
+          });
+        }
+      } catch (e) {
+        console.error("Auto-fill from product name failed:", e);
+      }
+    },
+    [currentOrganization?.id, formData.product_type, garmentGstSettings, toast],
+  );
 
   const handleCopyFromProduct = async (productId: string) => {
     setShowCopyDropdown(false);
@@ -3528,6 +3623,7 @@ export const ProductEntryDialog = ({
                       value={formData.product_name}
                       onChange={(product_name) => setFormData({ ...formData, product_name })}
                       onValueCommitted={(product_name) => commitPreviousValue("productNames", product_name)}
+                      onOptionPicked={autoFillFromExistingProductName}
                       options={productNames}
                       placeholder={lastProductNameHint}
                       onKeyDown={handleEnterAsTab}
