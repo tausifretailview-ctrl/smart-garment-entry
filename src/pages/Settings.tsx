@@ -3945,6 +3945,38 @@ export default function Settings() {
                     />
 
                     <SettingsToggle
+                      label="Hide Style in Sale Bill item name"
+                      description="Sale Bill: new lines show the item name without the product's Style (for example TOKYO-GENTS-GO RIDE-GENT'S SPORTS becomes TOKYO-GO RIDE-GENT'S SPORTS). The bill is saved and printed with that name. Lines already on a bill keep their name. Default: OFF"
+                      id="sale_item_name_hide_style"
+                      checked={(settings.sale_settings as { sale_item_name_hide_style?: boolean } | undefined)?.sale_item_name_hide_style === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            sale_item_name_hide_style: checked,
+                          } as typeof settings.sale_settings,
+                        })
+                      }
+                    />
+
+                    <SettingsToggle
+                      label="Hide Category in Sale Bill item name"
+                      description="Sale Bill: new lines show the item name without the product's Category (for example TOKYO-GENTS-GO RIDE-GENT'S SPORTS becomes TOKYO-GENTS-GO RIDE). The bill is saved and printed with that name. Lines already on a bill keep their name. Default: OFF"
+                      id="sale_item_name_hide_category"
+                      checked={(settings.sale_settings as { sale_item_name_hide_category?: boolean } | undefined)?.sale_item_name_hide_category === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            sale_item_name_hide_category: checked,
+                          } as typeof settings.sale_settings,
+                        })
+                      }
+                    />
+
+                    <SettingsToggle
                       label="Sale Return Price"
                       description="Use original price (before discount) for sale returns. Default: OFF (uses actual paid price after discount)"
                       id="sale_return_use_original_price"
