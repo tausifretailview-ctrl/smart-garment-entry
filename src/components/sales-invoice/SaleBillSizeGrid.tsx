@@ -65,7 +65,7 @@ const TH = "h-12 px-2 text-[13px] font-bold uppercase tracking-[.06em] text-whit
  * fits; the product column takes whatever is left. Past the screen's width the lines area
  * scrolls sideways, with # and Product pinned on the left.
  */
-const W = { idx: 2.5, product: 13, hsn: 5, size: 3.5, qty: 4.25, mrp: 5.5, rate: 7, disc: 5, gst: 4, amount: 8, action: 2.5 } as const;
+const W = { idx: 2.5, product: 13, colour: 7, hsn: 5, size: 3.5, qty: 4.25, mrp: 5.5, rate: 7, disc: 5, gst: 4, amount: 8, action: 2.5 } as const;
 /** Pinned columns: solid backgrounds so the sizes scroll underneath them. */
 const PIN_IDX = "sticky left-0 z-[2]";
 const PIN_PRODUCT = "sticky left-[2.5rem] z-[2] shadow-[1px_0_0_#e2e8f0]";
@@ -100,7 +100,7 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
     return [...sortSizes(all.filter((c) => c.key !== "—").map((c) => c.key)).map((key) => ({ key, label: labels.get(key) ?? key })), ...noSize];
   }, [grid.columns, order]);
   const minWidthRem =
-    W.idx + W.product + (showHsn ? W.hsn : 0) + sizeCols.length * W.size + W.qty + (showMrp ? W.mrp : 0) + W.rate +
+    W.idx + W.product + W.colour + (showHsn ? W.hsn : 0) + sizeCols.length * W.size + W.qty + (showMrp ? W.mrp : 0) + W.rate +
     (showDiscPercent ? W.disc : 0) + (showGst ? W.gst : 0) + W.amount + W.action;
 
   const notOnBill =
@@ -114,7 +114,7 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
     ) : null;
   // One cell across every column (an oversized colSpan makes the fixed-layout table squeeze them).
   const colCount =
-    2 + (showHsn ? 1 : 0) + sizeCols.length + 1 + (showMrp ? 1 : 0) + 1 + (showDiscPercent ? 1 : 0) + (showGst ? 1 : 0) + 1 + 1;
+    3 + (showHsn ? 1 : 0) + sizeCols.length + 1 + (showMrp ? 1 : 0) + 1 + (showDiscPercent ? 1 : 0) + (showGst ? 1 : 0) + 1 + 1;
 
   const shownCol: Record<SizeGridMovableCol, boolean> = {
     hsn: showHsn,
@@ -153,6 +153,7 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
       <colgroup>
         <col style={{ width: `${W.idx}rem` }} />
         <col style={{ minWidth: `${W.product}rem` }} />
+        <col style={{ width: `${W.colour}rem` }} />
         {inOrder({
           hsn: <col key="hsn" style={{ width: `${W.hsn}rem` }} />,
           sizes: sizeCols.map((c) => <col key={`size-${c.key}`} style={{ width: `${W.size}rem` }} data-testid="sale-size-grid-size-col" />),
@@ -169,6 +170,7 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
         <tr className="bg-slate-800">
           <th rowSpan={2} className={cn(TH, PIN_IDX, "rounded-tl-lg bg-slate-800 text-center")}>#</th>
           <th rowSpan={2} className={cn(TH, PIN_PRODUCT, "bg-slate-800 text-left shadow-[1px_0_0_#334155]")}>Product</th>
+          <th rowSpan={2} className={cn(TH, "text-left")}>Colour</th>
           {inOrder({
             hsn: <th key="hsn" rowSpan={2} {...dragHead("hsn", cn(TH, "text-center"))}>HSN</th>,
             sizes: (
@@ -181,7 +183,7 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
                 )}
               >
                 {/* Stays in view next to the pinned product column while the sizes scroll. */}
-                <span className="sticky inline-block px-2" style={{ left: `${W.idx + W.product}rem` }}>
+                <span className="sticky inline-block px-2" style={{ left: `${W.idx + W.product + W.colour}rem` }}>
                   Size-wise qty
                 </span>
               </th>
@@ -198,7 +200,7 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
         <tr className="bg-slate-700">
           {sizeCols.map((c) => (
             <th key={c.key} className="h-8 border-l border-slate-600/60 px-0.5 text-center" data-testid="sale-size-grid-size">
-              <span className="inline-block max-w-full break-words rounded-md bg-white/15 px-1 py-0.5 text-[12px] font-extrabold leading-tight text-white">
+              <span className="inline-block max-w-full break-words rounded-md bg-white/15 px-1 py-0.5 text-[14px] font-black leading-tight text-white">
                 {c.label}
               </span>
             </th>
@@ -215,14 +217,18 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
             <td className={cn(PIN_IDX, "border-b border-slate-100 bg-inherit px-2 py-2 text-center text-[14px] text-slate-400")}>{i + 1}</td>
             <td className={cn(PIN_PRODUCT, "border-b border-slate-100 bg-inherit px-3 py-2")}>
               <div className="text-[14px] font-semibold leading-tight text-slate-900">{row.productName}</div>
+            </td>
+            <td className="border-b border-l border-slate-100 px-2 py-2" data-testid="sale-size-grid-colour">
               {row.color ? (
-                <span className="mt-1 inline-block rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 ring-1 ring-violet-200">
+                <span className="inline-block max-w-full break-words rounded-md bg-violet-50 px-2 py-0.5 text-[13px] font-bold uppercase leading-tight text-violet-800 ring-1 ring-violet-200">
                   {row.color}
                 </span>
-              ) : null}
+              ) : (
+                <span className="text-slate-300">—</span>
+              )}
             </td>
             {inOrder({
-              hsn: <td key="hsn" className="border-b border-slate-100 px-2 text-center text-[13px] text-slate-600">{row.hsnCode || "—"}</td>,
+              hsn: <td key="hsn" className="border-b border-slate-100 px-2 text-center text-[15px] font-bold tabular-nums text-slate-800">{row.hsnCode || "—"}</td>,
               sizes: sizeCols.map((c) => {
               const cell = row.cells[c.key];
               const oc = order?.cells[row.key]?.[c.key];
@@ -236,7 +242,7 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
                     data-testid={`sale-size-grid-cell-${c.key}`}
                     data-order-tone={oc.tone}
                   >
-                    <span className="mx-auto block h-9 w-full max-w-[3rem] rounded-md border border-dashed border-red-400 bg-red-50 text-[16px] font-bold leading-9 tabular-nums text-red-700">
+                    <span className="mx-auto block h-9 w-full max-w-[3rem] rounded-md border border-dashed border-red-400 bg-red-50 text-[17px] font-black leading-9 tabular-nums text-red-700">
                       0
                     </span>
                     <OrderNote cell={oc} />
@@ -270,14 +276,14 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
                       onBlur={() => actions.handleQtyInputBlur(cell.lineIds[0])}
                       onWheel={(e) => (e.target as HTMLInputElement).blur()}
                       className={cn(
-                        "mx-auto h-9 w-full max-w-[3rem] rounded-md border px-1 text-center text-[16px] font-bold tabular-nums shadow-none focus-visible:bg-white focus-visible:ring-1 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
+                        "mx-auto h-9 w-full max-w-[3rem] rounded-md border px-1 text-center text-[17px] font-black tabular-nums text-slate-900 shadow-none focus-visible:bg-white focus-visible:ring-1 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
                         oc ? cn("border-2", TONE_BOX[oc.tone]) : "border-amber-200 bg-amber-50/60 focus-visible:ring-amber-400",
                       )}
                     />
                   ) : (
                     <span
                       className={cn(
-                        "inline-block w-full max-w-[3rem] rounded-md py-1.5 text-[16px] font-bold tabular-nums",
+                        "inline-block w-full max-w-[3rem] rounded-md py-1.5 text-[17px] font-black tabular-nums",
                         oc ? cn("border-2", TONE_BOX[oc.tone]) : "bg-slate-100 text-slate-700",
                       )}
                       title={`${cell.lineIds.length} lines of this size — change them in the Barcode wise view`}
@@ -309,7 +315,7 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
               )}
             </td>
               ),
-              mrp: <td key="mrp" className="border-b border-slate-100 px-2 text-right text-[15px] tabular-nums text-slate-700">{row.mrp ? plain(row.mrp) : "—"}</td>,
+              mrp: <td key="mrp" className="border-b border-slate-100 px-2 text-right text-[16px] font-bold tabular-nums text-slate-900">{row.mrp ? plain(row.mrp) : "—"}</td>,
               rate: (
               <td key="rate" className="border-b border-slate-100 px-1.5 py-1">
               <Input
@@ -347,7 +353,7 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
               </td>
               ),
               gst: (
-              <td key="gst" className="border-b border-slate-100 px-1 text-center text-[14px] font-semibold text-slate-600">
+              <td key="gst" className="border-b border-slate-100 px-1 text-center text-[15px] font-bold text-slate-800">
                 {row.gstPercent === null ? "mixed" : `${row.gstPercent}%`}
               </td>
               ),
@@ -396,6 +402,7 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
           <td className={cn(PIN_PRODUCT, "bg-slate-900 px-3 py-2.5 text-[13px] font-bold uppercase tracking-wider text-slate-300 shadow-[1px_0_0_#334155]")}>
             Total · {grid.rows.length} article{grid.rows.length === 1 ? "" : "s"}
           </td>
+          <td className="bg-slate-900" />
           {inOrder({
             hsn: <td key="hsn" />,
             sizes: sizeCols.map((c) => (

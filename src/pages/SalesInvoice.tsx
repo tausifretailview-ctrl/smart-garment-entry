@@ -6988,21 +6988,25 @@ Thank you for choosing us!`;
                   </span>
                 ) : hasBrandDiscounts && brandDiscounts.length > 0 ? (
                   <div className="flex flex-col gap-1">
-                    <div className="flex flex-wrap gap-1 items-center">
-                      <span className="text-xs text-muted-foreground">
-                        {editingInvoiceId ? "Current Brand Rates:" : "Brand Discounts:"}
+                    <div className="flex flex-nowrap gap-1 items-center overflow-x-auto whitespace-nowrap">
+                      <span
+                        className="text-[13px] font-medium text-muted-foreground shrink-0"
+                        title={editingInvoiceId ? "Line items below use the discount saved at time of sale — may differ from current rates" : undefined}
+                      >
+                        {editingInvoiceId ? "Current Brand Rates" : "Brand Discounts"}
+                        {editingInvoiceId && <span className="ml-0.5 cursor-help text-sky-600">ⓘ</span>}:
                       </span>
                       {brandDiscounts.map((bd, idx) => (
                         <span
                           key={idx}
-                          className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded font-medium"
+                          className="shrink-0 text-[14px] leading-5 bg-primary/10 text-primary px-2 py-0.5 rounded font-bold"
                         >
                           {bd.brand}: {bd.discount_percent}%
                         </span>
                       ))}
                       {Number(selectedCustomer.discount_percent) > 0 && (
-                        <span className="text-[11px] text-muted-foreground">
-                          (master {selectedCustomer.discount_percent}% ignored — brand rates apply)
+                        <span className="shrink-0 text-[11px] text-muted-foreground" title="Customer master discount is ignored — brand rates apply">
+                          (master {selectedCustomer.discount_percent}% ignored)
                         </span>
                       )}
                       {editingInvoiceId && lineItemsWithStaleBrandDiscount > 0 && (
@@ -7018,17 +7022,11 @@ Thank you for choosing us!`;
                         </Button>
                       )}
                     </div>
-                    {editingInvoiceId && (
-                      <p className="text-[11px] text-muted-foreground leading-snug">
-                        ℹ️ Line items below use the discount saved at time of sale — may differ from
-                        current rates
-                      </p>
-                    )}
                   </div>
                 ) : selectedCustomer.discount_percent > 0 ? (
                   <div className="flex items-center gap-1">
-                    <span className="text-xs text-muted-foreground">Customer Discount:</span>
-                    <span className="text-xs bg-green-500/10 text-green-600 px-1.5 py-0.5 rounded font-medium">
+                    <span className="text-[13px] font-medium text-muted-foreground">Customer Discount:</span>
+                    <span className="text-[14px] bg-green-500/10 text-green-600 px-2 py-0.5 rounded font-bold">
                       {selectedCustomer.discount_percent}%
                     </span>
                   </div>
@@ -7527,6 +7525,7 @@ Thank you for choosing us!`;
             showDiscPercent={!!showCol.disc_percent}
             showGst={!!showCol.gst}
             actions={sizeGridActions}
+            orderLines={showOrderQtyCol ? linkedOrderLines : null}
           />
          ) : linesView === "size_grid" ? (
           <SaleBillSizeGrid
