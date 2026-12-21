@@ -363,7 +363,12 @@ export default function BarcodePrinting() {
   // Shop name on labels. Read live from the shop's shared settings row (retried by React Query)
   // and fall back to the shop's own name, never a placeholder: a one-off failed settings read
   // used to leave "SMART INVENTORY" on every printed label until the page was reloaded.
-  const { data: orgSettingsForName } = useOrgSettingsRow(currentOrganization?.id);
+  const {
+    data: orgSettingsForName,
+    isLoading: shopNameLoading,
+    isError: shopNameLoadFailed,
+    refetch: refetchShopNameSettings,
+  } = useOrgSettingsRow(currentOrganization?.id);
   const businessName =
     String((orgSettingsForName as { business_name?: string | null } | null | undefined)?.business_name || "").trim() ||
     String(currentOrganization?.name || "").trim();
@@ -817,12 +822,13 @@ export default function BarcodePrinting() {
   const [settingsLoadRetryToken, setSettingsLoadRetryToken] = useState(0);
 
   const retryBarcodeSettingsLoad = useCallback(() => {
+    void refetchShopNameSettings();
     settingsOrgLoadedRef.current = null;
     settingsFullyLoadedRef.current = false;
     setSettingsLoadStale(false);
     setSettingsLoading(true);
     setSettingsLoadRetryToken((n) => n + 1);
-  }, []);
+  }, [refetchShopNameSettings]);
 
   const savePrecisionConfigToSettings = useCallback(async (configToSave: LabelDesignConfig, orgId: string) => {
     await savePrecisionLabelConfigToSettings(orgId, configToSave);
@@ -3926,6 +3932,11 @@ export default function BarcodePrinting() {
           }
         }, interval);
       });
+      // Printing now would use the default design and the shop's raw name, not its own label.
+      if (!settingsFullyLoadedRef.current) {
+        toast.error("Shop label settings did not load. Press Retry settings, then print again.");
+        return;
+      }
     }
 
     // The print area mounts now (it is drawn only while isPrecisionPrintRunning): let it render.
@@ -4006,6 +4017,10 @@ export default function BarcodePrinting() {
   };
 
   const handlePrint = async () => {
+    if (settingsLoadStale || shopNameLoadFailed) {
+      toast.error("Shop label settings did not load. Press Retry settings, then print again.");
+      return;
+    }
     if (precisionSettings.enabled) {
       takePrintModeWrite(precisionSettings.printMode, "user-print");
       const totalQty = getTotalBarcodeLabelQty();
@@ -6249,10 +6264,20 @@ export default function BarcodePrinting() {
       <BarcodePrintFooter
         onPreview={handlePreview}
         onPrint={handlePrint}
-        printDisabled={settingsLoading || isLoadingSettings || isPrecisionPrintRunning || labelItems.every((i) => !i.qty)}
-        settingsLoading={settingsLoading}
+        // Never print while the shop's label setup (designs, shop name) is loading or failed to
+        // load: that printed the shop's raw name / another design (SALEEM, Dec 2026). Retry reloads.
+        printDisabled={
+          settingsLoading ||
+          isLoadingSettings ||
+          shopNameLoading ||
+          settingsLoadStale ||
+          shopNameLoadFailed ||
+          isPrecisionPrintRunning ||
+          labelItems.every((i) => !i.qty)
+        }
+        settingsLoading={settingsLoading || shopNameLoading}
         printing={isPrecisionPrintRunning}
-        settingsStale={settingsLoadStale}
+        settingsStale={settingsLoadStale || shopNameLoadFailed}
         onRetrySettings={retryBarcodeSettingsLoad}
         onTestLabel={
           (precisionSettings.enabled || activeBarTab === "precision" || activeBarTab === "designer") &&
