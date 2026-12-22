@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   diffNewDispatchRows,
+  dispatchAppHomePath,
+  dispatchAppShopChoices,
   dispatchAppInviteText,
   dispatchAppSave,
   DISPATCH_SEEN_LIMIT,
@@ -92,5 +94,22 @@ describe("Dispatch app: link and install", () => {
     expect(text).toContain("Hi IMRAN, your Jindal Trading Dispatch app:");
     expect(text).toContain("https://x/jindal/dispatch-app");
     expect(text).toContain("mobile number");
+  });
+});
+
+describe("Dispatch app: shop switch", () => {
+  const jindal = { id: "o1", name: "JINDAL TRADING COMPANY", slug: "jindal-trading", member_role: "user" };
+  const deejay = { id: "o2", name: "DEEJAY & SONS", slug: "deejay-sons", member_role: "user" };
+  const owned = { id: "o3", name: "OWN SHOP", slug: "own", member_role: "admin" };
+  const stopped = { id: "o4", name: "STOPPED", slug: "stopped", member_role: "admin", is_suspended: true };
+
+  it("lists shops with Dispatch App Access and the login's owner/manager shops, in shop order", () => {
+    expect(dispatchAppShopChoices([jindal, deejay, owned, stopped], ["o2"]).map((s) => s.id)).toEqual(["o2", "o3"]);
+    expect(dispatchAppShopChoices([jindal, deejay], ["o1", "o2"]).map((s) => s.id)).toEqual(["o1", "o2"]);
+    expect(dispatchAppShopChoices([jindal, deejay], [])).toEqual([]);
+  });
+
+  it("opens the shop's Dispatch app", () => {
+    expect(dispatchAppHomePath(" deejay-sons ")).toBe("/deejay-sons/dispatch-app");
   });
 });
