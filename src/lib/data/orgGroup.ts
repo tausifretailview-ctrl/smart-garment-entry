@@ -2,7 +2,7 @@
  * Centralised settings for a group of shops (SQL 84, migration 20270625120000):
  * one owner, a main shop and its other shops (Patel R Choice: PATEL R CHOICE + PRCM, …).
  *  - share_customers: a customer added or edited in one shop is in every shop (same mobile).
- *  - share_suppliers: the same for suppliers (same GSTIN, else mobile).
+ *  - share_suppliers: the same for suppliers (same GSTIN, else mobile, else name — SQL 210).
  *  - share_points: one loyalty points balance in every shop (earn in one, redeem in any).
  * Dues stay per shop. The database keeps the shops in step (triggers); this file reads and saves
  * the group through get_org_group / save_org_group / delete_org_group.
@@ -36,7 +36,7 @@ export const ORG_GROUP_FEATURES: ReadonlyArray<{ key: OrgGroupFeature; label: st
   {
     key: "share_suppliers",
     label: "Common suppliers",
-    help: "A supplier added or edited in one shop is in every shop (same GSTIN, or same mobile). Dues stay in each shop.",
+    help: "A supplier added or edited in one shop is in every shop (same GSTIN, mobile, or name when it has neither). Dues stay in each shop.",
   },
   {
     key: "share_points",
