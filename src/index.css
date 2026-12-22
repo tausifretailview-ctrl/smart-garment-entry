@@ -5475,3 +5475,224 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
     font-size: 15px !important;
   }
 }
+
+/* Purchase → Add New Product, premium compact horizontal form (Tausif, 22 Dec 2026: "premium,
+   remove unnecessary space, field name & font size properly, easy to add product, horizontal
+   view"). Dark title bar and dark size headers like the wholesale colour × size window. */
+.product-entry-premium {
+  background: #f8fafc;
+}
+.product-entry-premium .pe-titlebar {
+  margin: 0;
+  padding: 12px 56px 12px 20px;
+  background: #1e293b; /* slate-800 */
+  border-bottom: 3px solid #10b981; /* emerald-500 */
+}
+.product-entry-premium > button.absolute {
+  color: #fff;
+  opacity: 0.85;
+  top: 12px;
+}
+.product-entry-premium [data-product-form] label {
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #475569 !important; /* slate-600 */
+  line-height: 1.1 !important;
+}
+.product-entry-premium [data-product-form] .space-y-1\.5 > :not([hidden]) ~ :not([hidden]),
+.product-entry-premium [data-product-form] .space-y-2 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 4px;
+}
+/* Every field: same height, white box, bold dark value. */
+.product-entry-premium .pe-fields input,
+.product-entry-premium .pe-fields button[role="combobox"],
+.product-entry-premium .purchase-color-size-row input,
+.product-entry-premium .purchase-color-size-row button[role="combobox"],
+.product-entry-premium .pe-copy-search input {
+  height: 40px !important;
+  min-height: 40px !important;
+  max-height: 40px !important;
+  font-size: 16px !important;
+  font-weight: 700 !important;
+  color: #0f172a;
+  background: #fff;
+  border-color: #cbd5e1; /* slate-300 */
+  border-radius: 6px;
+}
+.product-entry-premium .pe-fields input::placeholder,
+.product-entry-premium .purchase-color-size-row input::placeholder,
+.product-entry-premium .pe-copy-search input::placeholder {
+  font-weight: 500;
+  color: #94a3b8;
+  text-transform: none;
+}
+.product-entry-premium .pe-fields input:focus,
+.product-entry-premium .purchase-color-size-row input:focus,
+.product-entry-premium .pe-fields button[role="combobox"]:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgb(37 99 235 / 0.18);
+  background: #fffef5;
+}
+.product-entry-premium .pe-fields p {
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+/* Top row: Goods / Service pills, copy-from search, Image. */
+.product-entry-premium .pe-top-row {
+  padding: 8px 10px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+.product-entry-premium .pe-type-pills > button {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 6px;
+}
+.product-entry-premium .pe-copy-search label {
+  color: #64748b !important;
+}
+.product-entry-premium .pe-copy-search input {
+  background: #f1f5f9;
+  border-style: dashed;
+  text-transform: uppercase;
+}
+/* Fields grid and colour / size group row sit on one white card. */
+.product-entry-premium .pe-fields,
+.product-entry-premium .purchase-color-size-row {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  padding: 10px 12px;
+}
+.product-entry-premium .pe-fields {
+  border-radius: 8px 8px 0 0;
+  border-bottom-style: dashed;
+}
+.product-entry-premium .pe-fields + .purchase-color-size-row,
+.product-entry-premium .pe-fields ~ * .purchase-color-size-row {
+  margin-top: 0 !important;
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+}
+.product-entry-premium .purchase-color-chips {
+  min-height: 0 !important;
+}
+.product-entry-premium .purchase-color-chips:empty,
+.product-entry-premium .pe-spacer {
+  display: none;
+}
+.product-entry-premium .pe-section-label {
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #475569 !important;
+}
+/* Size-wise qty, one colour: joined columns with a dark size header. */
+.product-entry-premium .pe-size-strip {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 0 !important;
+  padding: 0 !important;
+  background: #fff !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.product-entry-premium .pe-size-card {
+  flex: 0 0 104px;
+  min-width: 104px !important;
+  border-radius: 0; /* beats rounded-lg: two classes */
+  border-width: 0 1px 0 0 !important;
+  border-color: #e2e8f0 !important;
+  padding: 0 0 8px !important;
+  gap: 6px !important;
+}
+.product-entry-premium .pe-size-card > button:first-child {
+  width: 100%;
+  justify-content: center;
+  padding: 7px 4px;
+  background: #1e293b;
+  color: #fff !important;
+  font-size: 17px !important;
+}
+.product-entry-premium .pe-size-card > button:first-child svg {
+  color: #34d399;
+}
+.product-entry-premium .pe-size-card > :not(button:first-child):not(.absolute) {
+  width: calc(100% - 16px) !important;
+}
+.product-entry-premium .pe-size-card .absolute {
+  top: 2px;
+  right: 2px;
+}
+/* Size-wise qty, many colours: dark header row like the colour × size window. */
+.product-entry-premium .pe-size-matrix-wrap {
+  padding: 0 !important;
+  background: #fff !important;
+  border: 1px solid #cbd5e1 !important;
+  border-style: solid !important;
+}
+.product-entry-premium .pe-size-matrix thead th {
+  background: #1e293b !important;
+  color: #fff !important;
+  position: sticky;
+  top: 0;
+  z-index: 11;
+}
+.product-entry-premium .pe-size-matrix thead th button {
+  color: #fff !important;
+  font-size: 16px !important;
+}
+.product-entry-premium .pe-size-matrix thead th:first-child {
+  z-index: 12;
+  text-transform: uppercase;
+}
+.product-entry-premium .pe-size-matrix tbody td {
+  border-bottom: 1px solid #e2e8f0;
+}
+.product-entry-premium .pe-size-matrix tbody tr > td:first-child {
+  text-transform: uppercase;
+  font-size: 15px !important;
+}
+.product-entry-premium .pe-size-matrix thead th {
+  vertical-align: middle !important;
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+}
+.product-entry-premium .pe-fields > div > .flex.items-center.justify-between {
+  height: 13px;
+}
+.product-entry-premium .pe-size-strip {
+  width: fit-content;
+  max-width: 100%;
+}
+.product-entry-premium .pe-fields label,
+.product-entry-premium .purchase-color-size-row label {
+  display: block;
+}
+.product-entry-premium .pe-fields > div > .flex.items-center.justify-between label {
+  display: inline;
+}
+.product-entry-premium .pe-fields > div {
+  position: relative;
+}
+/* "≠ Purchase" / "Auto 18%" badges beside Sale GST: on the label line, not a line of their own. */
+.product-entry-premium .pe-fields > div > span.rounded-full {
+  position: absolute;
+  top: -3px;
+  right: 0;
+  margin: 0 !important;
+  padding: 0 6px;
+  font-size: 10.5px !important;
+}
+.product-entry-premium .pe-fields > div > span.rounded-full + span.rounded-full {
+  top: auto;
+  bottom: -16px;
+}
