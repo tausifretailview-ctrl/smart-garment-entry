@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, ChevronDown, MessageCircle, Phone, Receipt, Share2, XCircle } from "lucide-react";
+import { BadgeCheck, ChevronDown, Clock, ListOrdered, MessageCircle, Phone, Receipt, Share2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DashboardStatTile, dashboardStatGridClass, type DashboardStatTone } from "@/components/dashboard/DashboardStatTile";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,8 +24,6 @@ import {
 import {
   INSIGHTS_BODY_CELL,
   INSIGHTS_BODY_ROW,
-  INSIGHTS_SUB_TAB_LIST,
-  INSIGHTS_SUB_TAB_TRIGGER,
   INSIGHTS_TAB_SHELL,
   InsightsPanel,
   InsightsStaticTh,
@@ -63,13 +61,29 @@ import type { WebsiteEnquiry, WebsiteEnquiryStatus } from "@/lib/websiteTypes";
 
 type OrderFilter = "new" | "contacted" | "converted" | "closed" | "all";
 
-const FILTERS: Array<{ id: OrderFilter; label: string }> = [
-  { id: "new", label: "Approve payment" },
-  { id: "contacted", label: "Approved" },
-  { id: "converted", label: "Billed" },
-  { id: "closed", label: "Cancelled" },
-  { id: "all", label: "All" },
+// Summary tiles that filter the list, like the Sale Order Dashboard (Tausif, 22 Dec 2026).
+const FILTERS: Array<{ id: OrderFilter; label: string; hint: string; tone: DashboardStatTone; icon: typeof Clock }> = [
+  { id: "new", label: "Approve payment", hint: "Booked: check the money, then approve", tone: "amber", icon: Clock },
+  { id: "contacted", label: "Approved", hint: "Payment approved: ready to make the bill", tone: "blue", icon: BadgeCheck },
+  { id: "converted", label: "Billed", hint: "Bill made: stock taken out", tone: "emerald", icon: Receipt },
+  { id: "closed", label: "Cancelled", hint: "Cancelled: held pieces are free again", tone: "red", icon: XCircle },
+  { id: "all", label: "All orders", hint: "Every website order", tone: "slate", icon: ListOrdered },
 ];
+
+/** Soft status pill per order status (same style as the Sale Order stage badges). */
+const STATUS_PILL: Record<WebsiteEnquiryStatus, string> = {
+  new: "bg-amber-100 text-amber-800 ring-amber-200",
+  contacted: "bg-blue-100 text-blue-800 ring-blue-200",
+  converted: "bg-emerald-100 text-emerald-800 ring-emerald-200",
+  closed: "bg-red-100 text-red-700 ring-red-200",
+};
+
+/** "₹3,300" → 3300 (0 when the text has no number). */
+const rupees = (text: string | null | undefined): number => {
+  const n = Number(String(text ?? "").replace(/[^0-9.]/g, ""));
+  return Number.isFinite(n) ? n : 0;
+};
+const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 
 const ORDER_STATUSES: WebsiteEnquiryStatus[] = ["new", "contacted", "converted", "closed"];
 
@@ -128,13 +142,11 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
     (ref.variantId ? piecesQuery.data?.byVariant.get(ref.variantId) : ref.barcode ? piecesQuery.data?.byBarcode.get(ref.barcode) : null) ??
     null;
 
-  const counts: Record<OrderFilter, number> = {
-    new: all.filter((r) => r.status === "new").length,
-    contacted: all.filter((r) => r.status === "contacted").length,
-    converted: all.filter((r) => r.status === "converted").length,
-    closed: all.filter((r) => r.status === "closed").length,
-    all: all.length,
-  };
+  const inFilter = (id: OrderFilter) => (id === "all" ? all : all.filter((r) => r.status === id));
+  const counts = Object.fromEntries(FILTERS.map(({ id }) => [id, inFilter(id).length])) as Record<OrderFilter, number>;
+  const amounts = Object.fromEntries(
+    FILTERS.map(({ id }) => [id, inFilter(id).reduce((sum, r) => sum + rupees(parseWebsiteOrderMessage(r.message).total), 0)]),
+  ) as Record<OrderFilter, number>;
 
   const setStatus = async (row: WebsiteEnquiry, status: WebsiteEnquiryStatus) => {
     setSaving(true);
@@ -194,36 +206,43 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
   };
 
   return (
-    <div className={INSIGHTS_TAB_SHELL}>
-      <Tabs value={filter} onValueChange={(v) => setFilter(v as OrderFilter)} className="flex flex-col flex-1 min-h-0 gap-2">
-        <TabsList className={INSIGHTS_SUB_TAB_LIST}>
-          {FILTERS.map(({ id, label }) => (
-            <TabsTrigger key={id} value={id} className={INSIGHTS_SUB_TAB_TRIGGER}>
-              {label} ({counts[id]})
-            </TabsTrigger>
-          ))}
-        </TabsList>
-
-        <TabsContent value={filter} className="mt-0 flex flex-1 min-h-0 flex-col focus-visible:outline-none">
+    <div className={cn(INSIGHTS_TAB_SHELL, "gap-[6px]")}>
+      <div className={dashboardStatGridClass(5)} role="tablist" aria-label="Order status">
+        {FILTERS.map(({ id, label, hint, tone, icon }) => (
+          <DashboardStatTile
+            key={id}
+            label={label}
+            value={counts[id]}
+            sub={amounts[id] > 0 ? inr(amounts[id]) : "₹0"}
+            hint={hint}
+            icon={icon}
+            tone={tone}
+            active={filter === id}
+            onClick={() => setFilter(id)}
+            data-testid={`website-order-filter-${id}`}
+          />
+        ))}
+      </div>
+      <div className="flex flex-1 min-h-0 flex-col">
           <InsightsPanel
-            title="Website order book"
+            title={`Website order book · ${FILTERS.find((f) => f.id === filter)?.label ?? ""}`}
             subtitle="Orders placed on your website. Check the money in your bank, press Approve payment, then Make bill in POS or Sale Bill (the bill takes the stock out). Until then the pieces stay held on the website."
             className="flex-1 min-h-0"
             footer={
-              <span className="text-xs text-muted-foreground">
+              <span className="text-[13px] text-slate-600">
                 {rows.length} order{rows.length === 1 ? "" : "s"}
+                {amounts[filter] > 0 ? <span className="font-semibold text-slate-800"> · {inr(amounts[filter])}</span> : null}
               </span>
             }
           >
-            <Table className="w-full min-w-max">
+            <Table className="w-full min-w-max erp-desktop-table">
               <InsightsTableHeader>
-                <InsightsStaticTh label="Order date" />
+                <InsightsStaticTh label="Order date" className="w-[120px]" />
                 <InsightsStaticTh label="Customer" />
                 <InsightsStaticTh label="Items" />
                 <InsightsStaticTh label="Amount & payment" />
-                <InsightsStaticTh label="Stock" />
                 <InsightsStaticTh label="Status" />
-                <InsightsStaticTh label="" />
+                <InsightsStaticTh label="Actions" />
               </InsightsTableHeader>
               <TableBody>
                 {rows.map((row) => {
@@ -234,18 +253,26 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
                   const readyToBill = orderReadyToBill(row.status);
                   return (
                     <TableRow key={row.id} className={cn(INSIGHTS_BODY_ROW, "align-top")} data-testid="website-order-row">
-                      <TableCell className={cn(INSIGHTS_BODY_CELL, "whitespace-nowrap text-xs text-slate-700")}>
-                        {formatDateTimeDMY(row.created_at)}
+                      <TableCell className={cn(INSIGHTS_BODY_CELL, "!align-top whitespace-nowrap text-slate-800")}>
+                        {(() => {
+                          const [day, ...time] = formatDateTimeDMY(row.created_at).split(" ");
+                          return (
+                            <>
+                              <div className="text-[15px] font-semibold tabular-nums">{day}</div>
+                              <div className="text-[13px] text-slate-500 tabular-nums">{time.join(" ")}</div>
+                            </>
+                          );
+                        })()}
                       </TableCell>
-                      <TableCell className={cn(INSIGHTS_BODY_CELL, "max-w-[16rem]")}>
-                        <div className="font-semibold text-slate-900">{row.customer_name}</div>
-                        <div className="mt-0.5 flex flex-wrap gap-2">
-                          <a className="inline-flex items-center text-xs text-primary" href={`tel:${row.customer_phone}`}>
+                      <TableCell className={cn(INSIGHTS_BODY_CELL, "!align-top max-w-[18rem]")}>
+                        <div className="text-[15px] font-bold text-slate-900">{row.customer_name}</div>
+                        <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
+                          <a className="inline-flex items-center text-[13px] font-medium text-blue-700" href={`tel:${row.customer_phone}`}>
                             <Phone className="mr-1 h-3 w-3" />
                             {row.customer_phone}
                           </a>
                           <a
-                            className="inline-flex items-center text-xs text-emerald-700"
+                            className="inline-flex items-center text-[13px] font-medium text-emerald-700"
                             href={whatsappShareUrl(`Hi ${row.customer_name}`, row.customer_phone)}
                             target="_blank"
                             rel="noreferrer"
@@ -255,15 +282,15 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
                           </a>
                         </div>
                         {order.address ? (
-                          <div className="mt-1 whitespace-normal text-xs text-slate-600">
+                          <div className="mt-1 whitespace-normal text-[13px] leading-snug text-slate-600">
                             {order.address}
                             {order.pincode ? ` · PIN ${order.pincode}` : ""}
                           </div>
                         ) : null}
                       </TableCell>
-                      <TableCell className={cn(INSIGHTS_BODY_CELL, "text-xs text-slate-800")}>
+                      <TableCell className={cn(INSIGHTS_BODY_CELL, "!align-top text-[13px] text-slate-800")}>
                         {websiteOrderPieceRefs(row).length > 0 ? (
-                          <div className="flex flex-col gap-1.5" data-testid="website-order-pieces">
+                          <div className="flex flex-col gap-2" data-testid="website-order-pieces">
                             {websiteOrderPieceRefs(row).map((ref, i) => {
                               const info = pieceInfo(ref);
                               const priceLine = order.lines[i];
@@ -272,30 +299,21 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
                                 .join(" · ");
                               return (
                                 <div key={`${ref.variantId ?? ref.barcode}-${i}`} className="flex items-start gap-2">
-                                  {info?.imageUrl ? (
-                                    <a href={info.imageUrl} target="_blank" rel="noreferrer" title="Open photo">
-                                      <img
-                                        src={info.imageUrl}
-                                        alt={info.productName}
-                                        loading="lazy"
-                                        className="h-14 w-14 shrink-0 rounded border border-slate-200 bg-white object-cover"
-                                      />
-                                    </a>
-                                  ) : (
-                                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded border border-dashed border-slate-200 text-[10px] text-slate-400">
-                                      {piecesQuery.isLoading ? "…" : "No photo"}
-                                    </div>
-                                  )}
+                                  <OrderPiecePhoto
+                                    urls={info?.imageUrls ?? []}
+                                    alt={info?.productName ?? "Product"}
+                                    loading={piecesQuery.isLoading}
+                                  />
                                   <div className="min-w-0">
-                                    <div className="font-medium text-slate-900">
+                                    <div className="text-[15px] font-semibold text-slate-900">
                                       {info?.productName ?? priceLine?.text ?? "Product"}
                                       <span className="font-normal text-slate-500"> × {ref.qty}</span>
                                       {priceLine?.price && priceLine.qty === ref.qty ? (
                                         <span className="font-normal text-slate-500"> @ {priceLine.price}</span>
                                       ) : null}
                                     </div>
-                                    {sizeColour ? <div className="text-slate-600">{sizeColour}</div> : null}
-                                    <div className="font-mono text-[11px] text-slate-700">
+                                    {sizeColour ? <div className="font-medium text-slate-700">{sizeColour}</div> : null}
+                                    <div className="font-mono text-[12px] text-slate-600">
                                       Barcode {info?.barcode || ref.barcode || "—"}
                                     </div>
                                   </div>
@@ -313,10 +331,10 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
                             ))
                           : "—"}
                       </TableCell>
-                      <TableCell className={cn(INSIGHTS_BODY_CELL, "text-xs text-slate-700")}>
-                        {order.total ? <div className="text-sm font-bold text-slate-900">{order.total}</div> : null}
+                      <TableCell className={cn(INSIGHTS_BODY_CELL, "!align-top text-[13px] text-slate-700")}>
+                        {order.total ? <div className="text-[17px] font-bold tabular-nums text-slate-900">{order.total}</div> : null}
                         {order.payment ? <div>{order.payment}</div> : null}
-                        {order.paidNow ? <div className="text-emerald-700">Paid {order.paidNow}</div> : null}
+                        {order.paidNow ? <div className="font-semibold text-emerald-700">Paid {order.paidNow}</div> : null}
                         {Number(row.online_paid_amount) > 0 ? (
                           <div className="font-semibold text-emerald-700">
                             Paid online ₹{Number(row.online_paid_amount).toLocaleString("en-IN")}
@@ -326,7 +344,7 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
                           </div>
                         ) : null}
                         {order.dueLater ? <div className="text-amber-700">Due {order.dueLater}</div> : null}
-                        {order.utr ? <div className="font-mono">UTR {order.utr}</div> : null}
+                        {order.utr ? <div className="font-mono text-[12px]">UTR {order.utr}</div> : null}
                         {order.savings.map((s) => (
                           <div key={s} className="text-slate-500">
                             {s}
@@ -338,7 +356,7 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
                               type="button"
                               size="sm"
                               variant="outline"
-                              className="mt-1.5 h-7 border-emerald-200 px-2 text-[11px] text-emerald-700 hover:bg-emerald-50"
+                              className="mt-1.5 h-7 border-emerald-200 px-2 text-[12px] font-semibold text-emerald-700 hover:bg-emerald-50"
                               title="Share this order's payment details on WhatsApp"
                               data-testid="website-order-share-payment"
                             >
@@ -361,15 +379,23 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </TableCell>
-                      <TableCell className={INSIGHTS_BODY_CELL}>
-                        <span className={cn("inline-block rounded px-1.5 py-0.5 text-[11px] font-semibold", TONE[note.tone])}>
-                          {note.text}
+                      <TableCell className={cn(INSIGHTS_BODY_CELL, "!align-top w-[210px]")}>
+                        <span
+                          className={cn(
+                            "inline-flex min-w-[96px] justify-center rounded-full px-2.5 py-0.5 text-[12px] font-bold ring-1 ring-inset",
+                            STATUS_PILL[row.status] ?? STATUS_PILL.new,
+                          )}
+                          data-testid="website-order-status-pill"
+                        >
+                          {ORDER_STATUS_LABEL[row.status] ?? row.status}
                         </span>
-                      </TableCell>
-                      <TableCell className={INSIGHTS_BODY_CELL}>
+                        <div className={cn("mt-1.5 w-fit max-w-[190px] rounded px-1.5 py-0.5 text-[12px] font-semibold leading-4", TONE[note.tone])}>
+                          {note.text}
+                        </div>
                         <select
                           aria-label="Order status"
-                          className="h-9 rounded-md border border-slate-200 bg-white px-2 text-sm"
+                          title="Change status"
+                          className="mt-1.5 h-8 w-full max-w-[190px] rounded-md border border-slate-200 bg-white px-2 text-[13px]"
                           value={row.status}
                           disabled={saving}
                           onChange={(e) => void setStatus(row, e.target.value as WebsiteEnquiryStatus)}
@@ -381,7 +407,7 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
                           ))}
                         </select>
                       </TableCell>
-                      <TableCell className={INSIGHTS_BODY_CELL}>
+                      <TableCell className={cn(INSIGHTS_BODY_CELL, "!align-top")}>
                         {open ? (
                           <div className="flex flex-col gap-1.5">
                             {needsApproval ? (
@@ -441,16 +467,15 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
                 })}
                 {rows.length === 0 ? (
                   <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={7} className="px-3 py-10 text-center text-sm text-muted-foreground">
-                      {ordersQuery.isLoading ? "Loading…" : "No website orders here."}
+                    <TableCell colSpan={6} className="text-center text-[15px] text-muted-foreground">
+                      <div className="px-3 py-10">{ordersQuery.isLoading ? "Loading…" : "No website orders here."}</div>
                     </TableCell>
                   </TableRow>
                 ) : null}
               </TableBody>
             </Table>
           </InsightsPanel>
-        </TabsContent>
-      </Tabs>
+      </div>
       <AlertDialog open={!!toApprove} onOpenChange={(open) => (!open && !saving ? setToApprove(null) : undefined)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -506,5 +531,33 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+/**
+ * Photo of an ordered size. Tries each photo in turn (colour photo, website photo, main photo)
+ * so one broken link does not leave "No photo" (Tausif, 22 Dec 2026). Click opens it full size.
+ */
+function OrderPiecePhoto({ urls, alt, loading }: { urls: string[]; alt: string; loading: boolean }) {
+  const [failed, setFailed] = useState(0);
+  const url = urls[failed];
+  if (!url) {
+    return (
+      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md border border-dashed border-slate-300 bg-slate-50 text-[11px] text-slate-400">
+        {loading ? "…" : "No photo"}
+      </div>
+    );
+  }
+  return (
+    <a href={url} target="_blank" rel="noreferrer" title="Open photo" className="shrink-0">
+      <img
+        src={url}
+        alt={alt}
+        loading="lazy"
+        onError={() => setFailed((n) => n + 1)}
+        className="h-16 w-16 rounded-md border border-slate-200 bg-white object-cover"
+        data-testid="website-order-piece-photo"
+      />
+    </a>
   );
 }

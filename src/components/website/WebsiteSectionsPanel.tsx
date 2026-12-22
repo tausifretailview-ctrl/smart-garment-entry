@@ -184,7 +184,7 @@ export function WebsiteSectionsPanel({ orgId }: { orgId?: string }) {
             No sections yet. Add New Arrival or a custom collection such as Eid Collection.
           </p>
         ) : (
-          <Table className="w-full min-w-max">
+          <Table className="w-full min-w-max erp-desktop-table">
             <InsightsTableHeader>
               <InsightsStaticTh label="Section" />
               <InsightsStaticTh label="Active" className="w-20 text-center" />

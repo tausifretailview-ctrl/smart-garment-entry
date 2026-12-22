@@ -2,22 +2,34 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
+  BellRing,
   Check,
   ChevronLeft,
   ChevronRight,
   Copy,
   ExternalLink,
+  Globe,
   GripVertical,
   ImagePlus,
+  Inbox,
+  Layers,
+  LayoutGrid,
+  Menu as MenuIcon,
+  PackagePlus,
+  Palette,
+  ShoppingBag,
   Loader2,
   MessageCircle,
   Pencil,
   Phone,
+  PhoneCall,
   Receipt,
   Search,
   Store,
   Trash2,
+  XCircle,
 } from "lucide-react";
+import { DashboardStatTile, dashboardStatGridClass, type DashboardStatTone } from "@/components/dashboard/DashboardStatTile";
 import { toast } from "sonner";
 import { DndContext, type DragEndEvent, PointerSensor, closestCenter, useSensor, useSensors } from "@dnd-kit/core";
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -42,8 +54,6 @@ import {
   INSIGHTS_BODY_CELL,
   INSIGHTS_BODY_CELL_NUM,
   INSIGHTS_BODY_ROW,
-  INSIGHTS_SUB_TAB_LIST,
-  INSIGHTS_SUB_TAB_TRIGGER,
   INSIGHTS_TAB_SHELL,
   InsightsPanel,
   InsightsStaticTh,
@@ -152,9 +162,38 @@ function readStoredWebsiteTab(): WebsiteTabId {
 
 const ENQUIRY_STATUSES: WebsiteEnquiryStatus[] = ["new", "contacted", "converted", "closed"];
 
+/** Enquiries tab tiles that filter the list (Sale Order Dashboard look, Tausif 22 Dec 2026). */
+const ENQUIRY_TILES: Array<{
+  id: WebsiteEnquiryStatus | "all";
+  label: string;
+  hint: string;
+  tone: DashboardStatTone;
+  icon: typeof Inbox;
+}> = [
+  { id: "all", label: "All enquiries", hint: "Every enquiry, reserve and restock request", tone: "slate", icon: Inbox },
+  { id: "new", label: "New", hint: "Not answered yet", tone: "amber", icon: BellRing },
+  { id: "contacted", label: "Contacted", hint: "Customer was called or messaged", tone: "blue", icon: PhoneCall },
+  { id: "converted", label: "Converted", hint: "Became a sale", tone: "emerald", icon: Receipt },
+  { id: "closed", label: "Closed", hint: "Closed without a sale", tone: "red", icon: XCircle },
+];
+
+/** Status dropdown coloured like a soft status pill. */
+const ENQUIRY_STATUS_PILL: Record<WebsiteEnquiryStatus, string> = {
+  new: "bg-amber-100 text-amber-800 ring-amber-200",
+  contacted: "bg-blue-100 text-blue-800 ring-blue-200",
+  converted: "bg-emerald-100 text-emerald-800 ring-emerald-200",
+  closed: "bg-red-100 text-red-700 ring-red-200",
+};
+
+/**
+ * Website tabs in one white strip, same look as the Sale Order Dashboard (Tausif, 22 Dec 2026):
+ * flat, 14px bold labels with a small icon, active tab dark slate.
+ */
 const WEBSITE_TAB_TRIGGER = cn(
-  "h-9 px-4 text-sm font-semibold rounded-md border border-slate-200 bg-white text-slate-600 shadow-sm",
-  "data-[state=active]:bg-slate-700 data-[state=active]:text-white data-[state=active]:border-slate-700",
+  "h-8 gap-1.5 rounded-md px-3 text-[14px] font-semibold text-slate-600 shadow-none transition-colors",
+  "hover:bg-slate-100 hover:text-slate-900",
+  "data-[state=active]:bg-slate-800 data-[state=active]:text-white data-[state=active]:shadow-sm",
+  "[&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0",
 );
 
 export default function WebsiteSettingsPage() {
@@ -231,26 +270,26 @@ export default function WebsiteSettingsPage() {
   const listingsError = listingsQuery.error instanceof Error ? listingsQuery.error.message : "";
 
   return (
-    <div className="website-workspace flex flex-col bg-slate-50 px-2 sm:px-3 py-2 min-h-0 h-full overflow-hidden w-full">
-      <div className="w-full min-w-0 flex flex-col flex-1 min-h-0 gap-2">
+    <div className="website-workspace erp-grid-dashboard flex flex-col bg-slate-100 pl-2 pr-2 sm:pl-[18px] sm:pr-[8px] py-[6px] min-h-0 h-full overflow-hidden w-full">
+      <div className="w-full min-w-0 flex flex-col flex-1 min-h-0 gap-[6px]">
         <div className="no-print flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
             <Button
               variant="outline"
               size="sm"
-              className="h-9 px-3 text-sm shrink-0"
+              className="h-9 px-3 text-[14px] font-semibold shrink-0 bg-white"
               onClick={() => orgNavigate("/settings")}
             >
               <ArrowLeft className="h-4 w-4 mr-1" />
               Settings
             </Button>
-            <div className="min-w-0">
-              <h1 className="text-xl font-bold text-teal-700 tracking-tight leading-none flex items-center gap-2">
-                <Store className="h-5 w-5 shrink-0" />
+            <div className="flex min-w-0 items-baseline gap-2.5">
+              <h1 className="flex items-center gap-2 text-[20px] font-bold leading-7 tracking-tight text-slate-900">
+                <Store className="h-5 w-5 shrink-0 text-teal-700" />
                 Website
               </h1>
-              <p className="text-sm text-muted-foreground mt-1 truncate">
-                Catalogue · Add products · Sections · Menus · Theme · Store profile · Domain · Enquiries
+              <p className="hidden truncate text-[14px] text-slate-600 md:block">
+                Your online store: products, look, orders and enquiries
               </p>
             </div>
           </div>
@@ -270,49 +309,58 @@ export default function WebsiteSettingsPage() {
         <Tabs
           value={selectedTab}
           onValueChange={handleTabChange}
-          className="flex flex-col flex-1 min-h-0 gap-2"
+          className="flex flex-col flex-1 min-h-0 gap-[6px]"
         >
-          <TabsList className="no-print flex h-auto w-full flex-wrap justify-start gap-1 bg-transparent p-0 shrink-0">
+          <TabsList className="no-print flex h-auto w-full flex-wrap justify-start gap-0.5 rounded-lg border border-slate-200 bg-white p-[3px] shadow-[0_1px_2px_rgba(15,23,42,0.06)] shrink-0">
             <TabsTrigger value="catalogue" className={WEBSITE_TAB_TRIGGER}>
+              <LayoutGrid />
               Catalogue
             </TabsTrigger>
             <TabsTrigger value="add" className={WEBSITE_TAB_TRIGGER}>
+              <PackagePlus />
               Add products
             </TabsTrigger>
             <TabsTrigger value="sections" className={WEBSITE_TAB_TRIGGER}>
+              <Layers />
               Sections
             </TabsTrigger>
             <TabsTrigger value="menus" className={WEBSITE_TAB_TRIGGER}>
+              <MenuIcon />
               Menus
             </TabsTrigger>
             <TabsTrigger value="theme" className={WEBSITE_TAB_TRIGGER}>
+              <Palette />
               Theme
             </TabsTrigger>
             <TabsTrigger value="profile" className={WEBSITE_TAB_TRIGGER}>
+              <Store />
               Store profile
             </TabsTrigger>
             <TabsTrigger value="domain" className={WEBSITE_TAB_TRIGGER}>
+              <Globe />
               Domain
             </TabsTrigger>
             <TabsTrigger value="orders" className={WEBSITE_TAB_TRIGGER}>
+              <ShoppingBag />
               Order Book
               {newOrders > 0 ? (
                 <span
                   data-testid="website-orders-new-badge"
                   aria-label={`${newOrders} booked`}
-                  className="ml-1.5 min-w-[1.25rem] rounded-full bg-red-600 px-1.5 text-center text-[11px] font-bold leading-5 text-white"
+                  className="ml-0.5 min-w-[1.25rem] rounded-full bg-red-600 px-1.5 text-center text-[11px] font-bold leading-5 text-white"
                 >
                   {badgeText(newOrders)}
                 </span>
               ) : null}
             </TabsTrigger>
             <TabsTrigger value="enquiries" className={WEBSITE_TAB_TRIGGER}>
+              <Inbox />
               Enquiries
               {newEnquiries > 0 ? (
                 <span
                   data-testid="website-enquiries-new-badge"
                   aria-label={`${newEnquiries} new`}
-                  className="ml-1.5 min-w-[1.25rem] rounded-full bg-red-600 px-1.5 text-center text-[11px] font-bold leading-5 text-white"
+                  className="ml-0.5 min-w-[1.25rem] rounded-full bg-red-600 px-1.5 text-center text-[11px] font-bold leading-5 text-white"
                 >
                   {badgeText(newEnquiries)}
                 </span>
@@ -429,17 +477,17 @@ function ShareButtons({
   };
   return (
     <div className="flex flex-wrap gap-2 shrink-0">
-      <Button type="button" variant="outline" size="sm" className="h-9 text-sm" onClick={copy} disabled={!storeUrl}>
+      <Button type="button" variant="outline" size="sm" className="h-9 bg-white text-[14px] font-semibold" onClick={copy} disabled={!storeUrl}>
         {copied ? <Check className="mr-1.5 h-4 w-4" /> : <Copy className="mr-1.5 h-4 w-4" />}
         Copy link
       </Button>
-      <Button type="button" variant="outline" size="sm" className="h-9 text-sm" asChild disabled={!storeUrl}>
+      <Button type="button" variant="outline" size="sm" className="h-9 bg-white text-[14px] font-semibold" asChild disabled={!storeUrl}>
         <a href={storeUrl} target="_blank" rel="noreferrer">
           <ExternalLink className="mr-1.5 h-4 w-4" />
           View store
         </a>
       </Button>
-      <Button type="button" size="sm" className="h-9 text-sm" asChild disabled={!storeUrl}>
+      <Button type="button" size="sm" className="h-9 bg-emerald-600 text-[14px] font-semibold text-white hover:bg-emerald-700" asChild disabled={!storeUrl}>
         <a
           href={whatsappShareUrl(storefrontWhatsAppShareText(shopName, storeUrl), whatsapp)}
           target="_blank"
@@ -1945,17 +1993,16 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
   const [deleting, setDeleting] = useState(false);
 
   const enquiriesQuery = useQuery({
-    queryKey: ["website_enquiries", orgId, statusFilter],
+    // All statuses in one read: the tiles show a count for each (Tausif, 22 Dec 2026).
+    queryKey: ["website_enquiries", orgId, "inbox"],
     enabled: !!orgId,
     staleTime: STALE_LIVE,
     queryFn: async () => {
-      let q = websiteFrom("website_enquiries")
+      const { data, error } = await websiteFrom("website_enquiries")
         .select("*")
         .eq("organization_id", orgId!)
         .order("created_at", { ascending: false })
-        .limit(200);
-      if (statusFilter !== "all") q = q.eq("status", statusFilter);
-      const { data, error } = await q;
+        .limit(300);
       if (error) throw error;
       return (data || []) as WebsiteEnquiry[];
     },
@@ -1963,7 +2010,9 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
 
   const allRows = coerceToArray<WebsiteEnquiry>(enquiriesQuery.data);
   const notOrders = allRows.filter((row) => !isWebsiteOrder(row));
-  const rows = kindFilter === "all" ? notOrders : notOrders.filter((row) => enquiryKindOf(row) === kindFilter);
+  const ofKind = kindFilter === "all" ? notOrders : notOrders.filter((row) => enquiryKindOf(row) === kindFilter);
+  const rows = statusFilter === "all" ? ofKind : ofKind.filter((row) => row.status === statusFilter);
+  const statusCount = (s: WebsiteEnquiryStatus | "all") => (s === "all" ? ofKind.length : ofKind.filter((r) => r.status === s).length);
   // "Tell me when it's back" rows: the size's stock now, to say when the customer can be told.
   const waitingVariantIds = [
     ...new Set(
@@ -2082,29 +2131,33 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
     void queryClient.invalidateQueries({ queryKey: ["website_enquiries", orgId] });
   };
 
-  const statusTabs = (["all", ...ENQUIRY_STATUSES] as const).map((s) => ({
-    id: s,
-    label: s === "all" ? "All" : s[0].toUpperCase() + s.slice(1),
-  }));
-
   return (
-    <div className={INSIGHTS_TAB_SHELL}>
-      <Tabs
-        value={statusFilter}
-        onValueChange={(v) => setStatusFilter(v as WebsiteEnquiryStatus | "all")}
-        className="flex flex-col flex-1 min-h-0 gap-2"
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <TabsList className={INSIGHTS_SUB_TAB_LIST}>
-            {statusTabs.map(({ id, label }) => (
-              <TabsTrigger key={id} value={id} className={INSIGHTS_SUB_TAB_TRIGGER}>
-                {label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
+    <div className={cn(INSIGHTS_TAB_SHELL, "gap-[6px]")}>
+        <div className={dashboardStatGridClass(5)} role="tablist" aria-label="Enquiry status">
+          {ENQUIRY_TILES.map(({ id, label, hint, tone, icon }) => (
+            <DashboardStatTile
+              key={id}
+              label={label}
+              value={statusCount(id)}
+              hint={hint}
+              icon={icon}
+              tone={tone}
+              active={statusFilter === id}
+              onClick={() => setStatusFilter(id)}
+              data-testid={`website-enquiry-filter-${id}`}
+            />
+          ))}
+        </div>
+
+        <div className="flex flex-1 min-h-0 flex-col">
+          <InsightsPanel
+            title="Customer enquiries"
+            subtitle="Enquiries, pieces reserved to try in store, and customers waiting for a size to come back"
+            className="flex-1 min-h-0"
+            toolbar={
           <select
             aria-label="Type of request"
-            className="h-9 rounded-md border border-slate-200 bg-white px-2 text-sm"
+            className="ml-auto h-9 rounded-md border border-slate-200 bg-white px-2 text-[14px]"
             value={kindFilter}
             onChange={(e) => setKindFilter(e.target.value as EnquiryKind | "all")}
           >
@@ -2114,21 +2167,15 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
               </option>
             ))}
           </select>
-        </div>
-
-        <TabsContent value={statusFilter} className="mt-0 flex flex-1 min-h-0 flex-col focus-visible:outline-none">
-          <InsightsPanel
-            title="Customer enquiries"
-            subtitle="Enquiries, pieces reserved to try in store, and customers waiting for a size to come back"
-            className="flex-1 min-h-0"
+            }
             footer={
-              <span className="text-xs text-muted-foreground">
+              <span className="text-[13px] text-slate-600">
                 {rows.length} enquir{rows.length === 1 ? "y" : "ies"}
                 {statusFilter !== "all" ? ` · ${statusFilter}` : ""}
               </span>
             }
           >
-            <Table className="w-full min-w-max">
+            <Table className="w-full min-w-max erp-desktop-table">
               <InsightsTableHeader>
                 <InsightsStaticTh label="Customer" />
                 <InsightsStaticTh label="Product" />
@@ -2149,8 +2196,8 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
                   const backInStock = note?.tone === "emerald";
                   return (
                   <TableRow key={row.id} className={cn(INSIGHTS_BODY_ROW, "align-top")}>
-                    <TableCell className={INSIGHTS_BODY_CELL}>
-                      <div className="font-semibold text-slate-900">{row.customer_name}</div>
+                    <TableCell className={cn(INSIGHTS_BODY_CELL, "!align-top")}>
+                      <div className="text-[15px] font-bold text-slate-900">{row.customer_name}</div>
                       {note ? (
                         <div
                           className={cn(
@@ -2186,12 +2233,12 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
                         </div>
                       ) : null}
                       <div className="mt-1 flex flex-wrap gap-2">
-                        <a className="inline-flex items-center text-xs text-primary" href={`tel:${row.customer_phone}`}>
+                        <a className="inline-flex items-center text-[13px] font-medium text-blue-700" href={`tel:${row.customer_phone}`}>
                           <Phone className="mr-1 h-3 w-3" />
                           {row.customer_phone}
                         </a>
                         <a
-                          className="inline-flex items-center text-xs text-emerald-700"
+                          className="inline-flex items-center text-[13px] font-medium text-emerald-700"
                           href={whatsappShareUrl(`Hi ${row.customer_name}`, row.customer_phone)}
                           target="_blank"
                           rel="noreferrer"
@@ -2212,13 +2259,13 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
                         Make bill
                       </Button>
                     </TableCell>
-                    <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-700")}>
+                    <TableCell className={cn(INSIGHTS_BODY_CELL, "font-semibold text-slate-900")}>
                       {(row.product_id && lookupMap<string>(namesQuery.data, row.product_id)) || "—"}
                     </TableCell>
-                    <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-700 text-xs")}>
+                    <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-700 text-[14px]")}>
                       {pieces.sizesLabel}
                     </TableCell>
-                    <TableCell className={cn(INSIGHTS_BODY_CELL, "font-mono text-xs tabular-nums text-slate-800")}>
+                    <TableCell className={cn(INSIGHTS_BODY_CELL, "font-mono text-[13px] tabular-nums text-slate-800")}>
                       {pieces.barcodesLabel}
                     </TableCell>
                     <TableCell className={cn(INSIGHTS_BODY_CELL, "max-w-xs text-slate-600")}>
@@ -2226,7 +2273,11 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
                     </TableCell>
                     <TableCell className={INSIGHTS_BODY_CELL}>
                       <select
-                        className="h-9 rounded-md border border-slate-200 bg-white px-2 text-sm"
+                        aria-label="Enquiry status"
+                        className={cn(
+                          "h-8 rounded-full border-0 px-2.5 text-[13px] font-bold ring-1 ring-inset",
+                          ENQUIRY_STATUS_PILL[row.status] ?? ENQUIRY_STATUS_PILL.new,
+                        )}
                         value={row.status}
                         onChange={(e) => setStatus(row.id, e.target.value as WebsiteEnquiryStatus)}
                       >
@@ -2237,7 +2288,7 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
                         ))}
                       </select>
                     </TableCell>
-                    <TableCell className={cn(INSIGHTS_BODY_CELL, "text-xs text-muted-foreground whitespace-nowrap")}>
+                    <TableCell className={cn(INSIGHTS_BODY_CELL, "text-[13px] text-slate-600 whitespace-nowrap tabular-nums")}>
                       {formatDateTimeDMY(row.created_at)}
                     </TableCell>
                     <TableCell className={INSIGHTS_BODY_CELL}>
@@ -2259,16 +2310,15 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
                 })}
                 {rows.length === 0 ? (
                   <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={8} className="px-3 py-10 text-center text-sm text-muted-foreground">
-                      {enquiriesQuery.isLoading ? "Loading…" : "No enquiries yet."}
+                    <TableCell colSpan={8} className="text-center text-[15px] text-muted-foreground">
+                      <div className="px-3 py-10">{enquiriesQuery.isLoading ? "Loading…" : "No enquiries yet."}</div>
                     </TableCell>
                   </TableRow>
                 ) : null}
               </TableBody>
             </Table>
           </InsightsPanel>
-        </TabsContent>
-      </Tabs>
+        </div>
       <AlertDialog open={!!toDelete} onOpenChange={(open) => (!open && !deleting ? setToDelete(null) : undefined)}>
         <AlertDialogContent>
           <AlertDialogHeader>
