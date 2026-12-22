@@ -145,7 +145,14 @@ test("New lot: New product adds the product with its sizes and barcodes, no purc
   await expect(page.getByText("Manufacturing — Add New Product")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("No purchase bill is needed.")).toBeVisible();
   await page.locator("#product_name").fill("DEMO KURTA");
+  // The name box opens its suggestion list a moment later; pick the typed name from it like a user does,
+  // so a late-opening list does not pull the cursor back to the name box on a slow CI run.
+  await page.getByRole("option", { name: 'Use "DEMO KURTA"' }).or(page.getByText('Use "DEMO KURTA"', { exact: true })).first().click();
+  await expect(page.getByText('Use "DEMO KURTA"', { exact: true })).toHaveCount(0);
   await page.locator("#default_sale_price").fill("799");
+  // The size group loads after the form opens; wait until its sizes are ticked so Save does not race it on a slow CI run.
+  const productForm = page.getByRole("dialog").filter({ hasText: "Manufacturing — Add New Product" });
+  for (const size of ["S", "M", "L"]) await expect(productForm.getByRole("button", { name: `✓ ${size}`, exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Save product" }).click();
 
   // Product Master gets the product and one row per size of the size group: 0 stock, a barcode each.

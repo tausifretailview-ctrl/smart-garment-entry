@@ -299,28 +299,32 @@ export function SizeGridDialog({
       if (!allowMultiColor && uniqueColors.length === 1) {
         setSelectedColor(uniqueColors[0]);
       }
-      setTimeout(focusFirstQtyUnlessTyping, 100);
+      const t = setTimeout(focusFirstQtyUnlessTyping, 100);
+      return () => clearTimeout(t);
     }
   }, [open, product?.id, allowMultiColor]);
 
   // Focus first input when color is selected
   useEffect(() => {
     if (selectedColor && filteredVariants.length > 0) {
-      setTimeout(focusFirstQtyUnlessTyping, 100);
+      const t = setTimeout(focusFirstQtyUnlessTyping, 100);
+      return () => clearTimeout(t);
     }
   }, [selectedColor, filteredVariants.length]);
 
   // Focus custom size input when shown
   useEffect(() => {
     if (showAddCustom) {
-      setTimeout(() => customSizeInputRef.current?.focus(), 100);
+      const t = setTimeout(() => customSizeInputRef.current?.focus(), 100);
+      return () => clearTimeout(t);
     }
   }, [showAddCustom]);
 
   // Focus color input when shown
   useEffect(() => {
     if (showAddColor) {
-      setTimeout(() => colorInputRef.current?.focus(), 100);
+      const t = setTimeout(() => colorInputRef.current?.focus(), 100);
+      return () => clearTimeout(t);
     }
   }, [showAddColor]);
 

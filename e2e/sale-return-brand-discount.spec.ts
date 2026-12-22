@@ -52,6 +52,9 @@ async function open(
   await scan.press("Enter");
   const row = page.locator("tr", { hasText: "FL185" });
   await expect(row).toHaveCount(1);
+  // After adding a line the screen puts the cursor back in the scan box a moment later; wait for that,
+  // or a slow CI run types the next value (Disc %) into the scan box instead.
+  await expect(scan).toBeFocused();
   return row;
 }
 
