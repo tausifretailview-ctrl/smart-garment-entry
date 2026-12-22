@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -6,12 +6,12 @@ import { useAuth } from "@/contexts/AuthContext";
 import { membersWhoseRightsCanBeSet } from "@/lib/userRightsScope";
 import { useGroupShops } from "@/hooks/useGroupShops";
 import { copyRightsToShops } from "@/lib/data/copyUserRights";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import * as SwitchPrimitives from "@radix-ui/react-switch";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Loader2, ChevronDown, ChevronRight, Shield, Users, Save, LayoutDashboard, Package, ShoppingCart, FileText, Truck, Wallet, UserCog, Calculator, Settings, Trash2, Columns } from "lucide-react";
+import { Loader2, Shield, Users, Save, LayoutDashboard, Package, ShoppingCart, FileText, Truck, Wallet, UserCog, Calculator, Settings, Trash2, Columns } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { BackToDashboard } from "@/components/BackToDashboard";
@@ -381,7 +381,6 @@ const UserRights = () => {
   const [specialPermissions, setSpecialPermissions] = useState<Record<string, boolean>>({});
   /** POS: most discount this user may give on a bill (%); "" = no limit (counter shifts, Nov 2026). */
   const [posDiscountLimit, setPosDiscountLimit] = useState("");
-  const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({});
   const [columnVisibility, setColumnVisibility] = useState<Record<string, boolean>>({});
 
   // Fetch organization members (excluding admins - they have full access)
@@ -653,10 +652,6 @@ const UserRights = () => {
     setColumnVisibility((prev) => ({ ...prev, [key]: prev[key] === false ? true : false }));
   };
 
-  const toggleExpanded = (menuId: string) => {
-    setExpandedMenus((prev) => ({ ...prev, [menuId]: !prev[menuId] }));
-  };
-
   const selectAllSubmenus = (menuItem: typeof menuStructure[0]) => {
     const newPermissions = { ...permissions };
     menuItem.submenus.forEach((sub) => {
@@ -682,38 +677,27 @@ const UserRights = () => {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-4">
+    <div className="space-y-3 pb-4" data-testid="user-rights-page">
+      {/* One sticky bar: title, user picker and Save, so nothing hides below a big header. */}
+      <div className="sticky top-0 z-20 -mx-1 before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-background before:content-[''] flex flex-wrap items-center gap-3 rounded-xl border bg-white/95 px-3 py-2 shadow-sm backdrop-blur">
         <BackToDashboard />
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Shield className="h-6 w-6" />
-            User Rights Management
-          </h1>
-          <p className="text-muted-foreground">Configure menu and feature permissions for users</p>
-        </div>
-      </div>
-
-      {/* User Selection */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Users className="h-5 w-5" />
-            Select User
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
+        <h1 className="flex items-center gap-2 text-lg font-bold whitespace-nowrap">
+          <Shield className="h-5 w-5 text-primary" />
+          User Rights
+        </h1>
+        <div className="flex min-w-[260px] flex-1 items-center gap-2">
+          <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
           {membersLoading ? (
             <Loader2 className="h-5 w-5 animate-spin" />
           ) : members.length === 0 ? (
-            <p className="text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               {managerScope
                 ? "No staff logins to set rights for. A manager sets rights for staff logins only; the shop admin sets the rights of managers."
                 : "No users found (admins have full access by default)"}
             </p>
           ) : (
             <Select value={selectedUserId} onValueChange={setSelectedUserId}>
-              <SelectTrigger className="w-full max-w-md">
+              <SelectTrigger className="h-9 w-full max-w-sm">
                 <SelectValue placeholder="Select a user to configure permissions" />
               </SelectTrigger>
               <SelectContent>
@@ -726,280 +710,233 @@ const UserRights = () => {
             </Select>
           )}
           {managerScope && members.length > 0 ? (
-            <p className="mt-2 text-xs text-muted-foreground" data-testid="user-rights-manager-note">
+            <p className="text-xs text-muted-foreground" data-testid="user-rights-manager-note">
               You can set rights for staff logins only. The shop admin sets the rights of managers.
             </p>
           ) : null}
-        </CardContent>
-      </Card>
+        </div>
+        {selectedUserId ? (
+          <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} className="h-9" data-testid="user-rights-save">
+            {saveMutation.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
+            Save Permissions
+          </Button>
+        ) : null}
+      </div>
 
       {selectedUserId && (
         <>
           {/* Owner / admin with full access (no rights saved): only the off-by-default menus. */}
           {ownerOptInMode ? (
-            <Card data-testid="user-rights-owner-opt-in">
-              <CardHeader>
-                <CardTitle>Extra main menus for this admin</CardTitle>
-                <p className="text-sm text-muted-foreground">
-                  This admin has full access. Dispatch and Delivery Status are hidden by default, even for admins: tick
-                  to show them in this login&apos;s main menu. Each tick saves at once.
-                </p>
-              </CardHeader>
-              <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <RightsSection
+              title="Extra main menus for this admin"
+              hint="This admin has full access. Dispatch and Delivery Status are hidden by default, even for admins: switch on to show them in this login's main menu. Each switch saves at once."
+              testId="user-rights-owner-opt-in"
+            >
+              <div className="grid grid-cols-1 divide-y md:grid-cols-2 md:divide-y-0">
                 {OPT_IN_MAIN_MENUS.map((id) => (
-                  <div key={id} className="flex items-start space-x-3 p-3 border rounded-lg">
-                    <Checkbox
-                      id={`owner-opt-in-${id}`}
-                      checked={ownerOptIn[id] === true}
-                      disabled={ownerOptInSaving !== null}
-                      onCheckedChange={(v) => void saveOwnerOptIn(id, v === true)}
-                    />
-                    <div className="space-y-0.5">
-                      <Label htmlFor={`owner-opt-in-${id}`} className="font-medium cursor-pointer">
-                        {OPT_IN_MENU_LABELS[id].label}
-                      </Label>
-                      <p className="text-xs text-muted-foreground">{OPT_IN_MENU_LABELS[id].help}</p>
-                    </div>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          ) : null}
-
-          {/* Menu Permissions - Hierarchical Structure */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Menu Access Rights</CardTitle>
-              <p className="text-sm text-muted-foreground">
-                Enable main menu to allow access, then select specific sub-menus
-              </p>
-            </CardHeader>
-            <CardContent>
-              {permissionsLoading ? (
-                <Loader2 className="h-5 w-5 animate-spin" />
-              ) : (
-                <div className="space-y-2">
-                  {menuStructure.map((menuItem) => {
-                    const Icon = menuItem.icon;
-                    const isMainEnabled = mainMenuEnabled[menuItem.id] || false;
-                    const isExpanded = expandedMenus[menuItem.id] || false;
-                    const enabledCount = menuItem.submenus.filter(sub => permissions[sub.id]).length;
-                    
-                    return (
-                      <div key={menuItem.id} className="border rounded-lg overflow-hidden">
-                        {/* Main Menu Header */}
-                        <div className="flex items-center justify-between p-3 bg-muted/30 hover:bg-muted/50 transition-colors">
-                          <div className="flex items-center gap-3">
-                            <Checkbox
-                              id={`main-${menuItem.id}`}
-                              checked={isMainEnabled}
-                              onCheckedChange={() => toggleMainMenu(menuItem.id)}
-                            />
-                            <button
-                              onClick={() => toggleExpanded(menuItem.id)}
-                              className="flex items-center gap-2 text-left"
-                            >
-                              {isExpanded ? (
-                                <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                              ) : (
-                                <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                              )}
-                              <Icon className="h-4 w-4" />
-                              <span className="font-medium">{menuItem.name}</span>
-                            </button>
-                            {isOptInMainMenu(menuItem.id) && !isMainEnabled ? (
-                              <span className="text-xs text-muted-foreground" data-testid={`opt-in-menu-note-${menuItem.id}`}>
-                                Off by default: tick to show it in this login&apos;s main menu
-                              </span>
-                            ) : null}
-                            {isMainEnabled && menuItem.submenus.length > 0 && (
-                              <span className="text-xs text-muted-foreground bg-primary/10 px-2 py-0.5 rounded">
-                                {enabledCount}/{menuItem.submenus.length} enabled
-                              </span>
-                            )}
-                          </div>
-                          {isMainEnabled && menuItem.submenus.length > 0 && (
-                            <div className="flex gap-2">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => selectAllSubmenus(menuItem)}
-                                className="text-xs h-7"
-                              >
-                                All
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => deselectAllSubmenus(menuItem)}
-                                className="text-xs h-7"
-                              >
-                                None
-                              </Button>
-                            </div>
-                          )}
-                        </div>
-                        
-                        {/* Submenus */}
-                        {isExpanded && (
-                          <div className={cn(
-                            "border-t transition-all",
-                            !isMainEnabled && "opacity-50 pointer-events-none"
-                          )}>
-                            <div className="p-3 space-y-2 bg-background">
-                              {menuItem.submenus.map((sub) => (
-                                <div
-                                  key={sub.id}
-                                  className="flex items-center gap-3 pl-8 py-1.5 hover:bg-muted/30 rounded-md transition-colors"
-                                >
-                                  <Checkbox
-                                    id={sub.id}
-                                    checked={permissions[sub.id] || false}
-                                    onCheckedChange={() => toggleSubmenu(sub.id)}
-                                    disabled={!isMainEnabled}
-                                  />
-                                  <Label
-                                    htmlFor={sub.id}
-                                    className={cn(
-                                      "text-sm cursor-pointer",
-                                      !isMainEnabled && "text-muted-foreground"
-                                    )}
-                                  >
-                                    {sub.name}
-                                  </Label>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Special Rights */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Special Rights</CardTitle>
-              <p className="text-sm text-muted-foreground">
-                Additional permissions for specific actions
-              </p>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {specialRights.map((right) => (
-                  <div
-                    key={right.id}
-                    className="flex items-start space-x-3 p-3 border rounded-lg hover:bg-muted/30 transition-colors"
-                  >
-                    <Checkbox
-                      id={right.id}
-                      checked={specialPermissions[right.id] || false}
-                      onCheckedChange={() => toggleSpecialPermission(right.id)}
-                    />
-                    <div className="space-y-0.5">
-                      <Label htmlFor={right.id} className="font-medium cursor-pointer">
-                        {right.name}
-                      </Label>
-                      <p className="text-xs text-muted-foreground">{right.description}</p>
-                    </div>
-                  </div>
+                  <ToggleRow
+                    key={id}
+                    id={`owner-opt-in-${id}`}
+                    label={OPT_IN_MENU_LABELS[id].label}
+                    help={OPT_IN_MENU_LABELS[id].help}
+                    checked={ownerOptIn[id] === true}
+                    disabled={ownerOptInSaving !== null}
+                    onChange={(v) => void saveOwnerOptIn(id, v)}
+                  />
                 ))}
               </div>
-            </CardContent>
-          </Card>
+            </RightsSection>
+          ) : null}
+
+          {/* Menu Permissions: every main menu as a card, its screens listed with switches. */}
+          <section>
+            <div className="mb-2 flex flex-wrap items-baseline gap-x-3 px-1">
+              <h2 className="text-base font-bold">Menu Access Rights</h2>
+              <p className="text-xs text-muted-foreground">Switch a main menu on, then switch on the screens this login may open.</p>
+            </div>
+            {permissionsLoading ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : (
+              <div className="columns-1 gap-3 md:columns-2 xl:columns-3" data-testid="user-rights-menus">
+                {menuStructure.map((menuItem) => {
+                  const Icon = menuItem.icon;
+                  const isMainEnabled = mainMenuEnabled[menuItem.id] || false;
+                  const enabledCount = menuItem.submenus.filter((sub) => permissions[sub.id]).length;
+                  const total = menuItem.submenus.length;
+                  return (
+                    <div
+                      key={menuItem.id}
+                      className={cn(
+                        "mb-3 break-inside-avoid overflow-hidden rounded-xl border bg-white shadow-sm",
+                        isMainEnabled ? "border-emerald-200" : "border-slate-200",
+                      )}
+                      data-testid={`user-rights-menu-${menuItem.id}`}
+                    >
+                      <div
+                        className={cn(
+                          "flex items-center gap-2 px-3 py-2",
+                          isMainEnabled ? "bg-emerald-50" : "bg-slate-50",
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
+                            isMainEnabled ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-500",
+                          )}
+                        >
+                          <Icon className="h-4 w-4" />
+                        </span>
+                        <label htmlFor={`main-${menuItem.id}`} className="min-w-0 flex-1 cursor-pointer">
+                          <span className="block text-[15px] font-semibold leading-tight">{menuItem.name}</span>
+                          {isOptInMainMenu(menuItem.id) && !isMainEnabled ? (
+                            <span className="block text-xs text-muted-foreground" data-testid={`opt-in-menu-note-${menuItem.id}`}>
+                              Off by default: switch on to show it in this login&apos;s main menu
+                            </span>
+                          ) : total > 0 ? (
+                            <span className="block text-xs text-muted-foreground">
+                              {isMainEnabled ? `${enabledCount} of ${total} on` : `Off · ${total} screens`}
+                            </span>
+                          ) : null}
+                        </label>
+                        {isMainEnabled && total > 0 ? (
+                          <div className="flex shrink-0 gap-1">
+                            <button
+                              type="button"
+                              onClick={() => selectAllSubmenus(menuItem)}
+                              className="rounded-md border border-emerald-300 bg-white px-2 py-0.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
+                            >
+                              All
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deselectAllSubmenus(menuItem)}
+                              className="rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                            >
+                              None
+                            </button>
+                          </div>
+                        ) : null}
+                        <SmallSwitch
+                          id={`main-${menuItem.id}`}
+                          checked={isMainEnabled}
+                          onChange={() => toggleMainMenu(menuItem.id)}
+                          label={`${menuItem.name} menu`}
+                        />
+                      </div>
+                      {isMainEnabled && total > 0 ? (
+                        <div className={cn("border-t", total > 8 ? "grid grid-cols-2" : "divide-y")}>
+                          {menuItem.submenus.map((sub) => (
+                            <ToggleRow
+                              key={sub.id}
+                              id={sub.id}
+                              label={sub.name}
+                              checked={permissions[sub.id] || false}
+                              onChange={() => toggleSubmenu(sub.id)}
+                              dense
+                              bordered={total > 8}
+                            />
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Special Rights */}
+          <RightsSection title="Special Rights" hint="Extra actions this login may do">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
+              {specialRights.map((right) => (
+                <ToggleRow
+                  key={right.id}
+                  id={right.id}
+                  label={right.name}
+                  help={right.description}
+                  checked={specialPermissions[right.id] || false}
+                  onChange={() => toggleSpecialPermission(right.id)}
+                  bordered
+                />
+              ))}
+            </div>
+          </RightsSection>
 
           {/* POS limits (counter shifts, Nov 2026): owners / admins are never limited. */}
           {selectedUserRole !== "admin" ? (
-            <Card data-testid="user-rights-pos-limits">
-              <CardHeader>
-                <CardTitle>POS limits</CardTitle>
-                <p className="text-sm text-muted-foreground">
-                  Most discount this user can give on a POS bill (line discounts and flat discount, against MRP). Leave empty for no limit.
-                </p>
-              </CardHeader>
-              <CardContent>
-                <div className="flex max-w-xs items-center gap-2">
-                  <Label htmlFor="pos-discount-limit" className="shrink-0">Max discount on a POS bill</Label>
-                  <Input
-                    id="pos-discount-limit"
-                    type="number"
-                    inputMode="decimal"
-                    min={0}
-                    max={99}
-                    className="w-24"
-                    placeholder="No limit"
-                    value={posDiscountLimit}
-                    onChange={(e) => setPosDiscountLimit(e.target.value)}
-                  />
-                  <span className="text-sm text-muted-foreground">%</span>
-                </div>
-              </CardContent>
-            </Card>
+            <RightsSection title="POS limits" testId="user-rights-pos-limits">
+              <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+                <Label htmlFor="pos-discount-limit" className="shrink-0 text-sm">Max discount on a POS bill</Label>
+                <Input
+                  id="pos-discount-limit"
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  max={99}
+                  className="h-8 w-24"
+                  placeholder="No limit"
+                  value={posDiscountLimit}
+                  onChange={(e) => setPosDiscountLimit(e.target.value)}
+                />
+                <span className="text-sm text-muted-foreground">%</span>
+                <span className="text-xs text-muted-foreground">
+                  Line and flat discounts together, against MRP. Leave empty for no limit.
+                </span>
+              </div>
+            </RightsSection>
           ) : null}
 
           {/* Column Visibility */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Columns className="h-5 w-5" />
-                Column Visibility
-              </CardTitle>
-              <p className="text-sm text-muted-foreground">
-                Show or hide specific columns in billing forms
-              </p>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-6">
-                {columnConfig.map((module) => (
-                  <div key={module.id}>
-                    <h4 className="font-semibold text-sm mb-3">{module.name}</h4>
-                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-                      {module.columns.map((col) => {
-                        const key = `${module.id}.${col.id}`;
-                        const isVisible = columnVisibility[key] !== false;
-                        return (
-                          <div
-                            key={col.id}
-                            className="flex items-center space-x-2 p-2 border rounded-lg hover:bg-muted/30 transition-colors"
-                          >
-                            <Checkbox
-                              id={key}
-                              checked={isVisible}
-                              onCheckedChange={() => toggleColumnVisibility(module.id, col.id)}
-                            />
-                            <Label htmlFor={key} className="text-sm cursor-pointer">
-                              {col.name}
-                            </Label>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+          <RightsSection
+            title="Column Visibility"
+            hint="Show or hide columns on bill screens"
+            icon={<Columns className="h-4 w-4" />}
+          >
+            <div className="divide-y">
+              {columnConfig.map((module) => (
+                <div key={module.id} className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2">
+                  <span className="w-60 shrink-0 text-sm font-semibold">{module.name}</span>
+                  {module.columns.map((col) => {
+                    const key = `${module.id}.${col.id}`;
+                    const isVisible = columnVisibility[key] !== false;
+                    return (
+                      <label
+                        key={col.id}
+                        htmlFor={key}
+                        className={cn(
+                          "flex cursor-pointer items-center gap-2 rounded-full border px-2.5 py-1 text-sm",
+                          isVisible ? "border-emerald-300 bg-emerald-50 text-emerald-900" : "border-slate-200 bg-slate-50 text-slate-500",
+                        )}
+                      >
+                        <SmallSwitch
+                          id={key}
+                          checked={isVisible}
+                          onChange={() => toggleColumnVisibility(module.id, col.id)}
+                          label={col.name}
+                        />
+                        {col.name}
+                      </label>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </RightsSection>
 
           {isShopAdmin && otherShops.length > 0 && selectedUserRole && selectedUserRole !== "admin" ? (
-            <Card data-testid="copy-rights-card">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Users className="h-5 w-5" />
-                  Copy these rights to my other shops
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
+            <RightsSection
+              title="Copy these rights to my other shops"
+              icon={<Users className="h-4 w-4" />}
+              testId="copy-rights-card"
+            >
+              <div className="space-y-2 px-3 py-2">
                 <p className="text-sm text-muted-foreground">
                   Every <b>{selectedUserRole}</b> login in the shops ticked below gets the rights shown on this page
                   (as they are on screen now). Their present rights are replaced.
                 </p>
-                <div className="flex flex-wrap gap-2" data-testid="copy-rights-shops">
+                <div className="flex flex-wrap items-center gap-2" data-testid="copy-rights-shops">
                   {otherShops.map((shop) => (
-                    <label key={shop.id} className="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm">
+                    <label key={shop.id} className="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1 text-sm">
                       <Checkbox
                         checked={chosenCopyTargets.includes(shop.id)}
                         onCheckedChange={(v) =>
@@ -1015,46 +952,128 @@ const UserRights = () => {
                       <span className="text-xs text-muted-foreground">/{shop.slug}</span>
                     </label>
                   ))}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={copyMutation.isPending || chosenCopyTargets.length === 0}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `Give these rights to every ${selectedUserRole} login in ${chosenCopyTargets.length} other shop${chosenCopyTargets.length === 1 ? "" : "s"}?\n\nTheir present rights will be replaced.`,
+                        )
+                      ) {
+                        copyMutation.mutate();
+                      }
+                    }}
+                    data-testid="copy-rights-button"
+                  >
+                    {copyMutation.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Users className="h-4 w-4 mr-2" />}
+                    Copy to {chosenCopyTargets.length} shop{chosenCopyTargets.length === 1 ? "" : "s"}
+                  </Button>
                 </div>
-                <Button
-                  variant="outline"
-                  disabled={copyMutation.isPending || chosenCopyTargets.length === 0}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        `Give these rights to every ${selectedUserRole} login in ${chosenCopyTargets.length} other shop${chosenCopyTargets.length === 1 ? "" : "s"}?\n\nTheir present rights will be replaced.`,
-                      )
-                    ) {
-                      copyMutation.mutate();
-                    }
-                  }}
-                  data-testid="copy-rights-button"
-                >
-                  {copyMutation.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Users className="h-4 w-4 mr-2" />}
-                  Copy to {chosenCopyTargets.length} shop{chosenCopyTargets.length === 1 ? "" : "s"}
-                </Button>
-              </CardContent>
-            </Card>
+              </div>
+            </RightsSection>
           ) : null}
-
-          <div className="flex justify-end">
-            <Button
-              onClick={() => saveMutation.mutate()}
-              disabled={saveMutation.isPending}
-              size="lg"
-            >
-              {saveMutation.isPending ? (
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-              ) : (
-                <Save className="h-4 w-4 mr-2" />
-              )}
-              Save Permissions
-            </Button>
-          </div>
         </>
       )}
     </div>
   );
 };
+
+/** Small on/off switch (green when on), like the Field Sales app settings. */
+function SmallSwitch({
+  id,
+  checked,
+  onChange,
+  disabled,
+  label,
+}: {
+  id: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+  label?: string;
+}) {
+  return (
+    <SwitchPrimitives.Root
+      id={id}
+      checked={checked}
+      disabled={disabled}
+      aria-label={label}
+      onCheckedChange={(v) => onChange(v === true)}
+      onClick={(e) => e.stopPropagation()}
+      className="peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-emerald-600 data-[state=unchecked]:bg-slate-300"
+    >
+      <SwitchPrimitives.Thumb className="pointer-events-none block h-4 w-4 rounded-full bg-white shadow ring-0 transition-transform data-[state=checked]:translate-x-4 data-[state=unchecked]:translate-x-0" />
+    </SwitchPrimitives.Root>
+  );
+}
+
+/** One line: name (and short help) on the left, switch on the right; the whole line toggles. */
+function ToggleRow({
+  id,
+  label,
+  help,
+  checked,
+  onChange,
+  disabled,
+  dense,
+  bordered,
+}: {
+  id: string;
+  label: string;
+  help?: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+  dense?: boolean;
+  bordered?: boolean;
+}) {
+  return (
+    <label
+      htmlFor={id}
+      title={help}
+      className={cn(
+        "flex cursor-pointer items-center justify-between gap-3 px-3 hover:bg-slate-50",
+        dense ? "py-1" : "py-1.5",
+        bordered && "border-b border-r border-slate-100",
+        disabled && "cursor-not-allowed opacity-60",
+      )}
+    >
+      <span className="min-w-0">
+        <span className={cn("block text-sm leading-tight", checked ? "font-medium text-slate-900" : "text-slate-600")}>{label}</span>
+        {help ? <span className="block truncate text-xs text-muted-foreground">{help}</span> : null}
+      </span>
+      <SmallSwitch id={id} checked={checked} onChange={onChange} disabled={disabled} label={label} />
+    </label>
+  );
+}
+
+function RightsSection({
+  title,
+  hint,
+  icon,
+  testId,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  icon?: React.ReactNode;
+  testId?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="overflow-hidden rounded-xl border bg-white shadow-sm" data-testid={testId}>
+      <div className="flex flex-wrap items-baseline gap-x-3 border-b bg-slate-50 px-3 py-2">
+        <h2 className="flex items-center gap-2 text-base font-bold">
+          {icon}
+          {title}
+        </h2>
+        {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+      </div>
+      {children}
+    </section>
+  );
+}
 
 export default UserRights;
