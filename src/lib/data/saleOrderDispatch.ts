@@ -23,6 +23,17 @@ export const DISPATCH_TABS: ReadonlyArray<{ value: DispatchStep | "all"; label: 
 /** Sale order statuses that mean a Sale Bill was made from it (some or all items). */
 export const DISPATCH_BILLED_ORDER_STATUSES = ["partial", "confirmed", "invoiced"] as const;
 
+/**
+ * Dispatch app (Dec 2026): an accepted order shows as soon as it is accepted, before its Sale Bill
+ * ("pending" = no item billed yet). The office Dispatch screen stays billed-only.
+ */
+export const DISPATCH_ACCEPTED_ORDER_STATUSES = ["pending", ...DISPATCH_BILLED_ORDER_STATUSES] as const;
+
+/** An accepted order with no Sale Bill made from it yet (only the Dispatch app lists these). */
+export function isUnbilledDispatchOrder(row: Pick<DispatchOrderRow, "kind" | "status">): boolean {
+  return row.kind !== "bill" && String(row.status || "pending") === "pending";
+}
+
 export function dispatchStatusLabel(s: string | null | undefined): string {
   return s === "in_process" ? "Dispatching" : s === "delivered" ? "Delivered" : s === "packing" ? "Packed" : "Pending";
 }
@@ -112,17 +123,27 @@ export async function fetchDispatchOrders(
 }
 
 /** Accepted, billed orders by their database status ("pending" holds Pending and Packing). */
-export function fetchDispatchOrdersByStatus(db: DispatchDb, orgId: string, status: DispatchStatus): Promise<DispatchOrderRow[] | null> {
-  return readOrderRows(db, orgId, status);
+export function fetchDispatchOrdersByStatus(
+  db: DispatchDb,
+  orgId: string,
+  status: DispatchStatus,
+  opts: { includeUnbilled?: boolean } = {},
+): Promise<DispatchOrderRow[] | null> {
+  return readOrderRows(db, orgId, status, opts.includeUnbilled);
 }
 
-async function readOrderRows(db: DispatchDb, orgId: string, dbStatus: DispatchStatus | null): Promise<DispatchOrderRow[] | null> {
+async function readOrderRows(
+  db: DispatchDb,
+  orgId: string,
+  dbStatus: DispatchStatus | null,
+  includeUnbilled = false,
+): Promise<DispatchOrderRow[] | null> {
   const read = (cols: string) => {
     let q = (db.from("sale_orders").select as (c: string) => Filterable<Record<string, unknown>>)(cols)
       .eq("organization_id", orgId)
       .is("deleted_at", null)
       .eq("customer_accepted", true)
-      .in("status", DISPATCH_BILLED_ORDER_STATUSES);
+      .in("status", includeUnbilled ? DISPATCH_ACCEPTED_ORDER_STATUSES : DISPATCH_BILLED_ORDER_STATUSES);
     if (dbStatus) q = q.eq("dispatch_status", dbStatus);
     return q.order("order_date", { ascending: false }).limit(DISPATCH_LIST_LIMIT);
   };

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  DISPATCH_ACCEPTED_ORDER_STATUSES,
+  DISPATCH_BILLED_ORDER_STATUSES,
   dispatchStatusLabel,
+  isUnbilledDispatchOrder,
   dispatchStepOf,
   fetchDispatchOrders,
   markDelivered,
@@ -86,5 +89,17 @@ describe("dispatch", () => {
     expect(dispatchStatusLabel(null)).toBe("Pending");
     expect(matchEmployee([{ id: "e1", employee_name: "Ramesh" }], " RAMESH ")?.id).toBe("e1");
     expect(matchEmployee([{ id: "e1", employee_name: "Ramesh" }], "Raj")).toBeNull();
+  });
+});
+
+describe("isUnbilledDispatchOrder (Dispatch app shows accepted orders before the bill)", () => {
+  it("is true only for an order with no item billed", () => {
+    expect(isUnbilledDispatchOrder({ status: "pending" })).toBe(true);
+    expect(isUnbilledDispatchOrder({ status: "partial" })).toBe(false);
+    expect(isUnbilledDispatchOrder({ status: "invoiced" })).toBe(false);
+    expect(isUnbilledDispatchOrder({ kind: "bill", status: "pending" })).toBe(false);
+  });
+  it("the app's statuses add pending to the billed ones", () => {
+    expect([...DISPATCH_ACCEPTED_ORDER_STATUSES]).toEqual(["pending", ...DISPATCH_BILLED_ORDER_STATUSES]);
   });
 });
