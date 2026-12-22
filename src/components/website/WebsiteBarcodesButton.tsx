@@ -26,7 +26,16 @@ export function sortWebsiteBarcodeRows<T extends WebsiteBarcodeRow>(rows: readon
  * Website tables: the Barcode column is one button; the sizes, colours, barcodes and stock of the
  * product open in a window, one line per barcode (the long "size · barcode" text was hard to read).
  */
-export function WebsiteBarcodesButton({ productName, rows }: { productName: string; rows: readonly WebsiteBarcodeRow[] }) {
+export function WebsiteBarcodesButton({
+  productName,
+  rows,
+  showStock = true,
+}: {
+  productName: string;
+  rows: readonly WebsiteBarcodeRow[];
+  /** Off where stock is not loaded (Enquiries), so the window does not show a false 0. */
+  showStock?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const sorted = useMemo(() => sortWebsiteBarcodeRows(rows), [rows]);
   const withBarcode = rows.filter((r) => (r.barcode ?? "").trim()).length;
@@ -52,7 +61,8 @@ export function WebsiteBarcodesButton({ productName, rows }: { productName: stri
             <DialogHeader>
               <DialogTitle>{productName}</DialogTitle>
               <DialogDescription>
-                {rows.length} size line{rows.length === 1 ? "" : "s"} · {total.toLocaleString("en-IN")} in stock
+                {rows.length} size line{rows.length === 1 ? "" : "s"}
+                {showStock ? ` · ${total.toLocaleString("en-IN")} in stock` : ""}
               </DialogDescription>
             </DialogHeader>
             <div className="max-h-[60vh] overflow-auto rounded-md border border-slate-200">
@@ -62,7 +72,7 @@ export function WebsiteBarcodesButton({ productName, rows }: { productName: stri
                     <th className="px-3 py-2">Size</th>
                     {showColour ? <th className="px-3 py-2">Colour</th> : null}
                     <th className="px-3 py-2">Barcode</th>
-                    <th className="px-3 py-2 text-right">Stock</th>
+                    {showStock ? <th className="px-3 py-2 text-right">Stock</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -71,7 +81,9 @@ export function WebsiteBarcodesButton({ productName, rows }: { productName: stri
                       <td className="px-3 py-1.5 font-semibold">{(r.size ?? "").trim() || "—"}</td>
                       {showColour ? <td className="px-3 py-1.5">{(r.color ?? "").trim() || "—"}</td> : null}
                       <td className="px-3 py-1.5 font-mono tabular-nums">{(r.barcode ?? "").trim() || "—"}</td>
-                      <td className="px-3 py-1.5 text-right tabular-nums">{Math.max(0, Number(r.stock_qty) || 0)}</td>
+                      {showStock ? (
+                        <td className="px-3 py-1.5 text-right tabular-nums">{Math.max(0, Number(r.stock_qty) || 0)}</td>
+                      ) : null}
                     </tr>
                   ))}
                 </tbody>
