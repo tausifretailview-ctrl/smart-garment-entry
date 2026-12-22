@@ -186,25 +186,22 @@ export type EnquiryPieceRow = {
 export function enquiryDisplayPieces(
   row: EnquiryPieceRow,
   variants: VariantSizeColor[],
-): VariantPieceLabels {
+): VariantPieceLabels & { rows: VariantSizeColor[] } {
+  const fromRows = (rows: VariantSizeColor[]) => {
+    const summary = summarizeVariantSizeColor(rows);
+    return {
+      sizesLabel: summary.sizesLabel,
+      colorsLabel: summary.colorsLabel,
+      barcodesLabel: summary.barcodesLabel,
+      rows,
+    };
+  };
   const stored = Array.isArray(row.booked_pieces)
     ? row.booked_pieces.filter((piece) => String(piece?.size || "").trim() || String(piece?.barcode || "").trim())
     : [];
-  if (stored.length > 0) {
-    const summary = summarizeVariantSizeColor(stored);
-    return {
-      sizesLabel: summary.sizesLabel,
-      colorsLabel: summary.colorsLabel,
-      barcodesLabel: summary.barcodesLabel,
-    };
-  }
+  if (stored.length > 0) return fromRows(stored);
   if (String(row.size || "").trim() || String(row.barcode || "").trim()) {
-    const summary = summarizeVariantSizeColor([{ size: row.size, barcode: row.barcode }]);
-    return {
-      sizesLabel: summary.sizesLabel,
-      colorsLabel: summary.colorsLabel,
-      barcodesLabel: summary.barcodesLabel,
-    };
+    return fromRows([{ size: row.size, barcode: row.barcode }]);
   }
 
   const bookedIds = new Set(bookedVariantIdsFromMessage(row.message));
@@ -212,39 +209,19 @@ export function enquiryDisplayPieces(
     ? variants.filter((variant) => variant.product_id === row.product_id)
     : [];
   const byId = variants.filter((variant) => variant.id && bookedIds.has(String(variant.id).toLowerCase()));
-  if (byId.length > 0) {
-    const summary = summarizeVariantSizeColor(byId);
-    return {
-      sizesLabel: summary.sizesLabel,
-      colorsLabel: summary.colorsLabel,
-      barcodesLabel: summary.barcodesLabel,
-    };
-  }
+  if (byId.length > 0) return fromRows(byId);
 
   const pool = forProduct;
   const sized = pool.filter((variant) => messageBooksSize(row.message, String(variant.size || "")));
-  if (sized.length > 0) {
-    const summary = summarizeVariantSizeColor(sized);
-    return {
-      sizesLabel: summary.sizesLabel,
-      colorsLabel: summary.colorsLabel,
-      barcodesLabel: summary.barcodesLabel,
-    };
-  }
+  if (sized.length > 0) return fromRows(sized);
 
-  if (pool.length > 0) {
-    const summary = summarizeVariantSizeColor(pool);
-    return {
-      sizesLabel: summary.sizesLabel,
-      colorsLabel: summary.colorsLabel,
-      barcodesLabel: summary.barcodesLabel,
-    };
-  }
+  if (pool.length > 0) return fromRows(pool);
 
   const mentioned = sizesBookedInMessage(row.message);
   return {
     sizesLabel: mentioned.length > 0 ? mentioned.join(", ") : EMPTY_LABEL,
     colorsLabel: EMPTY_LABEL,
     barcodesLabel: EMPTY_LABEL,
+    rows: [],
   };
 }

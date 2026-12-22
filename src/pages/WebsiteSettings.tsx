@@ -2265,8 +2265,13 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
                     <TableCell className={cn(INSIGHTS_BODY_CELL, "text-slate-700 text-[14px]")}>
                       {pieces.sizesLabel}
                     </TableCell>
-                    <TableCell className={cn(INSIGHTS_BODY_CELL, "font-mono text-[13px] tabular-nums text-slate-800")}>
-                      {pieces.barcodesLabel}
+                    <TableCell className={INSIGHTS_BODY_CELL}>
+                      {/* Same Barcodes button + window as Add products to store, not a long "size · barcode" line. */}
+                      <WebsiteBarcodesButton
+                        productName={productName || "Product"}
+                        rows={pieces.rows}
+                        showStock={false}
+                      />
                     </TableCell>
                     <TableCell className={cn(INSIGHTS_BODY_CELL, "max-w-xs text-slate-600")}>
                       {message || "—"}
