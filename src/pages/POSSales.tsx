@@ -128,8 +128,8 @@ import { displaySaleStockQty } from "@/utils/productStockDisplay";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { POS_WEBSITE_ENQUIRY_PARAM, websiteEnquiryBillPrefill } from "@/lib/websiteEnquiryBill";
-import { isWebsiteOrder, orderNeedsApproval } from "@/lib/websiteOrderBook";
-import { markWebsiteOrderBilled } from "@/lib/websiteOrderBookIo";
+import { isWebsiteOrder, orderNeedsApproval, parseWebsiteOrderMessage } from "@/lib/websiteOrderBook";
+import { fillCustomerAddressFromWebsiteOrder, markWebsiteOrderBilled } from "@/lib/websiteOrderBookIo";
 import { websiteFrom } from "@/lib/websiteDb";
 import { supabase } from "@/integrations/supabase/client";
 import { assignSameBillReturnsToCustomer, linkSameBillReturnsToSale } from "@/utils/assignSameBillReturnsToCustomer";
@@ -1051,6 +1051,8 @@ export default function POSSales() {
   };
   /** Website order being billed (Order Book → Make bill); cleared on save / new bill / clear. */
   const websiteOrderBillRef = useRef<string | null>(null);
+  /** Delivery address of that website order: saved to the bill's customer when blank there. */
+  const websiteOrderAddressRef = useRef<{ address: string | null; pincode: string | null } | null>(null);
   // Its own held pieces are the ones this bill sells: no "held for a website order" warning.
   const { checkStock, validateCartStock, allowNegativeStock } = useStockValidation({
     billingWebsiteOrderId: () => websiteOrderBillRef.current,
@@ -1799,6 +1801,8 @@ export default function POSSales() {
         // Website Order Book: saving this new bill marks the order Billed (frees its held stock).
         // Set before the pieces are added: they are this order's own held pieces.
         websiteOrderBillRef.current = isWebsiteOrder(orderRow) ? enquiryId : null;
+        const shipping = parseWebsiteOrderMessage(orderRow.message);
+        websiteOrderAddressRef.current = { address: shipping.address, pincode: shipping.pincode };
         for (const barcode of prefill.barcodes) {
           await searchAndAddProduct(barcode);
           const qty = prefill.qtyByBarcode[barcode];
@@ -6048,7 +6052,15 @@ export default function POSSales() {
   const markWebsiteOrderBilledAfterSave = (saleId: string) => {
     const orderId = websiteOrderBillRef.current;
     websiteOrderBillRef.current = null;
+    const shipping = websiteOrderAddressRef.current;
+    websiteOrderAddressRef.current = null;
     if (!orderId || !currentOrganization?.id) return;
+    // The bill's customer (found or added by mobile on save) keeps the order's delivery address.
+    if (shipping) {
+      void fillCustomerAddressFromWebsiteOrder(currentOrganization.id, { saleId }, shipping.address, shipping.pincode).then((ok) => {
+        if (ok) void queryClient.invalidateQueries({ queryKey: ["customers"] });
+      });
+    }
     void markWebsiteOrderBilled(orderId, saleId).then((ok) => {
       if (ok) void queryClient.invalidateQueries({ queryKey: ["website_enquiries", currentOrganization.id] });
       else toast.warning("Website order not marked Billed", { description: "Set it to Billed in Website → Order Book." });
@@ -7683,6 +7695,7 @@ export default function POSSales() {
   const handleClearAll = () => {
     spinCouponRef.current = null;
     websiteOrderBillRef.current = null;
+    websiteOrderAddressRef.current = null;
     if (items.length === 0) {
       toast.success("Cart is already empty");
       return;
@@ -7722,6 +7735,7 @@ export default function POSSales() {
   const handleNewInvoice = () => {
     spinCouponRef.current = null;
     websiteOrderBillRef.current = null;
+    websiteOrderAddressRef.current = null;
     setItems([]);
     setCustomerName("");
     setCustomerId("");
