@@ -3438,7 +3438,8 @@ export const ProductEntryDialog = ({
             isPurchaseBillForm
               ? "max-w-7xl w-[min(96vw,80rem)] h-[min(96vh,100dvh)] max-h-[min(96vh,100dvh)]"
               : "max-w-6xl max-h-[92vh]",
-            purchaseTypography.dialog
+            purchaseTypography.dialog,
+            isPurchaseBillForm && "product-entry-premium"
           )}
         >
           {!isPurchaseBillForm && (
@@ -3460,8 +3461,8 @@ export const ProductEntryDialog = ({
             </div>
           </div>
           )}
-          <DialogHeader className={cn(isPurchaseBillForm ? "px-5 pt-4 pb-0 flex-shrink-0" : "px-6 pb-2 sr-only")}>
-            <DialogTitle className={cn(isPurchaseBillForm && "text-lg font-bold text-slate-800")}>
+          <DialogHeader className={cn(isPurchaseBillForm ? "pe-titlebar flex-shrink-0" : "px-6 pb-2 sr-only")}>
+            <DialogTitle className={cn(isPurchaseBillForm && "text-[17px] font-bold tracking-wide text-white")}>
               Add New Product
             </DialogTitle>
             {!isPurchaseBillForm && (
@@ -3488,10 +3489,12 @@ export const ProductEntryDialog = ({
               }
             }}
           >
-            <div data-product-form className={cn(isPurchaseBillForm ? "space-y-3.5 py-2.5 pb-3" : "space-y-6 py-4 pb-8")}>
+            <div data-product-form className={cn(isPurchaseBillForm ? "space-y-3 py-3 pb-3" : "space-y-6 py-4 pb-8")}>
+              {/* Goods / Service, copy-from search and Image: one row on the purchase bill form. */}
+              <div className={cn(isPurchaseBillForm ? "pe-top-row flex flex-wrap items-center gap-2" : "space-y-6")}>
               {/* Product Type — Card Selector */}
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex gap-2 flex-1">
+              <div className={cn(isPurchaseBillForm ? "contents" : "flex items-center justify-between gap-3")}>
+                <div className={cn("flex gap-2", isPurchaseBillForm ? "order-1 shrink-0 pe-type-pills" : "flex-1")}>
                   {([
                     { value: 'goods' as ProductType, icon: '📦', label: 'Goods' },
                     { value: 'service' as ProductType, icon: '🔧', label: 'Service' },
@@ -3566,7 +3569,7 @@ export const ProductEntryDialog = ({
                 </div>
 
                 {/* Image Import */}
-                <div className="flex items-center gap-2">
+                <div className={cn("flex items-center gap-2", isPurchaseBillForm && "order-3 shrink-0")}>
                   <input
                     ref={imageInputRef}
                     type="file"
@@ -3605,7 +3608,7 @@ export const ProductEntryDialog = ({
               </div>
 
               {formData.product_type === 'service' && (
-                <div className="flex items-start gap-2 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg px-3 py-2">
+                <div className="order-4 basis-full flex items-start gap-2 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg px-3 py-2">
                   <span className="text-blue-500 text-sm mt-0.5">ℹ️</span>
                   <div className="text-xs text-blue-700 dark:text-blue-300 leading-relaxed">
                     <strong>Service Product:</strong> No size/stock tracking. Sale price defaults to ₹1 — actual price is entered at sale/POS time.
@@ -3615,16 +3618,20 @@ export const ProductEntryDialog = ({
               )}
 
               {/* ── Copy from existing product (optional) ─────── */}
-              <div className={cn("rounded-lg border border-dashed border-border/70 bg-muted/20", isPurchaseBillForm ? "p-2.5 space-y-1.5" : "p-3 space-y-2")}>
-                <Label htmlFor="copy-from-product" className={cn("font-bold", isPurchaseBillForm ? purchaseTypography.fieldLabel : "text-sm font-semibold")}>
-                  🔍 Search existing product to auto-fill (name / brand / category)
+              <div className={cn(
+                isPurchaseBillForm
+                  ? "pe-copy-search order-2 flex-1 min-w-[280px] flex items-center gap-2"
+                  : "rounded-lg border border-dashed border-border/70 bg-muted/20 p-3 space-y-2",
+              )}>
+                <Label htmlFor="copy-from-product" className={cn("font-bold", isPurchaseBillForm ? "shrink-0 whitespace-nowrap" : "text-sm font-semibold")}>
+                  {isPurchaseBillForm ? "Copy from" : "🔍 Search existing product to auto-fill (name / brand / category)"}
                 </Label>
                 {!isPurchaseBillForm && (
                 <p className="text-[11px] text-muted-foreground">
                   Optional — search to copy details, or fill the form manually below.
                 </p>
                 )}
-                <div className="relative">
+                <div className={cn("relative", isPurchaseBillForm && "flex-1 min-w-0")}>
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
                   <Input
                     ref={copyInputRef}
@@ -3636,7 +3643,7 @@ export const ProductEntryDialog = ({
                     }}
                     onFocus={updateCopyDropdownPos}
                     onKeyDown={handleCopySearchKeyDown}
-                    placeholder="Type product name, brand, or category…"
+                    placeholder={isPurchaseBillForm ? "Search existing product to auto-fill (name / brand / category)…" : "Type product name, brand, or category…"}
                     className={cn("pl-10", isPurchaseBillForm && "h-10 text-[16px] font-semibold uppercase placeholder:normal-case")}
                     autoComplete="off"
                   />
@@ -3644,6 +3651,7 @@ export const ProductEntryDialog = ({
                     <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
                   )}
                 </div>
+              </div>
               </div>
 
               {showCopyDropdown &&
@@ -3685,13 +3693,20 @@ export const ProductEntryDialog = ({
                 )}
 
               {/* ── 📋 Product Details ────────────────────────── */}
-              <div className={cn("flex items-center gap-2", isPurchaseBillForm ? "pt-0" : "pt-1")}>
+              {!isPurchaseBillForm && (
+              <div className="flex items-center gap-2 pt-1">
                 <span className="text-sm">📋</span>
                 <span className={cn("font-bold text-foreground font-outfit", isPurchaseBillForm ? "text-[16px]" : "text-[13px]")}>Product Details</span>
                 <div className="flex-1 h-px bg-border" />
               </div>
-              <div className={cn("grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4", isPurchaseBillForm ? "gap-2.5" : "gap-4")}>
-                <div className={cn("space-y-1.5", isPurchaseBillForm ? "col-span-1" : "col-span-2")}>
+              )}
+              <div className={cn(
+                "grid",
+                isPurchaseBillForm
+                  ? "pe-fields grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-x-3 gap-y-2.5"
+                  : "grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4",
+              )}>
+                <div className={cn("space-y-1.5", isPurchaseBillForm ? "col-span-2 lg:col-span-1" : "col-span-2")}>
                   <Label htmlFor="product_name" className={isPurchaseBillForm ? purchaseTypography.fieldLabel : undefined}>{getFieldLabel("product_name", "Product Name")} *</Label>
                     <FreeTextFieldCombobox
                       id="product_name"
@@ -4539,7 +4554,7 @@ export const ProductEntryDialog = ({
                             </button>
                           </p>
                         )}
-                        <div className="min-h-[1.75rem]" aria-hidden />
+                        <div className="pe-spacer min-h-[1.75rem]" aria-hidden />
                       </div>
                     </div>
                   )}
@@ -4624,7 +4639,7 @@ export const ProductEntryDialog = ({
                       return (
                         <div className={cn(isPurchaseBillForm ? "space-y-1 mt-1" : "space-y-2 mt-2")}>
                           <div className="flex items-center justify-between">
-                            <span className={cn("font-semibold text-foreground", isPurchaseBillForm ? "text-[14px]" : "text-sm")}>
+                            <span className={cn("font-semibold text-foreground", isPurchaseBillForm ? "pe-section-label text-[14px]" : "text-sm")}>
                               Size-wise Quantity
                             </span>
                             <span className={cn("text-muted-foreground", isPurchaseBillForm ? "text-[13px]" : "text-sm")}>
@@ -4635,10 +4650,10 @@ export const ProductEntryDialog = ({
                           {isMultiColor ? (
                             /* ── Color × Size Matrix (qty + sale price per cell) ── */
                             <div className={cn(
-                              "overflow-x-auto overflow-y-auto bg-muted/30 rounded-lg border border-dashed border-muted-foreground/20",
+                              "pe-size-matrix-wrap overflow-x-auto overflow-y-auto bg-muted/30 rounded-lg border border-dashed border-muted-foreground/20",
                               isPurchaseBillForm ? "p-1.5 max-h-[min(42vh,400px)]" : "p-3",
                             )}>
-                              <table className="w-full border-collapse table-fixed">
+                              <table className="pe-size-matrix w-full border-collapse table-fixed">
                                 <thead>
                                   <tr>
                                     <th className={cn("font-bold text-foreground px-2 py-2 text-left sticky left-0 bg-muted/30 z-10 w-[88px]", isPurchaseBillForm ? "text-sm" : "text-xs")}>Color</th>
@@ -4840,7 +4855,7 @@ export const ProductEntryDialog = ({
                           ) : (
                             /* ── Single color / no color: single-row grid with toggle ── */
                             <div className={cn(
-                              "grid bg-muted/30 rounded-lg border border-dashed border-muted-foreground/20",
+                              "pe-size-strip grid bg-muted/30 rounded-lg border border-dashed border-muted-foreground/20",
                               isPurchaseBillForm
                                 ? "grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-1.5 p-2 max-h-[min(42vh,400px)] overflow-y-auto"
                                 : "grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-3 p-4"
@@ -4855,7 +4870,7 @@ export const ProductEntryDialog = ({
                                   <div
                                     key={size}
                                     className={cn(
-                                      "flex flex-col items-center gap-1 rounded-lg border-[1.5px] transition-colors relative",
+                                      "pe-size-card flex flex-col items-center gap-1 rounded-lg border-[1.5px] transition-colors relative",
                                       isPurchaseBillForm ? "p-1.5 min-w-[4rem]" : "gap-1.5 p-3 min-w-[5.25rem]",
                                       isDisabled
                                         ? "bg-muted/50 border-border/50 opacity-50"
