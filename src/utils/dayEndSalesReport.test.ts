@@ -3,6 +3,7 @@ import { aggregateCashTallyDrawerFlows } from "@/utils/cashTallyExpectedDrawer";
 import {
   buildDayEndReport,
   dayEndReportHtml,
+  gridTable,
   dayEndStamp,
   dayEndTitleDate,
   financialYearStart,
@@ -133,7 +134,7 @@ describe("buildDayEndReport", () => {
   it("prints the old layout, and the bill list only in the detailed one", () => {
     const r = buildDayEndReport(input());
     const summary = dayEndReportHtml(r, { detailed: false });
-    for (const text of ["Day-End Sales Report for 29-Nov-26 For Category-Wise", "Mc:Csh/Pmt", "*Bills= 3", "Cr/W.Sale", "Net Total :", "Category Name", "Foot Falls :", "Month to Date", "Clerk / Supervisor", "Branch Manager", "Auditor"]) {
+    for (const text of ["Day-End Sales Report for 29-Nov-26 For Category-Wise", "Mc:Csh/Pmt", "*Bills= 3", "Net Total :", "Category Name", "Foot Falls :", "Month to Date", "Clerk / Supervisor", "Branch Manager", "Auditor"]) {
       expect(summary).toContain(text);
     }
     expect(summary).not.toContain("Bills of the day");
@@ -149,6 +150,20 @@ describe("buildDayEndReport", () => {
     expect(html).toContain("Cr.Note<br>Adj");
     expect(html).not.toContain("Udhaar");
     expect(html).not.toContain('<th class="n">Credit</th>');
+  });
+
+  it("leaves out columns that are 0 all through, keeps the rest, and draws grid lines", () => {
+    const r = buildDayEndReport(input());
+    expect(r.branch.crWSale).toBe(0);
+    const html = dayEndReportHtml(r, { detailed: false });
+    expect(html).not.toContain("Cr/W.Sale");
+    expect(html).toContain("POS Total");
+    expect(html).toContain("th,td{border:1px solid");
+    expect(gridTable("x", ["A", "B", "C"], [["<td>a</td>", '<td class="n">0.00</td>', '<td class="n">5.00</td>']], [])).toBe(
+      '<table class="x"><thead><tr><th>A</th><th class="n">C</th></tr></thead><tbody><tr><td>a</td><td class="n">5.00</td></tr></tbody></table>',
+    );
+    // No rows at all: keep every column so the empty table still has its headings.
+    expect(gridTable("x", ["A", "B"], [], [], "None.")).toContain('<th class="n">B</th>');
   });
 
   it("shows the Credit column only for bills really left unpaid", () => {

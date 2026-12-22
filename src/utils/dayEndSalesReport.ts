@@ -375,6 +375,38 @@ const REFUND_LABEL: Record<string, string> = {
   bank_refund: "Refund",
 };
 
+/** Right-aligned number cell. */
+const n = (v: string) => `<td class="n">${v}</td>`;
+
+/** A cell that shows nothing worth printing: empty, 0, 0.00 or 0.00 %. */
+const isBlankCell = (td: string) => /^-?0*(?:\.0+)?\s*%?$/.test(td.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim());
+
+/**
+ * Table with grid lines. Every column after the first whose cells are all 0 / empty is left out,
+ * so the printout only shows what happened that day. With no data rows at all, every column stays.
+ * Foot rows are totals (bold) unless plainFoot, where only a line is drawn above the first.
+ */
+export function gridTable(
+  cls: string,
+  head: string[],
+  rows: string[][],
+  foot: string[][],
+  emptyMsg?: string,
+  opts: { plainFoot?: boolean } = {},
+): string {
+  const all = [...rows, ...foot];
+  const keep = head.map((_, i) => i === 0 || (rows.length === 0 && !!emptyMsg) || all.some((r) => r[i] !== undefined && !isBlankCell(r[i])));
+  const pick = (cells: string[]) => cells.filter((_, i) => keep[i]).join("");
+  const th = head.map((h, i) => `<th${i ? ' class="n"' : ""}>${h}</th>`);
+  const body = rows.map((r) => `<tr>${pick(r)}</tr>`);
+  if (!rows.length && emptyMsg) body.push(`<tr><td colspan="${keep.filter(Boolean).length}">${esc(emptyMsg)}</td></tr>`);
+  foot.forEach((r, i) => {
+    const c = opts.plainFoot ? (i === 0 ? ' class="sep"' : "") : ' class="t"';
+    body.push(`<tr${c}>${pick(r)}</tr>`);
+  });
+  return `<table class="${cls}"><thead><tr>${pick(th)}</tr></thead><tbody>${body.join("")}</tbody></table>`;
+}
+
 export function dayEndReportHtml(report: DayEndReport, opts: { detailed: boolean }): string {
   const { input: inp, branch: b } = report;
   const title = `${inp.shopName}${inp.branchCode && !inp.shopName.toUpperCase().includes(inp.branchCode) ? ` (${inp.branchCode})` : ""}`;
@@ -389,57 +421,76 @@ export function dayEndReportHtml(report: DayEndReport, opts: { detailed: boolean
 <div class="sub"><b>Day-End Sales Report for ${esc(dayEndTitleDate(inp.date))} For Category-Wise${opts.detailed ? " (Detailed)" : ""}</b> &nbsp; ${begin} &nbsp; ${end}</div>
 <div class="sub">Printed On: ${esc(dayEndStamp(inp.printedAt))}${inp.gstin ? ` &nbsp; GSTIN: ${esc(inp.gstin)}` : ""}</div></div>`);
 
-  // Payment summary per counter / cashier
+  // Payment summary per counter / cashier. Columns with only 0 in them are left out by gridTable,
+  // so Credit / Cr.Note Adj show only when a bill really has them.
   const t = report.cashierTotal;
-  // Optional columns: Credit only when a bill is really unpaid; Cr.Note Adj when a sale return /
-  // credit note was adjusted on a bill, so Cash + Card + UPI + these = Total.
-  const showCredit = t.credit > 0;
-  const showAdj = t.srAdjust > 0;
-  const optTds = (c: ModeTotals) =>
-    `${showAdj ? `<td class="n">${m(c.srAdjust)}</td>` : ""}${showCredit ? `<td class="n">${m(c.credit)}</td>` : ""}`;
-  const cashierRows = report.cashiers
-    .map((c) => `<tr><td>${esc(c.label)}</td><td class="n">${m(c.cash)}</td><td class="n">${m(c.card)}</td><td class="n">${m(c.upi)}</td>${optTds(c)}<td class="n">${m(c.total)}</td><td class="n">${c.bills}</td></tr>`)
-    .join("");
-  const cols = 6 + (showAdj ? 1 : 0) + (showCredit ? 1 : 0);
-  parts.push(`<table class="blk"><thead><tr><th>Mc:Csh/Pmt</th><th class="n">Cash</th><th class="n">Credit<br>/Debit Card</th><th class="n">UPI<br>(QR)</th>${
-    showAdj ? `<th class="n">Cr.Note<br>Adj</th>` : ""
-  }${showCredit ? `<th class="n">Credit</th>` : ""}<th class="n">Total</th><th class="n">Pmt.<br>Bill#</th></tr></thead><tbody>${cashierRows || `<tr><td colspan="${cols}">No bills on this day.</td></tr>`}
-<tr class="t"><td>*Bills= ${t.bills}</td><td class="n">${m(t.cash)}</td><td class="n">${m(t.card)}</td><td class="n">${m(t.upi)}</td>${optTds(t)}<td class="n">${m(t.total)}</td><td class="n">${t.bills}</td></tr></tbody></table>`);
+  const payCells = (c: ModeTotals) => [n(m(c.cash)), n(m(c.card)), n(m(c.upi)), n(m(c.srAdjust)), n(m(c.credit)), n(m(c.total))];
+  parts.push(
+    gridTable(
+      "blk",
+      ["Mc:Csh/Pmt", "Cash", "Credit<br>/Debit Card", "UPI<br>(QR)", "Cr.Note<br>Adj", "Credit", "Total", "Pmt.<br>Bill#"],
+      report.cashiers.map((c) => [`<td>${esc(c.label)}</td>`, ...payCells(c), n(String(c.bills))]),
+      [[`<td>*Bills= ${t.bills}</td>`, ...payCells(t), n(String(t.bills))]],
+      "No bills on this day.",
+    ),
+  );
 
   // Branch row
   const branchCells = [
     b.crNotePrev, b.crNoteToday, b.retUnadjOther, b.saleRetCash, b.saleRetOther, b.returnTotal, b.crWSale,
     b.posTotal, b.netSales, b.otherReceipt, b.otherPayment, b.prevChRefund,
-  ];
-  const branchTds = (vals: number[]) => vals.map((v) => `<td class="n">${mz(v)}</td>`).join("");
-  parts.push(`<table class="blk sm"><thead><tr><th>Branch</th><th class="n">Cr.Note<br>(Prev)</th><th class="n">Cr.Note<br>(Today)</th><th class="n">Ret.<br>Unadj/Oth</th><th class="n">Sale-Ret.<br>Cash</th><th class="n">Sale-Ret.<br>Oth</th><th class="n">Return<br>Total</th><th class="n">Cr/W.Sale</th><th class="n">POS Total</th><th class="n">Net Sales</th><th class="n">Other<br>Receipt</th><th class="n">Other<br>Payment</th><th class="n">Prv CH<br>Refund</th></tr></thead>
-<tbody><tr><td>${esc(inp.branchCode)}</td>${branchTds(branchCells)}</tr><tr class="t"><td></td>${branchTds(branchCells)}</tr></tbody></table>`);
+  ].map((v) => n(mz(v)));
+  parts.push(
+    gridTable(
+      "blk sm",
+      ["Branch", "Cr.Note<br>(Prev)", "Cr.Note<br>(Today)", "Ret.<br>Unadj/Oth", "Sale-Ret.<br>Cash", "Sale-Ret.<br>Oth", "Return<br>Total", "Cr/W.Sale", "POS Total", "Net Sales", "Other<br>Receipt", "Other<br>Payment", "Prv CH<br>Refund"],
+      [[`<td>${esc(inp.branchCode)}</td>`, ...branchCells]],
+      [[`<td>Total</td>`, ...branchCells]],
+    ),
+  );
 
   // Payment type net total
   const pn = report.paymentNet;
-  parts.push(`<table class="blk half"><thead><tr><th>Payment Type</th><th class="n">Cash</th><th class="n">Credit<br>/Debit Card</th><th class="n">UPI<br>(QR)</th><th class="n">Net Payments<br>Total</th></tr></thead>
-<tbody><tr class="t"><td>Net Total :</td><td class="n">${m(pn.cash)}</td><td class="n">${m(pn.card)}</td><td class="n">${m(pn.upi)}</td><td class="n">${m(pn.total)}</td></tr></tbody></table><hr>`);
+  parts.push(
+    gridTable(
+      "blk half",
+      ["Payment Type", "Cash", "Credit<br>/Debit Card", "UPI<br>(QR)", "Net Payments<br>Total"],
+      [],
+      [[`<td>Net Total :</td>`, n(m(pn.cash)), n(m(pn.card)), n(m(pn.upi)), n(m(pn.total))]],
+    ),
+  );
 
   // Category-wise
   const ct = report.categoryTotal;
   const ro = report.roundOff;
-  const catRows = report.categories
-    .map((c) => `<tr><td>${esc(c.name)}</td>${opts.detailed ? `<td class="n">${c.dayQty}</td>` : ""}<td class="n">${m(c.day)}</td><td class="n">${m(c.dayPct)}</td><td class="n">${m(c.month)}</td><td class="n">${m(c.monthPct)}</td><td class="n">${m(c.year)}</td></tr>`)
-    .join("");
-  const qtyCell = (v: string) => (opts.detailed ? `<td class="n">${v}</td>` : "");
-  parts.push(`<table class="blk"><thead><tr><th>Category Name</th>${opts.detailed ? `<th class="n">Date Qty</th>` : ""}<th class="n">Date Total</th><th class="n">% Tot</th><th class="n">Month Total</th><th class="n">% Tot</th><th class="n">Year Total</th></tr></thead>
-<tbody>${catRows || `<tr><td colspan="7">No sales.</td></tr>`}
-<tr class="sep"><td class="r">Round Off :</td>${qtyCell("")}<td class="n">${m(ro.day)}</td><td></td><td class="n">${m(ro.month)}</td><td></td><td class="n">${m(ro.year)}</td></tr>
-<tr><td class="r">Gross Amount :</td>${qtyCell(String(ct.dayQty))}<td class="n">${m(ct.day)}</td><td></td><td class="n">${m(ct.month)}</td><td></td><td class="n">${m(ct.year)}</td></tr>
-<tr class="t"><td class="r">Sale Amount (POS) :</td>${qtyCell("")}<td class="n">${m(ct.day + ro.day)}</td><td></td><td class="n">${m(ct.month + ro.month)}</td><td></td><td class="n">${m(ct.year + ro.year)}</td></tr>
-<tr><td class="r">Foot Falls :</td>${qtyCell("")}<td class="n">${report.footFalls.day}</td><td></td><td class="n">${report.footFalls.month}</td><td></td><td></td></tr>
-<tr><td class="r">Falls Conversion Ratio :</td>${qtyCell("")}<td class="n">${report.footFalls.day > 0 ? "100.00 %" : ""}</td><td></td><td class="n">${report.footFalls.month > 0 ? "100.00 %" : ""}</td><td></td><td></td></tr></tbody></table>`);
+  const lbl = (s: string) => `<td class="r">${s}</td>`;
+  const qty = (v: string) => (opts.detailed ? [n(v)] : []);
+  parts.push(
+    gridTable(
+      "blk",
+      ["Category Name", ...(opts.detailed ? ["Date Qty"] : []), "Date Total", "% Tot", "Month Total", "% Tot", "Year Total"],
+      report.categories.map((c) => [`<td>${esc(c.name)}</td>`, ...qty(String(c.dayQty)), n(m(c.day)), n(m(c.dayPct)), n(m(c.month)), n(m(c.monthPct)), n(m(c.year))]),
+      [
+        [lbl("Round Off :"), ...qty(""), n(m(ro.day)), "<td></td>", n(m(ro.month)), "<td></td>", n(m(ro.year))],
+        [lbl("Gross Amount :"), ...qty(String(ct.dayQty)), n(m(ct.day)), "<td></td>", n(m(ct.month)), "<td></td>", n(m(ct.year))],
+        [lbl("<b>Sale Amount (POS) :</b>"), ...qty(""), n(`<b>${m(ct.day + ro.day)}</b>`), "<td></td>", n(`<b>${m(ct.month + ro.month)}</b>`), "<td></td>", n(`<b>${m(ct.year + ro.year)}</b>`)],
+        [lbl("Foot Falls :"), ...qty(""), n(String(report.footFalls.day)), "<td></td>", n(String(report.footFalls.month)), "<td></td>", "<td></td>"],
+        [lbl("Falls Conversion Ratio :"), ...qty(""), n(report.footFalls.day > 0 ? "100.00 %" : ""), "<td></td>", n(report.footFalls.month > 0 ? "100.00 %" : ""), "<td></td>", "<td></td>"],
+      ],
+      "No sales.",
+      { plainFoot: true },
+    ),
+  );
 
   // Month to date / year to date
-  const periodRows = report.periods
-    .map((p) => `<tr><td class="nw">${esc(p.label)}</td><td class="n">${p.bills}</td><td class="n">${m(p.sales)}</td><td class="n">${m(p.saleReturn)}</td><td class="n">${m(p.net)}</td><td class="n">${m(p.avgNetPerDay)}</td><td class="n">${m(p.avgBillsPerDay)}</td><td class="n">${m(p.avgQtyPerBill)}</td><td class="n">${m(p.avgAmtPerBill)}</td><td class="n">${p.days}</td></tr>`)
-    .join("");
-  parts.push(`<table class="blk pd"><thead><tr><th></th><th class="n">POS<br>Bills</th><th class="n">Sales (POS)</th><th class="n">Sale Return</th><th class="n">Net Sales</th><th class="n">Avg Net<br>per Day</th><th class="n">Avg Bill<br>per Day</th><th class="n">Avg Qty<br>per Bill</th><th class="n">Avg POS<br>Amt/Bill</th><th class="n">Days</th></tr></thead><tbody>${periodRows}</tbody></table>`);
+  parts.push(
+    gridTable(
+      "blk pd",
+      ["", "POS<br>Bills", "Sales (POS)", "Sale Return", "Net Sales", "Avg Net<br>per Day", "Avg Bill<br>per Day", "Avg Qty<br>per Bill", "Avg POS<br>Amt/Bill", "Days"],
+      report.periods.map((p) => [`<td class="nw"><b>${esc(p.label)}</b></td>`, n(String(p.bills)), n(m(p.sales)), n(m(p.saleReturn)), n(m(p.net)), n(m(p.avgNetPerDay)), n(m(p.avgBillsPerDay)), n(m(p.avgQtyPerBill)), n(m(p.avgAmtPerBill)), n(String(p.days))]),
+      [],
+    ),
+  );
 
   if (opts.detailed) parts.push(detailedHtml(report));
 
@@ -448,25 +499,25 @@ export function dayEndReportHtml(report: DayEndReport, opts: { detailed: boolean
 
   return `<!doctype html><html><head><meta charset="utf-8"><title>Day-End Sales Report ${esc(inp.branchCode)} ${esc(inp.date)}</title><style>
 @page{size:A4 portrait;margin:10mm}
-body{font-family:"Courier New",Courier,monospace;font-size:13.5px;line-height:1.3;color:#000;margin:0}
-.hd{position:relative;margin-bottom:8px}.pg{position:absolute;right:0;top:0;font-family:Arial,sans-serif;font-size:12px}
-h1{font-family:Arial,sans-serif;font-size:20px;margin:0}
-.sub{font-family:Arial,sans-serif;font-size:13px;margin-top:3px}
-h2{font-family:Arial,sans-serif;font-size:15px;margin:12px 0 4px;page-break-after:avoid}
-table{width:100%;border-collapse:collapse}
-table.blk{margin:6px 0 10px}table.half{width:75%}
-table.sm{font-family:Arial,sans-serif;font-size:12px}table.pd{font-family:Arial,sans-serif;font-size:12.5px}
-th{font-weight:normal;text-align:left;vertical-align:bottom;border-bottom:1px dashed #000;padding:2px}
-td{padding:2px;vertical-align:top}
-.n{text-align:right;white-space:nowrap}.nw{white-space:nowrap}.r{text-align:right}
-tr.t td{border-top:1px dashed #000;font-weight:bold}
-tr.sep td{border-top:1px dashed #000}
-table.d{font-family:Arial,sans-serif;font-size:12.5px}table.d th,table.d td{padding:2px 3px}table.d th{border:1px solid #888;background:#eee;font-weight:bold}
-table.d td{border:1px solid #bbb}
-hr{border:0;border-top:1px dashed #000;margin:6px 0}
-.sig{display:flex;justify-content:space-between;margin-top:56px;font-family:Arial,sans-serif;font-size:13px}
-.sig div{width:28%;border-top:1px dashed #000;padding-top:3px;text-align:center}
-.foot{margin-top:14px;font-family:Arial,sans-serif;font-size:11px;color:#333}
+body{font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.35;color:#000;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.hd{position:relative;margin-bottom:8px}.pg{position:absolute;right:0;top:0;font-size:12px}
+h1{font-size:21px;margin:0}
+.sub{font-size:13px;margin-top:3px}
+h2{font-size:15px;margin:14px 0 4px;page-break-after:avoid}
+table{width:100%;border-collapse:collapse;border:1.5px solid #000}
+table.blk{margin:8px 0 12px}table.half{width:75%}
+table.sm{font-size:12.5px}table.pd{font-size:13px}
+th,td{border:1px solid #555;padding:4px 6px}
+th{font-weight:bold;text-align:left;vertical-align:bottom;background:#e6e6e6;color:#000}
+td{vertical-align:top;color:#000}
+th.n{text-align:right}
+.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.nw{white-space:nowrap}.r{text-align:right}
+tr.t td{font-weight:bold;background:#f2f2f2;border-top:1.5px solid #000}
+tr.sep td{border-top:1.5px solid #000}
+table.d{font-size:13px}
+.sig{display:flex;justify-content:space-between;margin-top:56px;font-size:13px}
+.sig div{width:28%;border-top:1px solid #000;padding-top:3px;text-align:center}
+.foot{margin-top:14px;font-size:11px;color:#333}
 thead{display:table-header-group}tr{page-break-inside:avoid}
 @media screen{body{padding:16px}}
 </style></head><body>${parts.join("\n")}</body></html>`;
@@ -477,11 +528,16 @@ function detailedHtml(report: DayEndReport): string {
   const out: string[] = [];
   out.push(`<h2>Bills of the day (${inp.bills.length})</h2>`);
   const bills = [...inp.bills].sort((a, b) => a.at.localeCompare(b.at));
-  out.push(`<table class="d"><thead><tr><th>Bill No</th><th>Time</th><th>Cashier</th><th>Customer</th><th>Type</th><th class="n">Cash</th><th class="n">Card</th><th class="n">UPI</th><th class="n">Credit</th><th class="n">Cr.Note adj</th><th class="n">Total</th></tr></thead><tbody>${
-    bills
-      .map((x) => `<tr><td>${esc(x.number)}</td><td>${esc(timeOnly(x.at))}</td><td>${esc(x.cashier)}</td><td>${esc(x.customer)}</td><td>${x.saleType === "pos" ? "POS" : "Invoice"}</td><td class="n">${mz(x.cash)}</td><td class="n">${mz(x.card)}</td><td class="n">${mz(x.upi)}</td><td class="n">${mz(x.credit)}</td><td class="n">${mz(x.srAdjust)}</td><td class="n">${m(x.total)}</td></tr>`)
-      .join("") || `<tr><td colspan="11">No bills.</td></tr>`
-  }<tr class="t"><td colspan="5">Total</td><td class="n">${m(report.cashierTotal.cash)}</td><td class="n">${m(report.cashierTotal.card)}</td><td class="n">${m(report.cashierTotal.upi)}</td><td class="n">${m(report.cashierTotal.credit)}</td><td class="n">${m(report.branch.crNotePrev)}</td><td class="n">${m(report.cashierTotal.total)}</td></tr></tbody></table>`);
+  const ct = report.cashierTotal;
+  out.push(
+    gridTable(
+      "d",
+      ["Bill No", "Time", "Cashier", "Customer", "Type", "Cash", "Card", "UPI", "Credit", "Cr.Note adj", "Total"],
+      bills.map((x) => [`<td>${esc(x.number)}</td>`, `<td>${esc(timeOnly(x.at))}</td>`, `<td>${esc(x.cashier)}</td>`, `<td>${esc(x.customer)}</td>`, `<td>${x.saleType === "pos" ? "POS" : "Invoice"}</td>`, n(mz(x.cash)), n(mz(x.card)), n(mz(x.upi)), n(mz(x.credit)), n(mz(x.srAdjust)), n(m(x.total))]),
+      [["<td>Total</td>", "<td></td>", "<td></td>", "<td></td>", "<td></td>", n(m(ct.cash)), n(m(ct.card)), n(m(ct.upi)), n(m(ct.credit)), n(m(ct.srAdjust)), n(m(ct.total))]],
+      "No bills.",
+    ),
+  );
 
   out.push(`<h2>Sale returns of the day (${inp.returns.length})</h2>`);
   out.push(`<table class="d"><thead><tr><th>Return No</th><th>Time</th><th>Customer</th><th>Given as</th><th>Mode</th><th class="n">Amount</th></tr></thead><tbody>${
