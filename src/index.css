@@ -3209,10 +3209,11 @@ main:has(.supplier-party-balances-workspace) {
     min-width: 92px;
     max-width: 92px;
   }
+  /* 120px (was 104): "1113.60" in the premium 18px bold box was cut (Tausif, 22 Dec 2026). */
   .sale-bill-readable .erp-entry-lines-table .sale-col-price {
-    width: 104px;
-    min-width: 104px;
-    max-width: 104px;
+    width: 120px;
+    min-width: 120px;
+    max-width: 120px;
   }
   .sale-bill-readable .erp-entry-lines-table .sale-col-total {
     width: 128px;
