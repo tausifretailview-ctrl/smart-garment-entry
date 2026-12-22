@@ -83,7 +83,7 @@ describe("PurchaseEntryHeader", () => {
     expect(byTitle("Next").disabled).toBe(false);
   });
 
-  it("Last: strip and Restoring strip", () => {
+  it("Last: bill and Restoring sit in the one header row (no extra strip)", () => {
     act(() =>
       root.render(
         <PurchaseEntryHeader {...props({ lastBill: { software_bill_no: "PB/40", supplier_invoice_no: "INV-9" }, showRestoring: true })} />,
@@ -92,6 +92,10 @@ describe("PurchaseEntryHeader", () => {
     expect(host.textContent).toContain("Last:PB/40");
     expect(host.textContent).toContain("Sup Inv:INV-9");
     expect(host.textContent).toContain("Restoring your bill…");
+    const row = host.querySelector(".entry-page-header-row")!;
+    expect(row.querySelector('[data-testid="purchase-header-last-bill"]')).not.toBeNull();
+    expect(row.querySelector('[data-testid="purchase-header-restoring"]')).not.toBeNull();
+    expect(host.querySelector("header")!.children.length).toBe(1);
   });
 
   it("shop badge: shows the shop in new and edit mode, hidden when unknown", () => {

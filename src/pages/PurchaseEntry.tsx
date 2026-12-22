@@ -10057,7 +10057,7 @@ const PurchaseEntry = () => {
         {/* Locked Banner */}
         {isBillLocked && <PurchaseLockedBanner onUnlock={() => setShowUnlockConfirm(true)} />}
 
-        <section className={cn("purchase-bill-toolbar bg-slate-50 border-b border-slate-200 py-2 shrink-0", entryPageSectionX)}>
+        <section className={cn("purchase-bill-toolbar bg-slate-50 border-b border-slate-200 py-1.5 shrink-0", entryPageSectionX)}>
           {/* One row on PC: search box shrinks, labels shorten on narrower screens. */}
           <div className="flex items-center gap-2 2xl:gap-3 flex-wrap lg:flex-nowrap">
             {sheetSettingOn && (
