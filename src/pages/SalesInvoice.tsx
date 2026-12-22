@@ -28,7 +28,7 @@ import {
   scaleItemBarcodeCandidates,
   scaleQuantity,
 } from "@/lib/scaleBarcode";
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, Fragment, cloneElement, lazy, Suspense, type ReactElement, type ReactNode } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, Fragment, cloneElement, lazy, Suspense, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { describeLines, duplicableSaleItems, linesWithNoStock } from "@/lib/saleDuplicateInvoice";
 import {
   isSaleFocusQtyAfterAddEnabled,
@@ -993,6 +993,8 @@ export default function SalesInvoice() {
   const [historyProduct, setHistoryProduct] = useState<{ id: string; name: string } | null>(null);
   // Selected customer: all transactions / purchase analysis
   const [showCustomerHistory, setShowCustomerHistory] = useState(false);
+  /** Header Search Invoice box opened from its button (screens under 1536px wide). */
+  const [headerInvoiceSearchOpen, setHeaderInvoiceSearchOpen] = useState(false);
   const [showCustomerAnalysis, setShowCustomerAnalysis] = useState(false);
   // Mount the (lazy) analysis dialog from its first open on, so closing still animates.
   const [customerAnalysisUsed, setCustomerAnalysisUsed] = useState(false);
@@ -2671,7 +2673,7 @@ export default function SalesInvoice() {
   }, [recordKeystroke, detectScannerInput, scheduleAutoSubmit, resetScannerDetection]);
 
   // Handle barcode/product search on Enter - reads DOM value to avoid React state lag
-  const handleBarcodeSearch = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleBarcodeSearch = useCallback((e: ReactKeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       // Read directly from the input element to avoid stale React state
       const rawValue = (e.currentTarget || e.target as HTMLInputElement)?.value?.trim();
@@ -5944,7 +5946,7 @@ Thank you for choosing us!`;
   const pointsRedemptionValue = calculateRedemptionValue(pointsToRedeem);
   /** Points + Redeem live in the footer after Round Off; the mini stats make room for them. */
   const showFooterPoints = !!selectedCustomerId && isPointsEnabled;
-  const footerSepCls = cn("w-px h-8 bg-slate-600 shrink-0", showFooterPoints ? "mx-2" : "mx-3");
+  const footerSepCls = "w-px h-8 bg-slate-600 shrink-0 mx-1 self-center";
   const netBeforeRoundOff = (taxType === "inclusive" ? amountAfterDiscount : amountAfterDiscount + totalGST) - pointsRedemptionValue;
   
   // Auto-calculate round-off to make final amount a whole number
@@ -6711,6 +6713,46 @@ Thank you for choosing us!`;
     );
   }
 
+  const lastInvoiceInfo = lastInvoice ? (
+    <>
+      <span className="text-white/50">Last:</span>
+      <span className="text-blue-300 font-mono font-bold text-[11px]">{lastInvoice.sale_number}</span>
+      <span className="text-white/25">|</span>
+      <span className="text-white/50">Qty:</span>
+      <span className="text-white font-bold">{lastInvoice.total_qty}</span>
+      <span className="text-white/25">|</span>
+      <span className="text-white font-bold">₹{Math.round(lastInvoice.net_amount || 0).toLocaleString('en-IN')}</span>
+      <span className="text-white/25">|</span>
+      <span className="text-white/70 truncate">{lastInvoice.customer_name}</span>
+    </>
+  ) : (
+    <span className="text-white/40">No invoices yet</span>
+  );
+  const onSearchInvoiceKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      const searchVal = (e.target as HTMLInputElement).value.trim();
+      if (!searchVal) return;
+      const input = e.target as HTMLInputElement;
+      reportIfFails(
+        (async () => {
+          const ids = await ensureInvoiceIds();
+          const match = ids.find(inv =>
+            inv.sale_number?.toLowerCase() === searchVal.toLowerCase() ||
+            inv.sale_number?.toLowerCase().includes(searchVal.toLowerCase())
+          );
+          if (match) {
+            setNavInvoiceIndex(ids.indexOf(match));
+            input.value = '';
+            await loadInvoiceById(match.id);
+          } else {
+            toast({ variant: 'destructive', title: 'Not Found', description: `Invoice "${searchVal}" not found` });
+          }
+        })(),
+        "open the invoice",
+      );
+    }
+  };
+
   return (
     <TooltipProvider delayDuration={200}>
     <div className={cn(entryPageShellClass, "sale-bill-workspace bg-slate-50 dark:bg-background sale-bill-readable bill-text-premium")} data-entry-form>
@@ -6750,6 +6792,40 @@ Thank you for choosing us!`;
             )}
             {isLoadingNavInvoice && <Loader2 className="h-4 w-4 animate-spin text-white/60 shrink-0" />}
           </div>
+
+          {/* PC: last invoice + Search Invoice sit in the header row (was a 34px row of its own). */}
+          {!editingInvoiceId && (
+            <div className="hidden lg:flex min-w-0 shrink items-center justify-end gap-2 text-[12px]" data-testid="sale-bill-header-last-invoice">
+              <div className="hidden min-[1800px]:flex items-center gap-2 min-w-0 overflow-hidden whitespace-nowrap">
+                {lastInvoiceInfo}
+              </div>
+              {/* Below 1536px the box folds into a search button so the title and bill no. keep their room. */}
+              {!headerInvoiceSearchOpen && (
+                <button
+                  type="button"
+                  className="2xl:hidden h-8 w-8 shrink-0 inline-flex items-center justify-center rounded-md border border-white/15 text-white/70 hover:text-white hover:bg-white/10"
+                  title="Search Invoice"
+                  aria-label="Search Invoice"
+                  data-testid="sale-bill-search-invoice-open"
+                  onClick={() => setHeaderInvoiceSearchOpen(true)}
+                >
+                  <Search className="h-4 w-4" />
+                </button>
+              )}
+              <div className={cn("relative items-center w-[170px] shrink-0", headerInvoiceSearchOpen ? "flex" : "hidden 2xl:flex")}>
+                <Search className="absolute left-2 h-3.5 w-3.5 text-white/40" />
+                <input
+                  autoFocus={headerInvoiceSearchOpen}
+                  onBlur={() => setHeaderInvoiceSearchOpen(false)}
+                  placeholder="Search Invoice & Enter"
+                  data-testid="sale-bill-search-invoice"
+                  title={lastInvoice ? `Last: ${lastInvoice.sale_number} · Qty ${lastInvoice.total_qty} · ₹${Math.round(lastInvoice.net_amount || 0).toLocaleString('en-IN')} · ${lastInvoice.customer_name ?? ''}` : undefined}
+                  className="no-uppercase h-[28px] w-full bg-white/10 border border-white/15 rounded text-[11px] text-white font-mono pl-7 pr-2 placeholder:text-white/30 focus:outline-none focus:ring-1 focus:ring-blue-400/50 focus:bg-white/15"
+                  onKeyDown={onSearchInvoiceKeyDown}
+                />
+              </div>
+            </div>
+          )}
 
           <div className="entry-page-header-actions flex items-center gap-0.5 shrink-0">
             <SaleBillShortcutBar
@@ -6874,55 +6950,19 @@ Thank you for choosing us!`;
           </div>
         </div>
 
-        {/* Last invoice info row + Search Invoice */}
+        {/* Narrow screens: last invoice + Search Invoice on their own row (PC: in the header row above). */}
         {!editingInvoiceId && (
-          <div className={cn("h-[34px] bg-slate-800/80 border-t border-white/10 flex items-center justify-between gap-2 text-[12px]", entryPageSectionX)}>
-            <div className="flex items-center gap-2">
-              {lastInvoice ? (
-                <>
-                  <span className="text-white/50">Last:</span>
-                  <span className="text-blue-300 font-mono font-bold text-[11px]">{lastInvoice.sale_number}</span>
-                  <span className="text-white/25">|</span>
-                  <span className="text-white/50">Qty:</span>
-                  <span className="text-white font-bold">{lastInvoice.total_qty}</span>
-                  <span className="text-white/25">|</span>
-                  <span className="text-white font-bold">₹{Math.round(lastInvoice.net_amount || 0).toLocaleString('en-IN')}</span>
-                  <span className="text-white/25">|</span>
-                  <span className="text-white/70">{lastInvoice.customer_name}</span>
-                </>
-              ) : (
-                <span className="text-white/40">No invoices yet</span>
-              )}
+          <div className={cn("lg:hidden h-[34px] bg-slate-800/80 border-t border-white/10 flex items-center justify-between gap-2 text-[12px]", entryPageSectionX)}>
+            <div className="flex items-center gap-2 min-w-0 overflow-hidden">
+              {lastInvoiceInfo}
             </div>
             <div className="relative flex items-center">
               <Search className="absolute left-2 h-3.5 w-3.5 text-white/40" />
               <input
                 placeholder="Search Invoice & Enter"
+                data-testid="sale-bill-search-invoice"
                 className="no-uppercase h-[26px] w-[200px] bg-white/10 border border-white/15 rounded text-[11px] text-white font-mono pl-7 pr-2 placeholder:text-white/30 focus:outline-none focus:ring-1 focus:ring-blue-400/50 focus:bg-white/15"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    const searchVal = (e.target as HTMLInputElement).value.trim();
-                    if (!searchVal) return;
-                    const input = e.target as HTMLInputElement;
-                    reportIfFails(
-                      (async () => {
-                        const ids = await ensureInvoiceIds();
-                        const match = ids.find(inv =>
-                          inv.sale_number?.toLowerCase() === searchVal.toLowerCase() ||
-                          inv.sale_number?.toLowerCase().includes(searchVal.toLowerCase())
-                        );
-                        if (match) {
-                          setNavInvoiceIndex(ids.indexOf(match));
-                          input.value = '';
-                          await loadInvoiceById(match.id);
-                        } else {
-                          toast({ variant: 'destructive', title: 'Not Found', description: `Invoice "${searchVal}" not found` });
-                        }
-                      })(),
-                      "open the invoice",
-                    );
-                  }
-                }}
+                onKeyDown={onSearchInvoiceKeyDown}
               />
             </div>
           </div>
@@ -7009,7 +7049,7 @@ Thank you for choosing us!`;
             )}
             {/* Ship-to branch: blank = customer's main address */}
             {selectedCustomerId && (shippingAddressOptions.length > 0 || shippingAddress.trim()) && (
-              <div className="mt-1.5 flex items-center gap-1.5">
+              <div className="entry-key-extra mt-1.5 flex items-center gap-1.5">
                 <span className="text-xs text-muted-foreground shrink-0">Ship to:</span>
                 <Select
                   value={shippingAddress.trim() ? shippingAddress : "__main__"}
@@ -7031,8 +7071,10 @@ Thank you for choosing us!`;
               </div>
             )}
             {/* Brand discounts / transport */}
-            {selectedCustomer && (
-              <div className="mt-1.5">
+            {/* Only when there is something to show: an empty box here took the premium 3rem box
+                height and left a ~55px blank band under the Customer row (Tausif, 22 Dec 2026). */}
+            {selectedCustomer && (isBrandDiscountsLoading || (hasBrandDiscounts && brandDiscounts.length > 0) || selectedCustomer.discount_percent > 0) && (
+              <div className="entry-key-extra mt-1.5">
                 {isBrandDiscountsLoading ? (
                   <span className="text-xs text-muted-foreground flex items-center gap-1">
                     <Loader2 className="h-3 w-3 animate-spin" />
@@ -7086,7 +7128,7 @@ Thank you for choosing us!`;
               </div>
             )}
             {selectedCustomer?.transport_details && (
-              <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+              <div className="entry-key-extra mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                 <span className="font-medium">Transport:</span>
                 <span>{selectedCustomer.transport_details}</span>
               </div>
@@ -7264,7 +7306,7 @@ Thank you for choosing us!`;
       </section>
 
       {/* Product Entry Bar */}
-      <section className={cn("sale-bill-toolbar bg-slate-50 border-b border-slate-200 py-3 shrink-0", entryPageSectionX)}>
+      <section className={cn("sale-bill-toolbar bg-slate-50 border-b border-slate-200 py-2 shrink-0", entryPageSectionX)}>
           <div className="flex items-center gap-3 flex-wrap">
             {/* Entry Mode Toggle */}
             {sizeGridEnabled && (
@@ -7283,7 +7325,7 @@ Thank you for choosing us!`;
             )}
 
             {/* Barcode Scan Input */}
-            <div className="flex gap-1 w-[234px] shrink-0">
+            <div className="flex gap-1 w-[214px] 2xl:w-[234px] shrink-0">
               <div className="relative flex-1">
                 <Scan className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
@@ -7316,7 +7358,7 @@ Thank you for choosing us!`;
             {/* Browse Products Search Bar */}
             <Popover open={openProductSearch} onOpenChange={setOpenProductSearch}>
               <PopoverTrigger asChild>
-                <div className="relative flex-1 min-w-[200px] max-w-[380px] cursor-pointer">
+                <div className="relative flex-1 min-w-[150px] max-w-[380px] cursor-pointer">
                   <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     placeholder="Browse products by name, brand, category, size..."
@@ -7474,11 +7516,13 @@ Thank you for choosing us!`;
 
             {/* Packed by: staff who packed this bill (shows on the Sale dashboard's Packed by column). */}
             <div className="flex items-center gap-1.5">
-              <label htmlFor="sale-bill-packed-by" className="text-[13px] font-medium text-muted-foreground whitespace-nowrap">
+              <label htmlFor="sale-bill-packed-by" className="hidden 2xl:inline text-[13px] font-medium text-muted-foreground whitespace-nowrap">
                 Packed by
               </label>
               <Select value={packedBy || "none"} onValueChange={(v) => setPackedBy(v === "none" ? "" : v)}>
-                <SelectTrigger id="sale-bill-packed-by" className="h-10 w-[160px] text-sm" data-testid="sale-bill-packed-by">
+                <SelectTrigger id="sale-bill-packed-by" className="h-10 w-[150px] 2xl:w-[160px] text-sm gap-1" data-testid="sale-bill-packed-by" title="Packed by">
+                  {/* Under 1536px the name sits inside the box ("Packed: …") instead of beside it. */}
+                  <span className="2xl:hidden text-muted-foreground text-[12px] font-medium shrink-0">Packed</span>
                   <SelectValue placeholder="Select staff" />
                 </SelectTrigger>
                 <SelectContent className="z-50">
@@ -7850,65 +7894,64 @@ Thank you for choosing us!`;
 
       </main>
 
-      {/* Footer — sibling of <main>, locked above the global StatusBar */}
-      <footer className="entry-page-footer shrink-0 relative z-40 shadow-[0_-10px_30px_rgba(0,0,0,0.4)]">
-        {/* Top Row: Inputs + Stats + Net Amount — single line */}
+      {/* Footer — sibling of <main>, locked above the global StatusBar.
+          One row (Tausif, 22 Dec 2026): box names sit above the boxes; Cash/UPI/Mix, Import/Excel/PDF
+          and Notes moved up from the old second row; Excel/PDF/Import/Notes show icons only under 1800px. */}
+      <footer className="entry-page-footer sale-bill-footer-one-row shrink-0 relative z-40 shadow-[0_-10px_30px_rgba(0,0,0,0.4)]" data-testid="sale-bill-footer">
         <div className="bg-gradient-to-r from-slate-800 to-slate-900 text-white border-t-2 border-blue-600 w-full">
-          <div className="flex items-center justify-between px-4 py-3 gap-4 w-full min-w-0">
-            <div className={cn("flex items-center gap-0 overflow-x-auto", showFooterPoints ? "min-w-0" : "shrink-0")}>
-            {/* FLAT DISC % */}
-            <span className="text-[15px] font-extrabold uppercase tracking-wider text-slate-200 mr-2 whitespace-nowrap">Flat Disc %</span>
-            <Input
-              type="number" min="0" max="100"
-              value={flatDiscountPercent || ""}
-              placeholder="0"
-              onChange={(e) => setFlatDiscountPercent(parseFloat(e.target.value) || 0)}
-              onWheel={(e) => (e.target as HTMLInputElement).blur()}
-              className="w-[80px] h-10 text-[17px] text-right bg-white text-slate-900 font-extrabold font-mono border-0 rounded-sm"
-            />
-
-            <div className={footerSepCls} />
-
-            {/* FLAT DISC ₹ */}
-            <span className="text-[15px] font-extrabold uppercase tracking-wider text-slate-200 mr-2 whitespace-nowrap">Flat Disc ₹</span>
-            <Input
-              type="number" min="0"
-              value={flatDiscountRupees || ""}
-              placeholder="0"
-              onChange={(e) => setFlatDiscountRupees(parseFloat(e.target.value) || 0)}
-              onWheel={(e) => (e.target as HTMLInputElement).blur()}
-              className="w-[90px] h-10 text-[17px] text-right bg-white text-slate-900 font-extrabold font-mono border-0 rounded-sm"
-            />
-
-            <div className={footerSepCls} />
-
-            {/* Other Charges */}
-            <span className="text-[15px] font-extrabold uppercase tracking-wider text-slate-200 mr-2 whitespace-nowrap">Charges</span>
-            <Input
-              type="number" min="0"
-              value={otherCharges || ""}
-              placeholder="0"
-              onChange={(e) => setOtherCharges(parseFloat(e.target.value) || 0)}
-              onWheel={(e) => (e.target as HTMLInputElement).blur()}
-              className="w-[90px] h-10 text-[17px] text-right bg-white text-slate-900 font-extrabold font-mono border-0 rounded-sm"
-            />
-
-            <div className={footerSepCls} />
-
-            {/* Round Off */}
-            <span className="text-[15px] font-extrabold uppercase tracking-wider text-slate-200 mr-2 whitespace-nowrap">Round</span>
-            <Input
-              type="number" step="0.01"
-              value={roundOff || ""}
-              placeholder="0"
-              onChange={(e) => {
-                setRoundOff(parseFloat(e.target.value) || 0);
-                setIsManualRoundOff(true);
-              }}
-              onWheel={(e) => (e.target as HTMLInputElement).blur()}
-              className="w-[110px] h-10 text-[17px] text-right bg-white text-slate-900 font-extrabold font-mono border-0 rounded-sm"
-            />
-
+          <div className="flex flex-wrap lg:flex-nowrap items-center px-3 2xl:px-4 py-1.5 gap-x-2.5 gap-y-1.5 w-full min-w-0">
+            <div className="flex items-end gap-2 shrink-0">
+            <label className="sale-footer-field flex flex-col shrink-0">
+              <span className="sale-footer-label">Flat Disc %</span>
+              <Input
+                type="number" min="0" max="100"
+                aria-label="Flat Disc %"
+                value={flatDiscountPercent || ""}
+                placeholder="0"
+                onChange={(e) => setFlatDiscountPercent(parseFloat(e.target.value) || 0)}
+                onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                className="sale-footer-box w-[64px] h-10 text-[17px] text-right bg-white text-slate-900 font-extrabold font-mono border-0 rounded-sm"
+              />
+            </label>
+            <label className="sale-footer-field flex flex-col shrink-0">
+              <span className="sale-footer-label">Flat Disc ₹</span>
+              <Input
+                type="number" min="0"
+                aria-label="Flat Disc ₹"
+                value={flatDiscountRupees || ""}
+                placeholder="0"
+                onChange={(e) => setFlatDiscountRupees(parseFloat(e.target.value) || 0)}
+                onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                className="sale-footer-box w-[72px] h-10 text-[17px] text-right bg-white text-slate-900 font-extrabold font-mono border-0 rounded-sm"
+              />
+            </label>
+            <label className="sale-footer-field flex flex-col shrink-0">
+              <span className="sale-footer-label">Charges</span>
+              <Input
+                type="number" min="0"
+                aria-label="Charges"
+                value={otherCharges || ""}
+                placeholder="0"
+                onChange={(e) => setOtherCharges(parseFloat(e.target.value) || 0)}
+                onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                className="sale-footer-box w-[72px] h-10 text-[17px] text-right bg-white text-slate-900 font-extrabold font-mono border-0 rounded-sm"
+              />
+            </label>
+            <label className="sale-footer-field flex flex-col shrink-0">
+              <span className="sale-footer-label">Round</span>
+              <Input
+                type="number" step="0.01"
+                aria-label="Round"
+                value={roundOff || ""}
+                placeholder="0"
+                onChange={(e) => {
+                  setRoundOff(parseFloat(e.target.value) || 0);
+                  setIsManualRoundOff(true);
+                }}
+                onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                className="sale-footer-box w-[72px] h-10 text-[17px] text-right bg-white text-slate-900 font-extrabold font-mono border-0 rounded-sm"
+              />
+            </label>
             {/* Loyalty points + redeem (after Round Off) */}
             {showFooterPoints ? (
               <>
@@ -7931,11 +7974,12 @@ Thank you for choosing us!`;
                   {isRedemptionEnabled &&
                    (customerPointsData?.balance || 0) >= (pointsSettings?.min_points_for_redemption || 10) ? (
                     <>
-                      <span className="text-[15px] font-extrabold uppercase tracking-wider text-slate-200 whitespace-nowrap">Redeem</span>
+                      <label className="sale-footer-field flex flex-col shrink-0">
+                      <span className="sale-footer-label">Redeem</span>
                       <Input
                         type="number"
                         aria-label="Redeem points"
-                        className="w-[80px] h-10 text-[17px] text-right bg-white text-slate-900 font-extrabold font-mono border-0 rounded-sm"
+                        className="sale-footer-box w-[64px] h-10 text-[17px] text-right bg-white text-slate-900 font-extrabold font-mono border-0 rounded-sm"
                         value={pointsToRedeem || ""}
                         placeholder="0"
                         onChange={(e) => {
@@ -7953,6 +7997,7 @@ Thank you for choosing us!`;
                           customerPointsData?.balance || 0
                         )}
                       />
+                      </label>
                       <span className="text-[15px] text-amber-300 font-extrabold whitespace-nowrap tabular-nums">
                         -₹{calculateRedemptionValue(pointsToRedeem).toFixed(0)}
                       </span>
@@ -7975,55 +8020,7 @@ Thank you for choosing us!`;
             ) : null}
             </div>
 
-            {/* Right-pinned Net Amount */}
-            {/* Mini stats block: Items / Qty / Gross / Discount */}
-            <div className="flex items-center gap-4 shrink-0">
-              <div className={cn("hidden flex-col gap-0.5 pl-4 border-l border-slate-600", showFooterPoints ? "min-[1880px]:flex" : "md:flex")}>
-                <div className="flex items-center justify-between gap-3 min-w-[120px]">
-                  <span className="text-[12px] uppercase tracking-wider text-slate-300 font-extrabold">Items</span>
-                  <span className="text-[16px] font-extrabold text-white tabular-nums">
-                    {lineItems.filter(i => i.productId).length}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-3 min-w-[120px]">
-                  <span className="text-[12px] uppercase tracking-wider text-slate-300 font-extrabold">Total Qty</span>
-                  <span className="text-[16px] font-extrabold text-white tabular-nums">
-                    {lineItems.reduce((s, i) => s + (i.productId ? i.quantity : 0), 0)}
-                  </span>
-                </div>
-              </div>
-              <div className={cn("hidden flex-col gap-0.5 pl-4 border-l border-slate-600", showFooterPoints ? "min-[1700px]:flex" : "lg:flex")}>
-                <div className="flex items-center justify-between gap-3 min-w-[140px]">
-                  <span className="text-[12px] uppercase tracking-wider text-slate-300 font-extrabold">Gross</span>
-                  <span className="text-[16px] font-extrabold text-slate-100 tabular-nums">₹{grossAmount.toFixed(0)}</span>
-                </div>
-                <div className="flex items-center justify-between gap-3 min-w-[140px]">
-                  <span className="text-[12px] uppercase tracking-wider text-rose-400 font-extrabold">Discount</span>
-                  <span className="text-[16px] font-extrabold text-rose-400 tabular-nums">
-                    -₹{(lineItemDiscount + flatDiscountAmount).toFixed(0)}
-                  </span>
-                </div>
-              </div>
-              <div className="pl-4 border-l-2 border-blue-600/60 flex flex-col items-end shrink-0">
-                <span className="text-[13px] font-extrabold uppercase tracking-wider text-yellow-400 underline decoration-yellow-400/40 underline-offset-2">Net Payable</span>
-                <span className="text-[40px] font-black font-mono tabular-nums leading-none text-green-400 tracking-tighter">₹{netAmount.toLocaleString('en-IN')}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Bottom Bar: Formula strip + customer balance + action buttons */}
-        <div className="bg-slate-950 flex flex-wrap items-center px-4 py-2 gap-x-3 gap-y-1.5">
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-            <div className="hidden xl:flex items-center gap-2 text-[15px] text-slate-300 font-mono min-w-0 overflow-hidden whitespace-nowrap">
-              <span>Subtotal <span className="text-white font-extrabold">₹{grossAmount.toFixed(0)}</span></span>
-              <span className="text-slate-600">—</span>
-              <span>Disc <span className="text-red-300 font-extrabold">₹{(lineItemDiscount + flatDiscountAmount).toFixed(0)}</span></span>
-              <span className="text-slate-600">+</span>
-              <span>GST <span className="text-white font-extrabold">₹{taxType === 'exclusive' ? totalGST.toFixed(0) : '0'}</span></span>
-              <span className="text-slate-600">=</span>
-              <span>Net <span className="text-emerald-300 font-black text-[16px]">₹{netAmount.toLocaleString('en-IN')}</span></span>
-            </div>
+            <div className="flex items-center gap-2 min-w-0 shrink overflow-hidden">
             {selectedCustomerId && (
               <CustomerBalanceBadge
                 grossOutstanding={customerGrossOutstanding}
@@ -8043,9 +8040,9 @@ Thank you for choosing us!`;
                 overdue={creditControl.overdueAction !== "off" ? overdueSummary : null}
               />
             )}
-          </div>
+            </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0 ml-auto">
             {/* Payment shortcuts: Cash F1 / UPI F2 / Mix F3 (default = Credit / pay_later).
                 Settings → Sale "Hide payment buttons" leaves them out. */}
             {!hidePaymentButtons && (<>
@@ -8055,7 +8052,7 @@ Thank you for choosing us!`;
               onClick={() => handlePaymentShortcut('cash')}
               disabled={isSaving || !lineItems.some(i => i.productId)}
               className={cn(
-                "h-9 px-3.5 text-[13px] gap-1.5 font-extrabold border text-white",
+                "h-9 px-2.5 text-[13.5px] gap-1.5 font-extrabold border text-white",
                 paymentOverride?.method === 'cash'
                   ? "bg-emerald-500 text-white border-emerald-400 hover:bg-emerald-500"
                   : "border-emerald-500/60 hover:bg-emerald-700/40 hover:text-white"
@@ -8063,7 +8060,7 @@ Thank you for choosing us!`;
               title="Cash payment (F1)"
             >
               <Banknote className="h-4 w-4" />
-              Cash <kbd className="ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F1</kbd>
+              Cash <kbd className="hidden min-[1800px]:inline ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F1</kbd>
             </Button>
             <Button
               variant="ghost"
@@ -8071,7 +8068,7 @@ Thank you for choosing us!`;
               onClick={() => handlePaymentShortcut('upi')}
               disabled={isSaving || !lineItems.some(i => i.productId)}
               className={cn(
-                "h-9 px-3.5 text-[13px] gap-1.5 font-extrabold border text-white",
+                "h-9 px-2.5 text-[13.5px] gap-1.5 font-extrabold border text-white",
                 paymentOverride?.method === 'upi'
                   ? "bg-violet-500 text-white border-violet-400 hover:bg-violet-500"
                   : "border-violet-500/60 hover:bg-violet-700/40 hover:text-white"
@@ -8079,7 +8076,7 @@ Thank you for choosing us!`;
               title="UPI payment (F2)"
             >
               <Smartphone className="h-4 w-4" />
-              UPI <kbd className="ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F2</kbd>
+              UPI <kbd className="hidden min-[1800px]:inline ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F2</kbd>
             </Button>
             <Button
               variant="ghost"
@@ -8087,7 +8084,7 @@ Thank you for choosing us!`;
               onClick={() => handlePaymentShortcut('mix')}
               disabled={isSaving || !lineItems.some(i => i.productId)}
               className={cn(
-                "h-9 px-3.5 text-[13px] gap-1.5 font-extrabold border text-white",
+                "h-9 px-2.5 text-[13.5px] gap-1.5 font-extrabold border text-white",
                 paymentOverride?.method === 'multiple'
                   ? "bg-amber-500 text-white border-amber-400 hover:bg-amber-500"
                   : "border-amber-500/60 hover:bg-amber-700/40 hover:text-white"
@@ -8095,31 +8092,32 @@ Thank you for choosing us!`;
               title="Mix payment (F3)"
             >
               <Wallet className="h-4 w-4" />
-              Mix <kbd className="ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F3</kbd>
+              Mix <kbd className="hidden min-[1800px]:inline ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F3</kbd>
             </Button>
             {paymentOverride && (
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => setPaymentOverride(null)}
-                className="h-9 px-2 text-[13px] text-slate-400 hover:bg-slate-800 hover:text-white"
+                className="h-9 px-2 text-[13.5px] text-slate-400 hover:bg-slate-800 hover:text-white"
                 title="Clear payment selection (back to Credit)"
               >
                 <X className="h-3.5 w-3.5" />
               </Button>
             )}
-            <div className="w-px h-6 bg-slate-700 mx-1" />
+            <div className="w-px h-7 bg-slate-600 mx-0.5" />
             </>)}
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setShowSaleExcelImport(true)}
               disabled={isSaving}
-              className="h-9 px-3 text-[13px] font-bold text-sky-300 hover:bg-sky-900/40 hover:text-sky-200 gap-1.5"
+              aria-label="Import"
+              className="h-9 px-2 min-[1800px]:px-3 text-[13.5px] font-bold text-sky-300 hover:bg-sky-900/40 hover:text-sky-200 gap-1.5"
               title="Add many items at once from an Excel order sheet (Barcode or Item Name + Size, Qty, Rate)"
             >
               <Upload className="h-4 w-4" />
-              Import
+              <span className="hidden min-[1800px]:inline">Import</span>
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -8127,11 +8125,12 @@ Thank you for choosing us!`;
                   variant="ghost"
                   size="sm"
                   disabled={!canExportInvoice || !!exportingAs || isSaving}
-                  className="h-9 px-3 text-[13px] font-bold text-emerald-300 hover:bg-emerald-900/40 hover:text-emerald-200 gap-1.5"
+                  aria-label="Excel"
+                  className="h-9 px-2 min-[1800px]:px-3 text-[13.5px] font-bold text-emerald-300 hover:bg-emerald-900/40 hover:text-emerald-200 gap-1.5"
                   title={hasSavedPrintData ? "Export this invoice to Excel" : "Export this bill to Excel (not saved yet: marked DRAFT)"}
                 >
                   {exportingAs === "excel" || exportingAs === "purchase" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
-                  Excel
+                  <span className="hidden min-[1800px]:inline">Excel</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent side="top" align="start" className="w-72">
@@ -8150,37 +8149,65 @@ Thank you for choosing us!`;
               size="sm"
               onClick={() => void handleExportPdf()}
               disabled={!canExportInvoice || !!exportingAs || isSaving}
-              className="h-9 px-3 text-[13px] font-bold text-rose-300 hover:bg-rose-900/40 hover:text-rose-200 gap-1.5"
+              aria-label="PDF"
+              className="h-9 px-2 min-[1800px]:px-3 text-[13.5px] font-bold text-rose-300 hover:bg-rose-900/40 hover:text-rose-200 gap-1.5"
               title={hasSavedPrintData ? "Export this invoice as PDF (same layout as Print)" : "Export this bill as PDF (not saved yet: marked DRAFT)"}
             >
               {exportingAs === "pdf" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-              PDF
+              <span className="hidden min-[1800px]:inline">PDF</span>
             </Button>
-            <div className="w-px h-6 bg-slate-700 mx-1" />
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setShowNotesSection(prev => !prev)}
-              className="h-9 px-3 text-[13px] font-bold text-slate-200 hover:bg-slate-800 hover:text-white gap-1.5"
+              aria-label="Notes"
+              title="Notes"
+              className="h-9 px-2 min-[1800px]:px-3 text-[13.5px] font-bold text-slate-200 hover:bg-slate-800 hover:text-white gap-1.5"
             >
               <FileText className="h-4 w-4" />
-              Notes
+              <span className="hidden min-[1800px]:inline">Notes</span>
             </Button>
+            </div>
+
+            {/* Gross / Discount (wide screens) + Net Payable */}
+            <div className="flex items-center gap-3 shrink-0">
+              <div className="hidden min-[1800px]:flex flex-col gap-0.5 pl-3 border-l border-slate-600" title={`Subtotal ₹${grossAmount.toFixed(0)} − Disc ₹${(lineItemDiscount + flatDiscountAmount).toFixed(0)} + GST ₹${taxType === 'exclusive' ? totalGST.toFixed(0) : '0'} = Net ₹${netAmount.toLocaleString('en-IN')}`}>
+                <div className="flex items-center justify-between gap-3 min-w-[120px]">
+                  <span className="sale-footer-mini text-slate-300">Gross</span>
+                  <span className="sale-footer-mini-value text-slate-100">₹{grossAmount.toFixed(0)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3 min-w-[120px]">
+                  <span className="sale-footer-mini text-rose-400">Discount</span>
+                  <span className="sale-footer-mini-value text-rose-400">-₹{(lineItemDiscount + flatDiscountAmount).toFixed(0)}</span>
+                </div>
+              </div>
+              <div
+                className="pl-3 border-l-2 border-blue-600/60 flex flex-col items-end shrink-0"
+                title={`Subtotal ₹${grossAmount.toFixed(0)} − Disc ₹${(lineItemDiscount + flatDiscountAmount).toFixed(0)} + GST ₹${taxType === 'exclusive' ? totalGST.toFixed(0) : '0'} = Net ₹${netAmount.toLocaleString('en-IN')}`}
+              >
+                <span className="sale-footer-label text-yellow-400 underline decoration-yellow-400/40 underline-offset-2">Net Payable</span>
+                <span className="sale-footer-net font-black font-mono tabular-nums leading-none text-green-400 tracking-tighter">₹{netAmount.toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
             <Button
               variant="ghost"
               size="sm"
               onClick={() => navigate('/sales-invoice-dashboard', { state: { refreshSalesList: true } })}
-              className="h-9 px-3 text-[13px] font-bold text-red-300 hover:bg-red-900/50 hover:text-red-200 gap-1.5"
+              aria-label="Cancel"
+              title="Cancel"
+              className="h-9 px-2 2xl:px-3 text-[13.5px] font-bold text-red-300 hover:bg-red-900/50 hover:text-red-200 gap-1.5"
             >
               <X className="h-4 w-4" />
-              Cancel
+              <span className="hidden 2xl:inline">Cancel</span>
             </Button>
             {(editingInvoiceId || savedInvoiceData) && (
               <Button
                 size="sm"
                 onClick={handlePrintInvoice}
                 disabled={!savedInvoiceData || isSaving}
-                className="h-9 px-4 text-[14px] bg-green-600 text-white hover:bg-green-500 font-extrabold gap-1.5 shadow-[0_0_12px_rgba(34,197,94,0.35)] active:scale-95 transition-all"
+                className="h-9 px-3 text-[14px] bg-green-600 text-white hover:bg-green-500 font-extrabold gap-1.5 shadow-[0_0_12px_rgba(34,197,94,0.35)] active:scale-95 transition-all"
                 title="Print invoice (Ctrl+P)"
               >
                 <Printer className="h-4 w-4" />
@@ -8191,14 +8218,15 @@ Thank you for choosing us!`;
               size="sm"
               onClick={handleSaveInvoice}
               disabled={isSaving || savingLockRef.current || !lineItems.some(i => i.productId)}
-              className="h-9 px-5 text-[14px] bg-green-600 text-white hover:bg-green-500 font-extrabold gap-1.5 shadow-[0_0_15px_rgba(34,197,94,0.4)] active:scale-95 transition-all"
+              className="h-9 px-4 text-[14px] bg-green-600 text-white hover:bg-green-500 font-extrabold gap-1.5 shadow-[0_0_15px_rgba(34,197,94,0.4)] active:scale-95 transition-all"
             >
               {isSaving ? (
                 <><Loader2 className="h-4 w-4 animate-spin" /> Saving...</>
               ) : (
-                <><Check className="h-4 w-4" /> <span className="kbd-hint">{editingInvoiceId ? 'Save Invoice' : '✓ Save Invoice'} <kbd>Ctrl+S</kbd></span></>
+                <><Check className="h-4 w-4" /> <span className="kbd-hint">Save Invoice <kbd className="hidden min-[1800px]:inline">Ctrl+S</kbd></span></>
               )}
             </Button>
+            </div>
           </div>
         </div>
       </footer>

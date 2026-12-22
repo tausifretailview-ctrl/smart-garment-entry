@@ -5321,7 +5321,7 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
   }
   .bill-text-premium .entry-vasy-key-fields .entry-key-field input,
   .bill-text-premium .entry-vasy-key-fields .entry-key-field button[role="combobox"],
-  .bill-text-premium .entry-vasy-key-fields .entry-key-field > div {
+  .bill-text-premium .entry-vasy-key-fields .entry-key-field > div:not(.entry-key-extra) {
     height: 3rem !important;
     min-height: 3rem !important;
     font-size: 18px !important;
@@ -5442,6 +5442,54 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
   .bill-text-premium.purchase-bill-readable .entry-page-footer button {
     font-size: 16px !important;
     font-weight: 800 !important;
+  }
+  /* Sale Bill footer in one row (Tausif, 22 Dec 2026): small names above the boxes. */
+  .sale-bill-footer-one-row .sale-footer-label {
+    display: block;
+    font-size: 11px;
+    line-height: 1.1;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: #cbd5e1;
+    white-space: nowrap;
+    margin-bottom: 3px;
+  }
+  .bill-text-premium .sale-bill-footer-one-row input.sale-footer-box {
+    height: 2.5rem !important;
+    min-height: 2.5rem !important;
+    font-size: 19px !important;
+    font-weight: 800 !important;
+  }
+  .sale-bill-footer-one-row .sale-footer-mini {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .sale-bill-footer-one-row .sale-footer-mini-value {
+    font-size: 16px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .sale-bill-footer-one-row .sale-footer-net {
+    font-size: 32px;
+  }
+  @media (min-width: 1800px) {
+    .sale-bill-footer-one-row .sale-footer-net { font-size: 38px; }
+  }
+  /* Sale Return header row: every box (number, customer, date, tax, original sale + Load, notes)
+     the same 3rem height as the Sale Bill boxes. */
+  .bill-text-premium .sale-return-details-section input,
+  .bill-text-premium .sale-return-details-section button {
+    height: 3rem !important;
+    min-height: 3rem !important;
+  }
+  .bill-text-premium .sale-return-details-section input,
+  .bill-text-premium .sale-return-details-section button[role="combobox"],
+  .bill-text-premium .sale-return-details-section .entry-key-field--date button {
+    font-size: 17px !important;
+    font-weight: 700 !important;
   }
   /* Purchase Bill footer is one dark row: boxes 40px, breakdown small, Net 30px. */
   .bill-text-premium.purchase-bill-readable .purchase-footer-one-row > div {

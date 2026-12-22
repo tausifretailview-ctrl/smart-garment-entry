@@ -44,9 +44,10 @@ export function SaleBillColumnsButton({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline" className="h-10 shrink-0 gap-1.5 px-3 text-[13px] font-semibold" data-testid="sale-columns-button">
+        <Button variant="outline" className="h-10 shrink-0 gap-1.5 px-2.5 2xl:px-3 text-[13px] font-semibold" data-testid="sale-columns-button" title="Columns" aria-label="Columns">
           <Columns3 className="h-4 w-4" />
-          Columns
+          {/* Word hidden under 1536px so the Sale Bill toolbar stays one row on 1366px screens. */}
+          <span className="hidden 2xl:inline">Columns</span>
           {hiddenCount > 0 ? (
             <span className="rounded-full bg-amber-100 px-1.5 text-[11px] font-bold text-amber-800">{hiddenCount} hidden</span>
           ) : null}
