@@ -35,7 +35,7 @@ export function CustomerPrintDetailsFields({
   const id = (key: string) => `${idPrefix}-${key}`;
   const clean = readCustomerPrintDetails(value);
   const previewName = clean.print_name || customerName.trim() || "—";
-  const previewAddress = composePrintAddress(clean) || customerAddress.trim();
+  const previewAddress = composePrintAddress(clean, customerAddress) || customerAddress.trim();
 
   return (
     <div className="rounded-lg border border-slate-200">

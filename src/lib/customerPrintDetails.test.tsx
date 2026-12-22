@@ -53,6 +53,20 @@ describe("Customer Master: print name and address on bills", () => {
     expect(resolveBillParty(bill, EMPTY_PRINT_DETAILS)).toEqual(bill);
   });
 
+  it("prints the customer's address with a print PIN when the print street is blank (website shoppers)", () => {
+    const pinOnly = { ...EMPTY_PRINT_DETAILS, print_pincode: "400010" };
+    const bill = { customerName: "Ayesha Khan", customerAddress: "3203, Arex Tower, Byculla East, Mumbai" };
+    expect(resolveBillParty(bill, pinOnly).customerAddress).toBe("3203, Arex Tower, Byculla East, Mumbai\n400010");
+    // PIN already in the address: not printed twice.
+    expect(resolveBillParty({ ...bill, customerAddress: "Byculla, Mumbai, PIN 400010" }, pinOnly).customerAddress).toBe(
+      "Byculla, Mumbai, PIN 400010",
+    );
+    // No address on the bill: the PIN alone, as before.
+    expect(resolveBillParty({ ...bill, customerAddress: "" }, pinOnly).customerAddress).toBe("400010");
+    // A print street wins over the customer's address.
+    expect(resolveBillParty(bill, { ...pinOnly, print_address: "Shop 5, Market" }).customerAddress).toBe("Shop 5, Market\n400010");
+  });
+
   it("reads any row safely and saves only what changed", () => {
     expect(readCustomerPrintDetails({ print_name: "  M/s.   A  ", print_state: 5, other: "x" })).toEqual({
       ...EMPTY_PRINT_DETAILS,
