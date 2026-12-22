@@ -21,11 +21,14 @@ function showBootFailureScreen(): void {
     const splash = document.getElementById("splash-screen");
     if (!splash || splash.dataset.hiding === "1") return;
     splash.dataset.bootFailed = "1";
+    // Shop website splash CSS hides every other child of the splash; show this message.
+    const storeBoot = document.documentElement.classList.contains("ez-store-boot");
+    document.documentElement.classList.remove("ez-store-boot");
     splash.style.display = "flex";
     splash.style.opacity = "1";
     splash.innerHTML =
       '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:32px;text-align:center;font-family:system-ui,sans-serif;">' +
-      '<div style="font-size:22px;font-weight:700;color:#1e293b;margin-bottom:8px;">EzzyERP</div>' +
+      (storeBoot ? "" : '<div style="font-size:22px;font-weight:700;color:#1e293b;margin-bottom:8px;">EzzyERP</div>') +
       '<p style="color:#64748b;font-size:14px;max-width:320px;margin-bottom:20px;">The app could not load its files. This usually happens right after an update or a brief network issue.</p>' +
       '<button type="button" onclick="window.__ezzyBootRecover ? window.__ezzyBootRecover() : location.reload()" style="padding:10px 24px;font-size:14px;font-weight:600;background:#2563eb;color:#fff;border:none;border-radius:8px;cursor:pointer;">Reload</button>' +
       "</div>";

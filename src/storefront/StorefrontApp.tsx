@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { parseStorefrontPath, storefrontHomePath, storefrontProductPath } from "@/lib/storefrontPath";
+import { getStorefrontCustomDomainSlug, parseStorefrontPath, storefrontHomePath, storefrontProductPath } from "@/lib/storefrontPath";
+import { hideAppBootSplash } from "@/lib/appBootSplash";
+import { storeBrandKey, writeStoreBootBrand } from "@/lib/storefrontBootBrand";
 import type { PublicStorefrontPayload, PublicStorefrontProduct } from "@/lib/websiteTypes";
 import { applyStorefrontThemeVars, isEllaNoorSlug } from "./storefrontTheme";
 import { loadPublicStorefront } from "./storefrontClient";
@@ -149,9 +151,32 @@ export function StorefrontApp() {
   }, [parsed, payload]);
 
   useEffect(() => {
-    document.title = payload?.published ? `${shopName} — Store` : "Store";
+    // While loading, keep the shop name index.html set from the last visit.
+    if (payload?.published) document.title = `${shopName} — Store`;
+    else if (!loading) document.title = "Store";
     applyStorefrontThemeVars(accent);
-  }, [shopName, accent, payload?.published]);
+  }, [shopName, accent, payload?.published, loading]);
+
+  // Logo + name for the loading screen on the next visit (index.html), and hide that screen
+  // now that the store is ready.
+  const brandName = payload?.published ? shopName : null;
+  const brandLogo = payload?.published ? payload.shop?.logo_url || null : null;
+  useEffect(() => {
+    if (!brandName || !parsed) return;
+    const customDomain = Boolean(getStorefrontCustomDomainSlug());
+    const brand = { name: brandName, logo: brandLogo };
+    writeStoreBootBrand(
+      storeBrandKey({ customDomain, hostname: window.location.hostname, slug: parsed.orgSlug }),
+      brand,
+    );
+    if (!customDomain && canonicalSlug && canonicalSlug !== parsed.orgSlug) {
+      writeStoreBootBrand(storeBrandKey({ customDomain: false, hostname: "", slug: canonicalSlug }), brand);
+    }
+  }, [brandName, brandLogo, parsed, canonicalSlug]);
+
+  useEffect(() => {
+    if (!loading) hideAppBootSplash();
+  }, [loading]);
 
   // Browser tab icon: the shop's own logo instead of the app icon (e.g. on ellanoor.in).
   const shopLogo = payload?.published ? payload.shop?.logo_url || null : null;

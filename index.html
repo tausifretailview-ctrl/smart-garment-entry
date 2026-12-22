@@ -241,6 +241,50 @@
     <link rel="apple-touch-icon" sizes="152x152" href="/apple-touch-icon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+
+    <!-- Shop website (own domain like ellanoor.in, or /<slug>/store): show the shop, not
+         Ezzy ERP, while the page opens. Logo + name come from the shopper's last visit
+         (src/lib/storefrontBootBrand.ts writes them); a first visit shows a plain loader. -->
+    <style>
+      .ez-store-boot #splash-screen { background: #ffffff !important; }
+      .ez-store-boot #splash-screen > *:not(.ez-store-splash) { display: none !important; }
+      .ez-store-splash { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 24px; text-align: center; }
+      .ez-store-splash img { max-width: 180px; max-height: 120px; width: auto; height: auto; object-fit: contain; }
+      .ez-store-splash .ez-ss-name { font-size: 20px; font-weight: 600; color: #1f2937; letter-spacing: 0.2px; }
+      .ez-store-splash .ez-ss-dots { display: flex; gap: 8px; margin-top: 8px; }
+      .ez-store-splash .ez-ss-dots span { width: 7px; height: 7px; border-radius: 50%; background: #9ca3af; animation: pulse 1.2s ease-in-out infinite; }
+      .ez-store-splash .ez-ss-dots span:nth-child(2) { animation-delay: 0.2s; }
+      .ez-store-splash .ez-ss-dots span:nth-child(3) { animation-delay: 0.4s; }
+    </style>
+    <script>
+      (function () {
+        try {
+          var h = String(location.hostname || "").toLowerCase().replace(/\.+$/, "");
+          var seg = String(location.pathname || "").replace(/\/+$/, "").split("/").filter(Boolean);
+          var pathStore = seg.length >= 2 && seg[1] === "store";
+          // Same list as APP_HOST_SUFFIXES in src/lib/storefrontDomain.ts.
+          var appHost = !h || h === "localhost" || h.indexOf(".") < 0 || /^[\d.]+$/.test(h) || h.indexOf(":") >= 0 ||
+            ["inventoryshop.in", "vercel.app", "lovable.app", "lovableproject.com", "lovable.dev"].some(function (s) {
+              return h === s || h.slice(-(s.length + 1)) === "." + s;
+            });
+          if (!pathStore && appHost) return;
+          var key = pathStore ? "slug:" + seg[0].toLowerCase().replace(/-/g, "") : "host:" + h.replace(/^www\./, "");
+          var brand = null;
+          try { brand = JSON.parse(localStorage.getItem("ezzy:store-brand:" + key) || "null"); } catch (e) { brand = null; }
+          if (!brand || typeof brand !== "object") brand = null;
+          window.__ezStoreBoot = { key: key, brand: brand };
+          document.documentElement.classList.add("ez-store-boot");
+          document.title = brand && brand.name ? brand.name : "\u00a0";
+          var links = document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]');
+          for (var i = 0; i < links.length; i++) {
+            if (brand && brand.logo) links[i].href = brand.logo;
+            else if (links[i].rel === "icon") links[i].parentNode.removeChild(links[i]);
+          }
+          var metas = document.querySelectorAll('meta[name="apple-mobile-web-app-title"], meta[name="application-name"]');
+          for (var j = 0; j < metas.length; j++) metas[j].setAttribute("content", brand && brand.name ? brand.name : "");
+        } catch (e) { /* plain Ezzy splash */ }
+      })();
+    </script>
     
     <!-- Self-hosted Inter + Outfit fonts -->
     <style>
@@ -335,6 +379,35 @@
         }
       </style>
       <script>
+        // Shop website: replace the Ezzy logo with the shop's (see the head script).
+        (function () {
+          var boot = window.__ezStoreBoot;
+          var splash = document.getElementById('splash-screen');
+          if (!boot || !splash) return;
+          var box = document.createElement('div');
+          box.className = 'ez-store-splash';
+          var b = boot.brand || {};
+          if (b.logo) {
+            var img = document.createElement('img');
+            img.src = b.logo;
+            img.alt = b.name || '';
+            img.onerror = function () { img.remove(); };
+            box.appendChild(img);
+          }
+          if (b.name) {
+            var nm = document.createElement('div');
+            nm.className = 'ez-ss-name';
+            nm.textContent = b.name;
+            box.appendChild(nm);
+          }
+          var dots = document.createElement('div');
+          dots.className = 'ez-ss-dots';
+          dots.innerHTML = '<span></span><span></span><span></span>';
+          box.appendChild(dots);
+          splash.insertBefore(box, splash.firstChild);
+        })();
+      </script>
+      <script>
         // Dismiss splash if React mounted but auth never called hideAppBootSplash (Windows Electron).
         setTimeout(function() {
           var splash = document.getElementById('splash-screen');
@@ -349,10 +422,11 @@
           }
           splash.innerHTML =
             '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:32px;text-align:center;font-family:system-ui,sans-serif;">' +
-            '<div style="font-size:22px;font-weight:700;color:#1e293b;margin-bottom:8px;">EzzyERP</div>' +
+            (window.__ezStoreBoot ? '' : '<div style="font-size:22px;font-weight:700;color:#1e293b;margin-bottom:8px;">EzzyERP</div>') +
             '<p style="color:#64748b;font-size:14px;max-width:320px;margin-bottom:20px;">The app is taking longer than expected to load. This can happen after an update or a brief network issue.</p>' +
             '<button type="button" onclick="window.__ezzyBootRecover ? window.__ezzyBootRecover() : location.reload()" style="padding:10px 24px;font-size:14px;font-weight:600;background:#2563eb;color:#fff;border:none;border-radius:8px;cursor:pointer;">Reload</button>' +
             '</div>';
+          document.documentElement.classList.remove('ez-store-boot');
           splash.style.display = 'flex';
           splash.style.opacity = '1';
         }, 20000);
