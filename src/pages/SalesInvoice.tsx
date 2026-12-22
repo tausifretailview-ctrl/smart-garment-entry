@@ -7521,8 +7521,9 @@ Thank you for choosing us!`;
               </label>
               <Select value={packedBy || "none"} onValueChange={(v) => setPackedBy(v === "none" ? "" : v)}>
                 <SelectTrigger id="sale-bill-packed-by" className="h-10 w-[150px] 2xl:w-[160px] text-sm gap-1" data-testid="sale-bill-packed-by" title="Packed by">
-                  {/* Under 1536px the name sits inside the box ("Packed: …") instead of beside it. */}
-                  <span className="2xl:hidden text-muted-foreground text-[12px] font-medium shrink-0">Packed</span>
+                  {/* Under 1536px the name sits inside the box ("Packed …") instead of beside it. An <em>, not a
+                      <span>: the trigger's [&>span]:line-clamp-1 would override 2xl:hidden. */}
+                  <em className="not-italic 2xl:hidden text-muted-foreground text-[12px] font-medium shrink-0">Packed</em>
                   <SelectValue placeholder="Select staff" />
                 </SelectTrigger>
                 <SelectContent className="z-50">
@@ -7656,8 +7657,8 @@ Thank you for choosing us!`;
                     mrp: showCol.mrp ? <th className={`text-right ${th} px-2 sale-col-mrp`}>MRP</th> : null,
                     price: <th className={`text-right ${th} px-2 sale-col-price`}>PRICE</th>,
                     markdown: showMarkdownCol ? <th className={`text-right ${th} px-2 w-[96px]`} title="Markdown % off the price, before Disc %">MKDN%</th> : null,
-                    disc_percent: showCol.disc_percent ? <th className={`text-right ${th} px-2 w-[76px]`}>DISC%</th> : null,
-                    disc_amount: showCol.disc_amount ? <th className={`text-right ${th} px-2 w-[92px]`}>DISC ₹</th> : null,
+                    disc_percent: showCol.disc_percent ? <th className={`text-right ${th} px-2 w-[100px]`}>DISC%</th> : null,
+                    disc_amount: showCol.disc_amount ? <th className={`text-right ${th} px-2 w-[112px]`}>DISC ₹</th> : null,
                     gst: showCol.gst ? <th className={`text-center ${th} px-2 w-[88px]`}>GST%</th> : null,
                     total: <th className={`text-right ${th} px-2 sale-col-total bg-blue-700`}>TOTAL</th>,
                     mrp_margin: showCol.mrp_margin ? (
@@ -7910,7 +7911,7 @@ Thank you for choosing us!`;
                 placeholder="0"
                 onChange={(e) => setFlatDiscountPercent(parseFloat(e.target.value) || 0)}
                 onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                className="sale-footer-box w-[64px] h-10 text-[17px] text-right bg-white text-slate-900 font-extrabold font-mono border-0 rounded-sm"
+                className="sale-footer-box w-[76px] h-10 px-2 text-[17px] text-right [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none bg-white text-slate-900 font-extrabold font-mono border-0 rounded-sm"
               />
             </label>
             <label className="sale-footer-field flex flex-col shrink-0">
@@ -7922,7 +7923,7 @@ Thank you for choosing us!`;
                 placeholder="0"
                 onChange={(e) => setFlatDiscountRupees(parseFloat(e.target.value) || 0)}
                 onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                className="sale-footer-box w-[72px] h-10 text-[17px] text-right bg-white text-slate-900 font-extrabold font-mono border-0 rounded-sm"
+                className="sale-footer-box w-[112px] 2xl:w-[124px] h-10 px-2 text-[17px] text-right [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none bg-white text-slate-900 font-extrabold font-mono border-0 rounded-sm"
               />
             </label>
             <label className="sale-footer-field flex flex-col shrink-0">
@@ -7934,7 +7935,7 @@ Thank you for choosing us!`;
                 placeholder="0"
                 onChange={(e) => setOtherCharges(parseFloat(e.target.value) || 0)}
                 onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                className="sale-footer-box w-[72px] h-10 text-[17px] text-right bg-white text-slate-900 font-extrabold font-mono border-0 rounded-sm"
+                className="sale-footer-box w-[104px] 2xl:w-[124px] h-10 px-2 text-[17px] text-right [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none bg-white text-slate-900 font-extrabold font-mono border-0 rounded-sm"
               />
             </label>
             <label className="sale-footer-field flex flex-col shrink-0">
@@ -7949,7 +7950,7 @@ Thank you for choosing us!`;
                   setIsManualRoundOff(true);
                 }}
                 onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                className="sale-footer-box w-[72px] h-10 text-[17px] text-right bg-white text-slate-900 font-extrabold font-mono border-0 rounded-sm"
+                className="sale-footer-box w-[96px] h-10 px-2 text-[17px] text-right [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none bg-white text-slate-900 font-extrabold font-mono border-0 rounded-sm"
               />
             </label>
             {/* Loyalty points + redeem (after Round Off) */}
@@ -7979,7 +7980,7 @@ Thank you for choosing us!`;
                       <Input
                         type="number"
                         aria-label="Redeem points"
-                        className="sale-footer-box w-[64px] h-10 text-[17px] text-right bg-white text-slate-900 font-extrabold font-mono border-0 rounded-sm"
+                        className="sale-footer-box w-[76px] h-10 px-2 text-[17px] text-right [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none bg-white text-slate-900 font-extrabold font-mono border-0 rounded-sm"
                         value={pointsToRedeem || ""}
                         placeholder="0"
                         onChange={(e) => {
@@ -8059,7 +8060,7 @@ Thank you for choosing us!`;
               )}
               title="Cash payment (F1)"
             >
-              <Banknote className="h-4 w-4" />
+              <Banknote className="hidden min-[1600px]:block h-4 w-4" />
               Cash <kbd className="hidden min-[1800px]:inline ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F1</kbd>
             </Button>
             <Button
@@ -8075,7 +8076,7 @@ Thank you for choosing us!`;
               )}
               title="UPI payment (F2)"
             >
-              <Smartphone className="h-4 w-4" />
+              <Smartphone className="hidden min-[1600px]:block h-4 w-4" />
               UPI <kbd className="hidden min-[1800px]:inline ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F2</kbd>
             </Button>
             <Button
@@ -8091,7 +8092,7 @@ Thank you for choosing us!`;
               )}
               title="Mix payment (F3)"
             >
-              <Wallet className="h-4 w-4" />
+              <Wallet className="hidden min-[1600px]:block h-4 w-4" />
               Mix <kbd className="hidden min-[1800px]:inline ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F3</kbd>
             </Button>
             {paymentOverride && (
