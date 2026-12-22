@@ -75,15 +75,17 @@ test("staff login: lands on the Dispatch app, packs, starts dispatch, delivers; 
   await expect(app.getByTestId("dispatch-app-name")).toHaveText("IMRAN");
   await expect(page.getByRole("link", { name: /POS|Dashboard/ })).toHaveCount(0); // no shop menus
 
-  // Pending: the two billed orders, pieces and bill number, no amounts.
+  // Pending: the two billed orders and the order accepted but not billed yet (Dec 22), pieces
+  // and bill number, no amounts.
   const cards = app.getByTestId("dispatch-app-card");
-  await expect(cards).toHaveCount(2);
+  await expect(cards).toHaveCount(3);
   const milan = cards.filter({ hasText: "MILAN SHOES" });
   await expect(milan).toContainText("24 pcs");
   await expect(milan).toContainText("Bill INV/26-27/88");
-  await expect(app).not.toContainText("NOT BILLED");
+  await expect(cards.filter({ hasText: "NOT BILLED" }).getByTestId("dispatch-app-unbilled")).toHaveText("Bill not made");
+  await expect(milan.getByTestId("dispatch-app-unbilled")).toHaveCount(0);
   await expect(app).not.toContainText("₹");
-  await expect(app.getByTestId("dispatch-app-tab-pending")).toContainText("2");
+  await expect(app.getByTestId("dispatch-app-tab-pending")).toContainText("3");
   await expect(app.getByTestId("dispatch-app-tab-in_process")).toContainText("1");
   await expect(app.getByTestId("dispatch-app-new")).toHaveCount(0); // the first look never rings
   await shot(page, "1_pending");

@@ -47,6 +47,7 @@ import { dispatchAppSave, type DispatchAppAction } from "@/lib/dispatchApp";
 import {
   dispatchStepOf,
   fetchDispatchOrdersByStatus,
+  isUnbilledDispatchOrder,
   type DispatchDb,
   type DispatchOrderRow,
   type DispatchStep,
@@ -82,8 +83,11 @@ const db = supabase as unknown as DispatchDb;
 const rpc = supabase as unknown as Parameters<typeof dispatchAppSave>[0];
 
 /** Back-up reload while the app is open; live updates usually arrive within a second. */
-const POLL_MS = 2 * 60_000;
+/** Back-up reload if a live change is missed (same as the Field Sales app). */
+const POLL_MS = 60_000;
 const LIVE_DEBOUNCE_MS = 1000;
+/** The app lists an order once it is accepted, before its Sale Bill (Tausif, 22 Dec 2026). */
+const ACCEPTED = { includeUnbilled: true } as const;
 
 const TABS: { step: DispatchStep; label: string; icon: typeof Package }[] = [
   { step: "pending", label: "Pending", icon: ClipboardList },
@@ -188,21 +192,22 @@ function CountBox({ id, label, value, onChange }: { id: string; label: string; v
 }
 
 /** Pending → Packed → On the way → Delivered, with the row's step lit. */
-function StepLine({ step }: { step: DispatchStep }) {
+function StepLine({ step, compact = false }: { step: DispatchStep; compact?: boolean }) {
   const at = TABS.findIndex((t) => t.step === step);
   return (
     <div className="flex items-center" aria-label={`Step: ${STEP_WORD[step]}`}>
       {TABS.map((t, i) => (
         <div key={t.step} className={cn("flex items-center", i > 0 && "flex-1")}>
           {i > 0 && <div className={cn("h-1 flex-1 rounded-full", i <= at ? "bg-emerald-500" : "bg-slate-200")} />}
-          <div className="flex flex-col items-center gap-1 px-1">
+          <div className={cn("flex flex-col items-center px-1", compact ? "gap-0.5" : "gap-1")}>
             <div
               className={cn(
-                "flex h-8 w-8 items-center justify-center rounded-full",
-                i < at ? "bg-emerald-500 text-white" : i === at ? "bg-emerald-600 text-white ring-4 ring-emerald-100" : "bg-slate-100 text-slate-400",
+                "flex items-center justify-center rounded-full",
+                compact ? "h-6 w-6" : "h-8 w-8",
+                i < at ? "bg-emerald-500 text-white" : i === at ? cn("bg-emerald-600 text-white ring-emerald-100", compact ? "ring-2" : "ring-4") : "bg-slate-100 text-slate-400",
               )}
             >
-              {i < at ? <Check className="h-4 w-4" /> : <t.icon className="h-4 w-4" />}
+              {i < at ? <Check className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} /> : <t.icon className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} />}
             </div>
             <span className={cn("text-[10px] font-semibold leading-none", i <= at ? "text-emerald-800" : "text-slate-400")}>{t.label}</span>
           </div>
@@ -273,8 +278,8 @@ export default function DispatchApp() {
     refetchOnWindowFocus: true,
     queryFn: async () => {
       const [waiting, moving] = await Promise.all([
-        fetchDispatchOrdersByStatus(db, dataOrg!, "pending"),
-        fetchDispatchOrdersByStatus(db, dataOrg!, "in_process"),
+        fetchDispatchOrdersByStatus(db, dataOrg!, "pending", ACCEPTED),
+        fetchDispatchOrdersByStatus(db, dataOrg!, "in_process", ACCEPTED),
       ]);
       return waiting === null || moving === null ? null : [...waiting, ...moving];
     },
@@ -291,7 +296,7 @@ export default function DispatchApp() {
     queryKey: ["dispatch-app-delivered", dataOrg],
     enabled: !!dataOrg && tab === "delivered",
     staleTime: 30_000,
-    queryFn: () => fetchDispatchOrdersByStatus(db, dataOrg!, "delivered"),
+    queryFn: () => fetchDispatchOrdersByStatus(db, dataOrg!, "delivered", ACCEPTED),
   });
 
   const reload = useCallback(() => {
@@ -573,7 +578,17 @@ export default function DispatchApp() {
   const primaryFor = (row: DispatchOrderRow) => {
     const step = dispatchStepOf(row);
     if (step === "pending") return { label: "Pack", icon: Package, run: () => void openPack(row) };
-    if (step === "packing") return { label: "Start dispatch", icon: Truck, run: () => start(row) };
+    if (step === "packing") {
+      // Goods leave only with a bill: an order accepted but not billed waits here.
+      if (isUnbilledDispatchOrder(row)) {
+        return {
+          label: "Start dispatch",
+          icon: Truck,
+          run: () => toast.error("Bill not made yet", { description: `Make the Sale Bill for ${row.order_number} first, then start dispatch.` }),
+        };
+      }
+      return { label: "Start dispatch", icon: Truck, run: () => start(row) };
+    }
     if (step === "in_process") return { label: "Mark delivered", icon: CheckCircle2, run: () => deliver(row) };
     return null;
   };
@@ -753,7 +768,7 @@ export default function DispatchApp() {
                 {search ? "No order matches the search" : tab === "pending" ? "All packed" : tab === "packing" ? "Nothing waiting for dispatch" : tab === "in_process" ? "Nothing is on the way" : "No delivered orders yet"}
               </p>
               {!search && tab === "pending" && (
-                <p className="mt-1 text-sm text-slate-500">A new order shows here as soon as its bill is made. This phone rings for it.</p>
+                <p className="mt-1 text-sm text-slate-500">A new order shows here as soon as it is accepted. This phone rings for it.</p>
               )}
             </div>
           ) : (
@@ -790,6 +805,9 @@ export default function DispatchApp() {
                     <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-semibold">
                       <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">{r.total_qty} pcs</span>
                       {billNo && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">Bill {billNo}</span>}
+                      {!billNo && isUnbilledDispatchOrder(r) && (
+                        <span className="rounded-full bg-amber-100 px-2.5 py-1 text-amber-800" data-testid="dispatch-app-unbilled">Bill not made</span>
+                      )}
                       {r.salesman && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">{r.salesman}</span>}
                       <span className={cn("rounded-full px-2.5 py-1", STEP_CHIP[step])}>{STEP_WORD[step]}</span>
                     </div>
@@ -832,23 +850,26 @@ export default function DispatchApp() {
         <SheetContent side="bottom" className={SHEET} data-testid="dispatch-app-order">
           {openRow && openStep && (
             <>
-              <div className="shrink-0 px-5 pb-3 pt-5">
-                <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-200" />
-                <SheetTitle className="pr-8 text-xl font-bold text-slate-900">{openRow.customer_name || "Customer"}</SheetTitle>
-                <SheetDescription className="mt-0.5 text-sm text-slate-500">
+              <div className="shrink-0 px-4 pb-2 pt-3">
+                <div className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-slate-200" />
+                <SheetTitle className="line-clamp-2 pr-8 text-base font-bold leading-snug text-slate-900">{openRow.customer_name || "Customer"}</SheetTitle>
+                <SheetDescription className="mt-0.5 truncate text-xs text-slate-500">
                   {openRow.order_number}
                   {openRow.kind !== "bill" && billNos[openRow.id] ? ` · Bill ${billNos[openRow.id]}` : ""} · {day(openRow.order_date)}
                 </SheetDescription>
-                <div className="mt-4"><StepLine step={openStep} /></div>
+                {!billNos[openRow.id] && isUnbilledDispatchOrder(openRow) && (
+                  <p className="mt-1.5 inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                    Bill not made yet · you can pick and pack
+                  </p>
+                )}
+                <div className="mt-2"><StepLine step={openStep} compact /></div>
               </div>
-              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-4">
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-3">
                 {openRow.customer_phone && (
-                  <a href={`tel:${openRow.customer_phone}`} className="flex items-center gap-3 rounded-2xl border border-slate-200 p-3 active:bg-slate-50">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-50 text-emerald-700"><Phone className="h-5 w-5" /></span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-bold text-slate-900">{openRow.customer_phone}</span>
-                      <span className="block text-xs text-slate-500">Tap to call the customer</span>
-                    </span>
+                  <a href={`tel:${openRow.customer_phone}`} className="flex items-center gap-2.5 rounded-xl border border-slate-200 px-3 py-2 active:bg-slate-50">
+                    <Phone className="h-4 w-4 shrink-0 text-emerald-700" />
+                    <span className="text-sm font-bold text-slate-900">{openRow.customer_phone}</span>
+                    <span className="ml-auto text-xs text-slate-500">Call</span>
                   </a>
                 )}
 
@@ -928,9 +949,9 @@ export default function DispatchApp() {
                                   return { ...c, [openRow.id]: on ? cur.filter((x) => x !== l.id) : [...cur, l.id] };
                                 })
                               }
-                              className={cn("flex w-full items-center gap-3 p-3 text-left", on ? "bg-emerald-50" : "bg-white active:bg-slate-50")}
+                              className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-left", on ? "bg-emerald-50" : "bg-white active:bg-slate-50")}
                             >
-                              <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2", on ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300")}>
+                              <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2", on ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300")}>
                                 {on && <Check className="h-4 w-4" />}
                               </span>
                               <span className="min-w-0 flex-1">
@@ -939,7 +960,7 @@ export default function DispatchApp() {
                                   {[l.color, l.size ? `Size ${l.size}` : "", l.barcode].filter(Boolean).join(" · ")}
                                 </span>
                               </span>
-                              <span className="shrink-0 rounded-xl bg-slate-100 px-2.5 py-1 text-base font-bold tabular-nums text-slate-900">{l.qty}</span>
+                              <span className="shrink-0 rounded-lg bg-slate-100 px-2 py-0.5 text-sm font-bold tabular-nums text-slate-900">{l.qty}</span>
                             </button>
                           </li>
                         );
