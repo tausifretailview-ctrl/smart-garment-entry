@@ -128,3 +128,36 @@ export function dispatchAppInviteText(employeeName: string | null | undefined, s
     "4. New orders to pack show under Pending. Pack, start dispatch, then mark delivered.",
   ].join("\n");
 }
+
+// ── Shop switch ──────────────────────────────────────────────────────────────────────────────
+
+export type DispatchAppShop = {
+  id: string;
+  name: string;
+  slug: string;
+  settings?: unknown;
+  is_suspended?: boolean | null;
+  organization_number?: number | null;
+  member_role?: string | null;
+};
+
+/**
+ * The shops this login may open the Dispatch app in, in the order of the login's shop list:
+ * shops where it is owner or manager (owner view), and shops where its Employee Master row has
+ * "Dispatch App Access" on. Like the Field Sales app, a login of two or more such shops (one
+ * owner's group, e.g. Jindal Trading + Deejay & Sons) switches shop from the header.
+ */
+export function dispatchAppShopChoices<T extends DispatchAppShop>(
+  shops: readonly T[],
+  accessShopIds: Iterable<string>,
+): T[] {
+  const allowed = new Set(Array.from(accessShopIds, String));
+  return shops.filter(
+    (s) => !s.is_suspended && (allowed.has(String(s.id)) || s.member_role === "admin" || s.member_role === "manager"),
+  );
+}
+
+/** Where the Dispatch app of a shop opens. */
+export function dispatchAppHomePath(slug: string): string {
+  return `/${String(slug ?? "").trim()}/dispatch-app`;
+}

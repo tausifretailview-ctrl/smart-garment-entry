@@ -10,6 +10,7 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   ClipboardList,
   Loader2,
@@ -22,6 +23,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Store,
   Truck,
   Undo2,
   X,
@@ -38,6 +40,8 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { useDispatchAppAccess } from "@/hooks/useDispatchAppAccess";
 import { useDispatchManifest } from "@/hooks/useDispatchManifest";
 import { DispatchInstallCard } from "@/components/dispatch/DispatchInstallCard";
+import { DispatchShopSwitcher } from "@/components/dispatch/DispatchShopSwitcher";
+import { useDispatchAppShops } from "@/hooks/useDispatchAppShops";
 import { useDispatchNewOrders } from "@/components/dispatch/useDispatchNewOrders";
 import { dispatchAppSave, type DispatchAppAction } from "@/lib/dispatchApp";
 import {
@@ -242,6 +246,18 @@ export default function DispatchApp() {
   const [startFor, setStartFor] = useState<DispatchOrderRow | null>(null);
   const [staffName, setStaffName] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  // Staff (or owner) of two or more shops switches shop here, like the Field Sales app.
+  const dispatchShops = useDispatchAppShops();
+  const [shopSwitcherOpen, setShopSwitcherOpen] = useState(false);
+  // Another shop: nothing open from the last shop's orders.
+  useEffect(() => {
+    setOpenId(null);
+    setChecked({});
+    setPackFor(null);
+    setStartFor(null);
+    setSearch("");
+    setTab("pending");
+  }, [orgId]);
 
   useDispatchManifest(orgSlug, currentOrganization?.name);
   useEffect(() => {
@@ -544,6 +560,11 @@ export default function DispatchApp() {
         title="Dispatch app is not turned on for this login"
         text={`Ask the owner of ${shopName} to turn on "Dispatch App Access" for you in Employee Master.`}
       >
+        {dispatchShops.shops.filter((s) => s.id !== orgId).map((shop) => (
+          <button key={shop.id} type="button" className={PRIMARY_BTN} onClick={() => dispatchShops.openShop(shop.id)} data-testid="dispatch-no-access-shop">
+            <Store className="h-4 w-4" /> Open {shopDisplayName(shop, shop.slug)}
+          </button>
+        ))}
         {logoutBtn}
       </Notice>
     );
@@ -581,7 +602,20 @@ export default function DispatchApp() {
               <div className="truncate text-lg font-bold leading-tight" data-testid="dispatch-app-name">
                 {isOwner ? "Dispatch" : staff?.employeeName || "Dispatch"}
               </div>
-              <div className="truncate text-xs text-emerald-100">{isOwner ? `Owner view · ${shopName}` : `Dispatch · ${shopName}`}</div>
+              {dispatchShops.canSwitch ? (
+                <button
+                  type="button"
+                  onClick={() => setShopSwitcherOpen(true)}
+                  className="-mx-1 flex max-w-full items-center gap-0.5 rounded px-1 text-xs font-semibold text-white active:bg-white/20"
+                  aria-label="Switch shop"
+                  data-testid="dispatch-switch-shop"
+                >
+                  <span className="truncate">{isOwner ? `Owner view · ${shopName}` : shopName}</span>
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+                </button>
+              ) : (
+                <div className="truncate text-xs text-emerald-100">{isOwner ? `Owner view · ${shopName}` : `Dispatch · ${shopName}`}</div>
+              )}
             </div>
             <button
               type="button"
@@ -1074,6 +1108,19 @@ export default function DispatchApp() {
               <SheetTitle className="text-xl font-bold text-slate-900">{isOwner ? "Dispatch app" : staff?.employeeName || "Dispatch app"}</SheetTitle>
               <SheetDescription className="mt-0.5 text-sm text-slate-500">{shopName}</SheetDescription>
             </div>
+            {dispatchShops.canSwitch && (
+              <button
+                type="button"
+                className={QUIET_BTN}
+                onClick={() => {
+                  setMenuOpen(false);
+                  setShopSwitcherOpen(true);
+                }}
+                data-testid="dispatch-menu-switch-shop"
+              >
+                <Store className="h-4 w-4" /> Switch shop
+              </button>
+            )}
             <DispatchInstallCard />
             {isOwner && (
               <button type="button" className={QUIET_BTN} onClick={() => orgNavigate("/dispatch")}>
@@ -1086,6 +1133,16 @@ export default function DispatchApp() {
           </div>
         </SheetContent>
       </Sheet>
+
+      {dispatchShops.canSwitch && (
+        <DispatchShopSwitcher
+          open={shopSwitcherOpen}
+          onOpenChange={setShopSwitcherOpen}
+          shops={dispatchShops.shops}
+          currentShopId={orgId}
+          onPick={dispatchShops.openShop}
+        />
+      )}
     </div>
   );
 }
