@@ -5581,7 +5581,7 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
 .product-entry-premium .pe-size-card {
   flex: 0 0 104px;
   min-width: 104px !important;
-  border-radius: 0 !important;
+  border-radius: 0; /* beats rounded-lg: two classes */
   border-width: 0 1px 0 0 !important;
   border-color: #e2e8f0 !important;
   padding: 0 0 8px !important;
