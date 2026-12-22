@@ -5745,3 +5745,196 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
   top: auto;
   bottom: -16px;
 }
+
+/* POS → Sale Return (S/R) window, premium horizontal look like Add New Product and the colour ×
+   size window (Tausif, 22 Dec 2026: "pos S/R window update UI premium & professional, look like
+   add product window horizontal view"). Wide window, dark title bar, customer + bill in one row,
+   items left / refund type right, dark table header with grid lines, dark footer bar. */
+.sale-return-premium {
+  background: #f8fafc;
+}
+.sale-return-premium .sr-titlebar {
+  padding: 12px 56px 12px 20px;
+  background: #1e293b; /* slate-800 */
+  border-bottom: 3px solid #f97316; /* orange-500: return */
+}
+.sale-return-premium .sr-titlebar h2 {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+.sale-return-premium .sr-title-party {
+  font-size: 14px;
+  font-weight: 600;
+  color: #fde68a; /* amber-200 */
+  padding-left: 10px;
+  margin-left: 2px;
+  border-left: 1px solid #475569;
+}
+.sale-return-premium .sr-dashboard-link {
+  font-size: 12px;
+  font-weight: 600;
+  color: #cbd5e1;
+  padding: 4px 10px;
+  border: 1px solid #475569;
+  border-radius: 6px;
+}
+.sale-return-premium .sr-dashboard-link:hover {
+  color: #fff;
+  border-color: #94a3b8;
+}
+.sale-return-premium > button.absolute {
+  color: #fff;
+  opacity: 0.85;
+  top: 14px;
+}
+.sale-return-premium .sr-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sale-return-premium .sr-card {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.sale-return-premium .sr-label {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #475569; /* slate-600 */
+  line-height: 1.2;
+}
+.sale-return-premium .sr-hint {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  color: #94a3b8;
+}
+.sale-return-premium .sr-field {
+  height: 40px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+  background: #fff;
+  border-color: #cbd5e1;
+  border-radius: 6px;
+}
+.sale-return-premium .sr-field::placeholder,
+.sale-return-premium .sr-placeholder {
+  font-weight: 500;
+  color: #94a3b8;
+  text-transform: none;
+}
+.sale-return-premium .sr-field:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgb(37 99 235 / 0.18);
+  background: #fffef5;
+}
+.sale-return-premium .sr-btn {
+  height: 40px;
+  font-weight: 700;
+  border-radius: 6px;
+}
+.sale-return-premium .sr-scan-input {
+  height: 44px;
+  font-size: 16px;
+  border-width: 2px;
+  border-color: #94a3b8;
+}
+.sale-return-premium .sr-scan-row .sr-btn {
+  height: 44px;
+}
+/* Returned items table: dark header + grid lines like the colour × size window. */
+.sale-return-premium .sr-items {
+  background: #fff;
+  border-color: #cbd5e1;
+}
+.sale-return-premium .sr-items thead tr {
+  background: #1e293b;
+  border-bottom: 0;
+}
+.sale-return-premium .sr-items thead th {
+  height: 36px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-right: 1px solid #334155;
+}
+.sale-return-premium .sr-items tbody td {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  font-size: 14px;
+  color: #0f172a;
+  border-right: 1px solid #e2e8f0;
+}
+.sale-return-premium .sr-items th:last-child,
+.sale-return-premium .sr-items td:last-child {
+  border-right: 0;
+}
+.sale-return-premium .sr-items tbody tr:nth-child(even) {
+  background: #f8fafc;
+}
+.sale-return-premium .sr-items tbody td input {
+  font-weight: 700;
+}
+.sale-return-premium .sr-empty {
+  background: #fff;
+  border: 2px dashed #cbd5e1;
+  border-radius: 8px;
+}
+.sale-return-premium .sr-refund-types > button {
+  min-height: 48px;
+}
+/* Footer bar: total on the left, Cancel / Save on the right. */
+.sale-return-premium .sr-footer {
+  padding: 10px 16px;
+  background: #fff;
+  border-top: 1px solid #e2e8f0;
+  box-shadow: 0 -2px 8px rgb(15 23 42 / 0.06);
+}
+.sale-return-premium .sr-total {
+  font-size: 17px;
+  font-weight: 800;
+  color: #0f172a;
+}
+.sale-return-premium .sr-total-amount {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 2px 12px;
+  border-radius: 6px;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.sale-return-premium .sr-save-btn {
+  min-width: 200px;
+  font-size: 15px;
+}
+.dark .sale-return-premium,
+.dark .sale-return-premium .sr-body {
+  background: hsl(var(--background));
+}
+.dark .sale-return-premium .sr-card,
+.dark .sale-return-premium .sr-items,
+.dark .sale-return-premium .sr-empty,
+.dark .sale-return-premium .sr-footer,
+.dark .sale-return-premium .sr-field {
+  background: hsl(var(--card));
+  border-color: hsl(var(--border));
+  color: hsl(var(--foreground));
+}
+.dark .sale-return-premium .sr-items tbody tr:nth-child(even) {
+  background: transparent;
+}
+.dark .sale-return-premium .sr-total {
+  color: hsl(var(--foreground));
+}

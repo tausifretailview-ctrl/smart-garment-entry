@@ -1686,19 +1686,22 @@ export const FloatingSaleReturn = ({
   return (
     <>
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
-          <div className="flex items-center justify-between w-full">
-            <DialogTitle className="flex items-center gap-2">
-              <RotateCcwIcon className="h-5 w-5" />
-              Sale Return
-              {effectiveCustomerName && <span className="text-sm font-normal text-muted-foreground">— {effectiveCustomerName}</span>}
+      <DialogContent
+        className="sale-return-premium max-w-5xl w-[96vw] p-0 gap-0 max-h-[92vh] flex flex-col overflow-hidden"
+        data-testid="sale-return-window"
+      >
+        <DialogHeader className="sr-titlebar space-y-0 text-left">
+          <div className="flex items-center justify-between w-full gap-3">
+            <DialogTitle className="flex items-center gap-2 min-w-0 text-white">
+              <RotateCcwIcon className="h-5 w-5 shrink-0" />
+              <span className="shrink-0">Sale Return</span>
+              {effectiveCustomerName && <span className="sr-title-party truncate">{effectiveCustomerName}</span>}
             </DialogTitle>
             <a
               href={getOrgPath("/sale-returns")}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-xs text-primary underline-offset-2 hover:underline mr-6 shrink-0"
+              className="sr-dashboard-link shrink-0"
               onClick={(e) => e.stopPropagation()}
             >
               View S/R Dashboard ↗
@@ -1706,22 +1709,23 @@ export const FloatingSaleReturn = ({
           </div>
         </DialogHeader>
 
+        <div className="sr-body flex-1 min-h-0 overflow-y-auto">
+        {/* Top row: customer + original bill, side by side */}
+        <div className={cn("sr-card sr-top-row grid gap-3", !customerId && "md:grid-cols-2")}>
         {/* Inline Customer Picker — only when no customer was passed from POS */}
         {!customerId && (
-          <div className="rounded-md border bg-muted/30 p-2">
+          <div className="min-w-0">
             <div className="flex items-center justify-between gap-2 mb-1">
-              <Label className="text-xs flex items-center gap-1">
+              <Label className="sr-label flex items-center gap-1">
                 Customer
                 <span className="text-destructive">*</span>
-                <span className="ml-1 text-[11px] font-normal text-muted-foreground">
-                  (required for Credit Note)
-                </span>
+                <span className="sr-hint">(needed for Credit Note)</span>
               </Label>
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-7 px-2 text-xs text-primary shrink-0"
+                className="h-6 px-2 text-xs text-primary shrink-0"
                 onClick={openQuickAddCustomer}
               >
                 <UserPlus className="h-3.5 w-3.5 mr-1" />
@@ -1734,9 +1738,10 @@ export const FloatingSaleReturn = ({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="w-full justify-between font-normal"
+                  className="sr-field w-full justify-between"
+                  data-testid="sale-return-customer-picker"
                 >
-                  <span className={cn(!pickedCustomerName && "text-muted-foreground")}>
+                  <span className={cn("truncate", !pickedCustomerName && "sr-placeholder")}>
                     {pickedCustomerName || "Search customer by name or phone..."}
                   </span>
                   <Search className="h-4 w-4 opacity-50" />
@@ -1797,12 +1802,15 @@ export const FloatingSaleReturn = ({
         )}
 
         {/* Bill Number Lookup */}
-        <div className="flex gap-2 items-end">
-          <div className="flex-1">
-            <Label className="text-xs mb-1">
-              {srPartyRequired
-                ? "Original Sale Bill No (or select customer / mobile — one is needed)"
-                : "Original Sale Bill No (optional)"}
+        <div className="flex gap-2 items-end min-w-0">
+          <div className="flex-1 min-w-0">
+            <Label className="sr-label block mb-1 truncate">
+              Original Sale Bill No
+              <span className="sr-hint">
+                {srPartyRequired
+                  ? "(or select customer / mobile — one is needed)"
+                  : "(optional)"}
+              </span>
             </Label>
             <div className="relative">
               <FileText className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -1812,22 +1820,27 @@ export const FloatingSaleReturn = ({
                 value={billNumber}
                 onChange={(e) => setBillNumber(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); lookupBillNumber(); } }}
-                className="pl-9"
+                className="sr-field pl-9"
               />
             </div>
           </div>
-          <Button type="button" size="sm" variant="outline" onClick={lookupBillNumber} disabled={billLookupLoading || !billNumber.trim()}>
+          <Button type="button" size="sm" variant="outline" className="sr-btn" onClick={lookupBillNumber} disabled={billLookupLoading || !billNumber.trim()}>
             {billLookupLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Lookup"}
           </Button>
           {billSaleId && billItems.length > 0 && (
-            <span className="text-xs text-green-600 font-medium whitespace-nowrap pb-1">✓ {billItems.length} items loaded</span>
+            <span className="text-xs text-green-600 font-semibold whitespace-nowrap pb-3">✓ {billItems.length} items</span>
           )}
         </div>
+        </div>
+
+        {/* Main area: items on the left, refund type + credit notes on the right */}
+        <div className="sr-main grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="space-y-3 min-w-0">
 
         {/* Bill Items Quick-Select Panel */}
         {billSaleId && billItems.length > 0 && (
-          <div className="border rounded-lg bg-muted/30 p-2 space-y-1 max-h-40 overflow-y-auto">
-            <p className="text-xs font-semibold text-muted-foreground px-1 mb-1">Tap item to add for return:</p>
+          <div className="sr-card sr-bill-items space-y-1 max-h-44 overflow-y-auto">
+            <p className="sr-label px-1 mb-1">Bill items — tap to add for return</p>
             {billItems.map((bi, idx) => {
               const alreadyAdded = returnItems.some(r => r.variantId === bi.variant_id);
               return (
@@ -1864,108 +1877,8 @@ export const FloatingSaleReturn = ({
           </div>
         )}
 
-        {/* Pending Credit Notes for current customer */}
-        {pendingCreditNotes.length > 0 && (
-          <div className="border border-amber-300 dark:border-amber-700 rounded-lg bg-amber-50 dark:bg-amber-950/30 p-3 space-y-2">
-            <p className="text-xs font-semibold text-amber-800 dark:text-amber-200 flex items-center gap-1.5">
-              <CreditCard className="h-3.5 w-3.5" />
-              Pending Credit Notes — Click to apply to current bill
-            </p>
-            {pendingCreditNotes.map((pcn) => {
-              const isApplied = appliedCreditNoteId === pcn.id;
-              const editVal = cnRedeemInputs[pcn.id] ?? pcn.creditAmount;
-              return (
-                <div
-                  key={pcn.id}
-                  className={cn(
-                    "flex flex-col gap-1.5 px-3 py-2 rounded-md border text-sm transition-all",
-                    isApplied
-                      ? "border-green-500 bg-green-50 dark:bg-green-900/30"
-                      : "border-amber-300 bg-white dark:bg-amber-900/20 hover:bg-amber-100 dark:hover:bg-amber-900/40"
-                  )}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex-1 min-w-0">
-                      <span className="font-mono text-xs bg-amber-100 dark:bg-amber-800/50 px-1.5 py-0.5 rounded mr-2">
-                        {pcn.returnNumber}
-                      </span>
-                      <span className="text-muted-foreground text-xs">
-                        {pcn.returnDate}
-                      </span>
-                    </div>
-                    <span className="font-bold text-amber-800 dark:text-amber-200 shrink-0">
-                      Available: ₹{Math.round(pcn.creditAmount).toLocaleString("en-IN")}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Label className="text-[11px] text-muted-foreground shrink-0">Redeem ₹</Label>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={pcn.creditAmount}
-                      step="1"
-                      value={editVal || ""}
-                      onChange={(e) => {
-                        const v = parseFloat(e.target.value) || 0;
-                        setCnRedeemInputs((prev) => ({ ...prev, [pcn.id]: v }));
-                        if (isApplied) {
-                          const clamped = Math.max(0, Math.min(v, pcn.creditAmount));
-                          setAppliedCreditAmount(clamped);
-                        }
-                      }}
-                      disabled={isApplied}
-                      className="h-7 w-28 text-sm no-uppercase"
-                    />
-                    <span className="text-[11px] text-muted-foreground">of ₹{Math.round(pcn.creditAmount).toLocaleString("en-IN")}</span>
-                    <div className="ml-auto">
-                      {isApplied ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAppliedCreditNoteId(null);
-                            setAppliedCreditAmount(0);
-                          }}
-                          className="text-xs px-2 py-1 rounded bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400 border border-red-300 font-medium"
-                        >
-                          ✕ Remove
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const requested = cnRedeemInputs[pcn.id] ?? pcn.creditAmount;
-                            if (!requested || requested <= 0) {
-                              toast({ title: "Invalid amount", description: "Enter an amount greater than 0", variant: "destructive" });
-                              return;
-                            }
-                            if (requested > pcn.creditAmount) {
-                              toast({ title: "Exceeds available", description: `Max ₹${Math.round(pcn.creditAmount).toLocaleString("en-IN")}`, variant: "destructive" });
-                              return;
-                            }
-                            setAppliedCreditNoteId(pcn.id);
-                            setAppliedCreditAmount(requested);
-                          }}
-                          className="text-xs px-2 py-1 rounded bg-green-600 text-white hover:bg-green-700 font-medium"
-                        >
-                          Apply ₹{Math.round(cnRedeemInputs[pcn.id] ?? pcn.creditAmount).toLocaleString("en-IN")}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-            {appliedCreditNoteId && (
-              <p className="text-xs text-green-700 dark:text-green-400 font-medium px-1">
-                ✓ ₹{Math.round(appliedCreditAmount).toLocaleString("en-IN")} credit note will be applied
-                when you press the save button below.
-              </p>
-            )}
-          </div>
-        )}
-
         {/* Barcode / product-name search — POS-style dropdown for name terms */}
-        <form onSubmit={handleBarcodeSubmit} className="flex gap-2">
+        <form onSubmit={handleBarcodeSubmit} className="sr-scan-row flex gap-2">
           <Popover
             open={nameSearchOpen}
             onOpenChange={(next) => {
@@ -2041,7 +1954,7 @@ export const FloatingSaleReturn = ({
                       barcodeScanner.reset();
                     }
                   }}
-                  className="pl-9"
+                  className="sr-field sr-scan-input pl-9"
                   autoFocus
                   autoComplete="off"
                 />
@@ -2104,11 +2017,12 @@ export const FloatingSaleReturn = ({
               </Command>
             </PopoverContent>
           </Popover>
-          <Button type="submit" size="sm">Add</Button>
+          <Button type="submit" size="sm" className="sr-btn px-5">Add</Button>
           <Button
             type="button"
             variant="outline"
             size="sm"
+            className="sr-btn"
             title="Browse sold products by name"
             onClick={() => {
               setNameSearchOpen(true);
@@ -2122,7 +2036,7 @@ export const FloatingSaleReturn = ({
 
         {/* Return Items Table */}
         {returnItems.length > 0 ? (
-          <div className="border rounded-md">
+          <div className="sr-items rounded-lg border overflow-hidden">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -2203,16 +2117,18 @@ export const FloatingSaleReturn = ({
             </Table>
           </div>
         ) : (
-          <div className="text-center py-8 text-muted-foreground border rounded-md">
+          <div className="sr-empty text-center py-10 text-muted-foreground">
             <Scan className="h-8 w-8 mx-auto mb-2 opacity-50" />
-            <p className="text-sm">Scan barcode or search by product name to add return items</p>
+            <p className="text-sm font-medium">Scan barcode or search by product name to add return items</p>
           </div>
         )}
+        </div>
 
+        <div className="sr-side space-y-3 min-w-0">
         {/* Refund Type Selection */}
-        <div className="pt-2 border-t">
-          <Label className="text-xs font-semibold mb-2 block">Refund Type</Label>
-          <div className="grid grid-cols-3 gap-2">
+        <div className="sr-card">
+          <Label className="sr-label mb-2 block">Refund Type</Label>
+          <div className="sr-refund-types grid grid-cols-3 lg:grid-cols-1 gap-2">
             <button
               type="button"
               onClick={() => setRefundType("cash_refund")}
@@ -2258,12 +2174,12 @@ export const FloatingSaleReturn = ({
           </div>
           {refundType === "cash_refund" && (
             <div className="mt-3 space-y-2">
-              <Label className="text-xs text-muted-foreground">Refund paid via (GL)</Label>
+              <Label className="sr-label block">Refund paid via (GL)</Label>
               <Select
                 value={directRefundPaymentMethod}
                 onValueChange={(v) => setDirectRefundPaymentMethod(v as DirectRefundPaymentMethod)}
               >
-                <SelectTrigger className="w-full max-w-xs">
+                <SelectTrigger className="sr-field w-full">
                   <SelectValue placeholder="Payment method" />
                 </SelectTrigger>
                 <SelectContent>
@@ -2296,9 +2212,113 @@ export const FloatingSaleReturn = ({
           )}
         </div>
 
+        {/* Pending Credit Notes for current customer */}
+        {pendingCreditNotes.length > 0 && (
+          <div className="sr-pending-cn border border-amber-300 dark:border-amber-700 rounded-lg bg-amber-50 dark:bg-amber-950/30 p-3 space-y-2">
+            <p className="text-xs font-semibold text-amber-800 dark:text-amber-200 flex items-center gap-1.5">
+              <CreditCard className="h-3.5 w-3.5" />
+              Pending Credit Notes — Click to apply to current bill
+            </p>
+            {pendingCreditNotes.map((pcn) => {
+              const isApplied = appliedCreditNoteId === pcn.id;
+              const editVal = cnRedeemInputs[pcn.id] ?? pcn.creditAmount;
+              return (
+                <div
+                  key={pcn.id}
+                  className={cn(
+                    "flex flex-col gap-1.5 px-3 py-2 rounded-md border text-sm transition-all",
+                    isApplied
+                      ? "border-green-500 bg-green-50 dark:bg-green-900/30"
+                      : "border-amber-300 bg-white dark:bg-amber-900/20 hover:bg-amber-100 dark:hover:bg-amber-900/40"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex-1 min-w-0">
+                      <span className="font-mono text-xs bg-amber-100 dark:bg-amber-800/50 px-1.5 py-0.5 rounded mr-2">
+                        {pcn.returnNumber}
+                      </span>
+                      <span className="text-muted-foreground text-xs">
+                        {pcn.returnDate}
+                      </span>
+                    </div>
+                    <span className="font-bold text-amber-800 dark:text-amber-200 shrink-0">
+                      Available: ₹{Math.round(pcn.creditAmount).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Label className="text-[11px] text-muted-foreground shrink-0">Redeem ₹</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={pcn.creditAmount}
+                      step="1"
+                      value={editVal || ""}
+                      onChange={(e) => {
+                        const v = parseFloat(e.target.value) || 0;
+                        setCnRedeemInputs((prev) => ({ ...prev, [pcn.id]: v }));
+                        if (isApplied) {
+                          const clamped = Math.max(0, Math.min(v, pcn.creditAmount));
+                          setAppliedCreditAmount(clamped);
+                        }
+                      }}
+                      disabled={isApplied}
+                      className="h-7 w-28 text-sm no-uppercase"
+                    />
+                    <span className="text-[11px] text-muted-foreground">of ₹{Math.round(pcn.creditAmount).toLocaleString("en-IN")}</span>
+                    <div className="ml-auto">
+                      {isApplied ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAppliedCreditNoteId(null);
+                            setAppliedCreditAmount(0);
+                          }}
+                          className="text-xs px-2 py-1 rounded bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400 border border-red-300 font-medium"
+                        >
+                          ✕ Remove
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const requested = cnRedeemInputs[pcn.id] ?? pcn.creditAmount;
+                            if (!requested || requested <= 0) {
+                              toast({ title: "Invalid amount", description: "Enter an amount greater than 0", variant: "destructive" });
+                              return;
+                            }
+                            if (requested > pcn.creditAmount) {
+                              toast({ title: "Exceeds available", description: `Max ₹${Math.round(pcn.creditAmount).toLocaleString("en-IN")}`, variant: "destructive" });
+                              return;
+                            }
+                            setAppliedCreditNoteId(pcn.id);
+                            setAppliedCreditAmount(requested);
+                          }}
+                          className="text-xs px-2 py-1 rounded bg-green-600 text-white hover:bg-green-700 font-medium"
+                        >
+                          Apply ₹{Math.round(cnRedeemInputs[pcn.id] ?? pcn.creditAmount).toLocaleString("en-IN")}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+            {appliedCreditNoteId && (
+              <p className="text-xs text-green-700 dark:text-green-400 font-medium px-1">
+                ✓ ₹{Math.round(appliedCreditAmount).toLocaleString("en-IN")} credit note will be applied
+                when you press the save button below.
+              </p>
+            )}
+          </div>
+        )}
+
+        </div>
+        </div>
+        </div>
+
         {/* Footer */}
-        <div className="flex items-center justify-between pt-2 border-t">
-          <div className="text-base font-bold space-y-0.5">
+        <div className="sr-footer flex flex-wrap items-center justify-between gap-2">
+          <div className="sr-total space-y-0.5">
             {appliedCreditNoteId && returnItems.length > 0 && (
               <div className="text-sm font-normal text-muted-foreground">
                 Return: ₹{Math.round(totalAmount).toLocaleString("en-IN")}
@@ -2326,17 +2346,17 @@ export const FloatingSaleReturn = ({
             })() : (
               <div>
                 Return Total:{" "}
-                <span className="text-destructive">
+                <span className="sr-total-amount" data-testid="sale-return-total">
                   ₹{Math.round(totalAmount).toLocaleString("en-IN")}
                 </span>
               </div>
             )}
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-              Cancel
+            <Button variant="outline" className="sr-btn" onClick={() => onOpenChange(false)} disabled={saving}>
+              Cancel (Esc)
             </Button>
-            <Button onClick={handleSaveReturn} disabled={saving || (returnItems.length === 0 && !appliedCreditNoteId)}>
+            <Button className="sr-btn sr-save-btn" onClick={handleSaveReturn} disabled={saving || (returnItems.length === 0 && !appliedCreditNoteId)}>
               {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
               {returnItems.length === 0 && appliedCreditNoteId
                 ? `Apply Credit Note — ₹${Math.round(appliedCreditAmount).toLocaleString("en-IN")}`
