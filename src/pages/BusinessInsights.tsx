@@ -9,7 +9,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { getIndiaFinancialYear } from "@/utils/accountingReportUtils";
+import { Switch } from "@/components/ui/switch";
+import type { CustomerGroupKey } from "@/lib/data/businessAnalysisData";
+import { BusinessOverviewTab, type AttentionTarget } from "@/components/business-insights/BusinessOverviewTab";
+import { CustomerAnalysisTab } from "@/components/business-insights/CustomerAnalysisTab";
+import {
+  comparisonRange,
+  matchPreset,
+  PERIOD_PRESETS,
+  presetRange,
+} from "@/components/business-insights/businessAnalysisUtils";
 import { ExecutiveSummaryTab } from "@/components/business-insights/ExecutiveSummaryTab";
 import { ProfitabilityTab } from "@/components/business-insights/ProfitabilityTab";
 import { StockHealthTab } from "@/components/business-insights/StockHealthTab";
@@ -19,6 +28,8 @@ import { QuietCustomersTab } from "@/components/business-insights/QuietCustomers
 import { ReorderAnalysisTab } from "@/components/business-insights/ReorderAnalysisTab";
 
 type InsightsTabId =
+  | "overview"
+  | "customers"
   | "executive-summary"
   | "profitability"
   | "stock-health"
@@ -28,6 +39,8 @@ type InsightsTabId =
   | "reorder-analysis";
 
 const TAB_ITEMS: { id: InsightsTabId; label: string }[] = [
+  { id: "overview", label: "Overview" },
+  { id: "customers", label: "Customers" },
   { id: "executive-summary", label: "Executive Summary" },
   { id: "profitability", label: "Profitability" },
   { id: "stock-health", label: "Stock Health" },
@@ -37,26 +50,18 @@ const TAB_ITEMS: { id: InsightsTabId; label: string }[] = [
   { id: "reorder-analysis", label: "Reorder Analysis" },
 ];
 
-function defaultDateRange(): { startDate: string; endDate: string } {
-  const fy = getIndiaFinancialYear(0);
-  return {
-    startDate: fy.fromDate,
-    endDate: format(new Date(), "yyyy-MM-dd"),
-  };
-}
-
 export default function BusinessInsights() {
   const { orgNavigate } = useOrgNavigation();
   const location = useLocation();
   const openDeadSlowMoving = isDeadSlowMovingInsightsState(location.state);
-  const initialRange = useMemo(() => defaultDateRange(), []);
+  const initialRange = useMemo(() => presetRange("month"), []);
   const [startDate, setStartDate] = useState(initialRange.startDate);
   const [endDate, setEndDate] = useState(initialRange.endDate);
   const [selectedTab, setSelectedTab] = useState<InsightsTabId>(
-    openDeadSlowMoving ? "stock-health" : "executive-summary",
+    openDeadSlowMoving ? "stock-health" : "overview",
   );
   const [visitedTabs, setVisitedTabs] = useState<Set<InsightsTabId>>(
-    () => new Set(openDeadSlowMoving ? ["stock-health"] : ["executive-summary"]),
+    () => new Set(openDeadSlowMoving ? ["stock-health"] : ["overview"]),
   );
 
   const shouldMountTab = useCallback(
@@ -75,6 +80,32 @@ export default function BusinessInsights() {
     handleTabChange("stock-health");
   }, [openDeadSlowMoving, location.key, handleTabChange]);
 
+  const [withLastYear, setWithLastYear] = useState(true);
+  const [customerGroup, setCustomerGroup] = useState<CustomerGroupKey | null>(null);
+  const [stockSubTab, setStockSubTab] = useState<{ tab: "low-stock" | "slow-moving"; key: number } | null>(null);
+  const range = useMemo(() => ({ startDate, endDate }), [startDate, endDate]);
+  const compare = useMemo(
+    () => (startDate && endDate ? comparisonRange(range, withLastYear) : range),
+    [range, startDate, endDate, withLastYear],
+  );
+  const preset = matchPreset(range);
+  const pickRange = useCallback((next: { startDate: string; endDate: string }) => {
+    setStartDate(next.startDate);
+    setEndDate(next.endDate);
+  }, []);
+  const openFromOverview = (target: AttentionTarget) => {
+    if (target === "at-risk") {
+      setCustomerGroup("at_risk");
+      handleTabChange("customers");
+    } else if (target === "reorder") {
+      handleTabChange("reorder-analysis");
+    } else {
+      setStockSubTab((prev) => ({ tab: "slow-moving", key: (prev?.key ?? 0) + 1 }));
+      handleTabChange("stock-health");
+    }
+  };
+
+  const showCompareSwitch = selectedTab === "overview" || selectedTab === "customers";
   const showSharedDateRange = selectedTab !== "quiet-customers" && selectedTab !== "reorder-analysis";
 
   return (
@@ -98,13 +129,31 @@ export default function BusinessInsights() {
                 Business Insights
               </h1>
               <p className="text-sm text-muted-foreground mt-1 truncate">
-                Executive Summary · Profitability · Stock Health · Supplier · Sales Trends · Quiet
+                Overview · Customers · Executive Summary · Profitability · Stock Health · Supplier · Sales Trends · Quiet
                 Customers · Reorder Analysis
               </p>
             </div>
           </div>
           {showSharedDateRange ? (
             <div className="flex flex-wrap items-end gap-3 shrink-0">
+              <div className="flex flex-wrap gap-1" role="group" aria-label="Period">
+                {PERIOD_PRESETS.map(({ id, label }) => (
+                  <Button
+                    key={id}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    aria-pressed={preset === id}
+                    className={cn(
+                      "h-9 px-3 text-sm font-semibold",
+                      preset === id && "border-teal-700 bg-teal-700 text-white hover:bg-teal-800 hover:text-white",
+                    )}
+                    onClick={() => pickRange(presetRange(id))}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
               <div className="space-y-1">
                 <Label htmlFor="insights-from-date" className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                   From
@@ -129,6 +178,17 @@ export default function BusinessInsights() {
                   className="h-9 w-[9.5rem] text-sm border-slate-200 bg-white"
                 />
               </div>
+              {showCompareSwitch ? (
+                <div
+                  className="flex h-9 items-center gap-2 rounded-md border border-slate-200 bg-white px-3"
+                  title="Off: compares with the same number of days just before"
+                >
+                  <Switch id="insights-compare" checked={withLastYear} onCheckedChange={setWithLastYear} />
+                  <Label htmlFor="insights-compare" className="cursor-pointer text-sm">
+                    Compare with last year
+                  </Label>
+                </div>
+              ) : null}
             </div>
           ) : (
             <p className="text-xs text-muted-foreground shrink-0 max-w-xs text-right">
@@ -159,6 +219,18 @@ export default function BusinessInsights() {
             ))}
           </TabsList>
 
+          <TabsContent value="overview" className="flex-1 min-h-0 flex flex-col mt-0 data-[state=inactive]:hidden">
+            {shouldMountTab("overview") ? (
+              <BusinessOverviewTab range={range} compare={compare} onPickRange={pickRange} onOpen={openFromOverview} />
+            ) : null}
+          </TabsContent>
+
+          <TabsContent value="customers" className="flex-1 min-h-0 flex flex-col mt-0 data-[state=inactive]:hidden">
+            {shouldMountTab("customers") ? (
+              <CustomerAnalysisTab range={range} compare={compare} group={customerGroup} onGroupChange={setCustomerGroup} />
+            ) : null}
+          </TabsContent>
+
           <TabsContent value="executive-summary" className="flex-1 min-h-0 flex flex-col mt-0 data-[state=inactive]:hidden">
             {shouldMountTab("executive-summary") ? (
               <ExecutiveSummaryTab startDate={startDate} endDate={endDate} />
@@ -174,8 +246,8 @@ export default function BusinessInsights() {
           <TabsContent value="stock-health" className="flex-1 min-h-0 flex flex-col mt-0 data-[state=inactive]:hidden">
             {shouldMountTab("stock-health") ? (
               <StockHealthTab
-                initialSubTab={openDeadSlowMoving ? "slow-moving" : "low-stock"}
-                focusKey={openDeadSlowMoving ? location.key : undefined}
+                initialSubTab={stockSubTab?.tab ?? (openDeadSlowMoving ? "slow-moving" : "low-stock")}
+                focusKey={stockSubTab ? `overview-${stockSubTab.key}` : openDeadSlowMoving ? location.key : undefined}
               />
             ) : null}
           </TabsContent>
