@@ -1754,6 +1754,30 @@ All colors MUST be HSL.
   letter-spacing: 0.1px !important;
 }
 
+/* Account Tally / shift close cash slip: bigger, darker text than the general 11px thermal rule
+   (Dec 2026, PRC said the slip was hard to read). Size comes from the slip's inline variable. */
+.thermal-print-80mm.cash-tally-slip,
+.print-dialog .thermal-print-80mm.cash-tally-slip,
+.invoice-print-source .thermal-print-80mm.cash-tally-slip {
+  font-family: Arial, Helvetica, sans-serif !important;
+  font-size: var(--cash-slip-font-size, 14px) !important;
+  line-height: 1.35 !important;
+  font-weight: 700 !important;
+  color: #000 !important;
+  -webkit-font-smoothing: auto !important;
+}
+.thermal-print-80mm.cash-tally-slip * {
+  color: #000 !important;
+}
+
+@media print {
+  .thermal-print-80mm.cash-tally-slip,
+  .print-dialog .thermal-print-80mm.cash-tally-slip,
+  .invoice-print-source .thermal-print-80mm.cash-tally-slip {
+    font-size: var(--cash-slip-font-size, 14px) !important;
+  }
+}
+
 @media print {
   /* Thermal receipt print optimizations */
   .print-thermal,
