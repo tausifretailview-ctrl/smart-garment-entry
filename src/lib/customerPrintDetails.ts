@@ -60,13 +60,20 @@ export function hasPrintAddress(d: CustomerPrintDetails): boolean {
  *   SHAIKH ROZA ROAD, DATTA NAGAR, SHAHABAZAR,
  *   GULBARGA - 585101, Karnataka, INDIA
  * Empty when no print address field is filled (the bill then uses the customer's address).
+ *
+ * With the street blank but a PIN / place filled (website shoppers are saved that way: their
+ * address in the customer's address, the PIN in print PIN), the customer's own address is the
+ * street line, so the bill prints "address, PIN" and not the PIN alone. A PIN already written
+ * in that address is not printed twice.
  */
-export function composePrintAddress(d: CustomerPrintDetails): string {
+export function composePrintAddress(d: CustomerPrintDetails, customerAddress?: string | null): string {
   if (!hasPrintAddress(d)) return "";
-  const placeLine = [d.print_place && d.print_pincode ? `${d.print_place} - ${d.print_pincode}` : d.print_place || d.print_pincode, d.print_state, d.print_country]
+  const street = d.print_address || tidy(customerAddress ?? "", LIMITS.print_address, true);
+  const pin = d.print_pincode && !(street && !d.print_address && street.includes(d.print_pincode)) ? d.print_pincode : "";
+  const placeLine = [d.print_place && pin ? `${d.print_place} - ${pin}` : d.print_place || pin, d.print_state, d.print_country]
     .filter(Boolean)
     .join(", ");
-  return [d.print_address, placeLine].filter(Boolean).join("\n");
+  return [street, placeLine].filter(Boolean).join("\n");
 }
 
 /** Name and address to print, falling back to what the bill already carries. */
@@ -75,7 +82,7 @@ export function resolveBillParty(
   details: CustomerPrintDetails | null | undefined,
 ): { customerName: string; customerAddress: string } {
   const name = details?.print_name || bill.customerName;
-  const printed = details ? composePrintAddress(details) : "";
+  const printed = details ? composePrintAddress(details, bill.customerAddress) : "";
   return { customerName: name, customerAddress: printed || String(bill.customerAddress ?? "") };
 }
 

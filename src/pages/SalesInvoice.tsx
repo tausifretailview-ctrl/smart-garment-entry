@@ -223,7 +223,7 @@ import { useStockValidation, type KnownVariantStock } from "@/hooks/useStockVali
 import { WEBSITE_HELD_STOCK_QUERY_HEAD, useWebsiteHeldOrders, websiteHeldStock } from "@/lib/websiteHeldStock";
 import { SALE_BILL_WEBSITE_ORDER_STATE, websiteEnquiryBillPrefill, websiteOrderBillLines } from "@/lib/websiteEnquiryBill";
 import { isWebsiteOrder, orderNeedsApproval, parseWebsiteOrderMessage } from "@/lib/websiteOrderBook";
-import { markWebsiteOrderBilled } from "@/lib/websiteOrderBookIo";
+import { fillCustomerAddressFromWebsiteOrder, markWebsiteOrderBilled } from "@/lib/websiteOrderBookIo";
 import { websiteFrom } from "@/lib/websiteDb";
 import type { WebsiteEnquiry } from "@/lib/websiteTypes";
 import { createOrGetCustomer, findCustomerByNormalizedPhone } from "@/utils/customerUtils";
@@ -1863,7 +1863,7 @@ export default function SalesInvoice() {
             const created = await createOrGetCustomer({
               customer_name: prefill.customerName,
               phone: prefill.customerPhone || undefined,
-              address: shipTo || undefined,
+              address: parsed.address || shipTo || undefined,
               organization_id: orgId,
             });
             customer = created.customer as Record<string, unknown>;
@@ -1879,6 +1879,9 @@ export default function SalesInvoice() {
         }
         if (customer?.id) {
           const customerId = String(customer.id);
+          // Customer Master keeps the order's delivery address (blank fields only), so the
+          // printed bill shows it and the next bill has it.
+          await fillCustomerAddressFromWebsiteOrder(orgId, { customerId }, parsed.address, parsed.pincode);
           const meta = await fetchCustomerInvoiceDetails(orgId, customerId);
           setSelectedCustomerId(customerId);
           setSelectedCustomer({
