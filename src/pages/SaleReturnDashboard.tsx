@@ -1,4 +1,5 @@
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
+import { parseManualLines, saleReturnManualLinesAsItems } from "@/utils/saleReturnManualLines";
 import { istCalendarYmd } from "@/lib/localDayBounds";
 import { insertVoucherRetryingNumber } from "@/utils/voucherNumberRetry";
 import { useState, useEffect, useRef, useMemo } from "react";
@@ -1082,17 +1083,31 @@ export default function SaleReturnDashboard() {
 
   const fetchReturnItems = async (returnId: string) => {
     if (loadedItems[returnId]) return loadedItems[returnId];
-    const { data, error } = await supabase
-      .from("sale_return_items")
-      .select("*")
-      .eq("return_id", returnId);
+    // Product lines, and the hand-typed lines kept on the return (SQL211).
+    const [{ data, error }, manualRes] = await Promise.all([
+      supabase
+        .from("sale_return_items")
+        .select("*")
+        .eq("return_id", returnId),
+      supabase
+        .from("sale_returns")
+        .select("manual_lines" as never)
+        .eq("id", returnId)
+        .maybeSingle(),
+    ]);
 
     if (error) {
       toast({ title: "Error", description: "Failed to load return items", variant: "destructive" });
       return [];
     }
 
-    const items = (data || []) as SaleReturnItem[];
+    // Before SQL211 the column is missing: no manual lines, nothing else changes.
+    const manualItems = manualRes.error
+      ? []
+      : (saleReturnManualLinesAsItems(
+          parseManualLines((manualRes.data as { manual_lines?: unknown } | null)?.manual_lines),
+        ) as SaleReturnItem[]);
+    const items = [...((data || []) as SaleReturnItem[]), ...manualItems];
     setLoadedItems(prev => ({ ...prev, [returnId]: items }));
     return items;
   };

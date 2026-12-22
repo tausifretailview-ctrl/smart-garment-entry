@@ -75,6 +75,18 @@ import {
 import { isAtomicBillSaveEnabled } from "@/lib/saveSaleAtomic";
 import { ATOMIC_RETURN_ID_PLACEHOLDER, saveReturnWithItemsAtomic } from "@/lib/saveReturnAtomic";
 import {
+  type SaleReturnManualLine,
+  emptyManualLine,
+  isFilledManualLine,
+  isMissingSaleReturnManualLinesColumnError,
+  manualLineProblem,
+  parseManualLines,
+  SALE_RETURN_MANUAL_LINES_SQL_MISSING_MESSAGE,
+  saleReturnManualLinesForSave,
+  saleReturnManualLinesForTotals,
+  withManualLineTotal,
+} from "@/utils/saleReturnManualLines";
+import {
   isManualReturnNumberEnabled,
   isReturnNumberInUse,
   keepTypedReturnNumber,
@@ -175,6 +187,10 @@ export default function SaleReturnEntry() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [returnItems, setReturnItems] = useState<ReturnItem[]>([]);
+  // Hand-typed lines that are not stock (scheme, payment discount, old product not on a bill):
+  // they count in the credit note but never change stock (sale_returns.manual_lines, SQL211).
+  const [manualLines, setManualLines] = useState<SaleReturnManualLine[]>([]);
+  const editHadManualLinesRef = useRef(false);
   const [barcodeInput, setBarcodeInput] = useState<string>("");
   
   const [saving, setSaving] = useState(false);
@@ -253,6 +269,7 @@ export default function SaleReturnEntry() {
     setNotes(kept.notes);
     if (kept.taxType === "exclusive" || kept.taxType === "inclusive") setTaxType(kept.taxType);
     setReturnItems(kept.returnItems as ReturnItem[]);
+    setManualLines(parseManualLines(kept.manualLines));
     setOriginalSaleId(kept.originalSaleId || "");
     setLinkedSaleFlatDiscount(Number(kept.linkedSaleFlatDiscount) || 0);
     setLinkedSaleRoundOff(Number(kept.linkedSaleRoundOff) || 0);
@@ -279,6 +296,7 @@ export default function SaleReturnEntry() {
       notes,
       taxType,
       returnItems,
+      manualLines,
       originalSaleId,
       linkedSaleFlatDiscount,
       linkedSaleRoundOff,
@@ -288,7 +306,7 @@ export default function SaleReturnEntry() {
     });
   }, [
     currentOrganization?.id, isEditMode, selectedCustomer, customers, returnDate, originalSaleNumber, notes,
-    taxType, returnItems, originalSaleId, linkedSaleFlatDiscount, linkedSaleRoundOff, saleItems, saleLoaded,
+    taxType, returnItems, manualLines, originalSaleId, linkedSaleFlatDiscount, linkedSaleRoundOff, saleItems, saleLoaded,
     selectedSaleItemIds,
   ]);
   /** Saved or cancelled: forget the kept copy (and stop writing it while the page leaves). */
@@ -422,6 +440,9 @@ export default function SaleReturnEntry() {
 
       setReturnItems(mappedItems);
       setOriginalLines(mappedItems);
+      const loadedManualLines = parseManualLines((returnData as { manual_lines?: unknown }).manual_lines);
+      editHadManualLinesRef.current = loadedManualLines.length > 0;
+      setManualLines(loadedManualLines);
 
       let creditNoteUsed = 0;
       const cnId = (returnData as any).credit_note_id as string | null | undefined;
@@ -714,7 +735,8 @@ export default function SaleReturnEntry() {
           title: "Product not found",
           description:
             `Barcode "${query}" is not on an active product and no sold invoice line matches it.\n\n` +
-            "If this box was billed, type the original invoice number (INV/… or POS/…) above and click Load Items.",
+            "If this box was billed, type the original invoice number (INV/… or POS/…) above and click Load Items.\n\n" +
+            "For an old product that is not in the software, press \"Manual line\" and type it by hand (no stock change).",
           variant: "destructive",
         });
         setBarcodeInput("");
@@ -1005,15 +1027,20 @@ export default function SaleReturnEntry() {
   });
 
   const calculateTotals = () => {
-    const grossAmount = returnItems.reduce((sum, item) => sum + item.lineTotal, 0);
+    // Product lines and the filled manual lines (scheme, discount, old product) together.
+    const lines: Array<{ lineTotal: number; gstPercent: number }> = [
+      ...returnItems,
+      ...saleReturnManualLinesForTotals(manualLines),
+    ];
+    const grossAmount = lines.reduce((sum, item) => sum + item.lineTotal, 0);
     
     let gstAmount: number;
     if (taxType === "inclusive") {
-      gstAmount = returnItems.reduce((sum, item) => {
+      gstAmount = lines.reduce((sum, item) => {
         return sum + (item.lineTotal - (item.lineTotal / (1 + item.gstPercent / 100)));
       }, 0);
     } else {
-      gstAmount = returnItems.reduce((sum, item) => {
+      gstAmount = lines.reduce((sum, item) => {
         return sum + (item.lineTotal * item.gstPercent) / 100;
       }, 0);
     }
@@ -1035,10 +1062,38 @@ export default function SaleReturnEntry() {
   };
 
   const handleSaveInner = async () => {
-    if (returnItems.length === 0) {
-      toast({ title: "Error", description: "Please add at least one item", variant: "destructive" });
+    const filledManualLines = manualLines.filter(isFilledManualLine);
+    if (returnItems.length === 0 && filledManualLines.length === 0) {
+      toast({ title: "Error", description: "Please add at least one item or manual line", variant: "destructive" });
       return;
     }
+    for (let i = 0; i < filledManualLines.length; i++) {
+      const problem = manualLineProblem(filledManualLines[i], i);
+      if (problem) {
+        toast({ title: "Manual line", description: problem, variant: "destructive" });
+        return;
+      }
+    }
+    // Manual lines are kept in sale_returns.manual_lines (SQL211). Stop before saving if the
+    // column is missing, or the credit note would include lines that are not saved.
+    const sendManualLines = filledManualLines.length > 0 || (isEditMode && editHadManualLinesRef.current);
+    if (filledManualLines.length > 0) {
+      const { error: colErr } = await supabase.from("sale_returns").select("manual_lines" as never).limit(1);
+      if (colErr) {
+        toast({
+          title: "Manual line",
+          description: isMissingSaleReturnManualLinesColumnError(colErr)
+            ? SALE_RETURN_MANUAL_LINES_SQL_MISSING_MESSAGE
+            : colErr.message,
+          variant: "destructive",
+        });
+        return;
+      }
+    }
+    const manualLinesPayload = (() => {
+      const ml = saleReturnManualLinesForSave(manualLines);
+      return ml.length > 0 ? ml : null;
+    })();
 
     // Final validation: check no item exceeds max returnable
     const overItems = returnItems.filter(item => item.maxReturnable && item.quantity > item.maxReturnable);
@@ -1137,7 +1192,7 @@ export default function SaleReturnEntry() {
       const totals = calculateTotals();
 
       if (isEditMode && editId) {
-        const returnHeader = {
+        const returnHeader: Record<string, unknown> = {
           customer_id: selectedCustomer || null,
           customer_name: customer?.customer_name || "Walk-in Customer",
           original_sale_number: originalSaleNumber || null,
@@ -1147,6 +1202,7 @@ export default function SaleReturnEntry() {
           net_amount: totals.netAmount,
           notes,
         };
+        if (sendManualLines) returnHeader.manual_lines = manualLinesPayload;
         // Header-only edit (customer, date, notes, bill no.): keep the saved lines
         // as they are, so stock is not reversed and re-added.
         if (!editLinesUnchanged) {
@@ -1284,6 +1340,7 @@ export default function SaleReturnEntry() {
             refund_type: "credit_note",
             payment_method: null,
           };
+          if (manualLinesPayload) returnHeader.manual_lines = manualLinesPayload;
           const buildReturnItems = (returnId: string) => returnItems.map((item) => ({
             return_id: returnId,
             product_id: item.productId,
@@ -1307,7 +1364,12 @@ export default function SaleReturnEntry() {
             return;
           }
           let savedReturn: (Record<string, unknown> & { id: string; return_number?: string }) | null = null;
-          if (isAtomicBillSaveEnabled((settingsData as { sale_settings?: Record<string, unknown> } | null)?.sale_settings)) {
+          // The one-transaction save needs at least one stock line; a return of manual lines
+          // only goes through the steps below.
+          if (
+            returnItems.length > 0 &&
+            isAtomicBillSaveEnabled((settingsData as { sale_settings?: Record<string, unknown> } | null)?.sale_settings)
+          ) {
             const atomic = await saveReturnWithItemsAtomic(
               supabase,
               "sale_return",
@@ -1352,17 +1414,19 @@ export default function SaleReturnEntry() {
             if (returnError) throw returnError;
             createdReturnId = insertedReturn.id;
 
-            let { error: itemsError } = await supabase
-              .from("sale_return_items")
-              .insert(buildReturnItems(insertedReturn.id));
-            // SQL 170 not run yet: save the lines without MRP / Disc %.
-            if (itemsError && isMissingSaleReturnExtraColumn(itemsError)) {
-              ({ error: itemsError } = await supabase
+            if (returnItems.length > 0) {
+              let { error: itemsError } = await supabase
                 .from("sale_return_items")
-                .insert(withoutSaleReturnExtraColumns(buildReturnItems(insertedReturn.id))));
-            }
+                .insert(buildReturnItems(insertedReturn.id));
+              // SQL 170 not run yet: save the lines without MRP / Disc %.
+              if (itemsError && isMissingSaleReturnExtraColumn(itemsError)) {
+                ({ error: itemsError } = await supabase
+                  .from("sale_return_items")
+                  .insert(withoutSaleReturnExtraColumns(buildReturnItems(insertedReturn.id))));
+              }
 
-            if (itemsError) throw itemsError;
+              if (itemsError) throw itemsError;
+            }
             savedReturn = insertedReturn as Record<string, unknown> & { id: string; return_number?: string };
           }
           const returnData = savedReturn;
@@ -1478,6 +1542,21 @@ export default function SaleReturnEntry() {
 
   const totals = calculateTotals();
   const totalReturnQty = returnItems.reduce((sum, item) => sum + item.quantity, 0);
+  const filledManualCount = manualLines.filter(isFilledManualLine).length;
+  const hasAnyLine = returnItems.length > 0 || filledManualCount > 0;
+  const lineCount = returnItems.length + filledManualCount;
+
+  const addManualLine = () => {
+    // GST % as on the product lines (most shops: one rate), else 5%.
+    const gst = returnItems.length > 0 ? Number(returnItems[returnItems.length - 1].gstPercent) || 0 : 5;
+    setManualLines((prev) => [...prev, emptyManualLine(gst)]);
+  };
+  const updateManualLine = (id: string, patch: Partial<SaleReturnManualLine>) => {
+    setManualLines((prev) => prev.map((l) => (l.id === id ? withManualLineTotal({ ...l, ...patch }) : l)));
+  };
+  const removeManualLine = (id: string) => {
+    setManualLines((prev) => prev.filter((l) => l.id !== id));
+  };
   // Disc % like the Sale Bill: when its column is on, or a line has a discount.
   const showDiscColumn = showDiscCol || returnItems.some((i) => (i.discountPercent || 0) > 0);
 
@@ -1978,6 +2057,17 @@ export default function SaleReturnEntry() {
                 </PopoverContent>
               </Popover>
             )}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={addManualLine}
+              title="Add a line by hand for a credit note without stock: scheme, payment discount, or an old product not on a bill"
+              data-testid="sale-return-add-manual-line"
+              className="h-10 px-4 font-bold gap-1.5 shrink-0 border-amber-400 text-amber-900 hover:bg-amber-50"
+            >
+              <Plus className="h-4 w-4" />
+              Manual line
+            </Button>
             <div className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg ml-auto shrink-0">
               <span className="text-[12px] font-semibold text-white/80">Total Qty</span>
               <span className="font-black tabular-nums text-[16px]">{totalReturnQty}</span>
@@ -2090,11 +2180,12 @@ export default function SaleReturnEntry() {
                   ))}
                 </TableBody>
               </Table>
-            ) : (
+            ) : manualLines.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-16 text-slate-400">
                 <Search className="h-10 w-10 mb-3 opacity-40" />
                 <p className="text-sm font-semibold">Scan barcode or search products to add return lines</p>
                 <p className="text-xs mt-1">Or load items from an original sale invoice above</p>
+                <p className="text-xs mt-1">For a scheme, payment discount or an old product, press "Manual line" (no stock change)</p>
                 <Popover open={searchOpen} onOpenChange={setSearchOpen}>
                   <PopoverTrigger asChild>
                     <Button
@@ -2132,6 +2223,118 @@ export default function SaleReturnEntry() {
                   </PopoverContent>
                 </Popover>
               </div>
+            ) : null}
+            {manualLines.length > 0 && (
+              <div className="border-t-2 border-slate-300" data-testid="sale-return-manual-lines">
+                <div className="flex items-center justify-between px-3 py-2 bg-amber-50 border-b border-amber-200">
+                  <span className="text-[13px] font-extrabold uppercase tracking-wide text-amber-900">
+                    Manual lines (no stock): scheme, payment discount, old product
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={addManualLine}
+                    className="h-8 px-2 text-[12px] font-bold gap-1 text-amber-900"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Add
+                  </Button>
+                </div>
+                <Table className="table-fixed w-full min-w-[820px] border-separate border-spacing-0 erp-desktop-table">
+                  <TableHeader>
+                    <TableRow className="bg-slate-100 hover:bg-slate-100">
+                      <TableHead className="w-[40px] text-center uppercase font-bold text-slate-700 h-9">#</TableHead>
+                      <TableHead className="text-left uppercase font-bold text-slate-700 h-9">Product / description</TableHead>
+                      <TableHead className="w-[110px] text-center uppercase font-bold text-slate-700 h-9">HSN</TableHead>
+                      <TableHead className="w-[80px] text-center uppercase font-bold text-slate-700 h-9">Qty</TableHead>
+                      <TableHead className="w-[130px] text-right uppercase font-bold text-slate-700 h-9">
+                        {taxType === "inclusive" ? "Rate (incl. GST)" : "Rate"}
+                      </TableHead>
+                      <TableHead className="w-[80px] text-center uppercase font-bold text-slate-700 h-9">GST%</TableHead>
+                      <TableHead className="w-[110px] text-right uppercase font-bold text-slate-700 h-9">Total</TableHead>
+                      <TableHead className="w-[44px] h-9" />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {manualLines.map((ml, idx) => (
+                      <TableRow key={ml.id} className="hover:bg-amber-50/40">
+                        <TableCell className="text-center text-slate-500 font-mono py-1">{idx + 1}</TableCell>
+                        <TableCell className="py-1">
+                          <Input
+                            value={ml.description}
+                            autoFocus={idx === manualLines.length - 1 && !ml.description}
+                            onChange={(e) => updateManualLine(ml.id, { description: e.target.value })}
+                            placeholder="e.g. SCHEME DISCOUNT, PAYMENT DISCOUNT, OLD ARTICLE 1234"
+                            aria-label={`Manual line ${idx + 1} name`}
+                            className="h-9 uppercase font-semibold"
+                          />
+                        </TableCell>
+                        <TableCell className="py-1">
+                          <Input
+                            value={ml.hsn_code}
+                            onChange={(e) => updateManualLine(ml.id, { hsn_code: e.target.value })}
+                            placeholder="HSN/SAC"
+                            className="h-9 text-center font-mono"
+                          />
+                        </TableCell>
+                        <TableCell className="py-1">
+                          <Input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={ml.qty || ""}
+                            onChange={(e) => updateManualLine(ml.id, { qty: parseFloat(e.target.value) || 0 })}
+                            onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                            aria-label={`Manual line ${idx + 1} qty`}
+                            className="h-9 text-center font-mono"
+                          />
+                        </TableCell>
+                        <TableCell className="py-1">
+                          <Input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={ml.rate || ""}
+                            onChange={(e) => updateManualLine(ml.id, { rate: parseFloat(e.target.value) || 0 })}
+                            onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                            placeholder="0"
+                            aria-label={`Manual line ${idx + 1} rate`}
+                            className="h-9 text-right font-mono"
+                          />
+                        </TableCell>
+                        <TableCell className="py-1">
+                          <Input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.01"
+                            value={ml.gst_per}
+                            onChange={(e) => updateManualLine(ml.id, { gst_per: parseFloat(e.target.value) || 0 })}
+                            onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                            aria-label={`Manual line ${idx + 1} GST %`}
+                            className="h-9 text-center font-mono"
+                          />
+                        </TableCell>
+                        <TableCell className="text-right font-bold font-mono tabular-nums text-slate-900 py-1">
+                          ₹{ml.line_total.toFixed(2)}
+                        </TableCell>
+                        <TableCell className="py-1 px-0 text-center">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0 hover:bg-red-50"
+                            aria-label="Remove manual line"
+                            onClick={() => removeManualLine(ml.id)}
+                          >
+                            <Trash2 className="h-4 w-4 text-red-600" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             )}
           </div>
         </section>
@@ -2141,11 +2344,12 @@ export default function SaleReturnEntry() {
         <div className="bg-gradient-to-r from-slate-800 to-slate-900 text-white border-t-2 border-rose-500 w-full">
           <div className="flex items-center justify-between px-4 py-3 gap-4 w-full min-w-0 flex-wrap">
             <div className="flex items-center gap-3 shrink-0 text-[14px] font-bold text-slate-300">
-              {returnItems.length === 0 ? (
+              {!hasAnyLine ? (
                 <span>No items added yet</span>
               ) : (
                 <span>
-                  {returnItems.length} item{returnItems.length !== 1 ? "s" : ""} in return
+                  {lineCount} item{lineCount !== 1 ? "s" : ""} in return
+                  {filledManualCount > 0 ? ` (${filledManualCount} manual, no stock)` : ""}
                 </span>
               )}
             </div>
@@ -2153,7 +2357,7 @@ export default function SaleReturnEntry() {
               <div className="hidden md:flex flex-col gap-0.5 pl-4 border-l border-slate-600">
                 <div className="flex items-center justify-between gap-3 min-w-[120px]">
                   <span className="text-[12px] uppercase tracking-wide font-extrabold text-slate-300">Items</span>
-                  <span className="text-[16px] font-extrabold tabular-nums">{returnItems.length}</span>
+                  <span className="text-[16px] font-extrabold tabular-nums">{lineCount}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3 min-w-[120px]">
                   <span className="text-[12px] uppercase tracking-wide font-extrabold text-slate-300">Total Qty</span>
@@ -2215,7 +2419,7 @@ export default function SaleReturnEntry() {
             <Button
               size="sm"
               onClick={handleSave}
-              disabled={saving || returnItems.length === 0}
+              disabled={saving || !hasAnyLine}
               className="h-9 px-5 text-[14px] bg-green-600 text-white hover:bg-green-500 font-extrabold gap-1.5 shadow-[0_0_15px_rgba(34,197,94,0.4)]"
             >
               {saving ? (

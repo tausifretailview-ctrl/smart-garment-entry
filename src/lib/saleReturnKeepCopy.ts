@@ -13,6 +13,8 @@ export interface SaleReturnKeepCopy<Item = unknown, SaleItem = unknown> {
   notes: string;
   taxType: "exclusive" | "inclusive";
   returnItems: Item[];
+  /** Hand-typed non-stock lines (scheme, payment discount, old product). */
+  manualLines?: unknown[];
   originalSaleId: string;
   linkedSaleFlatDiscount: number;
   linkedSaleRoundOff: number;
@@ -28,9 +30,10 @@ export function saleReturnKeepKey(orgId: string): string {
 }
 
 /** Anything worth keeping? An empty screen is not kept. */
-export function hasSaleReturnWork(c: Pick<SaleReturnKeepCopy, "customer" | "originalSaleNumber" | "notes" | "returnItems" | "saleItems">): boolean {
+export function hasSaleReturnWork(c: Pick<SaleReturnKeepCopy, "customer" | "originalSaleNumber" | "notes" | "returnItems" | "saleItems" | "manualLines">): boolean {
   return (
     c.returnItems.length > 0 ||
+    (Array.isArray(c.manualLines) && c.manualLines.length > 0) ||
     c.saleItems.length > 0 ||
     !!c.customer ||
     c.originalSaleNumber.trim() !== "" ||
