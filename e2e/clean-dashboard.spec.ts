@@ -23,6 +23,16 @@ test("Clean Dashboard: chosen buttons on home, no top menu bar, choice is saved"
   await expect(page.getByRole("menubar")).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("clean-home.png") });
 
+  // Old top-bar shortcuts are buttons too: Size wise Stock opens its window over the home page.
+  await expect(board.getByRole("button", { name: "Quick Stock" })).toBeVisible();
+  await expect(board.getByRole("button", { name: "Quick Sale" })).toBeVisible();
+  await board.getByRole("button", { name: "Size wise Stock" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: testInfo.outputPath("clean-size-stock.png") });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
   // The shop picks its own buttons.
   await page.getByRole("button", { name: "Choose buttons" }).filter({ visible: true }).click();
   const dialog = page.getByRole("dialog", { name: "Choose home page buttons" });
