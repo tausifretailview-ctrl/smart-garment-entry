@@ -20,7 +20,6 @@ import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import { Calendar } from "@/components/ui/calendar";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -1509,33 +1508,35 @@ export default function SaleReturnEntry() {
 
   if (editLoading) {
     return (
-      <div className={cn(entryPageShellClass, "bg-white sale-order-readable min-h-0 relative")} data-entry-form>
+      <div className={cn(entryPageShellClass, "bg-slate-50 sale-return-page bill-text-premium min-h-0 relative")} data-entry-form>
         <FormPageSkeleton groups={2} fieldsPerGroup={4} className="bg-white" />
       </div>
     );
   }
 
   return (
-    <div className={cn(entryPageShellClass, "bg-white sale-order-readable min-h-0 relative")} data-entry-form>
+    <div className={cn(entryPageShellClass, "bg-slate-50 sale-return-page bill-text-premium min-h-0 relative")} data-entry-form>
       <BillQuickTabs />
-      <header className="bg-white border-b-2 border-black shrink-0 flex flex-col">
+      {/* Same dark header bar as Sale Bill / Purchase Bill (Tausif, 22 Dec 2026: switching tabs
+          should not jump between a white page with the side menu and a full dark bill page). */}
+      <header className="bg-gradient-to-r from-slate-900 to-slate-800 shrink-0 flex flex-col">
         <div className={cn("entry-page-header-row h-[52px] flex items-center gap-2", entryPageSectionX)}>
           <div className="entry-page-header-leading flex items-center gap-2 sm:gap-3 min-w-0">
             <Button
               variant="ghost"
               size="sm"
               onClick={() => orgNavigate("/sale-returns")}
-              className="h-8 shrink-0 text-black hover:text-black hover:bg-black/5 border border-black/20 text-xs gap-1.5 font-bold"
+              className="h-8 shrink-0 text-white/70 hover:text-white hover:bg-white/10 border border-white/15 text-xs gap-1.5"
             >
               <ChevronLeft className="h-4 w-4" />
-              <span className="hidden sm:inline">Dashboard</span>
+              <span className="hidden sm:inline">Returns List</span>
             </Button>
-            <div className="w-px h-6 bg-black/15 shrink-0" />
-            <RotateCcw className="h-5 w-5 text-black shrink-0" />
-            <span className="text-black font-bold text-[15px] whitespace-nowrap hidden md:inline">
+            <div className="w-px h-6 bg-white/15 shrink-0" />
+            <RotateCcw className="h-5 w-5 text-rose-300 shrink-0" />
+            <span className="text-white font-bold text-[15px] whitespace-nowrap hidden md:inline">
               {isEditMode ? "Edit Sale Return" : "Sale Return Entry"}
             </span>
-            <span className="border-2 border-black text-black font-mono text-[11px] font-bold px-3 py-1 rounded-md shrink-0">
+            <span className="bg-rose-600 text-white font-mono text-[11px] font-bold px-3 py-1 rounded-md shrink-0">
               {nextReturnNumber || "NEW"}
             </span>
           </div>
@@ -1543,10 +1544,10 @@ export default function SaleReturnEntry() {
       </header>
 
       <main className={entryPageMainClass}>
-        <section className={cn("bg-white border-b border-black/10 py-2 shrink-0 shadow-sm", entryPageSectionX)}>
-          <div className="flex flex-wrap lg:flex-nowrap items-end gap-3">
-            <div className="space-y-1 flex-1 min-w-[120px]">
-              <Label htmlFor="return_number" className="text-[14px] font-bold text-black">Return No.</Label>
+        <section className={cn("sale-return-details-section bg-white border-b border-slate-100 py-2 shrink-0 shadow-sm", entryPageSectionX)}>
+          <div className="entry-vasy-key-fields flex flex-wrap 2xl:flex-nowrap items-start gap-3">
+            <div className="entry-key-field entry-key-field--doc-no space-y-1 flex-[0.8] min-w-[150px]">
+              <Label htmlFor="return_number" className="entry-key-label text-[13px] font-semibold text-slate-500">Return No.</Label>
               <Input
                 id="return_number"
                 data-testid="sale-return-number"
@@ -1556,21 +1557,21 @@ export default function SaleReturnEntry() {
                 maxLength={40}
                 title={canTypeReturnNumber ? "Next number shown. Type your own number to use it instead." : undefined}
                 className={cn(
-                  "h-10 font-mono font-bold text-sm border-black/20",
-                  canTypeReturnNumber ? "bg-white" : "bg-neutral-50",
+                  "h-10 font-mono font-bold text-sm",
+                  canTypeReturnNumber ? "bg-white" : "bg-slate-50",
                 )}
               />
             </div>
 
-            <div className="space-y-1 flex-[1.5] min-w-[160px]">
-              <Label className="text-[14px] font-bold text-black">Customer (Optional)</Label>
+            <div className="entry-key-field entry-key-field--party space-y-1 flex-[1.6] min-w-[190px]">
+              <Label className="entry-key-label text-[13px] font-semibold text-slate-500">Customer (Optional)</Label>
               <Popover open={customerSearchOpen} onOpenChange={setCustomerSearchOpen}>
                 <PopoverTrigger asChild>
                   <Button
                     variant="outline"
                     role="combobox"
                     aria-expanded={customerSearchOpen}
-                    className="w-full justify-between font-normal h-10 text-sm border-black/20"
+                    className="w-full justify-between font-normal h-10 text-sm"
                   >
                     {selectedCustomer
                       ? customers.find((c) => c.id === selectedCustomer)?.customer_name || "Selected"
@@ -1631,14 +1632,14 @@ export default function SaleReturnEntry() {
               </Popover>
             </div>
 
-            <div className="space-y-1 flex-1 min-w-[140px]">
-              <Label className="text-[14px] font-bold text-black">Return Date</Label>
+            <div className="entry-key-field entry-key-field--date space-y-1 flex-1 min-w-[175px]">
+              <Label className="entry-key-label text-[13px] font-semibold text-slate-500">Return Date</Label>
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
                     variant="outline"
                     className={cn(
-                      "w-full h-10 justify-start text-left font-normal border-black/20",
+                      "w-full h-10 justify-start text-left font-normal",
                       !returnDate && "text-muted-foreground",
                     )}
                   >
@@ -1657,10 +1658,10 @@ export default function SaleReturnEntry() {
               </Popover>
             </div>
 
-            <div className="space-y-1 flex-1 min-w-[140px]">
-              <Label className="text-[14px] font-bold text-black">Tax Type</Label>
+            <div className="space-y-1 flex-1 min-w-[170px]">
+              <Label className="entry-key-label text-[13px] font-semibold text-slate-500">Tax Type</Label>
               <Select value={taxType} onValueChange={(value: "exclusive" | "inclusive") => setTaxType(value)}>
-                <SelectTrigger className="h-10 border-black/20">
+                <SelectTrigger className="h-10">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -1674,8 +1675,7 @@ export default function SaleReturnEntry() {
               <DocGodownField
                 label="Return into"
                 className="flex-1 min-w-[150px]"
-                labelClassName="text-black font-bold"
-                triggerClassName="border-black/20"
+                labelClassName="entry-key-label"
                 choices={returnGodown.choices}
                 value={returnGodown.value}
                 mainId={returnGodown.mainId}
@@ -1686,19 +1686,17 @@ export default function SaleReturnEntry() {
                 godownHint={(name) => `When you save, the returned goods go into ${name}.`}
               />
             )}
-          </div>
 
-          <div className="mt-3 flex flex-wrap lg:flex-nowrap items-end gap-3">
-            <div className="space-y-1 flex-[2] min-w-[220px]">
-              <Label className="text-[14px] font-bold text-black">Original Sale Number (Optional)</Label>
-              <p className="text-[11px] text-black/55 leading-snug">
-                Enter sale number and click Load Items to auto-populate products for return selection.
-              </p>
+            <div
+              className="entry-key-field space-y-1 flex-[1.9] min-w-[260px]"
+              title="Enter the sale number and click Load Items to pick the products being returned."
+            >
+              <Label className="entry-key-label text-[13px] font-semibold text-slate-500">Original Sale No. (Optional)</Label>
               <div className="flex gap-2">
                 <Input
-                  placeholder="e.g. INV/25-26/123 or POS/25-26/34"
+                  placeholder="INV/25-26/123 or POS/25-26/34"
                   value={originalSaleNumber}
-                  className="no-uppercase h-10 border-black/20"
+                  className="no-uppercase h-10 min-w-0"
                   onChange={(e) => {
                     setOriginalSaleNumber(e.target.value);
                     setOriginalSaleId("");
@@ -1719,7 +1717,7 @@ export default function SaleReturnEntry() {
                   type="button"
                   onClick={loadSaleByNumber}
                   disabled={saleLoading || !originalSaleNumber.trim()}
-                  className="h-10 px-4 flex items-center gap-2 shrink-0 bg-black text-white hover:bg-black/90 font-bold"
+                  className="h-10 px-3 flex items-center gap-1.5 shrink-0 bg-blue-600 text-white hover:bg-blue-700 font-bold"
                 >
                   {saleLoading ? (
                     <>
@@ -1729,26 +1727,26 @@ export default function SaleReturnEntry() {
                   ) : (
                     <>
                       <Search className="h-4 w-4" />
-                      Load Items
+                      Load
                     </>
                   )}
                 </Button>
               </div>
               {saleLoaded && (
-                <p className="text-[11px] text-emerald-700 font-semibold mt-1">
-                  Sale items loaded — select lines below and add to return.
+                <p className="text-[12px] text-emerald-700 font-semibold mt-1 whitespace-nowrap">
+                  Items loaded: pick lines below.
                 </p>
               )}
             </div>
 
-            <div className="space-y-1 flex-[1.5] min-w-[180px]">
-              <Label className="text-[14px] font-bold text-black">Notes</Label>
-              <Textarea
+            <div className="space-y-1 flex-1 min-w-[140px]">
+              <Label className="entry-key-label text-[13px] font-semibold text-slate-500">Notes</Label>
+              <Input
                 placeholder="Reason for return, notes..."
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                rows={2}
-                className="min-h-[40px] resize-none border-black/20 text-sm"
+                className="no-uppercase h-10 text-sm"
+                data-testid="sale-return-notes"
               />
             </div>
           </div>
@@ -1883,10 +1881,10 @@ export default function SaleReturnEntry() {
           </section>
         )}
 
-        <section className={cn("bg-neutral-50 border-b border-black/10 py-3 shrink-0", entryPageSectionX)}>
+        <section className={cn("sale-bill-toolbar bg-slate-50 border-b border-slate-200 py-2 shrink-0", entryPageSectionX)}>
           <form onSubmit={handleBarcodeSubmit} className="flex items-center gap-3 flex-wrap">
             <div className="relative flex-1 min-w-[280px]">
-              <Barcode className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-black/40 pointer-events-none" />
+              <Barcode className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
               <Input
                 ref={barcodeInputRef}
                 type="text"
@@ -1924,7 +1922,7 @@ export default function SaleReturnEntry() {
                     barcodeScanner.reset();
                   }
                 }}
-                className="pl-10 h-10 text-sm bg-white border-black/20 uppercase font-semibold"
+                className="pl-10 h-10 text-sm bg-white uppercase font-semibold"
                 autoFocus
                 autoComplete="off"
               />
@@ -1933,48 +1931,87 @@ export default function SaleReturnEntry() {
               onBarcodeScanned={(barcode) => {
                 void searchAndAddProduct(barcode);
               }}
-              className="h-10 border-black/20"
+              className="h-10"
             />
             <Button
               type="submit"
-              className="h-10 px-5 bg-black text-white hover:bg-black/90 font-bold shrink-0"
+              className="h-10 px-5 bg-slate-900 text-white hover:bg-slate-800 font-bold shrink-0"
             >
               Add
             </Button>
-            <div className="flex items-center gap-2 bg-black text-white px-4 py-2 rounded-lg ml-auto shrink-0">
-              <span className="text-[12px] font-bold opacity-80">Total Qty</span>
+            {/* Pick a product by name (was a button under the lines; moved up to give the lines more room). */}
+            {returnItems.length > 0 && (
+              <Popover open={searchOpen} onOpenChange={setSearchOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 px-4 font-bold gap-1.5 shrink-0"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Add Product
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[400px] p-0" align="end">
+                  <Command>
+                    <CommandInput placeholder="Search products..." value={searchTerm} onValueChange={setSearchTerm} />
+                    <CommandList>
+                      <CommandEmpty>No products found</CommandEmpty>
+                      <CommandGroup>
+                        {filteredProducts.map((product) => {
+                          const productVariants = variants.filter((v) => v.product_id === product.id);
+                          return productVariants.map((variant) => (
+                            <CommandItem key={variant.id} onSelect={() => addProduct(product.id, variant.id)}>
+                              <div className="flex-1">
+                                <div className="font-medium">{product.product_name}</div>
+                                <div className="text-sm text-muted-foreground">
+                                  Size: {variant.size} | Price: ₹{variant.sale_price}
+                                  {variant.barcode && ` | ${variant.barcode}`}
+                                </div>
+                              </div>
+                            </CommandItem>
+                          ));
+                        })}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+            )}
+            <div className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg ml-auto shrink-0">
+              <span className="text-[12px] font-semibold text-white/80">Total Qty</span>
               <span className="font-black tabular-nums text-[16px]">{totalReturnQty}</span>
             </div>
           </form>
         </section>
 
-        <section className={cn("flex-1 min-h-0 pb-2 overflow-hidden bg-neutral-100 relative w-full min-w-0", entryPageSectionX)}>
-          <div className="h-full w-full min-w-0 overflow-x-auto overflow-y-auto isolate rounded-lg border border-black/15 shadow-sm bg-white">
+        <section className={cn("sale-return-lines-panel flex-1 min-h-0 py-2 overflow-hidden bg-slate-100 relative w-full min-w-0 flex flex-col", entryPageSectionX)}>
+          <div className="flex-1 min-h-0 w-full min-w-0 overflow-x-auto overflow-y-auto isolate rounded-lg border border-slate-200 shadow-sm bg-white">
             {returnItems.length > 0 ? (
               <Table className="table-fixed w-full min-w-[1000px] border-separate border-spacing-0 erp-desktop-table erp-entry-lines-table">
                 <TableHeader className="sticky top-0 z-10">
-                  <TableRow className="bg-white border-b-2 border-black hover:bg-white">
-                    <TableHead className="w-[40px] text-center !text-[15px] uppercase font-bold text-black h-11">#</TableHead>
-                    <TableHead className="min-w-[160px] text-left !text-[15px] uppercase font-bold text-black h-11">Product</TableHead>
-                    <TableHead className="w-[70px] text-center !text-[15px] uppercase font-bold text-black h-11">Size</TableHead>
-                    <TableHead className="w-[80px] text-center !text-[15px] uppercase font-bold text-black h-11">Color</TableHead>
-                    <TableHead className="w-[110px] text-center !text-[15px] uppercase font-bold text-black h-11">Barcode</TableHead>
-                    <TableHead className="w-[80px] text-center text-[13px] uppercase font-bold text-black h-11">Qty</TableHead>
+                  <TableRow className="sale-return-head-row bg-slate-900 hover:bg-slate-900">
+                    <TableHead className="w-[40px] text-center !text-[15px] uppercase font-bold text-white h-11">#</TableHead>
+                    <TableHead className="min-w-[160px] text-left !text-[15px] uppercase font-bold text-white h-11">Product</TableHead>
+                    <TableHead className="w-[70px] text-center !text-[15px] uppercase font-bold text-white h-11">Size</TableHead>
+                    <TableHead className="w-[80px] text-center !text-[15px] uppercase font-bold text-white h-11">Color</TableHead>
+                    <TableHead className="w-[110px] text-center !text-[15px] uppercase font-bold text-white h-11">Barcode</TableHead>
+                    <TableHead className="w-[80px] text-center text-[13px] uppercase font-bold text-white h-11">Qty</TableHead>
                     {showMrpCol && (
-                      <TableHead className="w-[90px] text-right text-[13px] uppercase font-bold text-black h-11" data-testid="sale-return-col-mrp">MRP</TableHead>
+                      <TableHead className="w-[90px] text-right text-[13px] uppercase font-bold text-white h-11" data-testid="sale-return-col-mrp">MRP</TableHead>
                     )}
-                    <TableHead className="w-[96px] text-right text-[13px] uppercase font-bold text-black h-11 bg-neutral-100">Price</TableHead>
+                    <TableHead className="w-[96px] text-right text-[13px] uppercase font-bold text-white h-11">Price</TableHead>
                     {showDiscColumn && (
-                      <TableHead className="w-[80px] text-center text-[13px] uppercase font-bold text-black h-11" data-testid="sale-return-col-disc">Disc %</TableHead>
+                      <TableHead className="w-[80px] text-center text-[13px] uppercase font-bold text-white h-11" data-testid="sale-return-col-disc">Disc %</TableHead>
                     )}
-                    <TableHead className="w-[64px] text-center text-[13px] uppercase font-bold text-black h-11">GST%</TableHead>
-                    <TableHead className="w-[96px] text-right text-[13px] uppercase font-bold text-black h-11 border-l-2 border-black bg-neutral-100">Total</TableHead>
-                    <TableHead className="w-[40px] h-11" />
+                    <TableHead className="w-[64px] text-center text-[13px] uppercase font-bold text-white h-11">GST%</TableHead>
+                    <TableHead className="w-[96px] text-right text-[13px] uppercase font-bold text-white h-11 bg-blue-700">Total</TableHead>
+                    <TableHead className="w-[40px] h-11 bg-slate-900" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {returnItems.map((item, index) => (
-                    <TableRow key={index} className="border-b border-black/5">
+                    <TableRow key={index} className="border-b border-slate-100">
                       <TableCell className="text-center text-black/60 font-mono !text-[15px] py-1.5">{index + 1}</TableCell>
                       <TableCell className="font-bold !text-[17px] text-black py-1.5 leading-snug">{item.productName}</TableCell>
                       <TableCell className="text-center !text-[16px] font-mono font-semibold text-black py-1.5">{item.size}</TableCell>
@@ -2054,7 +2091,7 @@ export default function SaleReturnEntry() {
                 </TableBody>
               </Table>
             ) : (
-              <div className="flex flex-col items-center justify-center py-16 text-black/45">
+              <div className="flex flex-col items-center justify-center py-16 text-slate-400">
                 <Search className="h-10 w-10 mb-3 opacity-40" />
                 <p className="text-sm font-semibold">Scan barcode or search products to add return lines</p>
                 <p className="text-xs mt-1">Or load items from an original sale invoice above</p>
@@ -2063,7 +2100,7 @@ export default function SaleReturnEntry() {
                     <Button
                       type="button"
                       size="sm"
-                      className="mt-4 h-9 px-4 bg-black text-white hover:bg-black/90 font-bold gap-1.5"
+                      className="mt-4 h-9 px-4 bg-slate-900 text-white hover:bg-slate-800 font-bold gap-1.5"
                     >
                       <Plus className="h-4 w-4" />
                       Add Product
@@ -2097,53 +2134,13 @@ export default function SaleReturnEntry() {
               </div>
             )}
           </div>
-          {returnItems.length > 0 && (
-            <div className="flex justify-end pt-2">
-              <Popover open={searchOpen} onOpenChange={setSearchOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="h-9 px-4 bg-black text-white hover:bg-black/90 font-bold gap-1.5"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Add Product
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-[400px] p-0" align="end">
-                  <Command>
-                    <CommandInput placeholder="Search products..." value={searchTerm} onValueChange={setSearchTerm} />
-                    <CommandList>
-                      <CommandEmpty>No products found</CommandEmpty>
-                      <CommandGroup>
-                        {filteredProducts.map((product) => {
-                          const productVariants = variants.filter((v) => v.product_id === product.id);
-                          return productVariants.map((variant) => (
-                            <CommandItem key={variant.id} onSelect={() => addProduct(product.id, variant.id)}>
-                              <div className="flex-1">
-                                <div className="font-medium">{product.product_name}</div>
-                                <div className="text-sm text-muted-foreground">
-                                  Size: {variant.size} | Price: ₹{variant.sale_price}
-                                  {variant.barcode && ` | ${variant.barcode}`}
-                                </div>
-                              </div>
-                            </CommandItem>
-                          ));
-                        })}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
-            </div>
-          )}
         </section>
       </main>
 
-      <footer className="entry-page-footer sale-order-footer shrink-0 relative z-40">
-        <div className="bg-white text-black border-t-2 border-black w-full">
+      <footer className="entry-page-footer shrink-0 relative z-40 shadow-[0_-10px_30px_rgba(0,0,0,0.4)]">
+        <div className="bg-gradient-to-r from-slate-800 to-slate-900 text-white border-t-2 border-rose-500 w-full">
           <div className="flex items-center justify-between px-4 py-3 gap-4 w-full min-w-0 flex-wrap">
-            <div className="flex items-center gap-3 shrink-0 text-[14px] font-bold text-black/70">
+            <div className="flex items-center gap-3 shrink-0 text-[14px] font-bold text-slate-300">
               {returnItems.length === 0 ? (
                 <span>No items added yet</span>
               ) : (
@@ -2153,53 +2150,53 @@ export default function SaleReturnEntry() {
               )}
             </div>
             <div className="flex items-center gap-4 shrink-0 ml-auto">
-              <div className="hidden md:flex flex-col gap-0.5 pl-4 border-l border-black/15">
+              <div className="hidden md:flex flex-col gap-0.5 pl-4 border-l border-slate-600">
                 <div className="flex items-center justify-between gap-3 min-w-[120px]">
-                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-black/70">Items</span>
+                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-slate-300">Items</span>
                   <span className="text-[16px] font-extrabold tabular-nums">{returnItems.length}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3 min-w-[120px]">
-                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-black/70">Total Qty</span>
+                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-slate-300">Total Qty</span>
                   <span className="text-[16px] font-extrabold tabular-nums">{totalReturnQty}</span>
                 </div>
               </div>
-              <div className="hidden lg:flex flex-col gap-0.5 pl-4 border-l border-black/15">
+              <div className="hidden lg:flex flex-col gap-0.5 pl-4 border-l border-slate-600">
                 <div className="flex items-center justify-between gap-3 min-w-[140px]">
-                  <span className="text-[13px] uppercase tracking-wide font-extrabold text-black/70">Gross</span>
+                  <span className="text-[13px] uppercase tracking-wide font-extrabold text-slate-300">Gross</span>
                   <span className="text-[18px] font-extrabold tabular-nums">₹{totals.grossAmount.toFixed(0)}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3 min-w-[140px]">
-                  <span className="text-[13px] uppercase tracking-wide font-extrabold text-black/70">GST</span>
+                  <span className="text-[13px] uppercase tracking-wide font-extrabold text-slate-300">GST</span>
                   <span className="text-[18px] font-extrabold tabular-nums">₹{totals.gstAmount.toFixed(0)}</span>
                 </div>
               </div>
-              <div className="pl-4 border-l-2 border-black flex flex-col items-end shrink-0">
-                <span className="text-[13px] font-extrabold uppercase tracking-wide text-black underline underline-offset-2">
+              <div className="pl-4 border-l-2 border-rose-500/60 flex flex-col items-end shrink-0">
+                <span className="text-[13px] font-extrabold uppercase tracking-wide text-yellow-400 underline decoration-yellow-400/40 underline-offset-2">
                   Net Return
                 </span>
-                <span className="text-[36px] font-black font-mono tabular-nums leading-none text-black tracking-tighter">
+                <span className="text-[36px] font-black font-mono tabular-nums leading-none text-rose-300 tracking-tighter">
                   ₹{displayNetAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
             </div>
           </div>
         </div>
-        <div className="bg-neutral-100 border-t border-black/10 flex flex-wrap items-center px-4 py-2.5 gap-x-3 gap-y-1.5">
-          <div className="flex items-center gap-2.5 !text-[17px] text-black font-mono flex-1 min-w-0 overflow-x-auto whitespace-nowrap">
+        <div className="bg-slate-950 flex flex-wrap items-center px-4 py-2 gap-x-3 gap-y-1.5">
+          <div className="flex items-center gap-2.5 text-[15px] text-slate-300 font-mono flex-1 min-w-0 overflow-x-auto whitespace-nowrap">
             <span>
-              Gross <span className="font-extrabold">₹{totals.grossAmount.toFixed(0)}</span>
+              Gross <span className="text-white font-extrabold">₹{totals.grossAmount.toFixed(0)}</span>
             </span>
-            <span className="text-black/30">=</span>
+            <span className="text-slate-600">=</span>
             <span>
-              Taxable <span className="font-extrabold">₹{taxableAmount.toFixed(2)}</span>
+              Taxable <span className="text-white font-extrabold">₹{taxableAmount.toFixed(2)}</span>
             </span>
-            <span className="text-black/30">+</span>
+            <span className="text-slate-600">+</span>
             <span>
-              GST <span className="font-extrabold">₹{totals.gstAmount.toFixed(2)}</span>
+              GST <span className="text-white font-extrabold">₹{totals.gstAmount.toFixed(2)}</span>
             </span>
-            <span className="text-black/30">=</span>
+            <span className="text-slate-600">=</span>
             <span>
-              Net <span className="font-black">₹{displayNetAmount.toLocaleString("en-IN")}</span>
+              Net <span className="text-emerald-300 font-black">₹{displayNetAmount.toLocaleString("en-IN")}</span>
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0 ml-auto">
@@ -2210,7 +2207,7 @@ export default function SaleReturnEntry() {
                 if (!isEditMode) dropKeepCopy();
                 orgNavigate("/sale-returns");
               }}
-              className="h-9 px-3 text-[13px] font-bold text-red-700 hover:bg-red-50 gap-1.5 border border-red-200"
+              className="h-9 px-3 text-[13px] font-bold text-red-300 hover:bg-red-900/40 hover:text-red-200 gap-1.5"
             >
               <X className="h-4 w-4" />
               Cancel
@@ -2219,7 +2216,7 @@ export default function SaleReturnEntry() {
               size="sm"
               onClick={handleSave}
               disabled={saving || returnItems.length === 0}
-              className="h-9 px-5 text-[14px] bg-black text-white hover:bg-black/90 font-extrabold gap-1.5"
+              className="h-9 px-5 text-[14px] bg-green-600 text-white hover:bg-green-500 font-extrabold gap-1.5 shadow-[0_0_15px_rgba(34,197,94,0.4)]"
             >
               {saving ? (
                 <>
