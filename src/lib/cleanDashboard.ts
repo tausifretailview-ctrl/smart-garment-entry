@@ -26,9 +26,14 @@ export type CleanTile = {
   color: string;
   /** Shown until the shop chooses its own buttons. */
   byDefault?: boolean;
-  /** User right that opens the page, when the path has none in menuPermissions. */
-  right?: string;
+  /** User right that opens the page, when the path has none in menuPermissions (a list: any one opens it). */
+  right?: string | string[];
+  /** A window that opens over the home page (the old top-bar shortcuts) instead of a page. */
+  dialog?: CleanDialog;
 };
+
+/** Top-bar shortcut windows a button can open (Header's Quick Stock / Size Stock / Quick Sale). */
+export type CleanDialog = "quickStock" | "sizeStock" | "quickSale";
 
 export const CLEAN_TILES: CleanTile[] = [
   { path: "sales-invoice", label: "Sale Bill", group: "Sales", icon: "FilePlus2", color: "#16a34a", byDefault: true },
@@ -36,6 +41,7 @@ export const CLEAN_TILES: CleanTile[] = [
   { path: "sales-invoice-dashboard", label: "Sales Register", group: "Sales", icon: "Receipt", color: "#2563eb", byDefault: true },
   { path: "sale-order-entry", label: "Sale Order", group: "Sales", icon: "ClipboardPen", color: "#0d9488", byDefault: true },
   { path: "delivery-challan-dashboard", label: "Delivery Challan", group: "Sales", icon: "Truck", color: "#c026d3", byDefault: true },
+  { path: "dialog:quick-sale", label: "Quick Sale", group: "Sales", icon: "FileText", color: "#0284c7", byDefault: true, dialog: "quickSale", right: ["sales_report_customer", "sales_invoice_dashboard", "pos_sales", "sales_invoice"] },
   { path: "sale-order-dashboard", label: "Sale Orders", group: "Sales", icon: "ClipboardList", color: "#ea580c" },
   { path: "pos-sales", label: "POS Billing", group: "Sales", icon: "ScanBarcode", color: "#7c3aed" },
   { path: "pos-dashboard", label: "POS Bills", group: "Sales", icon: "Receipt", color: "#4f46e5" },
@@ -52,6 +58,8 @@ export const CLEAN_TILES: CleanTile[] = [
   { path: "products", label: "Items", group: "Items & Stock", icon: "Boxes", color: "#4f46e5", byDefault: true },
   { path: "stock-report", label: "Stock List", group: "Items & Stock", icon: "Warehouse", color: "#65a30d", byDefault: true },
   { path: "barcode-printing", label: "Barcodes", group: "Items & Stock", icon: "Barcode", color: "#334155", byDefault: true },
+  { path: "dialog:quick-stock", label: "Quick Stock", group: "Items & Stock", icon: "Box", color: "#0891b2", byDefault: true, dialog: "quickStock", right: "stock_report" },
+  { path: "dialog:size-stock", label: "Size wise Stock", group: "Items & Stock", icon: "LayoutGrid", color: "#ea580c", byDefault: true, dialog: "sizeStock", right: "stock_report" },
   { path: "product-entry", label: "Add Item", group: "Items & Stock", icon: "PackageOpen", color: "#c026d3" },
   { path: "product-master", label: "Product Master", group: "Items & Stock", icon: "ClipboardList", color: "#7c3aed" },
   { path: "stock-analysis", label: "Stock Analysis", group: "Items & Stock", icon: "ChartPie", color: "#0891b2" },
@@ -70,6 +78,7 @@ export const CLEAN_TILES: CleanTile[] = [
   { path: "gst-reports", label: "GST Reports", group: "Reports", icon: "FileSpreadsheet", color: "#2563eb", byDefault: true, right: "gst_reports" },
   { path: "insights", label: "Statistics", group: "Reports", icon: "ChartColumnBig", color: "#dc2626", byDefault: true },
   { path: "item-wise-sales", label: "Item-wise Sales", group: "Reports", icon: "ChartColumnBig", color: "#ea580c" },
+  { path: "account-tally", label: "Account Tally", group: "Reports", icon: "Calculator", color: "#0d9488" },
   { path: "reports", label: "All Reports", group: "Reports", icon: "ChartPie", color: "#0d9488" },
   { path: "settings", label: "Settings", group: "Reports", icon: "Settings", color: "#475569", byDefault: true },
 ];
@@ -103,6 +112,7 @@ export function allowedCleanTiles(
   if (opensAll) return tiles;
   return tiles.filter((t) => {
     const right = t.right ?? getMenuPermissionForPath(t.path);
+    if (Array.isArray(right)) return right.some((r) => hasMenuAccess(r));
     return right ? hasMenuAccess(right) : false;
   });
 }

@@ -31,8 +31,18 @@ describe("Clean Dashboard (home board of chosen buttons)", () => {
 
   it("rights decide which buttons a login can have", () => {
     const some = allowedCleanTiles((id) => id === "sales_invoice" || id === "gst_reports", false);
-    expect(some.map((t) => t.path)).toEqual(["sales-invoice", "gst-reports"]);
+    expect(some.map((t) => t.path)).toEqual(["sales-invoice", "dialog:quick-sale", "gst-reports"]);
     expect(allowedCleanTiles(() => false, true)).toHaveLength(CLEAN_TILES.length);
+  });
+
+  it("has the top-bar shortcut windows as buttons (Quick Stock, Size wise Stock, Quick Sale)", () => {
+    const byDialog = Object.fromEntries(CLEAN_TILES.filter((t) => t.dialog).map((t) => [t.dialog, t]));
+    expect(Object.keys(byDialog).sort()).toEqual(["quickSale", "quickStock", "sizeStock"]);
+    expect(byDialog.sizeStock.label).toBe("Size wise Stock");
+    const stockOnly = allowedCleanTiles((id) => id === "stock_report", false).map((t) => t.path);
+    expect(stockOnly).toEqual(expect.arrayContaining(["dialog:quick-stock", "dialog:size-stock"]));
+    expect(stockOnly).not.toContain("dialog:quick-sale");
+    expect(read("src/components/dashboard/CleanDashboard.tsx")).toMatch(/SizeStockDialog[\s\S]*FloatingStockReport[\s\S]*FloatingSaleReport/);
   });
 
   it("shows the default buttons until the shop chooses, then only the chosen ones", () => {
