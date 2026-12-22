@@ -4048,13 +4048,23 @@ const PurchaseEntry = () => {
         return;
       }
 
+      // Settings → Purchase "Auto focus on product search": the cursor goes back to the
+      // search bar for the next scan (callers call focusSearchBar); don't pull it into QTY.
+      if (autoFocusSearch) {
+        setTimeout(() => {
+          lastQtyInputRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          searchInputRef.current?.focus();
+        }, 120);
+        return;
+      }
+
       setTimeout(() => {
         lastQtyInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
         lastQtyInputRef.current?.focus();
         lastQtyInputRef.current?.select();
       }, 120);
     },
-    [toast, createLineItemRow, mobileERPSettings],
+    [toast, createLineItemRow, mobileERPSettings, autoFocusSearch],
   );
 
   /**
@@ -4537,6 +4547,14 @@ const PurchaseEntry = () => {
       requires_imei: variant.requires_imei === true,
     };
     setLineItems(prev => [...prev, newItem]);
+    if (autoFocusSearch) {
+      // Same barcode series scan with "Auto focus on product search": stay in the search bar.
+      setTimeout(() => {
+        lastQtyInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        searchInputRef.current?.focus();
+      }, 120);
+      return;
+    }
     setTimeout(() => {
       lastQtyInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       lastQtyInputRef.current?.focus();
