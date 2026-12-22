@@ -212,7 +212,7 @@ export function WebsiteMenusPanel({ orgId }: { orgId?: string }) {
             No menus yet. Add a top-level menu or submenu to organize your public store.
           </p>
         ) : (
-          <Table className="w-full min-w-max">
+          <Table className="w-full min-w-max erp-desktop-table">
             <InsightsTableHeader>
               <InsightsStaticTh label="Menu label" />
               <InsightsStaticTh label="Category filter" />
