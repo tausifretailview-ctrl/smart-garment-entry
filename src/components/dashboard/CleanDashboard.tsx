@@ -3,7 +3,9 @@ import {
   Banknote,
   Barcode,
   BookOpenText,
+  Box,
   Boxes,
+  Calculator,
   CalendarRange,
   ChartColumnBig,
   ChartPie,
@@ -15,6 +17,7 @@ import {
   FilePenLine,
   FilePlus2,
   FileSpreadsheet,
+  FileText,
   HandCoins,
   Landmark,
   LayoutGrid,
@@ -48,15 +51,21 @@ import {
   allowedCleanTiles,
   chosenCleanTiles,
   defaultCleanTileChoice,
+  type CleanDialog,
   type CleanTile,
 } from "@/lib/cleanDashboard";
+import { SizeStockDialog } from "@/components/SizeStockDialog";
+import { FloatingStockReport } from "@/components/FloatingStockReport";
+import { FloatingSaleReport } from "@/components/FloatingSaleReport";
 import "./clean-dashboard.css";
 
 const ICONS: Record<string, LucideIcon> = {
   Banknote,
   Barcode,
   BookOpenText,
+  Box,
   Boxes,
+  Calculator,
   CalendarRange,
   ChartColumnBig,
   ChartPie,
@@ -68,8 +77,10 @@ const ICONS: Record<string, LucideIcon> = {
   FilePenLine,
   FilePlus2,
   FileSpreadsheet,
+  FileText,
   HandCoins,
   Landmark,
+  LayoutGrid,
   PackageMinus,
   PackageOpen,
   PackagePlus,
@@ -101,6 +112,12 @@ export function CleanDashboard() {
     DEFAULT_CHOICE,
   );
   const [choosing, setChoosing] = useState(false);
+  /** Open shortcut window (Quick Stock, Size wise Stock, Quick Sale), as on the old top bar. */
+  const [openDialog, setOpenDialog] = useState<CleanDialog | null>(null);
+  const dialogProps = (d: CleanDialog) => ({
+    open: openDialog === d,
+    onOpenChange: (o: boolean) => setOpenDialog(o ? d : null),
+  });
   const today = useMemo(() => new Date(), []);
 
   const allowed = useMemo(
@@ -121,9 +138,9 @@ export function CleanDashboard() {
         type="button"
         className={wide ? "cd-tile cd-tile--wide" : "cd-tile"}
         style={{ "--cd-color": tile.color } as React.CSSProperties}
-        onClick={() => orgNavigate(`/${tile.path}`)}
-        onMouseEnter={() => prefetchTabPage(tile.path, { intent: true })}
-        onFocus={() => prefetchTabPage(tile.path, { intent: true })}
+        onClick={() => (tile.dialog ? setOpenDialog(tile.dialog) : orgNavigate(`/${tile.path}`))}
+        onMouseEnter={tile.dialog ? undefined : () => prefetchTabPage(tile.path, { intent: true })}
+        onFocus={tile.dialog ? undefined : () => prefetchTabPage(tile.path, { intent: true })}
       >
         <Icon className="cd-tile__icon" aria-hidden="true" />
         <span className="cd-tile__label">{tile.label}</span>
@@ -176,6 +193,10 @@ export function CleanDashboard() {
           </div>
         )}
       </div>
+
+      <SizeStockDialog {...dialogProps("sizeStock")} />
+      <FloatingStockReport {...dialogProps("quickStock")} />
+      <FloatingSaleReport {...dialogProps("quickSale")} />
 
       <Dialog open={choosing} onOpenChange={setChoosing}>
         <DialogContent className="max-h-[88vh] max-w-4xl overflow-y-auto">
