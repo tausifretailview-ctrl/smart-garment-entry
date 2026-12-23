@@ -1598,21 +1598,22 @@ export default function SaleOrderEntry() {
       )}
       data-entry-form
     >
-      {/* Dark header bar like Sale Bill / Sale Return; indigo marks this as an order (Dec 2026). */}
-      <header className="bg-gradient-to-r from-slate-900 to-slate-800 border-b-2 border-indigo-500 shrink-0 flex flex-col">
+      {/* Own indigo/violet colours, NOT the dark Sale Bill look (Tausif, 23 Dec 2026: staff mix up
+          the two screens when they look the same). */}
+      <header className="bg-gradient-to-r from-indigo-700 to-violet-700 shrink-0 flex flex-col">
         <div className={cn("entry-page-header-row h-[52px] flex items-center gap-2", entryPageSectionX)}>
           <div className="entry-page-header-leading flex items-center gap-2 sm:gap-3 min-w-0">
             <Button
               variant="ghost"
               size="sm"
               onClick={() => navigate("/sale-order-dashboard")}
-              className="h-8 shrink-0 text-white/80 hover:text-white hover:bg-white/10 border border-white/15 text-xs gap-1.5 font-bold"
+              className="h-8 shrink-0 text-white hover:text-white hover:bg-white/15 border border-white/30 text-xs gap-1.5 font-bold"
             >
               <ChevronLeft className="h-4 w-4" />
               <span className="hidden sm:inline">Dashboard</span>
             </Button>
-            <div className="w-px h-6 bg-white/15 shrink-0" />
-            <ClipboardList className="h-5 w-5 text-indigo-300 shrink-0" />
+            <div className="w-px h-6 bg-white/25 shrink-0" />
+            <ClipboardList className="h-5 w-5 text-white shrink-0" />
             <span className="text-white font-bold text-[15px] whitespace-nowrap hidden md:inline">
               {editingOrderId ? "Edit Sale Order" : "Sale Order"}
             </span>
@@ -1621,7 +1622,7 @@ export default function SaleOrderEntry() {
                 From Quotation
               </Badge>
             )}
-            <span className="bg-indigo-600 text-white font-mono text-[11px] font-bold px-3 py-1 rounded-md shrink-0 shadow-sm">
+            <span className="bg-white text-indigo-700 font-mono text-[11px] font-bold px-3 py-1 rounded-md shrink-0 shadow-sm">
               {orderNumber || "NEW"}
             </span>
           </div>
@@ -1663,7 +1664,7 @@ export default function SaleOrderEntry() {
                 setCustomerPoDate("");
                 setSearchInput("");
               }}
-              className="h-8 text-white/80 hover:text-white hover:bg-white/10 border border-white/15 text-xs gap-1 px-2.5 font-bold"
+              className="h-8 text-white hover:text-white hover:bg-white/15 border border-white/30 text-xs gap-1 px-2.5 font-bold"
             >
               <Plus className="h-3.5 w-3.5" />
               <span className="hidden xl:inline">New</span>
@@ -1880,10 +1881,10 @@ export default function SaleOrderEntry() {
         noBarcode={readBarcodeMode(settings as never) === "none"}
       />
 
-      <section className={cn("flex-1 min-h-0 pt-2 pb-2 overflow-hidden bg-slate-100 relative w-full min-w-0", entryPageSectionX)}>
+      <section className={cn("flex-1 min-h-0 pt-2 pb-2 overflow-hidden bg-indigo-50/60 relative w-full min-w-0", entryPageSectionX)}>
         <div
           ref={tableContainerRef}
-          className="h-full w-full min-w-0 overflow-x-auto overflow-y-auto isolate rounded-lg border border-slate-300 shadow-sm bg-white"
+          className="h-full w-full min-w-0 overflow-x-auto overflow-y-auto isolate rounded-lg border border-indigo-200 shadow-sm bg-white"
         >
           <div className="bg-white min-h-full pb-4 w-full min-w-full">
             {/* Sale Order lines (Dec 2026): same dark header + spreadsheet grid as the Sale Bill.
@@ -1909,7 +1910,7 @@ export default function SaleOrderEntry() {
                 <col style={{ width: 28 }} />
               </colgroup>
               <thead className="sticky top-0 z-10">
-                <tr className="bg-slate-800">
+                <tr className="bg-indigo-700">
                   <th className="text-center px-2">#</th>
                   <th className="text-left px-3">Product</th>
                   <th className="text-center px-2">Barcode</th>
@@ -1951,7 +1952,7 @@ export default function SaleOrderEntry() {
                         key={item.id}
                         className={cn(
                           "group transition-colors",
-                          displayIndex % 2 === 0 ? "bg-white" : "bg-slate-50/70",
+                          displayIndex % 2 === 0 ? "bg-white" : "bg-indigo-50/40",
                         )}
                       >
                         <td className="text-center text-[14px] font-bold text-slate-500 px-2 py-2">{originalIndex + 1}</td>
@@ -2120,13 +2121,13 @@ export default function SaleOrderEntry() {
 
       </main>
 
-      {/* Dark footer like Sale Bill / Sale Return (Dec 2026). */}
-      <footer className="entry-page-footer sale-order-footer shrink-0 relative z-40 shadow-[0_-10px_30px_rgba(0,0,0,0.35)]">
-        <div className="bg-gradient-to-r from-slate-800 to-slate-900 text-white border-t-2 border-indigo-500 w-full">
+      {/* Light footer with indigo accents (not the dark Sale Bill footer). */}
+      <footer className="entry-page-footer sale-order-footer shrink-0 relative z-40 shadow-[0_-8px_24px_rgba(67,56,202,0.12)]">
+        <div className="bg-white text-slate-900 border-t-2 border-indigo-600 w-full">
           <div className="flex items-center justify-between px-4 py-2.5 gap-4 w-full min-w-0 flex-wrap">
             <div className="flex items-end gap-3 shrink-0 overflow-x-auto flex-wrap">
               <div className="flex flex-col gap-1">
-                <span className="text-[12px] font-extrabold uppercase tracking-wide text-slate-300 whitespace-nowrap">Flat Disc %</span>
+                <span className="text-[12px] font-extrabold uppercase tracking-wide text-slate-500 whitespace-nowrap">Flat Disc %</span>
               <Input
                 type="number"
                 min="0"
@@ -2138,11 +2139,11 @@ export default function SaleOrderEntry() {
                   setFlatDiscountAmount(0);
                 }}
                 onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                className="w-[84px] h-10 text-[16px] text-right bg-white text-slate-900 font-extrabold font-mono border-0 rounded-md"
+                className="w-[84px] h-10 text-[16px] text-right bg-white text-slate-900 font-extrabold font-mono border-2 border-indigo-200 rounded-md focus-visible:border-indigo-500"
               />
               </div>
               <div className="flex flex-col gap-1">
-                <span className="text-[12px] font-extrabold uppercase tracking-wide text-slate-300 whitespace-nowrap">Flat Disc ₹</span>
+                <span className="text-[12px] font-extrabold uppercase tracking-wide text-slate-500 whitespace-nowrap">Flat Disc ₹</span>
               <Input
                 type="number"
                 min="0"
@@ -2153,11 +2154,11 @@ export default function SaleOrderEntry() {
                   setFlatDiscountPercent(0);
                 }}
                 onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                className="w-[112px] h-10 text-[16px] text-right bg-white text-slate-900 font-extrabold font-mono border-0 rounded-md"
+                className="w-[112px] h-10 text-[16px] text-right bg-white text-slate-900 font-extrabold font-mono border-2 border-indigo-200 rounded-md focus-visible:border-indigo-500"
               />
               </div>
               <div className="flex flex-col gap-1">
-                <span className="text-[12px] font-extrabold uppercase tracking-wide text-slate-300 whitespace-nowrap">Round</span>
+                <span className="text-[12px] font-extrabold uppercase tracking-wide text-slate-500 whitespace-nowrap">Round</span>
               <Input
                 type="number"
                 step="0.01"
@@ -2165,56 +2166,56 @@ export default function SaleOrderEntry() {
                 placeholder="0"
                 onChange={(e) => setRoundOff(parseFloat(e.target.value) || 0)}
                 onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                className="w-[100px] h-10 text-[16px] text-right bg-white text-slate-900 font-extrabold font-mono border-0 rounded-md"
+                className="w-[100px] h-10 text-[16px] text-right bg-white text-slate-900 font-extrabold font-mono border-2 border-indigo-200 rounded-md focus-visible:border-indigo-500"
               />
               </div>
             </div>
             <div className="flex items-center gap-4 shrink-0 ml-auto">
-              <div className="hidden md:flex flex-col gap-0.5 pl-4 border-l border-slate-600">
+              <div className="hidden md:flex flex-col gap-0.5 pl-4 border-l border-indigo-100">
                 <div className="flex items-center justify-between gap-3 min-w-[120px]">
-                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-slate-300">Items</span>
+                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-slate-500">Items</span>
                   <span className="text-[16px] font-extrabold tabular-nums">{filledOrderItems.length}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3 min-w-[120px]">
-                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-slate-300">Total Qty</span>
+                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-slate-500">Total Qty</span>
                   <span className="text-[16px] font-extrabold tabular-nums">{totalOrderQty}</span>
                 </div>
               </div>
-              <div className="hidden lg:flex flex-col gap-0.5 pl-4 border-l border-slate-600">
+              <div className="hidden lg:flex flex-col gap-0.5 pl-4 border-l border-indigo-100">
                 <div className="flex items-center justify-between gap-3 min-w-[140px]">
-                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-slate-300">Gross</span>
+                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-slate-500">Gross</span>
                   <span className="text-[16px] font-extrabold tabular-nums">₹{grossAmount.toFixed(0)}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3 min-w-[140px]">
-                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-slate-300">Discount</span>
-                  <span className="text-[16px] font-extrabold tabular-nums text-rose-300">-₹{totalDiscount.toFixed(0)}</span>
+                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-slate-500">Discount</span>
+                  <span className="text-[16px] font-extrabold tabular-nums text-rose-600">-₹{totalDiscount.toFixed(0)}</span>
                 </div>
               </div>
-              <div className="pl-4 border-l-2 border-indigo-400/60 flex flex-col items-end shrink-0">
-                <span className="text-[13px] font-extrabold uppercase tracking-wide text-yellow-400">Net Amount</span>
-                <span className="text-[34px] font-black font-mono tabular-nums leading-none text-emerald-300 tracking-tighter">
+              <div className="pl-4 border-l-2 border-indigo-200 flex flex-col items-end shrink-0">
+                <span className="text-[13px] font-extrabold uppercase tracking-wide text-violet-600">Net Amount</span>
+                <span className="text-[34px] font-black font-mono tabular-nums leading-none text-indigo-700 tracking-tighter">
                   ₹{netAmount.toLocaleString("en-IN")}
                 </span>
               </div>
             </div>
           </div>
         </div>
-        <div className="bg-slate-950 flex flex-wrap items-center px-4 py-2 gap-x-3 gap-y-1.5">
-          <div className="hidden xl:flex items-center gap-2 text-[14px] text-slate-300 font-mono flex-1 min-w-0 overflow-hidden whitespace-nowrap">
-            <span>Subtotal <span className="text-white font-extrabold">₹{grossAmount.toFixed(0)}</span></span>
-            <span className="text-slate-600">—</span>
-            <span>Disc <span className="text-white font-extrabold">₹{totalDiscount.toFixed(0)}</span></span>
-            <span className="text-slate-600">+</span>
-            <span>GST <span className="text-white font-extrabold">₹{taxType === "exclusive" ? totalGST.toFixed(0) : "0"}</span></span>
-            <span className="text-slate-600">=</span>
-            <span>Net <span className="text-emerald-300 font-black">₹{netAmount.toLocaleString("en-IN")}</span></span>
+        <div className="bg-indigo-50 border-t border-indigo-100 flex flex-wrap items-center px-4 py-2 gap-x-3 gap-y-1.5">
+          <div className="hidden xl:flex items-center gap-2 text-[14px] text-slate-600 font-mono flex-1 min-w-0 overflow-hidden whitespace-nowrap">
+            <span>Subtotal <span className="text-slate-900 font-extrabold">₹{grossAmount.toFixed(0)}</span></span>
+            <span className="text-slate-400">—</span>
+            <span>Disc <span className="text-slate-900 font-extrabold">₹{totalDiscount.toFixed(0)}</span></span>
+            <span className="text-slate-400">+</span>
+            <span>GST <span className="text-slate-900 font-extrabold">₹{taxType === "exclusive" ? totalGST.toFixed(0) : "0"}</span></span>
+            <span className="text-slate-400">=</span>
+            <span>Net <span className="text-indigo-700 font-black">₹{netAmount.toLocaleString("en-IN")}</span></span>
           </div>
           <div className="flex items-center gap-2 shrink-0 ml-auto">
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setShowNotesSection((prev) => !prev)}
-              className="h-9 px-3 text-[14px] font-bold text-slate-200 hover:text-white hover:bg-white/10 gap-1.5 border border-slate-600"
+              className="h-9 px-3 text-[14px] font-bold text-indigo-800 bg-white hover:bg-indigo-100 gap-1.5 border border-indigo-200"
             >
               <FileText className="h-4 w-4" />
               Notes
@@ -2223,7 +2224,7 @@ export default function SaleOrderEntry() {
               variant="ghost"
               size="sm"
               onClick={() => navigate("/sale-order-dashboard")}
-              className="h-9 px-3 text-[13px] font-bold text-red-300 hover:bg-red-900/40 hover:text-red-200 gap-1.5"
+              className="h-9 px-3 text-[13px] font-bold text-red-600 bg-white hover:bg-red-50 gap-1.5 border border-red-200"
             >
               <X className="h-4 w-4" />
               Cancel
@@ -2232,7 +2233,7 @@ export default function SaleOrderEntry() {
               size="sm"
               onClick={() => void handleSaveAndPrint()}
               disabled={isSaving}
-              className="h-9 px-4 text-[13px] font-extrabold gap-1.5 bg-indigo-600 text-white hover:bg-indigo-500"
+              className="h-9 px-4 text-[13px] font-extrabold gap-1.5 bg-white text-indigo-700 border-2 border-indigo-600 hover:bg-indigo-50"
             >
               <Printer className="h-4 w-4" />
               Save & Print
@@ -2241,7 +2242,7 @@ export default function SaleOrderEntry() {
               size="sm"
               onClick={() => void handleBookSaleOrder()}
               disabled={isSaving}
-              className="h-9 px-5 text-[14px] bg-green-600 text-white hover:bg-green-500 font-extrabold gap-1.5 shadow-[0_0_15px_rgba(34,197,94,0.4)]"
+              className="h-9 px-5 text-[14px] bg-gradient-to-r from-indigo-600 to-violet-600 text-white hover:from-indigo-500 hover:to-violet-500 font-extrabold gap-1.5 shadow-[0_4px_14px_rgba(79,70,229,0.35)]"
             >
               <Save className="h-4 w-4" />
               {isSaving ? "Saving..." : "Book Sale Order"}

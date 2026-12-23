@@ -5963,11 +5963,11 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
   color: hsl(var(--foreground));
 }
 
-/* Sale Order entry (Dec 2026): Sale Bill style — dark header/footer (in the page), slate-800
-   lines header with spreadsheet grid, soft slate field labels, blue Total Qty. Scoped to
+/* Sale Order entry (Dec 2026): its OWN indigo/violet look, kept apart from the dark Sale Bill so
+   staff do not mix the two screens up. Indigo lines header with spreadsheet grid, soft labels. Scoped to
    .sale-order-page so Quotation / Delivery Challan (same search bar) keep their look. */
 .sale-order-page .sale-order-details label {
-  color: rgb(71 85 105) !important; /* slate-600 */
+  color: rgb(67 56 202) !important; /* indigo-700 */
   font-size: 12.5px !important;
   font-weight: 800 !important;
   text-transform: uppercase;
@@ -5989,8 +5989,8 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
   box-shadow: 0 0 0 3px rgb(99 102 241 / 0.18);
 }
 .sale-order-page .entry-bill-search-bar {
-  background: rgb(248 250 252); /* slate-50 */
-  border-color: rgb(226 232 240);
+  background: rgb(238 242 255); /* indigo-50 */
+  border-color: rgb(224 231 255);
   padding-top: 0.5rem;
   padding-bottom: 0.5rem;
 }
@@ -6000,12 +6000,12 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
   border-radius: 0.5rem;
 }
 .sale-order-page .entry-bill-search-bar .entry-bill-total-qty {
-  background: rgb(37 99 235); /* blue-600, as on the Sale Bill */
-  box-shadow: 0 4px 12px rgb(37 99 235 / 0.25);
+  background: rgb(79 70 229); /* indigo-600 */
+  box-shadow: 0 4px 12px rgb(79 70 229 / 0.25);
 }
 .sale-order-page table.sale-order-lines thead th {
   height: 44px;
-  background: rgb(30 41 59); /* slate-800 */
+  background: rgb(67 56 202); /* indigo-700 */
   color: #ffffff !important;
   font-size: 13px !important;
   font-weight: 800;
@@ -6057,4 +6057,13 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
   height: 12px;
   margin-left: 0;
   flex-shrink: 0;
+}
+.sale-order-page table.sale-order-lines thead th {
+  border-right-color: rgb(99 102 241) !important; /* indigo-500 */
+}
+.sale-order-page table.sale-order-lines tbody td {
+  border-color: rgb(224 231 255); /* indigo-100 */
+}
+.sale-order-page table.sale-order-lines tbody tr:hover > td {
+  background-color: rgb(238 242 255 / 0.7);
 }
