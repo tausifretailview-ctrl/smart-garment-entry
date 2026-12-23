@@ -2,10 +2,10 @@
 --
 -- 1) get_invoice_dashboard_stats: "does this customer receipt name this bill" ran ILIKE for every
 --    bill x receipt of a customer, lower-casing both texts each time. Each text is now lower-cased
---    once. A bill number holding an ILIKE wildcard still uses ILIKE.
+--    once. A bill number holding an ILIKE wildcard still uses ILIKE. Nested loops are off.
 -- 2) get_pos_dashboard_stats: the dates sat inside an OR (a search ignores them), so no index
 --    could use them and every POS bill of the shop was read. The same limits are now also
---    written plainly.
+--    written plainly. plpgsql, so each call is planned for its own dates.
 -- Otherwise copied from 20271228120000_dashboard_totals_speed.sql and 20270306120000_dc_only_user.sql.
 
 CREATE OR REPLACE FUNCTION public.get_invoice_dashboard_stats(
@@ -21,6 +21,10 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 STABLE
 SET search_path = public
+-- The planner guesses 1 receipt where there are thousands and then picks nested loops
+-- (every bill x every receipt). Hash joins are right for every shop size here.
+SET enable_nestloop = off
+SET jit = off
 AS $$
 DECLARE
   v_search text := COALESCE(
@@ -94,17 +98,6 @@ BEGIN
     FROM filtered_sales
     WHERE customer_id IS NOT NULL
   ),
-  items_gross AS (
-    -- Scoped: only sales where sale_return_adjust > 0 (output-identical; see file header).
-    SELECT
-      si.sale_id,
-      SUM(COALESCE(si.quantity, 0) * COALESCE(si.mrp, 0))::numeric AS items_gross
-    FROM sale_items si
-    INNER JOIN filtered_sales fs ON fs.id = si.sale_id
-    WHERE si.deleted_at IS NULL
-      AND COALESCE(fs.sale_return_adjust, 0) > 0
-    GROUP BY si.sale_id
-  ),
   -- Only vouchers pointing at filtered sales or their customers (uuid IN — indexable).
   -- Do NOT scan all org receipts with description ILIKE sale_number.
   receipt_rows AS (
@@ -149,7 +142,6 @@ BEGIN
     SELECT r.*, lower(r.description) COLLATE "C" AS description_lower
     FROM receipt_rows r
     WHERE r.description IS NOT NULL
-      AND r.reference_id IN (SELECT id FROM customer_ids)
   ),
   -- Same pairs as the old single join "rr.reference_id = fs.id OR (customer receipt
   -- naming the bill)", split in two so each half is a hash join. The OR forced a
@@ -227,7 +219,6 @@ BEGIN
   reconciled_base AS (
     SELECT
       fs.*,
-      ig.items_gross,
       COALESCE(rs.cash, 0) AS split_cash,
       COALESCE(rs.cn, 0) AS split_cn,
       COALESCE(rs.adv, 0) AS split_adv,
@@ -244,10 +235,15 @@ BEGIN
         COALESCE(rs.cn, 0),
         COALESCE(rs.adv, 0),
         COALESCE(rs.discount, 0),
-        ig.items_gross
+        -- Only bills with a return adjusted need it. A lookup per bill, not a join: joins here
+        -- are hash joins (enable_nestloop off), which would read every shop's bill items.
+        CASE WHEN COALESCE(fs.sale_return_adjust, 0) > 0 THEN (
+          SELECT SUM(COALESCE(si.quantity, 0) * COALESCE(si.mrp, 0))::numeric
+          FROM sale_items si
+          WHERE si.sale_id = fs.id AND si.deleted_at IS NULL
+        ) END
       ) AS outstanding
     FROM filtered_sales fs
-    LEFT JOIN items_gross ig ON ig.sale_id = fs.id
     LEFT JOIN receipt_splits rs ON rs.sale_id = fs.id
   ),
   reconciled AS (
@@ -326,12 +322,17 @@ CREATE OR REPLACE FUNCTION public.get_pos_dashboard_stats(
   p_customer_id uuid DEFAULT NULL
 )
 RETURNS json
-LANGUAGE sql
+LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path = public
+-- Plan with the real dates: a shop's one day and its all time need different plans.
+SET plan_cache_mode = force_custom_plan
+-- One small query: compiling it takes longer than running it.
+SET jit = off
 AS $fn$
-SELECT COALESCE((
+BEGIN
+RETURN COALESCE((
   WITH params AS (
     SELECT
       NULLIF(trim(p_search), '') AS v_search,
@@ -631,7 +632,8 @@ SELECT COALESCE((
   'upiBillCount', 0,
   'salesmanFilterApplied', true,
   'dcHideApplied', true
-))
+));
+END;
 $fn$;
 
 REVOKE ALL ON FUNCTION public.get_invoice_dashboard_stats(uuid, timestamptz, timestamptz, jsonb, text, uuid) FROM PUBLIC, anon;
