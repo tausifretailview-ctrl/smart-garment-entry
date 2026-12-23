@@ -199,6 +199,16 @@ export function shareBoxQty<T extends { id: string; stock_qty?: number | null }>
 /** Settings → Field Sales: size sheet by size group only, no MRP or sale rate (off by default). */
 export const FIELD_SALES_SIZE_SHEET_BY_GROUP_SETTING = "field_sales_size_sheet_by_group" as const;
 
+/**
+ * Settings → Field Sales: one search result per product name AND brand (G&D SPUNK and WELCOME
+ * SPUNK as two rows). Off by default: one row per name with every brand in it.
+ */
+export const FIELD_SALES_SEARCH_BY_BRAND_SETTING = "field_sales_search_by_brand" as const;
+
+export function readFieldSalesSearchByBrand(saleSettings: Record<string, unknown> | null | undefined): boolean {
+  return saleSettings?.[FIELD_SALES_SEARCH_BY_BRAND_SETTING] === true;
+}
+
 export function readFieldSalesSizeSheetByGroup(saleSettings: Record<string, unknown> | null | undefined): boolean {
   return saleSettings?.[FIELD_SALES_SIZE_SHEET_BY_GROUP_SETTING] === true;
 }

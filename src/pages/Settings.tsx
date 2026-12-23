@@ -509,6 +509,8 @@ interface SaleSettings {
   field_sales_own_customers_only?: boolean;
   /** Field Sales size sheet: one section per size group, no MRP / rate (salesmanOrderSizeGrid.ts). */
   field_sales_size_sheet_by_group?: boolean;
+  /** Field Sales search: one result per product name and brand (salesmanOrderSizeGrid.ts). */
+  field_sales_search_by_brand?: boolean;
   /** Size Stock + Field Sales search: one result per article, all brands and size groups together. */
   stock_search_by_article?: boolean;
   /** Size Stock + Field Sales search: one result per article + size group, all brands together. */
@@ -5683,6 +5685,20 @@ export default function Settings() {
                           setSettings({
                             ...settings,
                             sale_settings: { ...settings.sale_settings, field_sales_size_sheet_by_group: checked === true },
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <SettingsToggle
+                        id="field_sales_search_by_brand"
+                        label="Field Sales search: a separate row for each brand"
+                        description="Field Sales app → New Order search: two brands with the same product name (e.g. G&D SPUNK and WELCOME SPUNK) show as two rows, and each size sheet and order card holds only that brand. Off by default: one row with every brand of the name together."
+                        checked={settings.sale_settings?.field_sales_search_by_brand === true}
+                        onCheckedChange={(checked) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: { ...settings.sale_settings, field_sales_search_by_brand: checked === true },
                           })
                         }
                       />
