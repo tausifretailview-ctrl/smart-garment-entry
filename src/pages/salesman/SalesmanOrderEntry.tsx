@@ -43,6 +43,7 @@ import { colorKey, fetchColorImageMap } from "@/lib/data/productColorImages";
 import { SalesmanSizeGridDialog } from "@/components/SalesmanSizeGridDialog";
 import {
   missingSizeCells,
+  readFieldSalesSearchByBrand,
   readFieldSalesSizeSheetByGroup,
   variantsForSalesmanSizeGrid,
   salesmanSizeBoxCount,
@@ -136,6 +137,11 @@ interface Product {
   groupBySizeGroup?: boolean;
   /** Brands in a size-group result (shown under its name). */
   groupBrands?: string[];
+  /**
+   * Settings → Field Sales "a separate row for each brand": this result is the name's products of
+   * one brand (`brand`). The size sheet and the order card keep to that brand.
+   */
+  groupByBrand?: boolean;
 }
 
 interface Variant {
@@ -207,6 +213,8 @@ const orderGroupKey = (item: OrderItem) =>
   item.product.articleKey ||
   (item.product.groupBySizeGroup
     ? `${item.product.product_name}|sg:${item.product.size_group_id ?? ""}`
+    : item.product.groupByBrand
+    ? `${item.product.product_name}|brand:${sameProductName(item.product.brand)}`
     : item.product.product_name);
 
 /** Order lines as one group per article / product name, sizes in garment order within each colour. */
@@ -252,6 +260,11 @@ const SalesmanOrderEntry = () => {
   const { currentOrganization, organizationRole } = useOrganization();
   const { data: settingsData } = useSettings();
   const sizeSheetByGroup = readFieldSalesSizeSheetByGroup(
+    (settingsData as { sale_settings?: Record<string, unknown> } | null)?.sale_settings,
+  );
+  // Settings → Field Sales "a separate row for each brand" (read by the search through a ref).
+  const searchByBrandRef = useRef(false);
+  searchByBrandRef.current = readFieldSalesSearchByBrand(
     (settingsData as { sale_settings?: Record<string, unknown> } | null)?.sale_settings,
   );
   // Field Sales search: one result per article, all brands, size groups and MRPs together; the size
@@ -900,13 +913,16 @@ const SalesmanOrderEntry = () => {
       // saved as its own product (its size is a word of its name) goes under its article instead,
       // so "1990 (2945) 8 BROWN" and "1990 (2845) 6 TAN" are one result, like the Windows search.
       const productMap = new Map<string, { product: Product; variants: Variant[]; names: Set<string> }>();
+      const byBrand = searchByBrandRef.current;
       const groupKeyOf = (v: any): { key: string; article: string | null } => {
         const name = String(v.products.product_name ?? "");
         const sizeless = articleNameOf(name, [v.size], []);
         if (sizeless === name) {
           // One result per article, whatever its size groups and MRPs: the size sheet shows each
-          // size group and MRP as its own section (Dec 2026).
-          return { key: fieldSalesNameGroupKey(name, null, false), article: null };
+          // size group and MRP as its own section (Dec 2026). With "a separate row for each
+          // brand", one result per article and brand.
+          const key = fieldSalesNameGroupKey(name, null, false);
+          return { key: byBrand ? `${key}|brand:${sameProductName(v.products.brand)}` : key, article: null };
         }
         const article = articleNameOf(name, [v.size], [v.color, v.products.color]);
         return { key: `article:${articleKeyOf(article, v.products.brand, v.products.category)}`, article };
@@ -917,7 +933,9 @@ const SalesmanOrderEntry = () => {
           productMap.set(groupKey, {
             product: {
               ...(v.products as Product),
-              ...(article ? { articleKey: groupKey, articleName: article, articleProductIds: [] } : { groupBrands: [] }),
+              ...(article
+                ? { articleKey: groupKey, articleName: article, articleProductIds: [] }
+                : { groupBrands: [], ...(byBrand ? { groupByBrand: true } : {}) }),
             },
             variants: [],
             names: new Set(),
@@ -1111,7 +1129,12 @@ const SalesmanOrderEntry = () => {
         const want = sameProductName(product.product_name);
         // Grouped by size group: every brand's product of the name; only this group's sizes are
         // kept once the sizes are loaded (below).
-        siblingRows = ((siblings || []) as ProductRow[]).filter((row) => sameProductName(row.product_name) === want);
+        siblingRows = ((siblings || []) as ProductRow[]).filter(
+          (row) =>
+            sameProductName(row.product_name) === want &&
+            // A brand's own result: that brand's products only (G&D SPUNK, not WELCOME SPUNK).
+            (!product.groupByBrand || sameProductName(row.brand) === sameProductName(product.brand)),
+        );
       }
 
       let productRows: ProductRow[] = siblingRows.length
