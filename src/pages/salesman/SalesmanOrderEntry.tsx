@@ -42,6 +42,7 @@ import { isUsableImageUrl } from "@/lib/productImages";
 import { colorKey, fetchColorImageMap } from "@/lib/data/productColorImages";
 import { SalesmanSizeGridDialog } from "@/components/SalesmanSizeGridDialog";
 import {
+  missingSizeCells,
   readFieldSalesSizeSheetByGroup,
   variantsForSalesmanSizeGrid,
   salesmanSizeBoxCount,
@@ -149,6 +150,11 @@ interface Variant {
   sale_price: number;
   stock_qty: number;
   isCustomSize?: boolean;
+  /**
+   * A size box the sheet added for a size the colour has no size line for (never imported): saved
+   * like a custom size, but it is one of the sheet's own boxes when the order is edited.
+   */
+  missingSize?: boolean;
   /** Size group of its own product (a price lot can be its own product). */
   size_group_id?: string | null;
 }
@@ -165,7 +171,7 @@ interface OrderItem {
   isCustomSize?: boolean;
 }
 
-function asOrderVariants(cells: MergedSizeGridVariant[]): Variant[] {
+function asOrderVariants(cells: Array<MergedSizeGridVariant & { isCustomSize?: boolean; missingSize?: boolean }>): Variant[] {
   return cells.map((cell) => ({
     id: cell.id,
     product_id: cell.product_id || "",
@@ -177,6 +183,7 @@ function asOrderVariants(cells: MergedSizeGridVariant[]): Variant[] {
     sale_price: cell.sale_price || 0,
     stock_qty: cell.stock_qty || 0,
     size_group_id: cell.size_group_id ?? null,
+    ...(cell.missingSize ? { isCustomSize: true, missingSize: true } : {}),
   }));
 }
 
@@ -1044,7 +1051,8 @@ const SalesmanOrderEntry = () => {
 
   /** Reopen the size sheet for a product on the order, with its quantities filled in. */
   const editSizes = (group: OrderGroup) => {
-    const gridItems = group.items.filter((item) => !item.isCustomSize);
+    // A booked "No stock" box (size never imported) is one of the sheet's boxes again.
+    const gridItems = group.items.filter((item) => !item.isCustomSize || item.variant.missingSize);
     const first = (gridItems[0] ?? group.items[0]).product;
     const qty: Record<string, number> = {};
     for (const item of gridItems) {
@@ -1092,7 +1100,7 @@ const SalesmanOrderEntry = () => {
         // that differ only by capitals or spaces ("959" / "959 ") are the same article.
         const { data: siblings, error: siblingError } = await supabase
           .from("products")
-          .select("id, product_name, color, size_group_id")
+          .select("id, product_name, color, size_group_id, brand")
           .eq("organization_id", orgId)
           .eq("status", "active")
           .is("deleted_at", null)
@@ -1230,7 +1238,20 @@ const SalesmanOrderEntry = () => {
           return group && group !== cell.size_group_id ? { ...cell, size_group_id: group } : cell;
         });
       }
-      setSelectedProductVariants(asOrderVariants(cells));
+      // Sizes never imported (an Excel import of only the sizes in stock): a "No stock" box from the
+      // size group and from the article's other colours, booked like "Add another size".
+      const brandById = new Map(productRows.map((row) => [row.id, row.brand ?? null]));
+      const groupSizesById = new Map(
+        shopSizeGroups.map((g) => [
+          g.id,
+          Array.isArray(g.sizes) ? g.sizes.filter((s): s is string | number => typeof s === "string" || typeof s === "number").map(String) : [],
+        ]),
+      );
+      const missing = missingSizeCells(cells, {
+        groupSizes: (id) => groupSizesById.get(id),
+        brandOf: (id) => brandById.get(id),
+      });
+      setSelectedProductVariants(asOrderVariants([...cells, ...missing]));
     } catch (error) {
       console.error("Salesman size grid load failed", error);
     }
@@ -1243,7 +1264,9 @@ const SalesmanOrderEntry = () => {
     // for the order are kept).
     if (editingName) {
       const key = editingName;
-      setOrderItems((prev) => prev.filter((item) => item.isCustomSize || orderGroupKey(item) !== key));
+      setOrderItems((prev) =>
+        prev.filter((item) => (item.isCustomSize && !item.variant.missingSize) || orderGroupKey(item) !== key),
+      );
     }
 
     items.forEach(({ variant, qty }) => {

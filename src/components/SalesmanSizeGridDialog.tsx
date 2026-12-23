@@ -32,6 +32,8 @@ interface Variant {
   color?: string;
   barcode?: string;
   isCustomSize?: boolean;
+  /** A size the colour has no size line for (never imported): "+1 each size" leaves it out. */
+  missingSize?: boolean;
   /** Size group of the box's own product (each price lot can be its own product). */
   size_group_id?: string | null;
 }
@@ -322,7 +324,8 @@ export function SalesmanSizeGridDialog({
   const addSet = (color: string, cells: Variant[] = variantsByColor[color] || []) => {
     setMultiColorQty((prev) => {
       const row = { ...(prev[color] || {}) };
-      for (const v of cells) row[v.id] = String((Number(row[v.id]) || 0) + 1);
+      // A size never imported may not be made in this article at all: booked only by hand.
+      for (const v of cells) if (!v.missingSize) row[v.id] = String((Number(row[v.id]) || 0) + 1);
       return { ...prev, [color]: row };
     });
   };
@@ -345,6 +348,7 @@ export function SalesmanSizeGridDialog({
     setMultiColorQty((prev) => {
       const row = { ...(prev[color] || {}) };
       for (const box of boxes) {
+        if (box.lots.every((v) => v.missingSize)) continue;
         const current = box.lots.reduce((sum, v) => sum + (Number(row[v.id]) || 0), 0);
         for (const [id, q] of Object.entries(shareBoxQty(box.lots, current + 1))) row[id] = q > 0 ? String(q) : "";
       }

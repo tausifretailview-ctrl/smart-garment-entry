@@ -54,7 +54,9 @@ test("Field Sales size sheet by size group only: no prices, a size at two MRPs i
   await expect(sections.nth(0).getByTestId("size-lot-label")).toHaveText("6X10");
   // Sizes 11 and 12 are not in 6X10: they go to 11X14.
   await expect(sections.nth(1).getByTestId("size-lot-label")).toHaveText("11X14");
-  await expect(sheet.getByTestId("size-box")).toHaveCount(7); // 6, 7, 8, 9, 10, 11, 12
+  // 6-12, plus 13 and 14 of 11X14 that have no size line yet (shown as No stock).
+  await expect(sheet.getByTestId("size-box")).toHaveCount(9);
+  await expect(sections.nth(1).getByTestId("size-box").filter({ hasText: "13" })).toContainText("No stock");
   await expect(sheet.getByTestId("size-lot-price")).toHaveCount(0);
   await expect(sheet).not.toContainText("MRP");
   await expect(sheet).not.toContainText("₹");
