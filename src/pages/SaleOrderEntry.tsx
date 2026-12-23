@@ -113,6 +113,8 @@ interface LineItem {
   uom: string;
 }
 
+const SALE_ORDER_LINES_ORDER_KEY = "sale_order_lines_order";
+
 const customerSchema = z.object({
   customer_name: z.string().trim().max(100).optional().or(z.literal("")),
   phone: z.string().trim().max(20).optional().or(z.literal("")).superRefine((value, ctx) => {
@@ -173,6 +175,22 @@ export default function SaleOrderEntry() {
   const printRef = useRef<HTMLDivElement>(null);
   const tableContainerRef = useRef<HTMLDivElement>(null);
   const tableEndRef = useRef<HTMLDivElement>(null);
+  // Line order in the table (sort icon on the search row). Remembered on this computer.
+  const [linesNewestFirst, setLinesNewestFirst] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SALE_ORDER_LINES_ORDER_KEY) !== "asc";
+    } catch {
+      return true;
+    }
+  });
+  const changeLinesNewestFirst = useCallback((value: boolean) => {
+    setLinesNewestFirst(value);
+    try {
+      localStorage.setItem(SALE_ORDER_LINES_ORDER_KEY, value ? "desc" : "asc");
+    } catch {
+      /* storage blocked: keep for this session only */
+    }
+  }, []);
   const barcodeInputRef = useRef<HTMLInputElement>(null);
   const productSearchInputRef = useRef<HTMLInputElement>(null);
   const savingLockRef = useRef(false);
@@ -1848,6 +1866,8 @@ export default function SaleOrderEntry() {
         productSearchInputRef={productSearchInputRef}
         barcodeAutoFocus={false}
         onAddNewProduct={openAddProductDialog}
+        newestFirst={linesNewestFirst}
+        onNewestFirstChange={changeLinesNewestFirst}
       />
 
       <ProductEntryDialogGate
@@ -1903,7 +1923,7 @@ export default function SaleOrderEntry() {
                       </tr>
                     ));
                   }
-                  const displayItems = filledOrderItems.slice().reverse();
+                  const displayItems = linesNewestFirst ? filledOrderItems.slice().reverse() : filledOrderItems.slice();
                   const padCount = Math.max(0, 7 - displayItems.length);
                   const itemRows = displayItems.map((item, displayIndex) => {
                     const originalIndex = lineItems.findIndex((li) => li.id === item.id);
