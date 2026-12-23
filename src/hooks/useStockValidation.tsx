@@ -5,6 +5,8 @@ import { useOrganization } from "@/contexts/OrganizationContext";
 import { usePOSSettings } from "@/hooks/useSettings";
 import { isNegativeStockSaleAllowed } from "@/utils/negativeStockSale";
 import { isNetworkFailure } from "@/lib/offlinePos/offlinePosCore";
+import { logError } from "@/lib/errorLogger";
+import { readVariantsInChunks, readWithOneRetry, stockCheckFailMessage, type StockReadDeps } from "@/lib/stockCheckRead";
 import {
   useWebsiteHeldOrders,
   websiteHeldStock,
@@ -49,6 +51,8 @@ export function stockCheckFromKnown(known: KnownVariantStock, requestedQty: numb
   const availableStock = (Number(known.stockQty) || 0) + freedQty;
   return { isAvailable: availableStock >= requestedQty, availableStock, productName, size: known.size };
 }
+
+const stockReadDeps: StockReadDeps = { refreshSession: () => supabase.auth.refreshSession() };
 
 interface OldItem {
   variantId: string;
@@ -121,9 +125,12 @@ export const useStockValidation = (options?: StockValidationOptions) => {
         throw new Error("No organization selected");
       }
 
-      const { data: variant, error } = await supabase
-        .from("product_variants")
-        .select(`
+      const orgId = currentOrganization.id;
+      const { data: rows, error } = await readWithOneRetry(
+        () =>
+          supabase
+            .from("product_variants")
+            .select(`
           stock_qty,
           size,
           products (
@@ -131,11 +138,15 @@ export const useStockValidation = (options?: StockValidationOptions) => {
             product_type
           )
         `)
-        .eq("organization_id", currentOrganization.id)
-        .eq("id", variantId)
-        .single();
+            .eq("organization_id", orgId)
+            .eq("id", variantId)
+            .limit(1),
+        stockReadDeps,
+      );
 
       if (error) throw error;
+      const variant = rows?.[0];
+      if (!variant) throw new Error("Item not found in this shop (it may have been deleted)");
 
       const productName = (variant.products as any)?.product_name || "Product";
       const productType = (variant.products as any)?.product_type || "goods";
@@ -164,10 +175,13 @@ export const useStockValidation = (options?: StockValidationOptions) => {
         noteNetworkFailure();
         return offlineStockCheck(variantId, requestedQty, freedQty);
       }
-      console.error("Stock validation error:", error);
+      void logError(
+        { operation: "stock_check_item", organizationId: currentOrganization?.id, additionalContext: { variantId, requestedQty } },
+        error,
+      );
       toast({
         title: "Error",
-        description: "Failed to check stock availability",
+        description: stockCheckFailMessage(error),
         variant: "destructive",
       });
       return {
@@ -264,9 +278,14 @@ export const useStockValidation = (options?: StockValidationOptions) => {
       if (variantIds.length === 0) return insufficientItems;
 
       // Single round-trip for all variants (was N sequential queries — major save delay on large carts)
-      const { data: variants, error } = await supabase
-        .from("product_variants")
-        .select(`
+      // Read again once when it fails (expired login is refreshed first), in parts for long carts.
+      const orgId = currentOrganization.id;
+      const { data: variants, error } = await readVariantsInChunks(
+        variantIds,
+        (part) =>
+          supabase
+            .from("product_variants")
+            .select(`
           id,
           stock_qty,
           size,
@@ -275,8 +294,10 @@ export const useStockValidation = (options?: StockValidationOptions) => {
             product_type
           )
         `)
-        .eq("organization_id", currentOrganization.id)
-        .in("id", variantIds);
+            .eq("organization_id", orgId)
+            .in("id", part),
+        stockReadDeps,
+      );
 
       if (error) throw error;
 
@@ -314,10 +335,17 @@ export const useStockValidation = (options?: StockValidationOptions) => {
         insufficientItems.length = 0;
         return offlineValidate();
       }
-      console.error("Stock validation error:", error);
+      void logError(
+        {
+          operation: "stock_check_cart",
+          organizationId: currentOrganization?.id,
+          additionalContext: { lines: items.length, variants: aggregatedNewItems.size },
+        },
+        error,
+      );
       toast({
         title: "Error",
-        description: "Failed to check stock availability",
+        description: stockCheckFailMessage(error),
         variant: "destructive",
       });
     } finally {
