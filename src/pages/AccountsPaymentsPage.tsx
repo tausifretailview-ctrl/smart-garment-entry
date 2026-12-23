@@ -44,7 +44,7 @@ const HISTORY_TAB_LABELS: Record<AccountsPaymentTabId, string> = {
 };
 
 /** Tabs whose history opens in a floating window from a button in the tab, not the bottom bar. */
-const TABS_WITH_HISTORY_WINDOW: AccountsPaymentTabId[] = ["customer-payment", "supplier-payment"];
+const TABS_WITH_HISTORY_WINDOW: AccountsPaymentTabId[] = ["customer-payment", "supplier-payment", "employee-salary"];
 
 const TAB_TRIGGER_CLASS =
   "h-10 px-3 text-sm font-semibold shrink-0 rounded-md data-[state=active]:bg-teal-700 data-[state=active]:text-white data-[state=inactive]:text-slate-600";
@@ -208,7 +208,8 @@ export default function AccountsPaymentsPage() {
             </Card>
 
             {/* History — collapsed by default; click to expand. Customer Payment and Supplier Payment
-                open theirs in a floating window from the "Customer Receipts" / "Payment Receipt" button. */}
+                open theirs in a floating window from the "Customer Receipts" / "Payment Receipt" button;
+                Employee Salary from its "Salary History" button. */}
             {TABS_WITH_HISTORY_WINDOW.includes(activeTab) ? null : historyOpen ? (
               <Card className="flex-[2] min-h-[220px] flex flex-col overflow-hidden rounded-lg border border-slate-200 shadow-sm p-0">
                 <button

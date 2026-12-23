@@ -19,10 +19,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { CalendarIcon, Plus, Trash2 } from "lucide-react";
+import { CalendarIcon, History, Plus, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AccountsExportButtons } from "@/components/accounts/AccountsExportButtons";
 import { AccountsHistoryPanel } from "@/components/accounts/AccountsHistoryPanel";
+import { AccountsHistoryWindow } from "@/components/accounts/AccountsHistoryWindow";
+import { Badge } from "@/components/ui/badge";
 import {
   accountsHistoryTableClass,
   accountsHistoryThClass,
@@ -30,7 +32,7 @@ import {
   paymentPickerRefClass,
 } from "@/components/accounts/accountsHistoryUi";
 import { format } from "date-fns";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { rollbackStep } from "@/lib/rollbackStep";
@@ -76,6 +78,13 @@ export function EmployeeSalaryTab({
   const [salaryDeleteTarget, setSalaryDeleteTarget] = useState<{ id: string; voucherNumber: string } | null>(
     null
   );
+
+  /** Bumped after each save so the Employee box is rebuilt empty (a Radix Select kept showing the
+   *  last name after its value was cleared, and the next save then said "Please select an employee"). */
+  const [formResetKey, setFormResetKey] = useState(0);
+  const employeeTriggerRef = useRef<HTMLButtonElement>(null);
+  /** Floating "Salary History" window (like Customer Receipts on Customer Payment). */
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const [employeePageCount, setEmployeePageCount] = useState(1);
   const [salarySearch, setSalarySearch] = useState("");
@@ -158,6 +167,9 @@ export function EmployeeSalaryTab({
       setAmount("");
       setDescription("");
       setPaymentMethod("cash");
+      setFormResetKey((k) => k + 1);
+      // Ready for the next entry: put the cursor back on the Employee box.
+      setTimeout(() => employeeTriggerRef.current?.focus(), 0);
     },
     onError: (error: any) => {
       toast.error(`Failed to record salary: ${error.message}`);
@@ -195,10 +207,19 @@ export function EmployeeSalaryTab({
   };
 
   const salaryRows = useMemo(() => {
-    const rows =
+    // Newest first, so the entry just saved is on top of Salary History.
+    const rows = (
       vouchers?.filter(
         (v) => v.reference_type === "employee" && v.voucher_type === "payment" && !v.deleted_at,
-      ) ?? [];
+      ) ?? []
+    )
+      .slice()
+      .sort(
+        (a, b) =>
+          String(b.voucher_date || "").localeCompare(String(a.voucher_date || "")) ||
+          String(b.created_at || "").localeCompare(String(a.created_at || "")) ||
+          String(b.voucher_number || "").localeCompare(String(a.voucher_number || "")),
+      );
     const q = salarySearch.trim().toLowerCase();
     if (!q) return rows;
     return rows.filter((v) => {
@@ -212,11 +233,124 @@ export function EmployeeSalaryTab({
     });
   }, [vouchers, salarySearch, employees]);
 
+  const salaryTotal = useMemo(
+    () => salaryRows.reduce((sum, v) => sum + Number(v.total_amount || 0), 0),
+    [salaryRows],
+  );
+
+  /** Salary list: under the form (Accounts page) or inside the Salary History window. */
+  const renderSalaryHistory = (inWindow: boolean) => (
+      <AccountsHistoryPanel
+        className={cn(inWindow && "erp-grid-dashboard rounded-none border-0 shadow-none")}
+        fill={inWindow}
+        title={inWindow ? "Salary History" : "Salary Payments"}
+        toolbar={
+          <>
+            <Badge variant="secondary" className="h-9 px-2.5 text-xs font-normal tabular-nums shrink-0">
+              {salaryRows.length.toLocaleString("en-IN")} {salaryRows.length === 1 ? "entry" : "entries"}
+            </Badge>
+            <Badge variant="outline" className="h-9 px-2.5 text-xs font-semibold tabular-nums shrink-0">
+              Total ₹{salaryTotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </Badge>
+          </>
+        }
+        searchPlaceholder="Search employee, voucher, description…"
+        searchValue={salarySearch}
+        onSearchChange={setSalarySearch}
+        actions={
+          <AccountsExportButtons
+            rows={salaryRows}
+            fileBase="Employee_Salary"
+            sheetName="Employee Salary"
+            title="Employee Salary Payments"
+            columns={[
+              { header: "Voucher No", width: 1.1, value: (v) => v.voucher_number || "" },
+              {
+                header: "Date",
+                width: 0.9,
+                value: (v) => (v.voucher_date ? format(new Date(v.voucher_date), "dd/MM/yyyy") : ""),
+              },
+              { header: "Entry Date & Time", width: 1.3, value: (v) => formatEntryDateTime(v.created_at) },
+              {
+                header: "Employee",
+                width: 1.4,
+                value: (v) => employees?.find((e) => e.id === v.reference_id)?.employee_name || "",
+              },
+              { header: "Amount", width: 0.9, align: "right", value: (v) => Number(v.total_amount || 0).toFixed(2) },
+              { header: "Method", width: 0.8, value: (v) => v.payment_method || "" },
+              { header: "Description", width: 1.8, value: (v) => v.description || "" },
+            ]}
+          />
+        }
+      >
+          <Table className={accountsHistoryTableClass}>
+            <TableHeader className="!static">
+              <TableRow>
+                <TableHead className={accountsHistoryThClass}>Voucher No</TableHead>
+                <TableHead className={accountsHistoryThClass}>Date</TableHead>
+                <TableHead className={accountsHistoryThClass}>Entry Date &amp; Time</TableHead>
+                <TableHead className={accountsHistoryThClass}>Employee</TableHead>
+                <TableHead className={cn(accountsHistoryThClass, "text-right")}>Amount</TableHead>
+                <TableHead className={accountsHistoryThClass}>Method</TableHead>
+                <TableHead className={accountsHistoryThClass}>Description</TableHead>
+                <TableHead className={cn(accountsHistoryThClass, "w-[56px] text-center")}> </TableHead>
+              </TableRow>
+            </TableHeader>
+              <TableBody>
+                {salaryRows.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={8} className="text-center text-sm py-8 text-muted-foreground">
+                      {salarySearch ? "No salary payments match your search." : "No salary payments."}
+                    </TableCell>
+                  </TableRow>
+                ) : salaryRows.map((voucher) => (
+                <TableRow key={voucher.id} className="hover:bg-accent/50">
+                  <TableCell className={paymentPickerRefClass}>{voucher.voucher_number}</TableCell>
+                  <TableCell>{format(new Date(voucher.voucher_date), "dd/MM/yyyy")}</TableCell>
+                  <TableCell>{formatEntryDateTime(voucher.created_at)}</TableCell>
+                  <TableCell>
+                    {employees?.find((e) => e.id === voucher.reference_id)?.employee_name || "-"}
+                  </TableCell>
+                  <TableCell className={cn("text-right", paymentPickerAmountClass)}>₹{Number(voucher.total_amount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</TableCell>
+                  <TableCell className="text-sm uppercase">{voucher.payment_method || "-"}</TableCell>
+                  <TableCell className="max-w-xs truncate">{voucher.description}</TableCell>
+                  <TableCell className="text-center">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-destructive"
+                      onClick={() =>
+                        setSalaryDeleteTarget({ id: voucher.id, voucherNumber: voucher.voucher_number })
+                      }
+                      aria-label="Delete salary voucher"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+      </AccountsHistoryPanel>
+  );
+
   return (
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Employee Salary Payment</CardTitle>
+          <CardTitle className="flex items-center justify-between gap-2">
+            <span>Employee Salary Payment</span>
+            <Button
+              type="button"
+              size="sm"
+              className="h-9 gap-1.5 bg-teal-600 px-3 text-sm font-semibold text-white shadow-sm hover:bg-teal-700"
+              onClick={() => setHistoryOpen(true)}
+            >
+              <History className="h-4 w-4" />
+              Salary History
+            </Button>
+          </CardTitle>
           <CardDescription>Record salary payment to employees</CardDescription>
         </CardHeader>
         <CardContent>
@@ -250,8 +384,8 @@ export function EmployeeSalaryTab({
 
               <div className="space-y-2">
                 <Label>Employee</Label>
-                <Select value={referenceId || undefined} onValueChange={setReferenceId}>
-                  <SelectTrigger>
+                <Select key={formResetKey} value={referenceId} onValueChange={setReferenceId}>
+                  <SelectTrigger ref={employeeTriggerRef}>
                     <SelectValue placeholder="Select employee" />
                   </SelectTrigger>
                   <SelectContent>
@@ -328,87 +462,16 @@ export function EmployeeSalaryTab({
         </CardContent>
       </Card>
 
-      {!shell && (
-      <AccountsHistoryPanel
-        title="Salary Payments"
-        searchPlaceholder="Search employee, voucher, description…"
-        searchValue={salarySearch}
-        onSearchChange={setSalarySearch}
-        actions={
-          <AccountsExportButtons
-            rows={salaryRows}
-            fileBase="Employee_Salary"
-            sheetName="Employee Salary"
-            title="Employee Salary Payments"
-            columns={[
-              { header: "Voucher No", width: 1.1, value: (v) => v.voucher_number || "" },
-              {
-                header: "Date",
-                width: 0.9,
-                value: (v) => (v.voucher_date ? format(new Date(v.voucher_date), "dd/MM/yyyy") : ""),
-              },
-              { header: "Entry Date & Time", width: 1.3, value: (v) => formatEntryDateTime(v.created_at) },
-              {
-                header: "Employee",
-                width: 1.4,
-                value: (v) => employees?.find((e) => e.id === v.reference_id)?.employee_name || "",
-              },
-              { header: "Amount", width: 0.9, align: "right", value: (v) => Number(v.total_amount || 0).toFixed(2) },
-              { header: "Method", width: 0.8, value: (v) => v.payment_method || "" },
-              { header: "Description", width: 1.8, value: (v) => v.description || "" },
-            ]}
-          />
-        }
+      {!shell && !historyOpen && renderSalaryHistory(false)}
+
+      <AccountsHistoryWindow
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
+        title="Salary History"
+        description="Every salary payment to employees. Search by employee, month or voucher, export, or delete from the row."
       >
-          <Table className={accountsHistoryTableClass}>
-            <TableHeader className="!static">
-              <TableRow>
-                <TableHead className={accountsHistoryThClass}>Voucher No</TableHead>
-                <TableHead className={accountsHistoryThClass}>Date</TableHead>
-                <TableHead className={accountsHistoryThClass}>Entry Date &amp; Time</TableHead>
-                <TableHead className={accountsHistoryThClass}>Employee</TableHead>
-                <TableHead className={cn(accountsHistoryThClass, "text-right")}>Amount</TableHead>
-                <TableHead className={accountsHistoryThClass}>Description</TableHead>
-                <TableHead className={cn(accountsHistoryThClass, "w-[56px] text-center")}> </TableHead>
-              </TableRow>
-            </TableHeader>
-              <TableBody>
-                {salaryRows.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={7} className="text-center text-sm py-8 text-muted-foreground">
-                      {salarySearch ? "No salary payments match your search." : "No salary payments."}
-                    </TableCell>
-                  </TableRow>
-                ) : salaryRows.map((voucher) => (
-                <TableRow key={voucher.id} className="hover:bg-accent/50">
-                  <TableCell className={paymentPickerRefClass}>{voucher.voucher_number}</TableCell>
-                  <TableCell>{format(new Date(voucher.voucher_date), "dd/MM/yyyy")}</TableCell>
-                  <TableCell>{formatEntryDateTime(voucher.created_at)}</TableCell>
-                  <TableCell>
-                    {employees?.find((e) => e.id === voucher.reference_id)?.employee_name || "-"}
-                  </TableCell>
-                  <TableCell className={cn("text-right", paymentPickerAmountClass)}>₹{voucher.total_amount.toFixed(2)}</TableCell>
-                  <TableCell className="max-w-xs truncate">{voucher.description}</TableCell>
-                  <TableCell className="text-center">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 text-destructive"
-                      onClick={() =>
-                        setSalaryDeleteTarget({ id: voucher.id, voucherNumber: voucher.voucher_number })
-                      }
-                      aria-label="Delete salary voucher"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-      </AccountsHistoryPanel>
-      )}
+        {renderSalaryHistory(true)}
+      </AccountsHistoryWindow>
 
       <AlertDialog open={!!salaryDeleteTarget} onOpenChange={(open) => !open && setSalaryDeleteTarget(null)}>
         <AlertDialogContent>
