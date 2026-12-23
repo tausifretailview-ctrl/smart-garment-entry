@@ -61,8 +61,11 @@ export default function AdvanceBookingDashboard() {
   const rowContextMenu = useContextMenu<any>();
 
   const getAdvanceContextMenuItems = (adv: any): ContextMenuItem[] => {
-    const canRefund = adv.status === "active" || adv.status === "partially_used";
+    const canEdit = adv.status === "active" || adv.status === "partially_used";
     const available = (adv.amount || 0) - (adv.used_amount || 0);
+    // Go by the money left, not the status word: status can be stale "fully_used"
+    // while amount − used still shows a balance (SHIREEN ASHRAF ADV ₹1,400 had no Refund).
+    const canRefund = available > 0.009;
     return [
       {
         label: "Print Receipt",
@@ -73,7 +76,7 @@ export default function AdvanceBookingDashboard() {
         label: "Edit",
         icon: Pencil,
         onClick: () => openEdit(adv),
-        hidden: !canRefund,
+        hidden: !canEdit,
       },
       {
         label: `Refund ₹${available.toLocaleString("en-IN")}`,
@@ -107,7 +110,7 @@ export default function AdvanceBookingDashboard() {
     [search, dateFilter, statusFilter, typeFilter, currentPage],
   );
 
-  const { clearPersistedFilters } = useDashboardFilterPersistence(
+  const { clearPersistedFilters, filtersReady } = useDashboardFilterPersistence(
     "advance-booking-dashboard",
     orgId,
     advanceBookingFilterSnapshot,
@@ -197,15 +200,25 @@ export default function AdvanceBookingDashboard() {
     return () => clearTimeout(timeout);
   }, []);
 
-  // Pre-fill search from URL query param (e.g., from Customer Ledger refund shortcut)
+  // Pre-fill search from URL query param (e.g., from Customer Ledger "Refund Advance").
+  // Runs after saved filters are restored, and clears them: a saved "Today" date,
+  // status or page 2 left from earlier work hid the customer's advance, so the
+  // Refund button could not be found (SHIREEN ASHRAF ADV/26-27/1299, ₹1,400).
   const [searchParams] = useSearchParams();
+  const urlSearchAppliedRef = useRef(false);
   useEffect(() => {
+    if (!filtersReady || urlSearchAppliedRef.current) return;
+    urlSearchAppliedRef.current = true;
     const urlSearch = searchParams.get('search');
     if (urlSearch) {
       setSearch(urlSearch);
       setDebouncedSearch(urlSearch);
+      setDateFilter("all");
+      setStatusFilter("all");
+      setTypeFilter("all");
+      setCurrentPage(1);
     }
-  }, []);
+  }, [filtersReady, searchParams]);
 
   // Date range helper
   const getDateRange = () => {
@@ -673,7 +686,9 @@ export default function AdvanceBookingDashboard() {
             ) : (
               advances.map((adv: any) => {
                 const available = (adv.amount || 0) - (adv.used_amount || 0);
-                const canRefund = adv.status === "active" || adv.status === "partially_used";
+                const canEdit = adv.status === "active" || adv.status === "partially_used";
+                // Money left decides Refund, not the status word (status can be stale).
+                const canRefund = available > 0.009;
                 return (
                   <TableRow
                     key={adv.id}
@@ -723,8 +738,7 @@ export default function AdvanceBookingDashboard() {
                          >
                            <Printer className="h-3.5 w-3.5" />
                          </Button>
-                         {canRefund && (
-                           <>
+                         {canEdit && (
                              <Button
                                variant="outline"
                                size="sm"
@@ -733,6 +747,8 @@ export default function AdvanceBookingDashboard() {
                              >
                                <Pencil className="h-3 w-3 mr-1" /> Edit
                              </Button>
+                         )}
+                         {canRefund && (
                              <Button
                                variant="outline"
                                size="sm"
@@ -741,7 +757,6 @@ export default function AdvanceBookingDashboard() {
                              >
                                <Undo2 className="h-3 w-3 mr-1" /> Refund ₹{((adv.amount || 0) - (adv.used_amount || 0)).toLocaleString('en-IN')}
                              </Button>
-                           </>
                          )}
                        </div>
                      </TableCell>

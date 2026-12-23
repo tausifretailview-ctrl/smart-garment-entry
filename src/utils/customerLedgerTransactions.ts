@@ -20,6 +20,7 @@ import {
   saleReturnConsumedForRemaining,
   saleReturnRemainingCredit,
   saleReturnRunningBalanceCredit,
+  takeSaleReturnSraAbsorption,
 } from "@/utils/customerLedgerSaleReturnBalance";
 import { isCnRefundPaymentVoucher } from "@/utils/cnRefundVoucher";
 import { isAdvanceRefundPaymentVoucher } from "@/utils/advanceRefundVoucher";
@@ -679,6 +680,14 @@ export async function fetchCustomerLedgerTransactionsWithClient(
     return (typeOrder[a.type] ?? 1) - (typeOrder[b.type] ?? 1);
   });
 
+  // Invoice SRA still free to absorb a sale return's credit (shared across returns).
+  const sraRemainingBySaleId: Record<string, number> = {};
+  for (const s of salesData || []) {
+    if ((s as any).payment_status === 'cancelled') continue;
+    const sra = saleBillFigures(s as any).saleReturnAdjust;
+    if (sra > 0.005) sraRemainingBySaleId[String((s as any).id)] = sra;
+  }
+
   combined.forEach((item) => {
     if (item.type === 'invoice') {
       const sale = item.data as any;
@@ -975,6 +984,16 @@ export async function fetchCustomerLedgerTransactionsWithClient(
         consumedAmount,
       });
 
+      // Part of this return already off invoice debits via SRA, on every invoice it
+      // went to (not only linked_sale_id). Taken for memo rows too, so a later return
+      // cannot claim SRA that a fully used return already sits in.
+      const absorbedInInvoiceDebits = takeSaleReturnSraAbsorption({
+        slices: appliedInfo?.slices,
+        linkedSaleId,
+        consumedAmount: Math.min(amount, consumedAmount),
+        sraRemainingBySaleId,
+      });
+
       // Tracing memo instead of omitting adjusted+linked SRs (SR/159 class).
       if (remainingCredit <= 0 && consumedAmount > 0) {
         const memoSaleNumber =
@@ -1008,10 +1027,7 @@ export async function fetchCustomerLedgerTransactionsWithClient(
         // The linked invoice debits payable (net − SRA), so the part of this return
         // sitting in that SRA is already off the balance. Only for SRA that this
         // return's consumption accounts for (Maseera: shared SRA).
-        runningBalance -= saleReturnRunningBalanceCredit(
-          amount,
-          Math.min(consumedAmount, absorbedOnInvoice),
-        );
+        runningBalance -= saleReturnRunningBalanceCredit(amount, absorbedInInvoiceDebits);
 
         let status: string;
         if (absorbedOnInvoice > 0 && remainingCredit <= 0) status = 'Fully Adjusted';
