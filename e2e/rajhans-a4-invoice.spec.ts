@@ -3,8 +3,8 @@ import { E2E_ORG_ID, E2E_ORG_SLUG } from "./support/mockBackend";
 
 /**
  * Rajhans A4 (Dec 2026): the Tally bill layout of the shop's suppliers (KRAZYKAT KNITWEAR sample).
- * Items with ART No. (product Style), Size, Quantity, Rate, Disc % and Amount (after the line's
- * discount); under them SGST, CGST and Round Off; the Total row with pieces and ₹ total, amount in
+ * Items with ART No. (product Style), Size, Quantity, Rate and Amount (Qty × Rate); under them
+ * Gross Amount, one Discount line, Taxable Amount, SGST, CGST and Round Off; the Total row with pieces and ₹ total, amount in
  * words and the GST table. Long bills continue on new sheets that repeat the header; an original
  * and a duplicate print one after the other. A Udyam No. typed in the address prints after the GSTIN.
  */
@@ -137,7 +137,7 @@ test.beforeEach(async ({ page, backend }) => {
   backend.addRows("customers", [customer]).addRows("products", [product]);
 });
 
-test("Rajhans A4: the Krazykat bill — ART No., size, 12 % Disc % per line, GST, total pieces and ₹ total; original + duplicate", async ({ page, backend }) => {
+test("Rajhans A4: the Krazykat bill — ART No., size, one 12 % discount under the items, GST, total pieces and ₹ total; original + duplicate", async ({ page, backend }) => {
   const { sale, items } = saleWith(lines, "RJ/26-27/1595");
   backend.addRows("sales", [sale]).addRows("sale_items", items);
   const printed = await printBill(page, "RJ/26-27/1595");
@@ -146,9 +146,10 @@ test("Rajhans A4: the Krazykat bill — ART No., size, 12 % Disc % per line, GST
   expect(printed.pages).toBe(2);
   expect(printed.copies).toEqual(["(ORIGINAL FOR RECIPIENT)", "(DUPLICATE FOR SUPPLIER)"]);
   expect(printed.heads).toEqual([
-    "SlNo.", "ART No.", "Description of Goods", "HSN/SAC", "Size", "Quantity", "Rate", "Disc %", "Amount",
+    "SlNo.", "ART No.", "Description of Goods", "HSN/SAC", "Size", "Quantity", "Rate", "Amount",
   ]);
-  expect(printed.firstRow).toEqual(["1", "101", "CARLOS T SHIRT", "61099010", "22", "21 Pcs", "130.00", "12", "2,402.40"]);
+  // No Disc % per line (23 Dec 2026): Amount = Qty × Rate, the discount is taken once under the items.
+  expect(printed.firstRow).toEqual(["1", "101", "CARLOS T SHIRT", "61099010", "22", "21 Pcs", "130.00", "2,730.00"]);
   // Under the items: Gross Amount, Less Discount (the lines' 12 %), Taxable Amount.
   expect(printed.grossAmount).toEqual(["11,295.00", "11,295.00"]);
   expect(printed.lineDiscount).toEqual(["(-)1,355.40", "(-)1,355.40"]);
@@ -159,7 +160,8 @@ test("Rajhans A4: the Krazykat bill — ART No., size, 12 % Disc % per line, GST
   expect(printed.sgst).toEqual(["248.49", "248.49"]);
   expect(printed.cgst).toEqual(["248.49", "248.49"]);
   expect(printed.totalQty).toEqual(["78 Pcs", "78 Pcs"]);
-  expect(printed.grandTotals).toEqual(["₹ 10,437.00", "₹ 10,437.00"]);
+  // ₹ is drawn as a picture (no empty box in the WhatsApp PDF), so the text is the amount only.
+  expect(printed.grandTotals).toEqual(["10,437.00", "10,437.00"]);
   expect(printed.words[0]).toBe("INR Ten Thousand Four Hundred Thirty Seven Only");
   expect(printed.invoiceNos).toEqual(["RJ/26-27/1595", "RJ/26-27/1595"]);
   expect(printed.shopNames).toEqual(["RAJHANS", "RAJHANS"]);
@@ -196,7 +198,7 @@ test("Rajhans A4: a long bill continues on a second sheet with the header; total
   expect(printed.invoiceNos).toEqual(Array(4).fill("RJ/26-27/1600"));
   expect(printed.pageNos).toEqual(["Continued.. Page 1 of 2", "Page 2 of 2", "Continued.. Page 1 of 2", "Page 2 of 2"]);
   expect(printed.jurisdiction).toHaveLength(4);
-  const total = `₹ ${net.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`;
+  const total = `${net.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`;
   expect(printed.grandTotals).toEqual([total, total]);
   expect(printed.totalQty).toEqual(["90 Pcs", "90 Pcs"]);
   expect(printed.secondPageFirstSr).toBe(String(printed.firstPageLastSr + 1));
