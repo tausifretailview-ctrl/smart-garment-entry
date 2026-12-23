@@ -135,7 +135,7 @@ const wrappedLines = (text: string | undefined, charsPerLine: number) =>
 /** Printed height (mm) of one item row: wrapped name + colour/size line, or the GST % line. */
 const estimateRowMm = (item: InvoiceItem) => {
   const nameLines = Math.max(1, Math.ceil(String(item.particulars || "").trim().length / 29));
-  const hasVariant = Boolean(dash(item.color) || dash(item.size));
+  const hasVariant = Boolean(dash(item.color) || dash(item.size) || dash(item.barcode));
   return 2.3 + Math.max(nameLines * 4 + (hasVariant ? 3.4 : 0), 7.4);
 };
 
@@ -295,6 +295,7 @@ export const WholesaleGstA4Template: React.FC<WholesaleGstA4TemplateProps> = ({
     fontSize: "11.5px",
     fontWeight: 700,
     letterSpacing: "0.3px",
+    textTransform: "uppercase",
     textAlign: "center",
     verticalAlign: "middle",
     lineHeight: 1.2,
@@ -373,12 +374,34 @@ export const WholesaleGstA4Template: React.FC<WholesaleGstA4TemplateProps> = ({
     color: INK,
     whiteSpace: "nowrap",
   };
-  const partyLabel: React.CSSProperties = {
+  /** Label : value rows (customer GSTIN/State/Phone, bank details) — one shared grid so colons line up. */
+  const kvLabel: React.CSSProperties = {
+    width: "22mm",
+    padding: "1.5px 0",
     fontWeight: 500,
     color: MUTED,
-    paddingRight: "10px",
     verticalAlign: "top",
     whiteSpace: "nowrap",
+  };
+  const kvColon: React.CSSProperties = {
+    width: "3mm",
+    padding: "1.5px 0",
+    color: MUTED,
+    verticalAlign: "top",
+  };
+  const kvValue: React.CSSProperties = {
+    padding: "1.5px 0",
+    fontWeight: 700,
+    color: INK,
+    verticalAlign: "top",
+    wordBreak: "break-word",
+  };
+  const kvTable: React.CSSProperties = {
+    borderCollapse: "collapse",
+    tableLayout: "fixed",
+    width: "100%",
+    fontSize: "11.5px",
+    lineHeight: 1.3,
   };
 
   const colWidths = showHSN
@@ -419,6 +442,22 @@ export const WholesaleGstA4Template: React.FC<WholesaleGstA4TemplateProps> = ({
     >
       <style>{`
         @page { size: A4 portrait; margin: 6mm; }
+        /* Keep the app-wide screen table style (16px padding, stripes, hover) out of the bill. */
+        .wholesale-gst-a4-invoice-root table td,
+        .wholesale-gst-a4-invoice-root table th {
+          padding: 0;
+          font-size: inherit;
+          border-bottom: 0;
+          letter-spacing: inherit;
+          text-transform: none;
+        }
+        .wholesale-gst-a4-invoice-root table tbody tr:nth-child(n) {
+          background: transparent;
+          cursor: default;
+        }
+        .wholesale-gst-a4-invoice-root table tbody tr:nth-child(n):hover {
+          background: transparent !important;
+        }
         @media print {
           .wholesale-gst-a4-invoice-root {
             width: 198mm !important;
@@ -533,7 +572,16 @@ export const WholesaleGstA4Template: React.FC<WholesaleGstA4TemplateProps> = ({
               <img
                 src={logoUrl}
                 alt=""
-                style={{ width: "23mm", height: "23mm", objectFit: "contain", flexShrink: 0 }}
+                style={{
+                  width: "auto",
+                  height: "auto",
+                  maxWidth: "40mm",
+                  maxHeight: "26mm",
+                  minWidth: "18mm",
+                  objectFit: "contain",
+                  flexShrink: 0,
+                  display: "block",
+                }}
               />
             ) : null}
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -674,22 +722,25 @@ export const WholesaleGstA4Template: React.FC<WholesaleGstA4TemplateProps> = ({
               alignItems: "flex-start",
             }}
           >
-            <table style={{ borderCollapse: "collapse", fontSize: "12px", lineHeight: 1.3 }}>
+            <table style={{ ...kvTable, fontSize: "12px" }}>
               <tbody>
                 {customerGSTIN ? (
                   <tr>
-                    <td style={partyLabel}>GSTIN</td>
-                    <td style={{ fontWeight: 600, letterSpacing: "0.4px" }}>{customerGSTIN}</td>
+                    <td style={kvLabel}>GSTIN</td>
+                    <td style={kvColon}>:</td>
+                    <td style={{ ...kvValue, letterSpacing: "0.4px" }}>{customerGSTIN}</td>
                   </tr>
                 ) : null}
                 <tr>
-                  <td style={partyLabel}>State</td>
-                  <td style={{ fontWeight: 500 }}>{placeOfSupply}</td>
+                  <td style={kvLabel}>State</td>
+                  <td style={kvColon}>:</td>
+                  <td style={kvValue}>{placeOfSupply}</td>
                 </tr>
                 {customerMobile ? (
                   <tr>
-                    <td style={partyLabel}>Phone</td>
-                    <td style={{ fontWeight: 500 }}>{customerMobile}</td>
+                    <td style={kvLabel}>Phone</td>
+                    <td style={kvColon}>:</td>
+                    <td style={kvValue}>{customerMobile}</td>
                   </tr>
                 ) : null}
               </tbody>
@@ -701,7 +752,7 @@ export const WholesaleGstA4Template: React.FC<WholesaleGstA4TemplateProps> = ({
         <div
           className="wholesale-gst-a4-grid"
           style={{
-            flex: paddedEmptyRowCount > 0 ? "0 1 auto" : 1,
+            flex: 1,
             display: "flex",
             flexDirection: "column",
           }}
@@ -724,13 +775,23 @@ export const WholesaleGstA4Template: React.FC<WholesaleGstA4TemplateProps> = ({
               {items.map((item, index) => {
                 const line = lines[index];
                 const variant = [item.color, item.size].filter((v) => dash(v)).join(" / ");
+                const barcode = dash(item.barcode);
                 return (
                   <tr key={`${item.sr}-${index}`} className="wholesale-gst-a4-row">
                     <td style={{ ...cell, borderLeft: "none", textAlign: "center", color: MUTED }}>{index + 1}</td>
                     <td style={{ ...cell, wordBreak: "break-word" }}>
                       <div style={{ fontWeight: 700, fontSize: "12.5px" }}>{item.particulars}</div>
-                      {variant ? (
-                        <div style={{ fontSize: "10.5px", color: MUTED }}>{variant}</div>
+                      {variant || barcode ? (
+                        <div style={{ fontSize: "10.5px", color: MUTED, marginTop: "1px" }}>
+                          {variant}
+                          {variant && barcode ? <span style={{ color: HAIR }}>{"  |  "}</span> : null}
+                          {barcode ? (
+                            <span>
+                              Barcode:{" "}
+                              <span style={{ color: INK, fontWeight: 600, letterSpacing: "0.3px" }}>{barcode}</span>
+                            </span>
+                          ) : null}
+                        </div>
                       ) : null}
                     </td>
                     {showHSN ? (
@@ -771,8 +832,8 @@ export const WholesaleGstA4Template: React.FC<WholesaleGstA4TemplateProps> = ({
               })}
             </tbody>
           </table>
-          {/* Stretch column lines only when we are not using numbered pad rows (pad rows already draw the grid). */}
-          {paddedEmptyRowCount === 0 ? (
+          {/* Stretch column lines down to the totals band (below any numbered pad rows). */}
+          {fillPage ? (
             <div
               className="wholesale-gst-a4-filler"
               aria-hidden="true"
@@ -829,7 +890,7 @@ export const WholesaleGstA4Template: React.FC<WholesaleGstA4TemplateProps> = ({
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ ...sectionLabel, marginBottom: "1px" }}>Bank Details</div>
                 {hasBank ? (
-                  <table style={{ borderCollapse: "collapse", fontSize: "11px", lineHeight: 1.12 }}>
+                  <table style={kvTable}>
                     <tbody>
                       {[
                         ["Bank Name", bankName],
@@ -841,18 +902,9 @@ export const WholesaleGstA4Template: React.FC<WholesaleGstA4TemplateProps> = ({
                         .filter(([, v]) => v)
                         .map(([label, value]) => (
                           <tr key={label}>
-                            <td
-                              style={{
-                                color: MUTED,
-                                padding: "0 4px 0 0",
-                                whiteSpace: "nowrap",
-                                verticalAlign: "top",
-                              }}
-                            >
-                              {label}
-                            </td>
-                            <td style={{ padding: "0 4px 0 0", color: MUTED, verticalAlign: "top" }}>:</td>
-                            <td style={{ fontWeight: 600, wordBreak: "break-word", padding: 0 }}>{value}</td>
+                            <td style={kvLabel}>{label}</td>
+                            <td style={kvColon}>:</td>
+                            <td style={{ ...kvValue, letterSpacing: label === "A/c No." ? "0.4px" : undefined }}>{value}</td>
                           </tr>
                         ))}
                     </tbody>
