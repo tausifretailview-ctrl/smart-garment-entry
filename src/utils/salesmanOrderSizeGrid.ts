@@ -202,3 +202,98 @@ export const FIELD_SALES_SIZE_SHEET_BY_GROUP_SETTING = "field_sales_size_sheet_b
 export function readFieldSalesSizeSheetByGroup(saleSettings: Record<string, unknown> | null | undefined): boolean {
   return saleSettings?.[FIELD_SALES_SIZE_SHEET_BY_GROUP_SETTING] === true;
 }
+
+/** A size box for a size the colour has no size line for (never imported): booked as a custom size. */
+export type MissingSizeCell = MergedSizeGridVariant & { isCustomSize: true; missingSize: true };
+
+const sizeTextKey = (size: unknown) => String(size ?? "").trim().toLowerCase();
+
+/**
+ * Field Sales size sheet: the sizes a colour has no size line for. A shop's Excel import may add
+ * only the sizes in stock, so a size never imported has no line and no box (a size sold down to 0
+ * keeps its line and shows "No stock"). Each colour also gets the sizes of its size group and the
+ * sizes the article's other colours have (1154 BLACK 6, 7, 8 gets 9, 10 from BROWN 6-10, though
+ * 1154 has no size group).
+ *
+ * Colours are compared within one brand and one size group only, so a kids colour (2X5) never
+ * gets the gents sizes of another brand with the same name. A missing size takes the price lot of
+ * the colour that has the most sizes in that group (the dearer one on a tie), and has no stock.
+ */
+export function missingSizeCells(
+  cells: readonly MergedSizeGridVariant[],
+  options: {
+    /** Sizes of a size group, in its order. */
+    groupSizes?: (sizeGroupId: string) => readonly string[] | null | undefined;
+    /** Brand of a cell's product (cells of two brands are never compared). */
+    brandOf?: (productId: string) => string | null | undefined;
+  } = {},
+): MissingSizeCell[] {
+  const brandKey = (c: MergedSizeGridVariant) =>
+    String((c.product_id && options.brandOf?.(c.product_id)) ?? "").trim().toUpperCase();
+  const colorKey = (c: MergedSizeGridVariant) => String(c.color ?? "").trim().toLowerCase();
+
+  // Sizes a colour already has, in any size group of its brand: never offered again.
+  const haveByColor = new Map<string, Set<string>>();
+  const buckets = new Map<string, { sizeGroupId: string | null; cells: MergedSizeGridVariant[] }>();
+  for (const c of cells) {
+    const colour = `${brandKey(c)}|${colorKey(c)}`;
+    const have = haveByColor.get(colour) ?? new Set<string>();
+    have.add(sizeTextKey(c.size));
+    haveByColor.set(colour, have);
+    const key = `${brandKey(c)}|${c.size_group_id || ""}`;
+    const bucket = buckets.get(key) ?? { sizeGroupId: c.size_group_id || null, cells: [] };
+    bucket.cells.push(c);
+    buckets.set(key, bucket);
+  }
+
+  const out: MissingSizeCell[] = [];
+  for (const [bucketKey, bucket] of buckets) {
+    const wanted = new Map<string, string>();
+    for (const size of (bucket.sizeGroupId ? options.groupSizes?.(bucket.sizeGroupId) : null) ?? []) {
+      const text = String(size ?? "").trim();
+      if (text && !wanted.has(sizeTextKey(text))) wanted.set(sizeTextKey(text), text);
+    }
+    for (const c of bucket.cells) {
+      const text = String(c.size ?? "").trim();
+      if (text && !wanted.has(sizeTextKey(text))) wanted.set(sizeTextKey(text), text);
+    }
+
+    const byColor = new Map<string, MergedSizeGridVariant[]>();
+    for (const c of bucket.cells) byColor.set(colorKey(c), [...(byColor.get(colorKey(c)) ?? []), c]);
+    for (const [colour, list] of byColor) {
+      const have = haveByColor.get(`${brandKey(list[0])}|${colour}`) ?? new Set<string>();
+      const missing = [...wanted.entries()].filter(([key]) => !have.has(key));
+      if (missing.length === 0) continue;
+      // The colour's main price lot in this group: most sizes, then the dearer one.
+      const lots = new Map<string, MergedSizeGridVariant[]>();
+      for (const c of list) {
+        const key = `${priceLotKey(c.sale_price)}|${priceLotKey(c.mrp)}`;
+        lots.set(key, [...(lots.get(key) ?? []), c]);
+      }
+      const lot = [...lots.values()].sort(
+        (a, b) => b.length - a.length || (Number(b[0].sale_price) || 0) - (Number(a[0].sale_price) || 0),
+      )[0];
+      const rep = lot[0];
+      for (const [key, size] of missing) {
+        have.add(key);
+        out.push({
+          id: `missing-size::${bucketKey}::${rep.color ?? ""}::${size}`,
+          product_id: rep.product_id,
+          product_name: rep.product_name,
+          size,
+          color: rep.color,
+          barcode: null,
+          sale_price: rep.sale_price,
+          mrp: rep.mrp,
+          pur_price: rep.pur_price,
+          stock_qty: 0,
+          variant_ids: [],
+          size_group_id: rep.size_group_id ?? null,
+          isCustomSize: true,
+          missingSize: true,
+        });
+      }
+    }
+  }
+  return out;
+}
