@@ -31,6 +31,7 @@ const TEMPLATE_NAMES: Record<string, string> = {
   "wholesale-size-a4-landscape": "Wholesale Size-wise A4 Landscape",
   "wholesale-gst-a4": "Wholesale GST A4",
   "modern-wholesale": "Modern Wholesale",
+  "ark-wholesale": "ARK Wholesale",
   "a4-gst-classic": "A4 GST Classic",
   "klear-a4": "Klear A4",
   "motas-a4": "Motas A4",

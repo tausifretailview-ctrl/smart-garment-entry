@@ -10,6 +10,7 @@ import { ProfessionalTemplate } from './invoice-templates/ProfessionalTemplate';
 import { ClassicTemplate } from './invoice-templates/ClassicTemplate';
 import { ModernTemplate } from './invoice-templates/ModernTemplate';
 import { ModernWholesaleTemplate } from './invoice-templates/ModernWholesaleTemplate';
+import { ArkWholesaleTemplate } from './invoice-templates/ArkWholesaleTemplate';
 import { WholesaleSizeA4Template } from './invoice-templates/WholesaleSizeA4Template';
 import { fetchInvoiceOrderExtras } from '@/lib/data/saleDispatchDetails';
 import { MinimalTemplate } from './invoice-templates/MinimalTemplate';
@@ -248,7 +249,7 @@ interface InvoiceWrapperProps {
 }
 
 /** Invoice formats with a separate "Shipped To" box next to Billed To. */
-const SHIP_TO_BOX_TEMPLATES = new Set(['a4-gst-classic', 'a4-electronic', 'gift_tally', 'modern-wholesale', 'wholesale-size-a4', 'wholesale-size-a4-landscape', 'krunal-a4', 'rajhans-a4']);
+const SHIP_TO_BOX_TEMPLATES = new Set(['a4-gst-classic', 'a4-electronic', 'gift_tally', 'modern-wholesale', 'ark-wholesale', 'wholesale-size-a4', 'wholesale-size-a4-landscape', 'krunal-a4', 'rajhans-a4']);
 
 export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperProps>(
   (props, ref) => {
@@ -541,7 +542,8 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
         isWholesaleSizeA4Template(templateForFormat) ||
         templateForFormat === 'motas-a4' ||
         templateForFormat === 'krunal-a4' ||
-        templateForFormat === 'rajhans-a4')
+        templateForFormat === 'rajhans-a4' ||
+        templateForFormat === 'ark-wholesale')
     ) {
       format = 'a4';
     }
@@ -1322,6 +1324,8 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
           return <ModernTemplate {...commonProps} />;
         case 'modern-wholesale':
           return <ModernWholesaleTemplate {...commonProps} />;
+        case 'ark-wholesale':
+          return <ArkWholesaleTemplate {...commonProps} />;
         case 'minimal':
           return <MinimalTemplate {...commonProps} />;
         case 'compact':
