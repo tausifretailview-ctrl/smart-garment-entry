@@ -102,6 +102,8 @@ const TINT = "#e3edf7";
 const LINE = `1px solid ${NAVY}`;
 /** Column lines through the items, thin and grey as on the Tally bill (Rajhans, 23 Dec 2026). */
 const GRID = "1px solid #9aa3ad";
+/** Shade of every second product row. */
+const ROW_SHADE = "#ececec";
 
 /**
  * ₹ drawn as a small picture: the WhatsApp PDF is drawn by the phone/PC browser, and some of them
@@ -408,10 +410,12 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
     </thead>
   );
 
+  // Every second product row light grey, as on the Tally bill (Rajhans, 23 Dec 2026). Set on the
+  // cells: the scoped reset clears row backgrounds.
   const renderRow = (l: RajhansLine) => (
     <tr key={l.sr}>
       {cols.map((c, i) => {
-        const e = edge(i);
+        const e: React.CSSProperties = { ...edge(i), ...(l.sr % 2 === 0 ? { background: ROW_SHADE, backgroundClip: "padding-box" } : {}) };
         switch (c.key) {
           case "sl":
             return <td key={c.key} style={{ ...td, textAlign: "center", ...e }}>{l.sr}</td>;
