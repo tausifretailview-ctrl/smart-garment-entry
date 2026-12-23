@@ -1586,41 +1586,43 @@ export default function SaleOrderEntry() {
   const filledOrderItems = lineItems.filter((item) => item.productId !== "");
   const totalOrderQty = filledOrderItems.reduce((sum, item) => sum + item.orderQty, 0);
   const showMrpCol = (settings?.sale_settings as any)?.showMRP !== false;
-  // Empty/pad rows: Product..Total (+ optional delete col spacer) — base 14 without MRP; +1 MRP; −1 per hidden HSN/Color
+  // Empty/pad rows: Product..Total + delete col — 15 without MRP; +1 MRP; −1 per hidden HSN/Color
   const emptyPadExtraCols =
-    (showMrpCol ? 15 : 14) - (showHsnCol ? 0 : 1) - (showColorCol ? 0 : 1);
+    (showMrpCol ? 16 : 15) - (showHsnCol ? 0 : 1) - (showColorCol ? 0 : 1);
 
   return (
     <div
       className={cn(
         entryPageShellClass,
-        "sale-bill-workspace bg-slate-50 dark:bg-background sale-order-readable min-h-0",
+        "sale-bill-workspace bg-slate-50 dark:bg-background sale-order-readable sale-order-page min-h-0",
       )}
       data-entry-form
     >
-      <header className="bg-white border-b-2 border-black shrink-0 flex flex-col">
+      {/* Own indigo/violet colours, NOT the dark Sale Bill look (Tausif, 23 Dec 2026: staff mix up
+          the two screens when they look the same). */}
+      <header className="bg-gradient-to-r from-indigo-700 to-violet-700 shrink-0 flex flex-col">
         <div className={cn("entry-page-header-row h-[52px] flex items-center gap-2", entryPageSectionX)}>
           <div className="entry-page-header-leading flex items-center gap-2 sm:gap-3 min-w-0">
             <Button
               variant="ghost"
               size="sm"
               onClick={() => navigate("/sale-order-dashboard")}
-              className="h-8 shrink-0 text-black hover:text-black hover:bg-black/5 border border-black/20 text-xs gap-1.5 font-bold"
+              className="h-8 shrink-0 text-white hover:text-white hover:bg-white/15 border border-white/30 text-xs gap-1.5 font-bold"
             >
               <ChevronLeft className="h-4 w-4" />
               <span className="hidden sm:inline">Dashboard</span>
             </Button>
-            <div className="w-px h-6 bg-black/15 shrink-0" />
-            <ClipboardList className="h-5 w-5 text-black shrink-0" />
-            <span className="text-black font-bold text-[15px] whitespace-nowrap hidden md:inline">
+            <div className="w-px h-6 bg-white/25 shrink-0" />
+            <ClipboardList className="h-5 w-5 text-white shrink-0" />
+            <span className="text-white font-bold text-[15px] whitespace-nowrap hidden md:inline">
               {editingOrderId ? "Edit Sale Order" : "Sale Order"}
             </span>
             {quotationId && (
-              <Badge variant="outline" className="border-black text-black font-bold">
+              <Badge variant="outline" className="border-amber-300/60 bg-amber-400/15 text-amber-200 font-bold">
                 From Quotation
               </Badge>
             )}
-            <span className="border-2 border-black text-black font-mono text-[11px] font-bold px-3 py-1 rounded-md shrink-0">
+            <span className="bg-white text-indigo-700 font-mono text-[11px] font-bold px-3 py-1 rounded-md shrink-0 shadow-sm">
               {orderNumber || "NEW"}
             </span>
           </div>
@@ -1662,7 +1664,7 @@ export default function SaleOrderEntry() {
                 setCustomerPoDate("");
                 setSearchInput("");
               }}
-              className="h-8 text-black hover:bg-black/5 border border-black/20 text-xs gap-1 px-2.5 font-bold"
+              className="h-8 text-white hover:text-white hover:bg-white/15 border border-white/30 text-xs gap-1 px-2.5 font-bold"
             >
               <Plus className="h-3.5 w-3.5" />
               <span className="hidden xl:inline">New</span>
@@ -1672,7 +1674,7 @@ export default function SaleOrderEntry() {
       </header>
 
       <main className={entryPageMainClass}>
-      <section className={cn("bg-white border-b border-black/10 py-2 shrink-0 shadow-sm", entryPageSectionX)}>
+      <section className={cn("sale-order-details bg-white border-b border-slate-200 py-2 shrink-0 shadow-sm", entryPageSectionX)}>
         <div className="grid grid-cols-2 gap-x-2 gap-y-2 items-end md:grid-cols-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,0.85fr)_minmax(0,0.95fr)_minmax(0,0.95fr)_minmax(0,0.9fr)_minmax(0,0.8fr)_minmax(0,1.15fr)]">
           <div className="col-span-2 min-w-0 md:col-span-2 lg:col-span-1">
             <Label className="text-[14px] font-bold text-black">
@@ -1681,7 +1683,7 @@ export default function SaleOrderEntry() {
             <div className="flex gap-1 min-w-0">
               <Popover open={openCustomerSearch} onOpenChange={setOpenCustomerSearch}>
                 <PopoverTrigger asChild>
-                  <Button variant="outline" role="combobox" className="h-9 min-w-0 flex-1 justify-between px-2 font-normal">
+                  <Button variant="outline" role="combobox" className="h-10 min-w-0 flex-1 justify-between px-2 font-normal">
                     <span className="truncate">
                       {selectedCustomer ? `${selectedCustomer.customer_name}${selectedCustomer.phone ? ` - ${selectedCustomer.phone}` : ''}` : "Select customer"}
                     </span>
@@ -1718,7 +1720,7 @@ export default function SaleOrderEntry() {
                   </Command>
                 </PopoverContent>
               </Popover>
-              <Button variant="outline" size="icon" className="h-9 w-9 shrink-0" onClick={() => setOpenCustomerDialog(true)}>
+              <Button variant="outline" size="icon" className="h-10 w-10 shrink-0" onClick={() => setOpenCustomerDialog(true)}>
                 <Plus className="h-4 w-4" />
               </Button>
             </div>
@@ -1726,14 +1728,14 @@ export default function SaleOrderEntry() {
 
           <div className="min-w-0">
             <Label className="text-[14px] font-bold text-black mb-1 block">Order No</Label>
-            <Input value={orderNumber} readOnly className="h-9 bg-neutral-50 font-mono font-bold text-sm border-black/20 px-2" />
+            <Input value={orderNumber} readOnly className="h-10 bg-slate-50 font-mono font-bold text-sm border-slate-300 px-2" />
           </div>
 
           <div className="min-w-0">
             <Label className="text-[14px] font-bold text-black mb-1 block">Order Date</Label>
             <Popover>
               <PopoverTrigger asChild>
-                <Button variant="outline" className="h-9 w-full justify-start px-2 text-left text-sm font-normal border-black/20">
+                <Button variant="outline" className="h-10 w-full justify-start px-2 text-left text-sm font-normal border-slate-300">
                   <CalendarIcon className="mr-1 h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">{format(orderDate, "dd/MM/yy")}</span>
                 </Button>
@@ -1748,7 +1750,7 @@ export default function SaleOrderEntry() {
             <Label className="text-[14px] font-bold text-black mb-1 block">Expected Delivery</Label>
             <Popover>
               <PopoverTrigger asChild>
-                <Button variant="outline" className="h-9 w-full justify-start px-2 text-left text-sm font-normal border-black/20">
+                <Button variant="outline" className="h-10 w-full justify-start px-2 text-left text-sm font-normal border-slate-300">
                   <CalendarIcon className="mr-1 h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">{format(expectedDelivery, "dd/MM/yy")}</span>
                 </Button>
@@ -1762,7 +1764,7 @@ export default function SaleOrderEntry() {
           <div className="min-w-0">
             <Label className="text-[14px] font-bold text-black mb-1 block">Tax Type</Label>
             <Select value={taxType} onValueChange={(v: "exclusive" | "inclusive") => setTaxType(v)}>
-              <SelectTrigger className="h-9 text-sm border-black/20 px-2 [&>span]:truncate">
+              <SelectTrigger className="h-10 text-sm border-slate-300 px-2 [&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1775,7 +1777,7 @@ export default function SaleOrderEntry() {
           <div className="min-w-0">
             <Label className="text-[14px] font-bold text-black mb-1 block">Salesman</Label>
             <Select value={salesman || "none"} onValueChange={(v) => setSalesman(v === "none" ? "" : v)}>
-              <SelectTrigger className="h-9 text-sm border-black/20 px-2 [&>span]:truncate">
+              <SelectTrigger className="h-10 text-sm border-slate-300 px-2 [&>span]:truncate">
                 <SelectValue placeholder="Select Salesman" />
               </SelectTrigger>
               <SelectContent>
@@ -1792,7 +1794,7 @@ export default function SaleOrderEntry() {
           <div className="col-span-2 min-w-0 md:col-span-1 lg:col-span-1">
             <Label className="text-[14px] font-bold text-black mb-1 block">Invoice Format</Label>
             <Select value={invoiceFormat} onValueChange={(v: "standard" | "wholesale-size-grouping") => setInvoiceFormat(v)}>
-              <SelectTrigger className="h-9 text-sm border-black/20 px-2 [&>span]:truncate">
+              <SelectTrigger className="h-10 text-sm border-slate-300 px-2 [&>span]:truncate">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1818,7 +1820,7 @@ export default function SaleOrderEntry() {
                 maxLength={60}
                 onChange={(e) => setCustomerPoNo(e.target.value)}
                 placeholder="PO-7781"
-                className="h-9 bg-white text-sm"
+                className="h-10 bg-white text-sm"
               />
             </div>
             <div className="w-40">
@@ -1830,7 +1832,7 @@ export default function SaleOrderEntry() {
                 type="date"
                 value={customerPoDate}
                 onChange={(e) => setCustomerPoDate(e.target.value)}
-                className="h-9 bg-white text-sm"
+                className="h-10 bg-white text-sm"
               />
             </div>
             <p className="self-center text-xs text-slate-500">Goes on the bill when this order is converted.</p>
@@ -1879,44 +1881,61 @@ export default function SaleOrderEntry() {
         noBarcode={readBarcodeMode(settings as never) === "none"}
       />
 
-      <section className={cn("flex-1 min-h-0 pb-2 overflow-hidden bg-neutral-100 relative w-full min-w-0", entryPageSectionX)}>
+      <section className={cn("flex-1 min-h-0 pt-2 pb-2 overflow-hidden bg-indigo-50/60 relative w-full min-w-0", entryPageSectionX)}>
         <div
           ref={tableContainerRef}
-          className="h-full w-full min-w-0 overflow-x-auto overflow-y-auto isolate rounded-lg border border-black/15 shadow-sm bg-white"
+          className="h-full w-full min-w-0 overflow-x-auto overflow-y-auto isolate rounded-lg border border-indigo-200 shadow-sm bg-white"
         >
           <div className="bg-white min-h-full pb-4 w-full min-w-full">
-            <table className="w-full min-w-[1200px] table-fixed border-separate border-spacing-0 erp-desktop-table erp-entry-lines-table">
+            {/* Sale Order lines (Dec 2026): same dark header + spreadsheet grid as the Sale Bill.
+                Column widths in px so Large text does not push TOTAL off the right edge. */}
+            <table className="w-full min-w-[1320px] table-fixed border-separate border-spacing-0 erp-desktop-table erp-entry-lines-table sale-bill-grid sale-order-lines">
+              <colgroup>
+                <col style={{ width: 40 }} />
+                <col />
+                <col style={{ width: 96 }} />
+                {showHsnCol && <col style={{ width: 80 }} />}
+                {showColorCol && <col style={{ width: 76 }} />}
+                <col style={{ width: 56 }} />
+                <col style={{ width: 90 }} />
+                <col style={{ width: 60 }} />
+                <col style={{ width: 80 }} />
+                <col style={{ width: 66 }} />
+                <col style={{ width: 84 }} />
+                {showMrpCol && <col style={{ width: 84 }} />}
+                <col style={{ width: 96 }} />
+                <col style={{ width: 64 }} />
+                <col style={{ width: 60 }} />
+                <col style={{ width: 106 }} />
+                <col style={{ width: 28 }} />
+              </colgroup>
               <thead className="sticky top-0 z-10">
-                <tr className="bg-white border-b-2 border-black">
-                  <th className="text-center text-[13px] uppercase tracking-wide font-bold h-11 text-black px-2 w-10">#</th>
-                  <th className="text-left text-[13px] uppercase tracking-wide font-bold h-11 text-black px-2 min-w-[160px]">Product</th>
-                  <th className="text-center text-[13px] uppercase tracking-wide font-bold h-11 text-black px-2 w-24">Barcode</th>
-                  {showHsnCol && (
-                    <th className="text-center text-[13px] uppercase tracking-wide font-bold h-11 text-black px-2 w-16">{hsnColLabel}</th>
-                  )}
-                  {showColorCol && (
-                    <th className="text-center text-[13px] uppercase tracking-wide font-bold h-11 text-black px-2 w-16">{colorColLabel}</th>
-                  )}
-                  <th className="text-center text-[13px] uppercase tracking-wide font-bold h-11 text-black px-2 w-16">Size</th>
-                  <th className="text-center text-[13px] uppercase tracking-wide font-bold h-11 text-black px-2 w-20">Order Qty</th>
-                  <th className="text-center text-[13px] uppercase tracking-wide font-bold h-11 text-black px-2 w-14">Box</th>
-                  <th className="text-center text-[13px] uppercase tracking-wide font-bold h-11 text-black px-2 w-16">UOM</th>
-                  <th className="text-center text-[13px] uppercase tracking-wide font-bold h-11 text-black px-2 w-16">Stock</th>
-                  <th className="text-center text-[13px] uppercase tracking-wide font-bold h-11 text-black px-2 w-24">Diff</th>
-                  {showMrpCol && <th className="text-right text-[13px] uppercase tracking-wide font-bold h-11 text-black px-2 w-20">MRP</th>}
-                  <th className="text-right text-[13px] uppercase tracking-wide font-bold h-11 text-black px-2 w-20">Price</th>
-                  <th className="text-right text-[13px] uppercase tracking-wide font-bold h-11 text-black px-2 w-16">Disc%</th>
-                  <th className="text-center text-[13px] uppercase tracking-wide font-bold h-11 text-black px-2 w-14">GST%</th>
-                  <th className="text-right text-[13px] uppercase tracking-wide font-bold h-11 text-black px-2 w-24 border-l-2 border-black">Total</th>
-                  <th className="w-8 h-11 bg-white" aria-hidden="true" />
+                <tr className="bg-indigo-700">
+                  <th className="text-center px-2">#</th>
+                  <th className="text-left px-3">Product</th>
+                  <th className="text-center px-2">Barcode</th>
+                  {showHsnCol && <th className="text-center px-2">{hsnColLabel}</th>}
+                  {showColorCol && <th className="text-center px-2">{colorColLabel}</th>}
+                  <th className="text-center px-2">Size</th>
+                  <th className="text-center px-2">Order Qty</th>
+                  <th className="text-center px-2">Box</th>
+                  <th className="text-center px-2">UOM</th>
+                  <th className="text-center px-2">Stock</th>
+                  <th className="text-center px-2">Diff</th>
+                  {showMrpCol && <th className="text-right px-3">MRP</th>}
+                  <th className="text-right px-3">Price</th>
+                  <th className="text-right px-3">Disc%</th>
+                  <th className="text-center px-2">GST%</th>
+                  <th className="text-right px-3">Total</th>
+                  <th className="col-action" aria-hidden="true" />
                 </tr>
               </thead>
               <tbody>
                 {(() => {
                   if (filledOrderItems.length === 0) {
                     return Array.from({ length: 7 }, (_, i) => (
-                      <tr key={`empty-${i}`} className="h-[38px] border-b border-black/10">
-                        <td className="text-center text-[12px] text-black/30 px-2">{i + 1}</td>
+                      <tr key={`empty-${i}`} className="h-[40px] bg-white">
+                        <td className="text-center text-[13px] text-slate-400 px-2">{i + 1}</td>
                         {Array.from({ length: emptyPadExtraCols }).map((_, j) => (
                           <td key={j} className="px-2" />
                         ))}
@@ -1932,29 +1951,32 @@ export default function SaleOrderEntry() {
                       <tr
                         key={item.id}
                         className={cn(
-                          "group border-b border-black/10 transition-colors",
-                          displayIndex % 2 === 0 ? "bg-white" : "bg-neutral-50",
-                          "hover:bg-neutral-100",
+                          "group transition-colors",
+                          displayIndex % 2 === 0 ? "bg-white" : "bg-indigo-50/40",
                         )}
                       >
-                        <td className="text-center text-[14px] font-bold text-black/70 px-2 py-2">{originalIndex + 1}</td>
-                        <td className="px-2 py-2">
+                        <td className="text-center text-[14px] font-bold text-slate-500 px-2 py-2">{originalIndex + 1}</td>
+                        <td className="px-3 py-2">
                           <button
                             type="button"
                             onClick={() => setHistoryProduct({ id: item.productId, name: item.productName })}
-                            className="text-black hover:underline text-left font-bold break-words text-[14px]"
+                            className="text-slate-900 hover:text-blue-700 hover:underline text-left font-bold break-words text-[14px]"
                           >
                             {item.productName}
                           </button>
                         </td>
-                        <td className="text-center font-mono text-[13px] px-2 py-2">{item.barcode || "—"}</td>
+                        <td className="text-center font-mono text-[13px] font-semibold text-blue-700 px-2 py-2 truncate">{item.barcode || "—"}</td>
                         {showHsnCol && (
                           <td className="text-center text-[13px] px-2 py-2">{item.hsnCode || "—"}</td>
                         )}
                         {showColorCol && (
                           <td className="text-center text-[13px] font-semibold px-2 py-2">{item.color || "—"}</td>
                         )}
-                        <td className="text-center text-[13px] font-bold px-2 py-2">{item.size || "—"}</td>
+                        <td className="text-center px-1 py-2">
+                          {item.size ? (
+                            <span className="inline-block min-w-[32px] rounded-md bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[13px] font-bold text-emerald-800">{item.size}</span>
+                          ) : "—"}
+                        </td>
                         <td className="text-center px-1 py-1">
                           <Input
                             type="number"
@@ -1962,7 +1984,7 @@ export default function SaleOrderEntry() {
                             value={item.orderQty || ""}
                             onChange={(e) => updateQuantity(item.id, parseInt(e.target.value) || 1)}
                             onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                            className="w-16 h-9 text-center font-bold mx-auto border-black/20"
+                            className="so-cell-input w-full h-9 text-center font-bold"
                           />
                         </td>
                         <td className="text-center px-1 py-1">
@@ -1970,12 +1992,12 @@ export default function SaleOrderEntry() {
                             type="text"
                             value={item.box || ""}
                             onChange={(e) => updateBox(item.id, e.target.value)}
-                            className="w-14 h-9 text-center mx-auto border-black/20"
+                            className="so-cell-input w-full h-9 text-center"
                           />
                         </td>
                         <td className="text-center px-1 py-1">
                           <Select value={item.uom || DEFAULT_UOM} onValueChange={(v) => updateUom(item.id, v)}>
-                            <SelectTrigger className="w-16 h-9 text-xs border-black/20">
+                            <SelectTrigger className="so-cell-input w-full h-9 px-1.5 text-xs">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -2017,7 +2039,7 @@ export default function SaleOrderEntry() {
                               value={item.mrp || ""}
                               onChange={(e) => updateMrp(item.id, parseFloat(e.target.value) || 0)}
                               onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                              className="w-20 h-9 text-right ml-auto border-black/20 font-semibold"
+                              className="so-cell-input w-full h-9 text-right font-semibold"
                             />
                           </td>
                         )}
@@ -2029,7 +2051,7 @@ export default function SaleOrderEntry() {
                             value={item.salePrice || ""}
                             onChange={(e) => updateSalePrice(item.id, parseFloat(e.target.value) || 0)}
                             onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                            className="w-20 h-9 text-right ml-auto border-black/20 font-semibold"
+                            className="so-cell-input w-full h-9 text-right font-semibold"
                           />
                         </td>
                         <td className="text-right px-1 py-1">
@@ -2040,7 +2062,7 @@ export default function SaleOrderEntry() {
                             value={item.discountPercent || ""}
                             onChange={(e) => updateDiscountPercent(item.id, parseFloat(e.target.value) || 0)}
                             onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                            className="w-14 h-9 text-right ml-auto border-black/20"
+                            className="so-cell-input w-full h-9 text-right"
                           />
                         </td>
                         <td className="text-center px-1 py-1">
@@ -2051,10 +2073,10 @@ export default function SaleOrderEntry() {
                             value={item.gstPercent || ""}
                             onChange={(e) => updateGstPercent(item.id, parseFloat(e.target.value) || 0)}
                             onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                            className="w-14 h-9 text-center mx-auto border-black/20"
+                            className="so-cell-input w-full h-9 text-center"
                           />
                         </td>
-                        <td className="text-right px-2 py-2 border-l border-black/10 font-black font-mono tabular-nums">
+                        <td className="text-right px-3 py-2 font-black font-mono tabular-nums text-slate-900">
                           ₹{item.lineTotal.toFixed(2)}
                         </td>
                         <td className="px-0 py-1 text-center">
@@ -2066,8 +2088,8 @@ export default function SaleOrderEntry() {
                     );
                   });
                   const padRows = Array.from({ length: padCount }, (_, i) => (
-                    <tr key={`pad-${i}`} className="h-[38px] border-b border-black/10 bg-white">
-                      <td className="text-center text-[12px] text-black/30 px-2">{displayItems.length + i + 1}</td>
+                    <tr key={`pad-${i}`} className="h-[40px] bg-white">
+                      <td className="text-center text-[13px] text-slate-400 px-2">{displayItems.length + i + 1}</td>
                       {Array.from({ length: emptyPadExtraCols }).map((_, j) => (
                         <td key={j} className="px-2" />
                       ))}
@@ -2099,11 +2121,13 @@ export default function SaleOrderEntry() {
 
       </main>
 
-      <footer className="entry-page-footer sale-order-footer shrink-0 relative z-40">
-        <div className="bg-white text-black border-t-2 border-black w-full">
-          <div className="flex items-center justify-between px-4 py-3 gap-4 w-full min-w-0 flex-wrap">
-            <div className="flex items-center gap-0 shrink-0 overflow-x-auto flex-wrap">
-              <span className="text-[14px] font-extrabold uppercase tracking-wide text-black mr-2 whitespace-nowrap">Flat Disc %</span>
+      {/* Light footer with indigo accents (not the dark Sale Bill footer). */}
+      <footer className="entry-page-footer sale-order-footer shrink-0 relative z-40 shadow-[0_-8px_24px_rgba(67,56,202,0.12)]">
+        <div className="bg-white text-slate-900 border-t-2 border-indigo-600 w-full">
+          <div className="flex items-center justify-between px-4 py-2.5 gap-4 w-full min-w-0 flex-wrap">
+            <div className="flex items-end gap-3 shrink-0 overflow-x-auto flex-wrap">
+              <div className="flex flex-col gap-1">
+                <span className="text-[12px] font-extrabold uppercase tracking-wide text-slate-500 whitespace-nowrap">Flat Disc %</span>
               <Input
                 type="number"
                 min="0"
@@ -2115,10 +2139,11 @@ export default function SaleOrderEntry() {
                   setFlatDiscountAmount(0);
                 }}
                 onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                className="w-[80px] h-10 text-[16px] text-right bg-white text-black font-extrabold font-mono border-2 border-black/20 rounded-sm"
+                className="w-[84px] h-10 text-[16px] text-right bg-white text-slate-900 font-extrabold font-mono border-2 border-indigo-200 rounded-md focus-visible:border-indigo-500"
               />
-              <div className="w-px h-8 bg-black/15 mx-3 shrink-0" />
-              <span className="text-[14px] font-extrabold uppercase tracking-wide text-black mr-2 whitespace-nowrap">Flat Disc ₹</span>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-[12px] font-extrabold uppercase tracking-wide text-slate-500 whitespace-nowrap">Flat Disc ₹</span>
               <Input
                 type="number"
                 min="0"
@@ -2129,10 +2154,11 @@ export default function SaleOrderEntry() {
                   setFlatDiscountPercent(0);
                 }}
                 onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                className="w-[90px] h-10 text-[16px] text-right bg-white text-black font-extrabold font-mono border-2 border-black/20 rounded-sm"
+                className="w-[112px] h-10 text-[16px] text-right bg-white text-slate-900 font-extrabold font-mono border-2 border-indigo-200 rounded-md focus-visible:border-indigo-500"
               />
-              <div className="w-px h-8 bg-black/15 mx-3 shrink-0" />
-              <span className="text-[14px] font-extrabold uppercase tracking-wide text-black mr-2 whitespace-nowrap">Round</span>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-[12px] font-extrabold uppercase tracking-wide text-slate-500 whitespace-nowrap">Round</span>
               <Input
                 type="number"
                 step="0.01"
@@ -2140,55 +2166,56 @@ export default function SaleOrderEntry() {
                 placeholder="0"
                 onChange={(e) => setRoundOff(parseFloat(e.target.value) || 0)}
                 onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                className="w-[100px] h-10 text-[16px] text-right bg-white text-black font-extrabold font-mono border-2 border-black/20 rounded-sm"
+                className="w-[100px] h-10 text-[16px] text-right bg-white text-slate-900 font-extrabold font-mono border-2 border-indigo-200 rounded-md focus-visible:border-indigo-500"
               />
+              </div>
             </div>
-            <div className="flex items-center gap-4 shrink-0">
-              <div className="hidden md:flex flex-col gap-0.5 pl-4 border-l border-black/15">
+            <div className="flex items-center gap-4 shrink-0 ml-auto">
+              <div className="hidden md:flex flex-col gap-0.5 pl-4 border-l border-indigo-100">
                 <div className="flex items-center justify-between gap-3 min-w-[120px]">
-                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-black/70">Items</span>
+                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-slate-500">Items</span>
                   <span className="text-[16px] font-extrabold tabular-nums">{filledOrderItems.length}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3 min-w-[120px]">
-                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-black/70">Total Qty</span>
+                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-slate-500">Total Qty</span>
                   <span className="text-[16px] font-extrabold tabular-nums">{totalOrderQty}</span>
                 </div>
               </div>
-              <div className="hidden lg:flex flex-col gap-0.5 pl-4 border-l border-black/15">
+              <div className="hidden lg:flex flex-col gap-0.5 pl-4 border-l border-indigo-100">
                 <div className="flex items-center justify-between gap-3 min-w-[140px]">
-                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-black/70">Gross</span>
+                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-slate-500">Gross</span>
                   <span className="text-[16px] font-extrabold tabular-nums">₹{grossAmount.toFixed(0)}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3 min-w-[140px]">
-                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-black/70">Discount</span>
-                  <span className="text-[16px] font-extrabold tabular-nums">-₹{totalDiscount.toFixed(0)}</span>
+                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-slate-500">Discount</span>
+                  <span className="text-[16px] font-extrabold tabular-nums text-rose-600">-₹{totalDiscount.toFixed(0)}</span>
                 </div>
               </div>
-              <div className="pl-4 border-l-2 border-black flex flex-col items-end shrink-0">
-                <span className="text-[13px] font-extrabold uppercase tracking-wide text-black underline underline-offset-2">Net Amount</span>
-                <span className="text-[36px] font-black font-mono tabular-nums leading-none text-black tracking-tighter">
+              <div className="pl-4 border-l-2 border-indigo-200 flex flex-col items-end shrink-0">
+                <span className="text-[13px] font-extrabold uppercase tracking-wide text-violet-600">Net Amount</span>
+                <span className="text-[34px] font-black font-mono tabular-nums leading-none text-indigo-700 tracking-tighter">
                   ₹{netAmount.toLocaleString("en-IN")}
                 </span>
               </div>
             </div>
           </div>
         </div>
-        <div className="bg-neutral-100 border-t border-black/10 flex flex-wrap items-center px-4 py-2 gap-x-3 gap-y-1.5">
-          <div className="hidden xl:flex items-center gap-2 text-[14px] text-black font-mono flex-1 min-w-0 overflow-hidden whitespace-nowrap">
-            <span>Subtotal <span className="font-extrabold">₹{grossAmount.toFixed(0)}</span></span>
-            <span className="text-black/30">—</span>
-            <span>Disc <span className="font-extrabold">₹{totalDiscount.toFixed(0)}</span></span>
-            <span className="text-black/30">+</span>
-            <span>GST <span className="font-extrabold">₹{taxType === "exclusive" ? totalGST.toFixed(0) : "0"}</span></span>
-            <span className="text-black/30">=</span>
-            <span>Net <span className="font-black">₹{netAmount.toLocaleString("en-IN")}</span></span>
+        <div className="bg-indigo-50 border-t border-indigo-100 flex flex-wrap items-center px-4 py-2 gap-x-3 gap-y-1.5">
+          <div className="hidden xl:flex items-center gap-2 text-[14px] text-slate-600 font-mono flex-1 min-w-0 overflow-hidden whitespace-nowrap">
+            <span>Subtotal <span className="text-slate-900 font-extrabold">₹{grossAmount.toFixed(0)}</span></span>
+            <span className="text-slate-400">—</span>
+            <span>Disc <span className="text-slate-900 font-extrabold">₹{totalDiscount.toFixed(0)}</span></span>
+            <span className="text-slate-400">+</span>
+            <span>GST <span className="text-slate-900 font-extrabold">₹{taxType === "exclusive" ? totalGST.toFixed(0) : "0"}</span></span>
+            <span className="text-slate-400">=</span>
+            <span>Net <span className="text-indigo-700 font-black">₹{netAmount.toLocaleString("en-IN")}</span></span>
           </div>
           <div className="flex items-center gap-2 shrink-0 ml-auto">
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setShowNotesSection((prev) => !prev)}
-              className="h-9 px-3 text-[14px] font-bold text-black hover:bg-black/5 gap-1.5 border border-black/15"
+              className="h-9 px-3 text-[14px] font-bold text-indigo-800 bg-white hover:bg-indigo-100 gap-1.5 border border-indigo-200"
             >
               <FileText className="h-4 w-4" />
               Notes
@@ -2197,7 +2224,7 @@ export default function SaleOrderEntry() {
               variant="ghost"
               size="sm"
               onClick={() => navigate("/sale-order-dashboard")}
-              className="h-9 px-3 text-[13px] font-bold text-red-700 hover:bg-red-50 gap-1.5 border border-red-200"
+              className="h-9 px-3 text-[13px] font-bold text-red-600 bg-white hover:bg-red-50 gap-1.5 border border-red-200"
             >
               <X className="h-4 w-4" />
               Cancel
@@ -2206,8 +2233,7 @@ export default function SaleOrderEntry() {
               size="sm"
               onClick={() => void handleSaveAndPrint()}
               disabled={isSaving}
-              variant="outline"
-              className="h-9 px-4 text-[13px] font-extrabold gap-1.5 border-2 border-black text-black hover:bg-black/5"
+              className="h-9 px-4 text-[13px] font-extrabold gap-1.5 bg-white text-indigo-700 border-2 border-indigo-600 hover:bg-indigo-50"
             >
               <Printer className="h-4 w-4" />
               Save & Print
@@ -2216,7 +2242,7 @@ export default function SaleOrderEntry() {
               size="sm"
               onClick={() => void handleBookSaleOrder()}
               disabled={isSaving}
-              className="h-9 px-5 text-[14px] bg-black text-white hover:bg-black/90 font-extrabold gap-1.5"
+              className="h-9 px-5 text-[14px] bg-gradient-to-r from-indigo-600 to-violet-600 text-white hover:from-indigo-500 hover:to-violet-500 font-extrabold gap-1.5 shadow-[0_4px_14px_rgba(79,70,229,0.35)]"
             >
               <Save className="h-4 w-4" />
               {isSaving ? "Saving..." : "Book Sale Order"}
