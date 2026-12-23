@@ -13,6 +13,7 @@ import { ProfessionalTemplate } from "@/components/invoice-templates/Professiona
 import { ClassicTemplate } from "@/components/invoice-templates/ClassicTemplate";
 import { ModernTemplate } from "@/components/invoice-templates/ModernTemplate";
 import { ModernWholesaleTemplate } from "@/components/invoice-templates/ModernWholesaleTemplate";
+import { ArkWholesaleTemplate } from "@/components/invoice-templates/ArkWholesaleTemplate";
 import { MinimalTemplate } from "@/components/invoice-templates/MinimalTemplate";
 import { CompactTemplate } from "@/components/invoice-templates/CompactTemplate";
 import { DetailedTemplate } from "@/components/invoice-templates/DetailedTemplate";
@@ -407,6 +408,7 @@ export default function PublicInvoiceView() {
       case 'classic': return <ClassicTemplate {...templateProps} />;
       case 'modern': return <ModernTemplate {...templateProps} />;
       case 'modern-wholesale': return <ModernWholesaleTemplate {...templateProps} />;
+      case 'ark-wholesale': return <ArkWholesaleTemplate {...templateProps} />;
       case 'minimal': return <MinimalTemplate {...templateProps} />;
       case 'compact': return <CompactTemplate {...templateProps} />;
       case 'detailed': return <DetailedTemplate {...templateProps} />;

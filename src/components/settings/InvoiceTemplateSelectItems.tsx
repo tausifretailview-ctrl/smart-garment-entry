@@ -97,6 +97,12 @@ export function InvoiceTemplateSelectItems({
             Wholesale — Size grouping (38/2, 40/3)
           </span>
         </SelectItem>
+        <SelectItem value="ark-wholesale">
+          <span className="flex items-center gap-2">
+            <span className="text-blue-700 font-bold text-xs w-5">ARK</span>
+            ARK — Wholesale size-wise A4 (Sub Total, Discount, GST, Total)
+          </span>
+        </SelectItem>
         <SelectItem value="tally-tax-invoice">
           <span className="flex items-center gap-2">
             <span className="text-amber-700 font-bold text-xs w-5">TLY</span>

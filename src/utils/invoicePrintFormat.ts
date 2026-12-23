@@ -5,6 +5,7 @@ export type InvoiceTemplateId =
   | 'professional'
   | 'modern'
   | 'modern-wholesale'
+  | 'ark-wholesale'
   | 'classic'
   | 'minimal'
   | 'compact'
@@ -86,6 +87,7 @@ export const A4_ONLY_INVOICE_TEMPLATES = new Set([
   'motas-a4',
   'krunal-a4',
   'rajhans-a4',
+  'ark-wholesale',
 ]);
 
 /**
@@ -365,6 +367,7 @@ export function paperPatchesForInvoiceTemplate(
 /** Full-page invoice templates — never route through 80mm thermal. */
 export const FULL_PAGE_INVOICE_TEMPLATES = new Set([
   'modern-wholesale',
+  'ark-wholesale',
   'retail-tax-ezzy',
   'wholesale-a5',
   'professional',
