@@ -165,6 +165,46 @@ export function allocateCnAdjustmentsToSaleReturns(
   return srAppliedMap;
 }
 
+/**
+ * How much of one sale return is already off invoice debits through those invoices'
+ * `sale_return_adjust` (SRA), across EVERY invoice its credit went to, not only
+ * `linked_sale_id`. `linked_sale_id` is overwritten to the last invoice, so a return
+ * split over two bills (SURAIYA ADVANI SR/26-27/197: ₹1,300 on INV/4059, ₹3,200 on
+ * INV/4953, ₹900 refunded) was credited ₹2,200 instead of ₹900 and the ledger ended
+ * ₹1,300 Cr instead of ₹0.
+ *
+ * `sraRemainingBySaleId` is shared by all returns of the ledger and is reduced here,
+ * so two returns can never both take the same invoice SRA.
+ */
+export function takeSaleReturnSraAbsorption(params: {
+  slices?: SrAppliedSlice[] | null;
+  linkedSaleId?: string | null;
+  consumedAmount: number;
+  sraRemainingBySaleId: Record<string, number>;
+}): number {
+  const consumed = Math.max(0, Number(params.consumedAmount) || 0);
+  if (consumed <= 0.005) return 0;
+  const map = params.sraRemainingBySaleId;
+  const take = (saleId: string, want: number): number => {
+    const avail = Math.max(0, map[saleId] || 0);
+    const got = Math.min(avail, Math.max(0, want));
+    if (got > 0) map[saleId] = avail - got;
+    return got;
+  };
+  let absorbed = 0;
+  const slices = (params.slices || []).filter((sl) => (Number(sl.applied) || 0) > 0.005);
+  if (slices.length > 0) {
+    for (const sl of slices) {
+      if (absorbed >= consumed) break;
+      absorbed += take(sl.saleId, Math.min(Number(sl.applied) || 0, consumed - absorbed));
+    }
+    return absorbed;
+  }
+  // No CN receipt allocated (billing absorb): the linked invoice SRA holds it.
+  const linked = String(params.linkedSaleId || "").trim();
+  return linked ? take(linked, consumed) : 0;
+}
+
 /** Hanif bhai walk: column totals gap must equal last running balance. */
 export function walkLedgerSignedBalance(
   rows: Array<{ debit?: number; credit?: number; displayDebit?: number; displayCredit?: number; informational?: boolean }>,
