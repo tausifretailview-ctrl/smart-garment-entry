@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { SEARCH_CHIP, SEARCH_ROW_IDLE, SEARCH_ROW_PICKED, searchRateColors } from "@/lib/searchRowStyles";
 import { formatProductDescription } from "@/utils/purchaseProductDescription";
 import { purchaseSearchRateLabels } from "@/utils/purchaseProductSearchGroup";
 
@@ -44,7 +45,7 @@ function ColorChips({ result, size }: { result: PurchaseSearchRow; size: "xs" | 
   const cls =
     size === "sm"
       ? "text-[11px] px-1.5 py-0.5 rounded border border-rose-200 bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300 dark:border-rose-800 font-medium"
-      : "text-[10px] px-1 py-0.5 rounded border border-rose-200 bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300 dark:border-rose-800 font-medium";
+      : SEARCH_CHIP.color;
   return (
     <>
       {shown.map((c) => (
@@ -72,10 +73,11 @@ function SizeGroupChip({ result, size }: { result: PurchaseSearchRow; size: "xs"
   if (groups.length === 0) return null;
   return (
     <span
-      className={cn(
-        "rounded border border-emerald-200 bg-emerald-50 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800 font-semibold",
-        size === "sm" ? "text-[11px] px-1.5 py-0.5" : "text-[10px] px-1 py-0.5",
-      )}
+      className={
+        size === "sm"
+          ? "rounded border border-emerald-200 bg-emerald-50 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800 font-semibold text-[11px] px-1.5 py-0.5"
+          : SEARCH_CHIP.sizeGroup
+      }
       data-testid="purchase-search-size-group"
       title={groups.length > 1 ? "Size groups: the size window shows each group separately" : "Size group"}
     >
@@ -221,6 +223,7 @@ export function PurchaseInlineSearchMenu<T extends PurchaseSearchRow>({
           )}
           {results.slice(0, displayLimit).map((result, idx) => {
             const rates = purchaseSearchRateLabels(result);
+            const rateColors = searchRateColors(idx === selectedIndex);
             if (nameOnly) {
               return (
                 <NameOnlyRow
@@ -240,13 +243,11 @@ export function PurchaseInlineSearchMenu<T extends PurchaseSearchRow>({
                 onClick={() => onSelect(result)}
                 onMouseEnter={() => onHoverIndex(idx)}
                 className={cn(
-                  "w-full text-left px-4 py-3 border-b border-border last:border-0 transition-colors",
-                  idx === selectedIndex
-                    ? "bg-primary text-primary-foreground [&_*]:text-primary-foreground"
-                    : "text-popover-foreground hover:bg-accent/50",
+                  "w-full text-left px-4 py-3 border-b border-slate-300 dark:border-slate-700 last:border-0 transition-colors",
+                  idx === selectedIndex ? SEARCH_ROW_PICKED : SEARCH_ROW_IDLE,
                 )}
               >
-                <div className="font-medium flex items-center gap-2">
+                <div className="text-[16px] font-bold flex items-center gap-2">
                   <span>
                     {formatProductDescription({
                       product_name: result.product_name,
@@ -257,25 +258,25 @@ export function PurchaseInlineSearchMenu<T extends PurchaseSearchRow>({
                     })}
                   </span>
                   {result.size_range && (
-                    <span className="text-xs px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 font-semibold">
+                    <span className={SEARCH_CHIP.size}>
                       {result.size_range}
                     </span>
                   )}
                   <SizeGroupChip result={result} size="xs" />
                 </div>
-                <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                <div className="mt-1 flex items-center gap-4 text-[14px] font-bold">
                   {result.groupedVariantCount && result.groupedVariantCount > 1 && <span>{result.groupedVariantCount} sizes</span>}
                   {result.groupedMrpTierCount && result.groupedMrpTierCount > 1 && (
-                    <span className="text-amber-700 dark:text-amber-400 font-semibold">{result.groupedMrpTierCount} MRP</span>
+                    <span className={SEARCH_CHIP.mrpCount}>{result.groupedMrpTierCount} MRP</span>
                   )}
                   {result.groupedRateTierCount && result.groupedRateTierCount > 1 && (
-                    <span className="text-sky-700 dark:text-sky-400 font-semibold" data-testid="purchase-search-rate-tiers">
+                    <span className={SEARCH_CHIP.rateCount} data-testid="purchase-search-rate-tiers">
                       {result.groupedRateTierCount} rates
                     </span>
                   )}
-                  <span className="text-primary font-medium">Pur: {rates.buy}</span>
-                  <span className="text-amber-600 dark:text-amber-400 font-bold">MRP: {rates.mrp}</span>
-                  <span className="text-green-600 dark:text-green-400 font-medium">Sale: {rates.sale}</span>
+                  <span className={rateColors.buy}>Pur: {rates.buy}</span>
+                  <span className={rateColors.mrp}>MRP: {rates.mrp}</span>
+                  <span className={rateColors.sale}>Sale: {rates.sale}</span>
                 </div>
               </button>
             );
@@ -328,6 +329,7 @@ export function PurchaseToolbarSearchDropdown<T extends PurchaseSearchRow & { pr
       {results.map((result, idx) => {
         const selected = idx === selectedIndex;
         const rates = purchaseSearchRateLabels(result);
+        const rateColors = searchRateColors(selected);
         if (nameOnly) {
           return (
             <NameOnlyRow
@@ -345,8 +347,8 @@ export function PurchaseToolbarSearchDropdown<T extends PurchaseSearchRow & { pr
             key={result.product_id + idx}
             onMouseEnter={() => onHoverIndex(idx)}
             className={cn(
-              "w-full text-left px-4 py-3 border-b border-border last:border-0 transition-colors flex items-start gap-2",
-              selected ? "bg-accent text-accent-foreground" : "text-popover-foreground hover:bg-accent/50",
+              "w-full text-left px-4 py-3 border-b border-slate-300 dark:border-slate-700 last:border-0 transition-colors flex items-start gap-2",
+              selected ? SEARCH_ROW_PICKED : SEARCH_ROW_IDLE,
             )}
           >
             <button
@@ -357,41 +359,39 @@ export function PurchaseToolbarSearchDropdown<T extends PurchaseSearchRow & { pr
             >
               <div className="flex justify-between items-start gap-3">
                 <div className="min-w-0 flex-1">
-                  <div className="font-semibold text-sm flex items-center gap-2">
+                  <div className="font-bold text-[16px] flex items-center gap-2">
                     <span>{result.product_name}</span>
                     {result.size_range && (
-                      <span className="text-xs px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400 font-semibold">
+                      <span className={SEARCH_CHIP.size}>
                         {result.size_range}
                       </span>
                     )}
                   </div>
                   <div className="flex flex-wrap gap-1 mt-1">
-                    {!hideCategoryStyleBrand && result.brand && <span className="text-[10px] bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-1 py-0.5 rounded">{result.brand}</span>}
-                    {!hideCategoryStyleBrand && result.category && <span className="text-[10px] bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300 border border-purple-200 dark:border-purple-800 px-1 py-0.5 rounded">{result.category}</span>}
-                    {!hideCategoryStyleBrand && result.style && <span className="text-[10px] bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 border border-amber-200 dark:border-amber-800 px-1 py-0.5 rounded">{result.style}</span>}
+                    {!hideCategoryStyleBrand && result.brand && <span className={SEARCH_CHIP.brand}>{result.brand}</span>}
+                    {!hideCategoryStyleBrand && result.category && <span className={SEARCH_CHIP.category}>{result.category}</span>}
+                    {!hideCategoryStyleBrand && result.style && <span className={SEARCH_CHIP.style}>{result.style}</span>}
                     <ColorChips result={result} size="xs" />
                     <SizeGroupChip result={result} size="xs" />
-                  </div>
-                  <div className="flex items-center gap-4 text-xs text-muted-foreground mt-1">
-                    {result.groupedVariantCount && result.groupedVariantCount > 1 && <span>{result.groupedVariantCount} sizes</span>}
+                    {result.groupedVariantCount && result.groupedVariantCount > 1 && <span className={SEARCH_CHIP.size}>{result.groupedVariantCount} sizes</span>}
                     {result.groupedMrpTierCount && result.groupedMrpTierCount > 1 && (
-                      <span className="text-amber-700 dark:text-amber-400 font-semibold">{result.groupedMrpTierCount} MRP</span>
+                      <span className={SEARCH_CHIP.mrpCount}>{result.groupedMrpTierCount} MRP</span>
                     )}
                     {result.groupedRateTierCount && result.groupedRateTierCount > 1 && (
-                      <span className="text-sky-700 dark:text-sky-400 font-semibold" data-testid="purchase-search-rate-tiers">
+                      <span className={SEARCH_CHIP.rateCount} data-testid="purchase-search-rate-tiers">
                         {result.groupedRateTierCount} rates
                       </span>
                     )}
                   </div>
                 </div>
-                <div className="text-right shrink-0 tabular-nums font-mono">
-                  <div className={cn("font-bold text-[15px] leading-tight", selected ? "text-accent-foreground" : "text-amber-600 dark:text-amber-400")}>
+                <div className="text-right shrink-0 tabular-nums leading-snug">
+                  <div className={cn("font-black text-[16px]", rateColors.mrp)}>
                     MRP: {rates.mrp}
                   </div>
-                  <div className={cn("text-[12px] font-semibold leading-tight", selected ? "text-accent-foreground/90" : "text-primary")}>
+                  <div className={cn("text-[14px] font-bold", rateColors.buy)}>
                     Buy: {rates.buy}
                   </div>
-                  <div className={cn("text-[12px] leading-tight", selected ? "text-accent-foreground/80" : "text-muted-foreground")}>
+                  <div className={cn("text-[14px] font-bold", rateColors.sale)}>
                     Sale: {rates.sale}
                   </div>
                 </div>
@@ -405,7 +405,10 @@ export function PurchaseToolbarSearchDropdown<T extends PurchaseSearchRow & { pr
                 e.stopPropagation();
                 onAddAllVariants(result);
               }}
-              className="shrink-0 self-center text-[11px] font-semibold px-2 py-1 rounded-md bg-primary/10 text-primary hover:bg-primary/20 border border-primary/30"
+              className={cn(
+                "shrink-0 self-center text-[12px] font-bold px-2.5 py-1.5 rounded-md",
+                selected ? "bg-white text-blue-900 hover:bg-blue-100" : "bg-blue-700 text-white hover:bg-blue-800",
+              )}
             >
               + All variants
             </button>
@@ -439,12 +442,12 @@ function NameOnlyRow({
       onMouseEnter={onHover}
       className={cn(
         "flex w-full items-center justify-between gap-3 border-b border-border px-4 py-2.5 text-left last:border-0",
-        selected ? "bg-primary text-primary-foreground" : "text-popover-foreground hover:bg-accent/50",
+        selected ? SEARCH_ROW_PICKED : SEARCH_ROW_IDLE,
       )}
     >
       <span className="truncate text-[16px] font-bold">{name}</span>
       {mrp && mrp !== "—" ? (
-        <span className={cn("shrink-0 text-[12px] tabular-nums", selected ? "text-primary-foreground/90" : "text-muted-foreground")}>
+        <span className={cn("shrink-0 text-[14px] font-bold tabular-nums", searchRateColors(selected).mrp)}>
           MRP {mrp}
         </span>
       ) : null}
