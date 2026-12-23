@@ -10,7 +10,7 @@ import {
   estimateRajhansRowMm,
   rajhansAmountInWords,
   rajhansDate,
-  rajhansDiscText,
+  rajhansDiscountPercent,
   rajhansSplitUdyam,
   rajhansTotalQtyUnit,
   type RajhansLine,
@@ -100,6 +100,23 @@ const INK = "#000";
 const NAVY = "#0b3a5b";
 const TINT = "#e3edf7";
 const LINE = `1px solid ${NAVY}`;
+/** Column lines through the items, thin and grey as on the Tally bill (Rajhans, 23 Dec 2026). */
+const GRID = "1px solid #9aa3ad";
+
+/**
+ * ₹ drawn as a small picture: the WhatsApp PDF is drawn by the phone/PC browser, and some of them
+ * have no ₹ in the bold font, which printed an empty box (Rajhans, 23 Dec 2026).
+ */
+const Rupee: React.FC = () => (
+  <svg
+    viewBox="0 0 10 14"
+    aria-label="₹"
+    role="img"
+    style={{ display: "inline-block", width: "0.55em", height: "0.8em", verticalAlign: "-0.05em", marginRight: "0.25em" }}
+  >
+    <path d="M1 1.5h8M1 4.6h8M2.4 1.5h2.2a3 3 0 0 1 0 6.2H2.2L7.6 13" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
 
 const fmt = (n: number) =>
   roundInvoiceMoney(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -215,10 +232,10 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
     { key: "desc", title: "Description of Goods" },
     { key: "hsn", title: "HSN/SAC", width: "10%" },
     { key: "size", title: "Size", width: "7%" },
-    { key: "qty", title: "Quantity", width: "10%" },
-    { key: "rate", title: "Rate", width: "9.5%" },
-    { key: "disc", title: "Disc %", width: "7%" },
-    { key: "amt", title: "Amount", width: "13%" },
+    { key: "qty", title: "Quantity", width: "12.5%" },
+    // No Disc % per product: only the total discount under the items (Rajhans, 23 Dec 2026).
+    { key: "rate", title: "Rate", width: "11%" },
+    { key: "amt", title: "Amount", width: "15%" },
   ];
   const n = cols.length;
   const idx = (key: string) => cols.findIndex((c) => c.key === key);
@@ -233,8 +250,8 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
   const edge = (i: number): React.CSSProperties =>
     i === 0 ? { borderLeft: "none" } : i === n - 1 ? { borderRight: "none" } : {};
   const td: React.CSSProperties = {
-    borderLeft: LINE,
-    borderRight: LINE,
+    borderLeft: GRID,
+    borderRight: GRID,
     padding: "2px 5px",
     fontSize: "12px",
     lineHeight: 1.3,
@@ -370,8 +387,8 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
           <th
             key={c.key}
             style={{
-              borderLeft: LINE,
-              borderRight: LINE,
+              borderLeft: GRID,
+              borderRight: GRID,
               borderBottom: LINE,
               padding: "4px 3px",
               fontSize: "12px",
@@ -405,7 +422,7 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
               <td key={c.key} style={{ ...td, fontWeight: 700, wordBreak: "break-word", ...e }}>
                 {l.description}
                 {l.note ? (
-                  <div style={{ fontWeight: 400, fontSize: "10px", lineHeight: 1.25 }} data-testid="rajhans-line-note">
+                  <div style={{ fontWeight: 400, fontStyle: "italic", fontSize: "10.5px", lineHeight: 1.25, paddingLeft: "10px" }} data-testid="rajhans-line-note">
                     {l.note}
                   </div>
                 ) : null}
@@ -423,10 +440,9 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
             );
           case "rate":
             return <td key={c.key} style={{ ...num, ...e }}>{fmt(l.rate)}</td>;
-          case "disc":
-            return <td key={c.key} style={{ ...num, textAlign: "center", ...e }}>{rajhansDiscText(l.discountPercent)}</td>;
           default:
-            return <td key={c.key} style={{ ...num, fontWeight: 700, ...e }}>{fmt(l.amount)}</td>;
+            // Qty × Rate: the discount is taken once, under the items.
+            return <td key={c.key} style={{ ...num, fontWeight: 700, ...e }}>{fmt(l.gross)}</td>;
         }
       })}
     </tr>
@@ -436,7 +452,12 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
   type SumRow = { label: string; less?: boolean; rate?: string; value: string; rule?: boolean; testId?: string };
   // Line discounts (on RAJHANS inclusive bills: the GST inside the price) are spelled out under the
   // items as on the suppliers' bills (Dec 2026): Gross Amount, Discount 4.76 %, Taxable Amount.
+  // One Discount line (23 Dec 2026): line discounts and a flat bill discount together, so no
+  // second "Discount 0 %" line for a few paise; a rate that rounds to 0 % is not printed.
   const showGross = totals.lineDiscount > 0.005;
+  // One GST rate on the bill: printed beside SGST/CGST as on the Tally bill.
+  const oneRate = taxRows.length === 1 ? taxRows[0].rate : 0;
+  const pctText = (p: string | null) => (p && Number(p) > 0 ? `${p} %` : "");
   const sumRows: SumRow[] = [
     ...(showGross
       ? [
@@ -444,24 +465,26 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
           {
             label: "Discount",
             less: true,
-            rate: totals.lineDiscountPercent ? `${totals.lineDiscountPercent} %` : "",
-            value: `(-)${fmt(totals.lineDiscount)}`,
+            rate: pctText(rajhansDiscountPercent(totals.gross, totals.totalDiscount)),
+            value: `(-)${fmt(totals.totalDiscount)}`,
             testId: "rajhans-line-discount",
           },
         ]
-      : [{ label: "", value: fmt(totals.amount), rule: true, testId: "rajhans-items-amount" }]),
-    ...(totals.discount > 0.005
-      ? [{ label: "Discount", less: true, rate: totals.discountPercent ? `${totals.discountPercent} %` : "", value: `(-)${fmt(totals.discount)}`, testId: "rajhans-discount" }]
-      : []),
+      : [
+          { label: "", value: fmt(totals.amount), rule: true, testId: "rajhans-items-amount" },
+          ...(totals.discount > 0.005
+            ? [{ label: "Discount", less: true, rate: pctText(totals.discountPercent), value: `(-)${fmt(totals.discount)}`, testId: "rajhans-discount" }]
+            : []),
+        ]),
     ...(showGross ? [{ label: "Taxable Amount", value: fmt(totals.taxable), rule: true, testId: "rajhans-taxable-amount" }] : []),
     ...(otherCharges > 0.005 ? [{ label: "Other Charges", value: fmt(otherCharges) }] : []),
     ...(isNoGst
       ? []
       : isInterState
-        ? [{ label: "IGST", value: fmt(totals.igst), testId: "rajhans-igst" }]
+        ? [{ label: "IGST", rate: oneRate ? `${oneRate} %` : "", value: fmt(totals.igst), testId: "rajhans-igst" }]
         : [
-            { label: "SGST", value: fmt(totals.sgst), testId: "rajhans-sgst" },
-            { label: "CGST", value: fmt(totals.cgst), testId: "rajhans-cgst" },
+            { label: "SGST", rate: oneRate ? `${oneRate / 2} %` : "", value: fmt(totals.sgst), testId: "rajhans-sgst" },
+            { label: "CGST", rate: oneRate ? `${oneRate / 2} %` : "", value: fmt(totals.cgst), testId: "rajhans-cgst" },
           ]),
     ...(saleReturnAdjust > 0.005 ? [{ label: "Sale Return", less: true, value: `(-)${fmt(saleReturnAdjust)}` }] : []),
     ...(pointsValue > 0.005 ? [{ label: "Points Redeemed", less: true, value: `(-)${fmt(pointsValue)}` }] : []),
@@ -488,12 +511,14 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
                   </td>
                 );
               }
-              if (c.key === "disc") return <td key={c.key} style={{ ...num, ...e, textAlign: "center" }}>{r.rate || ""}</td>;
+              if (c.key === "rate") return <td key={c.key} style={{ ...num, ...e }}>{r.rate || ""}</td>;
               if (c.key === "amt") {
                 return (
                   <td
                     key={c.key}
-                    style={{ ...num, ...e, fontWeight: 700, borderTop: r.rule ? LINE : undefined, paddingTop: r.rule ? "2px" : undefined }}
+                    // Only set borderTop/paddingTop on rule rows: an undefined paddingTop wipes the padding,
+                    // which lifted the amounts above their labels.
+                    style={{ ...num, ...e, fontWeight: 700, ...(r.rule ? { borderTop: GRID } : {}) }}
                     data-testid={r.testId}
                   >
                     {r.value}
@@ -594,7 +619,8 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
               if (c.key === "amt") {
                 return (
                   <td key={c.key} style={{ ...base, ...num, ...edge(i), borderTop: LINE, borderBottom: LINE, fontWeight: 900, fontSize: "14px" }} data-testid="rajhans-grand-total">
-                    ₹ {fmt(grandTotal)}
+                    <Rupee />
+                    {fmt(grandTotal)}
                   </td>
                 );
               }
@@ -616,7 +642,8 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
           </div>
           {totals.totalDiscount > 0.005 ? (
             <div style={{ fontSize: "12px", fontWeight: 800, marginTop: "2px" }} data-testid="rajhans-total-discount">
-              Total Discount : ₹ {fmt(totals.totalDiscount)}
+              Total Discount : <Rupee />
+              {fmt(totals.totalDiscount)}
             </div>
           ) : null}
         </div>
@@ -625,7 +652,10 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
           data-testid="rajhans-net-amount"
         >
           <span style={{ fontSize: "14px", fontWeight: 800, letterSpacing: "1.5px" }}>NET AMOUNT</span>
-          <span style={{ fontSize: "22px", fontWeight: 900, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>₹ {fmt(grandTotal)}</span>
+          <span style={{ fontSize: "22px", fontWeight: 900, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+            <Rupee />
+            {fmt(grandTotal)}
+          </span>
         </div>
       </div>
 
@@ -888,7 +918,7 @@ export const RajhansA4Template: React.FC<RajhansA4TemplateProps> = ({
                         <tbody>
                           <tr>
                             {cols.map((col, i) => (
-                              <td key={col.key} style={{ borderLeft: LINE, borderRight: LINE, padding: 0, ...edge(i) }} />
+                              <td key={col.key} style={{ borderLeft: GRID, borderRight: GRID, padding: 0, ...edge(i) }} />
                             ))}
                           </tr>
                         </tbody>
