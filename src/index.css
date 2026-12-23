@@ -5962,3 +5962,99 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
 .dark .sale-return-premium .sr-total {
   color: hsl(var(--foreground));
 }
+
+/* Sale Order entry (Dec 2026): Sale Bill style — dark header/footer (in the page), slate-800
+   lines header with spreadsheet grid, soft slate field labels, blue Total Qty. Scoped to
+   .sale-order-page so Quotation / Delivery Challan (same search bar) keep their look. */
+.sale-order-page .sale-order-details label {
+  color: rgb(71 85 105) !important; /* slate-600 */
+  font-size: 12.5px !important;
+  font-weight: 800 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.sale-order-page .sale-order-details label .text-red-600 {
+  color: rgb(220 38 38) !important;
+}
+.sale-order-page .sale-order-details input,
+.sale-order-page .sale-order-details button[role="combobox"],
+.sale-order-page .sale-order-details button:not([role="checkbox"]) {
+  border-radius: 0.5rem;
+  border-color: rgb(203 213 225); /* slate-300 */
+  font-weight: 600;
+}
+.sale-order-page .sale-order-details input:focus,
+.sale-order-page .sale-order-details button:focus-visible {
+  border-color: rgb(99 102 241); /* indigo-500 */
+  box-shadow: 0 0 0 3px rgb(99 102 241 / 0.18);
+}
+.sale-order-page .entry-bill-search-bar {
+  background: rgb(248 250 252); /* slate-50 */
+  border-color: rgb(226 232 240);
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+.sale-order-page .entry-bill-search-bar input,
+.sale-order-page .entry-bill-search-bar button {
+  border-color: rgb(203 213 225);
+  border-radius: 0.5rem;
+}
+.sale-order-page .entry-bill-search-bar .entry-bill-total-qty {
+  background: rgb(37 99 235); /* blue-600, as on the Sale Bill */
+  box-shadow: 0 4px 12px rgb(37 99 235 / 0.25);
+}
+.sale-order-page table.sale-order-lines thead th {
+  height: 44px;
+  background: rgb(30 41 59); /* slate-800 */
+  color: #ffffff !important;
+  font-size: 13px !important;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sale-order-page table.sale-order-lines thead th:first-child {
+  border-top-left-radius: 0.5rem;
+}
+.sale-order-page table.sale-order-lines tbody td {
+  vertical-align: middle;
+}
+.sale-order-page table.sale-order-lines .so-cell-input {
+  border-color: rgb(203 213 225);
+  border-radius: 0.375rem;
+  background: #ffffff;
+}
+.sale-order-page table.sale-order-lines .so-cell-input:focus {
+  border-color: rgb(245 158 11); /* amber-500, like the Sale Bill qty box */
+  box-shadow: 0 0 0 2px rgb(245 158 11 / 0.2);
+}
+.sale-order-page .sale-order-footer input {
+  color: rgb(15 23 42) !important;
+}
+.sale-order-page table.sale-order-lines thead th {
+  padding-left: 4px !important;
+  padding-right: 4px !important;
+  font-size: 12.5px !important;
+  letter-spacing: 0.02em;
+}
+.sale-order-page table.sale-order-lines thead th:nth-child(2) {
+  padding-left: 12px !important;
+}
+.sale-order-page table.sale-order-lines .so-cell-input {
+  padding-left: 6px;
+  padding-right: 6px;
+  -moz-appearance: textfield;
+}
+.sale-order-page table.sale-order-lines .so-cell-input::-webkit-inner-spin-button,
+.sale-order-page table.sale-order-lines .so-cell-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.sale-order-page table.sale-order-lines button.so-cell-input svg {
+  width: 12px;
+  height: 12px;
+  margin-left: 0;
+  flex-shrink: 0;
+}

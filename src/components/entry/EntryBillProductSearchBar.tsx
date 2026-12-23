@@ -89,7 +89,7 @@ export function EntryBillProductSearchBar({
   const visibleResults = popoverSearchResults.slice(0, displayLimit);
 
   return (
-    <section className={cn("bg-neutral-50 border-b border-black/10 py-3 shrink-0", entryPageSectionX)}>
+    <section className={cn("entry-bill-search-bar bg-neutral-50 border-b border-black/10 py-3 shrink-0", entryPageSectionX)}>
       <div className="flex items-center gap-3 flex-wrap">
         <div className="flex items-center gap-2 shrink-0 rounded-lg border border-black/15 bg-white px-3 py-1.5">
           <span className={cn("text-sm font-bold", entryMode === "grid" ? "text-black" : "text-black/50")}>
@@ -343,7 +343,7 @@ export function EntryBillProductSearchBar({
         )}
 
         {totalQty !== undefined && (
-          <div className="flex items-center gap-2 bg-black text-white px-4 py-2 rounded-lg ml-auto shrink-0">
+          <div className="entry-bill-total-qty flex items-center gap-2 bg-black text-white px-4 py-2 rounded-lg ml-auto shrink-0">
             <span className="text-[12px] font-bold opacity-80">Total Qty</span>
             <span className="font-black tabular-nums text-[16px]">{totalQty}</span>
           </div>
