@@ -1,4 +1,4 @@
-import { Loader2, Plus, Search } from "lucide-react";
+import { ArrowDown01, ArrowDown10, Loader2, Plus, Search } from "lucide-react";
 import type { RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,6 +50,10 @@ export interface EntryBillProductSearchBarProps {
   barcodeAutoFocus?: boolean;
   /** Shows "+ Add Product" beside the search (and on "No products found"). */
   onAddNewProduct?: () => void;
+  /** Line order shown in the table: true = newest line on top (5, 4, 3...), false = 1, 2, 3... */
+  newestFirst?: boolean;
+  /** Shows a sort icon on the search row that flips the line order. */
+  onNewestFirstChange?: (newestFirst: boolean) => void;
 }
 
 export function EntryBillProductSearchBar({
@@ -78,6 +82,8 @@ export function EntryBillProductSearchBar({
   productSearchInputRef,
   barcodeAutoFocus = true,
   onAddNewProduct,
+  newestFirst = true,
+  onNewestFirstChange,
 }: EntryBillProductSearchBarProps) {
   const visibleGroups = productSearchGroups.slice(0, displayLimit);
   const visibleResults = popoverSearchResults.slice(0, displayLimit);
@@ -306,6 +312,23 @@ export function EntryBillProductSearchBar({
             </Command>
           </PopoverContent>
         </Popover>
+
+        {onNewestFirstChange && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onNewestFirstChange(!newestFirst)}
+            title={newestFirst ? "Newest line on top. Click for 1, 2, 3 order" : "Lines in 1, 2, 3 order. Click for newest on top"}
+            aria-label={newestFirst ? "Sort lines ascending (1, 2, 3)" : "Sort lines newest first"}
+            className={cn(
+              "h-10 gap-1.5 shrink-0 bg-white text-sm font-bold",
+              newestFirst ? "border-black/20" : "border-blue-500 bg-blue-50 text-blue-800 hover:bg-blue-100 hover:text-blue-800",
+            )}
+          >
+            {newestFirst ? <ArrowDown10 className="h-4 w-4" /> : <ArrowDown01 className="h-4 w-4" />}
+            {newestFirst ? "Newest" : "1→9"}
+          </Button>
+        )}
 
         {onAddNewProduct && (
           <Button
