@@ -110,7 +110,7 @@ export default function AdvanceBookingDashboard() {
     [search, dateFilter, statusFilter, typeFilter, currentPage],
   );
 
-  const { clearPersistedFilters } = useDashboardFilterPersistence(
+  const { clearPersistedFilters, filtersReady } = useDashboardFilterPersistence(
     "advance-booking-dashboard",
     orgId,
     advanceBookingFilterSnapshot,
@@ -200,15 +200,25 @@ export default function AdvanceBookingDashboard() {
     return () => clearTimeout(timeout);
   }, []);
 
-  // Pre-fill search from URL query param (e.g., from Customer Ledger refund shortcut)
+  // Pre-fill search from URL query param (e.g., from Customer Ledger "Refund Advance").
+  // Runs after saved filters are restored, and clears them: a saved "Today" date,
+  // status or page 2 left from earlier work hid the customer's advance, so the
+  // Refund button could not be found (SHIREEN ASHRAF ADV/26-27/1299, ₹1,400).
   const [searchParams] = useSearchParams();
+  const urlSearchAppliedRef = useRef(false);
   useEffect(() => {
+    if (!filtersReady || urlSearchAppliedRef.current) return;
+    urlSearchAppliedRef.current = true;
     const urlSearch = searchParams.get('search');
     if (urlSearch) {
       setSearch(urlSearch);
       setDebouncedSearch(urlSearch);
+      setDateFilter("all");
+      setStatusFilter("all");
+      setTypeFilter("all");
+      setCurrentPage(1);
     }
-  }, []);
+  }, [filtersReady, searchParams]);
 
   // Date range helper
   const getDateRange = () => {
