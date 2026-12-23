@@ -22,6 +22,7 @@ import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, laz
 import { createPortal, flushSync } from "react-dom";
 import { logError } from "@/lib/errorLogger";
 import { cn } from "@/lib/utils";
+import { SEARCH_CHIP, SEARCH_ROW_IDLE, SEARCH_ROW_PICKED, searchStockChip } from "@/lib/searchRowStyles";
 import { mobileNumberError } from "@/utils/mobileNumberValidation";
 import {
   encodePosLinePurchaseCode,
@@ -306,7 +307,6 @@ import {
   Command,
   CommandGroup,
   CommandInput,
-  CommandItem,
   CommandList,
 } from "@/components/ui/command";
 import {
@@ -9083,12 +9083,18 @@ export default function POSSales() {
                           const fastBillingMeta = fastBillingRow
                             ? posFastBillingMetaLabel(product)
                             : "";
+                          // The row that Enter adds. Our own row, not CommandItem: that one also paints a
+                          // second row (its first, or the one under the mouse) that Enter does not add.
+                          const picked = index === selectedProductIndex;
+                          const priceColor = picked ? "text-yellow-300" : "text-blue-800 dark:text-blue-300";
                           return (
-                            <CommandItem
+                            <div
                               key={`${product.id}-${item.variant.id}-${index}`}
-                              value={item.searchText}
+                              role="option"
+                              aria-selected={picked}
+                              data-selected={picked}
                               data-pos-index={index}
-                              onSelect={() => {
+                              onClick={() => {
                                 const variantForCart =
                                   item.displayBarcode &&
                                   item.displayBarcode !== item.variant.barcode
@@ -9106,18 +9112,17 @@ export default function POSSales() {
                                     : undefined);
                                 void addItemToCart(product, variantForCart, quickOverride);
                               }}
-                              className={`cursor-pointer group text-slate-900 dark:text-slate-100 transition-colors border-b border-slate-100 dark:border-slate-800 data-[selected=true]:bg-primary data-[selected=true]:text-primary-foreground ${
-                                index === selectedProductIndex
-                                  ? 'bg-primary text-primary-foreground'
-                                  : 'bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800'
-                              }`}
+                              className={cn(
+                                "group relative flex cursor-pointer select-none items-center px-2 py-2 text-sm transition-colors border-b border-slate-300 dark:border-slate-700",
+                                picked ? SEARCH_ROW_PICKED : SEARCH_ROW_IDLE,
+                              )}
                             >
                               <Check className="mr-2 h-4 w-4 opacity-0" />
-                              <div className="flex flex-col flex-1 gap-0.5">
+                              <div className="flex flex-col flex-1 gap-1">
                                 {/* Price on the first line, large: shared short barcodes (195 at several
                                     prices) are told apart by price at a glance. */}
                                 <div className="flex items-start justify-between gap-2">
-                                  <span className="font-medium text-slate-900 dark:text-white group-data-[selected=true]:text-white">
+                                  <span className="text-[16px] font-bold">
                                     {product.product_name}
                                     <WebsiteOnlineTag
                                       held={websiteHeld[item.variant.id]}
@@ -9135,7 +9140,7 @@ export default function POSSales() {
                                   {fastBillingRow ? null : (
                                     <span
                                       data-testid="pos-search-row-price"
-                                      className="shrink-0 text-lg font-black tabular-nums text-primary group-data-[selected=true]:text-white"
+                                      className={cn("shrink-0 text-xl font-black tabular-nums", priceColor)}
                                     >
                                       ₹{rowSalePrice}
                                     </span>
@@ -9144,14 +9149,14 @@ export default function POSSales() {
                                 {fastBillingRow ? (
                                   <div className="flex flex-wrap items-center gap-2 text-sm">
                                     {fastBillingMeta && (
-                                      <span className="font-semibold text-blue-700 dark:text-blue-300 group-data-[selected=true]:text-white">
+                                      <span className="text-[14px] font-bold">
                                         {fastBillingMeta}
                                       </span>
                                     )}
-                                    <span className="font-bold tabular-nums text-primary group-data-[selected=true]:text-white">
+                                    <span className={cn("text-[16px] font-black tabular-nums", priceColor)}>
                                       ₹{rowSalePrice}
                                     </span>
-                                    <span className="text-[11px] text-muted-foreground group-data-[selected=true]:text-white/80">
+                                    <span className="text-[13px] font-semibold">
                                       {/* Colour too (wholesale shops sell by colour; size is often "None"). */}
                                       {[
                                         item.variant.color && item.variant.color !== "-" ? item.variant.color : "",
@@ -9163,7 +9168,7 @@ export default function POSSales() {
                                     {(() => {
                                       const stockDisp = displaySaleStockQty(product.product_type, item.variant.stock_qty);
                                       return (
-                                        <span className={(stockDisp > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-destructive") + " text-[11px] group-data-[selected=true]:text-white"}>
+                                        <span className={searchStockChip(stockDisp)}>
                                           Stock: {stockDisp}
                                         </span>
                                       );
@@ -9173,13 +9178,13 @@ export default function POSSales() {
                                   <>
                                 {item.matchedOn && item.matchedOn.length > 0 && (
                                   <div className="flex flex-wrap gap-1 mb-0.5">
-                                    <span className="text-[9px] uppercase tracking-wide text-muted-foreground group-data-[selected=true]:text-white/80 mr-1 flex items-center">
+                                    <span className="text-[11px] font-semibold uppercase tracking-wide mr-1 flex items-center">
                                       Matched:
                                     </span>
                                     {item.matchedOn.map((m: string) => (
                                       <span
                                         key={m}
-                                        className="text-[10px] bg-primary/10 text-primary border border-primary/30 px-1.5 py-0 rounded font-medium group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white group-data-[selected=true]:border-white/40"
+                                        className={SEARCH_CHIP.matched}
                                       >
                                         {m}
                                       </span>
@@ -9188,50 +9193,50 @@ export default function POSSales() {
                                 )}
                                 <div className="flex flex-wrap gap-1">
                                   {product.brand && (
-                                    <span className="text-[10px] bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-1 py-0.5 rounded group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white group-data-[selected=true]:border-white/40">
+                                    <span className={SEARCH_CHIP.brand}>
                                       {product.brand}
                                     </span>
                                   )}
                                   {product.category && (
-                                    <span className="text-[10px] bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300 border border-purple-200 dark:border-purple-800 px-1 py-0.5 rounded group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white group-data-[selected=true]:border-white/40">
+                                    <span className={SEARCH_CHIP.category}>
                                       {product.category}
                                     </span>
                                   )}
                                   {product.style && (
-                                    <span className="text-[10px] bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 border border-amber-200 dark:border-amber-800 px-1 py-0.5 rounded group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white group-data-[selected=true]:border-white/40">
+                                    <span className={SEARCH_CHIP.style}>
                                       {product.style}
                                     </span>
                                   )}
                                   {item.variant.color && item.variant.color !== '-' && (
-                                    <span className="text-[10px] bg-muted text-muted-foreground px-1 py-0.5 rounded group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white">
+                                    <span className={SEARCH_CHIP.color}>
                                       {item.variant.color}
                                     </span>
                                   )}
-                                  <span className="text-[10px] bg-muted text-muted-foreground px-1 py-0.5 rounded font-mono group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white">
+                                  <span className={SEARCH_CHIP.size}>
                                     Size: {item.variant.size}
                                   </span>
                                 </div>
-                                 <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400 group-data-[selected=true]:text-white/90">
+                                 <div className="flex items-center gap-3 text-[14px] font-semibold">
                                   {formatPosCartBarcode(item.displayBarcode ?? item.variant.barcode) && (
-                                    <span className="font-mono text-xs">{formatPosCartBarcode(item.displayBarcode ?? item.variant.barcode)}</span>
+                                    <span className="font-mono text-[13px]">{formatPosCartBarcode(item.displayBarcode ?? item.variant.barcode)}</span>
                                   )}
-                                  <span className="font-semibold text-primary group-data-[selected=true]:text-white">₹{rowSalePrice}</span>
+                                  <span className={cn("font-bold", priceColor)}>₹{rowSalePrice}</span>
                                   {enableMrp && item.variant.mrp && item.variant.mrp > rowSalePrice && (
-                                    <span className="text-[10px] line-through text-slate-500 dark:text-slate-400 group-data-[selected=true]:text-white/70">
+                                    <span className="text-[13px] line-through">
                                       MRP ₹{item.variant.mrp}
                                     </span>
                                   )}
                                   {(() => {
                                     const stockDisp = displaySaleStockQty(product.product_type, item.variant.stock_qty);
                                     return (
-                                  <span className={(stockDisp > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-destructive") + " group-data-[selected=true]:text-white"}>
+                                  <span className={searchStockChip(stockDisp)}>
                                     Stock: {stockDisp}
                                   </span>
                                     );
                                   })()}
                                 </div>
                                 {item.variant.batch_stock && item.variant.batch_stock.length > 0 && (
-                                  <span className="text-xs text-foreground/60 group-data-[selected=true]:text-accent-foreground/70">
+                                  <span className="text-xs font-medium">
                                     <span className="font-semibold">Bills: </span>
                                     {item.variant.batch_stock
                                       .slice(0, 3)
@@ -9249,7 +9254,7 @@ export default function POSSales() {
                                   </>
                                 )}
                               </div>
-                            </CommandItem>
+                            </div>
                           );
                         })}
                       </CommandGroup>

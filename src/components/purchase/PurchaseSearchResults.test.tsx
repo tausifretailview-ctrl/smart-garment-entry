@@ -83,7 +83,7 @@ describe("PurchaseInlineSearchMenu", () => {
     expect(text).toContain("Shirt-Slim-Blue-Arrow-Shirts");
     expect(text).toMatch(/Pur: .*600/);
     const [first, second, addNew] = menuButtons();
-    expect(first.className).toContain("bg-primary");
+    expect(first.className).toContain("bg-blue-950");
     act(() => second.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
     expect(p.onHoverIndex).toHaveBeenCalledWith(1);
     act(() => second.click());
@@ -132,7 +132,8 @@ describe("PurchaseToolbarSearchDropdown", () => {
     );
     const rowsEls = [...host.querySelectorAll(".purchase-search-dropdown > div")] as HTMLElement[];
     expect(rowsEls).toHaveLength(2);
-    expect(rowsEls[1].className).toContain("bg-accent");
+    expect(rowsEls[1].className).toContain("bg-blue-950");
+    expect(rowsEls[0].className).not.toContain("bg-blue-950");
     expect(rowsEls[0].textContent).toContain("S-XL");
     expect(rowsEls[0].textContent).toMatch(/MRP: .*1,?199/);
     act(() => rowsEls[0].dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
