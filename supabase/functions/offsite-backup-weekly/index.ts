@@ -2,7 +2,7 @@
 // `organization-backups` bucket and copies it to a Cloudflare R2 bucket (another company),
 // so the backups survive even if this cloud project or its account is lost.
 //
-// Runs from pg_cron every Sunday (dispatch_weekly_offsite_backup, SQL 216) with a one-time
+// Runs from pg_cron every Sunday (dispatch_weekly_offsite_backup, SQL 218) with a one-time
 // ticket, or by hand with the dispatch secret / service_role key. Each run is written to
 // public.offsite_backup_runs.
 //

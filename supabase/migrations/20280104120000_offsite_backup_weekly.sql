@@ -1,4 +1,4 @@
--- SQL 216: weekly offsite copy of every shop's latest nightly backup to Cloudflare R2.
+-- SQL 218: weekly offsite copy of every shop's latest nightly backup to Cloudflare R2.
 -- Safe to run more than once.
 -- After running: set the R2 secrets and deploy the edge function `offsite-backup-weekly`.
 -- Test once by hand:  SELECT public.dispatch_weekly_offsite_backup();
