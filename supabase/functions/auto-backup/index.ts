@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { fetchAllRows } from "../_shared/backupFetch.ts";
+import { forEachBackupPage, GzipBackupJsonWriter } from "../_shared/backupFetch.ts";
 import { isInternalDispatch, isServiceRoleRequest } from "../_shared/internalDispatch.ts";
 import { purgeOldWappConnectPdfs } from "../_shared/wappConnectPdfCleanup.ts";
 
@@ -222,73 +222,84 @@ Deno.serve(async (req) => {
       'sale_order_items': { parent: 'sale_orders', foreignKey: 'order_id' },
     };
 
-    const backupData: Record<string, unknown[]> = {};
+    // Stream each table page by page into a gzip file. The old code gathered every table,
+    // then built one pretty-printed JSON string and a byte copy of it: for big shops that
+    // passed the function's memory/CPU limit (HTTP 546 WORKER_RESOURCE_LIMIT) and the night's
+    // backup was lost. Only parent ids are kept between tables (needed for the line items).
     const recordsCounts: Record<string, number> = {};
+    const parentTables = new Set(Object.values(lineItemTables).map((c) => c.parent));
+    const parentIds: Record<string, string[]> = {};
+    const out = new GzipBackupJsonWriter();
+    await out.begin();
+
+    const failBackup = async (errorMessage: string) => {
+      await markBackupFailed(supabase, backupLogId!, organizationId!, errorMessage);
+      return new Response(
+        JSON.stringify({ success: false, error: errorMessage }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+      );
+    };
 
     for (const table of orgScopedTables) {
-      const { rows, error: fetchError } = await fetchAllRows(
+      const ids: string[] | null = parentTables.has(table) ? [] : null;
+      await out.startTable(table);
+      const { count, error: fetchError } = await forEachBackupPage(
         supabase,
         table,
         { column: 'organization_id', value: organizationId },
+        async (page) => {
+          if (ids) for (const row of page) ids.push(String(row.id));
+          await out.writeRows(page);
+        },
       );
-      if (fetchError) {
-        const errorMessage = `table ${table}: ${fetchError}`;
-        await markBackupFailed(supabase, backupLogId, organizationId, errorMessage);
-        return new Response(
-          JSON.stringify({ success: false, error: errorMessage }),
-          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-        );
-      }
-      backupData[table] = rows;
-      recordsCounts[table] = rows.length;
+      await out.endTable();
+      if (fetchError) return await failBackup(`table ${table}: ${fetchError}`);
+      if (ids) parentIds[table] = ids;
+      recordsCounts[table] = count;
     }
 
     for (const [table, config] of Object.entries(lineItemTables)) {
-      const parentData = backupData[config.parent] as { id: string }[];
-      let rows: unknown[] = [];
-      if (parentData?.length) {
-        const parentIds = parentData.map((p) => p.id);
-        const result = await fetchAllRows(
+      const ids = parentIds[config.parent] ?? [];
+      await out.startTable(table);
+      let count = 0;
+      if (ids.length) {
+        const result = await forEachBackupPage(
           supabase,
           table,
-          { column: config.foreignKey, inValues: parentIds },
+          { column: config.foreignKey, inValues: ids },
+          (page) => out.writeRows(page),
         );
         if (result.error) {
-          const errorMessage = `table ${table}: ${result.error}`;
-          await markBackupFailed(supabase, backupLogId, organizationId, errorMessage);
-          return new Response(
-            JSON.stringify({ success: false, error: errorMessage }),
-            { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
-          );
+          await out.endTable();
+          return await failBackup(`table ${table}: ${result.error}`);
         }
-        rows = result.rows;
+        count = result.count;
       }
-      backupData[table] = rows;
-      recordsCounts[table] = rows.length;
+      await out.endTable();
+      recordsCounts[table] = count;
     }
 
     const allTables = [...orgScopedTables, ...Object.keys(lineItemTables)];
 
-    const backupContent = JSON.stringify({
-      metadata: {
-        organization_id: organizationId,
-        organization_name: orgName,
-        backup_date: new Date().toISOString(),
-        backup_type: backupType,
-        tables_included: allTables,
-        records_count: recordsCounts,
-      },
-      data: backupData,
-    }, null, 2);
+    const { bytes: backupBytes, rawBytes } = await out.finish({
+      organization_id: organizationId,
+      organization_name: orgName,
+      backup_date: new Date().toISOString(),
+      backup_type: backupType,
+      tables_included: allTables,
+      records_count: recordsCounts,
+      format: 'json-gzip',
+    });
 
-    const fileSize = new TextEncoder().encode(backupContent).length;
+    const fileSize = backupBytes.length;
     const today = new Date().toISOString().split('T')[0];
-    const storagePath = `${organizationId}/${today}.json`;
+    const storagePath = `${organizationId}/${today}.json.gz`;
+    console.log(`Backup for ${organizationId}: ${rawBytes} bytes JSON, ${fileSize} bytes gzip`);
 
     const { error: uploadError } = await supabase.storage
       .from('organization-backups')
-      .upload(storagePath, backupContent, {
-        contentType: 'application/json',
+      .upload(storagePath, backupBytes, {
+        contentType: 'application/gzip',
         upsert: true,
       });
 
