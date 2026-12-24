@@ -112,3 +112,43 @@ export function deliveryStatusPie(s: Pick<DeliverySummary, "delivered" | "pendin
 /** Columns the invoice list, status dialog, WhatsApp and Excel export read. */
 export const DELIVERY_LIST_COLUMNS =
   "id, sale_number, sale_date, customer_id, customer_name, customer_phone, customer_address, net_amount, paid_amount, payment_status, delivery_status";
+
+/**
+ * Most bills the Delivery list reads for one status. When the list comes back shorter than
+ * this it holds every matching bill, so the search box can filter it in the browser.
+ */
+export const DELIVERY_LIST_ROW_CAP = 1000;
+
+type DeliverySearchRow = {
+  sale_number?: string | null;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+  customer_address?: string | null;
+};
+
+/**
+ * The Delivery search (bill no., customer, phone, address), done on rows already loaded.
+ * Same match as the old database filter: text anywhere in the field, any case, `*` = anything.
+ * Saves one database search per typing pause; address has no search index, so each of those
+ * read every bill of the status.
+ */
+export function filterDeliveryRowsByText<T extends DeliverySearchRow>(rows: readonly T[], search: string): T[] {
+  const term = search.trim().toLowerCase();
+  if (!term) return [...rows];
+  const parts = term.split("*").filter(Boolean);
+  if (parts.length === 0) return [...rows];
+  const matches = (value: string | null | undefined): boolean => {
+    const text = (value ?? "").toLowerCase();
+    let at = 0;
+    for (const part of parts) {
+      const found = text.indexOf(part, at);
+      if (found < 0) return false;
+      at = found + part.length;
+    }
+    return true;
+  };
+  return rows.filter(
+    (r) =>
+      matches(r.sale_number) || matches(r.customer_name) || matches(r.customer_phone) || matches(r.customer_address),
+  );
+}
