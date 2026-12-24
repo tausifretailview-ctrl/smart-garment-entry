@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/check-schema-migrations-drift.mjs",
   "generatedAt": "2026-12-24",
-  "count": 1078,
-  "fileCount": 1098,
+  "count": 1079,
+  "fileCount": 1100,
   "versions": [
     "20251106190718",
     "20251106190735",
@@ -1081,7 +1081,8 @@
     "20280102120000",
     "20280102140000",
     "20280103120000",
-    "20280104120000"
+    "20280104120000",
+    "20280104130000"
   ],
   "files": [
     "20251106190718_ff858ff9-7711-4517-9041-0985e2b8127a.sql",
@@ -2181,7 +2182,9 @@
     "20280102120000_org_group_common_stock.sql",
     "20280102140000_sales_pos_totals_speed_2.sql",
     "20280103120000_new_org_default_gst_5.sql",
-    "20280104120000_packet_barcodes.sql"
+    "20280104120000_offsite_backup_weekly.sql",
+    "20280104120000_packet_barcodes.sql",
+    "20280104130000_store_policy_pages.sql"
   ],
   "duplicateVersions": [
     {
@@ -2322,6 +2325,13 @@
       "files": [
         "20271228120000_dashboard_totals_speed.sql",
         "20271228120000_website_order_book.sql"
+      ]
+    },
+    {
+      "version": "20280104120000",
+      "files": [
+        "20280104120000_offsite_backup_weekly.sql",
+        "20280104120000_packet_barcodes.sql"
       ]
     }
   ],

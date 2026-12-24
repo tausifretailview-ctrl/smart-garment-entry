@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { getStorefrontCustomDomainSlug, parseStorefrontPath, storefrontHomePath, storefrontProductPath } from "@/lib/storefrontPath";
 import { hideAppBootSplash } from "@/lib/appBootSplash";
 import { storeBrandKey, writeStoreBootBrand } from "@/lib/storefrontBootBrand";
@@ -11,6 +11,9 @@ import { StorefrontProduct } from "./StorefrontProduct";
 import { EllaStorefront } from "./EllaStorefront";
 import { EllaStorefrontSkeleton } from "./EllaStorefrontHome";
 import { StreetStorefront, StreetStorefrontSkeleton } from "./StreetStorefront";
+import { StorefrontPoliciesShownContext, StorefrontPolicyPage } from "./StorefrontPolicyPage";
+import { DEFAULT_STOREFRONT_POLICIES, storefrontPoliciesShown } from "@/lib/storefrontPolicies";
+import { storefrontPolicyPath } from "@/lib/storefrontPath";
 import { ensureEllaFonts, ensureStoreFonts, ensureStreetFonts, ensureZariFonts } from "./ellaFonts";
 import {
   isStorefrontThemeId,
@@ -144,7 +147,9 @@ export function StorefrontApp() {
   useEffect(() => {
     if (!parsed || !payload?.published || !payload.shop?.slug) return;
     if (payload.shop.slug === parsed.orgSlug) return;
-    const next = parsed.productId
+    const next = parsed.policy
+      ? storefrontPolicyPath(payload.shop.slug, parsed.policy)
+      : parsed.productId
       ? storefrontProductPath(payload.shop.slug, parsed.productId)
       : storefrontHomePath(payload.shop.slug);
     window.history.replaceState(null, "", next);
@@ -152,10 +157,13 @@ export function StorefrontApp() {
 
   useEffect(() => {
     // While loading, keep the shop name index.html set from the last visit.
-    if (payload?.published) document.title = `${shopName} — Store`;
+    // A policy page sets its own title.
+    if (payload?.published && parsed?.policy && storefrontPoliciesShown(payload.policies, canonicalSlug)) {
+      /* StorefrontPolicyPage */
+    } else if (payload?.published) document.title = `${shopName} — Store`;
     else if (!loading) document.title = "Store";
     applyStorefrontThemeVars(accent);
-  }, [shopName, accent, payload?.published, loading]);
+  }, [shopName, accent, payload?.published, payload?.policies, canonicalSlug, loading, parsed?.policy]);
 
   // Logo + name for the loading screen on the next visit (index.html), and hide that screen
   // now that the store is ready.
@@ -210,6 +218,23 @@ export function StorefrontApp() {
     );
   }
 
+  const policiesShown = storefrontPoliciesShown(payload.policies, canonicalSlug);
+  const withPolicyLinks = (node: ReactElement) => (
+    <StorefrontPoliciesShownContext.Provider value={policiesShown}>{node}</StorefrontPoliciesShownContext.Provider>
+  );
+
+  if (parsed.policy && policiesShown) {
+    return (
+      <StorefrontPolicyPage
+        policy={parsed.policy}
+        policies={payload.policies ?? DEFAULT_STOREFRONT_POLICIES}
+        shop={payload.shop!}
+        orgSlug={canonicalSlug}
+        businessName={payload.business_name}
+      />
+    );
+  }
+
   const products = payload.products || [];
   const menuTree = buildPublicStorefrontMenuTree(payload.menus || []);
   const selected: PublicStorefrontProduct | undefined = parsed.productId
@@ -217,7 +242,7 @@ export function StorefrontApp() {
     : undefined;
 
   if (street) {
-    return (
+    return withPolicyLinks(
       <StreetStorefront
         look={zari ? "zari" : "street"}
         banners={payload.banners || []}
@@ -241,7 +266,7 @@ export function StorefrontApp() {
   }
 
   if (ella) {
-    return (
+    return withPolicyLinks(
       <EllaStorefront
         trialRoom={payload.trialRoom?.enabled === true}
         shop={payload.shop!}
@@ -267,7 +292,7 @@ export function StorefrontApp() {
   }
 
   if (selected) {
-    return (
+    return withPolicyLinks(
       <StorefrontProduct
         trialRoom={payload.trialRoom?.enabled === true}
         shop={payload.shop!}
@@ -277,7 +302,7 @@ export function StorefrontApp() {
     );
   }
 
-  return (
+  return withPolicyLinks(
     <StorefrontHome
       shop={payload.shop!}
       orgSlug={canonicalSlug}

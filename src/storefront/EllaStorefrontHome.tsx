@@ -13,6 +13,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
+import { StorefrontPolicyLinks } from "./StorefrontPolicyPage";
 import type { PublicStorefrontMenu } from "@/lib/websiteTypes";
 import type { PublicStorefrontSection } from "@/lib/websiteSections";
 import { whatsappShareUrl } from "@/lib/storefrontShare";
@@ -316,6 +317,7 @@ function useEllaReveal(rootRef: React.RefObject<HTMLElement>, deps: unknown[]) {
 
 export function EllaStorefrontHome({
   shopName,
+  orgSlug,
   whatsapp,
   logoUrl,
   address,
@@ -939,6 +941,7 @@ export function EllaStorefrontHome({
             <span>{ellaCopy.hours}</span>
           </div>
         </div>
+        <StorefrontPolicyLinks orgSlug={orgSlug} className="en-wrap sp-store-links" />
         <div className="en-wrap en-colophon">
           © {new Date().getFullYear()} {shopName} · {ellaCopy.erpNote}
         </div>

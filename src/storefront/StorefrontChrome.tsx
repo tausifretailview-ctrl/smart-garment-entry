@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { storefrontHomePath, storefrontHomeUrl } from "@/lib/storefrontPath";
+import { StorefrontPolicyLinks } from "./StorefrontPolicyPage";
 import { storefrontWhatsAppShareText, whatsappShareUrl } from "@/lib/storefrontShare";
 import type { PublicStorefrontShop } from "@/lib/websiteTypes";
 import { StorefrontFloatingSocial } from "./StorefrontFloatingSocial";
@@ -111,6 +112,7 @@ export function StorefrontShell({
               </a>
             ) : null}
           </div>
+          <StorefrontPolicyLinks orgSlug={orgSlug} className="sp-store-links" />
           <div className="storefront-credit">Built on Ezzy ERP</div>
         </footer>
       </div>

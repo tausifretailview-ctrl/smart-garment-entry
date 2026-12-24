@@ -7,6 +7,7 @@
  * effects in useZariMotion.ts.
  */
 import type { ReactNode } from "react";
+import { StorefrontPolicyLinks } from "./StorefrontPolicyPage";
 import type { StreetNavItem } from "./streetStore";
 import { InstagramBrandIcon, WhatsAppCrispIcon } from "./storefrontSocialIcons";
 import { zariWordmark, type ZariTrustIcon, type ZariTrustItem } from "./zariTheme";
@@ -396,7 +397,10 @@ export function ZariFooter({
   onCollection,
   onWishlist,
   onContact,
+  orgSlug,
 }: {
+  /** For the policy page links (privacy, terms, refund, shipping, contact). */
+  orgSlug: string;
   shopName: string;
   /** The store logo (Website → Store profile, else the bill logo), shown above the name. */
   logoUrl?: string | null;
@@ -481,6 +485,7 @@ export function ZariFooter({
           ) : null}
         </div>
       </div>
+      <StorefrontPolicyLinks orgSlug={orgSlug} className="sp-store-links zr-policy-links" />
       <div className="st-footer-base">
         © {new Date().getFullYear()} {shopName} · Stock synced live from Ezzy ERP
       </div>

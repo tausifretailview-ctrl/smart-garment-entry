@@ -18,6 +18,7 @@ import { shopperAccountFromRpc, type ShopperAccount } from "./websiteShopper";
 import { offerFromRpc, perksFromRpc, type StorefrontOffer, type StorefrontPerks } from "./ellaPerks";
 import { parseStorefrontHideOutOfStock, storefrontVisibleProducts } from "@/lib/storefrontOutOfStock";
 import { applyStorefrontDiscount, parseStorefrontDiscount } from "@/lib/storefrontDiscount";
+import { parseStorefrontPolicies } from "@/lib/storefrontPolicies";
 
 const storefrontClient = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -189,6 +190,8 @@ export async function loadPublicStorefront(slug: string): Promise<PublicStorefro
   payload.currency = parseStorefrontCurrency(orgInfo?.settings);
   payload.signals = parseStorefrontSignals(raw.signals);
   payload.reviews = parsePublicProductReviews(raw.reviews);
+  payload.policies = parseStorefrontPolicies(orgInfo?.settings);
+  payload.business_name = (orgInfo?.business_name || "").trim() || null;
 
   return attachSectionsToPublicPayload(payload, orgInfo?.settings);
 }
