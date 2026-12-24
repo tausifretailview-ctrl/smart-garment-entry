@@ -2,7 +2,7 @@ import { getOrgSettingsRow, useSettings } from "@/hooks/useSettings";
 import { WholesaleLauncher } from "@/components/dashboard/WholesaleLauncher";
 import { LAUNCHER_VIEW_KEY, isWholesaleDashboardEnabled } from "@/lib/wholesaleLauncher";
 import { CleanDashboard } from "@/components/dashboard/CleanDashboard";
-import { isCleanDashboardEnabled, isCleanOverviewHidden } from "@/lib/cleanDashboard";
+import { isCleanDashboardShown, isCleanOverviewHidden } from "@/lib/cleanDashboard";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { flushSync } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1513,11 +1513,11 @@ function readLauncherView(): "apps" | "overview" {
 const DashboardContent = () => {
   const { data: settings } = useSettings();
   const saleSettings = (settings as { sale_settings?: unknown } | null)?.sale_settings;
-  /** Settings → Company "Clean Dashboard": the board of chosen buttons (wins over the Apps launcher). */
-  const cleanOn = isCleanDashboardEnabled(saleSettings);
+  /** Settings → Company "Clean Dashboard": the board of chosen buttons (wins over the Apps launcher). Not on phones. */
+  const cleanOn = isCleanDashboardShown(saleSettings);
   const launcherOn = cleanOn || isWholesaleDashboardEnabled(saleSettings);
   /** Settings → Company "Hide Overview tab": only the buttons, no figures page. */
-  const overviewHidden = isCleanOverviewHidden(saleSettings);
+  const overviewHidden = cleanOn && isCleanOverviewHidden(saleSettings);
   const [savedView, setView] = useState<"apps" | "overview">(readLauncherView);
   const view = overviewHidden ? "apps" : savedView;
   const choose = (next: "apps" | "overview") => {

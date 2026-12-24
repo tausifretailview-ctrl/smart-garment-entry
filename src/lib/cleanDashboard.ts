@@ -5,6 +5,7 @@
  * show is saved per shop in settings.dashboard_settings.clean_dashboard ({ path: true/false }),
  * so the Settings page (which saves sale_settings whole) cannot overwrite the choice.
  */
+import { Capacitor } from "@capacitor/core";
 import { getMenuPermissionForPath } from "@/lib/menuPermissions";
 
 export const CLEAN_DASHBOARD_KEY = "clean_dashboard";
@@ -86,6 +87,27 @@ export const CLEAN_TILES: CleanTile[] = [
 export function isCleanDashboardEnabled(saleSettings: unknown): boolean {
   if (!saleSettings || typeof saleSettings !== "object") return false;
   return (saleSettings as Record<string, unknown>)[CLEAN_DASHBOARD_KEY] === true;
+}
+
+/**
+ * Phones never get the Clean Dashboard, even with "Switch to Desktop View" on (which widens the
+ * page to 1280px, so window width can't tell): the phone app keeps its own home and the menu bar.
+ * Phone = the Android/iOS app, or a screen whose short side is under 768px.
+ */
+export function isPhoneForCleanDashboard(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    if (Capacitor.isNativePlatform()) return true;
+  } catch {
+    /* not in the app */
+  }
+  if (typeof screen === "undefined") return false;
+  return Math.min(window.screen.width, window.screen.height) < 768;
+}
+
+/** Clean Dashboard as shown on this device: the shop setting, but never on a phone. */
+export function isCleanDashboardShown(saleSettings: unknown): boolean {
+  return isCleanDashboardEnabled(saleSettings) && !isPhoneForCleanDashboard();
 }
 
 export const CLEAN_HIDE_OVERVIEW_KEY = "clean_dashboard_hide_overview";
