@@ -89,3 +89,21 @@ export function missingGroupSizePlaceholders(args: {
   }
   return out;
 }
+
+/**
+ * Product a new group size is made on: the product that already holds that colour.
+ * A grid can show several products of one size group (JINDAL keeps one product per
+ * colour: SAILOR 405 BLACK and CHARRY). Taking the first product for every new size
+ * made BLACK size 5 under the CHARRY product (24 Dec 2026).
+ */
+export function productIdForNewGroupSize(
+  variants: Array<{ product_id?: string | null; color?: string | null }>,
+  color: string,
+  fallbackProductId: string,
+): string {
+  const want = (color || "").trim().toLowerCase();
+  const hit = variants.find(
+    (v) => v.product_id && (v.color || "").trim().toLowerCase() === want,
+  );
+  return hit?.product_id || fallbackProductId;
+}
