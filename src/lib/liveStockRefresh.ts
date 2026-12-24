@@ -85,6 +85,7 @@ export const STOCK_WRITE_RPCS: ReadonlySet<string> = new Set([
   "reconcile_variant_stock_qty",
   "set_org_group_stock",
   "repack_stock",
+  "make_packets",
   "record_stock_wastage",
   "write_off_expired_lot",
   "reverse_stock_wastage",
