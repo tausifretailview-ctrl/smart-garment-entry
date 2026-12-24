@@ -3,7 +3,7 @@ import type { PosThermalPaper } from "@/utils/invoicePrintFormat";
 import { posThermalPageCss } from "@/utils/invoicePrintFormat";
 import { saleReturnRefundModeLabel } from "@/utils/cashierSaleReturnRefunds";
 import { formatReturnTime } from "@/utils/returnTimeDisplay";
-import type { SaleReturnCreditPrintInfo } from "@/utils/saleReturnPrintMeta";
+import { saleReturnTaxableAmount, type SaleReturnCreditPrintInfo } from "@/utils/saleReturnPrintMeta";
 
 interface SaleReturnItem {
   product_name: string;
@@ -303,6 +303,12 @@ export const SaleReturnThermalPrint = forwardRef<HTMLDivElement, SaleReturnTherm
             <span>Gross Amt:</span>
             <span>₹{fmtAmt(saleReturn.gross_amount)}</span>
           </div>
+          {saleReturn.gst_amount > 0 && (
+            <div style={row}>
+              <span>Taxable Amt:</span>
+              <span>₹{fmtAmt(saleReturnTaxableAmount(saleReturn))}</span>
+            </div>
+          )}
           {saleReturn.gst_amount > 0 && (
             <div style={row}>
               <span>Total GST:</span>

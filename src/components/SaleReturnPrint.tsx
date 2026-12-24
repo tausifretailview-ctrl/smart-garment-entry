@@ -1,7 +1,12 @@
 import { forwardRef } from "react";
 import { saleReturnRefundModeLabel } from "@/utils/cashierSaleReturnRefunds";
 import { formatReturnTime } from "@/utils/returnTimeDisplay";
-import type { SaleReturnCreditPrintInfo } from "@/utils/saleReturnPrintMeta";
+import {
+  saleReturnIsInclusive,
+  saleReturnLineTaxable,
+  saleReturnTaxableAmount,
+  type SaleReturnCreditPrintInfo,
+} from "@/utils/saleReturnPrintMeta";
 
 interface SaleReturnItem {
   product_name: string;
@@ -133,6 +138,8 @@ export const SaleReturnPrint = forwardRef<HTMLDivElement, SaleReturnPrintProps>(
     const page = laserPageDimensions(format);
     const returnTime = formatReturnTime(saleReturn.created_at);
     const creditInfo = saleReturn.refund_type === 'cash_refund' ? null : saleReturn.credit_info ?? null;
+    const inclusive = saleReturnIsInclusive(saleReturn);
+    const taxableAmount = saleReturnTaxableAmount(saleReturn);
 
     return (
       <div 
@@ -257,25 +264,27 @@ export const SaleReturnPrint = forwardRef<HTMLDivElement, SaleReturnPrintProps>(
             fontSize: '9pt'
           }}>
             <colgroup>
+              <col style={{ width: '5%' }} />
+              <col style={{ width: '25%' }} />
+              <col style={{ width: '8%' }} />
+              <col style={{ width: '9%' }} />
               <col style={{ width: '6%' }} />
-              <col style={{ width: '28%' }} />
-              <col style={{ width: '10%' }} />
-              <col style={{ width: '10%' }} />
-              <col style={{ width: '8%' }} />
-              <col style={{ width: '12%' }} />
-              <col style={{ width: '8%' }} />
-              <col style={{ width: '18%' }} />
+              <col style={{ width: '11%' }} />
+              <col style={{ width: '7%' }} />
+              <col style={{ width: '13%' }} />
+              <col style={{ width: '16%' }} />
             </colgroup>
             <thead>
               <tr style={{ backgroundColor: '#f5f5f5' }}>
-                <th style={{ border: '1px solid #000', padding: '6px', width: '6%', fontWeight: 'bold' }}>Sr.</th>
+                <th style={{ border: '1px solid #000', padding: '6px', fontWeight: 'bold' }}>Sr.</th>
                 <th style={{ border: '1px solid #000', padding: '6px', textAlign: 'left', fontWeight: 'bold' }}>Product Description</th>
-                <th style={{ border: '1px solid #000', padding: '6px', width: '10%', fontWeight: 'bold' }}>Size</th>
-                <th style={{ border: '1px solid #000', padding: '6px', width: '10%', fontWeight: 'bold' }}>Color</th>
-                <th style={{ border: '1px solid #000', padding: '6px', width: '8%', fontWeight: 'bold' }}>Qty</th>
-                <th style={{ border: '1px solid #000', padding: '6px', width: '12%', fontWeight: 'bold', textAlign: 'right' }}>Rate</th>
-                <th style={{ border: '1px solid #000', padding: '6px', width: '8%', fontWeight: 'bold', textAlign: 'center' }}>GST %</th>
-                <th style={{ border: '1px solid #000', padding: '6px', width: '14%', fontWeight: 'bold', textAlign: 'right' }}>Amount</th>
+                <th style={{ border: '1px solid #000', padding: '6px', fontWeight: 'bold' }}>Size</th>
+                <th style={{ border: '1px solid #000', padding: '6px', fontWeight: 'bold' }}>Color</th>
+                <th style={{ border: '1px solid #000', padding: '6px', fontWeight: 'bold' }}>Qty</th>
+                <th style={{ border: '1px solid #000', padding: '6px', fontWeight: 'bold', textAlign: 'right' }}>Rate</th>
+                <th style={{ border: '1px solid #000', padding: '6px', fontWeight: 'bold', textAlign: 'center' }}>GST %</th>
+                <th style={{ border: '1px solid #000', padding: '6px', fontWeight: 'bold', textAlign: 'right' }}>Taxable</th>
+                <th style={{ border: '1px solid #000', padding: '6px', fontWeight: 'bold', textAlign: 'right' }}>Amount</th>
               </tr>
             </thead>
             <tbody>
@@ -288,6 +297,7 @@ export const SaleReturnPrint = forwardRef<HTMLDivElement, SaleReturnPrintProps>(
                   <td style={{ border: '1px solid #000', padding: '5px', textAlign: 'center' }}>{item.quantity}</td>
                   <td style={{ border: '1px solid #000', padding: '5px', textAlign: 'right' }}>₹{item.unit_price.toFixed(2)}</td>
                   <td style={{ border: '1px solid #000', padding: '5px', textAlign: 'center' }}>{item.gst_percent}%</td>
+                  <td style={{ border: '1px solid #000', padding: '5px', textAlign: 'right' }}>₹{saleReturnLineTaxable(item.line_total, item.gst_percent, inclusive).toFixed(2)}</td>
                   <td style={{ border: '1px solid #000', padding: '5px', textAlign: 'right', fontWeight: 'bold' }}>₹{item.line_total.toFixed(2)}</td>
                 </tr>
               ))}
@@ -295,6 +305,7 @@ export const SaleReturnPrint = forwardRef<HTMLDivElement, SaleReturnPrintProps>(
               {(saleReturn.items?.length || 0) < 3 && Array.from({ length: 3 - (saleReturn.items?.length || 0) }).map((_, index) => (
                 <tr key={`empty-${index}`}>
                   <td style={{ border: '1px solid #000', padding: '5px', height: '20px' }}>&nbsp;</td>
+                  <td style={{ border: '1px solid #000', padding: '5px' }}>&nbsp;</td>
                   <td style={{ border: '1px solid #000', padding: '5px' }}>&nbsp;</td>
                   <td style={{ border: '1px solid #000', padding: '5px' }}>&nbsp;</td>
                   <td style={{ border: '1px solid #000', padding: '5px' }}>&nbsp;</td>
@@ -310,6 +321,7 @@ export const SaleReturnPrint = forwardRef<HTMLDivElement, SaleReturnPrintProps>(
                 <td style={{ border: '1px solid #000', padding: '6px', textAlign: 'center' }}>{totalQty}</td>
                 <td style={{ border: '1px solid #000', padding: '6px' }}>&nbsp;</td>
                 <td style={{ border: '1px solid #000', padding: '6px' }}>&nbsp;</td>
+                <td style={{ border: '1px solid #000', padding: '6px', textAlign: 'right' }}>₹{taxableAmount.toFixed(2)}</td>
                 <td style={{ border: '1px solid #000', padding: '6px', textAlign: 'right' }}>₹{saleReturn.gross_amount.toFixed(2)}</td>
               </tr>
             </tbody>
@@ -334,6 +346,10 @@ export const SaleReturnPrint = forwardRef<HTMLDivElement, SaleReturnPrintProps>(
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 10px', borderBottom: '1px solid #ddd' }}>
                 <span>Gross Amount:</span>
                 <span>₹{saleReturn.gross_amount.toFixed(2)}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 10px', borderBottom: '1px solid #ddd', fontWeight: 'bold' }}>
+                <span>Taxable Amount:</span>
+                <span>₹{taxableAmount.toFixed(2)}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 10px', borderBottom: '1px solid #ddd' }}>
                 <span>Total GST:</span>
