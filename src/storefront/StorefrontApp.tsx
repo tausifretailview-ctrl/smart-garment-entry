@@ -11,6 +11,9 @@ import { StorefrontProduct } from "./StorefrontProduct";
 import { EllaStorefront } from "./EllaStorefront";
 import { EllaStorefrontSkeleton } from "./EllaStorefrontHome";
 import { StreetStorefront, StreetStorefrontSkeleton } from "./StreetStorefront";
+import { StorefrontPolicyPage } from "./StorefrontPolicyPage";
+import { DEFAULT_STOREFRONT_POLICIES } from "@/lib/storefrontPolicies";
+import { storefrontPolicyPath } from "@/lib/storefrontPath";
 import { ensureEllaFonts, ensureStoreFonts, ensureStreetFonts, ensureZariFonts } from "./ellaFonts";
 import {
   isStorefrontThemeId,
@@ -144,7 +147,9 @@ export function StorefrontApp() {
   useEffect(() => {
     if (!parsed || !payload?.published || !payload.shop?.slug) return;
     if (payload.shop.slug === parsed.orgSlug) return;
-    const next = parsed.productId
+    const next = parsed.policy
+      ? storefrontPolicyPath(payload.shop.slug, parsed.policy)
+      : parsed.productId
       ? storefrontProductPath(payload.shop.slug, parsed.productId)
       : storefrontHomePath(payload.shop.slug);
     window.history.replaceState(null, "", next);
@@ -152,10 +157,13 @@ export function StorefrontApp() {
 
   useEffect(() => {
     // While loading, keep the shop name index.html set from the last visit.
-    if (payload?.published) document.title = `${shopName} — Store`;
+    // A policy page sets its own title.
+    if (payload?.published && parsed?.policy) {
+      /* StorefrontPolicyPage */
+    } else if (payload?.published) document.title = `${shopName} — Store`;
     else if (!loading) document.title = "Store";
     applyStorefrontThemeVars(accent);
-  }, [shopName, accent, payload?.published, loading]);
+  }, [shopName, accent, payload?.published, loading, parsed?.policy]);
 
   // Logo + name for the loading screen on the next visit (index.html), and hide that screen
   // now that the store is ready.
@@ -206,6 +214,18 @@ export function StorefrontApp() {
         ella={ella}
         title="Catalogue unavailable"
         body="This shop's catalogue is not available right now."
+      />
+    );
+  }
+
+  if (parsed.policy) {
+    return (
+      <StorefrontPolicyPage
+        policy={parsed.policy}
+        policies={payload.policies ?? DEFAULT_STOREFRONT_POLICIES}
+        shop={payload.shop!}
+        orgSlug={canonicalSlug}
+        businessName={payload.business_name}
       />
     );
   }

@@ -26,6 +26,7 @@ import {
   Receipt,
   Search,
   Store,
+  FileText,
   Trash2,
   XCircle,
 } from "lucide-react";
@@ -50,6 +51,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { StorePoliciesSettings } from "@/components/website/StorePoliciesSettings";
 import {
   INSIGHTS_BODY_CELL,
   INSIGHTS_BODY_CELL_NUM,
@@ -145,9 +147,9 @@ type VariantRow = {
   barcode?: string | null;
 };
 
-type WebsiteTabId = "catalogue" | "add" | "sections" | "menus" | "theme" | "profile" | "domain" | "orders" | "enquiries";
+type WebsiteTabId = "catalogue" | "add" | "sections" | "menus" | "theme" | "profile" | "policies" | "domain" | "orders" | "enquiries";
 
-const WEBSITE_TAB_IDS: WebsiteTabId[] = ["catalogue", "add", "sections", "menus", "theme", "profile", "domain", "orders", "enquiries"];
+const WEBSITE_TAB_IDS: WebsiteTabId[] = ["catalogue", "add", "sections", "menus", "theme", "profile", "policies", "domain", "orders", "enquiries"];
 const WEBSITE_TAB_STORAGE_KEY = "ezzy:website-tab";
 
 function readStoredWebsiteTab(): WebsiteTabId {
@@ -336,6 +338,10 @@ export default function WebsiteSettingsPage() {
               <Store />
               Store profile
             </TabsTrigger>
+            <TabsTrigger value="policies" className={WEBSITE_TAB_TRIGGER}>
+              <FileText />
+              Policies
+            </TabsTrigger>
             <TabsTrigger value="domain" className={WEBSITE_TAB_TRIGGER}>
               <Globe />
               Domain
@@ -424,6 +430,27 @@ export default function WebsiteSettingsPage() {
                   queryClient.invalidateQueries({ queryKey: ["website_profile_bill_settings", orgId] });
                 }}
               />
+            ) : null}
+          </TabsContent>
+
+          <TabsContent value="policies" className="flex-1 min-h-0 flex flex-col mt-0 data-[state=inactive]:hidden">
+            {shouldMountTab("policies") ? (
+              <div className={INSIGHTS_TAB_SHELL}>
+                <InsightsPanel
+                  title="Policy pages"
+                  subtitle="Privacy, terms, refund, shipping and contact pages for your website (payment gateways check these)"
+                  className="flex-1 min-h-0 overflow-auto"
+                >
+                  <StorePoliciesSettings
+                    orgId={orgId}
+                    orgSlug={orgSlug}
+                    storeUrl={storeUrl}
+                    customDomain={settingsQuery.data?.custom_domain}
+                    shopName={currentOrganization?.name || ""}
+                    whatsapp={settingsQuery.data?.whatsapp_number}
+                  />
+                </InsightsPanel>
+              </div>
             ) : null}
           </TabsContent>
 

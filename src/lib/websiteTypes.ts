@@ -1,3 +1,4 @@
+import type { StorefrontPolicies } from "./storefrontPolicies";
 import type { PublicProductReviews } from "@/lib/productReviewsPublic";
 import type { StorefrontSizeHelper } from "@/lib/sizeHelper";
 import type { StorefrontTrialRoom } from "@/lib/trialRoom";
@@ -192,6 +193,10 @@ export type PublicStorefrontPayload = {
   trialRoom?: StorefrontTrialRoom;
   /** Stars and shop-approved customer reviews by product id (see productReviewsPublic.ts). */
   reviews?: Record<string, PublicProductReviews>;
+  /** Policy page rules and the shop's own page texts (see storefrontPolicies.ts). */
+  policies?: StorefrontPolicies;
+  /** Company (billing) name, for the policy pages when it differs from the store name. */
+  business_name?: string | null;
   shop?: PublicStorefrontShop;
   products?: PublicStorefrontProduct[];
   menus?: PublicStorefrontMenuFlat[];

@@ -6,6 +6,7 @@
  * live size stock, reward points and offer codes reuse the same modules as the
  * Ella'Noor theme; only the page around them is new.
  */
+import { StorefrontPolicyLinks } from "./StorefrontPolicyPage";
 import {
   Fragment,
   useCallback,
@@ -1939,6 +1940,7 @@ export function StreetStorefront({
           onCollection={goCollection}
           onWishlist={() => goList({ kind: "wishlist" })}
           onContact={() => setEnquiry({ product: null })}
+          orgSlug={orgSlug}
         />
       ) : (
       <footer className="st-footer">
@@ -1990,6 +1992,7 @@ export function StreetStorefront({
             ) : null}
           </div>
         </div>
+        <StorefrontPolicyLinks orgSlug={orgSlug} className="sp-store-links" />
         <div className="st-footer-base">
           © {new Date().getFullYear()} {shopName} · Stock synced live from Ezzy ERP
         </div>

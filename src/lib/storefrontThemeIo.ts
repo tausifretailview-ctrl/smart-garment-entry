@@ -5,6 +5,13 @@ import {
   type StorefrontDiscountSetting,
 } from "@/lib/storefrontDiscount";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  STORE_POLICIES_FEATURE,
+  STOREFRONT_POLICIES_KEY,
+  parseStorefrontPolicies,
+  serializeStorefrontPolicies,
+  type StorefrontPolicies,
+} from "@/lib/storefrontPolicies";
 import type { Json } from "@/integrations/supabase/types";
 import { compressImageFile } from "@/lib/compressImage";
 import { fetchAllRows, fetchInIdBatches, type RangeQuery } from "@/lib/data/fetchInIdBatches";
@@ -373,6 +380,34 @@ export async function loadStoreProfileIsLive(orgSlug: string): Promise<boolean> 
     const { data, error } = await supabase.rpc("get_org_public_info" as never, { p_slug: orgSlug } as never);
     if (error) return false;
     return storeProfileIsLive(data as { store_features?: unknown } | null);
+  } catch {
+    return false;
+  }
+}
+
+/** Website → Policies: rules for the standard policy pages and the shop's own page texts. */
+export async function loadStorefrontPolicies(orgId: string): Promise<StorefrontPolicies> {
+  return parseStorefrontPolicies(await readOrgSettings(orgId));
+}
+
+export async function saveStorefrontPolicies(orgId: string, policies: StorefrontPolicies): Promise<void> {
+  await patchOrgSettings(
+    orgId,
+    { [STOREFRONT_POLICIES_KEY]: serializeStorefrontPolicies(policies) },
+    "the website policy pages",
+  );
+}
+
+/**
+ * True when the database sends the saved policy rules to the public store (SQL 219 has run).
+ * Until then the store shows the standard rules.
+ */
+export async function loadStorePoliciesAreLive(orgSlug: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.rpc("get_org_public_info" as never, { p_slug: orgSlug } as never);
+    if (error || !data) return false;
+    const features = (data as { store_features?: unknown }).store_features;
+    return Array.isArray(features) && features.includes(STORE_POLICIES_FEATURE);
   } catch {
     return false;
   }
