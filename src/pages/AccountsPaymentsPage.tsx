@@ -72,11 +72,15 @@ export default function AccountsPaymentsPage() {
   const [historyOpen, setHistoryOpen] = useState(false);
 
   const paymentDialogs = useAccountsPaymentDialogs(settings);
+  // Customers and the bills summary are read only while the Customer Receipts window is open
+  // (party names, reprint balances); the other tabs never use them.
+  const [customerReceiptsOpen, setCustomerReceiptsOpen] = useState(false);
   const { vouchers, sales, customers, employees } = useAccountsVoucherData(
     orgId,
     activeTab,
     true,
-    true,
+    false,
+    customerReceiptsOpen,
   );
 
   useEffect(() => {
@@ -180,6 +184,7 @@ export default function AccountsPaymentsPage() {
                     onShowReceipt={paymentDialogs.handleShowReceipt}
                     onShowAdvanceDialog={() => setShowAdvanceDialog(true)}
                     onEditPayment={paymentDialogs.openEditPaymentDialog}
+                    onReceiptHistoryOpenChange={setCustomerReceiptsOpen}
                   />
                 </TabsContent>
                 <TabsContent value="supplier-payment" className="mt-0 outline-none data-[state=inactive]:hidden">

@@ -268,6 +268,11 @@ interface CustomerPaymentTabProps {
   /** Full viewport workspace — Vasy ERP scale; implies shell layout. */
   fullPage?: boolean;
   visitedTabs?: ReadonlySet<string>;
+  /**
+   * Told when the Customer Receipts window opens or closes. The full Payments page loads
+   * customers and the bills summary (names, reprint balances) only while it is open.
+   */
+  onReceiptHistoryOpenChange?: (open: boolean) => void;
 }
 
 export function CustomerPaymentTab({
@@ -282,6 +287,7 @@ export function CustomerPaymentTab({
   embedded = false,
   fullPage = false,
   visitedTabs,
+  onReceiptHistoryOpenChange,
 }: CustomerPaymentTabProps) {
   const { shell, compact } = resolvePaymentTabLayout({ embedded, fullPage });
   const tabActive = shell || (visitedTabs?.has("customer-payment") ?? true);
@@ -335,6 +341,9 @@ export function CustomerPaymentTab({
   const [historyPeriodFilter, setHistoryPeriodFilter] = useState<AccountsHistoryPeriod>("all");
   /** Floating "Customer Receipts" window (full history, more rows per page). */
   const [receiptHistoryOpen, setReceiptHistoryOpen] = useState(false);
+  useEffect(() => {
+    onReceiptHistoryOpenChange?.(receiptHistoryOpen);
+  }, [receiptHistoryOpen, onReceiptHistoryOpenChange]);
   const CUSTOMER_PAYMENTS_PER_PAGE = receiptHistoryOpen ? 50 : 10;
 
   const {

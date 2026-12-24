@@ -36,11 +36,29 @@ async function fetchAllVoucherEntries(organizationId: string) {
   return allVouchers;
 }
 
+/** Whether the Payments screen needs customers and the bills summary now. */
+export function accountsPartiesNeeded(
+  activeTab: AccountsPaymentTabId,
+  loadAllParties: boolean,
+  customerPartiesWanted?: boolean,
+): boolean {
+  return loadAllParties || (activeTab === "customer-payment" && customerPartiesWanted !== false);
+}
+
+/**
+ * @param loadAllParties load customers and the bills summary on every tab.
+ * @param customerPartiesWanted Customer Payment only: whether its customers and bills summary are
+ *   needed now. The full Payments page shows them only in the Customer Receipts window (names,
+ *   reprint balances), so it passes that window's open state: opening the page no longer
+ *   downloads every customer and every bill (Mulund 18k customers: 19 of 26 trips). Leave it
+ *   undefined to keep loading them whenever Customer Payment is the tab.
+ */
 export function useAccountsVoucherData(
   organizationId: string | undefined,
   activeTab: AccountsPaymentTabId,
   enabled: boolean,
-  loadAllParties = false
+  loadAllParties = false,
+  customerPartiesWanted?: boolean,
 ) {
   const orgReady = !!organizationId && enabled;
 
@@ -53,8 +71,8 @@ export function useAccountsVoucherData(
     refetchOnWindowFocus: false,
   });
 
-  const needsSales = loadAllParties || activeTab === "customer-payment";
-  const needsCustomers = loadAllParties || activeTab === "customer-payment";
+  const needsSales = accountsPartiesNeeded(activeTab, loadAllParties, customerPartiesWanted);
+  const needsCustomers = needsSales;
 
   const { customers, salesSummary: sales } = useOrgLedgerReferenceData(organizationId, {
     enabled: orgReady,
