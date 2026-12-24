@@ -454,11 +454,11 @@ export default function SalesmanCommission() {
       return ids.length;
     },
     onSuccess: (count: number) => {
-      queryClient.invalidateQueries({ queryKey: ["salesman-commissions-page"] });
+      void queryClient.invalidateQueries({ queryKey: ["salesman-commissions-page"] });
       toast({ title: "Marked as unpaid", description: `${count} bill${count === 1 ? "" : "s"} moved back to pending` });
     },
     onError: (e: any) => {
-      queryClient.invalidateQueries({ queryKey: ["salesman-commissions-page"] });
+      void queryClient.invalidateQueries({ queryKey: ["salesman-commissions-page"] });
       toast({ title: "Could not mark as unpaid", description: e?.message || String(e), variant: "destructive" });
     },
   });
