@@ -25,8 +25,8 @@ const num = (v: unknown) => {
 };
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Net points given and used per bill, then the day's totals (a bill counts when its net is above 0). */
-export function summarizeDayPoints(rows: ReadonlyArray<HistoryRow> | null | undefined): DayPoints {
+/** Net points given (earn) and used (redeem) per bill id. */
+export function pointsBySale(rows: ReadonlyArray<HistoryRow> | null | undefined): Map<string, { earn: number; redeem: number }> {
   const bySale = new Map<string, { earn: number; redeem: number }>();
   for (const row of rows ?? []) {
     if (!row?.sale_id) continue;
@@ -40,6 +40,15 @@ export function summarizeDayPoints(rows: ReadonlyArray<HistoryRow> | null | unde
     else cur.redeem -= num(row.points); // redeemed rows are stored as minus points
     bySale.set(row.sale_id, cur);
   }
+  return bySale;
+}
+
+/** The day's totals from the per-bill points (a bill counts when its net is above 0). */
+export function summarizeDayPoints(rows: ReadonlyArray<HistoryRow> | null | undefined): DayPoints {
+  return totalDayPoints(pointsBySale(rows));
+}
+
+export function totalDayPoints(bySale: ReadonlyMap<string, { earn: number; redeem: number }>): DayPoints {
   const out = { ...NO_DAY_POINTS };
   for (const { earn, redeem } of bySale.values()) {
     if (earn > 0) {
@@ -67,6 +76,15 @@ export type DayPointsDb = {
 
 /** Points rows of the given bills (read in parts so the request stays short). */
 export async function fetchDayPoints(db: DayPointsDb, organizationId: string, saleIds: readonly string[]): Promise<DayPoints> {
+  return totalDayPoints(await fetchPointsBySale(db, organizationId, saleIds));
+}
+
+/** Net points given and used per bill of the given bills. */
+export async function fetchPointsBySale(
+  db: DayPointsDb,
+  organizationId: string,
+  saleIds: readonly string[],
+): Promise<Map<string, { earn: number; redeem: number }>> {
   const ids = [...new Set(saleIds.filter(Boolean))];
   const rows: HistoryRow[] = [];
   for (let i = 0; i < ids.length; i += 150) {
@@ -78,5 +96,5 @@ export async function fetchDayPoints(db: DayPointsDb, organizationId: string, sa
     if (error) throw new Error(error.message || "Could not read points");
     if (Array.isArray(data)) rows.push(...(data as HistoryRow[]));
   }
-  return summarizeDayPoints(rows);
+  return pointsBySale(rows);
 }

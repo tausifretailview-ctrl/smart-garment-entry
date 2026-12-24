@@ -13,6 +13,7 @@ import { cashierSaleReturnRefundMode } from "@/utils/cashierSaleReturnRefunds";
 import { parseAccountTallyData } from "@/utils/accountTally";
 import { loadProfitDataset } from "@/utils/netProfitAnalysis";
 import { localDayBounds } from "@/lib/localDayBounds";
+import { fetchPointsBySale } from "@/lib/data/dayPoints";
 import { fetchAllRows, fetchInIdBatches, type RangeQuery } from "@/lib/data/fetchInIdBatches";
 import {
   financialYearStart,
@@ -132,6 +133,12 @@ export async function loadDayEndReportInput(o: DayEndLoadOptions): Promise<DayEn
   ).catch((): Biller[] => []);
   const billerById = new Map(billers.map((b) => [b.id, b]));
 
+  // Loyalty points each bill gave / used (customer_points_history, edits included). Shops without
+  // points have no rows; a failed read leaves the points out instead of failing the report.
+  const pointsById = await fetchPointsBySale(db, orgId, sales.map((s) => s.id)).catch(
+    () => new Map<string, { earn: number; redeem: number }>(),
+  );
+
   const isHold = (s: SaleRow) =>
     s.payment_status === "hold" || (s.payment_status === "pending" && String(s.sale_number || "").startsWith("Hold/"));
   const billRows = sales.filter((s) => !isHold(s) && s.sale_type !== "sale_return");
@@ -169,6 +176,9 @@ export async function loadDayEndReportInput(o: DayEndLoadOptions): Promise<DayEn
       credit: r2(Math.max(0, total - paid - srAdjust)),
       total,
       srAdjust,
+      pointsIssued: r2(Math.max(0, pointsById.get(s.id)?.earn ?? 0)),
+      pointsRedeemed: r2(Math.max(0, pointsById.get(s.id)?.redeem ?? 0)),
+      pointsValue: r2(Math.max(0, num(s.points_redeemed_amount))),
     };
   });
 
