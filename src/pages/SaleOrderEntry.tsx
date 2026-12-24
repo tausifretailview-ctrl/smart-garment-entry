@@ -1889,24 +1889,26 @@ export default function SaleOrderEntry() {
           <div className="bg-white min-h-full pb-4 w-full min-w-full">
             {/* Sale Order lines (Dec 2026): same dark header + spreadsheet grid as the Sale Bill.
                 Column widths in px so Large text does not push TOTAL off the right edge. */}
-            <table className="w-full min-w-[1320px] table-fixed border-separate border-spacing-0 erp-desktop-table erp-entry-lines-table sale-bill-grid sale-order-lines">
+            <table className="w-full min-w-[1332px] table-fixed border-separate border-spacing-0 erp-desktop-table erp-entry-lines-table sale-bill-grid sale-order-lines">
               <colgroup>
-                <col style={{ width: 40 }} />
-                <col />
-                <col style={{ width: 96 }} />
-                {showHsnCol && <col style={{ width: 80 }} />}
-                {showColorCol && <col style={{ width: 76 }} />}
-                <col style={{ width: 56 }} />
-                <col style={{ width: 90 }} />
-                <col style={{ width: 60 }} />
+                {/* Every column has a px width (product too), so on a wide screen the extra space is
+                    shared by all columns instead of all going to PRODUCT (Tausif, 23 Dec 2026). */}
+                <col style={{ width: 36 }} />
+                <col style={{ width: 154 }} />
+                <col style={{ width: 128 }} />
+                {showHsnCol && <col style={{ width: 82 }} />}
+                {showColorCol && <col style={{ width: 70 }} />}
+                <col style={{ width: 52 }} />
+                <col style={{ width: 88 }} />
+                <col style={{ width: 52 }} />
                 <col style={{ width: 80 }} />
-                <col style={{ width: 66 }} />
+                <col style={{ width: 98 }} />
                 <col style={{ width: 84 }} />
-                {showMrpCol && <col style={{ width: 84 }} />}
-                <col style={{ width: 96 }} />
-                <col style={{ width: 64 }} />
+                {showMrpCol && <col style={{ width: 76 }} />}
+                <col style={{ width: 88 }} />
                 <col style={{ width: 60 }} />
-                <col style={{ width: 106 }} />
+                <col style={{ width: 56 }} />
+                <col style={{ width: 100 }} />
                 <col style={{ width: 28 }} />
               </colgroup>
               <thead className="sticky top-0 z-10">
@@ -1965,7 +1967,7 @@ export default function SaleOrderEntry() {
                             {item.productName}
                           </button>
                         </td>
-                        <td className="text-center font-mono text-[13px] font-semibold text-blue-700 px-2 py-2 truncate">{item.barcode || "—"}</td>
+                        <td className="text-center font-mono text-[13px] font-semibold text-blue-700 px-1.5 py-2 truncate" title={item.barcode || undefined}>{item.barcode || "—"}</td>
                         {showHsnCol && (
                           <td className="text-center text-[13px] px-2 py-2">{item.hsnCode || "—"}</td>
                         )}
@@ -2007,7 +2009,7 @@ export default function SaleOrderEntry() {
                             </SelectContent>
                           </Select>
                         </td>
-                        <td className="text-center text-[13px] font-bold px-2 py-2">
+                        <td className="text-center text-[13px] font-bold px-1.5 py-1.5">
                           {item.stockQty}
                           {(() => {
                             const reserved = item.variantId ? lineReservations?.get(item.variantId) : undefined;
@@ -2015,7 +2017,7 @@ export default function SaleOrderEntry() {
                             return (
                               <div
                                 title={formatSaleOrderReservationTooltip(reserved)}
-                                className="mt-0.5 inline-block text-[10px] font-semibold leading-tight rounded px-1 py-0.5 bg-amber-100 text-amber-800 border border-amber-300 whitespace-nowrap cursor-help"
+                                className="so-reserved mt-0.5 block max-w-full truncate font-semibold leading-tight rounded px-1 py-0.5 bg-amber-100 text-amber-800 border border-amber-300 whitespace-nowrap cursor-help"
                               >
                                 Reserved: {reserved.qty}
                               </div>
