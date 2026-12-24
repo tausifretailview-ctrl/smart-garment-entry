@@ -1,5 +1,8 @@
 import { adjustVariantStock } from "@/lib/data/adjustVariantStock";
 import { RepackDialog } from "@/components/stock/RepackDialog";
+import { MakePacketsDialog } from "@/components/stock/MakePacketsDialog";
+import { useSettings } from "@/hooks/useSettings";
+import { readPacketBarcodesEnabled } from "@/utils/packetBarcodes";
 import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { DASHBOARD_TAB_RETURN_QUERY_OPTIONS } from "@/lib/dashboardQueryOptions";
@@ -55,6 +58,10 @@ const StockAdjustment = () => {
   const [search, setSearch] = useState("");
   // Repack: bulk stock into packets (supermarket go-live, Nov 2026).
   const [showRepack, setShowRepack] = useState(false);
+  // Make Packets: loose pieces into size group packets (Settings → Purchase "Packet barcodes").
+  const [showPackets, setShowPackets] = useState(false);
+  const { data: orgSettings } = useSettings();
+  const packetBarcodesOn = readPacketBarcodesEnabled((orgSettings as { purchase_settings?: unknown } | null)?.purchase_settings);
   const [filter, setFilter] = useState<"all" | "with-opening" | "with-sales" | "opening-15">("with-opening");
   const [variants, setVariants] = useState<VariantWithMovements[]>([]);
   const [bulkOpeningValue, setBulkOpeningValue] = useState<string>("0");
@@ -434,11 +441,25 @@ const StockAdjustment = () => {
           <Button variant="outline" data-testid="open-repack" onClick={() => setShowRepack(true)}>
             Repack
           </Button>
+          {packetBarcodesOn ? (
+            <Button data-testid="open-make-packets" onClick={() => setShowPackets(true)}>
+              <Package className="h-4 w-4 mr-2" />
+              Make Packets
+            </Button>
+          ) : null}
         </div>
         {currentOrganization?.id ? (
           <RepackDialog
             open={showRepack}
             onOpenChange={setShowRepack}
+            organizationId={currentOrganization.id}
+            onDone={() => void refetch()}
+          />
+        ) : null}
+        {currentOrganization?.id && packetBarcodesOn ? (
+          <MakePacketsDialog
+            open={showPackets}
+            onOpenChange={setShowPackets}
             organizationId={currentOrganization.id}
             onDone={() => void refetch()}
           />

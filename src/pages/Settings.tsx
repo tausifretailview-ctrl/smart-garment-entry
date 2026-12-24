@@ -309,6 +309,8 @@ interface PurchaseSettings {
   wholesale_search_name_only?: boolean;
   wholesale_hide_category_style_brand?: boolean;
   wholesale_manual_barcode_edit?: boolean;
+  /** Packet barcodes (utils/packetBarcodes, SQL 217): Make Packets + scan adds pack pieces. Default off. */
+  packet_barcodes?: boolean;
   /** Batch no + expiry date boxes on purchase lines (SQL 74). Default off; Supermarket setup turns it on. */
   track_batch_expiry?: boolean;
   auto_focus_search?: boolean;
@@ -3404,6 +3406,21 @@ export default function Settings() {
                         purchase_settings: {
                           ...settings.purchase_settings,
                           wholesale_manual_barcode_edit: checked,
+                        },
+                      })
+                    }
+                  />
+                  <SettingsToggle
+                    id="packet_barcodes"
+                    label="Packet barcodes (loose stock → size group packets)"
+                    description="Buy an article as one loose total (e.g. 3,000 pcs). Stock Adjustment → Make Packets splits it into size group packets (e.g. 32-38 = 4 pcs) and prints one barcode per packet. Scanning a packet on the Sale Bill adds its pieces (4). Needs SQL 217."
+                    checked={settings.purchase_settings?.packet_barcodes === true}
+                    onCheckedChange={(checked) =>
+                      setSettings({
+                        ...settings,
+                        purchase_settings: {
+                          ...settings.purchase_settings,
+                          packet_barcodes: checked,
                         },
                       })
                     }

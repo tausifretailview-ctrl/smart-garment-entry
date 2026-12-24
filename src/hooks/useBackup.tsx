@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import { fetchAllRows, fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import type * as XLSXType from "xlsx";
 /** Lazily loaded on export — keeps the xlsx bundle off this page's initial chunk. */
 let xlsxModulePromise: Promise<typeof XLSXType> | null = null;
@@ -40,16 +41,19 @@ const gatherOrgData = async (orgId: string) => {
     'whatsapp_templates', 'size_groups', 'barcode_label_settings'
   ];
 
+  // Page through every table: the server returns at most 1,000 rows per request, so an
+  // unpaged read silently saved only the first 1,000 bills/products of a shop.
   for (const table of orgScopedTables) {
     try {
-      const { data, error } = await supabase
-        .from(table as any)
-        .select('*')
-        .eq('organization_id', orgId);
-      if (!error) {
-        backupData[table] = data || [];
-        recordsCounts[table] = data?.length || 0;
-      }
+      const rows = await fetchAllRows<any>(() =>
+        supabase
+          .from(table as any)
+          .select('*')
+          .eq('organization_id', orgId)
+          .order('id', { ascending: true }),
+      );
+      backupData[table] = rows;
+      recordsCounts[table] = rows.length;
     } catch (e) {
       console.warn(`Failed to fetch ${table}:`, e);
     }
@@ -68,9 +72,12 @@ const gatherOrgData = async (orgId: string) => {
   for (const { table, parentKey, foreignKey } of lineItemFetches) {
     if (backupData[parentKey]?.length) {
       const parentIds = backupData[parentKey].map((r: any) => r.id);
-      const { data } = await supabase.from(table as any).select('*').in(foreignKey, parentIds);
-      backupData[table] = data || [];
-      recordsCounts[table] = data?.length || 0;
+      // Batches of 200 ids (a longer URL is refused) and paged reads (1,000-row cap).
+      const rows = await fetchInIdBatches<any>(parentIds, (batch) =>
+        supabase.from(table as any).select('*').in(foreignKey, batch).order('id', { ascending: true }),
+      );
+      backupData[table] = rows;
+      recordsCounts[table] = rows.length;
     }
   }
 
@@ -165,11 +172,17 @@ export const useBackup = () => {
         .download(storagePath);
       
       if (error) throw error;
-      
-      const url = URL.createObjectURL(data);
+
+      // Nightly backups are saved gzip-compressed (.json.gz) since Dec 2026; hand the owner
+      // the plain .json so it opens without an unzip tool.
+      const isGzip = storagePath.endsWith('.gz');
+      const blob = isGzip
+        ? await new Response(data.stream().pipeThrough(new DecompressionStream('gzip'))).blob()
+        : data;
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = fileName || `backup-${storagePath.split('/').pop()}`;
+      a.download = fileName || `backup-${storagePath.split('/').pop()?.replace(/\.gz$/, '')}`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);

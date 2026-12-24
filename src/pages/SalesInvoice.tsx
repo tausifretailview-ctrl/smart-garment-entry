@@ -300,6 +300,8 @@ import { billDiscountRatio as billDiscountRatioFor, splitOverLines } from "@/uti
 import { allocateMixPaymentToBill } from "@/utils/mixPaymentAllocation";
 import { salesFinanceFields } from "@/utils/salesFinanceColumn";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
+import { createPackPcsLookup } from "@/lib/data/packPcsLookup";
+import { readPacketBarcodesEnabled } from "@/utils/packetBarcodes";
 import {
   saleBillImportFields,
   saleBillImportSampleData,
@@ -685,6 +687,16 @@ export default function SalesInvoice() {
   const dropdownDebounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Synchronous staged qty per variant — avoids stale lineItems closure during rapid barcode scans. */
   const stagedQtyByVariantRef = useRef<Map<string, number>>(new Map());
+  // Packet barcodes (Settings → Purchase, SQL 217): pieces one scan of a packet line adds.
+  const packPcsLookupRef = useRef<ReturnType<typeof createPackPcsLookup> | null>(null);
+  if (!packPcsLookupRef.current) {
+    packPcsLookupRef.current = createPackPcsLookup((variantId) =>
+      supabase.from("product_variants").select("pack_pcs").eq("id", variantId).maybeSingle() as unknown as PromiseLike<{
+        data: { pack_pcs?: number | null } | null;
+        error: unknown;
+      }>,
+    );
+  }
   /** Latest searchAndAddProduct — scan/Enter handlers are memoised once and would otherwise
    *  call the first render's copy (e.g. one that does not know an invoice is being edited). */
   const searchAndAddProductRef = useRef<(searchTerm: string) => void | Promise<void>>(() => {});
@@ -2981,6 +2993,16 @@ export default function SalesInvoice() {
       };
       setShowPaidLineEditDialog(true);
       return;
+    }
+    // Packet barcodes: a scan of a packet line (32-38 = 4 pcs) adds its pieces, and a repeat
+    // scan adds another packet. A typed qty (Qty window, Excel import) is kept as typed.
+    if (
+      options?.quantity == null &&
+      product?.product_type !== "service" &&
+      readPacketBarcodesEnabled((settingsData as { purchase_settings?: unknown } | null)?.purchase_settings)
+    ) {
+      const packPcs = await packPcsLookupRef.current!.get(variant.id, variant);
+      if (packPcs) options = { ...(options || {}), quantity: packPcs, skipQtyDialog: true };
     }
     // Block variants currently in an open Stock Settlement session.
     // In edit mode we still allow the variant if it was on the original invoice.
