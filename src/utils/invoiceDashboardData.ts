@@ -219,12 +219,55 @@ export type InvoiceSearchResolution = {
 const INVOICE_SEARCH_ID_FILTER_MAX = 200;
 
 
+/**
+ * The table page, the reconciled Pending tile and the export each resolve the same search.
+ * Keep the answer briefly (like the POS dashboard) so one search runs the indexed header
+ * search and the line-item search once, not once per caller.
+ */
+const invoiceSearchResolutionCache = new Map<
+  string,
+  { at: number; promise: Promise<InvoiceSearchResolution | null> }
+>();
+const INVOICE_SEARCH_CACHE_TTL_MS = 15_000;
+
+/** Test hook: forget remembered searches. */
+export function clearInvoiceSearchResolutionCache(): void {
+  invoiceSearchResolutionCache.clear();
+}
+
 async function resolveInvoiceSearch(
   client: SupabaseClient,
   filters: InvoiceDashboardFilters,
 ): Promise<InvoiceSearchResolution | null> {
   const searchStr = filters.debouncedSearch.trim();
   if (!searchStr) return null;
+  const key = [
+    filters.organizationId,
+    searchStr.toLowerCase(),
+    filters.saleDateFilter.start ?? "",
+    filters.saleDateFilter.end ?? "",
+  ].join("|");
+  const now = Date.now();
+  const cached = invoiceSearchResolutionCache.get(key);
+  if (cached && now - cached.at < INVOICE_SEARCH_CACHE_TTL_MS) return cached.promise;
+  const promise = resolveInvoiceSearchUncached(client, filters, searchStr).catch((err) => {
+    invoiceSearchResolutionCache.delete(key);
+    throw err;
+  });
+  invoiceSearchResolutionCache.set(key, { at: now, promise });
+  if (invoiceSearchResolutionCache.size > 30) {
+    for (const [k, v] of invoiceSearchResolutionCache) {
+      if (now - v.at > INVOICE_SEARCH_CACHE_TTL_MS) invoiceSearchResolutionCache.delete(k);
+    }
+  }
+  return promise;
+}
+
+async function resolveInvoiceSearchUncached(
+  client: SupabaseClient,
+  filters: InvoiceDashboardFilters,
+  searchStr: string,
+): Promise<InvoiceSearchResolution | null> {
 
   const saleTextFilter =
     `sale_number.ilike.${pgFilterValue(`%${searchStr}%`)},` +

@@ -12,7 +12,9 @@ import { AnimatedChart } from "@/components/dashboard/AnimatedChart";
 import { format, startOfDay, endOfDay } from "date-fns";
 import {
   DELIVERY_LIST_COLUMNS,
+  DELIVERY_LIST_ROW_CAP,
   deliveryStatusPie,
+  filterDeliveryRowsByText,
   deliverySummaryFromRpc,
   deliveryTrendChart,
   summarizeDeliveryRows,
@@ -75,7 +77,7 @@ const DeliveryDashboard = () => {
 
   const [selectedStatus, setSelectedStatus] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  // One search per typing pause: address has no search index, so each letter read every bill of that status.
+  // One search per typing pause (the list is filtered in the browser unless it is cut at 1,000 bills).
   const [debouncedSearch, setDebouncedSearch] = useState("");
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 350);
@@ -165,43 +167,39 @@ const DeliveryDashboard = () => {
   const trendData = useMemo(() => (summary ? deliveryTrendChart(summary.trend) : []), [summary]);
   const statusData = useMemo(() => (summary ? deliveryStatusPie(summary) : []), [summary]);
 
-  // Fetch filtered invoices based on selected status, date range, search, and payment status
-  const { data: filteredInvoices } = useQuery({
-    queryKey: ["filtered-invoices", currentOrganization?.id, selectedStatus, debouncedSearch, dateFrom, dateTo, paymentStatusFilter],
+  // The invoice list for the selected status, date range and payment status. The search box
+  // filters these rows in the browser (no database search per typing pause). Only when the
+  // list is cut at DELIVERY_LIST_ROW_CAP does the search ask the database, as before.
+  const deliveryOrgId = currentOrganization?.id;
+  const buildDeliveryListQuery = useCallback(() => {
+    let query = supabase
+      .from("sales")
+      .select(DELIVERY_LIST_COLUMNS)
+      .eq("organization_id", deliveryOrgId!)
+      .eq("delivery_status", selectedStatus!)
+      // Live bills only, the same set the tiles count.
+      .is("deleted_at", null)
+      .eq("is_cancelled", false)
+      .neq("payment_status", "hold");
+    if (paymentStatusFilter !== "all") {
+      query = query.eq("payment_status", paymentStatusFilter);
+    }
+    if (dateFrom) {
+      query = query.gte("sale_date", startOfDay(dateFrom).toISOString());
+    }
+    if (dateTo) {
+      query = query.lte("sale_date", endOfDay(dateTo).toISOString());
+    }
+    return query;
+  }, [deliveryOrgId, selectedStatus, paymentStatusFilter, dateFrom, dateTo]);
+
+  const { data: statusInvoices } = useQuery({
+    queryKey: ["filtered-invoices", currentOrganization?.id, selectedStatus, dateFrom, dateTo, paymentStatusFilter],
     queryFn: async () => {
       if (!currentOrganization?.id || !selectedStatus) return [];
-
-      let query = supabase
-        .from("sales")
-        .select(DELIVERY_LIST_COLUMNS)
-        .eq("organization_id", currentOrganization.id)
-        .eq("delivery_status", selectedStatus)
-        // Live bills only, the same set the tiles count.
-        .is("deleted_at", null)
-        .eq("is_cancelled", false)
-        .neq("payment_status", "hold");
-
-      // Apply payment status filter
-      if (paymentStatusFilter !== "all") {
-        query = query.eq("payment_status", paymentStatusFilter);
-      }
-
-      // Apply date range filter
-      if (dateFrom) {
-        query = query.gte("sale_date", startOfDay(dateFrom).toISOString());
-      }
-      if (dateTo) {
-        query = query.lte("sale_date", endOfDay(dateTo).toISOString());
-      }
-
-      // Apply search filter - search by invoice, customer name, phone, and address
-      if (debouncedSearch) {
-        query = query.or(`sale_number.ilike.${pgFilterValue(`%${debouncedSearch}%`)},customer_name.ilike.${pgFilterValue(`%${debouncedSearch}%`)},customer_phone.ilike.${pgFilterValue(`%${debouncedSearch}%`)},customer_address.ilike.${pgFilterValue(`%${debouncedSearch}%`)}`);
-      }
-
-      query = query.order("sale_date", { ascending: false });
-
-      const { data, error } = await query;
+      const { data, error } = await buildDeliveryListQuery()
+        .order("sale_date", { ascending: false })
+        .limit(DELIVERY_LIST_ROW_CAP);
       if (error) throw error;
       return data;
     },
@@ -209,6 +207,34 @@ const DeliveryDashboard = () => {
     staleTime: STALE_LIVE,
     refetchOnWindowFocus: false,
   });
+
+  // Every bill of the status is loaded: search them here.
+  const statusListComplete = !!statusInvoices && statusInvoices.length < DELIVERY_LIST_ROW_CAP;
+  const needsServerSearch = !!debouncedSearch && !!statusInvoices && !statusListComplete;
+
+  // Cut list (1,000+ bills): search invoice, customer name, phone and address in the database.
+  const { data: serverSearchInvoices } = useQuery({
+    queryKey: ["filtered-invoices", currentOrganization?.id, selectedStatus, dateFrom, dateTo, paymentStatusFilter, "search", debouncedSearch],
+    queryFn: async () => {
+      if (!currentOrganization?.id || !selectedStatus) return [];
+      const like = pgFilterValue(`%${debouncedSearch}%`);
+      const { data, error } = await buildDeliveryListQuery()
+        .or(`sale_number.ilike.${like},customer_name.ilike.${like},customer_phone.ilike.${like},customer_address.ilike.${like}`)
+        .order("sale_date", { ascending: false });
+      if (error) throw error;
+      return data;
+    },
+    enabled: needsServerSearch,
+    staleTime: STALE_LIVE,
+    refetchOnWindowFocus: false,
+  });
+
+  const filteredInvoices = useMemo(() => {
+    if (!statusInvoices) return undefined;
+    if (!debouncedSearch) return statusInvoices;
+    if (statusListComplete) return filterDeliveryRowsByText(statusInvoices, debouncedSearch);
+    return serverSearchInvoices;
+  }, [statusInvoices, debouncedSearch, statusListComplete, serverSearchInvoices]);
 
   // Mutation to update delivery status
   const updateStatusMutation = useMutation({
