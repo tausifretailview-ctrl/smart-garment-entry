@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { createContext, useContext, useEffect } from "react";
 import { storefrontHomePath, storefrontPolicyPath } from "@/lib/storefrontPath";
 import type { PublicStorefrontShop } from "@/lib/websiteTypes";
 import {
@@ -92,6 +92,9 @@ export function StorefrontPolicyPage({
   );
 }
 
+/** Whether this store shows its policy pages (set once in StorefrontApp). */
+export const StorefrontPoliciesShownContext = createContext(false);
+
 /** Policy links for a store footer (real links, so each page opens on its own address). */
 export function StorefrontPolicyLinks({
   orgSlug,
@@ -102,6 +105,8 @@ export function StorefrontPolicyLinks({
   className?: string;
   linkClassName?: string;
 }) {
+  const shown = useContext(StorefrontPoliciesShownContext);
+  if (!shown) return null;
   return (
     <div className={className}>
       {POLICY_IDS.map((id) => (

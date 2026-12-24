@@ -5,6 +5,7 @@ import { Copy, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { STALE_SETTINGS } from "@/lib/queryStaleTimes";
 import { loadStorePoliciesAreLive, loadStorefrontPolicies, saveStorefrontPolicies } from "@/lib/storefrontThemeIo";
@@ -15,6 +16,7 @@ import {
   cleanPolicyRules,
   policyBlocksToText,
   standardPolicyBlocks,
+  storefrontPoliciesShown,
   type PolicyId,
   type StorefrontPolicies,
   type StorefrontPolicyRules,
@@ -66,19 +68,21 @@ export function StorePoliciesSettings({
   const [rules, setRules] = useState<RuleTexts>(toTexts(DEFAULT_STOREFRONT_POLICIES.rules));
   const [custom, setCustom] = useState<Record<PolicyId, string>>(DEFAULT_STOREFRONT_POLICIES.custom);
   const [openPage, setOpenPage] = useState<PolicyId | null>(null);
+  const [enabled, setEnabled] = useState(false);
 
   useEffect(() => {
     if (!query.data) return;
+    setEnabled(storefrontPoliciesShown(query.data, orgSlug));
     setRules(toTexts(query.data.rules));
     setCustom(query.data.custom);
-  }, [query.data]);
+  }, [query.data, orgSlug]);
 
   const cleanRules = useMemo(() => cleanPolicyRules(rules), [rules]);
   const facts = { shopName, address, whatsapp, websiteUrl: customDomain ? `https://${customDomain}` : storeUrl };
 
   const save = useMutation({
     mutationFn: async () => {
-      const next: StorefrontPolicies = { rules: cleanRules, custom };
+      const next: StorefrontPolicies = { enabled, rules: cleanRules, custom };
       await saveStorefrontPolicies(orgId!, next);
       return next;
     },
@@ -115,8 +119,18 @@ export function StorePoliciesSettings({
 
   return (
     <div className="max-w-3xl space-y-5 p-4">
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 p-3">
+        <div>
+          <p className="text-sm font-semibold text-slate-900">Show policy pages on my website</p>
+          <p className="text-xs text-muted-foreground">
+            Adds the five pages below and their links in the website footer. Check your rules first: customers rely on them.
+          </p>
+        </div>
+        <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Show policy pages on my website" />
+      </div>
       <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3 text-sm">
         <p className="font-semibold text-slate-900">Links for Razorpay / PhonePe</p>
+        {!enabled ? <p className="text-xs text-amber-700">Switch on and save first; until then these links open your shop home page.</p> : null}
         <p className="text-xs text-muted-foreground">
           These pages are in your website footer. Paste these links where the payment gateway asks for policy pages.
         </p>
@@ -136,8 +150,8 @@ export function StorePoliciesSettings({
         </Button>
         {liveQuery.data === false ? (
           <p className="mt-2 text-xs text-amber-700">
-            The website shows the standard rules until the database update (SQL 219) is run. Your changes below are
-            saved and appear on the website after that.
+            Your changes here (and the switch above) reach the website only after the database update (SQL 219) is
+            run. Until then the website keeps its current setting with the standard rules.
           </p>
         ) : null}
       </div>

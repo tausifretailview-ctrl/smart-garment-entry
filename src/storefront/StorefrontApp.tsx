@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { getStorefrontCustomDomainSlug, parseStorefrontPath, storefrontHomePath, storefrontProductPath } from "@/lib/storefrontPath";
 import { hideAppBootSplash } from "@/lib/appBootSplash";
 import { storeBrandKey, writeStoreBootBrand } from "@/lib/storefrontBootBrand";
@@ -11,8 +11,8 @@ import { StorefrontProduct } from "./StorefrontProduct";
 import { EllaStorefront } from "./EllaStorefront";
 import { EllaStorefrontSkeleton } from "./EllaStorefrontHome";
 import { StreetStorefront, StreetStorefrontSkeleton } from "./StreetStorefront";
-import { StorefrontPolicyPage } from "./StorefrontPolicyPage";
-import { DEFAULT_STOREFRONT_POLICIES } from "@/lib/storefrontPolicies";
+import { StorefrontPoliciesShownContext, StorefrontPolicyPage } from "./StorefrontPolicyPage";
+import { DEFAULT_STOREFRONT_POLICIES, storefrontPoliciesShown } from "@/lib/storefrontPolicies";
 import { storefrontPolicyPath } from "@/lib/storefrontPath";
 import { ensureEllaFonts, ensureStoreFonts, ensureStreetFonts, ensureZariFonts } from "./ellaFonts";
 import {
@@ -158,12 +158,12 @@ export function StorefrontApp() {
   useEffect(() => {
     // While loading, keep the shop name index.html set from the last visit.
     // A policy page sets its own title.
-    if (payload?.published && parsed?.policy) {
+    if (payload?.published && parsed?.policy && storefrontPoliciesShown(payload.policies, canonicalSlug)) {
       /* StorefrontPolicyPage */
     } else if (payload?.published) document.title = `${shopName} — Store`;
     else if (!loading) document.title = "Store";
     applyStorefrontThemeVars(accent);
-  }, [shopName, accent, payload?.published, loading, parsed?.policy]);
+  }, [shopName, accent, payload?.published, payload?.policies, canonicalSlug, loading, parsed?.policy]);
 
   // Logo + name for the loading screen on the next visit (index.html), and hide that screen
   // now that the store is ready.
@@ -218,7 +218,12 @@ export function StorefrontApp() {
     );
   }
 
-  if (parsed.policy) {
+  const policiesShown = storefrontPoliciesShown(payload.policies, canonicalSlug);
+  const withPolicyLinks = (node: ReactElement) => (
+    <StorefrontPoliciesShownContext.Provider value={policiesShown}>{node}</StorefrontPoliciesShownContext.Provider>
+  );
+
+  if (parsed.policy && policiesShown) {
     return (
       <StorefrontPolicyPage
         policy={parsed.policy}
@@ -237,7 +242,7 @@ export function StorefrontApp() {
     : undefined;
 
   if (street) {
-    return (
+    return withPolicyLinks(
       <StreetStorefront
         look={zari ? "zari" : "street"}
         banners={payload.banners || []}
@@ -261,7 +266,7 @@ export function StorefrontApp() {
   }
 
   if (ella) {
-    return (
+    return withPolicyLinks(
       <EllaStorefront
         trialRoom={payload.trialRoom?.enabled === true}
         shop={payload.shop!}
@@ -287,7 +292,7 @@ export function StorefrontApp() {
   }
 
   if (selected) {
-    return (
+    return withPolicyLinks(
       <StorefrontProduct
         trialRoom={payload.trialRoom?.enabled === true}
         shop={payload.shop!}
@@ -297,7 +302,7 @@ export function StorefrontApp() {
     );
   }
 
-  return (
+  return withPolicyLinks(
     <StorefrontHome
       shop={payload.shop!}
       orgSlug={canonicalSlug}

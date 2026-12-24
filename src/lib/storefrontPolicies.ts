@@ -68,6 +68,12 @@ export type StorefrontPolicyRules = {
 };
 
 export type StorefrontPolicies = {
+  /**
+   * Pages and footer links on the website. null = never chosen: on only for the shops in
+   * POLICIES_ON_BY_DEFAULT (whose owner agreed to the standard rules), off for the rest until
+   * the shop checks the rules and switches them on in Website → Policies.
+   */
+  enabled: boolean | null;
   rules: StorefrontPolicyRules;
   /** A page the shop wrote itself (replaces the standard text). Empty = standard text. */
   custom: Record<PolicyId, string>;
@@ -89,7 +95,17 @@ export const DEFAULT_POLICY_RULES: StorefrontPolicyRules = {
 
 const EMPTY_CUSTOM: Record<PolicyId, string> = { privacy: "", terms: "", refund: "", shipping: "", contact: "" };
 
-export const DEFAULT_STOREFRONT_POLICIES: StorefrontPolicies = { rules: DEFAULT_POLICY_RULES, custom: EMPTY_CUSTOM };
+export const DEFAULT_STOREFRONT_POLICIES: StorefrontPolicies = { enabled: null, rules: DEFAULT_POLICY_RULES, custom: EMPTY_CUSTOM };
+
+/** Shops whose pages are on before they choose (slug key, hyphens ignored). Ella Noor, 24 Dec 2026. */
+const POLICIES_ON_BY_DEFAULT = ["ellanoor"];
+
+/** True when the store shows the policy pages and footer links. */
+export function storefrontPoliciesShown(policies: StorefrontPolicies | null | undefined, orgSlug: string | null | undefined): boolean {
+  if (typeof policies?.enabled === "boolean") return policies.enabled;
+  const key = (orgSlug || "").trim().toLowerCase().replace(/-/g, "");
+  return POLICIES_ON_BY_DEFAULT.includes(key);
+}
 
 function line(value: unknown, max = POLICY_FIELD_MAX): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
@@ -140,11 +156,13 @@ export function parseStorefrontPolicies(orgSettings: unknown): StorefrontPolicie
     : {};
   const custom = { ...EMPTY_CUSTOM };
   for (const id of POLICY_IDS) custom[id] = pageText(customRaw[id]);
-  return { rules: cleanPolicyRules(row.rules), custom };
+  const enabled = typeof row.enabled === "boolean" ? row.enabled : null;
+  return { enabled, rules: cleanPolicyRules(row.rules), custom };
 }
 
 /** What is saved: cleaned rules, and only the pages the shop wrote itself. */
 export function serializeStorefrontPolicies(policies: StorefrontPolicies): {
+  enabled?: boolean;
   rules: StorefrontPolicyRules;
   custom: Partial<Record<PolicyId, string>>;
 } {
@@ -153,7 +171,9 @@ export function serializeStorefrontPolicies(policies: StorefrontPolicies): {
     const text = pageText(policies.custom[id]);
     if (text) custom[id] = text;
   }
-  return { rules: cleanPolicyRules(policies.rules), custom };
+  const out: ReturnType<typeof serializeStorefrontPolicies> = { rules: cleanPolicyRules(policies.rules), custom };
+  if (typeof policies.enabled === "boolean") out.enabled = policies.enabled;
+  return out;
 }
 
 /* ---------- page text ---------- */

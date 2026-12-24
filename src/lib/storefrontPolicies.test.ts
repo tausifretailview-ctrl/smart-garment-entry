@@ -12,6 +12,7 @@ import {
   standardPolicyBlocks,
   DEFAULT_POLICY_RULES,
   DEFAULT_STOREFRONT_POLICIES,
+  storefrontPoliciesShown,
 } from "./storefrontPolicies";
 import { parseStorefrontPath, setStorefrontCustomDomainSlug, storefrontPolicyPath } from "./storefrontPath";
 
@@ -84,6 +85,19 @@ describe("storefront policy pages", () => {
     expect(customPolicyBlocks(policyBlocksToText(std))).toEqual(std);
     const policies = { ...DEFAULT_STOREFRONT_POLICIES, custom: { ...DEFAULT_STOREFRONT_POLICIES.custom, refund: "Only exchange." } };
     expect(policyBlocks("refund", policies, facts)).toEqual([{ kind: "para", text: "Only exchange." }]);
+  });
+
+  it("pages are on only for Ella Noor until a shop chooses", () => {
+    expect(storefrontPoliciesShown(DEFAULT_STOREFRONT_POLICIES, "ella-noor")).toBe(true);
+    expect(storefrontPoliciesShown(DEFAULT_STOREFRONT_POLICIES, "ellanoor")).toBe(true);
+    expect(storefrontPoliciesShown(DEFAULT_STOREFRONT_POLICIES, "deejay")).toBe(false);
+    expect(storefrontPoliciesShown(undefined, "deejay")).toBe(false);
+    const on = parseStorefrontPolicies({ storefront_policies: { enabled: true } });
+    expect(storefrontPoliciesShown(on, "deejay")).toBe(true);
+    const off = parseStorefrontPolicies({ storefront_policies: { enabled: false } });
+    expect(storefrontPoliciesShown(off, "ella-noor")).toBe(false);
+    expect(serializeStorefrontPolicies({ ...DEFAULT_STOREFRONT_POLICIES, enabled: true }).enabled).toBe(true);
+    expect("enabled" in serializeStorefrontPolicies(DEFAULT_STOREFRONT_POLICIES)).toBe(false);
   });
 
   it("city and phone helpers", () => {
