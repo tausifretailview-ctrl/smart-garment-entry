@@ -9,6 +9,7 @@ import { logError } from "@/lib/errorLogger";
 import { bestEffortWrite, rollbackStep } from "@/lib/rollbackStep";
 import { useToast } from "@/hooks/use-toast";
 import { isPosSrPartyRequired, posSrNeedsParty, type PosSrPartySettings } from "@/utils/posSrRequiresParty";
+import { checkOwnShopProof, isOwnShopProofRequired } from "@/utils/saleReturnOwnShopProof";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -797,6 +798,21 @@ export const FloatingSaleReturn = ({
       // over a transient failure, matching how checkReturnStockCeiling behaves.
     }
 
+    // Settings → Sale "Company barcode returns need this shop's bill": a universal code (Jockey…)
+    // is in every shop, so "this shop sold it once" is no proof. Needs customer / mobile here.
+    const ownShopProblem = await checkOwnShopProof({
+      saleSettings,
+      organizationId,
+      variantId,
+      barcode,
+      proposedTotalCartQty,
+      proof: { customerId: effectiveCustomerId, customerName: effectiveCustomerName, customerPhone },
+    });
+    if (ownShopProblem) {
+      toast({ ...ownShopProblem, variant: "destructive" });
+      return false;
+    }
+
     return true;
   };
 
@@ -1112,6 +1128,35 @@ export const FloatingSaleReturn = ({
         variant: "destructive",
       });
       return;
+    }
+
+    // Company-barcode lines added before the customer was cleared / changed: check them again
+    // against what is on the window now (bill loaded, customer or mobile).
+    if (returnItems.length > 0 && isOwnShopProofRequired(saleSettings) && !(billSaleId && billItems.length > 0)) {
+      const qtyBySku = new Map<string, { barcode: string | null; qty: number }>();
+      for (const it of returnItems) {
+        const prev = qtyBySku.get(it.variantId);
+        qtyBySku.set(it.variantId, { barcode: prev?.barcode ?? it.barcode, qty: (prev?.qty ?? 0) + it.quantity });
+      }
+      for (const [variantId, { barcode, qty }] of qtyBySku) {
+        const problem = await checkOwnShopProof({
+          saleSettings,
+          organizationId,
+          variantId,
+          barcode,
+          proposedTotalCartQty: qty,
+          proof: { customerId: effectiveCustomerId, customerName: effectiveCustomerName, customerPhone },
+        });
+        if (problem) {
+          const name = returnItems.find((it) => it.variantId === variantId)?.productName;
+          toast({
+            title: problem.title,
+            description: name ? `${name}: ${problem.description}` : problem.description,
+            variant: "destructive",
+          });
+          return;
+        }
+      }
     }
 
     // Credit Note path REQUIRES a customer (otherwise the credit cannot be tracked/applied later).

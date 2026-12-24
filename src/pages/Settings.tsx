@@ -4052,6 +4052,22 @@ export default function Settings() {
                         })
                       }
                     />
+
+                    <SettingsToggle
+                      label="Company barcode returns need this shop's bill"
+                      description="For branded items with the company's barcode (Jockey, Campus…: the same code is in every shop). Sale Return and POS S/R take such an item only if it is on the bill no. loaded, or was sold in this shop to the customer / mobile picked. Stops an item bought in another shop from being returned here. Shop barcodes keep the normal check. Default: OFF"
+                      id="sale_return_universal_needs_own_bill"
+                      checked={(settings.sale_settings as { sale_return_universal_needs_own_bill?: boolean } | undefined)?.sale_return_universal_needs_own_bill === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            sale_return_universal_needs_own_bill: checked,
+                          } as typeof settings.sale_settings,
+                        })
+                      }
+                    />
                   </div>
                 </SettingsSection>
 
