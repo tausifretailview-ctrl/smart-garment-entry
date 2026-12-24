@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CLEAN_GROUPS,
   CLEAN_TILES,
@@ -8,6 +8,8 @@ import {
   chosenCleanTiles,
   defaultCleanTileChoice,
   isCleanDashboardEnabled,
+  isCleanDashboardShown,
+  isPhoneForCleanDashboard,
   isCleanOverviewHidden,
 } from "./cleanDashboard";
 import { getMenuPermissionForPath } from "./menuPermissions";
@@ -74,5 +76,28 @@ describe("isCleanOverviewHidden", () => {
     expect(isCleanOverviewHidden({ clean_dashboard_hide_overview: true })).toBe(false);
     expect(isCleanOverviewHidden({ clean_dashboard: true })).toBe(false);
     expect(isCleanOverviewHidden({ clean_dashboard: true, clean_dashboard_hide_overview: true })).toBe(true);
+  });
+});
+
+describe("Clean Dashboard not on phones", () => {
+  const setScreen = (width: number, height: number) => {
+    const screen = { width, height };
+    vi.stubGlobal("screen", screen);
+    vi.stubGlobal("window", { screen });
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("shows on a computer screen when switched on", () => {
+    setScreen(1920, 1080);
+    expect(isCleanDashboardShown({ clean_dashboard: true })).toBe(true);
+    expect(isCleanDashboardShown({})).toBe(false);
+  });
+
+  it("never shows on a phone, also in desktop view (portrait or landscape)", () => {
+    setScreen(393, 852);
+    expect(isPhoneForCleanDashboard()).toBe(true);
+    expect(isCleanDashboardShown({ clean_dashboard: true })).toBe(false);
+    setScreen(852, 393);
+    expect(isCleanDashboardShown({ clean_dashboard: true })).toBe(false);
   });
 });
