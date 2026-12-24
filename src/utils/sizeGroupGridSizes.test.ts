@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { missingGroupSizePlaceholders } from "./sizeGroupGridSizes";
+import { missingGroupSizePlaceholders, productIdForNewGroupSize } from "./sizeGroupGridSizes";
 
 describe("missingGroupSizePlaceholders", () => {
   const variants = [
@@ -55,5 +55,22 @@ describe("missingGroupSizePlaceholders", () => {
   it("returns nothing when the group has no sizes", () => {
     expect(missingGroupSizePlaceholders({ variants, groupSizes: null })).toEqual([]);
     expect(missingGroupSizePlaceholders({ variants, groupSizes: [] })).toEqual([]);
+  });
+});
+
+describe("productIdForNewGroupSize", () => {
+  // JINDAL SAILOR 405: one product per colour in one size window.
+  const rows = [
+    { product_id: "charry", color: "CHARRY" },
+    { product_id: "black", color: "BLACK" },
+  ];
+
+  it("makes a new size on the product that holds that colour", () => {
+    expect(productIdForNewGroupSize(rows, "BLACK", "charry")).toBe("black");
+    expect(productIdForNewGroupSize(rows, " charry ", "black")).toBe("charry");
+  });
+
+  it("falls back when no product holds the colour", () => {
+    expect(productIdForNewGroupSize(rows, "RED", "charry")).toBe("charry");
   });
 });

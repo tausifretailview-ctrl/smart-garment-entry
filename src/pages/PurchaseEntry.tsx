@@ -209,7 +209,7 @@ import {
 } from "@/utils/alignPurchaseLineBarcode";
 import { getUniversalCodeScanWarning } from "@/utils/imeiValidation";
 import { validateIMEI } from "@/hooks/useMobileERP";
-import { missingGroupSizePlaceholders, type GroupSizePlaceholder } from "@/utils/sizeGroupGridSizes";
+import { missingGroupSizePlaceholders, productIdForNewGroupSize, type GroupSizePlaceholder } from "@/utils/sizeGroupGridSizes";
 import { getRequiresImeiFormDefault, productRequiresImei, purchaseLineNeedsImeiPerUnit, rememberRequiresImeiFormChoice } from "@/utils/productRequiresImei";
 import {
   resolvePurchaseLineItemsForPriceTiers,
@@ -4694,8 +4694,12 @@ const PurchaseEntry = () => {
         ...missing.map((m) => ({
           ...m,
           id: `${m.id}::${gid}`,
-          // A new size is made on a product of its own size group.
-          product_id: (groupTier[0] as any)?.product_id ?? first.id,
+          // A new size is made on the product of its own size group that holds this colour.
+          product_id: productIdForNewGroupSize(
+            groupTier.map((v: any) => ({ product_id: v.product_id, color: v.color || v.products?.color || "" })),
+            m.color,
+            (groupTier[0] as any)?.product_id ?? first.id,
+          ),
           size_group_id: gid,
         })),
       );
