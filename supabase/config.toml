@@ -42,6 +42,9 @@ verify_jwt = false
 [functions.scheduled-backup]
 verify_jwt = false
 
+[functions.offsite-backup-weekly]
+verify_jwt = false
+
 [functions.get-users]
 verify_jwt = false
 
