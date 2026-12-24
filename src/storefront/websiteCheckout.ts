@@ -2,7 +2,9 @@
  * Website checkout state that must survive the phone leaving the page to pay.
  *
  * On many phones the browser reloads the store when the shopper comes back from Google Pay /
- * PhonePe / the gateway's payment page. Two things are kept for this tab (sessionStorage):
+ * PhonePe / the gateway's payment page, and an in-app browser (Instagram, Facebook) often opens
+ * the store again in a NEW tab, where sessionStorage is empty. So two things are kept for 30
+ * minutes in localStorage (shared by every tab of this browser):
  *  - the order just placed, so the bag reopens on "Order placed" (and "Pay again" for a link);
  *  - the checkout in progress (details + step), so a reload during payment loses nothing.
  *
@@ -27,27 +29,32 @@ function freshSavedAt(value: unknown, now: number): number | null {
 }
 
 function readJson(key: string): unknown {
-  try {
-    const raw = window.sessionStorage.getItem(key);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
+  for (const store of ["localStorage", "sessionStorage"] as const) {
+    try {
+      const raw = window[store].getItem(key);
+      if (raw) return JSON.parse(raw);
+    } catch {
+      /* storage blocked or bad JSON: try the next one */
+    }
   }
+  return null;
 }
 
 function writeJson(key: string, value: unknown): void {
   try {
-    window.sessionStorage.setItem(key, JSON.stringify(value));
+    window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
     /* storage blocked: the order is saved with the shop anyway */
   }
 }
 
 function removeKey(key: string): void {
-  try {
-    window.sessionStorage.removeItem(key);
-  } catch {
-    /* ignore */
+  for (const store of ["localStorage", "sessionStorage"] as const) {
+    try {
+      window[store].removeItem(key);
+    } catch {
+      /* ignore */
+    }
   }
 }
 

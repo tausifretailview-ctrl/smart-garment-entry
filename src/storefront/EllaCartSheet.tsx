@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { validateEnquiryInput } from "@/lib/storefrontEnquiry";
 import { formatStorefrontPrice } from "@/lib/storefrontStock";
 import {
@@ -27,6 +27,7 @@ import {
   ellaHasMadeToOrder,
   ellaOrderDueLater,
   ellaPayableNow,
+  isValidUpiReference,
   validateEllaOrderDetails,
   type EllaCustomerDetails,
   type EllaPaymentMethod,
@@ -94,6 +95,7 @@ export function EllaCartSheet({
   const [pincode, setPincode] = useState(draft?.pincode || saved?.pincode || "");
   const [method, setMethod] = useState<EllaPaymentMethod>("upi");
   const [upiReference, setUpiReference] = useState("");
+  const upiReferenceRef = useRef<HTMLInputElement>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [orderRef, setOrderRef] = useState(savedOrder?.ref ?? "");
@@ -271,6 +273,11 @@ export function EllaCartSheet({
     const detailsCheck = validateEllaOrderDetails(customer, payNow > 0 && !online ? method : "cod", upiReference);
     if (detailsCheck.ok === false) {
       setError(detailsCheck.error);
+      // The bottom bar can hide the message: take the shopper to the UPI reference box instead.
+      if (payNow > 0 && !online && !isValidUpiReference(upiReference)) {
+        upiReferenceRef.current?.focus();
+        upiReferenceRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      }
       return;
     }
     const message = buildEllaOrderMessage({ cart, total, method, customer, upiReference, savings, payOnline: online });
@@ -664,6 +671,7 @@ export function EllaCartSheet({
                   <label className="ella-utr-field">
                     <span>UPI reference number</span>
                     <input
+                      ref={upiReferenceRef}
                       value={upiReference}
                       onChange={(e) => setUpiReference(e.target.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 24))}
                       inputMode="numeric"
@@ -707,7 +715,9 @@ export function EllaCartSheet({
 
               {error ? <p className="ella-error">{error}</p> : null}
 
-              <div className="ella-form-actions">
+              {/* Stays at the bottom of the screen: after paying, the shopper must not have to
+                  scroll past the QR to find "I have paid — place order". */}
+              <div className="ella-form-actions ella-pay-actions">
                 {!gateway || payNow <= 0 || showQr ? (
                   <button
                     type="button"

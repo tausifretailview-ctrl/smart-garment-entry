@@ -1106,17 +1106,21 @@ export function StreetStorefront({
   const shopWa = ellaWhatsAppNumber(shop.whatsapp_number) || null;
   const cartCount = ellaCartCount(cart);
 
-  /* bag survives a reload; re-checked against live stock once the catalogue is in */
+  /* bag survives a reload and a new tab (in-app browsers often reopen the store after the shopper
+     pays in a UPI app); re-checked against live stock once the catalogue is in */
   useEffect(() => {
     if (cartRestoredRef.current || items.length === 0) return;
     cartRestoredRef.current = true;
-    const saved = restoreStreetCart(readStorage("session", streetCartKey(orgSlug)), items);
+    const saved = restoreStreetCart(
+      readStorage("local", streetCartKey(orgSlug)) ?? readStorage("session", streetCartKey(orgSlug)),
+      items,
+    );
     if (saved.length > 0) setCart(saved);
   }, [items, orgSlug]);
 
   useEffect(() => {
     if (!cartRestoredRef.current) return;
-    writeStorage("session", streetCartKey(orgSlug), JSON.stringify(cart));
+    writeStorage("local", streetCartKey(orgSlug), JSON.stringify(cart));
   }, [cart, orgSlug]);
 
   useEffect(() => {
