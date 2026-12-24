@@ -1214,25 +1214,40 @@ export function resolveInvoiceDashboardDisplayRows(
 
 export const INVOICE_DASHBOARD_QUERY_KEY = "invoice-dashboard-unified" as const;
 
-/** Page identity plus payment fields, so a receipt changes the reconcile query. */
+/** Short FNV-1a hash of a string (query-key part, not security). */
+function shortHash(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
+/**
+ * Page identity plus every field of each row, so any change to a bill on this page starts a
+ * fresh reconcile query.
+ *
+ * Before (Dec 2026): only id / payment status / paid / sale return were in the key. A bill
+ * edited on the Sale Bill (inclusive GST switched to exclusive, so a new Net amount) kept its
+ * key when its paid amount and status did not change. The reconcile query then kept, or
+ * re-ran with the page's old rows, the old Net amount, and the dashboard showed the amount
+ * from before the edit although the bill was saved right.
+ */
 export function invoiceDashboardReconcileSourceKey(
-  sourceRows:
-    | Array<{
-        id?: string;
-        paid_amount?: number | null;
-        payment_status?: string | null;
-        sale_return_adjust?: number | null;
-      }>
-    | null
-    | undefined,
+  sourceRows: Array<Record<string, unknown> & { id?: string }> | null | undefined,
 ): string {
   if (!sourceRows?.length) return "";
   return sourceRows
-    .map((row) =>
-      [row.id ?? "", row.payment_status ?? "", row.paid_amount ?? "", row.sale_return_adjust ?? ""].join(
-        ":",
-      ),
-    )
+    .map((row) => {
+      let body: string;
+      try {
+        body = JSON.stringify(row) ?? "";
+      } catch {
+        body = "";
+      }
+      return `${row.id ?? ""}:${shortHash(body)}`;
+    })
     .join(",");
 }
 
