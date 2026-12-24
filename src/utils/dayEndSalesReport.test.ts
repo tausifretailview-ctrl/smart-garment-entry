@@ -172,4 +172,25 @@ describe("buildDayEndReport", () => {
     expect(html).toContain('<th class="n">Credit</th>');
     expect(html).not.toContain("Cr.Note<br>Adj");
   });
+
+  it("shows loyalty points issued and redeemed, and hides them on a day with none", () => {
+    const withPts = input({
+      bills: [
+        bill({ id: "a", cash: 1030, total: 1030, pointsIssued: 100 }),
+        bill({ id: "b", upi: 900, total: 900, pointsIssued: 50, pointsRedeemed: 200, pointsValue: 100 }),
+      ],
+    });
+    const r = buildDayEndReport(withPts);
+    expect(r.points).toEqual({ issued: 150, issuedBills: 2, redeemed: 200, redeemedBills: 1, redeemedValue: 100 });
+    const html = dayEndReportHtml(r, { detailed: false });
+    expect(html).toContain("Loyalty Points");
+    expect(html).toContain("Points<br>Issued");
+    expect(html).toContain(">150<");
+    expect(html).toContain(">200<");
+    expect(dayEndReportHtml(r, { detailed: true })).toContain("Pts<br>Redeemed");
+
+    const none = dayEndReportHtml(buildDayEndReport(input()), { detailed: true });
+    expect(none).not.toContain("Loyalty Points");
+    expect(none).not.toContain("Pts<br>Issued");
+  });
 });

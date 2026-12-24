@@ -7,7 +7,8 @@
  *  2. Payment summary per counter / cashier: Cash, Credit/Debit Card, UPI, Total, bills.
  *  3. Branch row: Cr.Note (prev / today), Ret. unadj / other, Sale-Ret cash / other, Return
  *     total, Cr/W.Sale, POS total, Net sales, Other receipt, Other payment, Prv CH refund.
- *  4. Payment type net total (sales less refunds, by mode).
+ *  4. Payment type net total (sales less refunds, by mode), then loyalty points issued and
+ *     redeemed (Dec 2026, PRC asked; shown only when the day's bills gave or used points).
  *  5. Category-wise: Date total, % tot, Month total, % tot, Year total, round off, gross amount,
  *     sale amount (POS).
  *  6. Foot falls and conversion ratio (the app counts no visitors: bills are used, so 100 %).
@@ -40,6 +41,12 @@ export type DayEndBill = {
   total: number;
   /** Old credit notes adjusted on this bill. */
   srAdjust: number;
+  /** Loyalty points the bill gave the customer (net of later edits). */
+  pointsIssued?: number;
+  /** Loyalty points the customer used on the bill. */
+  pointsRedeemed?: number;
+  /** ₹ taken off the bill for the points used. */
+  pointsValue?: number;
 };
 
 export type DayEndReturn = {
@@ -136,7 +143,10 @@ export type DayEndReport = {
   roundOff: { day: number; month: number; year: number };
   footFalls: { day: number; month: number };
   periods: PeriodRow[];
+  points: DayEndPoints;
 };
+
+export type DayEndPoints = { issued: number; issuedBills: number; redeemed: number; redeemedBills: number; redeemedValue: number };
 
 const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 const pct = (part: number, whole: number) => (whole > 0 ? r2((part / whole) * 100) : 0);
@@ -258,6 +268,26 @@ export function buildDayEndReport(input: DayEndInput): DayEndReport {
   };
   paymentNet.total = r2(paymentNet.cash + paymentNet.card + paymentNet.upi);
 
+  // Loyalty points of the day's bills.
+  const points: DayEndPoints = { issued: 0, issuedBills: 0, redeemed: 0, redeemedBills: 0, redeemedValue: 0 };
+  for (const bill of input.bills) {
+    const given = bill.pointsIssued ?? 0;
+    const used = bill.pointsRedeemed ?? 0;
+    const value = bill.pointsValue ?? 0;
+    if (given > 0) {
+      points.issued += given;
+      points.issuedBills += 1;
+    }
+    if (used > 0 || value > 0) {
+      points.redeemed += Math.max(0, used);
+      points.redeemedBills += 1;
+      points.redeemedValue += Math.max(0, value);
+    }
+  }
+  points.issued = r2(points.issued);
+  points.redeemed = r2(points.redeemed);
+  points.redeemedValue = r2(points.redeemedValue);
+
   // 5. Category-wise.
   const mStart = monthStart(input.date);
   const fyStart = financialYearStart(input.date);
@@ -325,6 +355,7 @@ export function buildDayEndReport(input: DayEndInput): DayEndReport {
     roundOff: { day: r2(roundOff.day), month: r2(roundOff.month), year: r2(roundOff.year) },
     footFalls: { day: cashierTotal.bills, month: monthBills },
     periods,
+    points,
   };
 }
 
@@ -363,6 +394,13 @@ export function dayEndStamp(at: string | Date | null | undefined): string {
   const get = (k: string) => parts.find((p) => p.type === k)?.value ?? "";
   return `${get("day")}-${get("month")}-${get("year")} ${get("hour")}:${get("minute")} ${get("dayPeriod").toUpperCase()}`;
 }
+
+/** Points: whole numbers without decimals, blank for 0. */
+const ptz = (v: number | undefined) => {
+  const p = Number(v) || 0;
+  if (Math.abs(p) < 0.005) return "";
+  return Number.isInteger(p) ? String(p) : m(p);
+};
 
 const timeOnly = (iso: string) => dayEndStamp(iso).slice(9);
 
@@ -460,6 +498,20 @@ export function dayEndReportHtml(report: DayEndReport, opts: { detailed: boolean
     ),
   );
 
+  // Loyalty points (only when the day's bills gave or used any).
+  const pt = report.points;
+  if (pt.issued > 0 || pt.redeemed > 0 || pt.redeemedValue > 0) {
+    const pts = (v: number) => n(Number.isInteger(v) ? String(v) : m(v));
+    parts.push(
+      gridTable(
+        "blk half",
+        ["Loyalty Points", "Points<br>Issued", "Bills", "Points<br>Redeemed", "Bills", "Redeemed<br>Value (₹)"],
+        [],
+        [[`<td>Points :</td>`, pts(pt.issued), n(String(pt.issuedBills)), pts(pt.redeemed), n(String(pt.redeemedBills)), n(m(pt.redeemedValue))]],
+      ),
+    );
+  }
+
   // Category-wise
   const ct = report.categoryTotal;
   const ro = report.roundOff;
@@ -532,9 +584,9 @@ function detailedHtml(report: DayEndReport): string {
   out.push(
     gridTable(
       "d",
-      ["Bill No", "Time", "Cashier", "Customer", "Type", "Cash", "Card", "UPI", "Credit", "Cr.Note adj", "Total"],
-      bills.map((x) => [`<td>${esc(x.number)}</td>`, `<td>${esc(timeOnly(x.at))}</td>`, `<td>${esc(x.cashier)}</td>`, `<td>${esc(x.customer)}</td>`, `<td>${x.saleType === "pos" ? "POS" : "Invoice"}</td>`, n(mz(x.cash)), n(mz(x.card)), n(mz(x.upi)), n(mz(x.credit)), n(mz(x.srAdjust)), n(m(x.total))]),
-      [["<td>Total</td>", "<td></td>", "<td></td>", "<td></td>", "<td></td>", n(m(ct.cash)), n(m(ct.card)), n(m(ct.upi)), n(m(ct.credit)), n(m(ct.srAdjust)), n(m(ct.total))]],
+      ["Bill No", "Time", "Cashier", "Customer", "Type", "Cash", "Card", "UPI", "Credit", "Cr.Note adj", "Pts<br>Issued", "Pts<br>Redeemed", "Total"],
+      bills.map((x) => [`<td>${esc(x.number)}</td>`, `<td>${esc(timeOnly(x.at))}</td>`, `<td>${esc(x.cashier)}</td>`, `<td>${esc(x.customer)}</td>`, `<td>${x.saleType === "pos" ? "POS" : "Invoice"}</td>`, n(mz(x.cash)), n(mz(x.card)), n(mz(x.upi)), n(mz(x.credit)), n(mz(x.srAdjust)), n(ptz(x.pointsIssued)), n(ptz(x.pointsRedeemed)), n(m(x.total))]),
+      [["<td>Total</td>", "<td></td>", "<td></td>", "<td></td>", "<td></td>", n(m(ct.cash)), n(m(ct.card)), n(m(ct.upi)), n(m(ct.credit)), n(m(ct.srAdjust)), n(ptz(report.points.issued)), n(ptz(report.points.redeemed)), n(m(ct.total))]],
       "No bills.",
     ),
   );
