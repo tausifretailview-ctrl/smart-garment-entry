@@ -62,6 +62,7 @@ import {
   lookupSoldVariantForSaleReturn,
 } from "@/utils/saleReturnBarcodeLookup";
 import { useSettings } from "@/hooks/useSettings";
+import { checkOwnShopProof, isOwnShopProofRequired } from "@/utils/saleReturnOwnShopProof";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
 import { useCustomerBrandDiscounts } from "@/hooks/useCustomerBrandDiscounts";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
@@ -647,6 +648,40 @@ export default function SaleReturnEntry() {
     return maxReturnable;
   };
 
+  /**
+   * Settings → Sale "Company barcode returns need this shop's bill": a universal code (Jockey…)
+   * is in every shop, so it must be on the linked bill or sold to the picked customer here.
+   * True when blocked (message shown). Not checked while editing a saved return: its own lines
+   * would count as already returned.
+   */
+  const ownShopProofBlocks = async (
+    variantId: string,
+    barcode: string | null | undefined,
+    proposedTotalCartQty: number,
+    productLabel?: string,
+  ): Promise<boolean> => {
+    if (isEditMode || !currentOrganization?.id) return false;
+    const problem = await checkOwnShopProof({
+      saleSettings: settingsData?.sale_settings,
+      organizationId: currentOrganization.id,
+      variantId,
+      barcode,
+      proposedTotalCartQty,
+      proof: {
+        saleId: originalSaleId || null,
+        customerId: selectedCustomer || null,
+        customerName: customers.find((c) => c.id === selectedCustomer)?.customer_name ?? null,
+      },
+    });
+    if (!problem) return false;
+    toast({
+      title: problem.title,
+      description: productLabel ? `${productLabel}: ${problem.description}` : problem.description,
+      variant: "destructive",
+    });
+    return true;
+  };
+
   const addProduct = async (productId: string, variantId: string) => {
     const product = products.find((p) => p.id === productId);
     const variant = variants.find((v) => v.id === variantId);
@@ -656,6 +691,11 @@ export default function SaleReturnEntry() {
     const maxReturnable = await getMaxReturnable(variantId, variant.barcode);
     if (maxReturnable <= 0) {
       toast({ title: "Cannot Return", description: `${product.product_name} (${variant.size}) — all sold units already returned`, variant: "destructive" });
+      setSearchOpen(false);
+      return;
+    }
+    const cartQty = returnItems.filter((it) => it.variantId === variantId).reduce((n, it) => n + it.quantity, 0);
+    if (await ownShopProofBlocks(variantId, variant.barcode, cartQty + 1, product.product_name)) {
       setSearchOpen(false);
       return;
     }
@@ -759,6 +799,10 @@ export default function SaleReturnEntry() {
           setBarcodeInput("");
           return;
         }
+        if (await ownShopProofBlocks(variantId, variantSnap.barcode || query, existing.quantity + 1, productSnap.product_name)) {
+          setBarcodeInput("");
+          return;
+        }
         setReturnItems((prev) =>
           prev.map((item) =>
             item.variantId === variantId
@@ -782,6 +826,10 @@ export default function SaleReturnEntry() {
           description: `${productSnap.product_name} (${variantSnap.size}) — all sold units already returned`,
           variant: "destructive",
         });
+        setBarcodeInput("");
+        return;
+      }
+      if (await ownShopProofBlocks(variantId, variantSnap.barcode || query, 1, productSnap.product_name)) {
         setBarcodeInput("");
         return;
       }
@@ -1072,6 +1120,23 @@ export default function SaleReturnEntry() {
       if (problem) {
         toast({ title: "Manual line", description: problem, variant: "destructive" });
         return;
+      }
+    }
+    // Company-barcode lines: check again with the bill / customer on screen now (qty typed in
+    // the grid, or the customer changed after scanning).
+    if (!isEditMode && isOwnShopProofRequired(settingsData?.sale_settings)) {
+      const qtyBySku = new Map<string, { barcode: string | null; qty: number; name: string }>();
+      for (const it of returnItems) {
+        const prev = qtyBySku.get(it.variantId);
+        qtyBySku.set(it.variantId, {
+          barcode: prev?.barcode ?? it.barcode,
+          qty: (prev?.qty ?? 0) + (Number(it.quantity) || 0),
+          name: prev?.name ?? it.productName,
+        });
+      }
+      for (const [variantId, row] of qtyBySku) {
+        if (row.qty <= 0) continue;
+        if (await ownShopProofBlocks(variantId, row.barcode, row.qty, row.name)) return;
       }
     }
     // Manual lines are kept in sale_returns.manual_lines (SQL211). Stop before saving if the
