@@ -1246,7 +1246,13 @@ export function invoiceDashboardReconcileSourceKey(
       } catch {
         body = "";
       }
-      return `${row.id ?? ""}:${shortHash(body)}`;
+      return [
+        row.id ?? "",
+        row.payment_status ?? "",
+        row.paid_amount ?? "",
+        row.sale_return_adjust ?? "",
+        shortHash(body),
+      ].join(":");
     })
     .join(",");
 }
