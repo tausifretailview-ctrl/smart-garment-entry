@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { handleEnterToNextField } from "@/lib/enterToNextField";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -346,7 +347,7 @@ export function CustomerCreateDialog({
         <DialogHeader>
           <DialogTitle>Add New Customer</DialogTitle>
         </DialogHeader>
-        <form key={formKey} onSubmit={handleSubmit} className="space-y-3">
+        <form key={formKey} onSubmit={handleSubmit} onKeyDown={handleEnterToNextField} className="space-y-3">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="col-span-2">
               <Label htmlFor="cc-customer_name" className="text-xs">Customer Name</Label>

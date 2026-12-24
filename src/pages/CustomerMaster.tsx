@@ -86,6 +86,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { syncUnlinkedSalesIntoCustomerMaster } from "@/utils/salePartyCustomerMaster";
 import { useSoftDelete } from "@/hooks/useSoftDelete";
+import { handleEnterToNextField } from "@/lib/enterToNextField";
 import { ExcelImportDialog, ImportProgress } from "@/components/ExcelImportDialog";
 import { customerMasterFields, customerMasterSampleData, normalizePhoneNumber } from "@/utils/excelImportUtils";
 import { prepareCustomerImportRows, splitNewCustomers } from "@/utils/customerExcelImport";
@@ -1982,7 +1983,7 @@ const CustomerMaster = () => {
             <DialogHeader>
               <DialogTitle>{editingCustomer ? "Edit Customer" : "Add New Customer"}</DialogTitle>
             </DialogHeader>
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} onKeyDown={handleEnterToNextField} className="space-y-4">
               <div><Label htmlFor="m-phone">Mobile Number</Label><Input id="m-phone" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} autoFocus placeholder="Mobile (optional) · foreign: +country code" /></div>
               <div><Label htmlFor="m-name">Customer Name</Label><Input id="m-name" value={formData.customer_name} onChange={(e) => setFormData({ ...formData, customer_name: e.target.value })} placeholder="Enter customer name" /></div>
               <div><Label htmlFor="m-address">Address</Label><Textarea id="m-address" value={formData.address} onChange={(e) => setFormData({ ...formData, address: e.target.value })} /></div>
@@ -2277,7 +2278,7 @@ const CustomerMaster = () => {
                   <DialogHeader>
                     <DialogTitle>{editingCustomer ? "Edit Customer" : "Add New Customer"}</DialogTitle>
                   </DialogHeader>
-                  <form onSubmit={handleSubmit} className="space-y-3">
+                  <form onSubmit={handleSubmit} onKeyDown={handleEnterToNextField} className="space-y-3">
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       <div>
                         <Label htmlFor="phone" className="text-xs">Mobile Number</Label>
