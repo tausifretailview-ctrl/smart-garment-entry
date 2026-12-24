@@ -56,4 +56,26 @@ describe("sale return print details", () => {
     );
     expect(html).not.toContain("<img");
   });
+
+  it("A4 and thermal show taxable amount for inclusive GST return", () => {
+    const items = [
+      { product_name: "SANDAL", size: "42", color: "BLUE", barcode: null, quantity: 1, unit_price: 2623.99, gst_percent: 5, line_total: 2623.99 },
+      { product_name: "SHOE", size: "43", color: "CAMEL", barcode: null, quantity: 1, unit_price: 3221.4, gst_percent: 18, line_total: 3221.4 },
+    ];
+    const ret = { ...base, items, gross_amount: 5845.39, gst_amount: 616.36, net_amount: 5845.39, credit_info: pending };
+    const a4 = renderToStaticMarkup(createElement(SaleReturnPrint, { saleReturn: ret, businessDetails: business }));
+    expect(a4).toContain("Taxable Amount:");
+    expect(a4).toContain("₹5229.03");
+    expect(a4).toContain("₹2499.04");
+    expect(a4).toContain("₹2730.00");
+    const thermal = renderToStaticMarkup(createElement(SaleReturnThermalPrint, { saleReturn: ret, businessDetails: business }));
+    expect(thermal).toContain("Taxable Amt:");
+  });
+
+  it("A4 taxable equals gross for exclusive GST return", () => {
+    const items = [{ product_name: "SHIRT", size: "M", color: null, barcode: null, quantity: 1, unit_price: 1000, gst_percent: 5, line_total: 1000 }];
+    const ret = { ...base, items, gross_amount: 1000, gst_amount: 50, net_amount: 1050 };
+    const a4 = renderToStaticMarkup(createElement(SaleReturnPrint, { saleReturn: ret, businessDetails: business }));
+    expect(a4).toMatch(/Taxable Amount:<\/span><span>₹1000.00/);
+  });
 });

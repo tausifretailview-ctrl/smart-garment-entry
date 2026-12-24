@@ -119,3 +119,25 @@ export function shouldShowSaleReturnLogo(opts: {
   }
   return true;
 }
+
+/**
+ * Taxable (pre-GST) value of a sale return for prints.
+ * Inclusive returns save net_amount = gross_amount (GST inside the rate);
+ * exclusive returns save net_amount = gross_amount + gst_amount.
+ */
+export function saleReturnIsInclusive(ret: { gross_amount: number; gst_amount: number; net_amount: number }): boolean {
+  const gst = Number(ret.gst_amount || 0);
+  if (gst <= 0.005) return false;
+  return Math.abs(Number(ret.net_amount || 0) - Number(ret.gross_amount || 0)) < 0.01;
+}
+
+export function saleReturnTaxableAmount(ret: { gross_amount: number; gst_amount: number; net_amount: number }): number {
+  const gross = Number(ret.gross_amount || 0);
+  return saleReturnIsInclusive(ret) ? gross - Number(ret.gst_amount || 0) : gross;
+}
+
+export function saleReturnLineTaxable(lineTotal: number, gstPercent: number, inclusive: boolean): number {
+  const total = Number(lineTotal || 0);
+  const gst = Number(gstPercent || 0);
+  return inclusive && gst > 0 ? (total * 100) / (100 + gst) : total;
+}
