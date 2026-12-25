@@ -77,6 +77,8 @@ type MismatchOrg = {
   }>;
 };
 
+type PaidDigest = { total_failing?: number; organizations?: MismatchOrg[] };
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -125,10 +127,7 @@ serve(async (req) => {
     const paidMismatch = byCheck.get("paid_diverges_from_receipts");
     const paidMismatchCount = paidMismatch?.count ?? 0;
 
-    let paidDigest: {
-      total_failing?: number;
-      organizations?: MismatchOrg[];
-    } | null = null;
+    let paidDigest: PaidDigest | null = null;
     if (paidMismatchCount > 0) {
       const { data: dig, error: digErr } = await supabase.rpc(
         "get_paid_settlement_mismatch_digest",
@@ -137,7 +136,7 @@ serve(async (req) => {
       if (digErr) {
         console.error("[run-invariant-digest] paid mismatch digest failed", digErr);
       } else {
-        paidDigest = dig as typeof paidDigest;
+        paidDigest = dig as PaidDigest | null;
       }
     }
 

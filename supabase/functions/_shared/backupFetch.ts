@@ -88,7 +88,7 @@ export async function fetchAllRows(
  * uncompressed backup never sits in memory as one string. Backup JSON shrinks about 8-10x.
  */
 export class GzipTextWriter {
-  private writer: WritableStreamDefaultWriter<Uint8Array>;
+  private writer: WritableStreamDefaultWriter<BufferSource>;
   private output: Promise<ArrayBuffer>;
   private encoder = new TextEncoder();
   /** Uncompressed bytes written so far. */

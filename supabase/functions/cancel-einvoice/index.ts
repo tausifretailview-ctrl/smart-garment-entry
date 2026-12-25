@@ -127,7 +127,11 @@ Deno.serve(async (req) => {
       .maybeSingle();
 
     const saleSettings = (settingsData?.sale_settings as Record<string, any>) || {};
-    const einvoiceSettings: Record<string, any> = await withPortalCredentials(supabase, organizationId, saleSettings?.einvoice_settings);
+    const einvoiceSettings: Record<string, any> = await withPortalCredentials(
+      supabase as unknown as Parameters<typeof withPortalCredentials>[0],
+      organizationId,
+      saleSettings?.einvoice_settings,
+    );
 
     const clientId = einvoiceSettings?.api_client_id || Deno.env.get('PERIONE_CLIENT_ID') || '';
     const clientSecret = einvoiceSettings?.api_client_secret || Deno.env.get('PERIONE_CLIENT_SECRET') || '';

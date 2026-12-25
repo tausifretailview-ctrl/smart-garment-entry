@@ -236,7 +236,7 @@ Deno.serve(async (req) => {
     // deno-lint-ignore no-explicit-any
     // deno-lint-ignore no-explicit-any
     const einvoiceSettings: Record<string, any> = await withPortalCredentials(
-      supabase,
+      supabase as unknown as Parameters<typeof withPortalCredentials>[0],
       organizationId,
       // deno-lint-ignore no-explicit-any
       ((settingsData?.sale_settings as Record<string, any>) || {}).einvoice_settings,
