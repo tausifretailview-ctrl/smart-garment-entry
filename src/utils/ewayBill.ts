@@ -6,7 +6,9 @@ import {
   ewayBillEnabled,
   ewayBillSwitchOn,
   isEwbTransportMode,
+  isMissingEwbDeliveryColumns,
   type EwbApiField,
+  type EwbDeliveryColumns,
   type EwbDirectField,
   type EwbExtendInput,
   type EwbShipTo,
@@ -779,4 +781,23 @@ export function ewbSellerPlace(address: string | null | undefined, gstin: string
   const { place, pin } = ewbPlaceOf(address);
   const code = String(gstin ?? "").slice(0, 2);
   return { place, pin, stateCode: /^\d{2}$/.test(code) ? code : "" };
+}
+
+/**
+ * Town, PIN and state sent for one e-way bill, read when it is printed. Null for e-way bills
+ * made before they were kept, and before SQL 225.
+ */
+export async function fetchEwbDelivery(organizationId: string, ewbId: string): Promise<EwbDeliveryColumns | null> {
+  // The columns are absent from the generated types, hence the cast.
+  const { data, error } = await (supabase as any) // eslint-disable-line @typescript-eslint/no-explicit-any
+    .from("eway_bills")
+    .select("to_place, to_pin, to_state_code")
+    .eq("organization_id", organizationId)
+    .eq("id", ewbId)
+    .maybeSingle();
+  if (error) {
+    if (isMissingEwbDeliveryColumns(error.message)) return null;
+    throw error;
+  }
+  return (data ?? null) as EwbDeliveryColumns | null;
 }

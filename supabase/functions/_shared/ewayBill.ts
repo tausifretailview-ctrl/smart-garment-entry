@@ -1368,3 +1368,22 @@ export function ewbGenReplyInfo(data: Record<string, unknown> | null): { ewbNo: 
     validTill: parseEwbApiDateTime(data.validUpto ?? data.ValidUpto ?? data.EwbValidTill ?? null),
   };
 }
+
+/** Where the goods go, as eway_bills keeps it (SQL 225) for the print. */
+export type EwbDeliveryColumns = { to_place: string | null; to_pin: string | null; to_state_code: string | null };
+
+/** Delivery town, PIN and state of a request sent for an e-way bill; null when it carried none (made from an IRN). */
+export function ewbDeliveryColumns(payload: unknown): EwbDeliveryColumns | null {
+  const p = (payload ?? {}) as Record<string, unknown>;
+  const port = p.ExpShipDtls as { Loc?: unknown; Pin?: unknown; Stcd?: unknown } | undefined;
+  const place = String((port ? port.Loc : p.toPlace) ?? "").trim();
+  const pin = String((port ? port.Pin : p.toPincode) ?? "").trim();
+  const state = String((port ? port.Stcd : p.actToStateCode) ?? "").trim();
+  if (!place && !pin && !state) return null;
+  return { to_place: place || null, to_pin: pin || null, to_state_code: state ? state.padStart(2, "0") : null };
+}
+
+/** The delivery columns are not in the database yet (SQL 225 not run). */
+export function isMissingEwbDeliveryColumns(message: string | null | undefined): boolean {
+  return /to_place|to_pin|to_state_code/i.test(String(message ?? ""));
+}

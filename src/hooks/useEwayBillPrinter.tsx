@@ -6,7 +6,7 @@ import { useReactToPrint } from "@/hooks/useGuardedReactToPrint";
 import { INVOICE_PRINT_VISIBILITY_OVERRIDE_CSS } from "@/utils/thermalReceiptPrintDocument";
 import { waitForPrintReady } from "@/utils/printReady";
 import { saleSupplyShortLabel, saleSupplyTypeOf } from "@/utils/industrialMode";
-import { ewbHsnSummary, formatIstDateTime, istDateOf, type EwayBillRow } from "@/utils/ewayBill";
+import { ewbHsnSummary, fetchEwbDelivery, formatIstDateTime, istDateOf, type EwayBillRow } from "@/utils/ewayBill";
 import { EWB_PURCHASE_RETURN_DESC, ewbSubSupplyLabel, godownEwbAddress } from "../../supabase/functions/_shared/ewayBill";
 import { fetchGodownMove, fetchGodownMoveItems } from "@/utils/godownTransfer";
 import { EwayBillPrint, type EwbPrintData } from "@/components/ewaybill/EwayBillPrint";
@@ -88,6 +88,7 @@ export function useEwayBillPrinter(organizationId: string | undefined) {
       if (!organizationId) return;
       setPrintingId(ewb.id);
       try {
+        const delivery = await fetchEwbDelivery(organizationId, ewb.id);
         let sale: SaleForPrint | null = null;
         let hsn: string[] = [];
         const sellerParty = {
@@ -136,6 +137,7 @@ export function useEwayBillPrinter(organizationId: string | undefined) {
               address: to ? godownEwbAddress(to, sellerParty.address) : "",
             },
             hsn: ewbHsnSummary(items.map((i) => ({ hsn_code: i.hsn_code, line_total: i.value }))),
+            delivery,
             printedAt: formatIstDateTime(new Date().toISOString()),
           });
           return;
@@ -172,6 +174,7 @@ export function useEwayBillPrinter(organizationId: string | undefined) {
               address: ret?.suppliers?.address || "",
             },
             hsn: ewbHsnSummary((items.data ?? []) as Array<{ hsn_code: string | null; line_total: number | null }>),
+            delivery,
             printedAt: formatIstDateTime(new Date().toISOString()),
           });
           return;
@@ -210,6 +213,7 @@ export function useEwayBillPrinter(organizationId: string | undefined) {
               address: challan?.shipping_address || challan?.customer_address || challan?.customers?.address || "",
             },
             hsn: ewbHsnSummary((items.data ?? []) as Array<{ hsn_code: string | null; line_total: number | null }>),
+            delivery,
             printedAt: formatIstDateTime(new Date().toISOString()),
           });
           requestAnimationFrame(() => {
@@ -250,6 +254,7 @@ export function useEwayBillPrinter(organizationId: string | undefined) {
             address: sale?.customer_address || sale?.customers?.address || "",
           },
           hsn,
+          delivery,
           printedAt: formatIstDateTime(new Date().toISOString()),
         });
         requestAnimationFrame(() => {
