@@ -35,6 +35,8 @@ interface MinimalTemplateProps {
   saleReturnAdjust?: number;
   totalTax: number;
   grandTotal: number;
+  /** Sale Return printed in this invoice format: title shown instead of the invoice title. */
+  creditNoteTitle?: string;
   totalSavings?: number;
   showMRP?: boolean;
   paymentMethod?: string;
@@ -93,6 +95,7 @@ export const MinimalTemplate: React.FC<MinimalTemplateProps> = ({
   saleReturnAdjust = 0,
   totalTax,
   grandTotal,
+  creditNoteTitle,
   totalSavings = 0,
   showMRP = false,
   paymentMethod,
@@ -243,7 +246,7 @@ export const MinimalTemplate: React.FC<MinimalTemplateProps> = ({
           {logoUrl && logoPlacement === 'right' && (
             <img src={logoUrl} alt="Logo" style={{ height: '40px', marginBottom: '10px' }} />
           )}
-          <div style={{ fontSize: isA4 ? '24pt' : '18pt', fontWeight: 'bold', color: colors.primary }}>{grandTotal < 0 ? 'CREDIT NOTE' : 'INVOICE'}</div>
+          <div style={{ fontSize: isA4 ? '24pt' : '18pt', fontWeight: 'bold', color: colors.primary }}>{creditNoteTitle || (grandTotal < 0 ? 'CREDIT NOTE' : 'INVOICE')}</div>
           <div style={{ fontSize: '9pt', marginTop: '10px' }}>
             <strong>No:</strong> {invoiceNumber}<br />
             <strong>Date:</strong> {invoiceDate.toLocaleDateString('en-IN')}

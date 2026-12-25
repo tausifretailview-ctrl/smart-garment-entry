@@ -141,3 +141,131 @@ export function saleReturnLineTaxable(lineTotal: number, gstPercent: number, inc
   const gst = Number(gstPercent || 0);
   return inclusive && gst > 0 ? (total * 100) / (100 + gst) : total;
 }
+
+/* ------------------------------------------------------------------ */
+/* Sale Return printed in the shop's Sale Invoice format               */
+/* ------------------------------------------------------------------ */
+
+/** Title printed on a Sale Return that uses the invoice format. */
+export const SALE_RETURN_INVOICE_TITLE = "CREDIT NOTE (SALE RETURN)";
+
+/**
+ * Settings → Sale switch: print Sale Returns in the Sale Invoice format the shop picked
+ * (same template, GST summary, bank details) instead of the plain credit-note layout.
+ * Thermal paper keeps the receipt-style credit note.
+ */
+export function saleReturnUsesInvoiceFormat(
+  saleSettings: { sale_return_invoice_format?: boolean | null } | null | undefined,
+  paperFormat: string,
+): boolean {
+  return saleSettings?.sale_return_invoice_format === true && paperFormat !== "thermal";
+}
+
+export interface SaleReturnInvoicePrintLine {
+  product_name: string;
+  product_id?: string | null;
+  size?: string | null;
+  color?: string | null;
+  barcode?: string | null;
+  hsn_code?: string | null;
+  mrp?: number | null;
+  quantity: number;
+  unit_price: number;
+  gst_percent: number;
+  discount_percent?: number | null;
+  line_total: number;
+}
+
+export interface SaleReturnInvoicePrintInput {
+  gross_amount: number;
+  gst_amount: number;
+  net_amount: number;
+  original_sale_number?: string | null;
+  credit_note_number?: string | null;
+  return_number?: string | null;
+  notes?: string | null;
+  refund_type?: string | null;
+  credit_info?: SaleReturnCreditPrintInfo | null;
+  items?: SaleReturnInvoicePrintLine[];
+}
+
+function inr2(n: number): string {
+  return `₹${(Math.round(n * 100) / 100).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+}
+
+/**
+ * Amounts and lines for InvoiceWrapper. Line totals are passed as saved: inclusive returns
+ * hold GST inside the line, exclusive returns hold the taxable value and GST is added below,
+ * so the invoice format prints the same CGST/SGST (or IGST) split as a Sale Bill.
+ */
+export function buildSaleReturnInvoicePrint(ret: SaleReturnInvoicePrintInput) {
+  const inclusive = saleReturnIsInclusive(ret);
+  const gross = Number(ret.gross_amount || 0);
+  const gst = Number(ret.gst_amount || 0);
+  const net = Number(ret.net_amount || 0);
+  const expected = inclusive ? gross : gross + gst;
+  const diff = Math.round((net - expected) * 100) / 100;
+  // Small difference = round off; a bigger shortfall is a discount taken on the return.
+  const roundOff = Math.abs(diff) < 1 ? diff : 0;
+  const discount = diff <= -1 ? -diff : 0;
+
+  const items = (ret.items ?? []).map((item, index) => ({
+    sr: index + 1,
+    particulars: item.product_name,
+    productId: item.product_id || undefined,
+    size: item.size || "",
+    barcode: item.barcode || "",
+    hsn: item.hsn_code || "",
+    sp: Number(item.mrp || item.unit_price || 0),
+    mrp: item.mrp != null ? Number(item.mrp) : undefined,
+    qty: Number(item.quantity || 0),
+    rate: Number(item.unit_price || 0),
+    total: Number(item.line_total || 0),
+    color: item.color || "",
+    gstPercent: Number(item.gst_percent || 0),
+    discountPercent: Number(item.discount_percent || 0),
+  }));
+
+  const noteParts: string[] = [];
+  // The return number prints as the bill number; the CN number and original bill go in the note.
+  if (ret.credit_note_number) noteParts.push(`Credit Note No: ${ret.credit_note_number}`);
+  if (ret.original_sale_number) noteParts.push(`Against Invoice: ${ret.original_sale_number}`);
+  const info = ret.refund_type === "cash_refund" ? null : ret.credit_info ?? null;
+  if (info) {
+    let status = `CN Status: ${info.label}`;
+    if (info.state === "adjusted" || info.state === "partially_adjusted") {
+      status += ` ${inr2(info.adjustedAmount)}`;
+      const bills = info.redeemedBills.map((b) => b.saleNumber).filter(Boolean);
+      if (bills.length) status += ` on ${bills.join(", ")}`;
+      if (info.state === "partially_adjusted") status += `, Balance ${inr2(info.balanceAmount)}`;
+    }
+    noteParts.push(status);
+  } else if (ret.refund_type === "cash_refund") {
+    noteParts.push("Refunded to customer");
+  }
+  // Printed by InvoiceWrapper on every template (some invoice formats have no Note box).
+  const reference = noteParts.join(" | ");
+  const notes = String(ret.notes || "").trim();
+
+  return {
+    items,
+    subTotal: gross,
+    discount,
+    roundOff,
+    grandTotal: net,
+    taxType: (inclusive ? "inclusive" : "exclusive") as "inclusive" | "exclusive",
+    notes,
+    reference,
+  };
+}
+
+/** Return date for the invoice header: the save time when saved that day, else noon of the return date. */
+export function saleReturnPrintDate(returnDate: string, createdAt?: string | null): Date {
+  const day = String(returnDate || "").slice(0, 10);
+  if (createdAt) {
+    const saved = new Date(createdAt);
+    const savedDay = `${saved.getFullYear()}-${String(saved.getMonth() + 1).padStart(2, "0")}-${String(saved.getDate()).padStart(2, "0")}`;
+    if (!Number.isNaN(saved.getTime()) && savedDay === day) return saved;
+  }
+  return new Date(`${day}T12:00:00`);
+}

@@ -74,6 +74,8 @@ interface TallyTaxInvoiceTemplateProps {
   totalTax: number;
   roundOff: number;
   grandTotal: number;
+  /** Sale Return printed in this invoice format: title shown instead of the invoice title. */
+  creditNoteTitle?: string;
   paymentMethod?: string;
   cashAmount?: number;
   cardAmount?: number;
@@ -330,6 +332,7 @@ export const TallyTaxInvoiceTemplate: React.FC<TallyTaxInvoiceTemplateProps> = (
   totalTax: totalTaxProp,
   roundOff,
   grandTotal,
+  creditNoteTitle,
   paymentMethod,
   cashAmount,
   cardAmount,
@@ -509,7 +512,7 @@ export const TallyTaxInvoiceTemplate: React.FC<TallyTaxInvoiceTemplateProps> = (
             backgroundColor: "#f8f8f8",
           }}
         >
-          {grandTotal < 0 ? 'CREDIT NOTE' : 'TAX INVOICE'}
+          {creditNoteTitle || (grandTotal < 0 ? 'CREDIT NOTE' : 'TAX INVOICE')}
           {supplyEndorsement ? (
             <div style={{ fontSize: "9px", fontWeight: "bold", letterSpacing: "0.2px", marginTop: "2px", lineHeight: 1.25 }}>
               {supplyEndorsement}

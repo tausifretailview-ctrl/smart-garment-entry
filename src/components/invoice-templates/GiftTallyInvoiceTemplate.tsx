@@ -57,6 +57,8 @@ export interface GiftTallyInvoiceTemplateProps {
   totalTax: number;
   roundOff: number;
   grandTotal: number;
+  /** Sale Return printed in this invoice format: title shown instead of the invoice title. */
+  creditNoteTitle?: string;
   declarationText?: string;
   termsConditions?: string[];
   bankDetails?: {
@@ -197,6 +199,7 @@ export const GiftTallyInvoiceTemplate: React.FC<GiftTallyInvoiceTemplateProps> =
   totalTax: _totalTaxProp,
   roundOff,
   grandTotal,
+  creditNoteTitle,
   declarationText,
   termsConditions,
   bankDetails,
@@ -298,8 +301,9 @@ export const GiftTallyInvoiceTemplate: React.FC<GiftTallyInvoiceTemplateProps> =
   const modeOfTransport = customerTransportDetails?.trim() || "";
 
   const blankRows = Math.max(0, MIN_ITEM_ROWS - lineRows.length);
-  const titleText =
-    grandTotal < 0
+  const titleText = creditNoteTitle
+    ? creditNoteTitle
+    : grandTotal < 0
       ? "CREDIT NOTE"
       : isNoGst
         ? (documentTitle?.trim() || "BILL OF SUPPLY")

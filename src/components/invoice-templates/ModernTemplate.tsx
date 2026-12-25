@@ -41,6 +41,8 @@ interface ModernTemplateProps {
   sgstAmount?: number;
   totalTax: number;
   grandTotal: number;
+  /** Sale Return printed in this invoice format: title shown instead of the invoice title. */
+  creditNoteTitle?: string;
   totalSavings?: number;
   showMRP?: boolean;
   showHSN?: boolean;
@@ -94,6 +96,7 @@ export const ModernTemplate: React.FC<ModernTemplateProps> = ({
   sgstAmount = 0,
   totalTax,
   grandTotal,
+  creditNoteTitle,
   showHSN = true,
   showGSTBreakdown = true,
   showBankDetails = true,
@@ -183,7 +186,7 @@ export const ModernTemplate: React.FC<ModernTemplateProps> = ({
         marginBottom: '10px',
         letterSpacing: '2px'
       }}>
-        {grandTotal < 0 ? 'CREDIT NOTE' : 'TAX INVOICE'}
+        {creditNoteTitle || (grandTotal < 0 ? 'CREDIT NOTE' : 'TAX INVOICE')}
       </div>
 
       {/* Main Container with Border */}

@@ -58,6 +58,8 @@ interface A4ElectronicTemplateProps {
   totalTax: number;
   roundOff: number;
   grandTotal: number;
+  /** Sale Return printed in this invoice format: title shown instead of the invoice title. */
+  creditNoteTitle?: string;
   paymentMethod?: string;
   amountPaid?: number;
   balanceDue?: number;
@@ -188,6 +190,7 @@ export const A4ElectronicTemplate: React.FC<A4ElectronicTemplateProps> = ({
   igstAmount = 0,
   totalTax,
   grandTotal,
+  creditNoteTitle,
   saleReturnAdjust = 0,
   amountPaid,
   balanceDue,
@@ -343,7 +346,7 @@ export const A4ElectronicTemplate: React.FC<A4ElectronicTemplateProps> = ({
               📍 {address}
             </div>
           </div>
-          <div style={{ fontSize: "14px", fontWeight: 700, alignSelf: "flex-start", paddingTop: "4px" }}>TAX INVOICE</div>
+          <div style={{ fontSize: "14px", fontWeight: 700, alignSelf: "flex-start", paddingTop: "4px" }}>{creditNoteTitle || "TAX INVOICE"}</div>
         </div>
         <hr style={{ border: "none", borderTop: `1px solid ${GOLD}`, margin: "0 0 8px" }} />
 

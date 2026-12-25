@@ -695,3 +695,45 @@ export function getPosDocumentPrintPageStyle(
     ${documentPrintCss}
   `;
 }
+
+/**
+ * @page CSS for a Sale Return printed in the Sale Invoice format (Settings → Sale →
+ * "Sale Return in Sale Invoice format"). Mirrors the Sales Invoice dashboard paper rules.
+ * Callers add the invoice print visibility CSS.
+ */
+export function getSaleReturnInvoicePrintPageStyle(
+  template: string,
+  paperFormat: PosBillFormat | string,
+): string {
+  if (template === 'krishna-mobile-a5') return getKrishnaA5HorizontalPrintPageStyle();
+  if (template === 'real-tast') return getRealTastA4PrintPageStyle();
+  let size = 'A4 portrait';
+  let margin = '6mm';
+  if (isA5PortraitInvoiceTemplate(template)) {
+    size = 'A5 portrait';
+    margin = '4mm';
+  } else if (paperFormat === 'a5' || paperFormat === 'a5-vertical') {
+    size = 'A5 portrait';
+    margin = '2mm';
+  } else if (paperFormat === 'a5-horizontal') {
+    size = 'A5 landscape';
+    margin = '2mm';
+  } else if (isA4LandscapeInvoiceTemplate(template)) {
+    size = 'A4 landscape';
+  }
+  return `
+      @page {
+        size: ${size};
+        margin: ${margin};
+      }
+      @media print {
+        html, body {
+          width: 100%;
+          height: auto;
+          margin: 0;
+          padding: 0;
+          overflow: visible;
+        }
+      }
+    `;
+}
