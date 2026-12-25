@@ -302,6 +302,8 @@ export const LIVE_STOCK_QUERY_HEADS = [
   // Pieces held for open website orders (Size Stock, Stock Report, POS warning): a website
   // order's bill is a stock write, and billing frees its held pieces.
   "website-held-stock",
+  // Pending Order Items: stock in hand and Need to buy per size.
+  "pending-order-items",
 ] as const;
 
 const HEADS: ReadonlySet<unknown> = new Set(LIVE_STOCK_QUERY_HEADS);

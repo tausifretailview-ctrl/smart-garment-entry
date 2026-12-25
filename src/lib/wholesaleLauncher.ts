@@ -36,6 +36,7 @@ export const LAUNCHER_TILES: LauncherTile[] = [
   { path: "sales-invoice-dashboard", label: "Sales", group: "Sales", icon: "Receipt", from: "#0ea5e9", to: "#2563eb", keywords: "invoices dashboard bills" },
   { path: "sale-order-entry", label: "Sale Order", group: "Sales", icon: "ClipboardPen", from: "#f97316", to: "#ef4444", keywords: "order booking new" },
   { path: "sale-order-dashboard", label: "Sale Orders", group: "Sales", icon: "ClipboardList", from: "#fb923c", to: "#f59e0b", keywords: "pending orders" },
+  { path: "pending-order-items", label: "Pending Items", group: "Sales", icon: "ClipboardCheck", from: "#f59e0b", to: "#dc2626", keywords: "pending order items not billed purchase order supplier" },
   { path: "quotation-dashboard", label: "Quotations", group: "Sales", icon: "FilePenLine", from: "#14b8a6", to: "#0ea5e9", keywords: "estimate proforma" },
   { path: "delivery-challan-dashboard", label: "Delivery Challan", group: "Sales", icon: "Truck", from: "#22c55e", to: "#0d9488", keywords: "dc dispatch" },
   { path: "sale-returns", label: "Sale Returns", group: "Sales", icon: "Undo2", from: "#f43f5e", to: "#be123c", keywords: "credit note return" },

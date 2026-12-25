@@ -33,6 +33,7 @@ const MENU_PERMISSION_BY_PATH: Record<string, string> = {
   "quotation-dashboard": "quotation_dashboard",
   "sale-order-entry": "sale_order_entry",
   "sale-order-dashboard": "sale_order_dashboard",
+  "pending-order-items": "pending_order_items",
   // Dispatch works on accepted sale orders.
   dispatch: "sale_order_dashboard",
   "sale-return-entry": "sale_return",
@@ -158,6 +159,8 @@ const DEFAULT_ON_MENU_IDS = new Set([
  */
 export const MENU_FALLBACK_WHEN_UNSET: Record<string, string[]> = {
   customer_reviews: ["sales_invoice_dashboard"],
+  // Pending Order Items (Dec 2026) follows the Sale Order Dashboard until User Rights saves its own tick.
+  pending_order_items: ["sale_order_dashboard"],
   customer_notifications: ["sales_invoice_dashboard"],
   customer_party_balances: ["customer_ledger"],
   supplier_party_balances: ["accounts_dashboard", "purchase_dashboard"],

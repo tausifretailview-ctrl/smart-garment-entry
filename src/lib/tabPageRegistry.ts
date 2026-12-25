@@ -56,6 +56,7 @@ export const TAB_PAGE_REGISTRY: Record<string, TabPageDef> = {
   "quotation-dashboard": { loader: () => import("@/pages/QuotationDashboard"), layout: "layout" },
   "sale-order-entry": { loader: () => import("@/pages/SaleOrderEntry"), layout: "fullscreen" },
   "sale-order-dashboard": { loader: () => import("@/pages/SaleOrderDashboard"), layout: "layout" },
+  "pending-order-items": { loader: () => import("@/pages/PendingOrderItems"), layout: "layout" },
   dispatch: { loader: () => import("@/pages/DispatchDashboard"), layout: "layout" },
   "sale-return-entry": { loader: () => import("@/pages/SaleReturnEntry"), layout: "fullscreen" },
   "sale-returns": { loader: () => import("@/pages/SaleReturnDashboard"), layout: "layout" },

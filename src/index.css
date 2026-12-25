@@ -5372,6 +5372,22 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
     font-weight: 700 !important;
     color: #0f172a;
   }
+  /* Customer History / Analysis buttons beside the customer box keep their own colours:
+     the dark header-value colour above made "Analysis" navy on violet (hard to read). */
+  .bill-text-premium .entry-vasy-key-fields button.sale-bill-analysis-btn {
+    color: #ffffff !important;
+    font-size: 15px !important;
+    letter-spacing: 0.01em;
+  }
+  .bill-text-premium .entry-vasy-key-fields button.sale-bill-analysis-btn svg {
+    color: #ffffff;
+  }
+  .bill-text-premium .entry-vasy-key-fields button.sale-bill-history-btn {
+    color: #2563eb !important;
+  }
+  .bill-text-premium .entry-vasy-key-fields button.sale-bill-history-btn:hover {
+    color: #1d4ed8 !important;
+  }
   /* A tick box's own name (DC Purchase) keeps its normal look. */
   .bill-text-premium .entry-vasy-key-fields label:has(input[type="checkbox"]),
   .bill-text-premium .entry-vasy-key-fields label:has(button[role="checkbox"]) {
