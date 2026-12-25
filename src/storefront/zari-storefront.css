@@ -1188,3 +1188,111 @@
   /* the floating chat buttons sit at the right edge: keep the product details clear of them */
   .zari-store .st-pdp-wrap { padding-right: 64px; }
 }
+
+/* --- big computer screens: larger, easier-to-read text --------------------------------
+   Shops said the Zari website text looks small on a computer (phones are fine). Most PCs
+   show the site 1366-1920px wide, so from 1280px the everyday text steps up again, and once
+   more on full-HD screens. Phone and tablet sizes above are not touched. */
+@media (min-width: 1280px) {
+  .ella-store.street-store.zari-store { font-size: 18px; }
+  .street-store.zari-store .st-notice-text,
+  .street-store.zari-store .st-announce { font-size: 14.5px; }
+  .street-store.zari-store .st-nav-link { font-size: 16px; }
+  .street-store.zari-store .st-nav-sub { font-size: 16.5px; }
+  .street-store.zari-store .zr-search-pill { font-size: 16px; }
+  .zari-store .zr-tagline { font-size: 12px; }
+  .street-store.zari-store .st-link { font-size: 16px; }
+
+  .street-store.zari-store .st-slide-kicker { font-size: 14.5px; }
+  .street-store.zari-store .st-slide-sub { font-size: 20px; }
+  .street-store.zari-store .st-btn { font-size: 15px; }
+  .street-store.zari-store .st-btn-sm { font-size: 14px; }
+
+  .zari-store .zr-trust-copy strong { font-size: 19px; }
+  .zari-store .zr-trust-copy small { font-size: 15.5px; }
+
+  .street-store.zari-store .st-section-sub { font-size: 17.5px; }
+  .street-store.zari-store .st-cat-name { font-size: 27px; }
+  .street-store.zari-store .st-cat-go { font-size: 14.5px; }
+
+  .street-store.zari-store .st-card-name { font-size: 18px; }
+  .street-store.zari-store .st-card-price { font-size: 20px; }
+  .street-store.zari-store .st-card-sizes { font-size: 15px; }
+  .street-store.zari-store .st-flag { font-size: 12px; }
+  .street-store.zari-store .st-show-price { font-size: 16.5px; }
+  .street-store.zari-store .st-card-rating { font-size: 14px; }
+
+  .street-store.zari-store .st-toolbar-count,
+  .street-store.zari-store .st-sort,
+  .street-store.zari-store .st-crumbs .st-link { font-size: 14px; }
+  .street-store.zari-store .st-check { font-size: 16px; }
+
+  .street-store.zari-store .st-pdp-label,
+  .street-store.zari-store .st-acc-head { font-size: 15.5px; }
+  .street-store.zari-store .st-acc-body { font-size: 17.5px; }
+  .street-store.zari-store .st-pdp-price { font-size: 27px; }
+  .street-store.zari-store .st-stock { font-size: 15.5px; }
+  .street-store.zari-store .st-size { font-size: 16px; }
+  .street-store.zari-store .st-back { font-size: 15px; }
+  .street-store.zari-store .st-review-text { font-size: 16px; }
+  .street-store.zari-store .st-review-name { font-size: 15.5px; }
+
+  .street-store.zari-store .st-running { font-size: 21px; }
+  .street-store.zari-store .st-feature-sub { font-size: 19px; }
+  .street-store.zari-store .st-reel-caption { font-size: 14.5px; }
+
+  .street-store.zari-store .zr-footer p,
+  .street-store.zari-store .zr-footer .zr-footer-address { font-size: 17.5px; }
+  .street-store.zari-store .zr-footer .st-footer-head { font-size: 30px; }
+  .street-store.zari-store .zr-footer .st-footer-link { font-size: 18.5px; }
+  .street-store.zari-store .zr-footer .st-footer-base { font-size: 15px; }
+}
+
+@media (min-width: 1600px) {
+  .ella-store.street-store.zari-store { font-size: 19px; }
+  .street-store.zari-store .st-notice-text,
+  .street-store.zari-store .st-announce { font-size: 15.5px; }
+  .street-store.zari-store .st-nav-link { font-size: 17px; }
+  .street-store.zari-store .st-nav-sub { font-size: 17.5px; }
+  .street-store.zari-store .zr-search-pill { font-size: 17px; }
+  .street-store.zari-store .st-link { font-size: 17px; }
+
+  .street-store.zari-store .st-slide-kicker { font-size: 15.5px; }
+  .street-store.zari-store .st-slide-sub { font-size: 22px; }
+  .street-store.zari-store .st-btn { font-size: 16px; }
+
+  .zari-store .zr-trust-copy strong { font-size: 21px; }
+  .zari-store .zr-trust-copy small { font-size: 17px; }
+
+  .street-store.zari-store .st-section-sub { font-size: 19px; }
+  .street-store.zari-store .st-cat-name { font-size: 30px; }
+  .street-store.zari-store .st-cat-go { font-size: 15.5px; }
+
+  .street-store.zari-store .st-card-name { font-size: 19.5px; }
+  .street-store.zari-store .st-card-price { font-size: 22px; }
+  .street-store.zari-store .st-card-sizes { font-size: 16px; }
+  .street-store.zari-store .st-show-price { font-size: 17.5px; }
+
+  .street-store.zari-store .st-toolbar-count,
+  .street-store.zari-store .st-sort,
+  .street-store.zari-store .st-crumbs .st-link { font-size: 15px; }
+  .street-store.zari-store .st-check { font-size: 17px; }
+
+  .street-store.zari-store .st-pdp-label,
+  .street-store.zari-store .st-acc-head { font-size: 16.5px; }
+  .street-store.zari-store .st-acc-body { font-size: 18.5px; }
+  .street-store.zari-store .st-pdp-price { font-size: 30px; }
+  .street-store.zari-store .st-stock { font-size: 16.5px; }
+  .street-store.zari-store .st-size { font-size: 17px; }
+  .street-store.zari-store .st-back { font-size: 16px; }
+  .street-store.zari-store .st-review-text { font-size: 17px; }
+
+  .street-store.zari-store .st-running { font-size: 22px; }
+  .street-store.zari-store .st-feature-sub { font-size: 20px; }
+
+  .street-store.zari-store .zr-footer p,
+  .street-store.zari-store .zr-footer .zr-footer-address { font-size: 18.5px; }
+  .street-store.zari-store .zr-footer .st-footer-head { font-size: 32px; }
+  .street-store.zari-store .zr-footer .st-footer-link { font-size: 19.5px; }
+  .street-store.zari-store .zr-footer .st-footer-base { font-size: 16px; }
+}
