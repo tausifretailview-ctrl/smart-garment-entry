@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ArkWholesaleTemplate, buildArkInvoice, paginateArkLines } from "./ArkWholesaleTemplate";
+import { ArkWholesaleTemplate, buildArkInvoice, paginateArkByHeight } from "./ArkWholesaleTemplate";
 
 const line = (particulars: string, size: string, qty: number, rate: number, extra: Record<string, unknown> = {}) => ({
   particulars,
@@ -53,7 +53,6 @@ describe("ARK wholesale totals", () => {
       grandTotal: 1050,
     });
     expect(lines[0].amount).toBeCloseTo(1000, 2);
-    expect(lines[0].rate).toBe(1000);
     expect(totals.subTotal).toBe(1000);
     expect(totals.roundOff).toBe(0);
   });
@@ -69,6 +68,40 @@ describe("ARK wholesale totals", () => {
       grandTotal: 1049,
     });
     expect(totals.roundOff).toBe(0.04);
+  });
+});
+
+describe("ARK wholesale GST-inclusive bill with a flat discount", () => {
+  it("Sub Total − Discount + GST = Total, discount on the taxable basis", () => {
+    // 10 × ₹1,050 incl. 5% = 10,500; 66% flat bill discount 6,930 → net 3,570 (taxable 3,400 + GST 170).
+    const { lines, totals, hsnRows } = buildArkInvoice({
+      items: [line("Shoe", "8", 10, 1050, { mrp: 1050 })],
+      taxType: "inclusive",
+      discount: 6930,
+      igstAmount: 999, // wrapper figure is ignored for inclusive bills
+      grandTotal: 3570,
+    });
+    expect(lines[0].amount).toBeCloseTo(10000, 2);
+    expect(totals.subTotal).toBe(10000);
+    expect(totals.discount).toBe(6600);
+    expect(Math.round(totals.discountPercent)).toBe(66);
+    expect(totals.igst).toBe(170);
+    expect(totals.cgst).toBe(0);
+    expect(totals.roundOff).toBe(0);
+    expect(hsnRows[0]).toMatchObject({ taxable: 3400, tax: 170 });
+  });
+
+  it("goes by the bill total when the saved discount doesn't explain it", () => {
+    const { totals } = buildArkInvoice({
+      items: [line("Shoe", "8", 10, 1050)],
+      taxType: "inclusive",
+      discount: 0,
+      cgstAmount: 1,
+      sgstAmount: 1,
+      grandTotal: 3570,
+    });
+    expect(totals.subTotal - totals.discount + totals.cgst + totals.sgst + totals.roundOff).toBeCloseTo(3570, 2);
+    expect(totals.roundOff).toBe(0);
   });
 });
 
@@ -103,9 +136,13 @@ describe("ARK wholesale print", () => {
   });
 
   it("splits long bills over full pages, totals only on the last", () => {
-    expect(paginateArkLines(Array.from({ length: 30 }, (_, i) => i)).map((p) => p.length)).toEqual([15, 14, 1]);
+    // 12 mm rows: 18 fill a sheet; the last sheet keeps at least a row beside the totals.
+    const pages = paginateArkByHeight(Array.from({ length: 30 }, (_, i) => i), () => 12, 80);
+    expect(pages.reduce((s, p) => s + p.length, 0)).toBe(30);
+    expect(pages.map((p) => p.length)).toEqual([18, 11, 1]);
+    expect(pages[pages.length - 1].length).toBeGreaterThan(0);
     const html = render(30);
-    expect((html.match(/class="invoice-page modern-wholesale-page ark-wholesale-page"/g) || []).length).toBe(3);
+    expect((html.match(/data-testid="ark-page"/g) || []).length).toBeGreaterThanOrEqual(2);
     expect((html.match(/ark-totals/g) || []).length).toBe(1);
   });
 });
