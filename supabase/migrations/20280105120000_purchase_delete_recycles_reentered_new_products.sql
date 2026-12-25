@@ -103,7 +103,9 @@ COMMENT ON FUNCTION public._product_is_new_without_other_history(uuid, uuid, uui
 
 REVOKE EXECUTE ON FUNCTION public._product_is_new_without_other_history(uuid, uuid, uuid) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public._product_is_new_without_other_history(uuid, uuid, uuid) FROM anon;
-GRANT EXECUTE ON FUNCTION public._product_is_new_without_other_history(uuid, uuid, uuid) TO authenticated;
+-- Only soft_delete_purchase_bill (SECURITY DEFINER, runs as owner) calls this helper; app users
+-- never call it directly, so it is not callable by them.
+REVOKE EXECUTE ON FUNCTION public._product_is_new_without_other_history(uuid, uuid, uuid) FROM authenticated;
 GRANT EXECUTE ON FUNCTION public._product_is_new_without_other_history(uuid, uuid, uuid) TO service_role;
 
 -- Result: is the delete step on this database? Both columns should say yes.
