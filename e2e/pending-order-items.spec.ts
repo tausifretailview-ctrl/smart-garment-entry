@@ -28,7 +28,6 @@ const row = (p: Row): Row => ({
   category: "SPORTS",
   size: "8",
   color: "BLACK",
-  barcode: "100081",
   order_qty: 24,
   fulfilled_qty: 0,
   pending_qty: 24,
