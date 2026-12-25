@@ -376,10 +376,16 @@ function handlePointerDown(e: PointerEvent) {
     if (activeCell && !(target && activeCell.closest("table")?.contains(target))) setActive(null);
     return;
   }
-  // Focus without scrolling: the click already shows the cell; a click on a button or link in
-  // the cell keeps its own focus.
+  // A click on an icon button or link in the cell (print, edit, delete, check box…) is not a
+  // keyboard start: no blue box round the cell (Sales dashboard Actions, Dec 2026). The control
+  // keeps its own focus.
   const control = target?.closest?.("a, button, input, [role=checkbox]");
-  setActive(cell, { focus: !control });
+  if (control && cell.contains(control)) {
+    setActive(null);
+    return;
+  }
+  // Focus without scrolling: the click already shows the cell.
+  setActive(cell);
 }
 
 let installed = false;

@@ -184,4 +184,24 @@ describe("table arrow keys", () => {
     expect(keyNavTable(cell("ON"))).not.toBeNull();
     expect(keyNavTable(cell("OFF"))).toBeNull();
   });
+
+  it("a click on an icon button in a cell does not draw the highlight box", () => {
+    act(() =>
+      root.render(
+        <table data-keynav="cells">
+          <tbody>
+            <tr><td>A1</td><td><button type="button">Print</button></td></tr>
+          </tbody>
+        </table>,
+      ),
+    );
+    const down = (el: Element) =>
+      act(() => {
+        el.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      });
+    down(cell("A1"));
+    expect(cell("A1").hasAttribute("data-keynav-active")).toBe(true);
+    down(host.querySelector("button")!);
+    expect(host.querySelector("[data-keynav-active]")).toBeNull();
+  });
 });
