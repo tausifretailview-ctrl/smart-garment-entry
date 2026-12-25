@@ -70,7 +70,7 @@ interface EInvoicePayload {
     PrdDesc: string;
     IsServc: string;
     HsnCd: string;
-    Barcde: string;
+    Barcde?: string;
     Qty: number;
     FreeQty: number;
     Unit: string;
@@ -319,7 +319,11 @@ Deno.serve(async (req) => {
 
     const saleSettings = (settingsData?.sale_settings as Record<string, any>) || {};
     // Portal logins from org_portal_credentials (review B24); settings no longer holds them.
-    const einvoiceSettings: Record<string, any> = await withPortalCredentials(supabase, organizationId, saleSettings?.einvoice_settings);
+    const einvoiceSettings: Record<string, any> = await withPortalCredentials(
+      supabase as unknown as Parameters<typeof withPortalCredentials>[0],
+      organizationId,
+      saleSettings?.einvoice_settings,
+    );
     
     console.log('Settings loaded - GST:', settingsData?.gst_number, 'Business:', settingsData?.business_name);
 

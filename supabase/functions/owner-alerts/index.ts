@@ -127,7 +127,7 @@ async function sendToOwners(
     .select("id, fcm_token")
     .eq("organization_id", organizationId)
     .eq("status", "active");
-  const shop = await shopForAlert(db, organizationId, (devices ?? []).map((d) => String(d.fcm_token)));
+  const shop = await shopForAlert(db, organizationId, (devices ?? []).map((d: { fcm_token: string }) => String(d.fcm_token)));
   let sent = 0;
   let failed = 0;
   for (const d of devices ?? []) {
@@ -325,7 +325,7 @@ async function sendChatPush(db: Db, sa: ServiceAccount, organizationId: string, 
     title: `💬 ${m.sender_name || "Shop chat"}`,
     body: text.length > 180 ? `${text.slice(0, 180)}…` : text,
   };
-  const shop = await shopForAlert(db, organizationId, (devices ?? []).map((d) => String(d.fcm_token)));
+  const shop = await shopForAlert(db, organizationId, (devices ?? []).map((d: { fcm_token: string }) => String(d.fcm_token)));
   const data = { route: "/", chat_user_id: String(m.sender_user_id), kind: "team_chat", ...shop.tap };
   let sent = 0;
   let failed = 0;
