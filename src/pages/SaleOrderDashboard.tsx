@@ -147,7 +147,7 @@ export default function SaleOrderDashboard() {
 
   const isDesktop = useIsDesktop();
   const rowContextMenu = useContextMenu<any>();
-  const { hasSpecialPermission } = useUserPermissions();
+  const { hasSpecialPermission, hasMenuAccess, isAdmin: isAdminPermissions } = useUserPermissions();
   // Delete right: same "Delete Records" special permission as the other dashboards.
   const canDeleteSaleOrder = hasSpecialPermission("delete_records");
 
@@ -1224,6 +1224,17 @@ export default function SaleOrderDashboard() {
               <PackageSearch className="h-4 w-4" />
               Pending by item
             </Button>
+          )}
+          {(isAdminPermissions || hasMenuAccess("pending_order_items")) && (
+          <Button
+            variant="outline"
+            onClick={() => navigate('/pending-order-items')}
+            className="h-9 gap-1.5 px-3 text-[14px] font-semibold border-amber-300 text-amber-800 hover:bg-amber-50"
+            data-testid="sale-order-pending-items-page"
+          >
+            <ClipboardList className="h-4 w-4" />
+            Pending Items
+          </Button>
           )}
           <Button
             onClick={() => navigate('/sale-order-entry')}

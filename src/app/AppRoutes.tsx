@@ -114,6 +114,7 @@ import {
   StockAdjustment,
   StockWastage,
   ReorderList,
+  PendingOrderItems,
   ExpiryReport,
   ShiftReport,
   Planner,
@@ -1128,6 +1129,16 @@ export function AppRoutes() {
               <FullScreenLayout>
                 <SaleOrderEntry />
               </FullScreenLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="pending-order-items"
+          element={
+            <ProtectedRoute>
+              <Layout>
+                <PendingOrderItems />
+              </Layout>
             </ProtectedRoute>
           }
         />

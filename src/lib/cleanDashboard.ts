@@ -44,6 +44,7 @@ export const CLEAN_TILES: CleanTile[] = [
   { path: "delivery-challan-dashboard", label: "Delivery Challan", group: "Sales", icon: "Truck", color: "#c026d3", byDefault: true },
   { path: "dialog:quick-sale", label: "Quick Sale", group: "Sales", icon: "FileText", color: "#0284c7", byDefault: true, dialog: "quickSale", right: ["sales_report_customer", "sales_invoice_dashboard", "pos_sales", "sales_invoice"] },
   { path: "sale-order-dashboard", label: "Sale Orders", group: "Sales", icon: "ClipboardList", color: "#ea580c" },
+  { path: "pending-order-items", label: "Pending Order Items", group: "Sales", icon: "ClipboardCheck", color: "#b45309" },
   { path: "pos-sales", label: "POS Billing", group: "Sales", icon: "ScanBarcode", color: "#7c3aed" },
   { path: "pos-dashboard", label: "POS Bills", group: "Sales", icon: "Receipt", color: "#4f46e5" },
   { path: "quotation-dashboard", label: "Quotations", group: "Sales", icon: "FilePenLine", color: "#0891b2" },
