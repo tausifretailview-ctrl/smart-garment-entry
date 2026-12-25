@@ -54,6 +54,7 @@ export const POS_USER_PERMISSIONS_PRESET = {
     daily_cashier_report: false,
     purchase_order_entry: false,
     sale_order_dashboard: false,
+    pending_order_items: false,
     customer_audit_report: false,
     hourly_sales_analysis: false,
     sale_return_dashboard: true,

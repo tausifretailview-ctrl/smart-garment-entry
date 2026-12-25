@@ -116,6 +116,7 @@ export const DialogA11ySpotCheck = import.meta.env.DEV
 export const StockAdjustment = lazyWithRetry(() => import("@/pages/StockAdjustment"));
 export const StockWastage = lazyWithRetry(() => import("@/pages/StockWastage"));
 export const ReorderList = lazyWithRetry(() => import("@/pages/ReorderList"));
+export const PendingOrderItems = lazyWithRetry(() => import("@/pages/PendingOrderItems"));
 export const ExpiryReport = lazyWithRetry(() => import("@/pages/ExpiryReport"));
 export const ShiftReport = lazyWithRetry(() => import("@/pages/ShiftReport"));
 export const Planner = lazyWithRetry(() => import("@/pages/Planner"));

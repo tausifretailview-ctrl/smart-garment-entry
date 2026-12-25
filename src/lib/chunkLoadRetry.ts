@@ -182,6 +182,7 @@ export const SALES_TAB_PREFETCH_PATHS = [
   "quotation-dashboard",
   "quotation-entry",
   "sale-order-dashboard",
+  "pending-order-items",
   "sale-order-entry",
   "delivery-challan-dashboard",
   "advance-booking-dashboard",

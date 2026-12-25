@@ -34,6 +34,7 @@ const QUICK_OPEN_PAGES = [
   { path: "sales-invoice-dashboard", label: "Sales Dashboard", icon: "FileText", category: "Sales" },
   { path: "quotation-dashboard", label: "Quotations", icon: "ClipboardList", category: "Sales" },
   { path: "sale-order-dashboard", label: "Sale Orders", icon: "ClipboardList", category: "Sales" },
+  { path: "pending-order-items", label: "Pending Order Items", icon: "ClipboardList", category: "Sales" },
   { path: "purchase-entry", label: "Purchase Entry", icon: "Package", category: "Purchase" },
   { path: "purchase-bills", label: "Purchase Bills", icon: "Package", category: "Purchase" },
   { path: "products", label: "Products", icon: "Layers", category: "Masters" },
