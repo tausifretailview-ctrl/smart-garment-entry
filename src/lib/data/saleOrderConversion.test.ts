@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  billLinksFromClaims,
   claimSaleOrderLines,
+  linkBillToOrderLines,
   planSaleOrderConversion,
   releaseSaleOrderLines,
   shareStockAcrossLines,
@@ -142,5 +144,31 @@ describe("claimSaleOrderLines on a big order", () => {
     t2.data.get("b150")!.pending_qty = 1; // another screen billed part of this line
     await expect(claimSaleOrderLines(t2.client, plan.claims)).rejects.toThrow(/changed on another screen/);
     expect([...t2.data.values()].filter((r) => r.id !== "b150").every((r) => r.pending_qty === 3 && r.fulfilled_qty === 0)).toBe(true);
+  });
+});
+
+describe("bill → order line links (SQL 224)", () => {
+  const claims = [
+    { id: "a", fromPending: 6, fromFulfilled: 4, pending_qty: 0, fulfilled_qty: 10 },
+    { id: "b", fromPending: 10, fromFulfilled: 0, pending_qty: 7.5, fulfilled_qty: 2.5 },
+    { id: "c", fromPending: 3, fromFulfilled: 0, pending_qty: 3, fulfilled_qty: 0 },
+  ];
+
+  it("links carry the qty each line gave to the bill", () => {
+    expect(billLinksFromClaims(claims)).toEqual([
+      { sale_order_item_id: "a", qty: 6 },
+      { sale_order_item_id: "b", qty: 2.5 },
+    ]);
+  });
+
+  it("saves through the RPC; SQL not run is not an error", async () => {
+    const calls: Array<{ fn: string; args: unknown }> = [];
+    const ok = { rpc: async (fn: string, args: unknown) => (calls.push({ fn, args }), { data: 2, error: null }) };
+    expect(await linkBillToOrderLines(ok as never, "org", "sale1", claims)).toBe("saved");
+    expect(calls[0]).toMatchObject({ fn: "link_sale_to_order_lines", args: { p_org_id: "org", p_sale_id: "sale1" } });
+    const missing = { rpc: async () => ({ data: null, error: { code: "PGRST202", message: "Could not find the function public.link_sale_to_order_lines" } }) };
+    expect(await linkBillToOrderLines(missing as never, "org", "sale1", claims)).toBe("no-sql");
+    const broken = { rpc: async () => ({ data: null, error: { code: "42501", message: "Not authorized" } }) };
+    expect(await linkBillToOrderLines(broken as never, "org", "sale1", claims)).toBe("failed");
   });
 });

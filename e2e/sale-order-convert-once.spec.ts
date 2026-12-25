@@ -67,6 +67,9 @@ test("Convert to Sale Bill: the order's quantities are taken first, then the bil
   const save = backend.rpcCalls("save_sale_with_items_atomic")[0];
   expect((save.p_items as Array<{ quantity: number }>)[0].quantity).toBe(3);
   expect(backend.calls.find((c) => c.kind === "update" && c.name === "sale_orders")?.body).toEqual({ status: "confirmed" });
+  // SQL 224: the bill remembers which order lines it took, so deleting it gives the qty back.
+  const link = backend.rpcCalls("link_sale_to_order_lines")[0];
+  expect(link.p_links).toEqual([expect.objectContaining({ qty: 3 })]);
 });
 
 test("Convert to Sale Bill: an order converted on another screen meanwhile is not billed again", async ({ page, backend }) => {

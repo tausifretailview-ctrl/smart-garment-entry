@@ -114,6 +114,7 @@ import {
   fetchOrderForConversion,
   planSaleOrderConversion,
   releaseSaleOrderLines,
+  linkBillToOrderLines,
   convertedFromNote,
   mergeOrdersProblem,
   overStockLine,
@@ -915,6 +916,8 @@ export default function SaleOrderDashboard() {
         })),
       })) as { id: string; net_amount?: number | null; sale_date?: string | null };
       billSaved = true;
+      // SQL 224: deleting this bill later gives the qty back to the order(s); restore takes it again.
+      const linked = await linkBillToOrderLines(supabase, orgId, sale.id, claims);
 
       if (isAccountingEngineEnabled(settings as { accounting_engine_enabled?: boolean } | null)) {
         postSaleJournalInBackground(
@@ -939,6 +942,12 @@ export default function SaleOrderDashboard() {
           .in('status', [...CONVERTIBLE_SALE_ORDER_STATUSES])
           .select('id');
         if (statusError || (statusRows ?? []).length === 0) statusFailed.push(String(order.order_number ?? ""));
+      }
+      if (linked === "failed") {
+        toast({
+          title: `Sale Bill ${saleNumber} created`,
+          description: "The bill is linked to the order lines only partly: if you delete this bill, check the order's pending qty by hand.",
+        });
       }
       if (statusFailed.length > 0) {
         toast({
