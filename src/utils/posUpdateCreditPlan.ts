@@ -15,6 +15,11 @@ export type PosUpdateCreditPlan = {
   applyCredit: boolean;
   /** Pass the exchange excess to applyPosBillCredit (only when nothing was released). */
   passExchangeExcess: boolean;
+  /**
+   * S/R kept on the bill row as it is (not taken from the customer's credit notes again).
+   * applyPosBillCredit gets only the S/R above this amount.
+   */
+  keptOnRow: number;
 };
 
 /**
@@ -42,6 +47,13 @@ export function planPosUpdateCredit(params: {
   const heldCredit = Math.max(stored, live);
   const nextSr = Math.max(0, roundMoney(params.saleReturnAdjust));
   const nextCredit = roundMoney(nextSr + Math.max(0, roundMoney(params.creditApplied)));
+  // S/R stored on the row with no credit-note voucher behind it: a same-bill exchange return
+  // saved on a walk-in bill (or a mobile linked only at save). That return is already tied to
+  // this bill, so it is not in any customer's credit pool. Before, picking a customer on edit
+  // (or any change to S/R / Cr) released it and asked the customer's credit notes for it:
+  // none there, so the bill went Partial with the S/R as balance (VELVET POS/26-27/4441 with
+  // SR/26-27/466, 25 Dec 2026).
+  const rowStored = Math.max(0, roundMoney(stored - live));
 
   if (!customerId) {
     // Walk-in: the same-bill return is stored directly on the row (as on a new bill).
@@ -52,6 +64,7 @@ export function planPosUpdateCredit(params: {
       headerSaleReturnAdjust: nextSr,
       applyCredit: false,
       passExchangeExcess: false,
+      keptOnRow: nextSr,
     };
   }
 
@@ -64,18 +77,24 @@ export function planPosUpdateCredit(params: {
       headerSaleReturnAdjust: heldCredit,
       applyCredit: false,
       passExchangeExcess: false,
+      keptOnRow: heldCredit,
     };
   }
 
-  const release = heldCredit > TOLERANCE;
+  // Row-stored S/R stays on the row (up to the new S/R). Only credit-note credit is released
+  // and only the S/R + Cr above what stays is applied from the customer's credit notes.
+  const keptOnRow = roundMoney(Math.min(rowStored, nextSr));
+  const release = live > TOLERANCE;
   return {
     heldCredit,
     release,
     // apply_pos_credit adds the credit to the row; writing it here would double it.
-    headerSaleReturnAdjust: 0,
-    applyCredit: nextCredit > TOLERANCE,
+    headerSaleReturnAdjust: keptOnRow,
+    applyCredit: nextCredit - keptOnRow > TOLERANCE,
     // A released bill's earlier exchange consume is not given back by the release,
-    // so consuming the excess again would take it twice.
-    passExchangeExcess: !release,
+    // so consuming the excess again would take it twice. With S/R kept on the row the
+    // exchange return is already this bill's, so there is no excess to take either.
+    passExchangeExcess: !release && keptOnRow <= TOLERANCE,
+    keptOnRow,
   };
 }

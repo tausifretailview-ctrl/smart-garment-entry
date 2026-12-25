@@ -153,6 +153,8 @@ export type UsePosBillingResult = {
     saleReturnAdjust?: number;
     roundOff?: number;
     taxType?: string;
+    sameBillExchangeReturnIds?: string[];
+    sameBillReturnGross?: number;
   }) => void;
 
   buildSaleData: (meta: {
