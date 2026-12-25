@@ -20,6 +20,7 @@ import {
   resolveStorefrontTheme,
   type StorefrontThemeId,
 } from "@/lib/storefrontThemes";
+import { razorpayTestRequested } from "./razorpayCheckout";
 import "./ella-storefront.css";
 
 const THEME_HINT_PREFIX = "ezzy:store-theme:";
@@ -46,6 +47,15 @@ function writeThemeHint(slug: string, theme: StorefrontThemeId): void {
 }
 
 export function StorefrontApp() {
+  // ?paytest=1 (shop's Razorpay test keys) is read once on arrival: opening a product changes the address.
+  useState(() => {
+    try {
+      razorpayTestRequested(window.location.search, window.sessionStorage);
+    } catch {
+      /* storage blocked */
+    }
+    return null;
+  });
   const path = window.location.pathname;
   const parsed = useMemo(() => parseStorefrontPath(path), [path]);
   const [payload, setPayload] = useState<PublicStorefrontPayload | null>(null);

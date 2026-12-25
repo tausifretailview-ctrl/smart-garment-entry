@@ -505,20 +505,108 @@ function storefrontFunctionUrl(name: string): { url: string; headers: Record<str
   };
 }
 
+export type StorefrontOnlinePayment = {
+  gateway: StorefrontOnlineGateway;
+  /** "standard": Razorpay popup on the store page; "link": the gateway's own payment page. */
+  checkout: "standard" | "link";
+  /** Razorpay test keys (store opened with ?paytest=1): no real money, the order is not marked paid. */
+  test: boolean;
+};
+
 /**
  * Does this shop take payments through its own gateway (Settings → Payments, live keys)?
- * Then every website order gets a payment link that opens Google Pay / PhonePe / Paytm.
+ * Then every website order is paid in the Razorpay popup, or on a payment page (PhonePe).
  * Any failure (function not deployed, network) means "no": the QR / UPI ID checkout stays.
  */
-export async function checkStorefrontOnlinePayment(slug: string): Promise<StorefrontOnlineGateway | null> {
+export async function checkStorefrontOnlinePayment(
+  slug: string,
+  options: { test?: boolean } = {},
+): Promise<StorefrontOnlinePayment | null> {
   try {
     const { url, headers } = storefrontFunctionUrl("storefront-payment-link");
-    const res = await fetch(url, { method: "POST", headers, body: JSON.stringify({ mode: "check", slug }) });
+    const res = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ mode: "check", slug, test: options.test === true }),
+    });
     if (!res.ok) return null;
-    const data = (await res.json()) as { gateway?: unknown };
-    return data.gateway === "razorpay" || data.gateway === "phonepe" ? data.gateway : null;
+    const data = (await res.json()) as { gateway?: unknown; checkout?: unknown; test?: unknown };
+    if (data.gateway !== "razorpay" && data.gateway !== "phonepe") return null;
+    return {
+      gateway: data.gateway,
+      checkout: data.checkout === "standard" && data.gateway === "razorpay" ? "standard" : "link",
+      test: data.test === true,
+    };
   } catch {
     return null;
+  }
+}
+
+export type StorefrontRazorpayOrder = {
+  orderId: string;
+  /** Paise. */
+  amount: number;
+  currency: string;
+  keyId: string;
+  name: string;
+  test: boolean;
+};
+
+/** Razorpay order for an order that was just saved (the server reads the amount from that order). */
+export async function createStorefrontRazorpayOrder(payload: {
+  slug: string;
+  customerPhone: string;
+  message: string;
+  orderRef: string;
+  test?: boolean;
+}): Promise<{ ok: true; order: StorefrontRazorpayOrder } | { ok: false; error: string }> {
+  try {
+    const { url, headers } = storefrontFunctionUrl("storefront-payment-link");
+    const res = await fetch(url, { method: "POST", headers, body: JSON.stringify({ mode: "order", ...payload }) });
+    const data = (await res.json().catch(() => null)) as Partial<StorefrontRazorpayOrder> & { error?: unknown } | null;
+    if (
+      res.ok &&
+      data &&
+      typeof data.orderId === "string" &&
+      /^order_/.test(data.orderId) &&
+      typeof data.keyId === "string" &&
+      /^rzp_(live|test)_/.test(data.keyId) &&
+      typeof data.amount === "number" &&
+      data.amount >= 100
+    ) {
+      return {
+        ok: true,
+        order: {
+          orderId: data.orderId,
+          amount: data.amount,
+          currency: typeof data.currency === "string" ? data.currency : "INR",
+          keyId: data.keyId,
+          name: typeof data.name === "string" ? data.name : "",
+          test: data.test === true,
+        },
+      };
+    }
+    return { ok: false, error: typeof data?.error === "string" ? data.error : "Could not start the payment" };
+  } catch {
+    return { ok: false, error: "Could not start the payment" };
+  }
+}
+
+/** Popup said paid: the server checks Razorpay's signature before the order is marked paid. */
+export async function verifyStorefrontRazorpayPayment(payload: {
+  slug: string;
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}): Promise<{ ok: true; test: boolean } | { ok: false; error: string }> {
+  try {
+    const { url, headers } = storefrontFunctionUrl("storefront-payment-link");
+    const res = await fetch(url, { method: "POST", headers, body: JSON.stringify({ mode: "verify", ...payload }) });
+    const data = (await res.json().catch(() => null)) as { paid?: unknown; test?: unknown; error?: unknown } | null;
+    if (res.ok && data?.paid === true) return { ok: true, test: data.test === true };
+    return { ok: false, error: typeof data?.error === "string" ? data.error : "Payment could not be verified" };
+  } catch {
+    return { ok: false, error: "Payment could not be verified" };
   }
 }
 

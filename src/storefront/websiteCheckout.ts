@@ -67,7 +67,37 @@ export type SavedWebsiteOrder = {
   paymentUrl: string | null;
   amount: number;
   savedAt: number;
+  /** Razorpay popup order (Standard Checkout), to open the popup again after a reload. */
+  razorpay?: SavedRazorpayOrder | null;
+  /** The popup's payment was checked by the server. */
+  paid?: boolean;
 };
+
+export type SavedRazorpayOrder = {
+  orderId: string;
+  amount: number;
+  currency: string;
+  keyId: string;
+  name: string;
+  test: boolean;
+};
+
+function parseSavedRazorpayOrder(value: unknown): SavedRazorpayOrder | null {
+  const r = value as Partial<SavedRazorpayOrder> | null;
+  if (!r || typeof r !== "object") return null;
+  if (typeof r.orderId !== "string" || !/^order_[A-Za-z0-9]+$/.test(r.orderId)) return null;
+  if (typeof r.keyId !== "string" || !/^rzp_(live|test)_[A-Za-z0-9]+$/.test(r.keyId)) return null;
+  const amount = Number(r.amount);
+  if (!Number.isFinite(amount) || amount < 100) return null;
+  return {
+    orderId: r.orderId,
+    amount,
+    currency: typeof r.currency === "string" ? r.currency : "INR",
+    keyId: r.keyId,
+    name: typeof r.name === "string" ? r.name : "",
+    test: r.test === true,
+  };
+}
 
 export function savedOrderKey(slug: string): string {
   return `ezzy:store-last-order:${slug.toLowerCase()}`;
@@ -85,6 +115,8 @@ export function parseSavedWebsiteOrder(value: unknown, now = Date.now()): SavedW
     paymentUrl,
     amount: Number(v.amount) || 0,
     savedAt,
+    razorpay: parseSavedRazorpayOrder(v.razorpay),
+    paid: v.paid === true,
   };
 }
 
