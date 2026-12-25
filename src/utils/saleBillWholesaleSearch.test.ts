@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatSearchPriceRange, groupSaleBillSearchRows, isSaleWholesaleSearchOn } from "./saleBillWholesaleSearch";
+import { formatSearchMrpList, formatSearchPriceRange, groupSaleBillSearchRows, isSaleWholesaleSearchOn } from "./saleBillWholesaleSearch";
 
 const row = (id: string, productId: string, name: string, color: string, size: string, price: number, stock: number, range: string, sg: string) => ({
   product: { id: productId, product_name: name, brand: "WELCOME", category: "KIDS CROCS", product_type: "goods", size_group_id: sg, size_range: range },
@@ -52,5 +52,17 @@ describe("Sale Bill wholesale search", () => {
     expect(formatSearchPriceRange(436.9, 436.9)).toBe("₹436.90");
     expect(formatSearchPriceRange(405.65, 436.9)).toBe("₹405.65–₹436.90");
     expect(formatSearchPriceRange(300, 300)).toBe("₹300");
+  });
+
+  it("lists the article's MRPs, lowest first, without blanks or repeats (1990: 2845, 2945)", () => {
+    const r = (id: string, size: string, mrp: number | null) => {
+      const x = row(id, "p1", "1990", "BLACK", size, 1700, 2, "6-9", "g1");
+      return { ...x, variant: { ...x.variant, mrp } };
+    };
+    const [g] = groupSaleBillSearchRows([r("a", "7", 2945), r("b", "8", 2845), r("c", "9", 2945.0), r("d", "6", null)], "1990");
+    expect(g.mrps).toEqual([2845, 2945]);
+    expect(formatSearchMrpList(g.mrps)).toBe("MRP 2845, 2945");
+    expect(formatSearchMrpList([1299.5])).toBe("MRP 1299.50");
+    expect(formatSearchMrpList([])).toBe("");
   });
 });

@@ -133,6 +133,7 @@ import { variantSizeGroupResolver } from "@/utils/saleOrderProductSearch";
 import type { SizeGroupDef } from "@/utils/stockSearchGrouping";
 import {
   groupSaleBillSearchRows,
+  formatSearchMrpList,
   isSaleWholesaleSearchOn,
   type SaleBillSearchGroup,
 } from "@/utils/saleBillWholesaleSearch";
@@ -2339,10 +2340,12 @@ export default function SalesInvoice() {
           });
         }
 
-        // Deduplicate variants by product_id + size + color
+        // Deduplicate variants by product_id + size + color. With Wholesale search the MRP too, so a
+        // size bought again at a new MRP still shows that MRP in the article's row (25 Dec 2026).
         const dedupeMap = new Map<string, typeof results[0]>();
         for (const r of results) {
-          const key = `${r.variant.product_id}_${(r.variant.size || '').toLowerCase()}_${(r.variant.color || '').toLowerCase()}`;
+          const mrpKey = wholesaleSearchOn ? `_${Math.round((Number(r.variant.mrp) || 0) * 100)}` : '';
+          const key = `${r.variant.product_id}_${(r.variant.size || '').toLowerCase()}_${(r.variant.color || '').toLowerCase()}${mrpKey}`;
           const existing = dedupeMap.get(key);
           if (!existing) {
             dedupeMap.set(key, r);
@@ -2401,7 +2404,7 @@ export default function SalesInvoice() {
       clearTimeout(debounceTimer);
       abort.abort();
     };
-  }, [searchInput, currentOrganization?.id, sizeGroupSizesById, allowNegativeStock, isMobile, openProductSearch]);
+  }, [searchInput, currentOrganization?.id, sizeGroupSizesById, allowNegativeStock, isMobile, openProductSearch, wholesaleSearchOn]);
   // Wholesale search (Settings → Sale): the search rows of one article joined into one row.
   const wholesaleSearchGroups = useMemo(
     () => (wholesaleSearchOn ? groupSaleBillSearchRows(productSearchResults, searchInput) : []),
@@ -6572,6 +6575,11 @@ Thank you for choosing us!`;
                               {sg.label}
                             </span>
                           ))}
+                          {group.mrps.length > 0 && (
+                            <span className="text-[11px] bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded font-semibold tabular-nums">
+                              {formatSearchMrpList(group.mrps)}
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div className="text-right shrink-0">
@@ -7478,7 +7486,7 @@ Thank you for choosing us!`;
                             className={SEARCH_COMMAND_ROW}
                             data-testid="sale-wholesale-search-row"
                           >
-                            {/* Simple row (Tausif, 21 Dec): product name and size groups only; colours,
+                            {/* Simple row (Tausif, 21 Dec): product name, size groups and MRPs (25 Dec); colours,
                                 prices and stock by size are in the window after picking it. */}
                             <div className="flex w-full items-center justify-between gap-2">
                               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -7488,6 +7496,11 @@ Thank you for choosing us!`;
                                     {sg.label}
                                   </span>
                                 ))}
+                                {group.mrps.length > 0 && (
+                                  <span className={cn(SEARCH_CHIP.mrpCount, "tabular-nums")} data-testid="sale-wholesale-search-mrps">
+                                    {formatSearchMrpList(group.mrps)}
+                                  </span>
+                                )}
                               </div>
                               <span className={cn("whitespace-nowrap", searchStockChip(stockDisp))}>
                                 Stock: {stockDisp}

@@ -55,6 +55,8 @@ export type SaleBillSearchGroup<R extends SaleBillSearchRow = SaleBillSearchRow>
   sizeGroups: SaleBillSearchSizeGroupChip[];
   minPrice: number;
   maxPrice: number;
+  /** Every MRP of the article, lowest first (0 / blank left out): "MRP 2845, 2945". */
+  mrps: number[];
   totalStock: number;
 };
 
@@ -127,6 +129,7 @@ export function groupSaleBillSearchRows<R extends SaleBillSearchRow>(
       }
     }
     const prices = list.map(price);
+    const mrps = distinctMrps(list);
     return {
       key,
       first,
@@ -138,9 +141,32 @@ export function groupSaleBillSearchRows<R extends SaleBillSearchRow>(
       ),
       minPrice: Math.min(...prices),
       maxPrice: Math.max(...prices),
+      mrps,
       totalStock,
     };
   });
+}
+
+/** Distinct MRPs of the rows, lowest first; 0 / blank left out, 2845.004 and 2845 are one. */
+function distinctMrps(rows: readonly SaleBillSearchRow[]): number[] {
+  const byPaise = new Map<number, number>();
+  for (const r of rows) {
+    const mrp = Number(r.variant.mrp) || 0;
+    if (mrp <= 0) continue;
+    const paise = Math.round(mrp * 100);
+    if (!byPaise.has(paise)) byPaise.set(paise, paise / 100);
+  }
+  return [...byPaise.values()].sort((a, b) => a - b);
+}
+
+/**
+ * "MRP 2845, 2945" for the wholesale search row (Tausif, 25 Dec 2026: "1990 MRP 2845, 2990, 2145
+ * show in search"). Whole rupees without decimals. Empty when the article has no MRP.
+ */
+export function formatSearchMrpList(mrps: readonly number[]): string {
+  if (mrps.length === 0) return "";
+  const f = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
+  return `MRP ${mrps.map(f).join(", ")}`;
 }
 
 /** "₹436.90" or "₹405.65–₹436.90". */

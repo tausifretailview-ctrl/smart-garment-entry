@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildMatrixItems, buildMatrixLayout } from "./PurchaseColourSizeMatrixDialog";
 import { buildSizeWiseRows } from "./PurchaseSizeWiseView";
 import { buildStockByColorSize, stockKey } from "@/utils/stockByColorSize";
-import { mergePurchaseSearchByName } from "@/utils/purchaseProductSearchGroup";
+import { mergePurchaseSearchByName, purchaseGroupTierFilter } from "@/utils/purchaseProductSearchGroup";
 import { readWholesalePurchaseOptions } from "@/utils/wholesalePurchaseOptions";
 
 const v = (id: string, color: string, size: string, extra: Record<string, unknown> = {}) => ({
@@ -98,18 +98,35 @@ describe("size wise bill rows", () => {
 });
 
 describe("search shows product name only", () => {
-  it("merges rows of one name with all their products and no tier", () => {
-    const base = { brand: "", style: "", color: "", size: "", barcode: "", sale_price: 0 };
+  const base = { brand: "", style: "", color: "", size: "", barcode: "", sale_price: 0 };
+
+  it("merges rows of one name and MRP with all their products and no rate tier", () => {
     const merged = mergePurchaseSearchByName([
-      { ...base, id: "1", product_id: "p1", product_name: "PACER", pur_price: 1, mrp: 1575, groupedMrpTierCount: 2, rateTier: { pur: 1, sale: 2 } },
-      { ...base, id: "2", product_id: "p2", product_name: "Pacer ", pur_price: 1, mrp: 1699, groupedProductIds: ["p2", "p3"] },
+      { ...base, id: "1", product_id: "p1", product_name: "PACER", pur_price: 1, mrp: 1575, rateTier: { pur: 1, sale: 2 } },
+      { ...base, id: "2", product_id: "p2", product_name: "Pacer ", pur_price: 1, mrp: 1575, groupedProductIds: ["p2", "p3"] },
       { ...base, id: "3", product_id: "p4", product_name: "PACER KIDS", pur_price: 1, mrp: 999 },
     ]);
     expect(merged.map((r) => r.product_name)).toEqual(["PACER", "PACER KIDS"]);
     expect(merged[0].groupedProductIds).toEqual(["p1", "p2", "p3"]);
     expect(merged[0].rateTier).toBeUndefined();
     expect(merged[0].groupedMrpTierCount).toBeUndefined();
-    expect([merged[0].mrpMin, merged[0].mrpMax]).toEqual([1575, 1699]);
+    expect([merged[0].mrpMin, merged[0].mrpMax]).toEqual([1575, 1575]);
     expect(merged[0].groupedVariantCount).toBeGreaterThan(1);
+  });
+
+  it("gives one line per MRP, lowest first, each opening only its MRP (1990: 2845 / 2945)", () => {
+    const merged = mergePurchaseSearchByName([
+      { ...base, id: "1", product_id: "p1", product_name: "1990", pur_price: 1, mrp: 2945 },
+      { ...base, id: "2", product_id: "p9", product_name: "Hybrid-113", pur_price: 1, mrp: 999 },
+      { ...base, id: "3", product_id: "p2", product_name: "1990", pur_price: 1, mrp: 2845 },
+    ]);
+    expect(merged.map((r) => [r.product_name, r.mrp])).toEqual([
+      ["1990", 2845],
+      ["1990", 2945],
+      ["Hybrid-113", 999],
+    ]);
+    expect(merged[0].groupedMrpTierCount).toBe(2);
+    expect(purchaseGroupTierFilter(merged[0])).toEqual({ mrp: 2845 });
+    expect(purchaseGroupTierFilter(merged[2])).toBeUndefined();
   });
 });

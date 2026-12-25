@@ -2848,10 +2848,15 @@ const PurchaseEntry = () => {
     () => readWholesalePurchaseOptions(settings?.purchase_settings),
     [settings?.purchase_settings],
   );
-  /** Search rows: grouped by product master; one row per name with "search shows product name only". */
+  /**
+   * Search rows: grouped by product master; one row per name and MRP with "search shows product
+   * name only" (25 Dec 2026: one line per MRP, not "MRP ₹2845 – ₹2945").
+   */
   const groupedSearchRows = <T extends Parameters<typeof groupPurchaseSearchByProductMaster>[0][number]>(rows: T[]) => {
-    const grouped = groupPurchaseSearchByProductMaster(rows, { showMrp: purchaseShowMrp });
-    return wholesaleOpts.searchNameOnly ? mergePurchaseSearchByName(grouped) : grouped;
+    if (wholesaleOpts.searchNameOnly) {
+      return mergePurchaseSearchByName(groupPurchaseSearchByProductMaster(rows, { showMrp: true }));
+    }
+    return groupPurchaseSearchByProductMaster(rows, { showMrp: purchaseShowMrp });
   };
   const [newSizeScan, setNewSizeScan] = useState<{
     rows: NewSizeBarcodeRow[];
