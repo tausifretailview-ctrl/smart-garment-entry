@@ -7042,7 +7042,7 @@ Thank you for choosing us!`;
                   <Button
                     variant="outline"
                     size="icon"
-                    className="h-9 w-9 shrink-0 text-blue-600 border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+                    className="sale-bill-history-btn h-9 w-9 shrink-0 text-blue-600 border-blue-200 hover:bg-blue-50 hover:text-blue-700"
                     onClick={() => setShowCustomerHistory(true)}
                     title="Customer history: all bills, payments, returns and credit notes"
                     aria-label="Customer history"
@@ -7051,7 +7051,7 @@ Thank you for choosing us!`;
                   </Button>
                   <Button
                     size="sm"
-                    className="h-9 shrink-0 gap-1 px-2.5 bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-semibold shadow-sm hover:from-violet-500 hover:to-indigo-500"
+                    className="sale-bill-analysis-btn h-9 shrink-0 gap-1 px-2.5 bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-semibold shadow-sm hover:from-violet-500 hover:to-indigo-500"
                     onClick={() => setShowCustomerAnalysis(true)}
                     title="Advance analysis: what this customer buys, prices paid, payment record"
                     aria-label="Customer analysis"
