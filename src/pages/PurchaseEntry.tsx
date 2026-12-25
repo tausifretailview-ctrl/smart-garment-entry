@@ -21,6 +21,7 @@ import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getSizeGroupsByIds } from "@/lib/data/sizeGroups";
 import { supabase } from "@/integrations/supabase/client";
+import { recycleUnsavedPurchaseProducts } from "@/utils/recycleUnsavedPurchaseProducts";
 import {
   fetchAutoSupplierInvoiceNumbers,
   fetchLastPurchaseBill,
@@ -1163,6 +1164,12 @@ const PurchaseEntry = () => {
   isEditModeForBarcodeCheckRef.current = isEditMode;
   const lineItemsRef = useRef(lineItems);
   const draftSkuGuardRef = useRef(createPurchaseDraftSkuGuard());
+  /**
+   * Products made with + Add New Product, or whose line was removed, in this entry. After a Save or
+   * a discard, the ones that never ended up on a saved bill go to the Recycle Bin (SQL 221). The
+   * database keeps any product with stock, a live purchase line or other history.
+   */
+  const unsavedProductCandidatesRef = useRef<Set<string>>(new Set());
   const syncDebounceRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   /** Live price syncs still talking to the server; Save waits for them (they can fork a row). */
   const liveSyncInFlightRef = useRef(new Map<string, Promise<void>>());
@@ -1408,6 +1415,24 @@ const PurchaseEntry = () => {
     stopAutoSave,
   } = useDraftSave('purchase');
 
+  const flushUnsavedProductCandidates = useCallback(
+    (extraProductIds: Array<string | null | undefined>) => {
+      const orgId = currentOrganization?.id;
+      const ids = [...unsavedProductCandidatesRef.current, ...extraProductIds];
+      unsavedProductCandidatesRef.current = new Set();
+      if (!orgId || ids.length === 0) return;
+      void recycleUnsavedPurchaseProducts(supabase as never, orgId, ids).then((count) => {
+        if (count > 0) {
+          toast({
+            title: "Unused new products removed",
+            description: `${count} product(s) made with Add New Product were never saved on a bill, so they were moved to Recycle Bin.`,
+          });
+        }
+      });
+    },
+    [currentOrganization?.id, toast],
+  );
+
   const clearEntrySession = useCallback(() => {
     if (!currentOrganization?.id || !user?.id) return;
     clearPurchaseEntrySession(currentOrganization.id, user.id);
@@ -1454,6 +1479,12 @@ const PurchaseEntry = () => {
     setIsBillLocked(false);
     void deleteDraft();
     clearEntrySession();
+    // Discarded bill: its new products were never saved on a bill (saved ones are kept by the DB).
+    if (!partlySavedPurchaseRef.current) {
+      flushUnsavedProductCandidates(lineItemsRef.current.map((item) => item.product_id));
+    } else {
+      unsavedProductCandidatesRef.current = new Set();
+    }
     workRestoredRef.current = false;
     loadedEditBillIdRef.current = null;
     isInitializingEditRef.current = false;
@@ -1468,6 +1499,7 @@ const PurchaseEntry = () => {
     clearEntrySession,
     currentOrganization?.id,
     deleteDraft,
+    flushUnsavedProductCandidates,
     updateCurrentData,
     user?.id,
   ]);
@@ -1660,6 +1692,7 @@ const PurchaseEntry = () => {
       pendingImportRef.current = null;
       await deleteDraft();
       clearEntrySession();
+      if (!partlySavedPurchaseRef.current) flushUnsavedProductCandidates([]);
       if (saved?.billId) {
         const swNo = String(saved.softwareBillNo ?? "").trim();
         lastFinalizedPurchaseBillRef.current = {
@@ -1721,6 +1754,7 @@ const PurchaseEntry = () => {
       clearEntrySession,
       currentOrganization?.id,
       deleteDraft,
+      flushUnsavedProductCandidates,
       invalidatePurchases,
       queryClient,
       startAutoSave,
@@ -3609,6 +3643,7 @@ const PurchaseEntry = () => {
     requires_imei?: boolean;
     variants: any[];
   }) => {
+    if (product.id) unsavedProductCandidatesRef.current.add(product.id);
     if (product.variants && product.variants.length > 0) {
       // Check if any variant has purchase_qty > 0 (size-wise qty was entered)
       const variantsWithQty = product.variants.filter((v: any) => (v.purchase_qty || 0) > 0);
@@ -6397,6 +6432,7 @@ const PurchaseEntry = () => {
       confirmedSavedLineRemovalsRef.current.add(temp_id);
     }
     setLineItems((items) => items.filter((item) => item.temp_id !== temp_id));
+    if (removed?.product_id) unsavedProductCandidatesRef.current.add(removed.product_id);
 
     if (removed?.sku_id && currentOrganization?.id) {
       draftSkuGuardRef.current.remove(removed.sku_id);
