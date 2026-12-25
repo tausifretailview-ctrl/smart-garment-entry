@@ -620,11 +620,37 @@ export function buildEwbExtendPayload(opts: {
 export function ewbApiData(resp: unknown): Record<string, unknown> | null {
   const r = (resp ?? {}) as Record<string, unknown>;
   const ok = String(r.status_cd ?? r.status ?? "").trim().toLowerCase();
-  if (ok !== "1" && ok !== "success") return null;
+  // PeriOne writes "1", "Success" and sometimes "Sucess" (sic).
+  if (ok !== "1" && ok !== "success" && ok !== "sucess") return null;
   return replyData(resp) ?? {};
 }
 
+/** The e-way bill API login worked: accepted status, or an auth token in the reply's data. */
+export function ewbAuthOk(resp: unknown): boolean {
+  if (ewbApiData(resp)) return true;
+  const d = replyData(resp);
+  if (!d) return false;
+  const token = d.authtoken ?? d.AuthToken ?? d.authToken;
+  return (typeof token === "string" && token.trim() !== "") || String(d.status ?? "").trim() === "1";
+}
+
+/** The reply as short text, for an error PeriOne sent in a shape the app does not know. */
+function rawReplyText(resp: unknown): string {
+  let text = "";
+  try {
+    text = typeof resp === "string" ? resp : JSON.stringify(resp);
+  } catch {
+    return "";
+  }
+  text = String(text ?? "").replace(/\s+/g, " ").trim();
+  if (!text || text === "{}" || text === "null") return "";
+  return text.length > 300 ? `${text.slice(0, 300)}…` : text;
+}
+
 const EWB_ERROR_TEXT: Record<string, string> = {
+  "101": "Wrong e-way bill API username.",
+  "102": "Wrong e-way bill API password.",
+  "108": "Wrong e-way bill API username or password.",
   "238": "The e-way bill login has expired. Try again.",
   "312": "This e-way bill was not made by this GSTIN, or it is already cancelled.",
   "315": "Its validity has lapsed, so it can't be cancelled.",
@@ -635,8 +661,10 @@ const EWB_ERROR_TEXT: Record<string, string> = {
 /** A readable reason from a refused e-way bill API reply. */
 export function ewbApiErrorText(resp: unknown, fallback: string): string {
   const r = (resp ?? {}) as Record<string, unknown>;
-  const err = (r.error ?? {}) as Record<string, unknown>;
-  const raw = [err.message, err.desc, r.status_desc, r.message].find((v) => typeof v === "string" && v.trim()) as string | undefined;
+  const err = (r.error && typeof r.error === "object" ? r.error : {}) as Record<string, unknown>;
+  const raw = [err.message, err.desc, r.error, r.status_desc, r.message, r.errorMessage].find(
+    (v) => typeof v === "string" && v.trim(),
+  ) as string | undefined;
   let codes: string[] = [];
   let text = raw ?? "";
   if (raw && /errorCodes/i.test(raw)) {
@@ -646,13 +674,16 @@ export function ewbApiErrorText(resp: unknown, fallback: string): string {
       text = "";
     } catch {
       codes = (raw.match(/\d{3,4}/g) ?? []).slice(0, 3);
+      if (codes.length) text = "";
     }
   }
   const errCd = String(err.error_cd ?? err.code ?? "").trim();
   if (!codes.length && /^\d{3,4}$/.test(errCd)) codes = [errCd];
   const known = codes.map((c) => EWB_ERROR_TEXT[c]).filter(Boolean);
   const parts = [...known, text].filter(Boolean);
-  const msg = parts.length ? parts.join(" ") : fallback;
+  // Nothing readable: show what PeriOne sent rather than hide it behind the fallback.
+  const rawText = parts.length ? "" : rawReplyText(resp);
+  const msg = parts.length ? parts.join(" ") : rawText ? `${fallback}. PeriOne replied: ${rawText}` : fallback;
   return codes.length ? `${msg} (code ${codes.join(", ")})` : msg;
 }
 

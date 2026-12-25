@@ -39,6 +39,7 @@ import {
   ewbAlreadyGenerated,
   ewbApiData,
   ewbApiErrorText,
+  ewbAuthOk,
   ewbApiValidUpto,
   ewbDistance,
   ewbGenReplyInfo,
@@ -200,7 +201,8 @@ async function ewbApiAuth(baseUrl: string, creds: EwbApiCreds, ip: string): Prom
   const resp = await fetch(url, { method: 'GET', headers: ewbApiHeaders(creds, ip) });
   const data = await readReply(resp);
   if (data === null) return { ok: false, error: `E-way bill login failed (HTTP ${resp.status}).` };
-  if (!ewbApiData(data)) {
+  if (!ewbAuthOk(data)) {
+    console.warn('eway-bill authenticate refused', resp.status, JSON.stringify(data).slice(0, 500));
     return { ok: false, error: `E-way bill login failed: ${ewbApiErrorText(data, 'check the e-way bill keys in Settings')}` };
   }
   return { ok: true };

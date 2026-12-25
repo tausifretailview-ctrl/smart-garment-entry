@@ -6,6 +6,7 @@ import {
   buildEwbVehiclePayload,
   ewbApiData,
   ewbApiErrorText,
+  ewbAuthOk,
   ewbApiValidUpto,
   ewbExtendWindow,
   parseEwbApiDateTime,
@@ -458,6 +459,19 @@ describe("e-way bill API: vehicle, cancel, extend (Phase 2 step 5b)", () => {
     );
     expect(ewbApiErrorText({ status_cd: "0", error: { message: "Invalid vehicle number" } }, "Failed")).toBe("Invalid vehicle number");
     expect(ewbApiErrorText({}, "Failed")).toBe("Failed");
+  });
+
+  it("reads PeriOne login replies, and shows an unknown refusal as sent", () => {
+    expect(ewbAuthOk({ status_cd: "Sucess", data: { authtoken: "abc" } })).toBe(true);
+    expect(ewbAuthOk({ status_cd: "x", data: { status: "1", authtoken: "abc" } })).toBe(true);
+    expect(ewbAuthOk({ status_cd: "0", data: { status: "0" } })).toBe(false);
+    expect(ewbApiErrorText({ status_cd: "0", error: { message: "{'errorCodes':'108'}" } }, "Failed")).toBe(
+      "Wrong e-way bill API username or password. (code 108)",
+    );
+    expect(ewbApiErrorText({ status_cd: "0", error: "Invalid client" }, "Failed")).toBe("Invalid client");
+    expect(ewbApiErrorText({ status_cd: "0", header: { x: 1 } }, "Failed")).toBe(
+      'Failed. PeriOne replied: {"status_cd":"0","header":{"x":1}}',
+    );
   });
 });
 
