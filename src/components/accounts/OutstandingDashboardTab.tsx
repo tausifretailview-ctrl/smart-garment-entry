@@ -14,7 +14,6 @@ import {
 import { cn } from "@/lib/utils";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { differenceInDays } from "date-fns";
 import {
   fetchOrgLedgerCustomersReference,
   fetchOrgLedgerSalesSummaryReference,
@@ -31,7 +30,14 @@ import { AccountsHistoryPanel } from "@/components/accounts/AccountsHistoryPanel
 import { accountsHistoryTableClass, accountsHistoryThClass } from "@/components/accounts/accountsHistoryUi";
 import { ResetPersistedFiltersButton } from "@/components/ResetPersistedFiltersButton";
 import { useIndustrialMode } from "@/hooks/useIndustrialMode";
-import { daysPastDue, dueAgeBucket } from "@/utils/industrialMode";
+import {
+  buildOutstandingAging,
+  emptyAging,
+  fetchOutstandingAgingFromDb,
+  type AgingVoucher,
+  type CustomerOutstanding,
+} from "@/utils/outstandingAging";
+import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 
 interface OutstandingDashboardTabProps {
   organizationId: string;
@@ -48,23 +54,8 @@ interface AgingBucket {
   bgClass: string;
 }
 
-interface CustomerOutstanding {
-  id: string;
-  name: string;
-  phone: string | null;
-  totalOutstanding: number;
-  invoiceCount: number;
-  oldestDays: number;
-  aging: { current: number; d30: number; d60: number; d90: number; d90plus: number };
-  /** Industrial mode: the same dues aged by days past the bill's due date ("current" = not due yet). */
-  dueAging: { current: number; d30: number; d60: number; d90: number; d90plus: number };
-  /** Industrial mode: most days any open bill is past its due date (0 when nothing is overdue). */
-  maxOverdueDays: number;
-}
-
 type AgeBy = "bill" | "due";
 
-const emptyAging = () => ({ current: 0, d30: 0, d60: 0, d90: 0, d90plus: 0 });
 
 /** Bucket names per ageing mode; "bill" keeps the labels this tab always had. */
 const AGE_LABELS: Record<AgeBy, { short: string[]; card: Array<{ label: string; range: string }>; export: string[] }> = {
@@ -145,153 +136,68 @@ export function OutstandingDashboardTab({ organizationId, visitedTabs }: Outstan
   const { data: outstandingData, isLoading } = useQuery({
     queryKey: ["outstanding-dashboard", organizationId],
     queryFn: async () => {
-      const [customersData, salesData] = await Promise.all([
-        fetchOrgLedgerCustomersReference(organizationId, queryClient),
-        fetchOrgLedgerSalesSummaryReference(organizationId, queryClient),
-      ]);
-
-      // Fetch voucher payments for accurate outstanding calc
-      const { data: allVouchers } = await supabase
-        .from("voucher_entries")
-        .select("reference_id, reference_type, total_amount, payment_method, description")
-        .eq("organization_id", organizationId)
-        .eq("voucher_type", "receipt")
-        .is("deleted_at", null);
-
-      // Also fetch sale returns and unused advances per customer — removed for headline;
-      // authoritative balance comes from get_customer_financial_snapshot below.
-
-      // Build voucher payment map (sale_id -> total paid via vouchers)
-      const invoiceVoucherPayments = new Map<string, number>();
-      const openingBalancePayments = new Map<string, number>();
-      const saleToCustomerMap = new Map<string, string>();
-
-      salesData.forEach((s: any) => {
-        if (s.customer_id) saleToCustomerMap.set(s.id, s.customer_id);
-      });
-
-      allVouchers?.forEach((v: any) => {
-        if (!v.reference_id) return;
-        // Skip advance/CN adjustment receipts so they don't inflate cash voucherPaid
-        const desc = (v.description || "").toLowerCase();
-        const isAdv =
-          v.payment_method === "advance_adjustment" ||
-          desc.includes("adjusted from advance balance") ||
-          desc.includes("advance adjusted");
-        const isCn =
-          v.payment_method === "credit_note_adjustment" ||
-          desc.includes("credit note adjusted") ||
-          desc.includes("cn adjusted");
-        if (isAdv || isCn) return;
-        const customerId = saleToCustomerMap.get(v.reference_id);
-        if (v.reference_type === "sale" || customerId) {
-          invoiceVoucherPayments.set(
-            v.reference_id,
-            (invoiceVoucherPayments.get(v.reference_id) || 0) + (Number(v.total_amount) || 0)
-          );
-        } else if (v.reference_type === "customer") {
-          openingBalancePayments.set(
-            v.reference_id,
-            (openingBalancePayments.get(v.reference_id) || 0) + (Number(v.total_amount) || 0)
-          );
+      // Age buckets: worked out in the database (SQL 220), one small row per customer.
+      // Without that function: download customers, bills and receipts and work it out here.
+      let customerOutstandings = await fetchOutstandingAgingFromDb(supabase, organizationId);
+      let customerMap: Map<string, { customer_name: string; phone?: string | null }> | null = null;
+      let liveCustomerIds: string[] | null = null;
+      if (!customerOutstandings) {
+        const [customersData, salesData] = await Promise.all([
+          fetchOrgLedgerCustomersReference(organizationId, queryClient),
+          fetchOrgLedgerSalesSummaryReference(organizationId, queryClient),
+        ]);
+        // Receipt vouchers for the bill-wise paid amount, all pages (one read stopped at 1,000).
+        const allVouchers: AgingVoucher[] = [];
+        for (let from = 0; ; from += 1000) {
+          const { data: page, error } = await supabase
+            .from("voucher_entries")
+            .select("reference_id, reference_type, total_amount, payment_method, description")
+            .eq("organization_id", organizationId)
+            .eq("voucher_type", "receipt")
+            .is("deleted_at", null)
+            .order("id")
+            .range(from, from + 999);
+          if (error) throw error;
+          allVouchers.push(...(page ?? []));
+          if (!page || page.length < 1000) break;
         }
-      });
-
-      const customerMap = new Map<string, any>();
-      customersData.forEach((c: any) => customerMap.set(c.id, c));
-
-      const today = new Date();
-
-      // Build per-customer outstanding data
-      const customerOutstandings = new Map<string, CustomerOutstanding>();
-
-      // Process invoices
-      salesData.forEach((sale: any) => {
-        if (!sale.customer_id) return;
-        const netAmount = sale.net_amount || 0;
-        const salePaid = sale.paid_amount || 0;
-        const sra = sale.sale_return_adjust || 0;
-        const voucherPaid = invoiceVoucherPayments.get(sale.id) || 0;
-        const effectivePaid = Math.max(salePaid, voucherPaid);
-        const outstanding = Math.max(0, Math.round(netAmount - effectivePaid - sra));
-
-        if (outstanding < 1) return;
-
-        const daysOld = differenceInDays(today, new Date(sale.sale_date));
-        const customer = customerMap.get(sale.customer_id);
-        if (!customer) return;
-
-        let entry = customerOutstandings.get(sale.customer_id);
-        if (!entry) {
-          entry = {
-            id: sale.customer_id,
-            name: customer.customer_name,
-            phone: customer.phone,
-            totalOutstanding: 0,
-            invoiceCount: 0,
-            oldestDays: 0,
-            aging: emptyAging(),
-            dueAging: emptyAging(),
-            maxOverdueDays: 0,
-          };
-          customerOutstandings.set(sale.customer_id, entry);
-        }
-
-        entry.totalOutstanding += outstanding;
-        entry.invoiceCount += 1;
-        entry.oldestDays = Math.max(entry.oldestDays, daysOld);
-
-        if (daysOld <= 7) entry.aging.current += outstanding;
-        else if (daysOld <= 30) entry.aging.d30 += outstanding;
-        else if (daysOld <= 60) entry.aging.d60 += outstanding;
-        else if (daysOld <= 90) entry.aging.d90 += outstanding;
-        else entry.aging.d90plus += outstanding;
-
-        const overdueDays = daysPastDue(sale.due_date, sale.sale_date, today);
-        const dueKey = dueAgeBucket(overdueDays);
-        entry.dueAging[dueKey === "notDue" ? "current" : dueKey] += outstanding;
-        entry.maxOverdueDays = Math.max(entry.maxOverdueDays, overdueDays);
-      });
-
-      // Add opening balances as 90+ day outstanding
-      customersData.forEach((c: any) => {
-        const ob = c.opening_balance || 0;
-        const obPaid = openingBalancePayments.get(c.id) || 0;
-        const obOutstanding = Math.max(0, Math.round(ob - obPaid));
-        if (obOutstanding < 1) return;
-
-        let entry = customerOutstandings.get(c.id);
-        if (!entry) {
-          entry = {
-            id: c.id,
-            name: c.customer_name,
-            phone: c.phone,
-            totalOutstanding: 0,
-            invoiceCount: 0,
-            oldestDays: 999,
-            aging: emptyAging(),
-            dueAging: emptyAging(),
-            maxOverdueDays: 0,
-          };
-          customerOutstandings.set(c.id, entry);
-        }
-        entry.totalOutstanding += obOutstanding;
-        entry.aging.d90plus += obOutstanding;
-        entry.oldestDays = Math.max(entry.oldestDays, 365);
-        entry.dueAging.d90plus += obOutstanding;
-        entry.maxOverdueDays = Math.max(entry.maxOverdueDays, 365);
-      });
+        customerOutstandings = buildOutstandingAging(customersData, salesData, allVouchers);
+        customerMap = new Map(customersData.map((c: { id: string; customer_name: string; phone?: string | null }) => [c.id, c]));
+        liveCustomerIds = customersData.map((c: { id: string }) => c.id);
+      }
 
       // Headline balance: authoritative snapshot RPC (matches Payment tab / POS picker).
       const financialIds = await fetchCustomersWithFinancialActivity(organizationId, supabase);
-      const snapshotCustomerIds = customersData
-        .map((c: { id: string }) => c.id)
-        .filter((id: string) => financialIds.has(id));
+      const snapshotCustomerIds = liveCustomerIds
+        ? liveCustomerIds.filter((id: string) => financialIds.has(id))
+        : [...financialIds];
       const snapMap = await fetchCustomerFinancialSnapshotMap(
         organizationId,
         snapshotCustomerIds,
         supabase,
       );
+
+      if (!customerMap) {
+        // Names come with the age rows; read only the few owing customers that have none
+        // (live customers only, as before).
+        const known = customerOutstandings;
+        const missing = [...snapMap.entries()]
+          .filter(([id, snap]) => snap.grossOutstandingDr >= 1 && !known.has(id))
+          .map(([id]) => id);
+        const extra = await fetchInIdBatches(missing, (batch) =>
+          supabase
+            .from("customers")
+            .select("id, customer_name, phone")
+            .eq("organization_id", organizationId)
+            .is("deleted_at", null)
+            .in("id", batch),
+        );
+        customerMap = new Map<string, { customer_name: string; phone?: string | null }>();
+        known.forEach((e, id) => customerMap!.set(id, { customer_name: e.name, phone: e.phone }));
+        (extra as Array<{ id: string; customer_name: string; phone: string | null }>).forEach((c) =>
+          customerMap!.set(c.id, c),
+        );
+      }
 
       const result: CustomerOutstanding[] = [];
       const seen = new Set<string>();

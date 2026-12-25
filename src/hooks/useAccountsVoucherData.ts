@@ -36,6 +36,19 @@ async function fetchAllVoucherEntries(organizationId: string) {
   return allVouchers;
 }
 
+/**
+ * Whether the all-vouchers list is needed. With `customerPartiesWanted` given (the full Payments
+ * page), Customer Payment shows receipts only in its Customer Receipts window, which reads them
+ * with its own query (customer-receipt-vouchers), so the whole voucher list is not needed there
+ * (Ella Noor: 8,677 vouchers, 9 trips). The other tabs still use it.
+ */
+export function accountsVouchersNeeded(
+  activeTab: AccountsPaymentTabId,
+  customerPartiesWanted?: boolean,
+): boolean {
+  return !(activeTab === "customer-payment" && customerPartiesWanted !== undefined);
+}
+
 /** Whether the Payments screen needs customers and the bills summary now. */
 export function accountsPartiesNeeded(
   activeTab: AccountsPaymentTabId,
@@ -65,7 +78,7 @@ export function useAccountsVoucherData(
   const { data: vouchers, isLoading: vouchersLoading } = useQuery({
     queryKey: ["voucher-entries", organizationId],
     queryFn: () => fetchAllVoucherEntries(organizationId!),
-    enabled: orgReady,
+    enabled: orgReady && accountsVouchersNeeded(activeTab, customerPartiesWanted),
     staleTime: 2 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     refetchOnWindowFocus: false,

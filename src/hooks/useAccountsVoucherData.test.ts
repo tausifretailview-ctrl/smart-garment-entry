@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountsPartiesNeeded } from "@/hooks/useAccountsVoucherData";
+import { accountsPartiesNeeded, accountsVouchersNeeded } from "@/hooks/useAccountsVoucherData";
 
 describe("accountsPartiesNeeded", () => {
   it("full Payments page: customers and bills only while Customer Receipts is open", () => {
@@ -13,5 +13,17 @@ describe("accountsPartiesNeeded", () => {
   });
   it("callers that don't say keep loading them on Customer Payment", () => {
     expect(accountsPartiesNeeded("customer-payment", false, undefined)).toBe(true);
+  });
+});
+
+describe("accountsVouchersNeeded", () => {
+  it("full Payments page: Customer Payment reads receipts with its own query", () => {
+    expect(accountsVouchersNeeded("customer-payment", false)).toBe(false);
+    expect(accountsVouchersNeeded("customer-payment", true)).toBe(false);
+  });
+  it("other tabs and other callers keep the voucher list", () => {
+    expect(accountsVouchersNeeded("supplier-payment", false)).toBe(true);
+    expect(accountsVouchersNeeded("expenses", true)).toBe(true);
+    expect(accountsVouchersNeeded("customer-payment", undefined)).toBe(true);
   });
 });
