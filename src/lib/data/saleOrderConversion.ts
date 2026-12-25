@@ -99,42 +99,62 @@ async function setLine(client: SupabaseClient, id: string, whilePending: number,
   return (data ?? []).length > 0;
 }
 
+/**
+ * Lines changed at the same time (Dec 2026, ARK COLLECTION: a 996 pc order has ~300 lines and
+ * one request after another took about a minute). Each line is still its own guarded update.
+ */
+export const SALE_ORDER_LINE_UPDATE_PARALLEL = 12;
+
+async function eachInParallel<T>(items: readonly T[], work: (item: T) => Promise<void>, parallel = SALE_ORDER_LINE_UPDATE_PARALLEL) {
+  let next = 0;
+  const runners = Array.from({ length: Math.min(parallel, items.length) }, async () => {
+    while (next < items.length) {
+      const item = items[next++];
+      await work(item);
+    }
+  });
+  await Promise.all(runners);
+}
+
 /** Give back quantities taken by claimSaleOrderLines. Returns false when one could not be. */
 export async function releaseSaleOrderLines(client: SupabaseClient, claims: readonly OrderLineClaim[]): Promise<boolean> {
   let allBack = true;
-  for (const c of claims) {
+  await eachInParallel(claims, async (c) => {
     try {
       const back = await setLine(client, c.id, c.pending_qty, { pending_qty: c.fromPending, fulfilled_qty: c.fromFulfilled });
       if (!back) allBack = false;
     } catch {
       allBack = false;
     }
-  }
+  });
   return allBack;
 }
 
 /**
  * Take the quantities on the order before the bill is saved. Throws (with everything given back)
  * when a line changed since it was read, i.e. another screen is converting the same order.
+ * Lines are taken several at a time; after the first failure no new line is started, and every
+ * line that was taken is given back.
  */
 export async function claimSaleOrderLines(
   client: SupabaseClient,
   claims: readonly OrderLineClaim[],
 ): Promise<void> {
   const done: OrderLineClaim[] = [];
-  for (const c of claims) {
-    let ok = false;
+  let failure: unknown = null;
+  await eachInParallel(claims, async (c) => {
+    if (failure) return;
     try {
-      ok = await setLine(client, c.id, c.fromPending, { pending_qty: c.pending_qty, fulfilled_qty: c.fulfilled_qty });
+      const ok = await setLine(client, c.id, c.fromPending, { pending_qty: c.pending_qty, fulfilled_qty: c.fulfilled_qty });
+      if (ok) done.push(c);
+      else failure ??= new Error("This sale order changed on another screen. Open Convert again to see what is still pending. Nothing was billed.");
     } catch (e) {
-      await releaseSaleOrderLines(client, done);
-      throw e;
+      failure ??= e;
     }
-    if (!ok) {
-      await releaseSaleOrderLines(client, done);
-      throw new Error("This sale order changed on another screen. Open Convert again to see what is still pending. Nothing was billed.");
-    }
-    done.push(c);
+  });
+  if (failure) {
+    await releaseSaleOrderLines(client, done);
+    throw failure;
   }
 }
 

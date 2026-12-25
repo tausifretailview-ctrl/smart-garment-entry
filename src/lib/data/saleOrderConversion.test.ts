@@ -128,3 +128,19 @@ describe("shareStockAcrossLines with Allow Sale Without Stock", () => {
     expect(shareStockAcrossLines(lines).map((l) => l.convert_qty)).toEqual([0, 0]);
   });
 });
+
+describe("claimSaleOrderLines on a big order", () => {
+  it("takes 300 lines several at a time, and gives all back when one line changed", async () => {
+    const rows = Array.from({ length: 300 }, (_, i) => ({ id: `b${i}`, order_qty: 3, pending_qty: 3, fulfilled_qty: 0 }));
+    const t = table(rows.map(({ id, pending_qty, fulfilled_qty }) => ({ id, pending_qty, fulfilled_qty })));
+    const plan = planSaleOrderConversion({ status: "pending" }, rows, rows.map((r) => ({ id: r.id, convert_qty: 3 })));
+    if (!plan.ok) throw new Error("plan");
+    await claimSaleOrderLines(t.client, plan.claims);
+    expect([...t.data.values()].every((r) => r.pending_qty === 0 && r.fulfilled_qty === 3)).toBe(true);
+
+    const t2 = table(rows.map(({ id, pending_qty, fulfilled_qty }) => ({ id, pending_qty, fulfilled_qty })));
+    t2.data.get("b150")!.pending_qty = 1; // another screen billed part of this line
+    await expect(claimSaleOrderLines(t2.client, plan.claims)).rejects.toThrow(/changed on another screen/);
+    expect([...t2.data.values()].filter((r) => r.id !== "b150").every((r) => r.pending_qty === 3 && r.fulfilled_qty === 0)).toBe(true);
+  });
+});
