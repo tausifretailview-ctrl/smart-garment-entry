@@ -40,6 +40,8 @@ import {
   ewbApiData,
   ewbApiErrorText,
   ewbAuthOk,
+  ewbDeliveryColumns,
+  isMissingEwbDeliveryColumns,
   ewbApiValidUpto,
   ewbDistance,
   ewbGenReplyInfo,
@@ -203,7 +205,7 @@ async function ewbApiAuth(baseUrl: string, creds: EwbApiCreds, ip: string): Prom
   if (data === null) return { ok: false, error: `E-way bill login failed (HTTP ${resp.status}).` };
   if (!ewbAuthOk(data)) {
     console.warn('eway-bill authenticate refused', resp.status, JSON.stringify(data).slice(0, 500));
-    return { ok: false, error: `E-way bill login failed: ${ewbApiErrorText(data, 'check the e-way bill keys in Settings')}` };
+    return { ok: false, error: `E-way bill login failed: ${ewbApiErrorText(data, `check the e-way bill keys in Settings (PeriOne answered HTTP ${resp.status})`)}` };
   }
   return { ok: true };
 }
@@ -225,6 +227,24 @@ async function ewbApiPost(
   const data = ewbApiData(reply);
   if (!data) return { ok: false, error: ewbApiErrorText(reply, 'The e-way bill system did not accept it') };
   return { ok: true, data };
+}
+
+/**
+ * Keeps an e-way bill, with the town, PIN and state sent for it so the print shows them. The
+ * e-way bill already exists at the government by now: before SQL 225 it is kept without them.
+ */
+async function saveEwayBillRow(
+  // deno-lint-ignore no-explicit-any
+  supabase: any,
+  row: Record<string, unknown>,
+  sent: unknown,
+): Promise<{ error: { message: string } | null }> {
+  const upsert = (r: Record<string, unknown>) =>
+    supabase.from('eway_bills').upsert(r, { onConflict: 'organization_id,ewb_no,test_mode' });
+  const delivery = ewbDeliveryColumns(sent);
+  const first = await upsert({ ...row, ...(delivery ?? {}) });
+  if (delivery && first.error && isMissingEwbDeliveryColumns(first.error.message)) return await upsert(row);
+  return first;
 }
 
 /**
@@ -370,7 +390,7 @@ async function directEwayBill(ctx: {
     trans_doc_no: String(t.transDocNo ?? '').replace(/\s+/g, '') || null,
     trans_doc_date: /^\d{4}-\d{2}-\d{2}$/.test(String(t.transDocDate ?? '')) ? t.transDocDate : null,
   };
-  const { error: saveError } = await supabase.from('eway_bills').upsert(row, { onConflict: 'organization_id,ewb_no,test_mode' });
+  const { error: saveError } = await saveEwayBillRow(supabase, row, payload);
   if (saveError) {
     return json({ success: false, ewbNo: info.ewbNo, error: `E-way bill ${info.ewbNo} was made but could not be saved: ${saveError.message}. Note the number down.` });
   }
@@ -533,7 +553,7 @@ async function challanEwayBill(ctx: {
     updated_at: new Date().toISOString(),
     ...transportColumns(ctx.transport),
   };
-  const { error: saveError } = await supabase.from('eway_bills').upsert(row, { onConflict: 'organization_id,ewb_no,test_mode' });
+  const { error: saveError } = await saveEwayBillRow(supabase, row, payload);
   if (saveError) {
     return json({ success: false, ewbNo: info.ewbNo, error: `E-way bill ${info.ewbNo} was made but could not be saved: ${saveError.message}. Note the number down.` });
   }
@@ -674,7 +694,7 @@ async function purchaseReturnEwayBill(ctx: {
     updated_at: new Date().toISOString(),
     ...transportColumns(ctx.transport),
   };
-  const { error: saveError } = await supabase.from('eway_bills').upsert(row, { onConflict: 'organization_id,ewb_no,test_mode' });
+  const { error: saveError } = await saveEwayBillRow(supabase, row, payload);
   if (saveError) {
     return json({ success: false, ewbNo: info.ewbNo, error: `E-way bill ${info.ewbNo} was made but could not be saved: ${saveError.message}. Note the number down.` });
   }
@@ -829,7 +849,7 @@ async function godownTransferEwayBill(ctx: {
     updated_at: new Date().toISOString(),
     ...transportColumns(ctx.transport),
   };
-  const { error: saveError } = await supabase.from('eway_bills').upsert(row, { onConflict: 'organization_id,ewb_no,test_mode' });
+  const { error: saveError } = await saveEwayBillRow(supabase, row, payload);
   if (saveError) {
     return json({ success: false, ewbNo: info.ewbNo, error: `E-way bill ${info.ewbNo} was made but could not be saved: ${saveError.message}. Note the number down.` });
   }
@@ -1155,7 +1175,7 @@ Deno.serve(async (req) => {
     const transport: EwbTransportInput = body.transport ?? { mode: 'road' };
     const saleDate = String(sale.sale_date ?? '').slice(0, 10);
 
-    const save = async (info: EwbReplyInfo, withTransport: boolean) => {
+    const save = async (info: EwbReplyInfo, withTransport: boolean, sent: unknown = null) => {
       const row: Record<string, unknown> = {
         organization_id: organizationId,
         sale_id: saleId,
@@ -1185,7 +1205,7 @@ Deno.serve(async (req) => {
           trans_doc_date: /^\d{4}-\d{2}-\d{2}$/.test(String(transport.transDocDate ?? '')) ? transport.transDocDate : null,
         });
       }
-      return await supabase.from('eway_bills').upsert(row, { onConflict: 'organization_id,ewb_no,test_mode' });
+      return await saveEwayBillRow(supabase, row, sent);
     };
 
     const ip = await getPublicIP();
@@ -1237,7 +1257,7 @@ Deno.serve(async (req) => {
       if (!info) return json({ success: false, error });
     }
 
-    const { error: saveError } = await save(info, !found);
+    const { error: saveError } = await save(info, !found, found ? null : built.payload);
     if (saveError) {
       // The EWB exists at the IRP: return the number so the shop can note it down.
       return json({ success: false, ewbNo: info.ewbNo, error: `E-way bill ${info.ewbNo} was made but could not be saved: ${saveError.message}` });

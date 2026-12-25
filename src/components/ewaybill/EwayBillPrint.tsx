@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef } from "react";
 import JsBarcode from "jsbarcode";
 import { GSTIN_STATE_NAMES } from "@/utils/gstRegisterUtils";
 import { ewbDdMmYyyy, ewbModeName, ewbPlaceOf, formatEwbNo, formatIstDateTime, type EwayBillRow } from "@/utils/ewayBill";
+import type { EwbDeliveryColumns } from "../../../supabase/functions/_shared/ewayBill";
 
 export type EwbPrintParty = { name: string; gstin: string; address: string };
 
@@ -21,6 +22,8 @@ export type EwbPrintData = {
   };
   seller: EwbPrintParty;
   buyer: EwbPrintParty;
+  /** Town, PIN and state sent for the e-way bill; without them the buyer's address is used. */
+  delivery?: EwbDeliveryColumns | null;
   hsn: string[];
   printedAt: string;
 };
@@ -42,6 +45,14 @@ function placeLine(p: EwbPrintParty): string {
   const { place, pin } = ewbPlaceOf(p.address);
   const state = stateOf(p.gstin);
   return [place, state].filter(Boolean).join(", ") + (pin ? ` - ${pin}` : "");
+}
+
+/** Place of Delivery: what was sent for the e-way bill, else the buyer's address. */
+function deliveryLine(data: EwbPrintData): string {
+  const d = data.delivery;
+  if (!d?.to_place && !d?.to_pin) return placeLine(data.buyer) || data.buyer.address;
+  const state = GSTIN_STATE_NAMES[String(d.to_state_code ?? "")] ?? "";
+  return [d.to_place, state].filter(Boolean).join(", ") + (d.to_pin ? ` - ${d.to_pin}` : "");
 }
 
 function Section({ title }: { title: string }) {
@@ -102,7 +113,7 @@ export const EwayBillPrint = React.forwardRef<HTMLDivElement, { data: EwbPrintDa
     ["GSTIN of Supplier", <>{seller.gstin || "—"} <span style={{ fontWeight: 400, color: muted }}>{seller.name}</span></>],
     ["Place of Dispatch", placeLine(seller) || "—"],
     ["GSTIN of Recipient", <>{buyer.gstin || "URP"} <span style={{ fontWeight: 400, color: muted }}>{buyer.name}</span></>],
-    ["Place of Delivery", placeLine(buyer) || buyer.address || "—"],
+    ["Place of Delivery", deliveryLine(data) || "—"],
     ["Document", `${doc.typeLabel || "Tax Invoice"} ${doc.number}`],
     ["Document Date", ewbDdMmYyyy(doc.date)],
     ["Transaction Type", doc.supplyLabel || "Regular"],
