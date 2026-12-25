@@ -85,6 +85,8 @@ interface SaleOrderPrintProps {
    * Dec 2026, Tausif: some shops want it, some don't, so both versions are kept.
    */
   showTotalColumn?: boolean;
+  /** Heading on the order print, e.g. "SALE ORDER - PENDING ITEMS". Default "SALE ORDER". */
+  documentTitle?: string;
 }
 
 export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintProps>(
@@ -101,6 +103,7 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
       documentMode = 'order',
       printedAt,
       showTotalColumn = false,
+      documentTitle,
     } = props;
 
     const PRIMARY = '#1a3a5c';
@@ -376,7 +379,7 @@ export const SaleOrderPrint = React.forwardRef<HTMLDivElement, SaleOrderPrintPro
               borderRadius: '4px', fontWeight: 800, fontSize: isA4 ? '11pt' : '9pt',
               letterSpacing: '0.1em', display: 'inline-block', marginBottom: '4px',
             }}>
-              {isAvailableStock ? 'AVAILABLE STOCK PICK LIST' : 'SALE ORDER'}
+              {isAvailableStock ? 'AVAILABLE STOCK PICK LIST' : documentTitle || 'SALE ORDER'}
             </div>
             <div style={{ fontSize: smallFont, color: '#333', lineHeight: 1.5 }}>
               <div><strong>Order No:</strong> {orderNumber}</div>

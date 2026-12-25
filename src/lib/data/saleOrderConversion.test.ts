@@ -3,6 +3,7 @@ import {
   claimSaleOrderLines,
   planSaleOrderConversion,
   releaseSaleOrderLines,
+  shareStockAcrossLines,
   type OrderLineClaim,
 } from "./saleOrderConversion";
 
@@ -111,5 +112,19 @@ describe("Sale Order → Convert to Sale Bill (review B9)", () => {
     );
     await expect(claimSaleOrderLines(t.client, claims)).rejects.toMatchObject({ message: "network" });
     expect(t.data.get("l1")).toMatchObject({ pending_qty: 6, fulfilled_qty: 4 });
+  });
+});
+
+describe("shareStockAcrossLines with Allow Sale Without Stock", () => {
+  it("gives every line its full pending qty, even with no stock", () => {
+    const lines = [
+      { stockKey: "p|white|10", pending_qty: 2, stock_qty: 0 },
+      { stockKey: "p|white|10", pending_qty: 3, stock_qty: 0 },
+    ];
+    expect(shareStockAcrossLines(lines, true).map((l) => [l.convert_qty, l.selected])).toEqual([
+      [2, true],
+      [3, true],
+    ]);
+    expect(shareStockAcrossLines(lines).map((l) => l.convert_qty)).toEqual([0, 0]);
   });
 });

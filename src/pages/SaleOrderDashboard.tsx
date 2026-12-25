@@ -4,6 +4,7 @@ import { SaleOrderHistoryDialog } from "@/components/SaleOrderHistoryDialog";
 import { useIsRestoring, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useSettings } from "@/hooks/useSettings";
+import { isNegativeStockSaleAllowed } from "@/utils/negativeStockSale";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { Card, CardHeader, CardContent, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -122,6 +123,7 @@ import {
 } from "@/lib/data/saleOrderConversion";
 import { mergeSaleOrders } from "@/lib/data/saleOrderMergeOrders";
 import { PrintSaleOrderDialog, type ConversionItem } from "@/components/sale-order/PrintSaleOrderDialog";
+import { linePendingQty, orderHasBilledAndPending, type SaleOrderPrintLine, type SaleOrderPrintPart } from "@/lib/saleOrderPrintPart";
 
 /** A Convert dialog line: which order it is from, and the key its stock is shared under. */
 type OrderConversionItem = ConversionItem & { order_id: string; order_number: string; stockKey: string };
@@ -229,9 +231,14 @@ export default function SaleOrderDashboard() {
   const [orderToPrint, setOrderToPrint] = useState<{
     order: any;
     mode: "order" | "available-stock";
+    part?: SaleOrderPrintPart;
     conversionItems?: ConversionItem[];
     printedAt?: Date;
   } | null>(null);
+  // Partly billed order: Print / Download PDF first asks which items (all, pending/short, billed).
+  const [printPartChoice, setPrintPartChoice] = useState<{ order: { order_number?: string; sale_order_items?: SaleOrderPrintLine[] } } | null>(null);
+  // Expanded rows showing only the short (pending) lines.
+  const [shortOnlyRows, setShortOnlyRows] = useState<Set<string>>(new Set());
   const inTabCache = useTabCacheLayout();
   const sharedShell = useSharedAppShell();
   const { formatSaleOrderMessage } = useWhatsAppTemplates();
@@ -325,6 +332,9 @@ export default function SaleOrderDashboard() {
 
   // Fetch settings for print (centralized, cached 5min)
   const { data: settings } = useSettings();
+  // Settings > Sale "Allow Sale Without Stock": Convert to Sale Bill may bill the full pending
+  // qty and the stock goes negative (Dec 2026, ARK COLLECTION: bill 948 of 948, not 945).
+  const allowNegativeStock = isNegativeStockSaleAllowed((settings as { sale_settings?: unknown } | null)?.sale_settings);
 
   // Wait until typing pauses before querying: each keystroke used to run a new
   // list fetch with an exact row count.
@@ -658,7 +668,7 @@ export default function SaleOrderDashboard() {
         const boundStockQty = Number(variantMeta?.stock_qty) || 0;
         const totalStockQty = Math.max(boundStockQty, groupOnHand);
         const pendingQty = Number(item.pending_qty) || 0;
-        const maxConvert = Math.min(pendingQty, totalStockQty);
+        const maxConvert = allowNegativeStock ? pendingQty : Math.min(pendingQty, totalStockQty);
         return {
           id: item.id,
           product_name: item.product_name,
@@ -719,7 +729,7 @@ export default function SaleOrderDashboard() {
           stockKey: `${it.product_id}|${String(it.color ?? "").trim().toLowerCase()}|${sizeMatrixKey(it.size)}`,
         };
       });
-      setConversionItems(sorted.length > 1 ? shareStockAcrossLines(tagged) : tagged);
+      setConversionItems(sorted.length > 1 ? shareStockAcrossLines(tagged, allowNegativeStock) : tagged);
       setConversionOrders(sorted);
     } catch (error: any) {
       setShowConversionDialog(false);
@@ -784,7 +794,7 @@ export default function SaleOrderDashboard() {
       toast({ title: "Error", description: "No items selected for conversion", variant: "destructive" });
       return;
     }
-    const overStock = conversionOrders.length > 1 ? overStockLine(itemsToConvert) : null;
+    const overStock = conversionOrders.length > 1 && !allowNegativeStock ? overStockLine(itemsToConvert) : null;
     if (overStock) {
       toast({
         title: "More than stock",
@@ -1052,12 +1062,17 @@ export default function SaleOrderDashboard() {
     }
   };
 
-  const handlePrintOrder = async (order: any) => {
+  /** Print / PDF: a partly billed order asks first whether to print all, pending or billed items. */
+  const openOrderPrint = async (order: any) => {
     setRowActionLoadingId(order.id);
     try {
       const fullOrder = await fetchSaleOrderWithItems(order.id);
       if (!fullOrder) throw new Error("Order not found");
-      setOrderToPrint({ order: fullOrder, mode: "order" });
+      if (orderHasBilledAndPending(fullOrder.sale_order_items)) {
+        setPrintPartChoice({ order: fullOrder });
+      } else {
+        setOrderToPrint({ order: fullOrder, mode: "order" });
+      }
     } catch (error: any) {
       toast({ title: "Error", description: error.message || "Could not load order", variant: "destructive" });
     } finally {
@@ -1065,17 +1080,19 @@ export default function SaleOrderDashboard() {
     }
   };
 
-  const handleDownloadOrderPdf = async (order: any) => {
-    setRowActionLoadingId(order.id);
-    try {
-      const fullOrder = await fetchSaleOrderWithItems(order.id);
-      if (!fullOrder) throw new Error("Order not found");
-      setOrderToPrint({ order: fullOrder, mode: "order" });
-    } catch (error: any) {
-      toast({ title: "Error", description: error.message || "Could not load order", variant: "destructive" });
-    } finally {
-      setRowActionLoadingId(null);
-    }
+  const handlePrintOrder = (order: any) => openOrderPrint(order);
+  const handleDownloadOrderPdf = (order: any) => openOrderPrint(order);
+
+  const choosePrintPart = (part: SaleOrderPrintPart) => {
+    if (!printPartChoice) return;
+    setOrderToPrint({ order: printPartChoice.order, mode: "order", part });
+    setPrintPartChoice(null);
+  };
+
+  /** "N short" in the Billed column: open the row showing only the pending lines. */
+  const showShortItems = (id: string) => {
+    setShortOnlyRows((prev) => new Set(prev).add(id));
+    if (!expandedRows.has(id)) void toggleExpanded(id);
   };
 
   const handlePrintAvailableStock = async (order: any) => {
@@ -1511,7 +1528,8 @@ export default function SaleOrderDashboard() {
               </TableHeader>
               <TableBody className="[&_tr:last-child]:border-b">
                 {paginatedOrders.map((order: any) => {
-                  const { totalItems, fulfilledItems } = sumSaleOrderItemQtys(order.sale_order_items);
+                  const { totalItems, fulfilledItems, pendingItems } = sumSaleOrderItemQtys(order.sale_order_items);
+                  const shortQty = fulfilledItems > 0 ? pendingItems : 0;
                   const expandedItems = expandedLineItems[order.id];
                   const isRowBusy = rowActionLoadingId === order.id;
                   
@@ -1585,6 +1603,17 @@ export default function SaleOrderDashboard() {
                         >
                           <span className={cn("font-semibold", fulfilledItems > 0 && fulfilledItems >= totalItems ? "text-emerald-700" : fulfilledItems > 0 ? "text-orange-700" : "text-slate-900")}>{fulfilledItems}</span>
                           <span className="text-slate-600"> / {totalItems}</span>
+                          {shortQty > 0 && (
+                            <button
+                              type="button"
+                              className="mt-0.5 block w-full rounded border border-rose-300 bg-rose-50 px-1 text-[12px] font-semibold text-rose-700 hover:bg-rose-100"
+                              onClick={() => showShortItems(order.id)}
+                              title="Items not billed yet. Click to see them."
+                              data-testid="sale-order-short-chip"
+                            >
+                              {shortQty} short
+                            </button>
+                          )}
                         </TableCell>
                         <TableCell className={cn(SO_TD, "whitespace-nowrap")}>
                           {getStatusBadge(order)}
@@ -1683,7 +1712,35 @@ export default function SaleOrderDashboard() {
                         <TableRow>
                           <TableCell colSpan={11} className="border-b border-slate-200 bg-slate-100 p-0">
                             <div className="px-3 py-2">
-                              <h4 className="mb-1.5 text-[13px] font-semibold text-slate-800">Order Items</h4>
+                              {(() => {
+                                const lines = (expandedItems ?? []) as SaleOrderPrintLine[];
+                                const short = lines.filter((it) => linePendingQty(it) > 0);
+                                const shortPcs = short.reduce((sum, it) => sum + linePendingQty(it), 0);
+                                const onlyShort = shortOnlyRows.has(order.id);
+                                const setOnlyShort = (on: boolean) =>
+                                  setShortOnlyRows((prev) => {
+                                    const copy = new Set(prev);
+                                    if (on) copy.add(order.id);
+                                    else copy.delete(order.id);
+                                    return copy;
+                                  });
+                                return (
+                                  <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                                    <h4 className="text-[13px] font-semibold text-slate-800">{onlyShort ? "Short Items (not billed)" : "Order Items"}</h4>
+                                    {short.length > 0 && fulfilledItems > 0 && (
+                                      <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[12px] font-semibold text-rose-700" data-testid="sale-order-short-summary">
+                                        {short.length} {short.length === 1 ? "item" : "items"} · {shortPcs} pcs short
+                                      </span>
+                                    )}
+                                    {short.length > 0 && (
+                                      <div className="ml-auto flex overflow-hidden rounded border border-slate-300 text-[12px]">
+                                        <button type="button" className={cn("px-2 py-0.5", !onlyShort ? "bg-slate-800 text-white" : "bg-white text-slate-700")} onClick={() => setOnlyShort(false)}>All items</button>
+                                        <button type="button" className={cn("px-2 py-0.5", onlyShort ? "bg-rose-600 text-white" : "bg-white text-slate-700")} onClick={() => setOnlyShort(true)} data-testid="sale-order-short-only">Short only</button>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })()}
                               {expandedLoadingIds.has(order.id) ? (
                                 <div className="flex items-center gap-2 text-sm text-muted-foreground py-4">
                                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -1704,14 +1761,16 @@ export default function SaleOrderDashboard() {
                                   </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                  {(expandedItems ?? []).map((item: any) => (
-                                    <TableRow key={item.id}>
+                                  {(expandedItems ?? [])
+                                    .filter((item: SaleOrderPrintLine) => !shortOnlyRows.has(order.id) || linePendingQty(item) > 0)
+                                    .map((item: any) => (
+                                    <TableRow key={item.id} className={fulfilledItems > 0 && linePendingQty(item) > 0 ? "bg-rose-50" : undefined}>
                                       <TableCell>{item.product_name}</TableCell>
                                       <TableCell>{item.size}</TableCell>
                                       <TableCell>{item.color || "—"}</TableCell>
                                       <TableCell>{item.order_qty}</TableCell>
                                       <TableCell className="text-green-600">{item.fulfilled_qty}</TableCell>
-                                      <TableCell className={item.pending_qty > 0 ? "text-orange-600" : ""}>{item.pending_qty}</TableCell>
+                                      <TableCell className={item.pending_qty > 0 ? "font-semibold text-rose-700" : ""}>{item.pending_qty}</TableCell>
                                       <TableCell>₹{item.unit_price?.toFixed(2)}</TableCell>
                                       <TableCell>₹{item.line_total?.toFixed(2)}</TableCell>
                                     </TableRow>
@@ -1844,7 +1903,7 @@ export default function SaleOrderDashboard() {
               </TableHeader>
               <TableBody>
                 {conversionItems.map((item, index) => {
-                  const canConvert = item.stock_qty > 0;
+                  const canConvert = allowNegativeStock || item.stock_qty > 0;
                   return (
                     <TableRow key={item.id} className={!canConvert ? "opacity-50" : ""}>
                       <TableCell>
@@ -1873,16 +1932,16 @@ export default function SaleOrderDashboard() {
                         <Input
                           type="number"
                           min="0"
-                          max={Math.min(item.pending_qty, item.stock_qty)}
+                          max={allowNegativeStock ? item.pending_qty : Math.min(item.pending_qty, item.stock_qty)}
                           value={item.convert_qty}
                           disabled={!canConvert}
                           onChange={(e) => {
                             const newItems = [...conversionItems];
-                            newItems[index].convert_qty = Math.min(
+                            newItems[index].convert_qty = Math.max(0, Math.min(
                               parseInt(e.target.value) || 0,
                               item.pending_qty,
-                              item.stock_qty
-                            );
+                              allowNegativeStock ? item.pending_qty : item.stock_qty
+                            ));
                             setConversionItems(newItems);
                           }}
                           className="w-20 h-8"
@@ -1893,6 +1952,11 @@ export default function SaleOrderDashboard() {
                           <div className="flex items-center gap-1 text-green-600">
                             <CheckCircle className="h-4 w-4" />
                             Full
+                          </div>
+                        ) : allowNegativeStock && item.convert_qty > Math.max(0, item.stock_qty) ? (
+                          <div className="flex items-center gap-1 text-amber-700" title="Allow Sale Without Stock is on: this qty is billed and stock goes negative" data-testid="conversion-negative-stock">
+                            <AlertTriangle className="h-4 w-4" />
+                            Negative stock ({Math.max(0, item.stock_qty) - item.convert_qty})
                           </div>
                         ) : item.stock_qty > 0 ? (
                           <div className="flex items-center gap-1 text-orange-600">
@@ -1928,6 +1992,7 @@ export default function SaleOrderDashboard() {
       {orderToPrint && (
         <PrintSaleOrderDialog 
           order={orderToPrint.order}
+          part={orderToPrint.part}
           settings={settings}
           mode={orderToPrint.mode}
           conversionItems={orderToPrint.conversionItems}
@@ -1935,6 +2000,45 @@ export default function SaleOrderDashboard() {
           onClose={() => setOrderToPrint(null)}
         />
       )}
+
+      <Dialog open={!!printPartChoice} onOpenChange={(open) => { if (!open) setPrintPartChoice(null); }}>
+        <DialogContent className="max-w-md" data-testid="sale-order-print-part-dialog">
+          <DialogHeader>
+            <DialogTitle>Which items to print?</DialogTitle>
+            <DialogDescription>
+              {printPartChoice?.order?.order_number} is partly billed. Choose the items for the print or PDF.
+            </DialogDescription>
+          </DialogHeader>
+          {(() => {
+            const lines = (printPartChoice?.order?.sale_order_items ?? []).filter((l) => !l.deleted_at);
+            const ordered = lines.reduce((s, l) => s + (Number(l.order_qty) || 0), 0);
+            const pending = lines.reduce((s, l) => s + linePendingQty(l), 0);
+            const billed = Math.max(0, ordered - pending);
+            const option = (part: SaleOrderPrintPart, label: string, hint: string, pcs: number, tone: string) => (
+              <button
+                type="button"
+                key={part}
+                onClick={() => choosePrintPart(part)}
+                className={cn("flex w-full items-center justify-between rounded-md border px-3 py-2.5 text-left hover:shadow-sm", tone)}
+                data-testid={`sale-order-print-part-${part}`}
+              >
+                <span>
+                  <span className="block text-[15px] font-semibold">{label}</span>
+                  <span className="block text-[12px] opacity-80">{hint}</span>
+                </span>
+                <span className="text-[15px] font-bold tabular-nums">{pcs} pcs</span>
+              </button>
+            );
+            return (
+              <div className="grid gap-2">
+                {option("pending", "Pending (short) items", "Not billed yet, still to send", pending, "border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100")}
+                {option("billed", "Billed (converted) items", "Already in the Sale Bill", billed, "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100")}
+                {option("full", "Full order", "All items as ordered", ordered, "border-slate-300 bg-white text-slate-800 hover:bg-slate-50")}
+              </div>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
 
       {isDesktop && (
         <DesktopContextMenu
