@@ -20,6 +20,8 @@ export type OrderDetailsPrintProps = {
   details: OrderDetails;
   /** Smaller type for a phone screen. */
   compact?: boolean;
+  /** Heading, e.g. "Order Details - Pending Items". */
+  title?: string;
 };
 
 const GREEN = "#1b8a3a";
@@ -30,7 +32,7 @@ const TOTAL_BG = "#2bb3a8";
 const dateText = (d?: Date | null) => (d && !Number.isNaN(d.getTime()) ? format(d, "dd/MM/yyyy") : "");
 
 export const OrderDetailsPrint = forwardRef<HTMLDivElement, OrderDetailsPrintProps>(function OrderDetailsPrint(
-  { companyName, orderNumber, orderDate, customerId, customerName, deliveryDate, narration, salesman, details, compact = false },
+  { companyName, orderNumber, orderDate, customerId, customerName, deliveryDate, narration, salesman, details, compact = false, title = "Order Details" },
   ref,
 ) {
   const fontSize = compact ? 12 : 13;
@@ -64,7 +66,7 @@ export const OrderDetailsPrint = forwardRef<HTMLDivElement, OrderDetailsPrintPro
       data-testid="order-details-print"
       style={{ background: "#fff", color: "#111", fontFamily: "Arial, Helvetica, sans-serif", fontSize, padding: compact ? 8 : 16, WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}
     >
-      <div style={{ color: GREEN, fontWeight: 700, fontSize: compact ? 18 : 22, marginBottom: 8 }}>Order Details</div>
+      <div style={{ color: GREEN, fontWeight: 700, fontSize: compact ? 18 : 22, marginBottom: 8 }}>{title}</div>
       <table style={{ borderCollapse: "collapse", marginBottom: 12 }}>
         <tbody>
           {info.map(([label, value]) => (

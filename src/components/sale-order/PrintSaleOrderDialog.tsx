@@ -28,6 +28,12 @@ import { fetchProductSizeGroups } from "@/lib/data/orderSizeGroups";
 import { downloadJsPdf } from "@/utils/mobileDocumentDelivery";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { SendPickListWhatsApp } from "@/components/sale-order/SendPickListWhatsApp";
+import {
+  orderForPrintPart,
+  SALE_ORDER_PRINT_PART_FILE_SUFFIX,
+  SALE_ORDER_PRINT_PART_TITLE,
+  type SaleOrderPrintPart,
+} from "@/lib/saleOrderPrintPart";
 
 /**
  * Sale order print / PDF dialog (order, or the available-stock pick list). Shared by the Sale
@@ -198,7 +204,8 @@ async function downloadSaleOrderPDF(
 
 // Print Dialog Component
 export function PrintSaleOrderDialog({
-  order,
+  order: fullOrder,
+  part = "full",
   settings,
   onClose,
   mode = "order",
@@ -206,6 +213,8 @@ export function PrintSaleOrderDialog({
   printedAt,
 }: {
   order: any;
+  /** Print only the pending (short) or billed part of a partly billed order. */
+  part?: SaleOrderPrintPart;
   settings: any;
   onClose: () => void;
   mode?: "order" | "available-stock";
@@ -213,6 +222,9 @@ export function PrintSaleOrderDialog({
   printedAt?: Date;
 }) {
   const printRef = useRef<HTMLDivElement>(null);
+  const order = useMemo(() => orderForPrintPart(fullOrder, part), [fullOrder, part]);
+  const partTitle = SALE_ORDER_PRINT_PART_TITLE[part];
+  const partFileName = `${order.order_number}${SALE_ORDER_PRINT_PART_FILE_SUFFIX[part]}`;
   const [printItems, setPrintItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -292,7 +304,7 @@ export function PrintSaleOrderDialog({
     contentRef: printRef,
     documentTitle: isAvailableStock
       ? `AvailableStock-${order.order_number}`
-      : `SaleOrder-${order.order_number}`,
+      : `SaleOrder-${partFileName}`,
     pageStyle: `${getPageStyle()}
       ${INVOICE_PRINT_VISIBILITY_OVERRIDE_CSS}
       @media print {
@@ -315,7 +327,7 @@ export function PrintSaleOrderDialog({
         waitForPrintReady(printRef, resolve, { maxWait: 8000 });
       });
       const paper: SaleOrderPrintPaper = isAvailableStock ? "a4" : selectedFormat;
-      await downloadSaleOrderPDF(printRef as React.RefObject<HTMLDivElement>, order.order_number, paper);
+      await downloadSaleOrderPDF(printRef as React.RefObject<HTMLDivElement>, isAvailableStock ? order.order_number : partFileName, paper);
     } catch (error) {
       console.error("Sale order PDF download error:", error);
     } finally {
@@ -416,7 +428,13 @@ export function PrintSaleOrderDialog({
       <AlertDialogContent className={cn("print-dialog max-h-[90vh] overflow-auto", isAvailableStock ? "max-w-6xl" : "max-w-4xl")}>
           <AlertDialogHeader>
           <AlertDialogTitle>
-            {isAvailableStock ? "Print Available Stock" : "Print Sale Order"}
+            {isAvailableStock
+              ? "Print Available Stock"
+              : part === "pending"
+                ? "Print Sale Order - Pending Items"
+                : part === "billed"
+                  ? "Print Sale Order - Billed Items"
+                  : "Print Sale Order"}
           </AlertDialogTitle>
           <AlertDialogDescription>
             <div className="flex flex-wrap items-center gap-4 mt-2">
@@ -499,10 +517,14 @@ export function PrintSaleOrderDialog({
             </div>
           ) : printItems.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-10 text-center">
-              <p className="text-destructive font-medium">No items found for this order</p>
-              <p className="text-sm text-muted-foreground mt-2">
-                This order may have been created without items. Please re-create the order.
+              <p className="text-destructive font-medium">
+                {part === "pending" ? "No pending items: this order is fully billed" : part === "billed" ? "Nothing billed from this order yet" : "No items found for this order"}
               </p>
+              {part === "full" && (
+                <p className="text-sm text-muted-foreground mt-2">
+                  This order may have been created without items. Please re-create the order.
+                </p>
+              )}
             </div>
           ) : isOrderDetails ? (
             <OrderDetailsPrint
@@ -514,6 +536,7 @@ export function PrintSaleOrderDialog({
               deliveryDate={order.expected_delivery_date ? new Date(order.expected_delivery_date) : null}
               narration={order.notes}
               details={orderDetails}
+              title={part === "pending" ? "Order Details - Pending Items" : part === "billed" ? "Order Details - Billed Items" : undefined}
             />
           ) : selectedFormat === 'thermal' && !isAvailableStock ? (
             <ThermalPrint80mm
@@ -573,6 +596,7 @@ export function PrintSaleOrderDialog({
               colorScheme={settings?.sale_settings?.invoice_color_scheme || 'blue'}
               invoiceFormat={isAvailableStock || invoiceStyle === "order-details" ? "standard" : invoiceStyle}
               documentMode={isAvailableStock ? "available-stock" : "order"}
+              documentTitle={partTitle}
               printedAt={isAvailableStock ? (printedAt || new Date()) : undefined}
               showTotalColumn={isAvailableStock && pickListTotal}
             />
