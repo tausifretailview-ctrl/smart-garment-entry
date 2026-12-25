@@ -1610,12 +1610,11 @@ export default function SalesInvoice() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- key is derived from the org id
   }, [queryClient, fetchInvoiceIds, currentOrganization?.id]);
 
-  // A picked free number belongs to the new bill on screen only.
+  // A picked free number belongs to the new bill on screen only; a typed number to the bill it
+  // was typed on.
   useEffect(() => {
-    if (editingInvoiceId) {
-      setPickedInvoiceNumber(null);
-      setTypedInvoiceNumber(null);
-    }
+    if (editingInvoiceId) setPickedInvoiceNumber(null);
+    setTypedInvoiceNumber(null);
   }, [editingInvoiceId]);
 
   // Generate next invoice number preview
@@ -5099,6 +5098,31 @@ Thank you for choosing us!`;
           };
         });
 
+        // Settings → Sale "Type invoice number on every bill": a changed number is renamed first,
+        // with the ledger, receipts and the Sale Order link (SQL222 rename_sale_number). A number
+        // another bill has stops the save before anything else is changed.
+        const editNumberBefore = String(savedInvoiceData?.sale_number || "").trim();
+        const editTypedNumber =
+          isManualInvoiceNumberOn(settingsData?.sale_settings) && typedInvoiceNumber !== null
+            ? typedInvoiceNumber.trim()
+            : null;
+        if (editTypedNumber !== null && editTypedNumber === "") {
+          throw new Error("Type the invoice number in the Invoice No box.");
+        }
+        if (editTypedNumber && editNumberBefore && editTypedNumber !== editNumberBefore) {
+          const { error: renameError } = await supabase.rpc("rename_sale_number" as never, {
+            p_sale_id: editingInvoiceId,
+            p_new_number: editTypedNumber,
+          } as never);
+          if (renameError) {
+            if (/rename_sale_number/i.test(renameError.message) && /not find|does not exist/i.test(renameError.message)) {
+              throw new Error("Changing the invoice number needs SQL222 to be run in Supabase first.");
+            }
+            throw new Error(renameError.message);
+          }
+          setSavedInvoiceData((prev: typeof savedInvoiceData) => (prev ? { ...prev, sale_number: editTypedNumber } : prev));
+        }
+
         try {
           await saveSaleEditWithLines({
             kind: "sale",
@@ -5197,6 +5221,7 @@ Thank you for choosing us!`;
           })();
         }
 
+        setTypedInvoiceNumber(null);
         toast({
           title: "Invoice Updated",
           description: "Invoice has been updated successfully",
@@ -7198,11 +7223,10 @@ Thank you for choosing us!`;
             <div className="relative">
               <Input
                 value={
-                  editingInvoiceId
-                    ? (savedInvoiceData?.sale_number || '')
-                    : typedInvoiceNumber ?? (pickedInvoiceNumber || nextInvoicePreview)
+                  typedInvoiceNumber ??
+                  (editingInvoiceId ? (savedInvoiceData?.sale_number || '') : pickedInvoiceNumber || nextInvoicePreview)
                 }
-                readOnly={!!editingInvoiceId || !isManualInvoiceNumberOn(settingsData?.sale_settings)}
+                readOnly={!isManualInvoiceNumberOn(settingsData?.sale_settings)}
                 onChange={(e) => {
                   setTypedInvoiceNumber(e.target.value);
                   setPickedInvoiceNumber(null);
@@ -7211,7 +7235,7 @@ Thank you for choosing us!`;
                   "font-mono font-bold text-base h-11 px-2",
                   !editingInvoiceId && pickedInvoiceNumber && typedInvoiceNumber === null
                     ? "bg-amber-50 border-amber-400 text-amber-900"
-                    : !editingInvoiceId && isManualInvoiceNumberOn(settingsData?.sale_settings)
+                    : isManualInvoiceNumberOn(settingsData?.sale_settings)
                       ? "bg-background"
                       : "bg-muted",
                   !editingInvoiceId && isInvoiceNumberReuseOn(settingsData?.sale_settings) && "pr-10",
