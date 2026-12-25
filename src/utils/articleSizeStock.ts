@@ -3,6 +3,7 @@
  * colour, its sizes on one line as size/qty ("6/4, 7/6, 8/6, 9/6") with the colour's total, like
  * the shops' old desktop software.
  */
+import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { sortSizes } from "@/utils/sizeSort";
 import { cleanProductName, productNameMergeKey } from "@/utils/productNameMerge";
 
@@ -90,4 +91,16 @@ export function buildArticleSizeStock(
     colourLines += lines;
   }
   return { articles, totalQty, colourLines };
+}
+
+/** One article picked in the Article sizes filter: `exact` when chosen from the list, else a part of the name. */
+export type ArticlePick = { text: string; exact: boolean };
+
+/** PostgREST `or` filter on products.product_name for several picked articles (values quoted so commas/brackets are safe). */
+export function articleNameOrFilter(picks: readonly ArticlePick[]): string | null {
+  const parts = picks
+    .map((p) => ({ text: p.text.trim(), exact: p.exact }))
+    .filter((p) => p.text)
+    .map((p) => `product_name.ilike.${pgFilterValue(p.exact ? p.text : `%${p.text}%`)}`);
+  return parts.length ? parts.join(",") : null;
 }
