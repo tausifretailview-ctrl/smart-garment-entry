@@ -14,6 +14,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useTierBasedRefresh } from "@/hooks/useTierBasedRefresh";
 import { BuiltinWhatsAppPanel } from "@/components/BuiltinWhatsAppPanel";
+import { WaitingBillsPanel } from "@/components/whatsapp/WaitingBillsPanel";
 import { MetaTemplateSelector } from "@/components/MetaTemplateSelector";
 import { SyncMetaTemplates } from "@/components/SyncMetaTemplates";
 import { DEFAULT_WHATSAPP_THIRD_PARTY } from "@/constants/defaultWhatsAppThirdParty";
@@ -653,7 +654,13 @@ export const WhatsAppAPISettings = () => {
           </div>
 
           {isBuiltin ? (
-            <BuiltinWhatsAppPanel lastStatus={settings?.builtin_status} onStatus={setLiveBuiltinStatus} />
+            <>
+              <BuiltinWhatsAppPanel lastStatus={settings?.builtin_status} onStatus={setLiveBuiltinStatus} />
+              <WaitingBillsPanel
+                organizationId={settings?.organization_id}
+                connected={(liveBuiltinStatus ?? settings?.builtin_status) === "connected"}
+              />
+            </>
           ) : isWappConnect ? (
             <>
               <Alert>
