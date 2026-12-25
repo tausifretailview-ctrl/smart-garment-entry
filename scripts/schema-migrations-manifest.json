@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/check-schema-migrations-drift.mjs",
   "generatedAt": "2026-12-25",
-  "count": 1084,
-  "fileCount": 1105,
+  "count": 1085,
+  "fileCount": 1106,
   "versions": [
     "20251106190718",
     "20251106190735",
@@ -1087,7 +1087,8 @@
     "20280105120000",
     "20280106120000",
     "20280107120000",
-    "20280108120000"
+    "20280108120000",
+    "20280109120000"
   ],
   "files": [
     "20251106190718_ff858ff9-7711-4517-9041-0985e2b8127a.sql",
@@ -2194,7 +2195,8 @@
     "20280105120000_purchase_delete_recycles_reentered_new_products.sql",
     "20280106120000_rename_sale_number.sql",
     "20280107120000_pending_sale_order_items.sql",
-    "20280108120000_sale_order_bill_links.sql"
+    "20280108120000_sale_order_bill_links.sql",
+    "20280109120000_eway_bill_delivery_place.sql"
   ],
   "duplicateVersions": [
     {
