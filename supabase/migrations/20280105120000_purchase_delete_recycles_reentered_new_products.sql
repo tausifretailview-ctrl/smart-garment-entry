@@ -1,0 +1,114 @@
+-- SQL 221: Purchase bill delete recycles new products even after an earlier deleted bill (Dec 2026).
+--
+-- Report (Tausif, 25 Dec 2026): a user adds new products on a purchase, deletes the purchase,
+-- makes a new purchase with + Add New Product again, and Product Master then has the product
+-- twice: one at 0 stock, one with the stock.
+--
+-- soft_delete_purchase_bill already moves a product master to the Recycle Bin with the bill when
+-- the bill created it and it has no other history (SQL of 31 Oct 2026). The "no other history"
+-- check counted purchase lines of ANY other bill, also bills already in the Recycle Bin. So a
+-- product that had been on an earlier deleted bill counted as "bought before" and was kept.
+--
+-- Change: only live lines on live bills count as other purchase history. Restoring a deleted bill
+-- from the Recycle Bin still brings its products back (restore_purchase_bill undeletes them).
+-- Sales, returns, orders, quotations, challans and opening stock still keep the product, deleted
+-- or not, because restoring those does not bring a product back.
+--
+-- Only this helper is replaced; soft_delete_purchase_bill (as patched on the database) is untouched.
+-- Safe to run more than once.
+
+CREATE OR REPLACE FUNCTION public._product_is_new_without_other_history(
+  p_organization_id uuid,
+  p_product_id uuid,
+  p_bill_id uuid
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT
+    NOT EXISTS (
+      SELECT 1
+      FROM public.purchase_items pi
+      JOIN public.purchase_bills pb ON pb.id = pi.bill_id
+      WHERE pi.product_id = p_product_id
+        AND pi.bill_id IS DISTINCT FROM p_bill_id
+        AND pi.deleted_at IS NULL
+        AND pb.deleted_at IS NULL
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM public.sale_items si
+      WHERE si.product_id = p_product_id
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM public.sale_items si
+      JOIN public.product_variants pv ON pv.id = si.variant_id
+      WHERE pv.product_id = p_product_id
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM public.sale_return_items sri
+      WHERE sri.product_id = p_product_id
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM public.purchase_return_items pri
+      WHERE pri.product_id = p_product_id
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM public.purchase_order_items poi
+      WHERE poi.product_id = p_product_id
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM public.quotation_items qi
+      WHERE qi.product_id = p_product_id
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM public.sale_order_items soi
+      WHERE soi.product_id = p_product_id
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM public.delivery_challan_items dci
+      WHERE dci.product_id = p_product_id
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM public.product_variants pv
+      WHERE pv.product_id = p_product_id
+        AND COALESCE(pv.opening_qty, 0) > 0
+    )
+    AND (
+      COALESCE((SELECT p.created_in_purchase FROM public.products p WHERE p.id = p_product_id), false)
+      OR EXISTS (
+        SELECT 1
+        FROM public.products p
+        JOIN public.purchase_bills pb ON pb.id = p_bill_id
+        WHERE p.id = p_product_id
+          AND p.organization_id = p_organization_id
+          AND p.created_at >= pb.created_at - INTERVAL '2 hours'
+      )
+    );
+$$;
+
+COMMENT ON FUNCTION public._product_is_new_without_other_history(uuid, uuid, uuid) IS
+  'True when this product master was born on p_bill_id: no live purchase line on another live bill, no sale/return/order history, no opening stock, and either created_in_purchase or created within 2 hours of the bill (SQL 221).';
+
+REVOKE EXECUTE ON FUNCTION public._product_is_new_without_other_history(uuid, uuid, uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public._product_is_new_without_other_history(uuid, uuid, uuid) FROM anon;
+GRANT EXECUTE ON FUNCTION public._product_is_new_without_other_history(uuid, uuid, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public._product_is_new_without_other_history(uuid, uuid, uuid) TO service_role;
+
+-- Result: is the delete step on this database? Both columns should say yes.
+SELECT
+  (pg_get_functiondef('public.soft_delete_purchase_bill(uuid, uuid)'::regprocedure)
+     ILIKE '%_product_is_new_without_other_history%') AS bill_delete_recycles_new_products,
+  (pg_get_functiondef('public._product_is_new_without_other_history(uuid, uuid, uuid)'::regprocedure)
+     ILIKE '%pb.deleted_at IS NULL%') AS sql221_installed;
