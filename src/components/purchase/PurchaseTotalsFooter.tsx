@@ -118,24 +118,24 @@ export const PurchaseTotalsFooter = memo(function PurchaseTotalsFooter({
 
           {sep}
 
-          {/* Disc / Taxable / GST in two short lines, so Gross and Net are not shown twice. */}
+          {/* Taxable (+ Charges) / Disc · GST in two short lines, so Gross and Net are not shown twice. */}
           <div
             data-testid="purchase-footer-breakdown"
-            className="purchase-footer-breakdown flex flex-col justify-center gap-0.5 font-mono text-[13px] leading-tight text-slate-300 whitespace-nowrap"
+            className="purchase-footer-breakdown flex flex-col justify-center gap-0.5 font-mono text-[16px] font-bold leading-[1.15] text-slate-200 whitespace-nowrap"
           >
             <div className="flex items-center gap-2">
-              <span>Disc <span className="text-red-300 font-extrabold">₹{totalDisc.toFixed(0)}</span></span>
-              <span className="text-slate-600">·</span>
               <span>Taxable <span className="text-white font-bold">₹{inr2(taxableAmount)}</span></span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span>GST <span className="text-white font-extrabold">₹{inr2(gstAmount)}</span></span>
               {otherCharges !== 0 && (
                 <>
-                  <span className="text-slate-600">{otherCharges > 0 ? "+" : "−"}</span>
+                  <span className="text-slate-500">{otherCharges > 0 ? "+" : "−"}</span>
                   <span>Charges <span className="text-white font-extrabold">₹{inr2(Math.abs(otherCharges))}</span></span>
                 </>
               )}
+            </div>
+            <div className="flex items-center gap-2">
+              <span>Disc <span className="text-red-300 font-extrabold">₹{totalDisc.toFixed(0)}</span></span>
+              <span className="text-slate-500">·</span>
+              <span>GST <span className="text-white font-extrabold">₹{inr2(gstAmount)}</span></span>
             </div>
           </div>
 

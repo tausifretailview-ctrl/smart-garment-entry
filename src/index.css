@@ -5545,9 +5545,15 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
     height: 2.5rem !important;
   }
   .bill-text-premium.purchase-bill-readable .purchase-footer-one-row .purchase-footer-breakdown,
-  .bill-text-premium.purchase-bill-readable .purchase-footer-one-row .purchase-footer-breakdown .text-\[13px\] {
-    font-size: 13px !important;
-    font-weight: 600 !important;
+  .bill-text-premium.purchase-bill-readable .purchase-footer-one-row .purchase-footer-breakdown .text-\[16px\] {
+    font-size: 16px !important;
+    font-weight: 700 !important;
+    line-height: 1.15 !important;
+  }
+  /* Disc / Taxable / GST amounts: a step bigger than their labels so they read at a glance. */
+  .bill-text-premium.purchase-bill-readable .purchase-footer-one-row .purchase-footer-breakdown span span {
+    font-size: 18px !important;
+    font-weight: 800 !important;
   }
   .bill-text-premium.purchase-bill-readable .purchase-footer-one-row .purchase-footer-label {
     font-size: 15px !important;
