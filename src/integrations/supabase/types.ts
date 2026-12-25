@@ -10360,6 +10360,43 @@ export type Database = {
           },
         ]
       }
+      sale_order_bill_links: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          order_id: string
+          organization_id: string
+          qty: number
+          released_at: string | null
+          sale_id: string
+          sale_order_item_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          order_id: string
+          organization_id: string
+          qty: number
+          released_at?: string | null
+          sale_id: string
+          sale_order_item_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          order_id?: string
+          organization_id?: string
+          qty?: number
+          released_at?: string | null
+          sale_id?: string
+          sale_order_item_id?: string
+        }
+        Relationships: []
+      }
       sale_order_items: {
         Row: {
           barcode: string | null
@@ -17463,6 +17500,42 @@ export type Database = {
         Args: { p_org_id: string }
         Returns: Json
       }
+      get_pending_sale_order_items: {
+        Args: { p_from?: string; p_org_id: string; p_to?: string }
+        Returns: {
+          acceptance_status: string
+          barcode: string
+          brand: string
+          category: string
+          color: string
+          created_by: string
+          customer_id: string
+          customer_name: string
+          customer_phone: string
+          expected_delivery_date: string
+          fulfilled_qty: number
+          gst_percent: number
+          hsn_code: string
+          last_pur_price: number
+          line_id: string
+          on_po_qty: number
+          order_date: string
+          order_id: string
+          order_number: string
+          order_qty: number
+          order_status: string
+          pending_qty: number
+          product_id: string
+          product_name: string
+          salesman: string
+          size: string
+          stock_qty: number
+          supplier_id: string
+          supplier_name: string
+          unit_price: number
+          variant_id: string
+        }[]
+      }
       get_pnl_aggregates: {
         Args: { p_from_date: string; p_org_id: string; p_to_date: string }
         Returns: Json
@@ -18231,6 +18304,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      link_sale_to_order_lines: {
+        Args: { p_links: Json; p_org_id: string; p_sale_id: string }
+        Returns: number
+      }
       log_audit: {
         Args: {
           p_action: string
@@ -18697,6 +18774,10 @@ export type Database = {
         }
         Returns: Json
       }
+      rename_sale_number: {
+        Args: { p_new_number: string; p_sale_id: string }
+        Returns: string
+      }
       repack_stock: {
         Args: {
           p_from_qty: number
@@ -18831,6 +18912,10 @@ export type Database = {
       sale_lines_change_text: {
         Args: { p_new: Json; p_old: Json }
         Returns: Json
+      }
+      sale_order_links_apply: {
+        Args: { p_back: boolean; p_sale_id: string }
+        Returns: undefined
       }
       sale_settlement_tolerance: {
         Args: Record<PropertyKey, never>
