@@ -81,3 +81,26 @@ test("Convert to Sale Bill: an order converted on another screen meanwhile is no
   expect(backend.rpcCalls("generate_sale_number_atomic")).toHaveLength(0);
   expect(backend.calls.filter((c) => c.kind !== "rpc" && ["sales", "sale_items", "sale_order_items"].includes(c.name))).toHaveLength(0);
 });
+
+test("Convert to Sale Bill with Allow Sale Without Stock on bills the full pending qty", async ({ page, backend }) => {
+  seed(backend);
+  Object.assign(backend.tables.product_variants[0], { stock_qty: 1 });
+  Object.assign(backend.tables.settings[0], { sale_settings: { allow_negative_stock_sale: true } });
+  const { dialog, create } = await openConvert(page);
+  await expect(dialog.getByTestId("conversion-negative-stock")).toHaveText("Negative stock (-2)");
+  await create.click();
+  await expect(page.getByText("Sale Bill INV/26-27/101 created from order", { exact: true }).first()).toBeVisible();
+  const save = backend.rpcCalls("save_sale_with_items_atomic")[0];
+  expect((save.p_items as Array<{ quantity: number }>)[0].quantity).toBe(3);
+  expect(backend.calls.find((c) => c.kind === "update" && c.name === "sale_order_items")?.body).toEqual({ pending_qty: 0, fulfilled_qty: 3 });
+});
+
+test("Convert to Sale Bill with Allow Sale Without Stock off still stops at stock", async ({ page, backend }) => {
+  seed(backend);
+  Object.assign(backend.tables.product_variants[0], { stock_qty: 1 });
+  const { create } = await openConvert(page);
+  await create.click();
+  await expect(page.getByText("Sale Bill INV/26-27/101 created from order", { exact: true }).first()).toBeVisible();
+  const save = backend.rpcCalls("save_sale_with_items_atomic")[0];
+  expect((save.p_items as Array<{ quantity: number }>)[0].quantity).toBe(1);
+});

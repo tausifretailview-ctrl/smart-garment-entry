@@ -4,6 +4,7 @@ import { SaleOrderHistoryDialog } from "@/components/SaleOrderHistoryDialog";
 import { useIsRestoring, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useSettings } from "@/hooks/useSettings";
+import { isNegativeStockSaleAllowed } from "@/utils/negativeStockSale";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { Card, CardHeader, CardContent, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -331,6 +332,9 @@ export default function SaleOrderDashboard() {
 
   // Fetch settings for print (centralized, cached 5min)
   const { data: settings } = useSettings();
+  // Settings > Sale "Allow Sale Without Stock": Convert to Sale Bill may bill the full pending
+  // qty and the stock goes negative (Dec 2026, ARK COLLECTION: bill 948 of 948, not 945).
+  const allowNegativeStock = isNegativeStockSaleAllowed((settings as { sale_settings?: unknown } | null)?.sale_settings);
 
   // Wait until typing pauses before querying: each keystroke used to run a new
   // list fetch with an exact row count.
@@ -664,7 +668,7 @@ export default function SaleOrderDashboard() {
         const boundStockQty = Number(variantMeta?.stock_qty) || 0;
         const totalStockQty = Math.max(boundStockQty, groupOnHand);
         const pendingQty = Number(item.pending_qty) || 0;
-        const maxConvert = Math.min(pendingQty, totalStockQty);
+        const maxConvert = allowNegativeStock ? pendingQty : Math.min(pendingQty, totalStockQty);
         return {
           id: item.id,
           product_name: item.product_name,
@@ -725,7 +729,7 @@ export default function SaleOrderDashboard() {
           stockKey: `${it.product_id}|${String(it.color ?? "").trim().toLowerCase()}|${sizeMatrixKey(it.size)}`,
         };
       });
-      setConversionItems(sorted.length > 1 ? shareStockAcrossLines(tagged) : tagged);
+      setConversionItems(sorted.length > 1 ? shareStockAcrossLines(tagged, allowNegativeStock) : tagged);
       setConversionOrders(sorted);
     } catch (error: any) {
       setShowConversionDialog(false);
@@ -790,7 +794,7 @@ export default function SaleOrderDashboard() {
       toast({ title: "Error", description: "No items selected for conversion", variant: "destructive" });
       return;
     }
-    const overStock = conversionOrders.length > 1 ? overStockLine(itemsToConvert) : null;
+    const overStock = conversionOrders.length > 1 && !allowNegativeStock ? overStockLine(itemsToConvert) : null;
     if (overStock) {
       toast({
         title: "More than stock",
@@ -1899,7 +1903,7 @@ export default function SaleOrderDashboard() {
               </TableHeader>
               <TableBody>
                 {conversionItems.map((item, index) => {
-                  const canConvert = item.stock_qty > 0;
+                  const canConvert = allowNegativeStock || item.stock_qty > 0;
                   return (
                     <TableRow key={item.id} className={!canConvert ? "opacity-50" : ""}>
                       <TableCell>
@@ -1928,16 +1932,16 @@ export default function SaleOrderDashboard() {
                         <Input
                           type="number"
                           min="0"
-                          max={Math.min(item.pending_qty, item.stock_qty)}
+                          max={allowNegativeStock ? item.pending_qty : Math.min(item.pending_qty, item.stock_qty)}
                           value={item.convert_qty}
                           disabled={!canConvert}
                           onChange={(e) => {
                             const newItems = [...conversionItems];
-                            newItems[index].convert_qty = Math.min(
+                            newItems[index].convert_qty = Math.max(0, Math.min(
                               parseInt(e.target.value) || 0,
                               item.pending_qty,
-                              item.stock_qty
-                            );
+                              allowNegativeStock ? item.pending_qty : item.stock_qty
+                            ));
                             setConversionItems(newItems);
                           }}
                           className="w-20 h-8"
@@ -1948,6 +1952,11 @@ export default function SaleOrderDashboard() {
                           <div className="flex items-center gap-1 text-green-600">
                             <CheckCircle className="h-4 w-4" />
                             Full
+                          </div>
+                        ) : allowNegativeStock && item.convert_qty > Math.max(0, item.stock_qty) ? (
+                          <div className="flex items-center gap-1 text-amber-700" title="Allow Sale Without Stock is on: this qty is billed and stock goes negative" data-testid="conversion-negative-stock">
+                            <AlertTriangle className="h-4 w-4" />
+                            Negative stock ({Math.max(0, item.stock_qty) - item.convert_qty})
                           </div>
                         ) : item.stock_qty > 0 ? (
                           <div className="flex items-center gap-1 text-orange-600">

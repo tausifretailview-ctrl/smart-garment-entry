@@ -175,9 +175,15 @@ export function convertedFromNote(orderNumbers: readonly string[]): string {
  */
 export function shareStockAcrossLines<T extends { stockKey: string; pending_qty: number; stock_qty: number }>(
   lines: readonly T[],
+  /** Settings > Sale "Allow Sale Without Stock": every line takes its full pending qty. */
+  allowNegativeStock = false,
 ): Array<T & { convert_qty: number; selected: boolean }> {
   const used = new Map<string, number>();
   return lines.map((l) => {
+    if (allowNegativeStock) {
+      const all = Math.max(0, l.pending_qty);
+      return { ...l, convert_qty: all, selected: all > 0 };
+    }
     const left = Math.max(0, l.stock_qty - (used.get(l.stockKey) ?? 0));
     const qty = Math.max(0, Math.min(l.pending_qty, left));
     used.set(l.stockKey, (used.get(l.stockKey) ?? 0) + qty);
