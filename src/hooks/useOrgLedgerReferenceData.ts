@@ -83,7 +83,10 @@ function runOrgLedgerReferenceInvalidation(queryClient: QueryClient, organizatio
   queryClient.invalidateQueries({ queryKey: [LEGACY_ACCOUNTS_SALES_SUMMARY_QUERY_KEY, organizationId] });
   queryClient.invalidateQueries({ queryKey: ["customer-ledger", organizationId] });
   queryClient.invalidateQueries({ queryKey: ["outstanding-dashboard", organizationId] });
-  queryClient.invalidateQueries({ queryKey: ["activity-center-payments", organizationId] });
+  // Not "activity-center-payments": the bell's dues badge is mounted on every screen, so
+  // invalidating it here re-ran the all-time Sales totals (get_invoice_dashboard_stats, ~0.4 s)
+  // after every bill of every counter. It refreshes on its own every 10 minutes instead
+  // (Phase 2 check, 25 Dec 2026: ~28k calls in 5 days, the second-heaviest call).
 }
 
 type UseOrgLedgerReferenceDataOptions = {

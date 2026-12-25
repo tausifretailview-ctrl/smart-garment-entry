@@ -99,6 +99,9 @@ import { useSettings } from "@/hooks/useSettings";
 import { Button } from "@/components/ui/button";
 import { AlertCircle, RefreshCw } from "lucide-react";
 
+/** "userId:orgId" pairs whose dashboards were already warmed in this browser tab (see the warm-up effect). */
+const warmedDashboardOrgs = new Set<string>();
+
 /** Sentinel — no cached pane is active while a bill-entry screen uses <Outlet>. */
 const TAB_CACHE_INACTIVE = "__none__";
 
@@ -428,18 +431,28 @@ export const OrgLayout = () => {
     // DC User: dashboards load with its own DC-only keys; the shared warm-up keys are not for it.
     if (isDcUser) return;
 
+    // Once per shop per browser tab. This effect re-runs whenever permissions settle again, and each
+    // run asked the database for the POS totals (get_pos_dashboard_stats, ~0.7 s) and the Sales list
+    // even for a cashier who never opens those dashboards (Phase 2 check, 25 Dec 2026: the POS totals
+    // were the heaviest call, ~28k in 5 days).
+    const warmKey = `${user.id}:${orgId}`;
+    if (warmedDashboardOrgs.has(warmKey)) return;
+    const can = (menu: string) => permissions === null || hasMenuAccess(menu);
     const warm = () => {
+      warmedDashboardOrgs.add(warmKey);
       // Do not prefetch Main Dashboard KPIs when User Rights disables main_dashboard.
-      if (permissions === null || hasMenuAccess("main_dashboard")) {
+      if (can("main_dashboard")) {
         prefetchMainDashboardQueries(queryClient, orgId);
       }
-      prefetchPosDashboardQueries(queryClient, supabase, orgId);
-      const salesOpts = invoiceDashboardPrefetchQueryOptions(supabase, orgId);
-      void queryClient.prefetchQuery({
-        ...salesOpts,
-        staleTime: 30_000,
-      });
-      prefetchPurchaseDashboardQueries(queryClient, supabase, orgId);
+      if (can("pos_dashboard")) prefetchPosDashboardQueries(queryClient, supabase, orgId);
+      if (can("sales_invoice_dashboard")) {
+        const salesOpts = invoiceDashboardPrefetchQueryOptions(supabase, orgId);
+        void queryClient.prefetchQuery({
+          ...salesOpts,
+          staleTime: 30_000,
+        });
+      }
+      if (can("purchase_dashboard")) prefetchPurchaseDashboardQueries(queryClient, supabase, orgId);
     };
 
     if (typeof requestIdleCallback !== "undefined") {
