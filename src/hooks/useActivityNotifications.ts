@@ -19,6 +19,9 @@ import {
   fetchActivityWhatsAppPreview,
 } from "@/utils/activityCenterData";
 
+/** Dues badge refresh: at most every 10 minutes (not after every bill). */
+export const ACTIVITY_PAYMENTS_STALE_MS = 10 * 60 * 1000;
+
 export type ActivityTab = "all" | ActivityCategory;
 
 export interface ActivityNotificationItem {
@@ -99,7 +102,11 @@ export function useActivityNotifications(
     queryKey: [ACTIVITY_CENTER_PAYMENTS_KEY, orgId],
     queryFn: () => fetchActivityPaymentSummary(orgId!),
     enabled: enabled && !!orgId && canPayments,
-    staleTime: STALE_REFERENCE,
+    // All-time pending totals: heavy on a big shop and not needed to the minute for a badge.
+    staleTime: ACTIVITY_PAYMENTS_STALE_MS,
+    // Bills no longer invalidate it (see useOrgLedgerReferenceData), so it refreshes on this timer
+    // instead; React Query skips the timer while the browser tab is hidden.
+    refetchInterval: ACTIVITY_PAYMENTS_STALE_MS,
     refetchOnWindowFocus: false,
   });
 
