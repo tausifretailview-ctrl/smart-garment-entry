@@ -18,7 +18,17 @@ import { Table, TableBody, TableCell, TableHead, TableRow } from "@/components/u
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { format, startOfMonth, endOfMonth, startOfQuarter, endOfQuarter, startOfYear, endOfYear } from "date-fns";
-import { TrendingUp, CheckCircle, Download, Plus, Trash2, ArrowLeft, RefreshCw, AlertTriangle } from "lucide-react";
+import { TrendingUp, CheckCircle, Download, Plus, Trash2, ArrowLeft, RefreshCw, AlertTriangle, Undo2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { ListTableSkeleton } from "@/components/skeletons/ListPageSkeleton";
 import { cn } from "@/lib/utils";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
@@ -97,6 +107,8 @@ export default function SalesmanCommission() {
   const [customStart, setCustomStart] = useState(todayYmd);
   const [customEnd, setCustomEnd] = useState(todayYmd);
   const [filterSalesman, setFilterSalesman] = useState("all");
+  // "Mark Unpaid" asks once before moving paid commission back to pending.
+  const [unpayTarget, setUnpayTarget] = useState<{ ids: string[]; label: string; amount: number } | null>(null);
   const [filterStatus, setFilterStatus] = useState("all");
   const [txSearch, setTxSearch] = useState("");
   const [activeTab, setActiveTab] = useState("overview");
@@ -428,6 +440,29 @@ export default function SalesmanCommission() {
     },
   });
 
+  // Undo a mistaken "Mark Paid": back to pending and clear the paid date.
+  const markUnpaid = useMutation({
+    mutationFn: async (ids: string[]) => {
+      for (let i = 0; i < ids.length; i += 150) {
+        const { error } = await (supabase.from("salesman_commissions" as any) as any)
+          .update({ payment_status: "pending", paid_date: null })
+          .eq("organization_id", currentOrganization!.id)
+          .eq("payment_status", "paid")
+          .in("id", ids.slice(i, i + 150));
+        if (error) throw error;
+      }
+      return ids.length;
+    },
+    onSuccess: (count: number) => {
+      void queryClient.invalidateQueries({ queryKey: ["salesman-commissions-page"] });
+      toast({ title: "Marked as unpaid", description: `${count} bill${count === 1 ? "" : "s"} moved back to pending` });
+    },
+    onError: (e: any) => {
+      void queryClient.invalidateQueries({ queryKey: ["salesman-commissions-page"] });
+      toast({ title: "Could not mark as unpaid", description: e?.message || String(e), variant: "destructive" });
+    },
+  });
+
   const resetRuleForm = () => {
     setShowRuleDialog(false);
     setEditingRule(null);
@@ -668,6 +703,23 @@ export default function SalesmanCommission() {
                               <CheckCircle className="h-3 w-3 mr-1" />Mark Paid
                             </Button>
                           )}
+                          {s.paid > 0 && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 text-xs ml-1 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                              disabled={markUnpaid.isPending}
+                              title="Paid by mistake? Move this salesman's paid commission back to pending"
+                              onClick={() => {
+                                const paidIds = enrichedCommissions
+                                  .filter((c) => c.employee_name === s.name && c.payment_status === "paid")
+                                  .map((c) => c.id);
+                                if (paidIds.length > 0) setUnpayTarget({ ids: paidIds, label: s.name, amount: s.paid });
+                              }}
+                            >
+                              <Undo2 className="h-3 w-3 mr-1" />Mark Unpaid
+                            </Button>
+                          )}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -804,6 +856,23 @@ export default function SalesmanCommission() {
                           >
                             {String(c.payment_status || "")}
                           </Badge>
+                          {c.payment_status === "paid" && (
+                            <button
+                              type="button"
+                              className="ml-1 inline-flex items-center rounded p-0.5 text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                              title="Mark this bill unpaid"
+                              disabled={markUnpaid.isPending}
+                              onClick={() =>
+                                setUnpayTarget({
+                                  ids: [c.id],
+                                  label: `${String(c.employee_name || "")} · ${String(c.sale_number || "")}`,
+                                  amount: c.displayCommission,
+                                })
+                              }
+                            >
+                              <Undo2 className="h-3 w-3" />
+                            </button>
+                          )}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -962,6 +1031,32 @@ export default function SalesmanCommission() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <AlertDialog open={!!unpayTarget} onOpenChange={(open) => !open && setUnpayTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Mark commission as unpaid?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {unpayTarget
+                ? `${unpayTarget.label}: ${unpayTarget.ids.length} paid bill${unpayTarget.ids.length === 1 ? "" : "s"} (${fmt(
+                    unpayTarget.amount,
+                  )}) in the selected period will go back to Pending and the paid date will be cleared.`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-rose-600 hover:bg-rose-700"
+              onClick={() => {
+                if (unpayTarget) markUnpaid.mutate(unpayTarget.ids);
+                setUnpayTarget(null);
+              }}
+            >
+              Mark Unpaid
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
