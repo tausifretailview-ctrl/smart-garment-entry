@@ -582,6 +582,110 @@ export type Database = {
         }
         Relationships: []
       }
+      backup_jindal_none_sizes_25dec: {
+        Row: {
+          active: boolean | null
+          barcode: string | null
+          barcode_source: string | null
+          color: string | null
+          created_at: string | null
+          current_stock: number | null
+          deleted_at: string | null
+          deleted_by: string | null
+          group_stock_key: string | null
+          id: string | null
+          is_dc_product: boolean | null
+          last_purchase_date: string | null
+          last_purchase_mrp: number | null
+          last_purchase_pur_price: number | null
+          last_purchase_sale_price: number | null
+          mrp: number | null
+          opening_qty: number | null
+          organization_id: string | null
+          pack_pcs: number | null
+          product_id: string | null
+          pur_price: number | null
+          sale_price: number | null
+          size: string | null
+          stock_qty: number | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean | null
+          barcode?: string | null
+          barcode_source?: string | null
+          color?: string | null
+          created_at?: string | null
+          current_stock?: number | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          group_stock_key?: string | null
+          id?: string | null
+          is_dc_product?: boolean | null
+          last_purchase_date?: string | null
+          last_purchase_mrp?: number | null
+          last_purchase_pur_price?: number | null
+          last_purchase_sale_price?: number | null
+          mrp?: number | null
+          opening_qty?: number | null
+          organization_id?: string | null
+          pack_pcs?: number | null
+          product_id?: string | null
+          pur_price?: number | null
+          sale_price?: number | null
+          size?: string | null
+          stock_qty?: number | null
+          updated_at?: string | null
+        }
+        Update: {
+          active?: boolean | null
+          barcode?: string | null
+          barcode_source?: string | null
+          color?: string | null
+          created_at?: string | null
+          current_stock?: number | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          group_stock_key?: string | null
+          id?: string | null
+          is_dc_product?: boolean | null
+          last_purchase_date?: string | null
+          last_purchase_mrp?: number | null
+          last_purchase_pur_price?: number | null
+          last_purchase_sale_price?: number | null
+          mrp?: number | null
+          opening_qty?: number | null
+          organization_id?: string | null
+          pack_pcs?: number | null
+          product_id?: string | null
+          pur_price?: number | null
+          sale_price?: number | null
+          size?: string | null
+          stock_qty?: number | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      backup_jindal_size_group_20dec: {
+        Row: {
+          old_size_group_id: string | null
+          product_id: string | null
+          saved_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          old_size_group_id?: string | null
+          product_id?: string | null
+          saved_at?: string | null
+        }
+        Update: {
+          old_size_group_id?: string | null
+          product_id?: string | null
+          saved_at?: string | null
+        }
+        Relationships: []
+      }
       backup_logs: {
         Row: {
           backup_type: string
@@ -651,6 +755,28 @@ export type Database = {
             referencedColumns: ["organization_id"]
           },
         ]
+      }
+      backup_unsaved_purchase_products_25dec: {
+        Row: {
+          organization_id: string | null
+          product_id: string
+          product_name: string | null
+          recycled_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          organization_id?: string | null
+          product_id: string
+          product_name?: string | null
+          recycled_at?: string | null
+        }
+        Update: {
+          organization_id?: string | null
+          product_id?: string
+          product_name?: string | null
+          recycled_at?: string | null
+        }
+        Relationships: []
       }
       balance_reconciliation_log: {
         Row: {
@@ -6795,6 +6921,43 @@ export type Database = {
           },
         ]
       }
+      offsite_backup_runs: {
+        Row: {
+          details: Json | null
+          error_message: string | null
+          finished_at: string | null
+          id: string
+          shops_copied: number
+          shops_failed: number
+          started_at: string
+          status: string
+          total_bytes: number
+        }
+        ComputedFields: never
+        Insert: {
+          details?: Json | null
+          error_message?: string | null
+          finished_at?: string | null
+          id?: string
+          shops_copied?: number
+          shops_failed?: number
+          started_at?: string
+          status?: string
+          total_bytes?: number
+        }
+        Update: {
+          details?: Json | null
+          error_message?: string | null
+          finished_at?: string | null
+          id?: string
+          shops_copied?: number
+          shops_failed?: number
+          started_at?: string
+          status?: string
+          total_bytes?: number
+        }
+        Relationships: []
+      }
       org_group_members: {
         Row: {
           group_id: string
@@ -6881,6 +7044,7 @@ export type Database = {
           share_barcodes: boolean
           share_customers: boolean
           share_points: boolean
+          share_stock: boolean
           share_suppliers: boolean
           share_whatsapp: boolean
           updated_at: string
@@ -6896,6 +7060,7 @@ export type Database = {
           share_barcodes?: boolean
           share_customers?: boolean
           share_points?: boolean
+          share_stock?: boolean
           share_suppliers?: boolean
           share_whatsapp?: boolean
           updated_at?: string
@@ -6910,6 +7075,7 @@ export type Database = {
           share_barcodes?: boolean
           share_customers?: boolean
           share_points?: boolean
+          share_stock?: boolean
           share_suppliers?: boolean
           share_whatsapp?: boolean
           updated_at?: string
@@ -8439,6 +8605,7 @@ export type Database = {
           current_stock: number | null
           deleted_at: string | null
           deleted_by: string | null
+          group_stock_key: string | null
           id: string
           is_dc_product: boolean | null
           last_purchase_date: string | null
@@ -8448,6 +8615,7 @@ export type Database = {
           mrp: number | null
           opening_qty: number | null
           organization_id: string
+          pack_pcs: number | null
           product_id: string
           pur_price: number | null
           sale_price: number | null
@@ -8465,6 +8633,7 @@ export type Database = {
           current_stock?: number | null
           deleted_at?: string | null
           deleted_by?: string | null
+          group_stock_key?: string | null
           id?: string
           is_dc_product?: boolean | null
           last_purchase_date?: string | null
@@ -8474,6 +8643,7 @@ export type Database = {
           mrp?: number | null
           opening_qty?: number | null
           organization_id: string
+          pack_pcs?: number | null
           product_id: string
           pur_price?: number | null
           sale_price?: number | null
@@ -8490,6 +8660,7 @@ export type Database = {
           current_stock?: number | null
           deleted_at?: string | null
           deleted_by?: string | null
+          group_stock_key?: string | null
           id?: string
           is_dc_product?: boolean | null
           last_purchase_date?: string | null
@@ -8499,6 +8670,7 @@ export type Database = {
           mrp?: number | null
           opening_qty?: number | null
           organization_id?: string
+          pack_pcs?: number | null
           product_id?: string
           pur_price?: number | null
           sale_price?: number | null
@@ -9343,6 +9515,7 @@ export type Database = {
           journal_error: string | null
           journal_status: string
           linked_bill_id: string | null
+          manual_lines: Json | null
           net_amount: number
           notes: string | null
           organization_id: string
@@ -9371,6 +9544,7 @@ export type Database = {
           journal_error?: string | null
           journal_status?: string
           linked_bill_id?: string | null
+          manual_lines?: Json | null
           net_amount?: number
           notes?: string | null
           organization_id: string
@@ -9398,6 +9572,7 @@ export type Database = {
           journal_error?: string | null
           journal_status?: string
           linked_bill_id?: string | null
+          manual_lines?: Json | null
           net_amount?: number
           notes?: string | null
           organization_id?: string
@@ -10616,6 +10791,7 @@ export type Database = {
           journal_error: string | null
           journal_status: string
           linked_sale_id: string | null
+          manual_lines: Json | null
           net_amount: number
           notes: string | null
           organization_id: string
@@ -10650,6 +10826,7 @@ export type Database = {
           journal_error?: string | null
           journal_status?: string
           linked_sale_id?: string | null
+          manual_lines?: Json | null
           net_amount?: number
           notes?: string | null
           organization_id: string
@@ -10683,6 +10860,7 @@ export type Database = {
           journal_error?: string | null
           journal_status?: string
           linked_sale_id?: string | null
+          manual_lines?: Json | null
           net_amount?: number
           notes?: string | null
           organization_id?: string
@@ -15801,6 +15979,11 @@ export type Database = {
         }
         Returns: Json
       }
+      _group_stock_busy: { Args: Record<PropertyKey, never>; Returns: boolean }
+      _group_stock_spread: {
+        Args: { p_group_id: string; p_overwrite: boolean; p_variant_id: string }
+        Returns: Json
+      }
       _held_cart_references_product: {
         Args: { p_held_cart_data: Json; p_product_id: string }
         Returns: boolean
@@ -15874,6 +16057,7 @@ export type Database = {
         Args: { p_organization_id: string }
         Returns: string
       }
+      _org_group_stock_sync: { Args: { p_group_id: string }; Returns: Json }
       _org_sale_receipt_settlement_by_sale: {
         Args: { p_organization_id: string }
         Returns: {
@@ -16158,6 +16342,43 @@ export type Database = {
         Args: { p_bill_id: string; p_items: Json }
         Returns: number
       }
+      business_insights_area: {
+        Args: { p_address: string; p_pin: string; p_place: string }
+        Returns: string
+      }
+      business_insights_bills: {
+        Args: {
+          p_end: string
+          p_hide_dc: boolean
+          p_only_dc: boolean
+          p_org_id: string
+          p_start: string
+        }
+        Returns: {
+          card: number
+          cash: number
+          customer_id: string
+          day: string
+          due: number
+          finance: number
+          id: string
+          is_pos: boolean
+          net: number
+          upi: number
+        }[]
+      }
+      business_insights_customer_groups: {
+        Args: { p_hide_dc: boolean; p_only_dc: boolean; p_org_id: string }
+        Returns: {
+          bills_12m: number
+          customer_id: string
+          first_day: string
+          grp: string
+          last_day: string
+          sales_12m: number
+          sales_all: number
+        }[]
+      }
       can_manage_user_rights: {
         Args: { p_organization_id: string; p_target_user_id: string }
         Returns: boolean
@@ -16425,6 +16646,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      dispatch_weekly_offsite_backup: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       dispatch_whatsapp_auto: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -16659,6 +16884,17 @@ export type Database = {
           units_sold: number
         }[]
       }
+      get_business_overview: {
+        Args: {
+          p_compare_from: string
+          p_compare_to: string
+          p_from: string
+          p_hide_dc?: boolean
+          p_org_id: string
+          p_to: string
+        }
+        Returns: Json
+      }
       get_category_performance: {
         Args: { p_end_date?: string; p_org_id: string; p_start_date?: string }
         Returns: {
@@ -16672,6 +16908,17 @@ export type Database = {
           stock_value: number
           units_sold: number
         }[]
+      }
+      get_customer_analysis: {
+        Args: {
+          p_compare_from: string
+          p_compare_to: string
+          p_from: string
+          p_hide_dc?: boolean
+          p_org_id: string
+          p_to: string
+        }
+        Returns: Json
       }
       get_customer_financial_snapshot: {
         Args: { p_customer_id: string; p_organization_id: string }
@@ -16706,6 +16953,27 @@ export type Database = {
           gross_outstanding_dr: number
           net_position: number
           outstanding_dr: number
+        }[]
+      }
+      get_customer_group_members: {
+        Args: { p_group: string; p_hide_dc?: boolean; p_org_id: string }
+        Returns: {
+          area: string
+          bills_12m: number
+          customer_id: string
+          customer_name: string
+          last_day: string
+          phone: string
+          sales_12m: number
+          sales_all: number
+        }[]
+      }
+      get_customer_last_activity: {
+        Args: { p_organization_id: string }
+        Returns: {
+          customer_id: string
+          last_order_date: string
+          last_payment_date: string
         }[]
       }
       get_customer_ledger_anomalies: {
@@ -17075,6 +17343,10 @@ export type Database = {
         Args: { p_organization_id: string }
         Returns: Json
       }
+      get_org_group_stock: {
+        Args: { p_organization_id: string }
+        Returns: Json
+      }
       get_org_group_whatsapp: {
         Args: { p_organization_id: string }
         Returns: Json
@@ -17152,7 +17424,33 @@ export type Database = {
           user_cancelled_at: string
         }[]
       }
+      get_outstanding_aging: {
+        Args: { p_organization_id: string }
+        Returns: {
+          age_current: number
+          age_d30: number
+          age_d60: number
+          age_d90: number
+          age_d90plus: number
+          customer_id: string
+          customer_name: string
+          due_current: number
+          due_d30: number
+          due_d60: number
+          due_d90: number
+          due_d90plus: number
+          invoice_count: number
+          max_overdue_days: number
+          oldest_days: number
+          phone: string
+          total_outstanding: number
+        }[]
+      }
       get_outstanding_summary: { Args: { p_org_id: string }; Returns: Json }
+      get_owner_sales_summary: {
+        Args: { p_end: string; p_organization_id: string; p_start: string }
+        Returns: Json
+      }
       get_payment_gateway_secret_status: {
         Args: { p_org_id: string }
         Returns: {
@@ -17351,6 +17649,7 @@ export type Database = {
           total_qty: number
         }[]
       }
+      get_public_product_reviews: { Args: { p_slug: string }; Returns: Json }
       get_public_spin: { Args: { p_sale_id: string }; Returns: Json }
       get_public_storefront: { Args: { p_slug: string }; Returns: Json }
       get_public_storefront_customer_perks: {
@@ -17967,6 +18266,15 @@ export type Database = {
         Args: { _identifier: string }
         Returns: boolean
       }
+      make_packets: {
+        Args: {
+          p_from_variant_id: string
+          p_lines: Json
+          p_notes?: string
+          p_organization_id: string
+        }
+        Returns: Json
+      }
       mark_shop_chat_read: {
         Args: { p_organization_id: string; p_other_organization_id: string }
         Returns: number
@@ -18110,6 +18418,10 @@ export type Database = {
         Args: { p_barcode: string; p_group_id: string }
         Returns: boolean
       }
+      org_group_copy_suppliers: {
+        Args: { p_group_id: string }
+        Returns: number
+      }
       org_group_initial_sync: {
         Args: {
           p_copy_customers: boolean
@@ -18129,6 +18441,7 @@ export type Database = {
         Args: { p_gst: string; p_phone: string }
         Returns: string
       }
+      org_group_supplier_name_key: { Args: { p_name: string }; Returns: string }
       org_group_whatsapp_follow: {
         Args: { p_group_id: string }
         Returns: number
@@ -18137,6 +18450,7 @@ export type Database = {
         Args: { p_organization_ids: string[] }
         Returns: undefined
       }
+      org_stock_group: { Args: { p_shop: string }; Returns: string }
       peek_fee_receipt_number: {
         Args: {
           p_fy_end_year?: number
@@ -18318,6 +18632,10 @@ export type Database = {
         Args: { p_variant_id: string }
         Returns: Json
       }
+      reconcile_variant_stock_qty_shop: {
+        Args: { p_variant_id: string }
+        Returns: Json
+      }
       record_app_timings: {
         Args: { p_org_id: string; p_rows: Json }
         Returns: number
@@ -18429,6 +18747,13 @@ export type Database = {
         Returns: boolean
       }
       reset_stock_from_transactions: {
+        Args: { p_organization_id: string }
+        Returns: {
+          details: Json
+          fixed_count: number
+        }[]
+      }
+      reset_stock_from_transactions_shop: {
         Args: { p_organization_id: string }
         Returns: {
           details: Json
@@ -18724,6 +19049,10 @@ export type Database = {
           p_organization_id: string
           p_share: boolean
         }
+        Returns: Json
+      }
+      set_org_group_stock: {
+        Args: { p_organization_id: string; p_share: boolean }
         Returns: Json
       }
       set_org_group_whatsapp: {
