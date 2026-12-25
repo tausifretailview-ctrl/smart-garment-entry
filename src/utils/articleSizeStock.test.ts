@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildArticleSizeStock, formatSizeQty } from "./articleSizeStock";
+import { articleNameOrFilter, buildArticleSizeStock, formatSizeQty } from "./articleSizeStock";
 
 const r = (product_name: string, mrp: number, color: string, size: string, stock_qty: number) => ({ product_name, brand: "DHL", mrp, color, size, stock_qty });
 
@@ -49,5 +49,23 @@ describe("buildArticleSizeStock look-alike names", () => {
     expect(articles).toHaveLength(1);
     expect(articles[0].article).toBe("BINGO VELCRO 11X1");
     expect(articles[0].total).toBe(10);
+  });
+});
+
+describe("articleNameOrFilter", () => {
+  it("builds one or-filter for several picked articles", () => {
+    expect(
+      articleNameOrFilter([
+        { text: "PUL136", exact: true },
+        { text: " 1990 ", exact: false },
+        { text: "  ", exact: false },
+      ]),
+    ).toBe('product_name.ilike."PUL136",product_name.ilike."%1990%"');
+  });
+  it("quotes names with commas and drops double quotes", () => {
+    expect(articleNameOrFilter([{ text: 'A,B "X"', exact: true }])).toBe('product_name.ilike."A,B X"');
+  });
+  it("is null when nothing is picked", () => {
+    expect(articleNameOrFilter([])).toBeNull();
   });
 });
