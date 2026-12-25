@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { uploadPhotoThumb, withThumbPaths } from "@/lib/photoThumbs";
 import { ImagePlus, Loader2, RefreshCw, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -65,7 +66,7 @@ export function WebsiteProductPhotosDialog({
     const path = url ? ownWebsitePhotoPath(url, orgId, listingId) : null;
     if (!path) return;
     try {
-      await supabase.storage.from(WEBSITE_PHOTOS_BUCKET).remove([path]);
+      await supabase.storage.from(WEBSITE_PHOTOS_BUCKET).remove(withThumbPaths([path]));
     } catch {
       /* the listing is already saved without it */
     }
@@ -98,6 +99,7 @@ export function WebsiteProductPhotosDialog({
         upsert: true,
       });
       if (error) throw error;
+      await uploadPhotoThumb(WEBSITE_PHOTOS_BUCKET, path, blob);
       const url = supabase.storage.from(WEBSITE_PHOTOS_BUCKET).getPublicUrl(path).data.publicUrl;
       if (index == null) {
         await save(addWebsitePhoto(photoUrls, url), "Photo added");

@@ -1,3 +1,4 @@
+import { thumbImgProps } from "@/lib/photoThumbs";
 import { useEffect, useMemo, useState } from "react";
 import type { EllaStorefrontProduct } from "./ellaProduct";
 import { addToEllaCart, ellaCartLineKey, type EllaCartLine } from "./ellaCart";
@@ -117,7 +118,7 @@ export function EllaProductSheet({
                         onClick={() => setImageIndex(i)}
                         aria-label={`View image ${i + 1}`}
                       >
-                        <img src={src} alt="" loading="lazy" decoding="async" />
+                        <img {...thumbImgProps(src)} alt="" loading="lazy" decoding="async" />
                       </button>
                     ))}
                   </div>

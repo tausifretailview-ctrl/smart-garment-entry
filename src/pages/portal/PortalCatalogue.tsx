@@ -1,3 +1,4 @@
+import { thumbImgProps } from "@/lib/photoThumbs";
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -251,7 +252,7 @@ export default function PortalCatalogue() {
                     {product.brand && <p className="text-xs text-muted-foreground">{product.brand}</p>}
                   </div>
                   {product.image_url && (
-                    <img src={product.image_url} alt="" className="h-12 w-12 rounded-lg object-cover ml-2 flex-shrink-0" />
+                    <img {...thumbImgProps(product.image_url)} alt="" className="h-12 w-12 rounded-lg object-cover ml-2 flex-shrink-0" />
                   )}
                 </div>
               </div>

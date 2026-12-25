@@ -8,6 +8,7 @@
  * price ("BABA SUIT" under 48 brands was 48 cards): the product and its photo are the same.
  */
 import { supabase } from "@/integrations/supabase/client";
+import { uploadPhotoThumb, withThumbPaths } from "@/lib/photoThumbs";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { isUsableImageUrl } from "@/lib/productImages";
 import { bestEffortWrite } from "@/lib/rollbackStep";
@@ -282,7 +283,7 @@ async function setPhotoForAll(orgId: string, card: CardRef, url: string | null):
     throw new Error(error.message || "Photo not saved");
   }
   const unused = (data ?? []).map((r) => storagePathFromUrl(String(r.unused_url ?? ""))).filter((x): x is string => !!x);
-  if (unused.length > 0) void supabase.storage.from("product-images").remove(unused);
+  if (unused.length > 0) void supabase.storage.from("product-images").remove(withThumbPaths(unused));
   return true;
 }
 
@@ -318,13 +319,14 @@ export async function saveColorPhoto(
     }
     await new Promise((r) => setTimeout(r, UPLOAD_RETRY_DELAYS_MS[attempt]));
   }
+  await uploadPhotoThumb("product-images", path, blob);
   onStep?.("saving");
   const url = supabase.storage.from("product-images").getPublicUrl(path).data.publicUrl;
 
   try {
     if (await setPhotoForAll(orgId, card, url)) return url;
   } catch (e) {
-    void supabase.storage.from("product-images").remove([path]);
+    void supabase.storage.from("product-images").remove(withThumbPaths([path]));
     throw e;
   }
 
@@ -335,13 +337,13 @@ export async function saveColorPhoto(
     ? await table.update({ image_url: url, updated_at: new Date().toISOString() } as never).eq("id", existing.id)
     : await table.insert({ organization_id: orgId, product_id: card.product_id, color: card.color.trim(), image_url: url } as never);
   if (error) {
-    void supabase.storage.from("product-images").remove([path]);
+    void supabase.storage.from("product-images").remove(withThumbPaths([path]));
     if (isMissingColorPhotoSql(error)) throw new Error("Run SQL 77 (colour photos) in the database first.");
     throw new Error(error.message || "Photo not saved");
   }
   if (existing) {
     const old = storagePathFromUrl(existing.image_url);
-    if (old) void supabase.storage.from("product-images").remove([old]);
+    if (old) void supabase.storage.from("product-images").remove(withThumbPaths([old]));
   }
   // Screens that show one photo per product (catalogue, reports) get the first colour photo.
   // Best effort: the colour photo is already saved.
@@ -368,7 +370,7 @@ export async function removeColorPhoto(orgId: string, card: CardRef): Promise<vo
   const { error } = await supabase.from("product_color_images" as never).delete().eq("id", existing.id);
   if (error) throw new Error(error.message || "Photo not removed");
   const old = storagePathFromUrl(existing.image_url);
-  if (old) void supabase.storage.from("product-images").remove([old]);
+  if (old) void supabase.storage.from("product-images").remove(withThumbPaths([old]));
 }
 
 /** Colour photos of these products, keyed by colorKey(product, colour). Empty before SQL 77. */

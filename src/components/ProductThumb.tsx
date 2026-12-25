@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ImageOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isUsableImageUrl } from "@/lib/productImages";
+import { thumbUrlFor } from "@/lib/photoThumbs";
 
 /**
  * Small product photo for report rows and the Field Sales app. Lazy-loaded; a missing or broken
@@ -20,8 +21,12 @@ export function ProductThumb({
   className?: string;
   onClick?: (e: React.MouseEvent<HTMLImageElement>) => void;
 }) {
-  const [failed, setFailed] = useState(false);
-  const show = isUsableImageUrl(url) && !failed;
+  // 0 = small copy, 1 = full photo (old photos have no small copy yet), 2 = placeholder.
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => setAttempt(0), [url]);
+  const small = isUsableImageUrl(url) ? thumbUrlFor(url) : "";
+  const src = attempt === 0 ? small : url ?? "";
+  const show = isUsableImageUrl(url) && attempt < 2;
   const box = { width: size, height: size };
   if (!show) {
     return (
@@ -36,11 +41,11 @@ export function ProductThumb({
   }
   return (
     <img
-      src={url!}
+      src={src}
       alt={alt}
       loading="lazy"
       decoding="async"
-      onError={() => setFailed(true)}
+      onError={() => setAttempt((a) => (a === 0 && small !== url ? 1 : 2))}
       onClick={onClick}
       className={cn("shrink-0 rounded-md border bg-white object-cover", onClick && "cursor-zoom-in", className)}
       style={box}
