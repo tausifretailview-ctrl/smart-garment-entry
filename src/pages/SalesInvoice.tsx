@@ -139,6 +139,7 @@ import {
 import { displaySaleStockQty } from "@/utils/productStockDisplay";
 import { format } from "date-fns";
 import { cn, sortSearchResults, buildProductDisplayName } from "@/lib/utils";
+import { SEARCH_CHIP, SEARCH_COMMAND_PRICE, SEARCH_COMMAND_ROW, searchStockChip } from "@/lib/searchRowStyles";
 import {
   buildProductTextOrFilter,
   expandProductSearchTerms,
@@ -7434,28 +7435,27 @@ Thank you for choosing us!`;
                         <CommandGroup>
                           {wholesaleSearchGroups.slice(0, productDisplayLimit).map((group) => {
                             const { product } = group.first;
-                            const chip = "px-1.5 py-0.5 rounded group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white";
                             const stockDisp = displaySaleStockQty(product.product_type, group.totalStock);
                             return (
                           <CommandItem
                             key={group.key}
                             value={group.key}
                             onSelect={() => pickWholesaleSearchGroup(group)}
-                            className="cursor-pointer py-2 group"
+                            className={SEARCH_COMMAND_ROW}
                             data-testid="sale-wholesale-search-row"
                           >
                             {/* Simple row (Tausif, 21 Dec): product name and size groups only; colours,
                                 prices and stock by size are in the window after picking it. */}
                             <div className="flex w-full items-center justify-between gap-2">
                               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                                <span className="truncate text-[15px] font-semibold group-data-[selected=true]:text-white">{product.product_name}</span>
+                                <span className="truncate text-[16px] font-bold">{product.product_name}</span>
                                 {group.sizeGroups.map((sg) => (
-                                  <span key={sg.key} className={`bg-primary/10 text-primary text-xs font-semibold ${chip}`}>
+                                  <span key={sg.key} className={SEARCH_CHIP.size}>
                                     {sg.label}
                                   </span>
                                 ))}
                               </div>
-                              <span className={`whitespace-nowrap text-xs ${stockDisp > 5 ? 'text-green-600' : 'text-orange-500'} group-data-[selected=true]:text-white/90`}>
+                              <span className={cn("whitespace-nowrap", searchStockChip(stockDisp))}>
                                 Stock: {stockDisp}
                               </span>
                             </div>
@@ -7473,39 +7473,39 @@ Thank you for choosing us!`;
                               lastAddFromBrowseRef.current = true;
                               void addProductToInvoice(product, variant);
                             }}
-                            className="cursor-pointer py-2 group"
+                            className={SEARCH_COMMAND_ROW}
                           >
                             <div className="flex flex-col w-full gap-1">
                               <div className="flex justify-between items-center">
                                 <div className="flex items-center gap-2">
-                                  <span className="font-medium group-data-[selected=true]:text-white">{product.product_name}</span>
+                                  <span className="text-[16px] font-bold">{product.product_name}</span>
                                   <WebsiteOnlineTag held={websiteHeld[variant.id]} className={ONLINE_TAG_IN_PICKED_ROW} />
                                   {product.size_range && (
-                                    <span className="text-xs px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white">
+                                    <span className={SEARCH_CHIP.size}>
                                       {product.size_range}
                                     </span>
                                   )}
                                 </div>
-                                <span className="font-semibold text-primary group-data-[selected=true]:text-white">₹{variant.sale_price}</span>
+                                <span className={cn("text-xl font-black tabular-nums", SEARCH_COMMAND_PRICE)}>₹{variant.sale_price}</span>
                               </div>
-                              <div className="flex justify-between items-center text-xs text-muted-foreground group-data-[selected=true]:text-white/80">
-                                <div className="flex gap-2 flex-wrap">
-                                  {product.brand && <span className="bg-muted px-1.5 py-0.5 rounded group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white">{product.brand}</span>}
-                                  {product.category && <span className="bg-muted px-1.5 py-0.5 rounded group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white">{product.category}</span>}
-                                  {product.style && <span className="bg-muted px-1.5 py-0.5 rounded group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white">{product.style}</span>}
+                              <div className="flex justify-between items-center text-[13px] font-semibold">
+                                <div className="flex gap-1 flex-wrap">
+                                  {product.brand && <span className={SEARCH_CHIP.brand}>{product.brand}</span>}
+                                  {product.category && <span className={SEARCH_CHIP.category}>{product.category}</span>}
+                                  {product.style && <span className={SEARCH_CHIP.style}>{product.style}</span>}
                                   {(variant.color || product.color) && (
-                                    <span className="bg-accent/50 text-accent-foreground px-1.5 py-0.5 rounded font-medium group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white">{variant.color || product.color}</span>
+                                    <span className={SEARCH_CHIP.color}>{variant.color || product.color}</span>
                                   )}
-                                  <span className="bg-primary/10 text-primary px-1.5 py-0.5 rounded font-medium group-data-[selected=true]:bg-white/25 group-data-[selected=true]:text-white">Size: {variant.size}</span>
+                                  <span className={SEARCH_CHIP.size}>Size: {variant.size}</span>
                                 </div>
                                 <div className="flex gap-2 items-center">
                                   {variant.mrp && variant.mrp !== variant.sale_price && (
-                                    <span className="line-through group-data-[selected=true]:text-white/70">MRP: ₹{variant.mrp}</span>
+                                    <span className="line-through">MRP: ₹{variant.mrp}</span>
                                   )}
                                   {(() => {
                                     const stockDisp = displaySaleStockQty(product.product_type, variant.stock_qty);
                                     return (
-                                  <span className={`${stockDisp > 5 ? 'text-green-600' : 'text-orange-500'} group-data-[selected=true]:text-white/90`}>
+                                  <span className={searchStockChip(stockDisp)}>
                                     Stock: {stockDisp}
                                   </span>
                                     );
