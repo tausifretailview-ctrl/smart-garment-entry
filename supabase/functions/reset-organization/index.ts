@@ -164,7 +164,11 @@ Deno.serve(async (req) => {
     const deletedCounts: Record<string, number> = { ...(result?.deletedCounts ?? {}) };
     for (const bucket of ORG_STORAGE_BUCKETS) {
       try {
-        deletedCounts[`storage:${bucket}`] = await removeOrgFolder(adminClient, bucket, organizationId);
+        deletedCounts[`storage:${bucket}`] = await removeOrgFolder(
+          adminClient as unknown as ReturnType<typeof createClient>,
+          bucket,
+          organizationId,
+        );
       } catch (err: any) {
         errors.push(`storage ${bucket}: ${err?.message ?? err}`);
       }

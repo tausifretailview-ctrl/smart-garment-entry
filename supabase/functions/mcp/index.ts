@@ -31,8 +31,8 @@ var list_my_organizations_default = defineTool2({
       return { content: [{ type: "text", text: "Not authenticated" }], isError: true };
     }
     const supabase = createClient(
-      process.env.SUPABASE_URL,
-      process.env.SUPABASE_PUBLISHABLE_KEY,
+      process.env.SUPABASE_URL!,
+      process.env.SUPABASE_PUBLISHABLE_KEY!,
       {
         global: { headers: { Authorization: `Bearer ${ctx.getToken()}` } },
         auth: { persistSession: false, autoRefreshToken: false }
@@ -42,13 +42,18 @@ var list_my_organizations_default = defineTool2({
     if (error) {
       return { content: [{ type: "text", text: error.message }], isError: true };
     }
-    const rows = (data ?? []).map((m) => ({
-      id: m.organizations?.id,
-      name: m.organizations?.name,
-      slug: m.organizations?.slug,
-      type: m.organizations?.organization_type,
-      role: m.role
-    }));
+    const rows = (data ?? []).map((m) => {
+      const org = m.organizations as unknown as
+        | { id?: string; name?: string; slug?: string; organization_type?: string }
+        | null;
+      return {
+        id: org?.id,
+        name: org?.name,
+        slug: org?.slug,
+        type: org?.organization_type,
+        role: m.role
+      };
+    });
     return {
       content: [{ type: "text", text: JSON.stringify(rows, null, 2) }],
       structuredContent: { organizations: rows }

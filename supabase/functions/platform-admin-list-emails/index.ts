@@ -63,7 +63,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    const uniqueIds = [...new Set(userIds)];
+    const uniqueIds: string[] = [...new Set(userIds)].map((id) => String(id));
     const emails: Record<string, string | null> = {};
 
     await Promise.all(
