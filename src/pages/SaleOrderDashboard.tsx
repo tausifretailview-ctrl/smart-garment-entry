@@ -228,6 +228,7 @@ export default function SaleOrderDashboard() {
   const [mergeIds, setMergeIds] = useState<Set<string>>(new Set());
   const [mergeOrdersById, setMergeOrdersById] = useState<Record<string, any>>({});
   const [isConverting, setIsConverting] = useState(false);
+  const [convertStep, setConvertStep] = useState("");
   const [orderToPrint, setOrderToPrint] = useState<{
     order: any;
     mode: "order" | "available-stock";
@@ -827,11 +828,13 @@ export default function SaleOrderDashboard() {
         }
         plans.push({ order, plan });
       }
+      setConvertStep(`Updating ${plans.reduce((n, p) => n + p.plan.claims.length, 0)} order lines…`);
       for (const { plan } of plans) {
         await claimSaleOrderLines(supabase, plan.claims);
         claims = [...claims, ...plan.claims];
       }
 
+      setConvertStep(`Saving bill (${itemsToConvert.length} lines)…`);
       // Generate sale number
       const { data: saleNumber, error: numberError } = await supabase.rpc('generate_sale_number_atomic', {
         p_organization_id: orgId
@@ -925,6 +928,7 @@ export default function SaleOrderDashboard() {
         );
       }
 
+      setConvertStep("Finishing…");
       // Each order's status, only while nobody else changed it.
       const statusFailed: string[] = [];
       for (const { order, plan } of plans) {
@@ -962,6 +966,7 @@ export default function SaleOrderDashboard() {
       invalidateSaleOrderQueries();
     } finally {
       setIsConverting(false);
+      setConvertStep("");
     }
   };
 
@@ -1865,7 +1870,8 @@ export default function SaleOrderDashboard() {
       <Dialog
         open={showConversionDialog}
         onOpenChange={(open) => {
-          if (conversionLoading && !open) return;
+          // Converting: the window stays open until the bill is saved (closing it hid a running save).
+          if ((conversionLoading || isConverting) && !open) return;
           setShowConversionDialog(open);
         }}
       >
@@ -1877,7 +1883,7 @@ export default function SaleOrderDashboard() {
             <DialogDescription>
               {conversionOrders.length > 1
                 ? `${conversionOrders.map((o) => o.order_number).join(", ")} for ${selectedOrder?.customer_name ?? ""}. Each order keeps its own pending quantity; when two orders ask for the same item, the older order gets the stock first.`
-                : "Select items and quantities to convert to a sale bill. Only items with available stock can be converted."}
+                : "Select items and quantities to convert to a sale bill. " + (allowNegativeStock ? "Allow Sale Without Stock is on: items with no stock can be billed too (stock goes negative)." : "Only items with available stock can be converted.")}
             </DialogDescription>
           </DialogHeader>
           
@@ -1982,7 +1988,7 @@ export default function SaleOrderDashboard() {
             <Button variant="outline" onClick={() => setShowConversionDialog(false)} disabled={conversionLoading || isConverting}>Cancel</Button>
             <Button onClick={handleConvertToSaleBill} disabled={isConverting || conversionLoading || conversionItems.length === 0}>
               {isConverting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <ArrowRight className="h-4 w-4 mr-2" />}
-              Create Sale Bill
+              {isConverting && convertStep ? convertStep : "Create Sale Bill"}
             </Button>
           </DialogFooter>
         </DialogContent>
