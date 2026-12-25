@@ -1,3 +1,4 @@
+import { thumbImgProps } from "@/lib/photoThumbs";
 import { useMemo, useState } from "react";
 import { formatStorefrontPrice, storefrontStockLabel } from "@/lib/storefrontStock";
 import { summarizeVariantSizeColor } from "@/lib/storefrontVariantSummary";
@@ -221,7 +222,7 @@ function ProductCard({ product, orgSlug }: { product: PublicStorefrontProduct; o
           {storefrontStockLabel(product.stock_status, product.stock_left)}
         </span>
         {product.photo_urls[0] ? (
-          <img src={product.photo_urls[0]} alt={product.name} loading="lazy" />
+          <img {...thumbImgProps(product.photo_urls[0])} alt={product.name} loading="lazy" />
         ) : (
           <div className="storefront-card-photo-empty">No photo</div>
         )}

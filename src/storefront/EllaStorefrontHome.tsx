@@ -12,6 +12,7 @@
  * neutral "Made to order" flag when the ERP reports zero on hand.
  */
 
+import { thumbImgProps } from "@/lib/photoThumbs";
 import { useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
 import { StorefrontPolicyLinks } from "./StorefrontPolicyPage";
 import type { PublicStorefrontMenu } from "@/lib/websiteTypes";
@@ -263,11 +264,11 @@ function ProductCard({
     <button type="button" className="en-card" data-reveal={reveal ? "" : undefined} onClick={() => onOpen(product)}>
       <span className={`en-card-media${alt ? " en-card-media-alt" : ""}`}>
         {image ? (
-          <img src={image} alt={product.name} loading="lazy" decoding="async" />
+          <img {...thumbImgProps(image)} alt={product.name} loading="lazy" decoding="async" />
         ) : (
           <span className="en-empty">Photo coming soon</span>
         )}
-        {alt ? <img className="en-card-alt" src={alt} alt="" loading="lazy" decoding="async" aria-hidden="true" /> : null}
+        {alt ? <img className="en-card-alt" {...thumbImgProps(alt)} alt="" loading="lazy" decoding="async" aria-hidden="true" /> : null}
         {product.madeToOrder ? <span className="en-flag">Made to order</span> : null}
         <span className="en-card-quick" aria-hidden="true">
           View piece

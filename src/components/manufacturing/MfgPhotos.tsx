@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { uploadPhotoThumb, withThumbPaths } from "@/lib/photoThumbs";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -112,6 +113,7 @@ export function MfgPhotoStrip({
           .from("product-images")
           .upload(path, blob, { contentType: blob.type || "image/jpeg", cacheControl: "31536000", upsert: false });
         if (upErr) throw new Error(/fetch|network/i.test(upErr.message) ? "No internet: the photo was not uploaded. Try again." : upErr.message);
+        await uploadPhotoThumb("product-images", path, blob);
         const url = supabase.storage.from("product-images").getPublicUrl(path).data.publicUrl;
         const { error } = await db.from("mfg_photos").insert({
           organization_id: orgId,
@@ -124,7 +126,7 @@ export function MfgPhotoStrip({
           caption: defaultCaption || null,
         });
         if (error) {
-          void supabase.storage.from("product-images").remove([path]);
+          void supabase.storage.from("product-images").remove(withThumbPaths([path]));
           throw error;
         }
       }

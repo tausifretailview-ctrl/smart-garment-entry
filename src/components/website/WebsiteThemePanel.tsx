@@ -1,3 +1,4 @@
+import { MakeSmallPhotosCard } from "@/components/website/MakeSmallPhotosCard";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Check, ExternalLink, ImagePlus, Monitor, Smartphone, Tag, Trash2, Video } from "lucide-react";
@@ -247,6 +248,8 @@ export function WebsiteThemePanel({
             {chosen.tagline}
             {chosen.note ? <span className="block text-amber-700">{chosen.note}</span> : null}
           </p>
+
+          <MakeSmallPhotosCard orgId={orgId} />
 
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {STOREFRONT_THEMES.map((theme) => {

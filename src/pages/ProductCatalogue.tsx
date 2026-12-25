@@ -1,3 +1,4 @@
+import { thumbImgProps } from "@/lib/photoThumbs";
 import { useState } from "react";
 import { BookImage, Download, Eye, Loader2, MessageCircle, Share2, X } from "lucide-react";
 import { BackToDashboard } from "@/components/BackToDashboard";
@@ -307,7 +308,7 @@ export default function ProductCatalogue() {
                   </span>
                   <div className="flex aspect-square items-center justify-center overflow-hidden rounded-md bg-muted">
                     {item.imageUrl ? (
-                      <img src={item.imageUrl} alt={item.name} loading="lazy" className="h-full w-full object-contain" />
+                      <img {...thumbImgProps(item.imageUrl)} alt={item.name} loading="lazy" className="h-full w-full object-contain" />
                     ) : (
                       <ProductThumb url={null} size={56} />
                     )}

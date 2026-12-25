@@ -1,3 +1,5 @@
+import { compressImageFile } from "@/lib/compressImage";
+import { uploadPhotoThumb } from "@/lib/photoThumbs";
 import { confirmProductRename } from "@/utils/productRenameGuard";
 import { defaultMrpFromVariants } from "@/utils/productDefaultMrp";
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
@@ -1007,15 +1009,25 @@ const ProductEntry = () => {
 
     try {
       setUploadingImage(true);
-      const fileExt = imageFile.name.split(".").pop() || "jpg";
+      // Camera photos (2-5 MB) shrink to at most 1400 px JPEG, like the product photo uploader.
+      let body: Blob = imageFile;
+      if (imageFile.type !== "image/gif") {
+        try {
+          const small = await compressImageFile(imageFile);
+          if (small.size < imageFile.size) body = small;
+        } catch {
+          body = imageFile;
+        }
+      }
+      const fileExt = body === imageFile ? imageFile.name.split(".").pop() || "jpg" : "jpg";
       const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
       // Storage RLS requires the first path segment to be organization_id.
       const filePath = `${orgId}/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
         .from("product-images")
-        .upload(filePath, imageFile, {
-          contentType: imageFile.type,
+        .upload(filePath, body, {
+          contentType: body.type || imageFile.type,
           cacheControl: '3600',
           upsert: false
         });
@@ -1024,6 +1036,7 @@ const ProductEntry = () => {
         console.error("Upload error:", uploadError);
         throw new Error(`Image upload failed: ${uploadError.message}`);
       }
+      await uploadPhotoThumb("product-images", filePath, body);
 
       const { data } = supabase.storage
         .from("product-images")

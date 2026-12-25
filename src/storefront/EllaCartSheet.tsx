@@ -1,3 +1,4 @@
+import { thumbImgProps } from "@/lib/photoThumbs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { validateEnquiryInput } from "@/lib/storefrontEnquiry";
 import { formatStorefrontPrice } from "@/lib/storefrontStock";
@@ -424,7 +425,7 @@ export function EllaCartSheet({
                   {cart.map((line) => (
                     <li key={line.key} className="ella-cart-line">
                       {line.image ? (
-                        <img className="ella-cart-thumb" src={line.image} alt="" loading="lazy" />
+                        <img className="ella-cart-thumb" {...thumbImgProps(line.image)} alt="" loading="lazy" />
                       ) : (
                         <div className="ella-cart-thumb ella-cart-thumb-ph" />
                       )}

@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { uploadPhotoThumb, withThumbPaths } from "@/lib/photoThumbs";
 import { Upload, X, Loader2, Trash2, Image } from "lucide-react";
 import {
   Dialog,
@@ -182,6 +183,8 @@ export const ProductImageUploader = ({
         });
 
       if (uploadError) throw uploadError;
+      // Small copy for lists, POS and the store cards (a failure only means the full photo is shown).
+      await uploadPhotoThumb("product-images", fileName, body);
 
       // Get public URL
       const { data: publicUrlData } = supabase.storage
@@ -279,7 +282,7 @@ export const ProductImageUploader = ({
         if (storagePath) {
           await supabase.storage
             .from("product-images")
-            .remove([storagePath]);
+            .remove(withThumbPaths([storagePath]));
         }
       } catch (storageError) {
         console.warn("Failed to delete from storage:", storageError);

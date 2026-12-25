@@ -1,3 +1,4 @@
+import { thumbImgProps } from "@/lib/photoThumbs";
 import { useState, type CSSProperties } from "react";
 import { Check, Download, Eye, Loader2, MessageCircle, X, ZoomIn } from "lucide-react";
 import { FieldSheet } from "@/components/fieldSales/FieldSheet";
@@ -242,7 +243,7 @@ export function PhoneCatalogueBody({
                   <span className="relative flex aspect-square items-center justify-center overflow-hidden rounded-xl bg-slate-100">
                     {item.imageUrl ? (
                       <>
-                        <img src={item.imageUrl} alt={item.name} loading="lazy" className="h-full w-full object-contain" />
+                        <img {...thumbImgProps(item.imageUrl)} alt={item.name} loading="lazy" className="h-full w-full object-contain" />
                         <span
                           role="button"
                           tabIndex={0}

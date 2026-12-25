@@ -6,6 +6,7 @@
  * live size stock, reward points and offer codes reuse the same modules as the
  * Ella'Noor theme; only the page around them is new.
  */
+import { thumbImgProps } from "@/lib/photoThumbs";
 import { StorefrontPolicyLinks } from "./StorefrontPolicyPage";
 import {
   Fragment,
@@ -293,11 +294,11 @@ function StreetCard({
       <div className="st-card-media">
         <button type="button" className="st-card-open" onClick={() => onOpen(product)} aria-label={product.name}>
           {photo ? (
-            <img className="st-card-img" src={photo} alt={product.name} loading="lazy" decoding="async" />
+            <img className="st-card-img" {...thumbImgProps(photo)} alt={product.name} loading="lazy" decoding="async" />
           ) : (
             <span className="st-card-empty">Photo coming soon</span>
           )}
-          {alt ? <img className="st-card-img st-card-alt" src={alt} alt="" loading="lazy" decoding="async" aria-hidden="true" /> : null}
+          {alt ? <img className="st-card-img st-card-alt" {...thumbImgProps(alt)} alt="" loading="lazy" decoding="async" aria-hidden="true" /> : null}
         </button>
         {live ? <span className={`st-flag st-flag-${live.kind}`}>{live.text}</span> : null}
         {!live && flag === "new" ? <span className="st-flag st-flag-new">New</span> : null}
