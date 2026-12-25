@@ -7,11 +7,16 @@ import {
   loadShopperPerks,
   checkStorefrontOnlinePayment,
   createStorefrontPaymentLink,
+  createStorefrontRazorpayOrder,
+  verifyStorefrontRazorpayPayment,
+  type StorefrontOnlinePayment,
+  type StorefrontRazorpayOrder,
   requestOrderWhatsAppConfirmation,
   submitStorefrontOrder,
   type StorefrontOnlineGateway,
 } from "./storefrontClient";
 import { EllaUpiPayBlock } from "./EllaUpiPayBlock";
+import { loadRazorpayCheckout, openRazorpayCheckout, razorpayTestRequested } from "./razorpayCheckout";
 import { ellaCopy } from "./storefrontTheme";
 import {
   ellaCartCount,
@@ -104,12 +109,20 @@ export function EllaCartSheet({
   // Shop with its own payment gateway (Razorpay / PhonePe): each order gets a payment page that
   // opens Google Pay / PhonePe / Paytm. Without one, the order's QR / UPI ID (apps refuse a plain
   // UPI ID opened from a website: NPCI allows that only for verified merchants).
-  const [gateway, setGateway] = useState<StorefrontOnlineGateway | null>(null);
+  const [onlinePay, setOnlinePay] = useState<StorefrontOnlinePayment | null>(null);
+  const gateway: StorefrontOnlineGateway | null = onlinePay?.gateway ?? null;
+  // Razorpay popup (Standard Checkout) for the order just placed; reopened by "Pay ₹X".
+  const [rzpOrder, setRzpOrder] = useState<StorefrontRazorpayOrder | null>(savedOrder?.razorpay ?? null);
+  const [payError, setPayError] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false);
+  const [paidTest, setPaidTest] = useState(false);
   const [showQr, setShowQr] = useState(false);
   const [paymentUrl, setPaymentUrl] = useState<string | null>(savedOrder?.paymentUrl ?? null);
   const [paidAmount, setPaidAmount] = useState(savedOrder?.amount ?? 0);
   const [linkFailed, setLinkFailed] = useState(false);
-  const [paidOnGateway] = useState(() => Boolean(savedOrder?.paymentUrl) && gatewayReturnSaysPaid(window.location.search));
+  const [paidOnGateway, setPaidOnGateway] = useState(
+    () => Boolean(savedOrder?.paid) || (Boolean(savedOrder?.paymentUrl) && gatewayReturnSaysPaid(window.location.search)),
+  );
   const [upiCopied, setUpiCopied] = useState(false);
   // Paying the copied UPI ID by hand is a normal UPI payment and goes through for any UPI ID.
   const copyUpiId = async () => {
@@ -202,8 +215,11 @@ export function EllaCartSheet({
 
   useEffect(() => {
     let cancelled = false;
-    void checkStorefrontOnlinePayment(slug).then((next) => {
-      if (!cancelled) setGateway(next);
+    // ?paytest=1 on the store page: try the shop's Razorpay TEST keys (no real money).
+    // Kept for this tab, because opening a product changes the address (?paytest=0 turns it off).
+    const test = razorpayTestRequested(window.location.search, window.sessionStorage);
+    void checkStorefrontOnlinePayment(slug, { test }).then((next) => {
+      if (!cancelled) setOnlinePay(next);
     });
     return () => {
       cancelled = true;
@@ -261,6 +277,35 @@ export function EllaCartSheet({
     }
     setError(null);
     setStep("payment");
+  };
+
+  const openRazorpay = (order: StorefrontRazorpayOrder, ref: string, contact: string) => {
+    setPayError(null);
+    const opened = openRazorpayCheckout({
+      keyId: order.keyId,
+      orderId: order.orderId,
+      amount: order.amount,
+      currency: order.currency,
+      name: order.name || shopName,
+      description: `Order ${ref}`,
+      prefill: { name: customerName.trim(), contact: contact.replace(/\D/g, "").slice(-10) },
+      onSuccess: async (response) => {
+        setVerifying(true);
+        const result = await verifyStorefrontRazorpayPayment({ slug, ...response });
+        setVerifying(false);
+        if (result.ok === false) {
+          setPayError(`${result.error}. If money was taken, send the payment screenshot on WhatsApp.`);
+          return;
+        }
+        setPaidOnGateway(true);
+        setPaidTest(result.test);
+        const last = readSavedWebsiteOrder(slug);
+        if (last) writeSavedWebsiteOrder(slug, { ...last, paid: true });
+      },
+      onDismiss: () => setPayError("Payment not finished. Your order is saved: tap Pay to try again."),
+      onFailed: (message) => setPayError(message),
+    });
+    if (!opened) setPayError("The payment window did not open. Please check your connection and tap Pay again.");
   };
 
   /**
@@ -347,6 +392,32 @@ export function EllaCartSheet({
       clearCheckoutDraft(slug);
       setOrderRef(ref);
       setOrderWaHref(waHref);
+      if (online && onlinePay?.checkout === "standard") {
+        // Razorpay popup on this page; if it cannot start, the payment page below is used.
+        const started = await createStorefrontRazorpayOrder({
+          slug,
+          customerPhone: checked.value.customerPhone,
+          message: checked.value.message ?? message,
+          orderRef: ref,
+          test: onlinePay.test,
+        });
+        if (started.ok && (await loadRazorpayCheckout())) {
+          writeSavedWebsiteOrder(slug, {
+            ref,
+            waHref,
+            paymentUrl: null,
+            amount: payNow,
+            savedAt: Date.now(),
+            razorpay: started.order,
+          });
+          setRzpOrder(started.order);
+          setPaidAmount(payNow);
+          onCartChange([]);
+          setStep("done");
+          openRazorpay(started.order, ref, checked.value.customerPhone);
+          return;
+        }
+      }
       if (online) {
         // Saved with the shop: now the bag can go, and a reload still shows this order.
         const link = await createStorefrontPaymentLink({
@@ -614,7 +685,9 @@ export function EllaCartSheet({
                   title="UPI — pay now"
                   body={
                     gateway
-                      ? "Google Pay, PhonePe, Paytm or card on a secure payment page. The shop sees your payment at once."
+                      ? onlinePay?.checkout === "standard"
+                        ? "Google Pay, PhonePe, Paytm, card or net banking in a secure Razorpay window. The shop sees your payment at once."
+                        : "Google Pay, PhonePe, Paytm or card on a secure payment page. The shop sees your payment at once."
                       : onPhone
                         ? "Save the QR and scan it from your gallery in any UPI app, or pay the UPI ID. Then type the UPI reference."
                         : "Scan the QR with any UPI app, then type the UPI reference so the shop can verify it."
@@ -645,8 +718,10 @@ export function EllaCartSheet({
                     {submitting ? "Opening payment page" : `Place order & pay ${formatStorefrontPrice(payNow)}`}
                   </button>
                   <p className="ella-form-note">
-                    Your order is saved first, then the payment page opens with Google Pay, PhonePe, Paytm and other
-                    UPI apps.
+                    {onlinePay?.checkout === "standard"
+                      ? "Your order is saved first, then a secure Razorpay window opens with Google Pay, PhonePe, Paytm, cards and net banking."
+                      : "Your order is saved first, then the payment page opens with Google Pay, PhonePe, Paytm and other UPI apps."}
+                    {onlinePay?.test ? " Test mode: no real money." : ""}
                   </p>
                   {upiId && !showQr ? (
                     <button type="button" className="ella-link-underline ella-online-pay-alt" onClick={() => setShowQr(true)}>
@@ -744,7 +819,31 @@ export function EllaCartSheet({
                 <p>
                   Order {orderRef} is paid{paidAmount > 0 ? ` (${formatStorefrontPrice(paidAmount)})` : ""}. The shop
                   sees the payment and confirms on WhatsApp.
+                  {paidTest || rzpOrder?.test ? " (Test payment: no real money was taken.)" : ""}
                 </p>
+              ) : rzpOrder ? (
+                <>
+                  <p>
+                    Order {orderRef} is saved with the shop.{" "}
+                    {verifying
+                      ? "Checking your payment…"
+                      : `If you have not finished paying ${paidAmount > 0 ? formatStorefrontPrice(paidAmount) : ""} yet, tap Pay.`}
+                    {rzpOrder.test ? " (Test mode: use Razorpay test cards or UPI success@razorpay.)" : ""}
+                  </p>
+                  {payError ? (
+                    <p className="ella-error" role="alert">
+                      {payError}
+                    </p>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="ella-btn"
+                    disabled={verifying}
+                    onClick={() => openRazorpay(rzpOrder, orderRef, mobile ?? customerPhone)}
+                  >
+                    {verifying ? "Checking payment" : `Pay ${paidAmount > 0 ? formatStorefrontPrice(paidAmount) : "now"}`}
+                  </button>
+                </>
               ) : paymentUrl ? (
                 <>
                   <p>

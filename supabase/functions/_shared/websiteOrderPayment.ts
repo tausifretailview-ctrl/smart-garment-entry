@@ -34,6 +34,20 @@ export function websiteGatewayFor(
   return null;
 }
 
+/**
+ * Razorpay TEST keys (rzp_test_) saved for the shop: the website offers the Razorpay checkout only
+ * when the store is opened with ?paytest=1, and a test payment never marks the order paid.
+ */
+export function websiteRazorpayTestReady(
+  settings: Record<string, unknown> | null,
+  secrets: Record<string, unknown> | null,
+): boolean {
+  return Boolean(settings)
+    && settings!.razorpay_enabled === true
+    && /^rzp_test_/.test(String(settings!.razorpay_key_id ?? ""))
+    && Boolean(secrets?.razorpay_key_secret);
+}
+
 /** Store page to come back to after paying: the shop's store on inventoryshop.in or its own domain. */
 export function safeStoreReturnUrl(raw: unknown, customDomain: string | null | undefined): string | null {
   if (typeof raw !== "string" || !raw || raw.length > 500) return null;
@@ -65,14 +79,18 @@ export async function markWebsiteOrderPaidOnline(
   link: { id: string; organization_id: string; website_order_id: string; amount: number | string },
   amount: number,
   gatewayPaymentId: string,
-): Promise<{ error: string | null }> {
+): Promise<{ error: string | null; alreadyPaid?: boolean }> {
   const now = new Date().toISOString();
-  const { error: linkError } = await db
+  // Only the first caller (checkout's own check or the webhook, whichever is first) adds the money.
+  const { data: claimed, error: linkError } = await db
     .from("payment_links")
     .update({ status: "paid", paid_at: now, gateway_payment_id: gatewayPaymentId, updated_at: now })
     .eq("id", link.id)
-    .eq("organization_id", link.organization_id);
+    .eq("organization_id", link.organization_id)
+    .neq("status", "paid")
+    .select("id");
   if (linkError) return { error: String(linkError.message ?? linkError) };
+  if (!claimed || claimed.length === 0) return { error: null, alreadyPaid: true };
 
   const { data: order, error: orderError } = await db
     .from("website_enquiries")

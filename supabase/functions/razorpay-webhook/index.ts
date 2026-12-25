@@ -70,8 +70,12 @@ serve(async (req) => {
       ?? null;
     const paymentEntity = payload?.payload?.payment?.entity ?? null;
 
+    // Payment links carry the link id; the website's Standard Checkout popup (storefront-payment-link
+    // mode "order") saves the Razorpay order id instead.
     const gatewayLinkId: string | null = entity?.id
       ?? paymentEntity?.notes?.payment_link_id
+      ?? paymentEntity?.order_id
+      ?? payload?.payload?.order?.entity?.id
       ?? null;
 
     if (!gatewayLinkId) {
@@ -125,7 +129,21 @@ serve(async (req) => {
     // ---- Verified beyond this point ----
 
     const isPaid = event === 'payment_link.paid'
+      || event === 'order.paid'
       || (event === 'payment.captured' && !!paymentEntity);
+
+    // Test-key checkout on the website: never marks the order paid.
+    if (paymentLink.gateway === 'razorpay_test') {
+      if (isPaid && paymentLink.status !== 'paid') {
+        const now = new Date().toISOString();
+        await supabase
+          .from('payment_links')
+          .update({ status: 'paid', paid_at: now, gateway_payment_id: paymentEntity?.id ?? null, updated_at: now })
+          .eq('id', paymentLink.id)
+          .eq('organization_id', paymentLink.organization_id);
+      }
+      return json({ success: true, test: true });
+    }
 
     if (!isPaid) {
       if (event === 'payment_link.cancelled' || event === 'payment_link.expired') {

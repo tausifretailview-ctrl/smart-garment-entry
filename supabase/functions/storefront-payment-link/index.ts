@@ -4,6 +4,8 @@ import {
   onlinePayAmountFromOrder,
   safeStoreReturnUrl,
   websiteGatewayFor,
+  websiteRazorpayTestReady,
+  markWebsiteOrderPaidOnline,
 } from "../_shared/websiteOrderPayment.ts";
 
 // storefront-payment-link (SQL 200, Dec 2026): a payment link for each website order, made with the
@@ -15,8 +17,15 @@ import {
 //   { mode: "check", slug }                              → { gateway: "razorpay" | "phonepe" | null }
 //   { mode: "create", slug, customerPhone, message, orderRef, returnUrl }
 //                                                        → { paymentUrl }
-// "create" only works for a Booked order saved in the last 30 minutes for that store + mobile with
-// exactly that text, and the amount comes from that saved order ("Pay ₹X online").
+//   { mode: "order", slug, customerPhone, message, orderRef }  (Razorpay Standard Checkout)
+//                                                        → { orderId, amount (paise), currency, keyId, name, test }
+//   { mode: "verify", slug, razorpay_order_id, razorpay_payment_id, razorpay_signature }
+//                                                        → { paid: true, test } | 400 on a bad signature
+// "create" and "order" only work for a Booked order saved in the last 30 minutes for that store +
+// mobile with exactly that text, and the amount comes from that saved order ("Pay ₹X online").
+// The Key Secret never leaves the server: the browser only gets the Key ID and the order id.
+// Test keys (rzp_test_): only when the store asks with test: true (?paytest=1 on the store page),
+// saved as gateway "razorpay_test", and a test payment never marks the order paid.
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -29,6 +38,20 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 function json(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+}
+
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function hmacSha256Hex(secret: string, message: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(message));
+  return Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 async function sha256Hex(input: string): Promise<string> {
@@ -60,8 +83,27 @@ Deno.serve(async (req) => {
     db.from("payment_gateway_secrets").select("*").eq("organization_id", orgId).maybeSingle(),
   ]);
   const gateway = websiteGatewayFor(settings, secrets);
-  if (body.mode === "check") return json(200, { gateway });
-  if (!gateway) return json(200, { error: "This store has no online payment set up", gateway: null });
+  // Razorpay Standard Checkout (popup on the store page): live keys, or test keys when asked for.
+  const razorpayTest = !gateway && body.test === true && websiteRazorpayTestReady(settings, secrets);
+  const standardCheckout = gateway === "razorpay" || razorpayTest;
+  if (body.mode === "check") {
+    return json(200, {
+      gateway: razorpayTest ? "razorpay" : gateway,
+      checkout: standardCheckout ? "standard" : gateway ? "link" : null,
+      test: razorpayTest,
+    });
+  }
+
+  if (body.mode === "verify") {
+    if (!standardCheckout && !websiteRazorpayTestReady(settings, secrets)) {
+      return json(400, { error: "This store has no Razorpay checkout" });
+    }
+    return await verifyRazorpayPayment(db, orgId, body, settings!, secrets!);
+  }
+
+  if (body.mode === "order" ? !standardCheckout : !gateway) {
+    return json(200, { error: "This store has no online payment set up", gateway: null });
+  }
 
   const phoneDigits = String(body.customerPhone ?? "").replace(/\D/g, "");
   const savedText = String(body.message ?? "").trim();
@@ -84,6 +126,20 @@ Deno.serve(async (req) => {
 
   const amount = onlinePayAmountFromOrder(order.message);
   if (amount === null || amount > 1_000_000) return json(400, { error: "No online amount on this order" });
+
+  if (body.mode === "order") {
+    return await createRazorpayOrder(db, {
+      orgId,
+      order,
+      amount,
+      orderRef,
+      phoneDigits,
+      keyId: String(settings!.razorpay_key_id),
+      keySecret: String(secrets!.razorpay_key_secret),
+      shopName: String(settings?.upi_business_name ?? "").trim(),
+      test: razorpayTest,
+    });
+  }
 
   // Same order asked twice (double tap, back button): give the same link.
   const { data: existing } = await db
@@ -190,3 +246,152 @@ Deno.serve(async (req) => {
 
   return json(200, { paymentUrl, gateway });
 });
+
+// deno-lint-ignore no-explicit-any
+type Db = any;
+
+/** Razorpay order for the Standard Checkout popup (POST /v1/orders). Same order again → same id. */
+async function createRazorpayOrder(
+  db: Db,
+  p: {
+    orgId: string;
+    order: { id: string; customer_name: string | null };
+    amount: number;
+    orderRef: string;
+    phoneDigits: string;
+    keyId: string;
+    keySecret: string;
+    shopName: string;
+    test: boolean;
+  },
+): Promise<Response> {
+  const paise = Math.round(p.amount * 100);
+  if (paise < 100) return json(400, { error: "Amount must be at least ₹1" });
+  const gatewayName = p.test ? "razorpay_test" : "razorpay";
+  const reply = (orderId: string) =>
+    json(200, { orderId, amount: paise, currency: "INR", keyId: p.keyId, name: p.shopName, test: p.test });
+
+  // Double tap / popup closed and opened again: reuse the Razorpay order already made for it.
+  const { data: existing } = await db
+    .from("payment_links")
+    .select("gateway_link_id, amount")
+    .eq("organization_id", p.orgId)
+    .eq("website_order_id", p.order.id)
+    .eq("gateway", gatewayName)
+    .eq("status", "created")
+    .like("gateway_link_id", "order_%")
+    .limit(1);
+  const reuse = existing?.[0];
+  if (reuse?.gateway_link_id && Math.round(Number(reuse.amount) * 100) === paise) return reply(reuse.gateway_link_id);
+
+  const res = await fetch("https://api.razorpay.com/v1/orders", {
+    method: "POST",
+    headers: { Authorization: `Basic ${btoa(`${p.keyId}:${p.keySecret}`)}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      amount: paise,
+      currency: "INR",
+      receipt: (p.orderRef || `W${String(p.order.id).replace(/-/g, "").slice(0, 20)}`).slice(0, 40),
+      notes: { website_order_id: p.order.id, order_ref: p.orderRef },
+    }),
+  });
+  if (res.status === 401) {
+    console.error("storefront-payment-link: Razorpay refused the shop's keys (401)");
+    return json(401, { error: "The shop's Razorpay keys were not accepted" });
+  }
+  if (!res.ok) {
+    console.error(`storefront-payment-link: Razorpay order ${res.status}`, await res.text());
+    return json(500, { error: "Could not start the payment" });
+  }
+  const data = await res.json();
+  const orderId = String(data?.id ?? "");
+  if (!/^order_[A-Za-z0-9]+$/.test(orderId)) return json(500, { error: "Could not start the payment" });
+
+  const { error: insertError } = await db.from("payment_links").insert({
+    organization_id: p.orgId,
+    website_order_id: p.order.id,
+    customer_name: String(p.order.customer_name ?? "Customer").slice(0, 120),
+    customer_phone: p.phoneDigits,
+    invoice_number: p.orderRef || null,
+    amount: p.amount,
+    gateway: gatewayName,
+    gateway_link_id: orderId,
+    payment_url: null,
+    status: "created",
+  });
+  if (insertError) {
+    // Without this row neither the check below nor the webhook can find the order.
+    console.error("storefront-payment-link: could not save the Razorpay order", insertError);
+    return json(500, { error: "Could not start the payment" });
+  }
+  return reply(orderId);
+}
+
+/**
+ * The popup said "paid": check razorpay_signature = HMAC-SHA256(order_id + "|" + payment_id, Key Secret).
+ * Only a matching signature marks the order paid (test payments mark only their own row).
+ */
+async function verifyRazorpayPayment(
+  db: Db,
+  orgId: string,
+  body: Record<string, unknown>,
+  settings: Record<string, unknown>,
+  secrets: Record<string, unknown>,
+): Promise<Response> {
+  const orderId = String(body.razorpay_order_id ?? "");
+  const paymentId = String(body.razorpay_payment_id ?? "");
+  const signature = String(body.razorpay_signature ?? "");
+  if (!orderId || !paymentId || !signature) return json(400, { error: "Missing payment details" });
+  if (!/^order_[A-Za-z0-9]{1,40}$/.test(orderId) || !/^pay_[A-Za-z0-9]{1,40}$/.test(paymentId) || !/^[0-9a-f]{64}$/i.test(signature)) {
+    return json(400, { error: "Invalid payment details" });
+  }
+
+  const { data: link } = await db
+    .from("payment_links")
+    .select("*")
+    .eq("organization_id", orgId)
+    .eq("gateway_link_id", orderId)
+    .maybeSingle();
+  if (!link || !link.website_order_id) return json(404, { error: "Payment not found" });
+
+  const keySecret = String(secrets.razorpay_key_secret ?? "");
+  const expected = await hmacSha256Hex(keySecret, `${orderId}|${paymentId}`);
+  if (!keySecret || !timingSafeEqual(expected, signature.toLowerCase())) {
+    console.error("storefront-payment-link: Razorpay signature mismatch");
+    return json(400, { error: "Payment could not be verified" });
+  }
+
+  // ---- Verified beyond this point ----
+  if (link.gateway === "razorpay_test") {
+    const now = new Date().toISOString();
+    await db
+      .from("payment_links")
+      .update({ status: "paid", paid_at: now, gateway_payment_id: paymentId, updated_at: now })
+      .eq("id", link.id)
+      .eq("organization_id", orgId);
+    return json(200, { paid: true, test: true });
+  }
+
+  // Shops whose Razorpay account captures by hand: capture now so the money is not refunded.
+  const auth = btoa(`${settings.razorpay_key_id}:${keySecret}`);
+  const paise = Math.round(Number(link.amount) * 100);
+  try {
+    const res = await fetch(`https://api.razorpay.com/v1/payments/${paymentId}`, { headers: { Authorization: `Basic ${auth}` } });
+    const payment = res.ok ? await res.json() : null;
+    if (payment?.status === "authorized") {
+      await fetch(`https://api.razorpay.com/v1/payments/${paymentId}/capture`, {
+        method: "POST",
+        headers: { Authorization: `Basic ${auth}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: payment.amount ?? paise, currency: "INR" }),
+      });
+    }
+  } catch (e) {
+    console.error("storefront-payment-link: Razorpay payment fetch/capture failed", e);
+  }
+
+  const { error } = await markWebsiteOrderPaidOnline(db, link, Number(link.amount), paymentId);
+  if (error) {
+    console.error("storefront-payment-link: could not mark the order paid", error);
+    return json(500, { error: "Paid, but the shop could not be updated. The shop will confirm on WhatsApp." });
+  }
+  return json(200, { paid: true, test: false });
+}
