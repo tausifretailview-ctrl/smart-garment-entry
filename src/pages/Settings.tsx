@@ -521,6 +521,8 @@ interface SaleSettings {
   stock_search_split_size_groups?: boolean;
   /** Sale Bill: offer invoice numbers left free by deleted bills (gaps in the series). */
   reuse_invoice_numbers?: boolean;
+  /** Sale Bill: the Invoice No box can be typed in on every new bill. */
+  manual_invoice_number?: boolean;
 }
 
 interface BillBarcodeSettings {
@@ -3607,6 +3609,32 @@ export default function Settings() {
                         <p className="text-xs text-muted-foreground">
                           When a bill in the middle of the series is deleted, its number is free. On a new Sale Bill, the
                           button in the Invoice No box lists the free numbers so the bill can take one.
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* The user types the invoice number on every new Sale Bill (e.g. INV/25-26/1945). */}
+                    <div className="settings-check" data-testid="manual-invoice-number-setting">
+                      <Checkbox
+                        id="manual_invoice_number"
+                        checked={settings.sale_settings?.manual_invoice_number === true}
+                        onCheckedChange={(checked) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: {
+                              ...settings.sale_settings,
+                              manual_invoice_number: checked === true,
+                            },
+                          })
+                        }
+                      />
+                      <div>
+                        <Label htmlFor="manual_invoice_number" className="font-normal cursor-pointer">
+                          Type invoice number on every bill
+                        </Label>
+                        <p className="text-xs text-muted-foreground">
+                          On a new Sale Bill the Invoice No box can be typed in, e.g. INV/25-26/1945. It starts with the
+                          next number; change it before saving. A number another bill already has is not allowed.
                         </p>
                       </div>
                     </div>

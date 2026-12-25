@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fetchFreeInvoiceNumbers, findSeriesGaps, isInvoiceNumberReuseOn } from "./freeInvoiceNumbers";
+import { fetchFreeInvoiceNumbers, findSeriesGaps, isInvoiceNumberReuseOn, isManualInvoiceNumberOn, typedInvoiceNumberFor } from "./freeInvoiceNumbers";
 import { planSaleNumberPreview } from "@/utils/saleNumber";
 
 const now = new Date("2026-12-01T10:00:00+05:30");
@@ -48,5 +48,18 @@ describe("reuse a free invoice number", () => {
 
   it("is a shop setting, off by default", () => {
     expect([isInvoiceNumberReuseOn(null), isInvoiceNumberReuseOn({}), isInvoiceNumberReuseOn({ reuse_invoice_numbers: true })]).toEqual([false, false, true]);
+  });
+});
+
+describe("typed invoice number (Settings → Sale: Type invoice number on every bill)", () => {
+  it("is a shop setting, off by default", () => {
+    expect([isManualInvoiceNumberOn(null), isManualInvoiceNumberOn({}), isManualInvoiceNumberOn({ manual_invoice_number: true })]).toEqual([false, false, true]);
+  });
+
+  it("uses the typed number only when it differs from the next number", () => {
+    expect(typedInvoiceNumberFor(null, "INV/26-27/1971")).toBeNull();
+    expect(typedInvoiceNumberFor("INV/26-27/1971", "INV/26-27/1971")).toBeNull();
+    expect(typedInvoiceNumberFor("  INV/25-26/1945 ", "INV/26-27/1971")).toBe("INV/25-26/1945");
+    expect(typedInvoiceNumberFor("   ", "INV/26-27/1971")).toBeNull();
   });
 });

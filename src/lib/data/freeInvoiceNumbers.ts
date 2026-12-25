@@ -104,3 +104,22 @@ export async function fetchFreeInvoiceNumbers(
 export function isInvoiceNumberReuseOn(saleSettings: unknown): boolean {
   return (saleSettings as { reuse_invoice_numbers?: unknown } | null)?.reuse_invoice_numbers === true;
 }
+
+/**
+ * sale_settings.manual_invoice_number: on a new Sale Bill the Invoice No box can be typed in
+ * (e.g. INV/25-26/1945). It starts with the next number of the series; a typed number is saved
+ * as written, and a number another active bill already has is refused by the database.
+ */
+export function isManualInvoiceNumberOn(saleSettings: unknown): boolean {
+  return (saleSettings as { manual_invoice_number?: unknown } | null)?.manual_invoice_number === true;
+}
+
+/**
+ * The number typed for a new bill, or null to use the automatic (or picked free) number.
+ * A typed value equal to the next number of the series is the automatic number.
+ */
+export function typedInvoiceNumberFor(typed: string | null, nextNumber: string): string | null {
+  const t = String(typed ?? "").trim();
+  if (!t || t === String(nextNumber ?? "").trim()) return null;
+  return t;
+}

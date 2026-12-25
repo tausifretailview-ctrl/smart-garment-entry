@@ -9,7 +9,7 @@ import { SaleBillSizeGrid, type SaleBillSizeGridActions } from "@/components/sal
 import { SIZE_GRID_MOVABLE_COLS, type SizeGridMovableCol } from "@/lib/saleBillSizeGrid";
 import { SaleBillColumnsButton } from "@/components/sales-invoice/SaleBillColumnsButton";
 import { FREE_INVOICE_NUMBERS_QUERY_HEAD, FreeInvoiceNumberPicker } from "@/components/sales-invoice/FreeInvoiceNumberPicker";
-import { isInvoiceNumberReuseOn } from "@/lib/data/freeInvoiceNumbers";
+import { isInvoiceNumberReuseOn, isManualInvoiceNumberOn, typedInvoiceNumberFor } from "@/lib/data/freeInvoiceNumbers";
 import { isSaleNumberActiveUniqueViolation } from "@/utils/saleRestoreNumber";
 import { useSaleBillViewPrefs } from "@/hooks/useSaleBillViewPrefs";
 import { useSaleLinesCost } from "@/hooks/useSaleLinesCost";
@@ -959,6 +959,9 @@ export default function SalesInvoice() {
   // Settings → Sale "Reuse free invoice numbers": a number left free by a deleted bill, picked
   // for this new bill (null = the next number of the series, as always).
   const [pickedInvoiceNumber, setPickedInvoiceNumber] = useState<string | null>(null);
+  // Settings → Sale "Type invoice number on every bill": what the user typed in the Invoice No
+  // box of this new bill (null = not touched, the box shows the next number).
+  const [typedInvoiceNumber, setTypedInvoiceNumber] = useState<string | null>(null);
 
   // Payment override (default = credit / pay_later). Footer Cash/UPI/Mix buttons set this.
   const [paymentOverride, setPaymentOverride] = useState<{
@@ -1608,7 +1611,10 @@ export default function SalesInvoice() {
 
   // A picked free number belongs to the new bill on screen only.
   useEffect(() => {
-    if (editingInvoiceId) setPickedInvoiceNumber(null);
+    if (editingInvoiceId) {
+      setPickedInvoiceNumber(null);
+      setTypedInvoiceNumber(null);
+    }
   }, [editingInvoiceId]);
 
   // Generate next invoice number preview
@@ -5247,6 +5253,13 @@ Thank you for choosing us!`;
         setShowPrintDialog(true);
       } else {
         const saleSettingsForSave = settingsData?.sale_settings as Record<string, unknown> | undefined;
+        // Settings → Sale "Type invoice number on every bill": the typed number, when it is not
+        // the next number of the series. An emptied box is refused before anything is saved.
+        const manualNumberOn = !editingInvoiceId && isManualInvoiceNumberOn(saleSettingsForSave);
+        if (manualNumberOn && typedInvoiceNumber !== null && !typedInvoiceNumber.trim()) {
+          throw new Error("Type the invoice number in the Invoice No box.");
+        }
+        const typedNumber = manualNumberOn ? typedInvoiceNumberFor(typedInvoiceNumber, nextInvoicePreview) : null;
         // Mix payment: bank transfer and finance are kept in the card column, as POS saves them.
         // The database works out paid / balance from cash + card + UPI, so a bank or finance part
         // saved nowhere was dropped at the next recalculation (a receipt, a return, an edit) and
@@ -5354,10 +5367,14 @@ Thank you for choosing us!`;
             : null,
         );
         // A free number picked for this new bill (Reuse free invoice numbers): saved under it.
+        // A typed number (Type invoice number on every bill) is saved the same way.
         const reusedNumber =
-          !editingInvoiceId && pickedInvoiceNumber && isInvoiceNumberReuseOn(saleSettingsForSave) ? pickedInvoiceNumber : null;
+          typedNumber ??
+          (!editingInvoiceId && pickedInvoiceNumber && isInvoiceNumberReuseOn(saleSettingsForSave) ? pickedInvoiceNumber : null);
         const takenMessage = (n: string) =>
-          `Invoice number ${n} was taken by another bill just now. Pick another free number, or the next number.`;
+          typedNumber
+            ? `Invoice number ${n} is already used by another bill. Type another number.`
+            : `Invoice number ${n} was taken by another bill just now. Pick another free number, or the next number.`;
         if (reusedNumber && isAtomicBillSaveEnabled(saleSettingsForSave) && tenderCoversPaid) {
           const atomicItems = buildInvoiceSaleItems(ATOMIC_SALE_ID_PLACEHOLDER) as Record<string, unknown>[];
           saleNumber = reusedNumber;
@@ -5424,6 +5441,8 @@ Thank you for choosing us!`;
           await insertSaleItemsInChunks(supabase, buildInvoiceSaleItems(savedSale.id) as Record<string, unknown>[]);
         }
         const saleData = savedSale;
+        // A typed number belongs to this bill only: the next new bill starts with the next number.
+        setTypedInvoiceNumber(null);
         if (reusedNumber) {
           // The free number is used now: the next new bill starts from the next number again.
           setPickedInvoiceNumber(null);
@@ -7170,11 +7189,23 @@ Thank you for choosing us!`;
             </label>
             <div className="relative">
               <Input
-                value={editingInvoiceId ? (savedInvoiceData?.sale_number || '') : pickedInvoiceNumber || nextInvoicePreview}
-                readOnly
+                value={
+                  editingInvoiceId
+                    ? (savedInvoiceData?.sale_number || '')
+                    : typedInvoiceNumber ?? (pickedInvoiceNumber || nextInvoicePreview)
+                }
+                readOnly={!!editingInvoiceId || !isManualInvoiceNumberOn(settingsData?.sale_settings)}
+                onChange={(e) => {
+                  setTypedInvoiceNumber(e.target.value);
+                  setPickedInvoiceNumber(null);
+                }}
                 className={cn(
                   "font-mono font-bold text-base h-11 px-2",
-                  !editingInvoiceId && pickedInvoiceNumber ? "bg-amber-50 border-amber-400 text-amber-900" : "bg-muted",
+                  !editingInvoiceId && pickedInvoiceNumber && typedInvoiceNumber === null
+                    ? "bg-amber-50 border-amber-400 text-amber-900"
+                    : !editingInvoiceId && isManualInvoiceNumberOn(settingsData?.sale_settings)
+                      ? "bg-background"
+                      : "bg-muted",
                   !editingInvoiceId && isInvoiceNumberReuseOn(settingsData?.sale_settings) && "pr-10",
                 )}
                 placeholder="Auto-generated"
@@ -7186,7 +7217,10 @@ Thank you for choosing us!`;
                   saleSettings={settingsData?.sale_settings as Record<string, unknown> | null | undefined}
                   picked={pickedInvoiceNumber}
                   nextNumber={nextInvoicePreview}
-                  onPick={setPickedInvoiceNumber}
+                  onPick={(n) => {
+                    setPickedInvoiceNumber(n);
+                    setTypedInvoiceNumber(null);
+                  }}
                 />
               ) : null}
             </div>
