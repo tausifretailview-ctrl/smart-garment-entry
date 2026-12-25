@@ -153,6 +153,14 @@ interface SaleData {
    */
   srStoredOnBill?: boolean;
   /**
+   * Hold only: exchange returns saved from this bill's S/R window, and their full value. Kept
+   * in the held cart so a resumed bill still ties the return to itself (or moves it to the
+   * picked customer). Without them the return stayed "Exchange Credit Pending" and, with a
+   * customer picked, the S/R was asked of that customer's credit notes and lost.
+   */
+  sameBillExchangeReturnIds?: string[];
+  sameBillReturnGross?: number;
+  /**
    * Existing advance booking to consume after save via consumeAdvanceFIFO.
    * Reduces cashier tender only — do not subtract from persisted net_amount
    * and do not add it to paid_amount. Credit is applied after insert via apply_pos_credit.
@@ -2721,7 +2729,8 @@ export const useSaveSale = () => {
             saleId: sale.id,
             netAmount: saleData.netAmount,
             paidAmount: paidAmt,
-            saleReturnAdjust: saleData.saleReturnAdjust || 0,
+            // S/R kept on the row is not asked of the customer's credit notes again.
+            saleReturnAdjust: Math.max(0, (saleData.saleReturnAdjust || 0) - creditPlan.keptOnRow),
             creditApplied: saleData.creditApplied || 0,
             consumeSrAmount: creditPlan.passExchangeExcess ? consumeSrAmount || 0 : 0,
             idempotencyKey: runtimeOptions?.creditIdempotencyKey,
@@ -2845,6 +2854,12 @@ export const useSaveSale = () => {
         saleReturnAdjust: saleData.saleReturnAdjust,
         roundOff: saleData.roundOff,
         taxType: saleData.taxType || "inclusive",
+        ...(saleData.sameBillExchangeReturnIds?.length
+          ? {
+              sameBillExchangeReturnIds: saleData.sameBillExchangeReturnIds,
+              sameBillReturnGross: saleData.sameBillReturnGross || saleData.saleReturnAdjust,
+            }
+          : {}),
       };
 
       const isMissingRpcError = (err: any) =>

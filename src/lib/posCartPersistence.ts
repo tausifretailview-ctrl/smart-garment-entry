@@ -14,6 +14,8 @@ export type PosCartSnapshot = {
   /** Persist S/R so deleting a cart line / tab switch does not wipe exchange credit. */
   saleReturnAdjust?: number;
   sameBillReturnGross?: number;
+  /** Exchange returns saved from this bill's S/R window (tied to the bill on save). */
+  sameBillExchangeReturnIds?: string[];
   savedAt?: number;
 };
 

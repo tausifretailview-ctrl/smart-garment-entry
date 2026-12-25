@@ -1020,6 +1020,16 @@ export default function POSSales() {
   useEffect(() => {
     if (sameBillReturnGross <= 0.005) sameBillExchangeReturnIdsRef.current = [];
   }, [sameBillReturnGross]);
+  /** Held cart / tab-switch snapshot: this bill's exchange returns come back with the cart. */
+  const restoreSameBillExchangeReturns = (saved: { sameBillExchangeReturnIds?: unknown; sameBillReturnGross?: unknown } | null | undefined) => {
+    const ids = Array.isArray(saved?.sameBillExchangeReturnIds)
+      ? (saved!.sameBillExchangeReturnIds as unknown[]).filter((id): id is string => typeof id === "string" && !!id)
+      : [];
+    if (!ids.length) return;
+    sameBillExchangeReturnIdsRef.current = ids;
+    const gross = Number(saved?.sameBillReturnGross) || 0;
+    if (gross > 0.005) setSameBillReturnGross(gross);
+  };
   /**
    * Before the save: move this bill's exchange returns to the picked customer. Returns the step to
    * run after the save: with no customer picked (walk-in, or a mobile linked only inside the save)
@@ -1634,6 +1644,7 @@ export default function POSSales() {
       saleNotes,
       saleReturnAdjust,
       sameBillReturnGross,
+      sameBillExchangeReturnIds: sameBillReturnGross > 0.005 ? [...sameBillExchangeReturnIdsRef.current] : undefined,
       selectedSalesman: posPerLineSalesman ? selectedSalesman : undefined,
       savedAt: Date.now(),
     };
@@ -1680,6 +1691,7 @@ export default function POSSales() {
     if (Number(saved.sameBillReturnGross) > 0.005) {
       setSameBillReturnGross(Number(saved.sameBillReturnGross) || 0);
     }
+    restoreSameBillExchangeReturns(saved);
   }, [currentOrganization?.id, items.length, currentSaleId, setItems, setSaleReturnAdjust, hydrateCartPurchasePrices]);
 
   // Barcode scanner detection for instant cart add
@@ -2063,6 +2075,7 @@ export default function POSSales() {
         const holdData = heldCartFromSale(sale as { held_cart_data?: unknown; notes?: string | null });
         if (holdData) {
           loadHeldCart(holdData as Parameters<typeof loadHeldCart>[0]);
+          restoreSameBillExchangeReturns(holdData as { sameBillExchangeReturnIds?: unknown; sameBillReturnGross?: unknown });
           void hydrateCartPurchasePrices(
             (holdData.items as Array<{ variantId?: string }>).map((i) => i.variantId),
           );
@@ -7871,6 +7884,8 @@ export default function POSSales() {
         notes: saleNotes || null,
       }),
       printFirm: posPrintFirm,
+      sameBillExchangeReturnIds: [...sameBillExchangeReturnIdsRef.current],
+      sameBillReturnGross,
     };
 
     // A resumed held bill is held again in place (its added items were lost before: Hold only
