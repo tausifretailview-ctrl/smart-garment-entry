@@ -3636,7 +3636,8 @@ export default function Settings() {
                         </Label>
                         <p className="text-xs text-muted-foreground">
                           On a new Sale Bill the Invoice No box can be typed in, e.g. INV/25-26/1945. It starts with the
-                          next number; change it before saving. A number another bill already has is not allowed.
+                          next number; change it before saving. When editing a saved bill the number can be changed too
+                          (ledger and receipts follow). A number another bill already has is not allowed.
                         </p>
                       </div>
                     </div>
