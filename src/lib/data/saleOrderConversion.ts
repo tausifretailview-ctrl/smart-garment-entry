@@ -219,3 +219,37 @@ export function overStockLine<T extends { stockKey: string; stock_qty: number; c
   for (const l of lines) total.set(l.stockKey, (total.get(l.stockKey) ?? 0) + (Number(l.convert_qty) || 0));
   return lines.find((l) => (total.get(l.stockKey) ?? 0) > l.stock_qty + 1e-9) ?? null;
 }
+
+/**
+ * SQL 224 (Dec 2026): which order lines a converted bill took, so deleting or cancelling the bill
+ * gives the qty back to the order and restoring it takes the qty again (trigger on sales).
+ */
+export function billLinksFromClaims(claims: readonly OrderLineClaim[]): Array<{ sale_order_item_id: string; qty: number }> {
+  return claims
+    .map((c) => ({ sale_order_item_id: c.id, qty: round3(c.fromPending - c.pending_qty) }))
+    .filter((l) => l.qty > 0);
+}
+
+/** "saved" | "no-sql" (SQL 224 not run yet: nothing to do) | "failed" (the bill stays; delete won't give qty back). */
+export async function linkBillToOrderLines(
+  client: Pick<SupabaseClient, "rpc">,
+  organizationId: string,
+  saleId: string,
+  claims: readonly OrderLineClaim[],
+): Promise<"saved" | "no-sql" | "failed"> {
+  const links = billLinksFromClaims(claims);
+  if (links.length === 0) return "saved";
+  try {
+    const { error } = await client.rpc("link_sale_to_order_lines" as never, {
+      p_org_id: organizationId,
+      p_sale_id: saleId,
+      p_links: links,
+    } as never);
+    if (!error) return "saved";
+    const e = error as { code?: string; message?: string };
+    if (e.code === "PGRST202" || e.code === "42883" || /link_sale_to_order_lines/.test(String(e.message ?? ""))) return "no-sql";
+    return "failed";
+  } catch {
+    return "failed";
+  }
+}
