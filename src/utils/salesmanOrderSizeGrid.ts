@@ -218,6 +218,10 @@ export type MissingSizeCell = MergedSizeGridVariant & { isCustomSize: true; miss
 
 const sizeTextKey = (size: unknown) => String(size ?? "").trim().toLowerCase();
 
+/** Size text that is not a size ("None" / "null" from an Excel import): never offered as a box. */
+const NOT_A_SIZE = new Set(["", "none", "null", "undefined", "na", "n/a", "nil", "-", "--", "0"]);
+export const isRealSizeText = (size: unknown) => !NOT_A_SIZE.has(sizeTextKey(size));
+
 /**
  * Field Sales size sheet: the sizes a colour has no size line for. A shop's Excel import may add
  * only the sizes in stock, so a size never imported has no line and no box (a size sold down to 0
@@ -258,14 +262,16 @@ export function missingSizeCells(
 
   const out: MissingSizeCell[] = [];
   for (const [bucketKey, bucket] of buckets) {
+    // A size group with a size list: only its sizes (a stray size 5 or "None" saved on another
+    // colour of a 6-11 article is not offered to every colour). No size group: the sizes the
+    // article's other colours have.
     const wanted = new Map<string, string>();
-    for (const size of (bucket.sizeGroupId ? options.groupSizes?.(bucket.sizeGroupId) : null) ?? []) {
-      const text = String(size ?? "").trim();
-      if (text && !wanted.has(sizeTextKey(text))) wanted.set(sizeTextKey(text), text);
-    }
-    for (const c of bucket.cells) {
-      const text = String(c.size ?? "").trim();
-      if (text && !wanted.has(sizeTextKey(text))) wanted.set(sizeTextKey(text), text);
+    const groupList = ((bucket.sizeGroupId ? options.groupSizes?.(bucket.sizeGroupId) : null) ?? [])
+      .map((size) => String(size ?? "").trim())
+      .filter(isRealSizeText);
+    const source = groupList.length > 0 ? groupList : bucket.cells.map((c) => String(c.size ?? "").trim());
+    for (const text of source) {
+      if (isRealSizeText(text) && !wanted.has(sizeTextKey(text))) wanted.set(sizeTextKey(text), text);
     }
 
     const byColor = new Map<string, MergedSizeGridVariant[]>();

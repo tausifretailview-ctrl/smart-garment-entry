@@ -41,4 +41,22 @@ describe("Field Sales sizes never imported", () => {
     const cells = [cell("a", "p", "RED", "6", 100, 200), cell("b", "p", "BLUE", "6", 100, 200)];
     expect(missingSizeCells(cells)).toEqual([]);
   });
+  it("offers only the size group's sizes, never a stray 5 or None from another colour (PACER 6-11)", () => {
+    const groups: Record<string, string[]> = { g611: ["6", "7", "8", "9", "10", "11"] };
+    const cells = [
+      ...["6", "7", "8", "9", "10"].map((s) => cell(`b${s}`, "p1", "BLK/GREY", s, 900, 1499, "g611")),
+      cell("w5", "p2", "WHITE", "5", 900, 1499, "g611"),
+      cell("wn", "p2", "WHITE", "None", 900, 1499, "g611"),
+      cell("w6", "p2", "WHITE", "6", 900, 1499, "g611"),
+    ];
+    const missing = missingSizeCells(cells, { groupSizes: (id) => groups[id], brandOf: () => "PACER" });
+    const text = missing.map((m) => `${m.color} ${m.size}`);
+    expect(text.filter((t) => t.startsWith("BLK/GREY"))).toEqual(["BLK/GREY 11"]);
+    expect(text.some((t) => t.endsWith(" 5") || t.endsWith("None"))).toBe(false);
+  });
+
+  it("never offers a None size from another colour when there is no size group", () => {
+    const cells = [cell("a", "p", "RED", "6", 100, 200), cell("b", "p", "BLUE", "6", 100, 200), cell("c", "p", "BLUE", "None", 100, 200)];
+    expect(missingSizeCells(cells)).toEqual([]);
+  });
 });
