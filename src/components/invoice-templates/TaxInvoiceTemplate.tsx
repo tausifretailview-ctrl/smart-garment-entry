@@ -16,6 +16,7 @@ interface InvoiceItem {
   color?: string;
   style?: string;
   discountPercent?: number;
+  gstPercent?: number;
   itemNotes?: string;
 }
 
@@ -58,6 +59,8 @@ interface TaxInvoiceTemplateProps {
   totalTax: number;
   roundOff: number;
   grandTotal: number;
+  /** Sale Return printed in this invoice format: title shown instead of the invoice title. */
+  creditNoteTitle?: string;
   totalSavings?: number;
   showMRP?: boolean;
   showDiscountOnRate?: boolean;
@@ -111,6 +114,7 @@ export const TaxInvoiceTemplate: React.FC<TaxInvoiceTemplateProps> = ({
   totalTax,
   roundOff,
   grandTotal,
+  creditNoteTitle,
   totalSavings = 0,
   showMRP = false,
   showDiscountOnRate = true,
@@ -134,6 +138,14 @@ export const TaxInvoiceTemplate: React.FC<TaxInvoiceTemplateProps> = ({
   const formatDate = (date: Date) => {
     return date.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
   };
+
+  // GST rates on the bill's lines (the Rate column used to print a fixed 9% / 18%).
+  const lineGstRates = Array.from(
+    new Set(items.map((it) => Number(it.gstPercent || 0)).filter((r) => r > 0)),
+  ).sort((a, b) => a - b);
+  const fmtRate = (r: number) => `${Math.round(r * 100) / 100}%`;
+  const halfRateLabel = lineGstRates.length ? lineGstRates.map((r) => fmtRate(r / 2)).join(' / ') : '';
+  const fullRateLabel = lineGstRates.length ? lineGstRates.map(fmtRate).join(' / ') : '';
 
   const formatCurrency = (amount: number) => {
     return `₹${Math.round(amount).toLocaleString('en-IN')}`;
@@ -311,7 +323,7 @@ export const TaxInvoiceTemplate: React.FC<TaxInvoiceTemplateProps> = ({
         borderRadius: '4px',
         color: 'white'
       }}>
-        <div style={{ fontSize: '20px', fontWeight: 'bold', marginBottom: '4px' }}>{grandTotal < 0 ? 'CREDIT NOTE' : 'TAX INVOICE'}</div>
+        <div style={{ fontSize: '20px', fontWeight: 'bold', marginBottom: '4px' }}>{creditNoteTitle || (grandTotal < 0 ? 'CREDIT NOTE' : 'TAX INVOICE')}</div>
         {logoUrl && (
           <img src={logoUrl} alt="Logo" style={{ maxWidth: '60px', maxHeight: '60px', marginBottom: '4px' }} />
         )}
@@ -435,21 +447,21 @@ export const TaxInvoiceTemplate: React.FC<TaxInvoiceTemplateProps> = ({
               {cgstAmount > 0 && (
                 <tr>
                   <td style={{ padding: '2px' }}>CGST</td>
-                  <td style={{ textAlign: 'right', padding: '2px' }}>9%</td>
+                  <td style={{ textAlign: 'right', padding: '2px' }}>{halfRateLabel}</td>
                   <td style={{ textAlign: 'right', padding: '2px' }}>{formatCurrency(cgstAmount)}</td>
                 </tr>
               )}
               {sgstAmount > 0 && (
                 <tr>
                   <td style={{ padding: '2px' }}>SGST</td>
-                  <td style={{ textAlign: 'right', padding: '2px' }}>9%</td>
+                  <td style={{ textAlign: 'right', padding: '2px' }}>{halfRateLabel}</td>
                   <td style={{ textAlign: 'right', padding: '2px' }}>{formatCurrency(sgstAmount)}</td>
                 </tr>
               )}
               {igstAmount > 0 && (
                 <tr>
                   <td style={{ padding: '2px' }}>IGST</td>
-                  <td style={{ textAlign: 'right', padding: '2px' }}>18%</td>
+                  <td style={{ textAlign: 'right', padding: '2px' }}>{fullRateLabel}</td>
                   <td style={{ textAlign: 'right', padding: '2px' }}>{formatCurrency(igstAmount)}</td>
                 </tr>
               )}

@@ -75,6 +75,8 @@ interface RetailERPTemplateProps {
   totalTax: number;
   roundOff: number;
   grandTotal: number;
+  /** Sale Return printed in this invoice format: title shown instead of the invoice title. */
+  creditNoteTitle?: string;
   /** Full bill. When set, grandTotal is the payable and sale-return is not added back. */
   billNetAmount?: number | null;
 
@@ -193,6 +195,7 @@ export const RetailERPTemplate: React.FC<RetailERPTemplateProps> = ({
   totalTax,
   roundOff,
   grandTotal,
+  creditNoteTitle,
   billNetAmount,
   paymentMethod,
   cashAmount,
@@ -930,8 +933,9 @@ export const RetailERPTemplate: React.FC<RetailERPTemplateProps> = ({
                   !customTitle || /^TAX\s*INVOICE$/i.test(customTitle)
                     ? "BILL OF SUPPLY"
                     : customTitle;
-                const docTitle =
-                  grandTotal < 0
+                const docTitle = creditNoteTitle
+                  ? creditNoteTitle
+                  : grandTotal < 0
                     ? "CREDIT NOTE"
                     : isPreprinted
                       ? customTitle || null

@@ -64,6 +64,8 @@ interface ModernWholesaleTemplateProps {
   /** Sale Bill "Charges" (transport / freight etc.): not taxed, added after GST. */
   otherCharges?: number;
   grandTotal: number;
+  /** Sale Return printed in this invoice format: title shown instead of the invoice title. */
+  creditNoteTitle?: string;
   bankDetails?: {
     bank_name?: string;
     account_number?: string;
@@ -128,6 +130,7 @@ export const ModernWholesaleTemplate: React.FC<ModernWholesaleTemplateProps> = (
   taxType,
   otherCharges = 0,
   grandTotal,
+  creditNoteTitle,
   bankDetails,
   showGSTBreakdown = true,
   minItemRows = 12,
@@ -395,7 +398,9 @@ export const ModernWholesaleTemplate: React.FC<ModernWholesaleTemplateProps> = (
             }}
           >
             <div style={{ fontWeight: "800", fontSize: isA5 ? "8pt" : "10pt", color: colors.primary, lineHeight: "1.35", letterSpacing: "0.3px" }}>
-              {grandTotal < 0 ? (
+              {creditNoteTitle ? (
+                <>{creditNoteTitle}</>
+              ) : grandTotal < 0 ? (
                 <>CREDIT<br />NOTE</>
               ) : businessName?.toLowerCase().includes("banshri") || businessName?.toLowerCase().includes("bansari") || businessName?.toLowerCase().includes("banshri") ? (
                 <>DELIVERY<br />CHALLAN</>

@@ -60,6 +60,8 @@ interface ProfessionalTemplateProps {
   totalTax: number;
   roundOff: number;
   grandTotal: number;
+  /** Sale Return printed in this invoice format: title shown instead of the invoice title. */
+  creditNoteTitle?: string;
   totalSavings?: number;
   showMRP?: boolean;
   showHSN?: boolean;
@@ -139,6 +141,7 @@ export const ProfessionalTemplate: React.FC<ProfessionalTemplateProps> = ({
   totalTax,
   roundOff,
   grandTotal,
+  creditNoteTitle,
   totalSavings = 0,
   showMRP = false,
   showHSN = true,
@@ -376,7 +379,7 @@ export const ProfessionalTemplate: React.FC<ProfessionalTemplateProps> = ({
         color: 'white'
       }}>
         <div style={{ fontSize: fontSizes.headerTitle, fontWeight: 'bold', letterSpacing: '2px' }}>
-          BILL OF SUPPLY
+          {creditNoteTitle || 'BILL OF SUPPLY'}
         </div>
       </div>
 

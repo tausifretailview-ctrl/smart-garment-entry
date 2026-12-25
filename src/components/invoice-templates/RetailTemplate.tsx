@@ -50,6 +50,8 @@ interface RetailTemplateProps {
   totalTax: number;
   roundOff: number;
   grandTotal: number;
+  /** Sale Return printed in this invoice format: title shown instead of the invoice title. */
+  creditNoteTitle?: string;
 
   paymentMethod?: string;
   amountPaid?: number;
@@ -129,6 +131,7 @@ export const RetailTemplate: React.FC<RetailTemplateProps> = ({
   saleReturnAdjust = 0,
   billNetAmount,
   grandTotal,
+  creditNoteTitle,
   paymentMethod,
   cashAmount,
   cardAmount,
@@ -303,7 +306,7 @@ export const RetailTemplate: React.FC<RetailTemplateProps> = ({
               {/* ===== TITLE ===== */}
               <div style={{ textAlign: "center", fontWeight: "bold", fontSize: titleFs, borderBottom: B, padding: "3px 0" }}>
                 {(() => {
-                  const docTitle = grandTotal < 0 ? 'Credit Note' : 'Tax Invoice';
+                  const docTitle = creditNoteTitle || (grandTotal < 0 ? 'Credit Note' : 'Tax Invoice');
                   return itemPages.length > 1
                     ? `${docTitle}${pageIndex > 0 ? ` (Page ${pageIndex + 1} of ${itemPages.length})` : ''}`
                     : docTitle;

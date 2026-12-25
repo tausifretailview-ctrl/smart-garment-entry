@@ -53,6 +53,8 @@ export interface WholesaleGstA4TemplateProps {
   saleReturnAdjust?: number;
   roundOff: number;
   grandTotal: number;
+  /** Sale Return printed in this invoice format: title shown instead of the invoice title. */
+  creditNoteTitle?: string;
   termsConditions?: string[];
   customFooterText?: string;
   bankDetails?: {
@@ -207,6 +209,7 @@ export const WholesaleGstA4Template: React.FC<WholesaleGstA4TemplateProps> = ({
   saleReturnAdjust = 0,
   roundOff,
   grandTotal,
+  creditNoteTitle,
   termsConditions,
   customFooterText,
   bankDetails,
@@ -913,6 +916,8 @@ export const WholesaleGstA4Template: React.FC<WholesaleGstA4TemplateProps> = ({
                   <div style={{ fontSize: "11px", color: "#6b7280" }}>Add bank details in Settings → Sale</div>
                 )}
               </div>
+              {/* Nothing to pay on a Sale Return credit note: no Scan & Pay box. */}
+              {!creditNoteTitle && (
               <div
                 style={{
                   width: "30mm",
@@ -954,6 +959,7 @@ export const WholesaleGstA4Template: React.FC<WholesaleGstA4TemplateProps> = ({
                   {upiId || "Any UPI app"}
                 </div>
               </div>
+              )}
             </div>
             <div style={{ width: "74mm", flexShrink: 0, display: "flex", flexDirection: "column" }}>
               <table style={{ width: "100%", borderCollapse: "collapse" }}>

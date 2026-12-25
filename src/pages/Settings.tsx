@@ -447,6 +447,8 @@ interface SaleSettings {
   show_invoice_preview?: boolean;  // Enable/disable invoice preview before printing
   /** Sales Invoices print asks Landscape / Portrait (main template vs alt_invoice_template). Off by default. */
   ask_print_format?: boolean;
+  /** Sale Return print uses the Sale Invoice Template (A4/A5) instead of the plain credit-note layout. */
+  sale_return_invoice_format?: boolean;
   alt_invoice_template?: string;
   min_item_rows?: number;
   show_total_quantity?: boolean;
@@ -4430,6 +4432,22 @@ export default function Settings() {
                         </Select>
                       </SettingsField>
                     )}
+
+                    <SettingsToggle
+                      label="Sale Return in Sale Invoice format"
+                      description="Off: Sale Return prints the plain credit note. On: Sale Return (credit note) prints in the same Sale Invoice Template as your Sale Bill, titled CREDIT NOTE (SALE RETURN), with HSN, CGST/SGST or IGST summary and taxable amount. Thermal paper is unchanged."
+                      id="sale_return_invoice_format"
+                      checked={settings.sale_settings?.sale_return_invoice_format === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            sale_return_invoice_format: checked === true,
+                          },
+                        })
+                      }
+                    />
 
                     <SettingsField
                       label="Quotation Print Layout"

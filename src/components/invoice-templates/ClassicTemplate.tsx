@@ -34,6 +34,8 @@ interface ClassicTemplateProps {
   saleReturnAdjust?: number;
   totalTax: number;
   grandTotal: number;
+  /** Sale Return printed in this invoice format: title shown instead of the invoice title. */
+  creditNoteTitle?: string;
   totalSavings?: number;
   showMRP?: boolean;
   paymentMethod?: string;
@@ -97,6 +99,7 @@ export const ClassicTemplate: React.FC<ClassicTemplateProps> = ({
   saleReturnAdjust = 0,
   totalTax,
   grandTotal,
+  creditNoteTitle,
   totalSavings = 0,
   showMRP = false,
   paymentMethod,
@@ -279,7 +282,7 @@ export const ClassicTemplate: React.FC<ClassicTemplateProps> = ({
             {logoUrl && logoPlacement === 'right' && (
               <img src={logoUrl} alt="Logo" style={{ height: '50px', marginBottom: '10px' }} />
             )}
-            <h2 style={{ margin: 0, fontSize: isA4 ? '16pt' : '14pt', color: 'white' }}>{grandTotal < 0 ? 'CREDIT NOTE' : 'INVOICE'}</h2>
+            <h2 style={{ margin: 0, fontSize: isA4 ? '16pt' : '14pt', color: 'white' }}>{creditNoteTitle || (grandTotal < 0 ? 'CREDIT NOTE' : 'INVOICE')}</h2>
             <p style={{ margin: '5px 0', fontSize: isA4 ? '10pt' : '8pt' }}>
               <strong>Invoice #:</strong> {invoiceNumber}<br />
               <strong>Date:</strong> {invoiceDate.toLocaleDateString('en-IN')}

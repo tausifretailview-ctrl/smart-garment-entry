@@ -234,7 +234,13 @@ interface InvoiceWrapperProps {
    */
   cnAdjustDate?: string | Date | null;
   isDcInvoice?: boolean;
-  documentType?: 'invoice' | 'quotation' | 'sale-order' | 'pos';
+  /**
+   * 'credit-note': a Sale Return printed in the shop's Sale Invoice format. The invoice
+   * title is replaced by `documentTitle` (default CREDIT NOTE) and no UPI pay QR is shown.
+   */
+  documentType?: 'invoice' | 'quotation' | 'sale-order' | 'pos' | 'credit-note';
+  /** Credit note only: line printed above the invoice (CN no., original bill, CN status). */
+  creditNoteReference?: string;
   financerDetails?: {
     financer_name: string;
     loan_number?: string;
@@ -247,6 +253,18 @@ interface InvoiceWrapperProps {
   /** 'second' prints the 2nd firm header (Settings > Reports > 2nd billing details). */
   printFirm?: PrintFirm;
 }
+
+/**
+ * Invoice formats that print their own document title (and show `creditNoteTitle` /
+ * `documentTitle` there). Others get a CREDIT NOTE strip on top for a Sale Return print.
+ */
+const TEMPLATES_WITH_OWN_TITLE = new Set([
+  'classic', 'modern', 'modern-wholesale', 'ark-wholesale', 'minimal', 'detailed', 'tax-invoice',
+  'tally-tax-invoice', 'gift_tally', 'a4-gst-classic', 'wholesale-gst-a4', 'wholesale-size-a4',
+  'wholesale-size-a4-landscape', 'klear-a4', 'motas-a4', 'krunal-a4', 'rajhans-a4', 'a4-electronic',
+  'krishna-mobile-a5', 'retail', 'retail-erp', 'retail-erp-dc', 'zaika', 'gurukrupa',
+  'retail-erp-preprinted', 'real-tast', 'retail-tax-ezzy', 'professional',
+]);
 
 /** Invoice formats with a separate "Shipped To" box next to Billed To. */
 const SHIP_TO_BOX_TEMPLATES = new Set(['a4-gst-classic', 'a4-electronic', 'gift_tally', 'modern-wholesale', 'ark-wholesale', 'wholesale-size-a4', 'wholesale-size-a4-landscape', 'krunal-a4', 'rajhans-a4']);
@@ -599,7 +617,12 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
     const thermalPaper =
       props.thermalPaper ??
       resolvePosThermalPaper((settings?.bill_barcode_settings as { direct_print_pos_paper?: string })?.direct_print_pos_paper);
-    const upiId = resolveInvoiceUpiId(settings?.bill_barcode_settings, props.isDcInvoice);
+    const isCreditNote = props.documentType === 'credit-note';
+    // Thermal / A5 helpers know invoice, quotation, sale order and POS only.
+    const childDocumentType = props.documentType === 'credit-note' ? 'invoice' : props.documentType;
+    const creditNoteTitle = isCreditNote ? props.documentTitle?.trim() || 'CREDIT NOTE' : undefined;
+    // Nothing to pay on a credit note: no UPI QR asking for the amount.
+    const upiId = isCreditNote ? '' : resolveInvoiceUpiId(settings?.bill_barcode_settings, props.isDcInvoice);
     const isThermalReceipt = format === 'thermal' || format === 'thermal-receipt';
     const templateUsesPaymentQr =
       !isThermalReceipt && templateForFormat !== 'real-tast' && templateForFormat !== 'gift_tally';
@@ -848,8 +871,8 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
       previousBalance: props.previousBalance ?? 0,
       unusedAdvance: props.unusedAdvance ?? 0,
       
-      qrCodeUrl,
-      upiId: resolveInvoiceUpiId(settings?.bill_barcode_settings, props.isDcInvoice),
+      qrCodeUrl: isCreditNote ? '' : qrCodeUrl,
+      upiId: upiId || undefined,
       bankDetails: resolvedBankDetails,
       declarationText,
       termsConditions: filteredTerms,
@@ -876,6 +899,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
       customHeaderText,
       customFooterText,
       documentTitle,
+      creditNoteTitle,
       logoPlacement,
       fontFamily,
       
@@ -988,7 +1012,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
               advanceAdjusted={props.advanceAdjusted || 0}
               previousBalance={props.previousBalance ?? 0}
               unusedAdvance={props.unusedAdvance ?? 0}
-              documentType={props.documentType || 'pos'}
+              documentType={childDocumentType || 'pos'}
               salesman={props.salesman}
               thermalPaper={thermalPaper}
               settingsOverride={secondFirmSettings}
@@ -1054,7 +1078,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
               unusedAdvance={props.unusedAdvance ?? 0}
               refundCash={thermalMoney.refundCash}
               advanceAdjusted={props.advanceAdjusted || 0}
-              documentType={props.documentType || 'pos'}
+              documentType={childDocumentType || 'pos'}
               salesman={props.salesman}
               thermalPaper={thermalPaper}
               showYouSaved={showYouSaved}
@@ -1099,7 +1123,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
               refundCash={thermalMoney.refundCash}
               previousBalance={props.previousBalance ?? 0}
               unusedAdvance={props.unusedAdvance ?? 0}
-              documentType={props.documentType || 'pos'}
+              documentType={childDocumentType || 'pos'}
               salesman={props.salesman}
               thermalPaper={thermalPaper}
               settingsOverride={settings}
@@ -1138,7 +1162,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
               advanceAdjusted={props.advanceAdjusted || 0}
               previousBalance={props.previousBalance ?? 0}
               unusedAdvance={props.unusedAdvance ?? 0}
-              documentType={props.documentType || 'pos'}
+              documentType={childDocumentType || 'pos'}
               salesman={props.salesman}
               thermalPaper={thermalPaper}
               showMrp={props.showMRP ?? true}
@@ -1179,7 +1203,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
               refundCash={thermalMoney.refundCash}
               previousBalance={props.previousBalance ?? 0}
               unusedAdvance={props.unusedAdvance ?? 0}
-              documentType={props.documentType || 'pos'}
+              documentType={childDocumentType || 'pos'}
               salesman={props.salesman}
               thermalPaper={thermalPaper}
               showMrp={props.showMRP ?? true}
@@ -1253,7 +1277,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
             refundCash={thermalMoney.refundCash}
             previousBalance={props.previousBalance ?? 0}
             unusedAdvance={props.unusedAdvance ?? 0}
-            documentType={props.documentType || 'invoice'}
+            documentType={childDocumentType || 'invoice'}
             termsConditions={filteredTerms.join('\n')}
             notes={mergedNotes}
             pointsRedeemed={props.pointsRedeemed}
@@ -1423,6 +1447,37 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
 
     return (
       <div ref={ref} className="invoice-print-root" data-qr-pending={qrPending ? 'true' : 'false'}>
+        {creditNoteTitle && !isThermalReceipt && !TEMPLATES_WITH_OWN_TITLE.has(template) ? (
+          <div
+            className="credit-note-title-strip"
+            style={{
+              textAlign: 'center',
+              fontWeight: 800,
+              fontSize: '14px',
+              letterSpacing: '2px',
+              padding: '4px 0',
+              border: '1px solid #000',
+              marginBottom: '4px',
+            }}
+          >
+            {creditNoteTitle}
+          </div>
+        ) : null}
+        {creditNoteTitle && !isThermalReceipt && props.creditNoteReference?.trim() ? (
+          <div
+            className="credit-note-reference-strip"
+            style={{
+              fontSize: '11px',
+              fontWeight: 600,
+              padding: '3px 6px',
+              border: '1px solid #000',
+              marginBottom: '4px',
+              lineHeight: 1.35,
+            }}
+          >
+            {props.creditNoteReference}
+          </div>
+        ) : null}
         {renderTemplate()}
       </div>
     );

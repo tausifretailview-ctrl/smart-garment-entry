@@ -52,6 +52,8 @@ interface RetailTaxEzzyTemplateProps {
   totalTax: number;
   roundOff: number;
   grandTotal: number;
+  /** Sale Return printed in this invoice format: title shown instead of the invoice title. */
+  creditNoteTitle?: string;
 
   paymentMethod?: string;
   cashAmount?: number;
@@ -106,6 +108,7 @@ export const RetailTaxEzzyTemplate: React.FC<RetailTaxEzzyTemplateProps> = ({
   totalTax,
   roundOff = 0,
   grandTotal,
+  creditNoteTitle,
   termsConditions = [],
   notes,
   showHSN = true,
@@ -215,7 +218,7 @@ export const RetailTaxEzzyTemplate: React.FC<RetailTaxEzzyTemplateProps> = ({
   const stampSizeMap: Record<string, string> = { small: "48px", medium: "72px", large: "96px" };
   const stampDim = stampSizeMap[stampSize] || "72px";
 
-  const docTitle = grandTotal < 0 ? "Credit note" : "Retail Tax Invoice";
+  const docTitle = creditNoteTitle || (grandTotal < 0 ? "Credit note" : "Retail Tax Invoice");
 
   const paymentMethodLabel = (() => {
     const m = (paymentMethod || "").toLowerCase();

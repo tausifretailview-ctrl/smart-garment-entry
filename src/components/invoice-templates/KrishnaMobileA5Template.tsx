@@ -42,6 +42,8 @@ export interface KrishnaMobileA5TemplateProps {
   igstAmount?: number;
   totalTax: number;
   grandTotal: number;
+  /** Sale Return printed in this invoice format: title shown instead of the invoice title. */
+  creditNoteTitle?: string;
   /** Credit note / S/R redeemed on this bill. */
   saleReturnAdjust?: number;
   paymentMethod?: string;
@@ -153,6 +155,7 @@ export const KrishnaMobileA5Template: React.FC<KrishnaMobileA5TemplateProps> = (
     igstAmount = 0,
     totalTax,
     grandTotal,
+    creditNoteTitle,
     saleReturnAdjust = 0,
     qrCodeUrl,
     upiId,
@@ -373,7 +376,7 @@ export const KrishnaMobileA5Template: React.FC<KrishnaMobileA5TemplateProps> = (
                 borderRadius: "2px",
               }}
             >
-              TAX INVOICE
+              {creditNoteTitle || "TAX INVOICE"}
             </div>
             {gstNumber ? (
               <div style={{ fontSize: "10px", fontWeight: 700, letterSpacing: "0.3px" }}>GSTIN: {gstNumber}</div>

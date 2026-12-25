@@ -57,11 +57,21 @@ import { saleReturnRefundModeLabel } from "@/utils/cashierSaleReturnRefunds";
 import { fetchSaleReturnRefundPayout } from "@/utils/saleReturnRefundPayout";
 import {
   getPosDocumentPrintPageStyle,
+  getSaleReturnInvoicePrintPageStyle,
+  isPosSaleDocument,
+  resolvePosInvoiceTemplate,
   resolvePosThermalPaper,
+  resolveSaleInvoiceTemplate,
   resolveSaleReturnPrintFormatFromSettings,
+  toInvoiceWrapperFormat,
   type SaleSettingsBillFormatSlice,
 } from "@/utils/invoicePrintFormat";
-import { getThermalReceiptPageStyleFragment } from "@/utils/thermalReceiptPrintDocument";
+import {
+  appendInvoicePrintVisibilityCss,
+  getThermalReceiptPageStyleFragment,
+} from "@/utils/thermalReceiptPrintDocument";
+import { InvoiceWrapper } from "@/components/InvoiceWrapper";
+import { waitForPrintReady } from "@/utils/printReady";
 import { useSoftDelete } from "@/hooks/useSoftDelete";
 import { AdjustCustomerCreditNoteDialog } from "@/components/AdjustCustomerCreditNoteDialog";
 import { useOpenCustomerAccount } from "@/hooks/useOpenCustomerAccount";
@@ -94,7 +104,14 @@ import { useDashboardFilterPersistence } from "@/hooks/useDashboardFilterPersist
 import { isDashboardFilterRestoring, restoreDashboardFilters } from "@/lib/dashboardFilterPersistence";
 import { ResetPersistedFiltersButton } from "@/components/ResetPersistedFiltersButton";
 import { formatReturnTime } from "@/utils/returnTimeDisplay";
-import { buildSaleReturnCreditPrintInfo, shouldShowSaleReturnLogo } from "@/utils/saleReturnPrintMeta";
+import {
+  SALE_RETURN_INVOICE_TITLE,
+  buildSaleReturnCreditPrintInfo,
+  buildSaleReturnInvoicePrint,
+  saleReturnPrintDate,
+  saleReturnUsesInvoiceFormat,
+  shouldShowSaleReturnLogo,
+} from "@/utils/saleReturnPrintMeta";
 
 interface SaleReturn {
   id: string;
@@ -120,6 +137,9 @@ interface SaleReturn {
   payment_method?: string | null;
   credit_note_number?: string;
   customer_phone?: string | null;
+  /** Print only (invoice format): customer's address and GSTIN from Customer Master. */
+  customer_address?: string | null;
+  customer_gstin?: string | null;
   total_qty?: number;
   adjusted_sale_number?: string | null;
   adjusted_sale_type?: string | null;
@@ -145,6 +165,10 @@ interface SaleReturnItem {
   unit_price: number;
   gst_percent: number;
   line_total: number;
+  hsn_code?: string | null;
+  mrp?: number | null;
+  discount_percent?: number | null;
+  product_id?: string | null;
 }
 
 interface BusinessDetails {
@@ -498,6 +522,17 @@ export default function SaleReturnDashboard() {
     returnToPrint?.original_sale_number,
   );
   const isThermal = activePrintFormat === 'thermal';
+  // Settings → Sale switch: print the return in the shop's Sale Invoice format with the
+  // same GST summary as a Sale Bill (Tausif, 25 Dec 2026, BABJII ENTERPRISES).
+  const printInInvoiceFormat = saleReturnUsesInvoiceFormat(
+    saleSettings as { sale_return_invoice_format?: boolean | null } | null,
+    activePrintFormat,
+  );
+  const returnInvoiceTemplate =
+    !returnToPrint?.original_sale_number ||
+    isPosSaleDocument({ sale_number: returnToPrint.original_sale_number })
+      ? resolvePosInvoiceTemplate(saleSettings)
+      : resolveSaleInvoiceTemplate(saleSettings);
   const returnLogoUrl = shouldShowSaleReturnLogo({
     logoUrl: businessDetails?.bill_barcode_settings?.logo_url,
     originalSaleNumber: returnToPrint?.original_sale_number,
@@ -508,18 +543,30 @@ export default function SaleReturnDashboard() {
 
   const returnPrintPageStyle = useMemo(
     () =>
-      getPosDocumentPrintPageStyle(
-        activePrintFormat,
-        returnThermalPaper,
-        getThermalReceiptPageStyleFragment(returnThermalPaper),
-      ),
-    [activePrintFormat, returnThermalPaper],
+      printInInvoiceFormat
+        ? appendInvoicePrintVisibilityCss(
+            getSaleReturnInvoicePrintPageStyle(returnInvoiceTemplate, activePrintFormat),
+          )
+        : getPosDocumentPrintPageStyle(
+            activePrintFormat,
+            returnThermalPaper,
+            getThermalReceiptPageStyleFragment(returnThermalPaper),
+          ),
+    [printInInvoiceFormat, returnInvoiceTemplate, activePrintFormat, returnThermalPaper],
   );
 
   const handlePrint = useReactToPrint({
     contentRef: printRef,
     pageStyle: returnPrintPageStyle,
-    expectedMaxPages: 1,
+    // Invoice formats can run to more than one page for a long return.
+    expectedMaxPages: printInInvoiceFormat ? undefined : 1,
+    // InvoiceWrapper reads shop settings / QR / product details before it is ready to print.
+    onBeforePrint: printInInvoiceFormat
+      ? () =>
+          new Promise<void>((resolve) => {
+            waitForPrintReady(printRef, resolve, { maxWait: 8000 });
+          })
+      : undefined,
   });
   // Print only after the screen has re-drawn for the chosen return: its paper (A4 / A5 /
   // thermal) comes from its original bill. Calling the print from the click used the page
@@ -1188,6 +1235,21 @@ export default function SaleReturnDashboard() {
         refunded_mode: refund.mode,
       };
     }
+    // Invoice format prints the customer's address and GSTIN (GSTIN also decides IGST vs CGST/SGST).
+    if (
+      (saleSettings as { sale_return_invoice_format?: boolean | null } | null)?.sale_return_invoice_format === true &&
+      returnRecord.customer_id
+    ) {
+      const { data: cust } = await supabase
+        .from("customers")
+        .select("address, gst_number")
+        .eq("id", returnRecord.customer_id)
+        .maybeSingle();
+      if (cust) {
+        printData.customer_address = cust.address ?? null;
+        printData.customer_gstin = cust.gst_number ?? null;
+      }
+    }
     printData.credit_info = buildSaleReturnCreditPrintInfo({
       net_amount: Number(returnRecord.net_amount || 0),
       refund_type: returnRecord.refund_type,
@@ -1317,7 +1379,42 @@ export default function SaleReturnDashboard() {
 
         <div className="credit-note-print-source" style={{ position: 'fixed', top: 0, left: 0, opacity: 0, pointerEvents: 'none', zIndex: -9999 }}>
           {returnToPrint && businessDetails && (
-            isThermal ? (
+            printInInvoiceFormat ? (
+              (() => {
+                const inv = buildSaleReturnInvoicePrint(returnToPrint);
+                return (
+                  <InvoiceWrapper
+                    ref={printRef}
+                    documentType="credit-note"
+                    documentTitle={SALE_RETURN_INVOICE_TITLE}
+                    template={returnInvoiceTemplate}
+                    format={toInvoiceWrapperFormat(activePrintFormat)}
+                    billNo={returnToPrint.return_number || returnToPrint.credit_note_number || ""}
+                    date={saleReturnPrintDate(returnToPrint.return_date, returnToPrint.created_at)}
+                    customerId={returnToPrint.customer_id ?? null}
+                    customerName={returnToPrint.customer_name}
+                    customerAddress={returnToPrint.customer_address || ""}
+                    customerMobile={returnToPrint.customer_phone || ""}
+                    customerGSTIN={returnToPrint.customer_gstin || ""}
+                    items={inv.items}
+                    subTotal={inv.subTotal}
+                    discount={inv.discount}
+                    grandTotal={inv.grandTotal}
+                    billNetAmount={inv.grandTotal}
+                    roundOff={inv.roundOff}
+                    taxType={inv.taxType}
+                    notes={inv.notes}
+                    creditNoteReference={inv.reference}
+                    paidAmount={0}
+                    showReceivedAmount={false}
+                    showBalanceAmount={false}
+                    showPartyBalance={false}
+                    showGSTBreakdown
+                    showTaxDetails
+                  />
+                );
+              })()
+            ) : isThermal ? (
               <SaleReturnThermalPrint
                 ref={printRef}
                 saleReturn={returnToPrint}

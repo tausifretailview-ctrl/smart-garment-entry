@@ -81,6 +81,8 @@ interface ArkWholesaleTemplateProps {
   taxType?: string;
   otherCharges?: number;
   grandTotal: number;
+  /** Sale Return printed in this invoice format: title shown instead of the invoice title. */
+  creditNoteTitle?: string;
   bankDetails?: { bank_name?: string; account_number?: string; ifsc_code?: string };
   amountWithDecimal?: boolean;
   sizeDisplayFormat?: "size/qty" | "size×qty";
@@ -266,6 +268,7 @@ export const ArkWholesaleTemplate: React.FC<ArkWholesaleTemplateProps> = ({
   taxType,
   otherCharges = 0,
   grandTotal,
+  creditNoteTitle,
   bankDetails,
   amountWithDecimal = true,
   sizeDisplayFormat = "size/qty",
@@ -424,7 +427,9 @@ export const ArkWholesaleTemplate: React.FC<ArkWholesaleTemplateProps> = ({
         </div>
         <div style={{ width: "30mm", borderLeft: border, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", flexShrink: 0 }}>
           <div style={{ fontSize: "12pt", fontWeight: 800, color: colors.primary, lineHeight: 1.3 }}>
-            {grandTotal < 0 ? (
+            {creditNoteTitle ? (
+              <>{creditNoteTitle}</>
+            ) : grandTotal < 0 ? (
               <>CREDIT<br />NOTE</>
             ) : (
               <>TAX<br />INVOICE</>
