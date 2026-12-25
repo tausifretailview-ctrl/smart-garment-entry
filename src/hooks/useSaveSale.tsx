@@ -9,6 +9,7 @@ import { useState, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { logError } from "@/lib/errorLogger";
+import { isSendRequestNotDelivered, recordBillWhatsAppNotSent, retryStep } from "@/lib/billWhatsAppAutoSend";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useToast } from "@/hooks/use-toast";
@@ -1986,6 +1987,7 @@ export const useSaveSale = () => {
 
                 if (shouldAttachPdf && !pdfBase64) {
                   console.error('WhatsApp WappConnect invoice PDF was enabled but PDF generation failed; skipping text-only send.');
+                  recordBillWhatsAppNotSent(currentOrganization.id, sale.id, 'pdf_not_made');
                   return;
                 }
 
@@ -1997,15 +1999,19 @@ export const useSaveSale = () => {
 
                 let wappConnectDocumentUrl: string | undefined;
                 if (pdfBase64) {
-                  wappConnectDocumentUrl = await uploadWappConnectInvoicePdfFromBase64(
-                    pdfBase64,
-                    currentOrganization.id,
-                    documentFilename,
-                  );
+                  const pdfForUpload = pdfBase64;
+                  try {
+                    // A shaky shop connection: one more try before giving up on the bill message.
+                    wappConnectDocumentUrl = await retryStep(() =>
+                      uploadWappConnectInvoicePdfFromBase64(pdfForUpload, currentOrganization.id, documentFilename),
+                    );
+                  } catch (uploadErr) {
+                    recordBillWhatsAppNotSent(currentOrganization.id, sale.id, 'pdf_upload_failed', uploadErr);
+                    return;
+                  }
                 }
 
-                await supabase.functions.invoke('send-whatsapp', {
-                  body: {
+                const sendBody = {
                     organizationId: currentOrganization.id,
                     phone: saleData.customerPhone,
                     message: invoiceCaption,
@@ -2016,10 +2022,19 @@ export const useSaveSale = () => {
                     documentUrl: wappConnectDocumentUrl,
                     documentFilename,
                     useWappConnect: true,
-                  },
-                });
+                };
+                let sendResult = await supabase.functions.invoke('send-whatsapp', { body: sendBody });
+                if (isSendRequestNotDelivered(sendResult.error)) {
+                  // Never reached the server (no log row there): try once more.
+                  await new Promise((r) => setTimeout(r, 2000));
+                  sendResult = await supabase.functions.invoke('send-whatsapp', { body: sendBody });
+                  if (isSendRequestNotDelivered(sendResult.error)) {
+                    recordBillWhatsAppNotSent(currentOrganization.id, sale.id, 'send_request_failed', sendResult.error);
+                  }
+                }
               } catch (wappConnectError) {
                 console.error('WhatsApp WappConnect invoice send failed:', wappConnectError);
+                recordBillWhatsAppNotSent(currentOrganization.id, sale.id, 'auto_send_error', wappConnectError);
               }
             } else {
             // ============================================
@@ -2153,6 +2168,7 @@ export const useSaveSale = () => {
         } catch (whatsappError) {
           // Don't fail the sale if WhatsApp notification fails
           console.error('WhatsApp auto-send failed:', whatsappError);
+          recordBillWhatsAppNotSent(currentOrganization.id, sale.id, 'auto_send_error', whatsappError);
         }
         })();
         // Fire and forget - don't await
