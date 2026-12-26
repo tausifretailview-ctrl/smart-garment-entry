@@ -2,10 +2,23 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { initialSelection, lastUsedLabel, orderByRecent, stepIndex, touchRecent, windowDetail, withCurrentFirst } from "./windowSwitcher";
+import { initialSelection, isBillWindowPath, lastUsedLabel, nextBillWindowAfterClose, orderByRecent, stepIndex, touchRecent, windowDetail, withCurrentFirst } from "./windowSwitcher";
 import { sketchKind } from "@/components/window-switcher/WindowSwitcher";
 
 const read = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
+
+describe("Closing a bill window", () => {
+  it("goes to another open bill window (last used first), not the dashboard", () => {
+    const left = [{ path: "" }, { path: "sale-return-entry" }, { path: "purchase-entry" }, { path: "customers" }];
+    expect(nextBillWindowAfterClose(left, ["sales-invoice", "purchase-entry", "sale-return-entry"])?.path).toBe("purchase-entry");
+    expect(nextBillWindowAfterClose(left, [])?.path).toBe("sale-return-entry");
+    const withSecond = [{ path: "" }, { path: "sales-invoice", id: "sales-invoice~2" }, { path: "purchase-entry" }];
+    expect(nextBillWindowAfterClose(withSecond, ["sales-invoice", "sales-invoice~2"])?.id).toBe("sales-invoice~2");
+    expect(nextBillWindowAfterClose([{ path: "" }, { path: "customers" }], [])).toBeNull();
+    expect(isBillWindowPath("/sale-return-entry/abc")).toBe(true);
+    expect(isBillWindowPath("sales-invoice-dashboard")).toBe(false);
+  });
+});
 
 describe("Window switcher (Alt+W)", () => {
   it("keeps windows most recently used first", () => {
