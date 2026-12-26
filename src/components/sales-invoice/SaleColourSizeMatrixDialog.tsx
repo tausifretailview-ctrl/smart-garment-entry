@@ -48,6 +48,20 @@ export function saleMatrixGroupRate(variants: readonly SaleMatrixVariant[], grou
   return Number(best.sale_price) || 0;
 }
 
+/** The MRPs of a size group's lines (Tausif, 26 Dec 2026: "after select product open window also
+ * show mrp"), lowest first, 0 left out. */
+export function saleMatrixGroupMrps(variants: readonly SaleMatrixVariant[], groupId: string | null): number[] {
+  const set = new Set<number>();
+  for (const v of variants) {
+    if ((v.size_group_id || null) !== groupId) continue;
+    const m = Math.round((Number(v.mrp) || 0) * 100) / 100;
+    if (m > 0) set.add(m);
+  }
+  return [...set].sort((a, b) => a - b);
+}
+
+const fmtMrp = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+
 /** Items for the bill: each filled box's size line, at its group's typed rate when one was typed. */
 export function buildSaleMatrixItems(args: {
   variants: readonly SaleMatrixVariant[];
@@ -194,6 +208,7 @@ export function SaleColourSizeMatrixDialog({
                 const g = gid || "";
                 const groupRows = rows.filter((r) => r.groupId === gid);
                 const groupColors = colors.filter((c) => groupRows.some((r) => saleMatrixCell(variants, r, c)));
+                const groupMrps = saleMatrixGroupMrps(variants, gid);
                 const colorGroupTotal = (c: string) => groupRows.reduce((s, r) => s + num(qty[cellKey(r.key, c)]), 0);
                 return (
                   <div key={`g:${g}`} className="overflow-hidden rounded-lg border border-slate-300" data-testid="sale-matrix-group">
@@ -212,6 +227,14 @@ export function SaleColourSizeMatrixDialog({
                           data-testid="sale-matrix-rate"
                         />
                       </label>
+                      {groupMrps.length ? (
+                        <span
+                          className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[14px] font-bold text-amber-800"
+                          data-testid="sale-matrix-mrp"
+                        >
+                          MRP ₹{groupMrps.map(fmtMrp).join(", ")}
+                        </span>
+                      ) : null}
                     </div>
                     <table className="w-full border-separate border-spacing-0">
                       <thead>
@@ -285,6 +308,11 @@ export function SaleColourSizeMatrixDialog({
                                   >
                                     Stk {stock.toLocaleString("en-IN")}
                                   </div>
+                                  {groupMrps.length > 1 && Number(cell.mrp) > 0 ? (
+                                    <div className="mt-0.5 text-[11px] font-semibold leading-none text-amber-700" data-testid="sale-matrix-cell-mrp">
+                                      M {fmtMrp(Number(cell.mrp))}
+                                    </div>
+                                  ) : null}
                                 </td>
                               );
                             })}

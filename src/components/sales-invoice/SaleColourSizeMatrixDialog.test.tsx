@@ -3,7 +3,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { buildMatrixLayout, cellKey } from "@/components/purchase/PurchaseColourSizeMatrixDialog";
-import { SaleColourSizeMatrixDialog, buildSaleMatrixItems, saleMatrixGroupRate } from "./SaleColourSizeMatrixDialog";
+import { SaleColourSizeMatrixDialog, buildSaleMatrixItems, saleMatrixGroupMrps, saleMatrixGroupRate } from "./SaleColourSizeMatrixDialog";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
@@ -59,6 +59,36 @@ describe("Sale Bill wholesale qty window", () => {
     // BLACK 4, BLACK 6 (4-8), WHITE 4, BLACK 6 (6-10): four boxes.
     expect(document.querySelectorAll('input[data-matrix-qty="1"]').length).toBe(4);
     expect(document.body.textContent).toContain("Stk 22");
+    act(() => root.unmount());
+  });
+
+  it("shows the MRP of each size group, and per box when a group has more than one", () => {
+    const withMrp = [
+      { ...variants[0], mrp: 2845 },
+      { ...variants[1], mrp: 2945 },
+      { ...variants[2], mrp: 3200 },
+      { ...variants[3], mrp: 2845 },
+    ];
+    expect(saleMatrixGroupMrps(withMrp, "g48")).toEqual([2845, 2945]);
+    expect(saleMatrixGroupMrps(withMrp, "g610")).toEqual([3200]);
+    expect(saleMatrixGroupMrps(variants, "g48")).toEqual([]);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => root.render(
+      <SaleColourSizeMatrixDialog
+        open
+        onClose={() => {}}
+        product={{ product_name: "SHOES", gst_per: 5 }}
+        variants={withMrp}
+        onConfirm={() => {}}
+        sizeGroupNames={{ g48: "4-8", g610: "6-10" }}
+      />,
+    ));
+    const chips = Array.from(document.querySelectorAll('[data-testid="sale-matrix-mrp"]')).map((n) => n.textContent);
+    expect(chips).toEqual(["MRP ₹2,845, 2,945", "MRP ₹3,200"]);
+    // Only the 4-8 group has two MRPs, so only its three boxes show their own.
+    expect(document.querySelectorAll('[data-testid="sale-matrix-cell-mrp"]').length).toBe(3);
     act(() => root.unmount());
   });
 });
