@@ -103,6 +103,7 @@ import {
 } from "@/utils/salePartyCustomerMaster";
 import { salePrintFirmPatch, type PrintFirm } from "@/utils/secondFirm";
 import { getInvoiceWhatsAppSettings } from "@/lib/data/invoiceWhatsAppSettings";
+import { isWappConnectSendProvider } from "@/constants/whatsappSendProvider";
 import { HELD_BILL_GONE_MESSAGE, isRowStillHeld, saveSaleEditWithLines } from "@/lib/data/saveSaleEdit";
 import { SALE_REQUEST_ID_KEY, confirmSameSavedBill, createSaleRequestTracker, saleRequestFingerprint } from "@/lib/saleRequestId";
 import { isDuplicateReceiptSubmission } from "@/utils/receiptIdempotency";
@@ -1920,8 +1921,11 @@ export const useSaveSale = () => {
               customer_page_link: await createCustomerPageLinkForWhatsApp(currentOrganization.id, sale.id),
             };
 
-            const isWappConnect = whatsappSettings.send_provider === 'wappconnect'
-              || whatsappSettings.send_provider === 'builtin';
+            // Trimmed like send-whatsapp does: a stray space must not send a builtin shop down the
+            // Meta branch (the server would still route it to the WhatsApp gateway).
+            const isWappConnect = isWappConnectSendProvider(
+              String(whatsappSettings.send_provider ?? '').trim(),
+            );
 
             if (isWappConnect) {
               try {
@@ -2054,11 +2058,25 @@ export const useSaveSale = () => {
 
             if (hasUtilityTemplate) {
               try {
+                // The shop's Sales Invoice message (Settings > WhatsApp > Templates, or the default),
+                // not the old plain "has been created" text: if the server ends up sending this as
+                // plain text (Ezzy ERP WhatsApp / WappConnect), the customer gets the current message.
+                let flowAText = messageText;
+                try {
+                  flowAText =
+                    (await buildSalesInvoiceWhatsAppCaption(
+                      currentOrganization.id,
+                      saleDataForWhatsApp,
+                      companyName,
+                    )) || messageText;
+                } catch (captionErr) {
+                  console.error('WhatsApp invoice caption failed, using plain text:', captionErr);
+                }
                 await supabase.functions.invoke('send-whatsapp', {
                   body: {
                     organizationId: currentOrganization.id,
                     phone: saleData.customerPhone,
-                    message: messageText,
+                    message: flowAText,
                     templateType: 'sales_invoice',
                     templateName: whatsappSettings.invoice_template_name,
                     saleData: saleDataForWhatsApp,
