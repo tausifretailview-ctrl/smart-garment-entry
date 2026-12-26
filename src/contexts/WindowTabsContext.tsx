@@ -7,7 +7,7 @@ import { getMenuPermissionForPath, resolveFirstAllowedPath } from "@/lib/menuPer
 import { prefetchTabPage, resolveTabCachePath } from "@/lib/tabPageRegistry";
 import { PAGE_TITLE_CONFIG } from "@/lib/pageTitles";
 import { isEditableTarget } from "@/lib/keyboardShortcuts";
-import { orderByRecent, touchRecent } from "@/lib/windowSwitcher";
+import { isBillWindowPath, nextBillWindowAfterClose, orderByRecent, touchRecent } from "@/lib/windowSwitcher";
 import {
   entryWindowId,
   entryWindowLabel,
@@ -409,13 +409,26 @@ export function WindowTabsProvider({ children }: { children: React.ReactNode }) 
       return;
     }
 
+    // Closing a bill window (Sale Bill ×): go to another bill window still open (Sale Bill 2,
+    // Sale Return, Purchase Bill), last used first, instead of the dashboard tab next to it.
+    if (id === activeWindow && isBillWindowPath(cleanPath)) {
+      const nextBill = nextBillWindowAfterClose(
+        newWindows.filter((w) => canAccessPath(w.path)),
+        recentOrder,
+      );
+      if (nextBill) {
+        navigateToWindowPath(tabIdOf(nextBill), newWindows);
+        return;
+      }
+    }
+
     // If closing active window, switch to previous or first window
     if (id === activeWindow && newWindows.length > 0) {
       const closedIndex = openWindows.findIndex(w => tabIdOf(w) === id);
       const nextWindow = newWindows[Math.max(0, closedIndex - 1)];
       navigateToWindowPath(tabIdOf(nextWindow), newWindows);
     }
-  }, [openWindows, activeWindow, navigateToWindowPath, navigate, getOrgPath]);
+  }, [openWindows, activeWindow, navigateToWindowPath, navigate, getOrgPath, canAccessPath, recentOrder]);
 
   const switchWindow = useCallback((ref: string) => {
     const { id, path: cleanPath } = cleanWindowRef(ref);
