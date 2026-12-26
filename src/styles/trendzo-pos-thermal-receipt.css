@@ -315,9 +315,58 @@
   font-size: 10px;
 }
 
+/* Subtotal / S/R Adjust printed too light and small on VELVET bills (26 Dec 2026):
+   full black, bold, same size as the item figures. */
 .trendzo-pos-thermal-receipt-80mm .tz-summary {
-  font-size: 11px;
-  font-weight: 400;
+  font-size: 13px;
+  font-weight: 600;
+  color: #000;
+}
+
+.trendzo-pos-thermal-receipt-80mm .tz-summary-count {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.trendzo-pos-thermal-receipt-80mm .tz-summary .tz-summary-strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* Sale return details: returned products and the return amount. */
+.trendzo-pos-thermal-receipt-80mm .tz-sr-title {
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  margin: 2px 0 3px;
+}
+
+.trendzo-pos-thermal-receipt-80mm .tz-sr-return {
+  margin-bottom: 3px;
+}
+
+.trendzo-pos-thermal-receipt-80mm .tz-sr-return .tz-pair-row {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.trendzo-pos-thermal-receipt-80mm .tz-sr-total {
+  font-size: 14px;
+  font-weight: 700;
+  border-top: 1px solid #000;
+  padding-top: 2px;
+}
+
+.trendzo-pos-thermal-receipt-80mm .tz-sr-adjusted {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.trendzo-pos-thermal-receipt-80mm.thermal-receipt[data-thermal-paper="58mm"] .tz-summary,
+.trendzo-pos-thermal-receipt-80mm.thermal-receipt[data-thermal-paper="58mm"] .tz-summary .tz-summary-strong,
+.trendzo-pos-thermal-receipt-80mm.thermal-receipt[data-thermal-paper="58mm"] .tz-sr-total {
+  font-size: 12px;
 }
 
 .trendzo-pos-thermal-receipt-80mm .tz-row-between {

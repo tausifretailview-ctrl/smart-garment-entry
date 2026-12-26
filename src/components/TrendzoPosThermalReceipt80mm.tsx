@@ -17,7 +17,17 @@ import {
   trendzoMixAmountPair,
   trendzoPartyAccountPair,
 } from "@/utils/trendzoThermalPayment";
+import { useOrganization } from "@/contexts/OrganizationContext";
+import { supabase } from "@/integrations/supabase/client";
+import {
+  billSaleReturnsTotal,
+  fetchBillSaleReturns,
+  type BillSaleReturn,
+} from "@/utils/billSaleReturnLines";
 import "@/styles/trendzo-pos-thermal-receipt.css";
+
+/** Longest wait for the sale return lines before the bill prints without them. */
+const SALE_RETURN_LINES_WAIT_MS = 4000;
 
 export interface TrendzoPosThermalItem {
   sr: number;
@@ -87,6 +97,11 @@ interface TrendzoPosThermalReceipt80mmProps {
   pointsRedemptionValue?: number;
   /** Customer's points after this bill (Trendzo, Dec 2026: points were not printed). */
   pointsBalance?: number;
+  /**
+   * Sale returns adjusted on this bill, for the SALE RETURN DETAILS section. Left out, they are
+   * read by bill number when the bill has an S/R Adjust (VELVET, 26 Dec 2026).
+   */
+  saleReturns?: BillSaleReturn[];
 }
 
 const TRENDZO_DEFAULT_TERMS = [
@@ -97,6 +112,10 @@ const TRENDZO_DEFAULT_TERMS = [
 
 const fmtDec = (n: number): string => (Number.isFinite(n) ? n.toFixed(2) : "0.00");
 const fmtMoney = formatTrendzoMoney;
+const formatReturnDate = (d: string): string => {
+  const parsed = new Date(d.length === 10 ? `${d}T00:00:00` : d);
+  return Number.isNaN(parsed.getTime()) ? d : format(parsed, "dd/MM/yyyy");
+};
 const fmtPoints = (n: number): string =>
   Number.isFinite(n) ? n.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : "0";
 
@@ -110,12 +129,28 @@ function PairRow({ left, right }: { left?: React.ReactNode; right?: React.ReactN
   );
 }
 
-function AmountRow({ label, amount, show = true }: { label: string; amount: number; show?: boolean }) {
+function AmountRow({
+  label,
+  amount,
+  show = true,
+  minus = false,
+  className,
+}: {
+  label: string;
+  amount: number;
+  show?: boolean;
+  /** Printed as "- ₹x" (an amount taken off the bill). */
+  minus?: boolean;
+  className?: string;
+}) {
   if (!show || !Number.isFinite(amount) || Math.abs(amount) < 0.005) return null;
   return (
-    <div className="tz-row-between">
+    <div className={className ? `tz-row-between ${className}` : "tz-row-between"}>
       <span>{label}</span>
-      <span>{fmtMoney(amount)}</span>
+      <span>
+        {minus ? "- " : ""}
+        {fmtMoney(amount)}
+      </span>
     </div>
   );
 }
@@ -161,6 +196,7 @@ export const TrendzoPosThermalReceipt80mm = React.forwardRef<
   const showPointsBalance = isBill && (pointsBalance > 0 || pointsRedeemed > 0);
 
   const { data: orgSettings } = useSettings();
+  const { currentOrganization } = useOrganization();
   const [settings, setSettings] = useState<Record<string, unknown> | null>(props.settingsOverride ?? null);
   const [qrCodeUrl, setQrCodeUrl] = useState("");
   const invoiceBarcodeRef = useRef<SVGSVGElement | null>(null);
@@ -172,6 +208,41 @@ export const TrendzoPosThermalReceipt80mm = React.forwardRef<
     }
     if (orgSettings) setSettings(orgSettings as Record<string, unknown>);
   }, [orgSettings, props.settingsOverride]);
+
+  // Returned products for the SALE RETURN DETAILS section. While they load the receipt is marked
+  // loading so print waits; a slow or failed read prints the bill without them.
+  const wantSaleReturns = isBill && !props.saleReturns && Number(saleReturnAdjust) > 0.005;
+  const orgIdForReturns =
+    String((settings?.organization_id as string | undefined) || currentOrganization?.id || "").trim();
+  const [fetchedSaleReturns, setFetchedSaleReturns] = useState<BillSaleReturn[]>([]);
+  const [saleReturnsLoading, setSaleReturnsLoading] = useState(wantSaleReturns);
+  useEffect(() => {
+    if (!wantSaleReturns || !orgIdForReturns || !billNo?.trim()) {
+      setFetchedSaleReturns([]);
+      setSaleReturnsLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setSaleReturnsLoading(true);
+    const timer = setTimeout(() => {
+      if (!cancelled) setSaleReturnsLoading(false);
+    }, SALE_RETURN_LINES_WAIT_MS);
+    fetchBillSaleReturns(supabase, { organizationId: orgIdForReturns, billNo })
+      .catch(() => [] as BillSaleReturn[])
+      .then((rows) => {
+        if (cancelled) return;
+        setFetchedSaleReturns(rows);
+        setSaleReturnsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [wantSaleReturns, orgIdForReturns, billNo]);
+  const saleReturns = (props.saleReturns ?? fetchedSaleReturns).filter(
+    (r) => r.items.length > 0 || r.netAmount > 0.005,
+  );
+  const saleReturnsTotal = billSaleReturnsTotal(saleReturns);
 
   useEffect(() => {
     const el = invoiceBarcodeRef.current;
@@ -323,6 +394,7 @@ export const TrendzoPosThermalReceipt80mm = React.forwardRef<
       className="trendzo-pos-thermal-receipt-80mm thermal-receipt thermal-print-80mm thermal-receipt-container"
       data-thermal-paper={thermalPaper}
     >
+      {saleReturnsLoading ? <span data-invoice-loading="true" hidden /> : null}
       <div className="tz-header">
         {logoUrl ? <img src={logoUrl} alt="" className="tz-logo" /> : null}
         <div className="tz-company-name">{businessName}</div>
@@ -411,16 +483,12 @@ export const TrendzoPosThermalReceipt80mm = React.forwardRef<
       <div className="tz-sep-dashed" />
 
       <div className="tz-summary">
-        <PairRow
-          left={
-            <>
-              Items: {itemCount} &nbsp; Qty: {fmtDec(totalQty)}
-            </>
-          }
-          right={subTotal > 0 ? <>Subtotal {fmtMoney(subTotal)}</> : null}
-        />
-        <AmountRow label="Discount" amount={discount} />
-        <AmountRow label="S/R Adjust" amount={saleReturnAdjust} />
+        <div className="tz-summary-count">
+          Items: {itemCount} &nbsp; Qty: {fmtDec(totalQty)}
+        </div>
+        <AmountRow label="Subtotal" amount={subTotal} show={subTotal > 0} className="tz-summary-strong" />
+        <AmountRow label="Discount" amount={discount} minus />
+        <AmountRow label="S/R Adjust" amount={saleReturnAdjust} minus className="tz-summary-strong" />
         <AmountRow label={`Points Redeemed (${fmtPoints(pointsRedeemed)} pts)`} amount={pointsRedemptionValue} show={pointsUsed} />
         <AmountRow label="Round Off" amount={roundOff} show={roundOff !== 0} />
       </div>
@@ -470,6 +538,53 @@ export const TrendzoPosThermalReceipt80mm = React.forwardRef<
           </div>
         ) : null}
       </div>
+
+      {saleReturns.length > 0 ? (
+        <div className="tz-sr-section" data-testid="tz-sale-return-details">
+          <div className="tz-sep-dashed" />
+          <div className="tz-sr-title">SALE RETURN DETAILS</div>
+          {saleReturns.map((ret, idx) => (
+            <div className="tz-sr-return" key={`${ret.returnNumber}-${idx}`}>
+              {ret.returnNumber || ret.returnDate ? (
+                <PairRow
+                  left={ret.returnNumber ? <>S/R No: {ret.returnNumber}</> : null}
+                  right={ret.returnDate ? <>{formatReturnDate(ret.returnDate)}</> : null}
+                />
+              ) : null}
+              {ret.items.length > 0 ? (
+                <div className="tz-items tz-sr-items">
+                  <div className="tz-items-head">
+                    <span className="tz-items-item-col">ITEM</span>
+                    <span className="tz-items-qty-col">QTY</span>
+                    <span className="tz-items-num-col">RATE</span>
+                    <span className="tz-items-num-col">AMT</span>
+                  </div>
+                  {ret.items.map((it, i) => (
+                    <div className="tz-items-row" key={`${i}-${it.name}`}>
+                      <div className="tz-items-item-col">
+                        <div className="tz-item-name">{formatTrendzoThermalItemLine(it.name, it.barcode)}</div>
+                      </div>
+                      <span className="tz-items-qty-col tz-items-num">{it.qty}</span>
+                      <span className="tz-items-num-col tz-items-num">{fmtDec(it.rate)}</span>
+                      <span className="tz-items-num-col tz-items-num">{fmtDec(it.total)}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ))}
+          <div className="tz-row-between tz-sr-total">
+            <span>Return Amount</span>
+            <span>{fmtMoney(saleReturnsTotal)}</span>
+          </div>
+          {Math.abs(saleReturnsTotal - Number(saleReturnAdjust)) > 0.5 && Number(saleReturnAdjust) > 0.005 ? (
+            <div className="tz-row-between tz-sr-adjusted">
+              <span>Adjusted in this bill</span>
+              <span>{fmtMoney(Number(saleReturnAdjust))}</span>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {qrCodeUrl && upiId ? (
         <div className="tz-upi-qr">

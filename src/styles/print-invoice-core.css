@@ -666,10 +666,18 @@
   .trendzo-pos-thermal-receipt-80mm .tz-doc-title,
   .trendzo-pos-thermal-receipt-80mm .tz-company-name,
   .trendzo-pos-thermal-receipt-80mm .tz-grand-total,
-  .trendzo-pos-thermal-receipt-80mm .tz-footer {
+  .trendzo-pos-thermal-receipt-80mm .tz-footer,
+  .trendzo-pos-thermal-receipt-80mm .tz-summary-strong,
+  .trendzo-pos-thermal-receipt-80mm .tz-sr-title,
+  .trendzo-pos-thermal-receipt-80mm .tz-sr-total {
     font-weight: 700 !important;
   }
 
+  /* Subtotal / S/R Adjust printed faint on thermal paper (VELVET, 26 Dec 2026). */
+  .trendzo-pos-thermal-receipt-80mm .tz-summary,
+  .trendzo-pos-thermal-receipt-80mm .tz-summary-count,
+  .trendzo-pos-thermal-receipt-80mm .tz-sr-return .tz-pair-row,
+  .trendzo-pos-thermal-receipt-80mm .tz-sr-adjusted,
   .trendzo-pos-thermal-receipt-80mm .tz-items-num,
   .trendzo-pos-thermal-receipt-80mm .tz-invoice-barcode-no {
     font-weight: 600 !important;
