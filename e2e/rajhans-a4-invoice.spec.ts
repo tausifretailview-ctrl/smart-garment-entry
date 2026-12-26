@@ -57,16 +57,7 @@ async function printBill(page: import("@playwright/test").Page, number: string):
   const row = page.locator("tr", { hasText: number }).first();
   await expect(row).toBeVisible({ timeout: 60_000 });
   await row.getByTitle("Print Invoice").click();
-  const preview = page.getByRole("dialog").filter({ hasText: "ORIGINAL FOR RECIPIENT" });
-  await expect(preview).toBeVisible({ timeout: 30_000 });
-  await expect(preview.getByTestId("rajhans-grand-total").first()).toBeVisible();
-  // A tall window shows the whole sheet in the preview for the screenshot.
-  await page.setViewportSize({ width: 1400, height: 2000 });
-  await preview.locator(".rajhans-a4-page").first().screenshot({ path: test.info().outputPath("rajhans-page.png") });
-  if ((await preview.locator(".rajhans-a4-page").count()) > 2) {
-    await preview.locator(".rajhans-a4-page").nth(1).screenshot({ path: test.info().outputPath("rajhans-page-2.png") });
-  }
-  await preview.getByRole("button", { name: /^Print/ }).first().click();
+  // Print goes straight to print (no preview window).
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { __printed?: unknown[] }).__printed?.length ?? 0), { timeout: 30_000 })
     .toBeGreaterThan(0);

@@ -1,5 +1,6 @@
 import { test, expect } from "./support/test";
 import { E2E_ORG_ID, E2E_ORG_SLUG } from "./support/mockBackend";
+import { capturePrintedBill, printedBill } from "./support/printedBill";
 
 /**
  * JINDAL TRADING (Nov 2026), Wholesale Size-wise A4 on a GST-exclusive bill. The line was saved
@@ -35,12 +36,12 @@ test("Wholesale Size-wise: description keeps only the parts ticked in Settings; 
   };
   backend.addRows("products", [product]).addRows("sales", [sale]).addRows("sale_items", [item]);
 
+  await capturePrintedBill(page);
   await page.goto(`/${E2E_ORG_SLUG}/sales-invoice-dashboard`);
   const row = page.locator("tr", { hasText: "INV/26-27/4" }).first();
   await expect(row).toBeVisible({ timeout: 60_000 });
   await row.getByTitle("Print Invoice").click();
-  const preview = page.getByRole("dialog").filter({ hasText: "ORIGINAL FOR BUYER" });
-  await expect(preview).toBeVisible({ timeout: 30_000 });
+  const preview = await printedBill(page);
 
   const line = preview.locator('[data-testid="wsa4-row"]').first();
   // Colour prints in its own column, right after the description (Dec 2026).

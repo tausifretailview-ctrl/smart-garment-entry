@@ -1,5 +1,6 @@
 import { test, expect } from "./support/test";
 import { E2E_ORG_ID, E2E_ORG_SLUG } from "./support/mockBackend";
+import { capturePrintedBill, printedBill } from "./support/printedBill";
 import { pickPosCustomer } from "./support/posCustomer";
 
 /**
@@ -30,6 +31,7 @@ test.beforeEach(async ({ backend }) => {
 });
 
 async function billForRaviAndPreview(page: import("@playwright/test").Page) {
+  await capturePrintedBill(page);
   await page.goto(`/${E2E_ORG_SLUG}/pos-sales`);
   await pickPosCustomer(page, "RAVI", /RAVI KUMAR/);
   const scan = page.getByPlaceholder(/^Scan barcode or search/).filter({ visible: true });
@@ -40,16 +42,14 @@ async function billForRaviAndPreview(page: import("@playwright/test").Page) {
   const saved = page.getByRole("alertdialog", { name: "Invoice Saved!" });
   await expect(saved).toBeVisible();
   await saved.getByRole("button", { name: "Print" }).click();
-  const preview = page.getByRole("dialog", { name: "Print Preview" });
-  await expect(preview).toBeVisible();
-  return preview;
+  return printedBill(page);
 }
 
 test("Trendzo bill prints the customer's points balance after the bill", async ({ page, backend }) => {
   backend.tables.settings[0].sale_settings = { ...scheme, ...trendzo };
   const preview = await billForRaviAndPreview(page);
   const points = preview.getByTestId("trendzo-points-balance").first();
-  await expect(points).toBeVisible();
+  await expect(points).toHaveCount(1);
   // 50 before + 10 earned on the ₹1,000 bill.
   await expect(points).toContainText("Loyalty Points Balance");
   await expect(points).toContainText("60 pts");
@@ -60,6 +60,6 @@ test("Trendzo bill without points switched on prints no points line", async ({ p
   backend.tables.settings[0].sale_settings = { ...trendzo };
   backend.tables.customers[0].points_balance = 0;
   const preview = await billForRaviAndPreview(page);
-  await expect(preview.locator(".tz-grand-total").first()).toBeVisible();
+  await expect(preview.locator(".tz-grand-total").first()).toHaveCount(1);
   await expect(preview.getByTestId("trendzo-points-balance")).toHaveCount(0);
 });

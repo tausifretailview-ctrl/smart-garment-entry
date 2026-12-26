@@ -444,7 +444,7 @@ interface SaleSettings {
   show_barcode?: boolean;
   show_gst_breakdown?: boolean;
   show_bank_details?: boolean;
-  show_invoice_preview?: boolean;  // Enable/disable invoice preview before printing
+  show_invoice_preview?: boolean;  // No longer used: printing is always direct (setting removed Dec 2026)
   /** Sales Invoices print asks Landscape / Portrait (main template vs alt_invoice_template). Off by default. */
   ask_print_format?: boolean;
   /** Sale Return print uses the Sale Invoice Template (A4/A5) instead of the plain credit-note layout. */
@@ -4283,23 +4283,6 @@ export default function Settings() {
                   }
                 >
                   <SettingsGrid cols={2}>
-                    {/* Enable preview toggle */}
-                    <SettingsToggle
-                      label="Invoice Preview Dialog"
-                      description="Show preview before printing (disable for direct print)"
-                      id="show_invoice_preview"
-                      checked={settings.sale_settings?.show_invoice_preview ?? true}
-                      onCheckedChange={(checked) =>
-                        setSettings({
-                          ...settings,
-                          sale_settings: {
-                            ...settings.sale_settings,
-                            show_invoice_preview: checked as boolean,
-                          },
-                        })
-                      }
-                    />
-
                     <SettingsField
                       label="Sale Invoice Format"
                       htmlFor="invoice_paper_format"

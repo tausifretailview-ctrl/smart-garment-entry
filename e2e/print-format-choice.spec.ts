@@ -89,12 +89,14 @@ test("Choose format when printing: picker offers Portrait and Landscape, then pr
   await expect(page.getByRole("dialog").filter({ hasText: "Print Preview" })).toHaveCount(0);
 });
 
-test("Choose format when printing is off by default: Print goes straight to the preview", async ({ page, backend }) => {
+test("Choose format when printing is off by default: Print goes straight to print, no preview", async ({ page, backend }) => {
   backend.tables.settings[0].sale_settings = { sales_bill_format: "a4", invoice_template: "wholesale-size-a4" };
   backend.addRows("products", [product]).addRows("sales", [sale]).addRows("sale_items", [item]);
 
+  await stubPrint(page);
   await openPrint(page);
-  const preview = page.getByRole("dialog").filter({ hasText: "ORIGINAL FOR BUYER" });
-  await expect(preview).toBeVisible({ timeout: 30_000 });
+  const printed = () => page.evaluate(() => (window as unknown as { __printed: string[] }).__printed);
+  await expect.poll(printed, { timeout: 30_000 }).toEqual(["portrait|A4 portrait"]);
   await expect(page.getByTestId("print-format-picker")).toHaveCount(0);
+  await expect(page.getByRole("dialog").filter({ hasText: "Print Preview" })).toHaveCount(0);
 });

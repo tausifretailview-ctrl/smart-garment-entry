@@ -65,9 +65,7 @@ test("POS receipt: Print in the app makes an 80 mm PDF of the receipt", async ({
   const saved = page.getByRole("alertdialog", { name: "Invoice Saved!" });
   await expect(saved).toBeVisible();
   await saved.getByRole("button", { name: "Print" }).click();
-  const preview = page.getByRole("dialog", { name: "Print Preview" });
-  await expect(preview).toBeVisible();
-  await preview.getByRole("button", { name: "Print", exact: true }).click();
+  // POS prints straight away, no preview window.
 
   await expect.poll(async () => (await delivered(page)).length, { timeout: 30_000 }).toBe(1);
   const [pdf] = await delivered(page);
