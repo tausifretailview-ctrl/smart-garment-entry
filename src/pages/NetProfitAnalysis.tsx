@@ -400,8 +400,8 @@ export default function NetProfitAnalysis() {
   const [activeTab, setActiveTab] = useState<NetProfitTab>("supplier-wise");
   const [fieldDimension, setFieldDimension] = useState<NetProfitFieldDimension>("brand");
   const [search, setSearch] = useState("");
-  /** false = Sale Profit (returns info only), true = S/R Adjusted (returns deducted). */
-  const [srAdjusted, setSrAdjusted] = useState(false);
+  /** false = Sale Profit (returns info only), true = S/R Adjusted (returns deducted). Opens on S/R Adjusted. */
+  const [srAdjusted, setSrAdjusted] = useState(true);
   const [debouncedFrom, setDebouncedFrom] = useState(fromDate);
   const [debouncedTo, setDebouncedTo] = useState(toDate);
 
