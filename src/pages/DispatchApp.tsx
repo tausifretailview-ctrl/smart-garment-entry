@@ -43,7 +43,15 @@ import { DispatchInstallCard } from "@/components/dispatch/DispatchInstallCard";
 import { DispatchShopSwitcher } from "@/components/dispatch/DispatchShopSwitcher";
 import { useDispatchAppShops } from "@/hooks/useDispatchAppShops";
 import { useDispatchNewOrders } from "@/components/dispatch/useDispatchNewOrders";
-import { dispatchAppSave, type DispatchAppAction } from "@/lib/dispatchApp";
+import {
+  addDispatchLineBrandStock,
+  dispatchAppSave,
+  groupDispatchLines,
+  sortDispatchLines,
+  toDispatchLines,
+  type DispatchAppAction,
+  type DispatchLine,
+} from "@/lib/dispatchApp";
 import {
   dispatchStepOf,
   fetchDispatchOrdersByStatus,
@@ -120,7 +128,6 @@ const dayTime = (iso: string | null | undefined) => {
   return Number.isNaN(d.getTime()) ? "" : format(d, "d MMM, h:mm a");
 };
 
-type Line = { id: string; product_name: string; color: string; size: string; barcode: string; qty: number };
 
 function Screen({ children }: { children: React.ReactNode }) {
   return (
@@ -383,18 +390,11 @@ export default function DispatchApp() {
     queryKey: ["dispatch-app-lines", openRow?.id, openRow?.kind ?? "order"],
     enabled: !!openRow,
     staleTime: 60_000,
-    queryFn: async (): Promise<Line[]> => {
+    queryFn: async (): Promise<DispatchLine[]> => {
       const raw = (openRow!.kind === "bill"
         ? await fetchSaleBillLines(supabase, openRow!.id)
         : await fetchSaleOrderLineItems(openRow!.id)) as Array<Record<string, unknown>>;
-      return raw.map((l) => ({
-        id: String(l.id),
-        product_name: String(l.product_name ?? ""),
-        color: String(l.color ?? ""),
-        size: String(l.size ?? ""),
-        barcode: String(l.barcode ?? ""),
-        qty: Number(l.order_qty) || 0,
-      }));
+      return sortDispatchLines(await addDispatchLineBrandStock(supabase, toDispatchLines(raw)));
     },
   });
   const packed = useQuery({
@@ -682,7 +682,7 @@ export default function DispatchApp() {
         </div>
       </header>
 
-      <main className="min-h-0 flex-1 overflow-y-auto" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 16px)" }}>
+      <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 16px)" }}>
         <div className="mx-auto w-full max-w-xl space-y-3 px-4 py-4">
           {alerts.permission === "prompt" && (
             <button
@@ -864,7 +864,7 @@ export default function DispatchApp() {
                 )}
                 <div className="mt-2"><StepLine step={openStep} compact /></div>
               </div>
-              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-3">
+              <div className="min-h-0 flex-1 touch-pan-y space-y-3 overflow-y-auto overscroll-contain px-4 pb-3 [-webkit-overflow-scrolling:touch]">
                 {openRow.customer_phone && (
                   <a href={`tel:${openRow.customer_phone}`} className="flex items-center gap-2.5 rounded-xl border border-slate-200 px-3 py-2 active:bg-slate-50">
                     <Phone className="h-4 w-4 shrink-0 text-emerald-700" />
@@ -934,38 +934,57 @@ export default function DispatchApp() {
                   ) : lines.error ? (
                     <p className="py-4 text-sm text-red-600">Could not load the items.</p>
                   ) : (
-                    <ul className="mt-2 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200" data-testid="dispatch-app-items">
-                      {(lines.data ?? []).map((l) => {
-                        const on = openChecked.includes(l.id);
-                        return (
-                          <li key={l.id}>
-                            <button
-                              type="button"
-                              role="checkbox"
-                              aria-checked={on}
-                              onClick={() =>
-                                setChecked((c) => {
-                                  const cur = c[openRow.id] ?? [];
-                                  return { ...c, [openRow.id]: on ? cur.filter((x) => x !== l.id) : [...cur, l.id] };
-                                })
-                              }
-                              className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-left", on ? "bg-emerald-50" : "bg-white active:bg-slate-50")}
-                            >
-                              <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2", on ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300")}>
-                                {on && <Check className="h-4 w-4" />}
-                              </span>
-                              <span className="min-w-0 flex-1">
-                                <span className={cn("block truncate text-sm font-bold", on ? "text-emerald-900" : "text-slate-900")}>{l.product_name}</span>
-                                <span className="block truncate text-xs text-slate-500">
-                                  {[l.color, l.size ? `Size ${l.size}` : "", l.barcode].filter(Boolean).join(" · ")}
-                                </span>
-                              </span>
-                              <span className="shrink-0 rounded-lg bg-slate-100 px-2 py-0.5 text-sm font-bold tabular-nums text-slate-900">{l.qty}</span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
+                    <div className="mt-2 space-y-2" data-testid="dispatch-app-items">
+                      {groupDispatchLines(lines.data ?? []).map((g) => (
+                        <div key={g.key} className="overflow-hidden rounded-2xl border border-slate-200">
+                          <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5">
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-bold text-slate-900">{g.name}</span>
+                              {g.brand && <span className="block truncate text-[11px] font-semibold uppercase tracking-wide text-emerald-700">{g.brand}</span>}
+                            </span>
+                            <span className="shrink-0 text-xs font-semibold text-slate-500">{g.qty} pcs</span>
+                          </div>
+                          <ul className="divide-y divide-slate-100">
+                            {g.lines.map((l) => {
+                              const on = openChecked.includes(l.id);
+                              const short = l.stock != null && l.stock < l.qty;
+                              return (
+                                <li key={l.id}>
+                                  <button
+                                    type="button"
+                                    role="checkbox"
+                                    aria-checked={on}
+                                    onClick={() =>
+                                      setChecked((c) => {
+                                        const cur = c[openRow.id] ?? [];
+                                        return { ...c, [openRow.id]: on ? cur.filter((x) => x !== l.id) : [...cur, l.id] };
+                                      })
+                                    }
+                                    className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-left", on ? "bg-emerald-50" : "bg-white active:bg-slate-50")}
+                                  >
+                                    <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2", on ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300")}>
+                                      {on && <Check className="h-4 w-4" />}
+                                    </span>
+                                    <span className={cn("min-w-0 flex-1 truncate text-sm font-semibold", on ? "text-emerald-900" : "text-slate-800")}>
+                                      {[l.color, l.size ? `Size ${l.size}` : ""].filter(Boolean).join(" · ") || l.product_name}
+                                    </span>
+                                    {l.stock != null && (
+                                      <span
+                                        className={cn("shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums", short ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800")}
+                                        data-testid="dispatch-app-item-stock"
+                                      >
+                                        Stock {l.stock}
+                                      </span>
+                                    )}
+                                    <span className="shrink-0 rounded-lg bg-slate-100 px-2 py-0.5 text-sm font-bold tabular-nums text-slate-900">{l.qty}</span>
+                                  </button>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </section>
               </div>

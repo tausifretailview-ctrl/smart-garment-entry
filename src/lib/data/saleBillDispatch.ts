@@ -195,7 +195,7 @@ export async function undoBillDispatchStep(
 export async function fetchSaleBillLines(client: SupabaseClient, saleId: string): Promise<Array<Record<string, unknown>>> {
   const { data, error } = await client
     .from("sale_items")
-    .select("id, product_name, color, size, barcode, quantity")
+    .select("id, product_id, variant_id, product_name, color, size, barcode, quantity")
     .eq("sale_id", saleId)
     .is("deleted_at", null)
     .order("id");
