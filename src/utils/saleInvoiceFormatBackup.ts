@@ -23,7 +23,6 @@ export const SALE_INVOICE_FORMAT_KEYS = [
   "invoice_footer_text",
   "declaration_text",
   "terms_list",
-  "show_invoice_preview",
   "show_hsn_code",
   "show_barcode",
   "show_gst_breakdown",

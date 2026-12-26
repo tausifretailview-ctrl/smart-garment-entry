@@ -2383,7 +2383,7 @@ export default function POSSales() {
             : '210mm';
     return { width, minHeight, maxHeight, overflow: 'visible' as const };
   }, [posBillFormat, posThermalPaper, posInvoiceTemplate]);
-  const showInvoicePreviewSetting: boolean = _posSaleSettings.show_invoice_preview ?? true;
+  // Invoice Preview Dialog setting removed (Dec 2026): POS always prints directly.
   const defaultPosTaxType = resolvePosDefaultTaxType(_posSaleSettings);
 
   const clearSalesmanAfterSaveIfNeeded = useCallback(() => {
@@ -7264,11 +7264,7 @@ export default function POSSales() {
           paperSize,
           onFallback: () => {
             // Fallback to browser print
-            if (showInvoicePreviewSetting) {
-              setShowPrintPreview(true);
-            } else {
-              handleTriggerBrowserPrint();
-            }
+            handleTriggerBrowserPrint();
           },
           onSuccess: async () => {
             refreshPosAfterBillPrint();
@@ -7287,13 +7283,8 @@ export default function POSSales() {
       return;
     }
     
-    if (showInvoicePreviewSetting) {
-      // Show preview dialog
-      setShowPrintPreview(true);
-    } else {
-      // Direct print without preview - wait for data + DOM + images
-      handleTriggerBrowserPrint();
-    }
+    // Direct print without preview - wait for data + DOM + images
+    handleTriggerBrowserPrint();
   };
 
   const handleClosePrintConfirmDialog = () => {

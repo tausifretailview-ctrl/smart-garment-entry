@@ -488,7 +488,6 @@ export default function SalesInvoiceDashboard() {
   const [previewHydrating, setPreviewHydrating] = useState(false);
   const [billFormat, setBillFormat] = useState<'a4' | 'a5' | 'a5-horizontal' | 'thermal' | null>(null);
   const [invoiceTemplate, setInvoiceTemplate] = useState<string>('professional');
-  const [showInvoicePreviewSetting, setShowInvoicePreviewSetting] = useState(true);
   const printRef = useRef<HTMLDivElement>(null);
   
   // Delivery status update dialog state
@@ -781,13 +780,12 @@ export default function SalesInvoiceDashboard() {
   // Fetch company settings (centralized, cached 5min)
   const { data: settings } = useSettings();
 
-  // Sync bill format / template / preview flag from cached settings
+  // Sync bill format / template from cached settings
   useEffect(() => {
     const sale = (settings as any)?.sale_settings;
     if (!sale) return;
     setBillFormat(sale.sales_bill_format || 'a4');
     setInvoiceTemplate(resolveSaleInvoiceTemplate(sale));
-    setShowInvoicePreviewSetting(sale.show_invoice_preview ?? true);
   }, [settings]);
 
   const saleSettings = (settings as any)?.sale_settings;
@@ -2406,14 +2404,10 @@ export default function SalesInvoiceDashboard() {
     }
     const invoiceWithItems = await ensureSaleItems(invoice);
     setInvoiceToPrint(invoiceWithItems);
-    if (showInvoicePreviewSetting) {
-      setShowPrintPreview(true);
-    } else {
-      // Direct print without preview - wait for data + DOM + images
-      waitForPrintReady(printRef, () => {
-        handlePrint();
-      });
-    }
+    // Direct print without preview - wait for data + DOM + images
+    waitForPrintReady(printRef, () => {
+      handlePrint();
+    });
   };
 
   const getInvoicePreviewItems = useCallback(
