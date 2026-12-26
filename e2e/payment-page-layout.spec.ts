@@ -186,6 +186,33 @@ for (const [where, path] of [["Payments", "accounts-payments"], ["Accounts Manag
   });
 }
 
+test("Supplier Payment with a return to adjust: the extra CN offset column fits too", async ({ page, backend }) => {
+  backend.onRpc("generate_voucher_number", () => "PAY/26-27/412");
+  backend
+    .addRows("suppliers", [{ ...base, id: "sup-1", supplier_name: "GOLDEN THREADS", phone: "9876543210", email: null, opening_balance: 0 }])
+    .addRows(
+      "purchase_bills",
+      BILLS.map(([no, date, net, paid]) => ({
+        ...base, id: `bill-${no}`, supplier_id: "sup-1", supplier_name: "GOLDEN THREADS", supplier_invoice_no: `GT/${no}`,
+        software_bill_no: `PUR/26-27/${no}`, bill_date: date, net_amount: net, paid_amount: paid,
+        payment_status: paid ? "partial" : "unpaid",
+      })),
+    )
+    .addRows("purchase_returns", [{
+      ...base, id: "pr-1", supplier_id: "sup-1", supplier_name: "GOLDEN THREADS", return_number: "PR/26-27/9",
+      return_date: "2026-12-05", net_amount: 12500, credit_status: "adjusted_outstanding",
+    }]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/${E2E_ORG_SLUG}/accounts?tab=supplier-payment`);
+  await page.getByRole("combobox").filter({ hasText: /Select supplier/ }).click({ timeout: 60_000 });
+  await page.getByRole("option", { name: /GOLDEN THREADS/ }).first().click();
+  await expect(page.getByTestId("sp-bill-row").first()).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "CN offset" })).toBeVisible();
+  await page.getByTestId("sp-bill-row").last().click();
+  await expectSaveOnScreen(page);
+  await shot(page, "accounts_supplier_cn_1440");
+});
+
 test("Customer Payment on a phone: Pending, Receive now and Save are on screen", async ({ page, backend }) => {
   backend
     .addRows("customers", [{ ...base, id: "cust-1", customer_name: "AAMAN TRADERS", phone: "9876543210", opening_balance: 2000 }])

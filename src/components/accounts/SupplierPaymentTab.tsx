@@ -1365,7 +1365,7 @@ export function SupplierPaymentTab({
                             : { minHeight: billGridMinHeight }
                         }
                       >
-                        <Table className={payGridTableClass}>
+                        <Table className={cn(payGridTableClass, cnCreditPool > 0 && "pay-grid--cn")}>
                           <TableHeader className="sticky top-0 z-10">
                             <TableRow className={payGridHeadRowClass}>
                               <TableHead className="w-10 text-center">✓</TableHead>

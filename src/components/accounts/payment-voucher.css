@@ -47,6 +47,11 @@
     display: none;
   }
 }
+@container pay (min-width: 950px) and (max-width: 1079px) {
+  .pay-form {
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+}
 @container pay (min-width: 1200px) {
   .pay-form {
     grid-template-columns: minmax(0, 1fr) 360px;
@@ -95,6 +100,12 @@
   .pay-grid th:last-child {
     width: 88px;
     letter-spacing: 0;
+  }
+}
+/* The supplier "CN offset" column takes the place of Paid when space is short. */
+@container pay (max-width: 1079px) {
+  .pay-grid--cn .pay-col-paid {
+    display: none;
   }
 }
 @container pay (max-width: 1019px) {
