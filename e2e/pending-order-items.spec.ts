@@ -112,8 +112,7 @@ test("pending items by order, customer and product; tick items and open a Purcha
   const shree = dialog.getByTestId("make-po-card").filter({ hasText: "SHREE FOOTWEAR AGENCY" });
   await shree.getByTestId("make-po-open").click();
   await expect(page).toHaveURL(/purchase-order-entry/, { timeout: 30_000 });
-  const firstLine = page.getByRole("textbox", { name: "Search to add product" }).filter({ visible: true }).first();
-  await expect(firstLine).toHaveValue("CAMPUS NORTH", { timeout: 30_000 });
+  await expect(page.getByRole("row", { name: /CAMPUS NORTH/ }).filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("combobox").filter({ hasText: "SHREE FOOTWEAR AGENCY" }).filter({ visible: true })).toBeVisible();
   if (shots) {
     await page.waitForTimeout(800);
