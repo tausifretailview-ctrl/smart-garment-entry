@@ -30,6 +30,7 @@ import {
   payGridTableClass,
   payLabelClass,
   payMoneyClass,
+  PayPaidSub,
 } from "@/components/accounts/paymentVoucherUi";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
@@ -2672,12 +2673,12 @@ export function CustomerPaymentTab({
                                 onClick={toggleOpeningBalanceSelection}
                               >
                                 <TableCell className="text-center"><PayRowCheck on={isSelected} tone="teal" label="Opening Balance" /></TableCell>
-                                <TableCell className="pay-col-no text-center text-[11px] text-slate-400">—</TableCell>
+                                <TableCell className="pay-col-no text-center text-slate-500">—</TableCell>
                                 <TableCell className="font-extrabold text-amber-700 dark:text-amber-400">Opening Balance</TableCell>
-                                <TableCell className="pay-col-date text-muted-foreground">—</TableCell>
+                                <TableCell className="pay-col-date text-slate-600 dark:text-slate-300">—</TableCell>
                                 <TableCell className="text-center text-muted-foreground">—</TableCell>
                                 <TableCell className={cn("pay-col-bill text-right", payMoneyClass)}>{formatPayMoney(openingBalanceRemaining)}</TableCell>
-                                <TableCell className={cn("pay-col-paid text-right text-muted-foreground", payMoneyClass)}>—</TableCell>
+                                <TableCell className={cn("pay-col-paid text-right text-slate-600 dark:text-slate-300", payMoneyClass)}>—</TableCell>
                                 <TableCell className={cn("text-right font-extrabold text-red-600", payMoneyClass)}>{formatPayMoney(openingBalanceRemaining)}</TableCell>
                                 <TableCell className={cn("text-right font-bold", payMoneyClass, isSelected ? PAY_TONE.teal.text : "text-slate-300")}>
                                   {isSelected ? Math.round(openingBalanceRemaining).toLocaleString("en-IN") : "—"}
@@ -2698,12 +2699,12 @@ export function CustomerPaymentTab({
                                 onClick={() => toggleInvoiceSelection(invoice.id, roundedBalance)}
                               >
                                 <TableCell className="text-center"><PayRowCheck on={isSelected} tone="teal" label={`Select ${invoice.sale_number}`} /></TableCell>
-                                <TableCell className="pay-col-no text-center text-[11px] text-slate-400">{rowIndex + 1}</TableCell>
-                                <TableCell className="text-[13.5px] font-extrabold whitespace-nowrap">{invoice.sale_number}</TableCell>
-                                <TableCell className={cn("pay-col-date text-muted-foreground whitespace-nowrap", payMoneyClass)}>{invoiceDateText}</TableCell>
+                                <TableCell className="pay-col-no text-center text-slate-500">{rowIndex + 1}</TableCell>
+                                <TableCell className="font-extrabold whitespace-nowrap">{invoice.sale_number}</TableCell>
+                                <TableCell className={cn("pay-col-date text-slate-600 dark:text-slate-300 whitespace-nowrap", payMoneyClass)}>{invoiceDateText}</TableCell>
                                 <TableCell className="text-center"><PayAgeChip days={pendingDays} /></TableCell>
-                                <TableCell className={cn("pay-col-bill text-right whitespace-nowrap", payMoneyClass)}>{formatPayMoney(billAmount)}</TableCell>
-                                <TableCell className={cn("pay-col-paid text-right text-muted-foreground whitespace-nowrap", payMoneyClass)}>{formatPayMoney(paidOrAdjusted)}</TableCell>
+                                <TableCell className={cn("pay-col-bill text-right whitespace-nowrap", payMoneyClass)}>{formatPayMoney(billAmount)}<PayPaidSub amount={paidOrAdjusted} /></TableCell>
+                                <TableCell className={cn("pay-col-paid text-right text-slate-600 dark:text-slate-300 whitespace-nowrap", payMoneyClass)}>{formatPayMoney(paidOrAdjusted)}</TableCell>
                                 <TableCell className={cn("text-right font-extrabold whitespace-nowrap", payMoneyClass, roundedBalance > 0 ? "text-red-600" : "text-muted-foreground")}>
                                   {formatPayMoney(roundedBalance)}
                                 </TableCell>
@@ -2737,12 +2738,12 @@ export function CustomerPaymentTab({
                                     <span className="text-slate-300">—</span>
                                   )}
                                   {isPart && (
-                                    <div className="mt-0.5 whitespace-normal font-sans text-[10px] font-semibold leading-tight text-amber-700 dark:text-amber-400">
+                                    <div className="pay-note mt-0.5 whitespace-normal font-semibold leading-tight text-amber-700 dark:text-amber-400">
                                       part · {formatPayRupee(roundedBalance - allocated)} left
                                     </div>
                                   )}
                                   {isSelected && (cnPlan.bySale.get(invoice.id) || 0) > 0 && (
-                                    <div className="mt-0.5 text-[11px] leading-tight text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                                    <div className="pay-note mt-0.5 leading-tight text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                                       CN −₹{cnPlan.bySale.get(invoice.id)} · cash ₹
                                       {Math.max(0, Math.min(roundedBalance, allocated) - (cnPlan.bySale.get(invoice.id) || 0))}
                                     </div>
@@ -2760,7 +2761,7 @@ export function CustomerPaymentTab({
                           )}
                           {pendingCreditNotes.length > 0 && (
                             <TableRow className="!bg-emerald-50 dark:!bg-emerald-950/30">
-                              <TableCell colSpan={9} className="py-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                              <TableCell colSpan={9} className="pay-band py-1.5 font-extrabold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
                                 Pending credit notes — tick to adjust against the selected invoice(s)
                               </TableCell>
                             </TableRow>
@@ -2785,17 +2786,17 @@ export function CustomerPaymentTab({
                                 <TableCell className="font-extrabold text-emerald-800 dark:text-emerald-300 whitespace-nowrap">
                                   {note.label}
                                   {note.label !== note.returnNumber && (
-                                    <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">({note.returnNumber})</span>
+                                    <span className="pay-sub ml-1.5 text-muted-foreground">({note.returnNumber})</span>
                                   )}
                                 </TableCell>
-                                <TableCell className={cn("pay-col-date text-muted-foreground", payMoneyClass)}>{cnDateText}</TableCell>
+                                <TableCell className={cn("pay-col-date text-slate-600 dark:text-slate-300", payMoneyClass)}>{cnDateText}</TableCell>
                                 <TableCell className="text-center"><PayAgeChip days={null} label="CN" /></TableCell>
                                 <TableCell className="pay-col-bill" />
                                 <TableCell className="pay-col-paid" />
                                 <TableCell className={cn("text-right font-extrabold text-emerald-700 dark:text-emerald-400 whitespace-nowrap", payMoneyClass)}>
                                   −{formatPayMoney(note.available)}
                                 </TableCell>
-                                <TableCell className="text-right text-xs font-bold tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                                <TableCell className="text-right font-bold tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                                   {isSelected
                                     ? used > 0
                                       ? `−₹${used}${used < note.available ? ` (₹${note.available - used} left)` : ""}`
@@ -2817,9 +2818,9 @@ export function CustomerPaymentTab({
                               <TableCell className="pay-col-date" />
                               <TableCell />
                               <TableCell className={cn("pay-col-bill text-right", payMoneyClass)}>{formatPayMoney(selectedGridTotals.bill)}</TableCell>
-                              <TableCell className={cn("pay-col-paid text-right text-muted-foreground", payMoneyClass)}>{formatPayMoney(selectedGridTotals.paid)}</TableCell>
+                              <TableCell className={cn("pay-col-paid text-right text-slate-600 dark:text-slate-300", payMoneyClass)}>{formatPayMoney(selectedGridTotals.paid)}</TableCell>
                               <TableCell className={cn("text-right text-red-600", payMoneyClass)}>{formatPayMoney(selectedGridTotals.pending)}</TableCell>
-                              <TableCell className={cn("text-right text-[14px]", payMoneyClass, PAY_TONE.teal.text)} data-testid="cp-grid-pay-total">
+                              <TableCell className={cn("text-right", payMoneyClass, PAY_TONE.teal.text)} data-testid="cp-grid-pay-total">
                                 {formatPayRupee(selectedPayableTotal)}
                               </TableCell>
                             </TableRow>

@@ -39,13 +39,13 @@ export const payLabelClass = "text-[10.5px] font-bold uppercase tracking-wider t
 
 /** Bills grid header row (dark). */
 export const payGridHeadRowClass =
-  "bg-slate-800 hover:bg-slate-800 border-none [&_th]:h-9 [&_th]:px-2.5 [&_th]:text-[10.5px] [&_th]:font-bold [&_th]:uppercase [&_th]:tracking-wider [&_th]:text-white [&_th]:whitespace-nowrap";
+  "bg-slate-800 hover:bg-slate-800 border-none [&_th]:h-9 [&_th]:px-2.5 [&_th]:font-bold [&_th]:uppercase [&_th]:tracking-wider [&_th]:text-white [&_th]:whitespace-nowrap";
 
 /** Bills grid body cells: grid lines, compact rows. */
 export const payGridTableClass =
-  "pay-grid text-[13px] [&_td]:px-2.5 [&_td]:py-1.5 [&_td]:border-r [&_td]:border-slate-100 dark:[&_td]:border-slate-800 [&_td:last-child]:border-r-0";
+  "pay-grid [&_td]:px-2.5 [&_td]:py-1.5 [&_td]:border-r [&_td]:border-slate-100 dark:[&_td]:border-slate-800 [&_td:last-child]:border-r-0";
 
-export const payMoneyClass = "font-mono tabular-nums";
+export const payMoneyClass = "tabular-nums";
 
 export function formatPayMoney(n: number): string {
   return Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -55,11 +55,17 @@ export function formatPayRupee(n: number): string {
   return `₹${Math.round(Number(n || 0)).toLocaleString("en-IN")}`;
 }
 
+/** "paid 5,000" under the bill amount; shown (by CSS) only where the Paid column has no room. */
+export function PayPaidSub({ amount }: { amount: number }) {
+  if (!(amount > 0)) return null;
+  return <div className="pay-sub pay-paid-sub text-slate-500 dark:text-slate-400">paid {formatPayMoney(amount).replace(/\.00$/, "")}</div>;
+}
+
 /** Days-pending chip: red 45d+, amber 31–45d, blue 8–30d, grey 0–7d. */
 export function PayAgeChip({ days, label }: { days: number | null; label?: string }) {
   if (label) {
     return (
-      <span className="pay-age inline-block min-w-[2.6rem] rounded-full bg-emerald-100 px-2 py-0.5 text-center text-[11px] font-extrabold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+      <span className="pay-age inline-block min-w-[2.6rem] rounded-full bg-emerald-100 px-2 py-0.5 text-center font-extrabold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
         {label}
       </span>
     );
@@ -74,7 +80,7 @@ export function PayAgeChip({ days, label }: { days: number | null; label?: strin
           ? "bg-sky-100 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300"
           : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300";
   return (
-    <span className={cn("pay-age inline-block min-w-[2.6rem] rounded-full px-2 py-0.5 text-center text-[11px] font-extrabold tabular-nums", tone)}>
+    <span className={cn("pay-age inline-block min-w-[2.6rem] rounded-full px-2 py-0.5 text-center font-extrabold tabular-nums", tone)}>
       {days}d
     </span>
   );

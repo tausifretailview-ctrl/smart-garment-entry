@@ -28,8 +28,11 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png` });
 }
 async function expectSaveOnScreen(page: Page) {
-  for (const size of [{ width: 1090, height: 740 }, { width: 1366, height: 768 }, { width: 1440, height: 900 }]) {
+  for (const size of [{ width: 1090, height: 740 }, { width: 1366, height: 768 }, { width: 1680, height: 900 }, { width: 1920, height: 940 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(size);
+    // Bill text stays easy to read (Tausif, 26 Dec 2026: was too small).
+    const fontPx = await page.locator("table.pay-grid tbody td").nth(3).evaluate((td) => parseFloat(getComputedStyle(td).fontSize));
+    expect(fontPx).toBeGreaterThanOrEqual(size.width >= 1920 ? 17 : 14);
     // Every column fits with room to spare (fonts are a little wider on some computers).
     await expect
       .poll(() =>
@@ -120,6 +123,8 @@ for (const [where, path] of [["Payments", "accounts-payments"], ["Accounts Manag
     await shot(page, `${path}_customer_1090`);
     await page.setViewportSize({ width: 1366, height: 768 });
     await shot(page, `${path}_customer_1366`);
+    await page.setViewportSize({ width: 1920, height: 940 });
+    await shot(page, `${path}_customer_1920`);
     await page.setViewportSize({ width: 1440, height: 900 });
 
     await page.keyboard.press("Control+s");
@@ -171,6 +176,8 @@ for (const [where, path] of [["Payments", "accounts-payments"], ["Accounts Manag
     await expect(rows.nth(3)).toContainText("part · ₹5,470 left");
     await expectSaveOnScreen(page);
     await shot(page, `${path}_supplier_1440`);
+    await page.setViewportSize({ width: 1920, height: 940 });
+    await shot(page, `${path}_supplier_1920`);
     await page.setViewportSize({ width: 1090, height: 740 });
     await shot(page, `${path}_supplier_1090`);
 

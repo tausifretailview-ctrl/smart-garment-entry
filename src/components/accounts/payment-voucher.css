@@ -52,7 +52,7 @@
     grid-template-columns: minmax(0, 1fr) 280px;
   }
 }
-@container pay (min-width: 1200px) {
+@container pay (min-width: 1300px) {
   .pay-form {
     grid-template-columns: minmax(0, 1fr) 360px;
     gap: 16px;
@@ -77,35 +77,106 @@
   display: none;
 }
 
-/* The app sets 15px on every table cell; nine columns need 13px. */
+/* Bills grid text: one size (--pay-fs) that grows with the space; everything in it scales along.
+   (The app sets 15px on every table cell, hence the !important.) */
+.pay-layout {
+  --pay-fs: 16px;
+}
 .pay-grid td {
-  font-size: 13px !important;
+  font-size: var(--pay-fs) !important;
+}
+:where(.pay-grid) td {
+  font-weight: 600; /* a cell's own font-extrabold still wins */
+}
+.pay-grid th {
+  font-size: calc(var(--pay-fs) * 0.8) !important;
+}
+.pay-grid .pay-age {
+  font-size: 0.88em;
+}
+.pay-grid .pay-sub {
+  font-size: 0.82em;
+  font-weight: 500;
+}
+.pay-grid .pay-note {
+  font-size: 0.8em;
+}
+.pay-grid td.pay-band {
+  font-size: calc(var(--pay-fs) * 0.82) !important;
+}
+/* "paid 5,000" under the bill amount, only where the Paid column has no room. */
+.pay-grid .pay-paid-sub {
+  display: none;
+}
+.pay-grid .pay-amount-input {
+  font-size: var(--pay-fs) !important;
 }
 
 /* Tight bills grid: smaller gaps first, then fewer columns, so Pending and Pay always show. */
-@container pay (max-width: 1199px) {
+@container pay (min-width: 1400px) {
+  .pay-grid {
+    --pay-fs: 17px;
+  }
+}
+@container pay (max-width: 1299px) {
   .pay-grid :is(th, td) {
     padding-left: 6px !important;
     padding-right: 6px !important;
   }
 }
-@container pay (max-width: 1079px) {
-  .pay-grid :is(th, td) {
-    padding-left: 4px !important;
-    padding-right: 4px !important;
-  }
-  .pay-grid td {
-    font-size: 12px !important;
-  }
-  .pay-grid th:last-child {
-    width: 88px;
-    letter-spacing: 0;
+@container pay (max-width: 1199px) {
+  .pay-grid {
+    --pay-fs: 15px;
   }
 }
-/* The supplier "CN offset" column takes the place of Paid when space is short. */
 @container pay (max-width: 1079px) {
-  .pay-grid--cn .pay-col-paid {
+  .pay-grid :is(th, td) {
+    padding-left: 5px !important;
+    padding-right: 5px !important;
+  }
+  .pay-grid th {
+    letter-spacing: 0.02em;
+  }
+  .pay-grid .pay-col-paid {
     display: none;
+  }
+  .pay-grid .pay-paid-sub {
+    display: block;
+  }
+}
+/* One column (voucher card below): the grid has the full width again. */
+@container pay (min-width: 800px) and (max-width: 949px) {
+  .pay-grid {
+    --pay-fs: 16px;
+  }
+  .pay-grid .pay-col-paid {
+    display: table-cell;
+  }
+  .pay-grid .pay-paid-sub {
+    display: none;
+  }
+}
+/* The supplier "CN offset" column takes the place of Paid, and of Date when space is shorter still. */
+@container pay (max-width: 1499px) {
+  .pay-grid--cn .pay-col-paid {
+    display: none !important;
+  }
+  .pay-grid--cn .pay-paid-sub {
+    display: block !important;
+  }
+}
+@container pay (max-width: 1079px) {
+  .pay-grid--cn .pay-col-date {
+    display: none;
+  }
+}
+@container pay (max-width: 670px) {
+  .pay-grid--cn {
+    --pay-fs: 14px;
+  }
+  .pay-grid--cn :is(th, td) {
+    padding-left: 4px !important;
+    padding-right: 4px !important;
   }
 }
 @container pay (max-width: 1019px) {
@@ -119,7 +190,7 @@
   }
 }
 @container pay (max-width: 600px) {
-  .pay-grid :is(.pay-col-bill, .pay-col-paid) {
+  .pay-grid .pay-col-bill {
     display: none;
   }
   .pay-grid th:last-child {
