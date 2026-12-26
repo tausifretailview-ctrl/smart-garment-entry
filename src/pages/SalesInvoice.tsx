@@ -278,6 +278,7 @@ import {
   type StockIssuePresentation,
 } from "@/utils/stockErrorMessages";
 import { mergeSizeColorVariantsForGrid } from "@/utils/mergeSizeColorVariantsForGrid";
+import { isMissingSizeBox, withMissingGroupSizes } from "@/utils/saleMissingSizes";
 import {
   useSalesInvoiceLineGridKeyboard,
   type SaleLineGridColKey,
@@ -2505,7 +2506,17 @@ export default function SalesInvoice() {
         : {}),
     });
 
-    setSizeGridVariants(mergedVariants);
+    // Sizes of the size group never imported (only in-stock sizes came from Excel) show as a
+    // 0-stock box, like the Field Sales size sheet; they cannot be billed.
+    const groupProductById = new Map(groupInfo.map((p: any) => [p.id, p]));
+    const gridVariants = withMissingGroupSizes(mergedVariants, {
+      fallbackProductId: product.id,
+      groupOfProduct: (pid) => groupProductById.get(pid)?.size_group_id ?? (pid === product.id ? product.size_group_id : null),
+      groupSizes: (gid) => sizeGroupSizesById.get(gid),
+      brandOf: (pid) => groupProductById.get(pid)?.brand ?? (pid === product.id ? product.brand : null),
+    });
+
+    setSizeGridVariants(gridVariants);
     setSizeGridLoading(false);
 
     // Safety net: if the dropdown advertised stock for a specific size but the size-grid
@@ -2562,6 +2573,8 @@ export default function SalesInvoice() {
     let addedCount = 0;
 
     for (const { variant, qty } of items) {
+      // A size with no size line yet (0-stock box from the size group) cannot be billed.
+      if (isMissingSizeBox(variant)) continue;
       // Wholesale search: a box may come from another product of the article (another size group).
       const product = (variant.product_id && sizeGridProductsById[variant.product_id]) || gridProduct;
       if (

@@ -23,6 +23,8 @@ interface Variant {
   color?: string;
   barcode?: string;
   isCustomSize?: boolean;
+  /** Size of the size group with no size line yet (Sale Bill): shown at 0 stock, cannot take qty. */
+  missingSize?: boolean;
   /** Size group of the box (Sale Order: a colour's sizes are shown split by size group). */
   size_group_id?: string | null;
 }
@@ -825,7 +827,9 @@ export function SizeGridDialog({
                               type="number"
                               min="0"
                               data-size-qty="1"
-                              className="w-16 text-center border rounded p-2 bg-background"
+                              className="w-16 text-center border rounded p-2 bg-background disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60"
+                              disabled={!!v.missingSize}
+                              title={v.missingSize ? "No stock: this size is not made yet" : undefined}
                               value={colorQtyMap[v.id] || ""}
                               onChange={(e) =>
                                 setMultiColorQty(prev => ({
@@ -1345,7 +1349,9 @@ export function SizeGridDialog({
                           type="number"
                           min="0"
                           data-size-qty="1"
-                          className="w-16 text-center border rounded p-2 bg-background"
+                          className="w-16 text-center border rounded p-2 bg-background disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60"
+                          disabled={!!v.missingSize}
+                          title={v.missingSize ? "No stock: this size is not made yet" : undefined}
                           value={sizeQty[v.id] || ""}
                           onChange={(e) =>
                             setSizeQty({ ...sizeQty, [v.id]: e.target.value })
