@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   catalogueFileName,
   buildCatalogueItems,
+  catalogueDepartmentValues,
   catalogueSearchOptions,
   cataloguePriceLine,
   catalogueStockCounts,
@@ -225,5 +226,14 @@ describe("catalogueFileName", () => {
       catalogueFileName({ tickedBrands: ["JTC/Kids:*"], itemBrands: [], shopName: "KS", date, part: { index: 1, count: 3 } }),
     ).toBe("JTC Kids - 09-12-2026 (Part 2 of 3).pdf");
     expect(catalogueFileName({ tickedBrands: ["JTC"], itemBrands: [], shopName: "KS", date, part: { index: 0, count: 1 } })).toBe("JTC - 09-12-2026.pdf");
+  });
+});
+
+describe("catalogueDepartmentValues", () => {
+  it("groups spellings of one department and keeps every stored value", () => {
+    const out = catalogueDepartmentValues(["GENTS", "Gents ", "gents", "LADIES", "", null, "  ", "KIDS", "GENTS"]);
+    expect(Object.keys(out).sort()).toEqual(["GENTS", "KIDS", "LADIES"]);
+    expect(out.GENTS).toEqual(["GENTS", "Gents ", "gents"]);
+    expect(out.KIDS).toEqual(["KIDS"]);
   });
 });

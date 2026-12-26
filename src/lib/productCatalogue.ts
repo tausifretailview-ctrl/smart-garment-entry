@@ -267,6 +267,23 @@ export function catalogueFileName(opts: {
 }
 
 /**
+ * Department choices (Gents / Ladies / Kids …) from the products' Style field: one choice per
+ * name whatever its case or spaces ("GENTS", "Gents ", "gents" are one GENTS), with the stored
+ * spellings it stands for, so a filter on it finds every product.
+ */
+export function catalogueDepartmentValues(styles: ReadonlyArray<string | null | undefined>): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const raw of styles) {
+    if (raw == null) continue;
+    const name = raw.trim().replace(/\s+/g, " ").toUpperCase();
+    if (!name) continue;
+    const list = (out[name] ??= []);
+    if (!list.includes(raw)) list.push(raw);
+  }
+  return out;
+}
+
+/**
  * The search list under the catalogue's search box: one line per product name (the same article
  * saved at several prices is one line), with its brand / category and whether any row has a photo.
  */

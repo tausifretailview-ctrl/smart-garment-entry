@@ -18,6 +18,7 @@ import {
   sortCatalogueItems,
   type CatalogueSort,
   type CatalogueLayout,
+  catalogueDepartmentValues,
   catalogueSearchOptions,
   catalogueStockCounts,
   splitCatalogueParts,
@@ -102,6 +103,8 @@ export function useProductCatalogue({ noSalePrice = false }: { noSalePrice?: boo
   // Several brands / categories may be ticked; none ticked = all.
   const [brands, setBrands] = useState<string[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
+  // Departments ticked (Gents / Ladies / Kids …, the product's Style field), by shown name; none = all.
+  const [departments, setDepartments] = useState<string[]>([]);
   // Size groups ticked, by name (none ticked = all).
   const [sizeGroups, setSizeGroups] = useState<string[]>([]);
   // Products ticked in the search list (by name, one card per article). While any are ticked the
@@ -138,15 +141,15 @@ export function useProductCatalogue({ noSalePrice = false }: { noSalePrice?: boo
     return () => window.clearTimeout(t);
   }, [search]);
 
-  // Brand / category choices (names only).
+  // Brand / category / department choices (names only).
   const { data: options } = useQuery({
-    queryKey: ["catalogue-options", orgId],
+    queryKey: ["catalogue-options", orgId, "dept"],
     enabled: !!orgId,
     staleTime: STALE_FREQUENT,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("products")
-        .select("brand, category")
+        .select("brand, category, style")
         .eq("organization_id", orgId!)
         .eq("status", "active")
         .is("deleted_at", null)
@@ -154,7 +157,8 @@ export function useProductCatalogue({ noSalePrice = false }: { noSalePrice?: boo
       if (error) throw error;
       const brands = [...new Set((data ?? []).map((r) => (r.brand || "").trim()).filter(Boolean))].sort();
       const categories = [...new Set((data ?? []).map((r) => (r.category || "").trim()).filter(Boolean))].sort();
-      return { brands, categories };
+      const departmentValues = catalogueDepartmentValues((data ?? []).map((r) => r.style));
+      return { brands, categories, departments: Object.keys(departmentValues).sort(), departmentValues };
     },
   });
 
@@ -172,12 +176,17 @@ export function useProductCatalogue({ noSalePrice = false }: { noSalePrice?: boo
     // A ticked group that no longer exists matches no product (not every product).
     return ids.length > 0 ? ids : [NO_SIZE_GROUP];
   }, [sizeGroups, sizeGroupRows]);
+  // The stored spellings of the ticked departments ("GENTS", "Gents " …), for one `in` filter.
+  const departmentFilter = useMemo(
+    () => departments.flatMap((d) => options?.departmentValues[d] ?? [d]).sort(),
+    [departments, options],
+  );
   // Ticked groups while the list is still loading: wait rather than show every product.
   const sizeGroupsReady = sizeGroups.length === 0 || sizeGroupRows !== undefined;
 
   // Names matching the search, for the tick list under the search box (brand / category ticks apply).
   const { data: pickOptions, isFetching: pickOptionsLoading } = useQuery({
-    queryKey: ["catalogue-pick-options", orgId, debounced, brands, categories, sizeGroupFilter],
+    queryKey: ["catalogue-pick-options", orgId, debounced, brands, categories, departmentFilter, sizeGroupFilter],
     enabled: !!orgId && debounced.length > 0 && sizeGroupsReady,
     staleTime: STALE_FREQUENT,
     queryFn: async (): Promise<CataloguePickOption[]> => {
@@ -192,6 +201,7 @@ export function useProductCatalogue({ noSalePrice = false }: { noSalePrice?: boo
         .or(`product_name.ilike.${pgFilterValue(`%${t}%`)},brand.ilike.${pgFilterValue(`%${t}%`)},category.ilike.${pgFilterValue(`%${t}%`)},style.ilike.${pgFilterValue(`%${t}%`)}`);
       if (brands.length > 0) q = q.in("brand", brands);
       if (categories.length > 0) q = q.in("category", categories);
+      if (departmentFilter.length > 0) q = q.in("style", departmentFilter);
       if (sizeGroupFilter.length > 0) q = q.in("size_group_id", sizeGroupFilter);
       const { data: rows, error } = await q.order("product_name").limit(300);
       if (error) throw error;
@@ -200,7 +210,7 @@ export function useProductCatalogue({ noSalePrice = false }: { noSalePrice?: boo
   });
 
   const { data, isFetching } = useQuery({
-    queryKey: ["catalogue-products", orgId, picked.length > 0 ? "" : debounced, picked.length > 0 ? [] : brands, picked.length > 0 ? [] : categories, picked.length > 0 ? [] : sizeGroupFilter, picked, onlyWithPhoto, nameAscending],
+    queryKey: ["catalogue-products", orgId, picked.length > 0 ? "" : debounced, picked.length > 0 ? [] : brands, picked.length > 0 ? [] : categories, picked.length > 0 ? [] : departmentFilter, picked.length > 0 ? [] : sizeGroupFilter, picked, onlyWithPhoto, nameAscending],
     enabled: !!orgId && (picked.length > 0 || sizeGroupsReady),
     staleTime: STALE_FREQUENT,
     queryFn: async () => {
@@ -215,6 +225,7 @@ export function useProductCatalogue({ noSalePrice = false }: { noSalePrice?: boo
         if (picked.length > 0) return q.in("product_name", picked);
         if (brands.length > 0) q = q.in("brand", brands);
         if (categories.length > 0) q = q.in("category", categories);
+        if (departmentFilter.length > 0) q = q.in("style", departmentFilter);
         if (sizeGroupFilter.length > 0) q = q.in("size_group_id", sizeGroupFilter);
         if (debounced) {
           const t = debounced.replace(/[%,()]/g, " ");
@@ -467,6 +478,7 @@ export function useProductCatalogue({ noSalePrice = false }: { noSalePrice?: boo
     search, setSearch,
     brands, setBrands,
     categories, setCategories,
+    departments, setDepartments,
     sizeGroups, setSizeGroups,
     sizeGroupNames,
     picked, togglePick, clearPicked,
