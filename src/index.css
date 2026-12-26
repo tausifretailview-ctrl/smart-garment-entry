@@ -6097,3 +6097,24 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
   margin-left: auto;
   margin-right: auto;
 }
+
+/* Purchase Order entry (Dec 2026 redesign): grid lines on the lines table, Purchase Bill layout in teal. */
+.purchase-order-page .po-lines-table .po-cell {
+  padding: 4px 8px;
+  height: 46px;
+  border-right: 1px solid #e2e8f0;
+  vertical-align: middle;
+}
+.purchase-order-page .po-lines-table .po-cell:last-child {
+  border-right: 0;
+}
+.purchase-order-page .po-lines-table input[type="number"]::-webkit-inner-spin-button,
+.purchase-order-page .po-lines-table input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.purchase-order-page .po-lines-table thead th {
+  color: #fff;
+  padding: 0 8px;
+  font-size: 12.5px;
+}

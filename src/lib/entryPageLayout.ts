@@ -4,7 +4,7 @@ export const ENTRY_FULLSCREEN_PATH =
 
 /** POS + primary bill entry — full viewport: no sidebar or global header; window tab strip stays visible. */
 export const NO_SIDEBAR_ENTRY_PATH =
-  /\/(pos-sales|pos-delivery-challan|sales-invoice|sale-return-entry|purchase-entry|purchase-return-entry|sale-order-entry)(\/|$)/;
+  /\/(pos-sales|pos-delivery-challan|sales-invoice|sale-return-entry|purchase-entry|purchase-return-entry|sale-order-entry|purchase-order-entry)(\/|$)/;
 
 export function isEntryFullscreenPath(pathname: string): boolean {
   return ENTRY_FULLSCREEN_PATH.test(pathname);
@@ -56,7 +56,7 @@ export function isSidebarOnlyWorkspacePath(pathname: string): boolean {
 
 /** Voucher entry screens: keep left sidebar, hide global header + shortcut bar + window tabs. */
 export const ENTRY_SIDEBAR_ONLY_PATH =
-  /\/(quotation-entry|delivery-challan-entry|purchase-order-entry|stock-transfer-entry|godown-transfer-entry)(\/|$)/;
+  /\/(quotation-entry|delivery-challan-entry|stock-transfer-entry|godown-transfer-entry)(\/|$)/;
 
 export function isEntrySidebarOnlyPath(pathname: string): boolean {
   return ENTRY_SIDEBAR_ONLY_PATH.test(pathname);
@@ -76,7 +76,8 @@ export function isNoSidebarEntrySegment(pathSegment: string): boolean {
     segment === "sale-return-entry" ||
     segment === "purchase-entry" ||
     segment === "purchase-return-entry" ||
-    segment === "sale-order-entry"
+    segment === "sale-order-entry" ||
+    segment === "purchase-order-entry"
   );
 }
 

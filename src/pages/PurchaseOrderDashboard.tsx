@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Search, Edit, ChevronDown, ChevronUp, Trash2, Loader2, ClipboardList, ArrowRight, Plus, CheckCircle, Clock, Package, IndianRupee, CalendarIcon } from "lucide-react";
+import { Search, Edit, ChevronDown, ChevronUp, Trash2, Loader2, ClipboardList, ArrowRight, Plus, CheckCircle, Clock, Package, IndianRupee, CalendarIcon, Printer } from "lucide-react";
+import { PrintPurchaseOrderDialog } from "@/components/purchase-order/PrintPurchaseOrderDialog";
 import { useContextMenu, useIsDesktop } from "@/hooks/useContextMenu";
 import { DesktopContextMenu, ContextMenuItem } from "@/components/DesktopContextMenu";
 import { ListTableSkeleton } from "@/components/skeletons/ListPageSkeleton";
@@ -77,6 +78,11 @@ export default function PurchaseOrderDashboard() {
       onClick: () => navigate("/purchase-order-entry", { state: { orderData: order } }),
     },
     {
+      label: "Print / Send to Supplier",
+      icon: Printer,
+      onClick: () => setOrderToPrint(order),
+    },
+    {
       label: "Convert to Purchase Bill",
       icon: ArrowRight,
       onClick: () => handleOpenConversion(order),
@@ -101,6 +107,7 @@ export default function PurchaseOrderDashboard() {
   const [supplierFilter, setSupplierFilter] = useState<string>("all");
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
   const [orderToDelete, setOrderToDelete] = useState<any>(null);
+  const [orderToPrint, setOrderToPrint] = useState<any>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(50);
@@ -476,6 +483,15 @@ export default function PurchaseOrderDashboard() {
                           >
                             <Edit className="h-4 w-4" />
                           </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => setOrderToPrint(order)}
+                            title="Print / send to supplier"
+                            aria-label={`Print ${order.order_number}`}
+                          >
+                            <Printer className="h-4 w-4 text-teal-700" />
+                          </Button>
                           {order.status !== 'confirmed' && (
                             <Button
                               variant="ghost"
@@ -666,6 +682,7 @@ export default function PurchaseOrderDashboard() {
           onClose={rowContextMenu.closeMenu}
         />
       )}
+      {orderToPrint && <PrintPurchaseOrderDialog order={orderToPrint} onClose={() => setOrderToPrint(null)} />}
     </div>
   );
 }
