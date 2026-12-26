@@ -23,8 +23,11 @@ describe("screens use the one balance breakdown", () => {
     expect(src).toContain("balance.net - cashEntered - liveTotals.discount");
   });
 
-  it("Payments tab shows the strip; dashboard Record Payment dialogs dropped it (#1447)", () => {
-    expect(read("src/components/accounts/CustomerPaymentTab.tsx")).toContain("<CustomerAccountSummaryStrip");
+  it("Payments tab shows the same breakdown as boxes; dashboard Record Payment dialogs dropped it (#1447)", () => {
+    expect(read("src/components/accounts/CustomerPaymentTab.tsx")).toContain("<CustomerPayKpis");
+    const kpis = read("src/components/accounts/CustomerPayKpis.tsx");
+    expect(kpis).toContain("useCustomerAccountState(");
+    expect(kpis).toContain("customerBalanceBreakdown(state)");
     for (const p of ["src/pages/POSDashboard.tsx", "src/pages/SalesInvoiceDashboard.tsx"]) {
       expect(read(p), p).not.toContain("<CustomerAccountSummaryStrip");
     }
