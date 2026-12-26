@@ -122,7 +122,7 @@ const DashboardMetricCardBase = ({
     <Tooltip>
       <TooltipTrigger asChild>
         <div
-          className="group dashboard-metric-card"
+          className="group dashboard-metric-card h-full"
           onClick={placeholder ? undefined : onClick}
           onPointerEnter={warmPrefetch}
           onFocus={warmPrefetch}
@@ -130,37 +130,40 @@ const DashboardMetricCardBase = ({
         >
           <Card
             className={cn(
-              "dashboard-metric-card-inner relative overflow-hidden rounded-xl border shadow-sm transition-colors duration-150",
+              "dashboard-metric-card-inner relative h-full overflow-hidden rounded-lg border shadow-sm transition-[box-shadow,background-color] duration-150",
               pastel.shell,
               placeholder
                 ? "cursor-default opacity-90"
                 : "cursor-pointer hover:shadow-md",
             )}
           >
-            <CardContent className="flex h-full min-h-[100px] flex-col items-center justify-center px-3 py-4 text-center">
-              <p className="text-sm font-semibold leading-snug text-slate-600 line-clamp-2">{title}</p>
+            <span aria-hidden className={cn("absolute inset-y-0 left-0 w-[3px]", placeholder ? "bg-slate-300" : accentColor)} />
+            <CardContent className="flex h-full flex-col justify-between gap-1 py-2 pl-4 pr-2.5 text-left">
+              <div className="flex items-center justify-between gap-2">
+                <p className="truncate text-sm font-semibold leading-tight text-slate-600">{title}</p>
+                <span
+                  className={cn(
+                    "flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/70 ring-1 ring-black/5",
+                    placeholder ? "text-slate-400" : pastel.value,
+                  )}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                </span>
+              </div>
               <AnimatedMetricValue
                 value={value}
                 isCurrency={isCurrency}
                 placeholder={placeholder}
                 masked={masked}
                 className={cn(
-                  "mt-2 text-2xl font-bold tabular-nums leading-none sm:text-[1.65rem] transition-opacity duration-150",
+                  "truncate text-2xl font-bold tabular-nums leading-none sm:text-[1.65rem] transition-opacity duration-150",
                   placeholder ? "text-slate-400" : pastel.value,
                   refreshing && "opacity-60",
                 )}
               />
-              {caption ? (
-                <p className="mt-1.5 max-w-[11rem] text-[10px] font-medium leading-snug text-slate-500">
-                  {caption}
-                </p>
-              ) : null}
-              <Icon
-                className={cn(
-                  "absolute right-2.5 top-2.5 h-4 w-4 opacity-25",
-                  placeholder ? "text-slate-400" : "text-slate-500",
-                )}
-              />
+              <p className="min-h-[14px] truncate text-[11px] font-medium leading-snug text-slate-500">
+                {caption ?? "\u00a0"}
+              </p>
             </CardContent>
           </Card>
         </div>

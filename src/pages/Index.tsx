@@ -949,77 +949,90 @@ const DesktopDashboard = () => {
         title="Quick Actions"
       />
 
-      {/* Dashboard toolbar */}
-      <div className="dashboard-toolbar mb-2 flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-sm">
-        <div className="min-w-0">
+      {/* Dashboard toolbar — title | filters | actions (right) on one row */}
+      <div className="dashboard-toolbar mb-2.5 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
+        <div className="mr-1 min-w-0 shrink-0">
           <h1 className="text-lg font-bold leading-none tracking-tight text-teal-700 sm:text-xl">
             Dashboard
           </h1>
-          <div className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
+          <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
             <div className={cn("h-2 w-2 shrink-0 rounded-full", isLoading ? "animate-pulse bg-amber-400" : "bg-emerald-500")} />
             <span className="truncate" data-testid="dashboard-status">{scopeLabel}{statusLabel}</span>
           </div>
         </div>
-        <div className="flex shrink-0 flex-nowrap items-center gap-2">
+        <div className="hidden h-9 w-px shrink-0 bg-slate-200 lg:block" aria-hidden />
+        {/* Filters */}
+        <div className="flex shrink-0 flex-nowrap items-center gap-2" data-testid="dashboard-filters">
           <ShopScopePicker state={shopScope} />
-          <div className="flex h-9 items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 shadow-sm">
-            <Calendar className="h-4 w-4 shrink-0 text-muted-foreground" />
-            <Select value={dateRange} onValueChange={(v: DateRangeType) => setDateRange(v)}>
-              <SelectTrigger className="h-8 w-[100px] border-0 bg-transparent px-1 text-sm shadow-none">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="border-border bg-popover">
-                <SelectItem value="monthly">Monthly</SelectItem>
-                <SelectItem value="quarterly">Quarterly</SelectItem>
-                <SelectItem value="yearly">Yearly</SelectItem>
-                <SelectItem value="all">All Time</SelectItem>
-              </SelectContent>
-            </Select>
-            {isLoading ? (
-              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
-            ) : dateRange === "monthly" ? (
-              <Select value={selectedMonthKey} onValueChange={setSelectedMonthKey}>
-                <SelectTrigger className="h-8 w-[9.5rem] border-0 bg-transparent px-1 text-sm font-medium text-primary shadow-none">
-                  <SelectValue placeholder="Select month" />
+          <div className="flex h-9 items-stretch overflow-hidden rounded-lg border border-slate-200 bg-slate-50 shadow-sm">
+            <div className="flex items-center gap-1.5 pl-2.5 pr-1">
+              <Calendar className="h-4 w-4 shrink-0 text-slate-500" />
+              <Select value={dateRange} onValueChange={(v: DateRangeType) => setDateRange(v)}>
+                <SelectTrigger className="h-full w-auto gap-1.5 border-0 bg-transparent px-1 text-sm font-medium text-slate-700 shadow-none focus:ring-0 focus:ring-offset-0">
+                  <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="max-h-[min(20rem,70vh)] border-border bg-popover">
-                  {monthPickerOptions.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value} className="text-sm">
-                      {opt.label}
-                    </SelectItem>
-                  ))}
+                <SelectContent className="border-border bg-popover">
+                  <SelectItem value="monthly">Monthly</SelectItem>
+                  <SelectItem value="quarterly">Quarterly</SelectItem>
+                  <SelectItem value="yearly">Yearly</SelectItem>
+                  <SelectItem value="all">All Time</SelectItem>
                 </SelectContent>
               </Select>
-            ) : (
-              <span className="max-w-[8rem] truncate text-sm font-medium text-primary">{dateLabel}</span>
-            )}
+            </div>
+            <div className="flex items-center border-l border-slate-200 bg-white px-1">
+              {isLoading ? (
+                <span className="flex items-center px-2">
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
+                </span>
+              ) : dateRange === "monthly" ? (
+                <Select value={selectedMonthKey} onValueChange={setSelectedMonthKey}>
+                  <SelectTrigger className="h-full w-auto gap-1.5 border-0 bg-transparent px-2 text-sm font-semibold text-primary shadow-none focus:ring-0 focus:ring-offset-0">
+                    <SelectValue placeholder="Select month" />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-[min(20rem,70vh)] border-border bg-popover">
+                    {monthPickerOptions.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value} className="text-sm">
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <span className="whitespace-nowrap px-2 text-sm font-semibold text-primary">{dateLabel}</span>
+              )}
+            </div>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRefreshAll}
-            disabled={isRefreshing || isLoading}
-            title="Load latest sales, stock, and charts from the server (F5)"
-            className="h-9 shrink-0 border-slate-200 bg-white text-sm hover:bg-slate-50"
-          >
-            <RefreshCw className={cn("mr-1.5 h-4 w-4", (isRefreshing || isLoading) && "animate-spin")} />
-            Refresh
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={toggleFiguresHidden}
-            aria-pressed={figuresHidden}
-            title={figuresHidden ? "Show dashboard figures" : "Hide dashboard figures"}
-            className="h-9 shrink-0 border-slate-200 bg-white text-sm hover:bg-slate-50"
-          >
-            {figuresHidden ? (
-              <Eye className="mr-1.5 h-4 w-4" />
-            ) : (
-              <EyeOff className="mr-1.5 h-4 w-4" />
-            )}
-            {figuresHidden ? "Show" : "Hide"}
-          </Button>
+        </div>
+        {/* Actions — pinned right */}
+        <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-2">
+          <div className="flex h-9 items-stretch overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleRefreshAll}
+              disabled={isRefreshing || isLoading}
+              title="Load latest sales, stock, and charts from the server (F5)"
+              className="h-full shrink-0 rounded-none px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <RefreshCw className={cn("mr-1.5 h-4 w-4", (isRefreshing || isLoading) && "animate-spin")} />
+              Refresh
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={toggleFiguresHidden}
+              aria-pressed={figuresHidden}
+              title={figuresHidden ? "Show dashboard figures" : "Hide dashboard figures"}
+              className="h-full shrink-0 rounded-none border-l border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              {figuresHidden ? (
+                <Eye className="mr-1.5 h-4 w-4" />
+              ) : (
+                <EyeOff className="mr-1.5 h-4 w-4" />
+              )}
+              {figuresHidden ? "Show" : "Hide"}
+            </Button>
+          </div>
           {canViewNetProfit && (
             <Button
               variant="outline"
@@ -1028,7 +1041,7 @@ const DesktopDashboard = () => {
               onPointerEnter={() => prefetchTabPage("net-profit-analysis")}
               onTouchStart={() => prefetchTabPage("net-profit-analysis", { intent: true })}
               title="Open Net Profit Analysis report"
-              className="h-9 shrink-0 border-emerald-200 bg-emerald-50 text-sm font-medium text-emerald-800 hover:bg-emerald-100"
+              className="h-9 shrink-0 rounded-lg border-emerald-200 bg-emerald-50 px-3 text-sm font-medium text-emerald-800 shadow-sm hover:bg-emerald-100"
             >
               <TrendingUp className="mr-1.5 h-4 w-4" />
               Net Profit
@@ -1042,7 +1055,7 @@ const DesktopDashboard = () => {
               onPointerEnter={() => prefetchTabPage("supplier-party-balances")}
               onTouchStart={() => prefetchTabPage("supplier-party-balances", { intent: true })}
               title="Open Supplier Balance"
-              className="h-9 shrink-0 border-amber-200 bg-amber-50 text-sm font-medium text-amber-900 hover:bg-amber-100"
+              className="h-9 shrink-0 rounded-lg border-amber-200 bg-amber-50 px-3 text-sm font-medium text-amber-900 shadow-sm hover:bg-amber-100"
             >
               <Building2 className="mr-1.5 h-4 w-4" />
               Supplier Balance
@@ -1053,13 +1066,18 @@ const DesktopDashboard = () => {
 
       {/* Main Content — single scroll region */}
       <div className="dashboard-body tab-scroll-stable flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
-        <div className="space-y-4 pb-3 pr-1">
+        <div className="space-y-2.5 pb-3 pr-1">
         {isAdmin && currentOrganization?.id && currentOrganization.organization_type === "business" && (
           <ShopSetupChecklist organizationId={currentOrganization.id} />
         )}
-        <div className="space-y-4 dashboard-metrics-panel">
+        <div className="space-y-2.5 dashboard-metrics-panel">
           {/* Row 1 - Sales Metrics */}
-          <div className="dashboard-metric-grid grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+          <section className="dashboard-kpi-section rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm">
+            <h3 className="mb-2 flex items-center gap-2 px-0.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+              <span className="h-3.5 w-1 rounded-full bg-sky-500" />
+              Sales
+            </h3>
+            <div className="dashboard-metric-grid grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
             <AnimatedMetricCard
               title="Total Sales"
               value={salesData?.total || 0}
@@ -1129,10 +1147,16 @@ const DesktopDashboard = () => {
               placeholder={showPlaceholders || customersCountPending}
               loading={metricsLoading || customersCountPending}
             />
-          </div>
+            </div>
+          </section>
 
           {/* Row 2 - Purchase Metrics */}
-          <div className="dashboard-metric-grid grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+          <section className="dashboard-kpi-section rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm">
+            <h3 className="mb-2 flex items-center gap-2 px-0.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+              <span className="h-3.5 w-1 rounded-full bg-emerald-500" />
+              Purchase
+            </h3>
+            <div className="dashboard-metric-grid grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
             <AnimatedMetricCard
               title="Total Purchase"
               value={purchaseData?.total || 0}
@@ -1203,15 +1227,16 @@ const DesktopDashboard = () => {
               placeholder={showPlaceholders}
               loading={metricsLoading}
             />
-          </div>
+            </div>
+          </section>
 
           {/* Row 3 - Inventory & Financial Metrics */}
-          <div className="shrink-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
-            <h3 className="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-slate-600">
-              <Layers className="h-4 w-4 text-teal-600" />
+          <section className="dashboard-kpi-section rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm">
+            <h3 className="mb-2 flex items-center gap-2 px-0.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+              <span className="h-3.5 w-1 rounded-full bg-violet-500" />
               Inventory &amp; Financial Overview
             </h3>
-            <div className="dashboard-metric-grid grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+            <div className="dashboard-metric-grid grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
             <AnimatedMetricCard
               title="Products"
               value={productsCount || 0}
@@ -1286,7 +1311,7 @@ const DesktopDashboard = () => {
               loading={slowMovingFetching && slowMovingStock !== undefined}
             />
             </div>
-          </div>
+          </section>
 
           {/* Field Sales App Section - Only visible for users with field sales access */}
           {hasFieldSalesAccess && (
