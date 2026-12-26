@@ -1870,6 +1870,7 @@ export default function SaleOrderEntry() {
         onAddNewProduct={openAddProductDialog}
         newestFirst={linesNewestFirst}
         onNewestFirstChange={changeLinesNewestFirst}
+        showMrp={showMrpCol}
       />
 
       <ProductEntryDialogGate
