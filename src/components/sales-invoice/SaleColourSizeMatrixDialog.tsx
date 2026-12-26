@@ -18,10 +18,11 @@ import {
  * (PurchaseColourSizeMatrixDialog) for selling, laid out across (Tausif: "window as horizontal
  * format"): one block per size group with its sale rate, sizes across the top, one row per colour,
  * stock under each box. Only sizes the
- * article has can be sold, so a colour + size with no size line has no box.
+ * article has can be sold, so a colour + size with no size line has no box, except a size of the
+ * size group never imported (missingSize): a grey 0-stock box that takes no qty.
  */
 
-export type SaleMatrixVariant = MatrixVariant & { stock_qty?: number };
+export type SaleMatrixVariant = MatrixVariant & { stock_qty?: number; missingSize?: boolean };
 export type SaleMatrixItem = { variant: SaleMatrixVariant; qty: number };
 
 const num = (s: string | undefined) => {
@@ -76,7 +77,7 @@ export function buildSaleMatrixItems(args: {
       const q = num(args.qty[cellKey(row.key, color)]);
       if (q <= 0) continue;
       const v = saleMatrixCell(args.variants, row, color);
-      if (!v) continue;
+      if (!v || v.missingSize) continue;
       const rate = num(args.groupRates[row.groupId || ""]);
       items.push({ variant: rate > 0 ? { ...v, sale_price: rate } : v, qty: q });
     }
@@ -258,6 +259,21 @@ export function SaleColourSizeMatrixDialog({
                               const k = cellKey(r.key, c);
                               const cell = saleMatrixCell(variants, r, c);
                               if (!cell) return <td key={k} className="border-b border-l bg-slate-50 text-center text-slate-300">—</td>;
+                              if (cell.missingSize) {
+                                return (
+                                  <td
+                                    key={k}
+                                    className="border-b border-l bg-slate-50 px-1 py-1 text-center"
+                                    title="No stock: this size is not made yet"
+                                    data-testid="sale-matrix-missing-size"
+                                  >
+                                    <div className="mx-auto flex h-10 w-14 items-center justify-center rounded-md border-[1.5px] border-dashed border-slate-300 text-[16px] font-bold text-slate-400">
+                                      0
+                                    </div>
+                                    <div className="mt-0.5 text-[12px] font-bold leading-none text-red-600">Stk 0</div>
+                                  </td>
+                                );
+                              }
                               const val = qty[k] ?? "";
                               const stock = Number(cell.stock_qty) || 0;
                               const over = validateStock && num(val) > stock;
