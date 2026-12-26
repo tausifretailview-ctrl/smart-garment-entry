@@ -332,24 +332,31 @@ const EmployeeMaster = () => {
     onError: (error: any) => { toast({ title: "Error deleting employee", description: error.message, variant: "destructive" }); },
   });
 
-  // Same salesman for two of the owner's shops: give the login from the other shop Field Sales
-  // here too, so the salesman switches shop in the app (a second login would mean a second app).
+  // Same salesman / dispatch staff for two of the owner's shops: give the login from the other
+  // shop access here too, so the person switches shop in the Field Sales or Dispatch app (a
+  // second login would mean a second app, with no shop switch).
   const offerOtherShopLogins =
-    isDialogOpen && formData.field_sales_access && !formData.user_id && organizations.length > 1 && !!currentOrganization?.id;
+    isDialogOpen && (formData.field_sales_access || dispatchAccess) && organizations.length > 1 && !!currentOrganization?.id;
   const { data: otherShopEmployees = [] } = useQuery({
-    queryKey: ["other-shop-salesmen", currentOrganization?.id],
+    queryKey: ["other-shop-salesmen", currentOrganization?.id, "dispatch"],
     queryFn: async () => {
+      type Row = { id: string; employee_name: string | null; phone: string | null; user_id: string | null; organization_id: string | null };
       // Row rules: only employees of the owner's own shops come back.
-      const { data, error } = await supabase
-        .from("employees")
-        .select("id, employee_name, phone, user_id, organization_id")
-        .eq("field_sales_access", true)
-        .not("user_id", "is", null)
-        .is("deleted_at", null)
-        .neq("organization_id", currentOrganization!.id)
-        .limit(1000);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the Supabase builder type changes with each filter
+      const read = (appFilter: (q: any) => any) =>
+        appFilter(
+          supabase
+            .from("employees")
+            .select("id, employee_name, phone, user_id, organization_id")
+            .not("user_id", "is", null)
+            .is("deleted_at", null)
+            .neq("organization_id", currentOrganization!.id),
+        ).limit(1000);
+      let { data, error } = await read((q) => q.or("field_sales_access.eq.true,dispatch_app_access.eq.true"));
+      // SQL 201 not run: no Dispatch column, salesmen only.
+      if (error && isMissingDispatchAppSql(error)) ({ data, error } = await read((q) => q.eq("field_sales_access", true)));
       if (error) throw error;
-      return (data ?? []) as Array<{ id: string; employee_name: string | null; phone: string | null; user_id: string | null; organization_id: string | null }>;
+      return (data ?? []) as Row[];
     },
     enabled: offerOtherShopLogins,
     staleTime: 5 * 60 * 1000,
@@ -370,6 +377,12 @@ const EmployeeMaster = () => {
     [offerOtherShopLogins, otherShopEmployees, currentOrganization?.id, organizations, visibleLogins, orgUsers],
   );
   const sameSalesmanElsewhere = otherShopSalesmanForMobile(otherShopLogins, formData.phone);
+  // No login yet: offer the other shop's logins. Already linked to this shop's own login (made
+  // before this was offered for Dispatch): offer to move to the other shop's login of the same mobile.
+  const showOtherShopLogin =
+    otherShopLogins.length > 0 &&
+    (!formData.user_id || (!!sameSalesmanElsewhere && sameSalesmanElsewhere.userId !== formData.user_id));
+  const otherShopApp = formData.field_sales_access ? "Field Sales" : "Dispatch";
   const [otherShopPick, setOtherShopPick] = useState("");
   const [addingOtherShopLogin, setAddingOtherShopLogin] = useState(false);
 
@@ -396,7 +409,7 @@ const EmployeeMaster = () => {
       void refreshShopUsersCache(queryClient, currentOrganization.id);
       toast({
         title: "Same login linked",
-        description: `${editingEmployee ? "Update" : "Create"} Employee to save. ${salesman.employeeName || "The salesman"} logs in with the ${salesman.shopName} login and password, and switches shop in the Field Sales app.`,
+        description: `${editingEmployee ? "Update" : "Create"} Employee to save. ${salesman.employeeName || `The ${loginPerson}`} logs in with the ${salesman.shopName} login and password, and switches shop in the ${otherShopApp} app.`,
       });
     } catch (err) {
       toast({
@@ -1061,14 +1074,16 @@ const EmployeeMaster = () => {
                         />
                       </div>
                     )}
-                    {formData.field_sales_access && !formData.user_id && otherShopLogins.length > 0 && (
+                    {showOtherShopLogin && (
                       <div className="sm:col-span-2 rounded-lg border border-orange-200 bg-orange-50/60 p-3" data-testid="employee-other-shop-login">
                         <p className="text-sm font-semibold text-orange-900">Works for your other shop too?</p>
                         {sameSalesmanElsewhere ? (
                           <div className="mt-1 flex flex-wrap items-center gap-2">
                             <p className="text-sm text-orange-900/80">
-                              Mobile {normalizeLoginMobile(formData.phone)} is {sameSalesmanElsewhere.employeeName || "a salesman"} of{" "}
-                              <b>{sameSalesmanElsewhere.shopName}</b>. Use the same login, then the salesman switches shop in the Field Sales app.
+                              Mobile {normalizeLoginMobile(formData.phone)} is {sameSalesmanElsewhere.employeeName || `a ${loginPerson}`} of{" "}
+                              <b>{sameSalesmanElsewhere.shopName}</b>.{" "}
+                              {formData.user_id ? "This employee has a separate login for this shop, so the app shows no shop switch. " : ""}
+                              Use the same login, then the {loginPerson} switches shop in the {otherShopApp} app.
                             </p>
                             <Button
                               type="button"
@@ -1084,12 +1099,12 @@ const EmployeeMaster = () => {
                         ) : (
                           <>
                             <p className="text-sm text-orange-900/80 mt-0.5">
-                              Pick the salesman's login from your other shop: one login, and the shop is switched in the Field Sales app.
+                              Pick the {loginPerson}&apos;s login from your other shop: one login, and the shop is switched in the {otherShopApp} app.
                             </p>
                             <div className="mt-2 flex flex-col gap-2 sm:flex-row">
                               <Select value={otherShopPick} onValueChange={setOtherShopPick}>
                                 <SelectTrigger className="h-10 text-base sm:max-w-sm bg-white" data-testid="employee-other-shop-pick">
-                                  <SelectValue placeholder="Salesman of another shop..." />
+                                  <SelectValue placeholder={`${formData.field_sales_access ? "Salesman" : "Staff"} of another shop...`} />
                                 </SelectTrigger>
                                 <SelectContent>
                                   {otherShopLogins.map((s) => (

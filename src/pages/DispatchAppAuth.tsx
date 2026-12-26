@@ -7,11 +7,13 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { LegalLinks } from "@/components/LegalLinks";
 import { validateAuth } from "@/lib/validations";
-import { fieldSalesLoginIdToEmail } from "@/lib/fieldSalesLogin";
+import { fieldSalesLoginIdToEmail, otherShopMobileLogins } from "@/lib/fieldSalesLogin";
 import { storeOrgSlug } from "@/lib/orgSlug";
 import { useDispatchManifest } from "@/hooks/useDispatchManifest";
 import { leaveDispatchAppMode } from "@/lib/dispatchAppMode";
 import { DispatchInstallCard } from "@/components/dispatch/DispatchInstallCard";
+
+type LoginRpcFn = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
 
 interface ShopInfo {
   id: string;
@@ -163,7 +165,25 @@ export default function DispatchAppAuth() {
     try {
       await supabase.auth.signOut({ scope: "local" });
       localStorage.removeItem("auth_refresh_lock");
-      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({ email, password });
+      let { data: authData, error: authError } = await supabase.auth.signInWithPassword({ email, password });
+      // Same staff in two shops: the mobile login may be the other shop's, linked here in
+      // Employee Master with "Use same login" (SQL 226).
+      if (authError && /invalid login credentials/i.test(authError.message)) {
+        const others = await otherShopMobileLogins(
+          (fn, args) => (supabase as unknown as { rpc: LoginRpcFn }).rpc(fn, args),
+          shop.id,
+          loginId,
+          email,
+        );
+        for (const other of others) {
+          const retry = await supabase.auth.signInWithPassword({ email: other, password });
+          if (!retry.error) {
+            authData = retry.data;
+            authError = null;
+            break;
+          }
+        }
+      }
       if (authError || !authData.user) {
         const n = attempts + 1;
         if (n >= MAX_LOGIN_ATTEMPTS) {
