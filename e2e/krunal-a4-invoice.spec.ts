@@ -52,10 +52,7 @@ test("Krunal A4: two copies, every page with header and Ship To, totals on the l
   const row = page.locator("tr", { hasText: "KE/26-27/1317" }).first();
   await expect(row).toBeVisible({ timeout: 60_000 });
   await row.getByTitle("Print Invoice").click();
-  // Invoice preview (default on) → Print.
-  const preview = page.getByRole("dialog").filter({ hasText: "ORIGINAL FOR RECIPIENT" });
-  await expect(preview).toBeVisible({ timeout: 30_000 });
-  await preview.getByRole("button", { name: /^Print/ }).first().click();
+  // Print goes straight to print (no preview window).
 
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { __printed?: unknown[] }).__printed?.length ?? 0), { timeout: 30_000 })
