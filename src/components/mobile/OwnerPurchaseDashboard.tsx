@@ -1,6 +1,7 @@
+import { fetchPurchaseLinesOfPeriod } from "@/lib/data/periodLines";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
+import { fetchAllRows, fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { format, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from "date-fns";
@@ -83,14 +84,12 @@ export const OwnerPurchaseDashboard = ({ period, setPeriod, customRange, setCust
     queryKey: ["owner-purchase-items", currentOrganization?.id, start, end],
     queryFn: async () => {
       if (!currentOrganization) return [];
-      const { data } = await supabase
-        .from("purchase_items")
-        .select("product_name, product_id, qty, pur_price, purchase_bills!inner(organization_id, bill_date, deleted_at)")
-        .eq("purchase_bills.organization_id", currentOrganization.id)
-        .is("purchase_bills.deleted_at", null)
-        .gte("purchase_bills.bill_date", start)
-        .lte("purchase_bills.bill_date", end + "T23:59:59");
-      return data || [];
+      return fetchPurchaseLinesOfPeriod<{ product_name: string; product_id: string; qty: number; pur_price: number }>({
+        organizationId: currentOrganization.id,
+        fromDate: start,
+        toDate: end + "T23:59:59",
+        columns: "product_name, product_id, qty, pur_price",
+      });
     },
     enabled: !!currentOrganization,
     staleTime: 30000,
@@ -103,11 +102,9 @@ export const OwnerPurchaseDashboard = ({ period, setPeriod, customRange, setCust
       if (!currentOrganization || !itemsData?.length) return [];
       const productIds = [...new Set(itemsData.map((i: any) => i.product_id))].filter(Boolean);
       if (!productIds.length) return [];
-      const { data } = await supabase
-        .from("products")
-        .select("id, brand")
-        .in("id", productIds.slice(0, 500));
-      return data || [];
+      return fetchInIdBatches<{ id: string; brand: string | null }>(productIds, (ids) =>
+        supabase.from("products").select("id, brand").in("id", ids).order("id"),
+      );
     },
     enabled: !!currentOrganization && (itemsData?.length || 0) > 0,
     staleTime: 60000,

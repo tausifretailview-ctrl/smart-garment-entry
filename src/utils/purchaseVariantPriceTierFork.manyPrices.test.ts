@@ -50,7 +50,7 @@ const product = {
 function list(rows: unknown[]) {
   const c: Record<string, unknown> = {};
   const self = () => c;
-  for (const k of ["select", "eq", "in", "is", "limit", "order", "neq", "not"]) c[k] = self;
+  for (const k of ["select", "eq", "in", "is", "limit", "order", "range", "neq", "not"]) c[k] = self;
   c.maybeSingle = () => Promise.resolve({ data: rows[0] ?? null, error: null });
   c.single = () => Promise.resolve({ data: rows[0] ?? null, error: null });
   c.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>

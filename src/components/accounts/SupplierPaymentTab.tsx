@@ -1,3 +1,4 @@
+import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { generateVoucherNumber, insertVoucherRetryingNumber } from "@/utils/voucherNumberRetry";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { getAccountingEngineSettingsRow } from "@/lib/data/orgSettings";
@@ -366,17 +367,19 @@ export function SupplierPaymentTab({
         const CHUNK = 200;
         for (let i = 0; i < billIds.length; i += CHUNK) {
           const slice = billIds.slice(i, i + CHUNK);
-          const { data: paymentRows, error: paymentError } = await supabase
-            .from("voucher_entries")
-            .select("reference_id, total_amount, discount_amount")
-            .eq("organization_id", organizationId)
-            .eq("reference_type", "supplier")
-            .eq("voucher_type", "payment")
-            .is("deleted_at", null)
-            .in("reference_id", slice);
-          if (paymentError) throw paymentError;
+          const paymentRows = await fetchInIdBatches<{ reference_id: string | null; total_amount: number | null; discount_amount: number | null }>(slice, (ids) =>
+            supabase
+              .from("voucher_entries")
+              .select("reference_id, total_amount, discount_amount")
+              .eq("organization_id", organizationId)
+              .eq("reference_type", "supplier")
+              .eq("voucher_type", "payment")
+              .is("deleted_at", null)
+              .in("reference_id", ids)
+              .order("id"),
+          );
 
-          for (const row of paymentRows || []) {
+          for (const row of paymentRows) {
             if (!row?.reference_id) continue;
             try {
               voucherPaidByBill.set(

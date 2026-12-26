@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -65,18 +66,20 @@ export function BrandDiscountDialog({
     queryFn: async () => {
       if (!currentOrganization?.id) return [];
       
-      const { data, error } = await supabase
-        .from("products")
-        .select("brand")
-        .eq("organization_id", currentOrganization.id)
-        .is("deleted_at", null)
-        .not("brand", "is", null)
-        .not("brand", "eq", "");
-      
-      if (error) throw error;
+      // Every product: brands past the first 1,000 products were missing from the list.
+      const data = await fetchAllRows<{ brand: string | null }>(() =>
+        supabase
+          .from("products")
+          .select("brand")
+          .eq("organization_id", currentOrganization.id)
+          .is("deleted_at", null)
+          .not("brand", "is", null)
+          .not("brand", "eq", "")
+          .order("id"),
+      );
       
       // Get unique brands
-      const uniqueBrands = [...new Set(data?.map((p) => p.brand).filter(Boolean) || [])];
+      const uniqueBrands = [...new Set(data.map((p) => p.brand).filter(Boolean) as string[])];
       return uniqueBrands.sort();
     },
     enabled: !!currentOrganization?.id && open,

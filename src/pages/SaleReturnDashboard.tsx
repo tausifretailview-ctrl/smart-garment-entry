@@ -1,3 +1,4 @@
+import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { parseManualLines, saleReturnManualLinesAsItems } from "@/utils/saleReturnManualLines";
 import { istCalendarYmd } from "@/lib/localDayBounds";
@@ -748,15 +749,12 @@ export default function SaleReturnDashboard() {
       const returnIds = returnsList.map(r => r.id);
       let qtyMap: Record<string, number> = {};
       if (returnIds.length > 0) {
-        const { data: items } = await supabase
-          .from("sale_return_items")
-          .select("return_id, quantity")
-          .in("return_id", returnIds);
-        if (items) {
-          items.forEach((item: any) => {
-            qtyMap[item.return_id] = (qtyMap[item.return_id] || 0) + (item.quantity || 0);
-          });
-        }
+        const items = await fetchInIdBatches<{ return_id: string; quantity: number | null }>(returnIds, (ids) =>
+          supabase.from("sale_return_items").select("return_id, quantity").in("return_id", ids).order("id"),
+        ).catch(() => []);
+        items.forEach((item) => {
+          qtyMap[item.return_id] = (qtyMap[item.return_id] || 0) + (item.quantity || 0);
+        });
       }
 
       // Enrich returns
@@ -1071,14 +1069,15 @@ export default function SaleReturnDashboard() {
       let totalQty = 0;
       for (let i = 0; i < allReturnIds.length; i += 200) {
         const batch = allReturnIds.slice(i, i + 200);
-        let itemsQuery = supabase
-          .from("sale_return_items")
-          .select("quantity")
-          .in("return_id", batch);
-        itemsQuery = filterSaleLinesForDcView(itemsQuery, { hideDc, onlyDc });
-        const { data: items } = await itemsQuery;
-        totalQty += (items || []).reduce(
-          (sum: number, item: any) => sum + Number(item.quantity || 0),
+        // 200 returns can hold more than the 1,000 lines one request returns.
+        const items: { quantity: number | null }[] = await fetchInIdBatches<{ quantity: number | null }>(batch, (ids) =>
+          filterSaleLinesForDcView(
+            supabase.from("sale_return_items").select("quantity").in("return_id", ids),
+            { hideDc, onlyDc },
+          ).order("id"),
+        ).catch(() => []);
+        totalQty += items.reduce<number>(
+          (sum, item) => sum + Number(item.quantity || 0),
           0,
         );
       }

@@ -1,3 +1,5 @@
+import { fetchSaleLinesOfPeriod } from "@/lib/data/periodLines";
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -226,19 +228,22 @@ export const OwnerDashboard = () => {
         const startDate = format(days[0], "yyyy-MM-dd");
         const endDate = format(days[6], "yyyy-MM-dd");
         const { startIso, endIso } = localDayBounds(startDate, endDate);
-        let trendQuery = supabase
-          .from("sales")
-          .select("id, net_amount, sale_date, created_at")
-          .eq("organization_id", currentOrganization.id)
-          .is("deleted_at", null)
-          .eq("is_cancelled", false)
-          .in("sale_type", [...MOBILE_HOME_SALE_TYPES])
-          .gte("sale_date", startIso)
-          .lte("sale_date", endIso);
-        // DC hidden: all-DC bills out, DC share of mixed bills out.
-        if (hideDc) trendQuery = trendQuery.eq("is_dc_bill", false);
-        const { data: trendRows } = await trendQuery.order("sale_date");
-        const data = await saleRowsForDcView(supabase, trendRows || [], { hideDc, onlyDc });
+        // Every bill of the week, past the server's 1,000-row limit.
+        const trendRows = await fetchAllRows<{ id: string; net_amount: number | null; sale_date: string; created_at: string }>(() => {
+          let trendQuery = supabase
+            .from("sales")
+            .select("id, net_amount, sale_date, created_at")
+            .eq("organization_id", currentOrganization.id)
+            .is("deleted_at", null)
+            .eq("is_cancelled", false)
+            .in("sale_type", [...MOBILE_HOME_SALE_TYPES])
+            .gte("sale_date", startIso)
+            .lte("sale_date", endIso);
+          // DC hidden: all-DC bills out, DC share of mixed bills out.
+          if (hideDc) trendQuery = trendQuery.eq("is_dc_bill", false);
+          return trendQuery.order("sale_date").order("id");
+        });
+        const data = await saleRowsForDcView(supabase, trendRows, { hideDc, onlyDc });
         return days.map((d) => {
           const dayStr = format(d, "yyyy-MM-dd");
           const label = format(d, "EEE");
@@ -373,18 +378,16 @@ export const OwnerDashboard = () => {
     queryFn: async () => {
       if (!currentOrganization) return [];
       return withMobileQueryTimeout(async () => {
-        let topQuery = supabase
-          .from("sale_items")
-          .select("product_name, size, quantity, line_total, sales!inner(organization_id, sale_date, deleted_at)")
-          .eq("sales.organization_id", currentOrganization.id)
-          .is("sales.deleted_at", null)
-          .gte("sales.sale_date", todayStartIso)
-          .lte("sales.sale_date", todayEndIso);
-        topQuery = filterSaleLinesForDcView(topQuery, { hideDc, onlyDc });
-        const { data } = await topQuery;
+        const data = await fetchSaleLinesOfPeriod<{ product_name: string; size: string; quantity: number | null; line_total: number | null }>({
+          organizationId: currentOrganization.id,
+          startIso: todayStartIso,
+          endIso: todayEndIso,
+          columns: "product_name, size, quantity, line_total",
+          refine: (query) => filterSaleLinesForDcView(query, { hideDc, onlyDc }),
+        });
 
         const map = new Map<string, { name: string; size: string; qty: number; revenue: number }>();
-        (data || []).forEach((item) => {
+        data.forEach((item) => {
           const key = `${item.product_name}||${item.size}`;
           const existing = map.get(key) || { name: item.product_name, size: item.size, qty: 0, revenue: 0 };
           existing.qty += item.quantity || 0;

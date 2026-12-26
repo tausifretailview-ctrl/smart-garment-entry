@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
 import { supabase } from "@/integrations/supabase/client";
 import { classifyBarcodeSource } from "@/utils/barcodeChecksum";
 
@@ -67,25 +68,19 @@ async function fetchSkuIdsWithPostedHistory(
     for (let i = 0; i < unique.length; i += IN_QUERY_CHUNK) {
       const chunk = unique.slice(i, i + IN_QUERY_CHUNK);
       const [purchaseRows, saleRows] = await Promise.all([
-        supabase
-          .from("purchase_items")
-          .select("sku_id")
-          .in("sku_id", chunk)
-          .is("deleted_at", null)
-          .then(({ data, error }) => {
-            if (error) throw error;
-            return (data as { sku_id: string | null }[]) ?? [];
-          }),
-        supabase
-          .from("sale_items")
-          .select("variant_id")
-          .eq("organization_id", organizationId)
-          .in("variant_id", chunk)
-          .is("deleted_at", null)
-          .then(({ data, error }) => {
-            if (error) throw error;
-            return (data as { variant_id: string | null }[]) ?? [];
-          }),
+        // Every line: a cut list would call a billed size "never billed" and reuse its barcode.
+        fetchAllRows<{ sku_id: string | null }>(() =>
+          supabase.from("purchase_items").select("sku_id").in("sku_id", chunk).is("deleted_at", null).order("id"),
+        ),
+        fetchAllRows<{ variant_id: string | null }>(() =>
+          supabase
+            .from("sale_items")
+            .select("variant_id")
+            .eq("organization_id", organizationId)
+            .in("variant_id", chunk)
+            .is("deleted_at", null)
+            .order("id"),
+        ),
       ]);
       for (const row of purchaseRows) {
         if (row.sku_id) found.add(row.sku_id);

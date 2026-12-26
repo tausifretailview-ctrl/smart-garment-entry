@@ -325,6 +325,22 @@ const PriceHistoryReport = () => {
         }
       }
 
+      const saleLineColumns = `
+        id, barcode, product_name, size, quantity,
+        unit_price, mrp, gst_percent, discount_percent, line_total,
+        sale_id, created_at`;
+      const focusSaleLines = focusVariantIds && focusVariantIds.length > 0
+        ? await fetchInIdBatches<any>(focusVariantIds, (ids) =>
+            supabase
+              .from("sale_items")
+              .select(saleLineColumns)
+              .eq("organization_id", currentOrganization.id)
+              .in("variant_id", ids)
+              .order("id"),
+            { size: 100 },
+          )
+        : null;
+
       // Fetch all data in parallel
       const [
         purchaseResult,
@@ -334,7 +350,8 @@ const PriceHistoryReport = () => {
       ] = await Promise.all([
         // Fetch purchase items with bill info
         (focusBarcodes && focusBarcodes.length > 0
-          ? supabase
+          // Every purchase line of the searched item, newest first.
+          ? fetchInIdBatches<any>(focusBarcodes, (codes) => supabase
               .from("purchase_items")
               .select(`
                 id, barcode, product_name, brand, category, size,
@@ -344,8 +361,11 @@ const PriceHistoryReport = () => {
                 )
               `)
               .eq("purchase_bills.organization_id", currentOrganization.id)
-              .in("barcode", focusBarcodes)
+              .in("barcode", codes)
               .order("created_at", { ascending: false })
+              .order("id"), { size: 100 }).then((rows) => ({
+                data: rows.sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))),
+              }))
           : supabase
           .from("purchase_items")
           .select(`
@@ -359,11 +379,21 @@ const PriceHistoryReport = () => {
           .order("created_at", { ascending: false })
         ),
         
-        // Fetch sales
-        supabase
-          .from("sales")
-          .select("id, sale_number, sale_date, customer_name, organization_id")
-          .eq("organization_id", currentOrganization.id),
+        // Fetch sales. Searched item: its own sale lines first, then only their bills (reading
+        // 1,000 bills in no order missed the item's older or newer sales). No search: the
+        // latest 1,000 bills.
+        focusSaleLines
+          ? fetchInIdBatches<any>(focusSaleLines.map((l) => l.sale_id), (ids) => supabase
+              .from("sales")
+              .select("id, sale_number, sale_date, customer_name, organization_id")
+              .in("id", ids)
+              .order("id")).then((rows) => ({ data: rows }))
+          : supabase
+              .from("sales")
+              .select("id, sale_number, sale_date, customer_name, organization_id")
+              .eq("organization_id", currentOrganization.id)
+              .order("sale_date", { ascending: false })
+              .limit(1000),
         
         // Fetch stock movements
         (focusVariantIds && focusVariantIds.length > 0
@@ -421,13 +451,14 @@ const PriceHistoryReport = () => {
       
       let currentPricesMap = new Map<string, { sale_price: number; pur_price: number }>();
       if (barcodes.length > 0) {
-        const { data: currentPrices } = await supabase
+        const currentPrices = await fetchInIdBatches<any>(barcodes as string[], (codes) => supabase
           .from("product_variants")
           .select("barcode, sale_price, pur_price")
           .eq("organization_id", currentOrganization.id)
-          .in("barcode", barcodes);
+          .in("barcode", codes)
+          .order("id"));
         
-        currentPrices?.forEach(p => {
+        currentPrices.forEach(p => {
           if (p.barcode) {
             currentPricesMap.set(p.barcode, {
               sale_price: p.sale_price || 0,
@@ -469,16 +500,8 @@ const PriceHistoryReport = () => {
       // In batches of 200 bill ids, every line (one request with a period's bills failed, and
       // lines past 1,000 were dropped). Newest first, as before.
       const orgSaleItems = (
-        await fetchInIdBatches<any>(saleIds, (ids) =>
-          supabase
-            .from("sale_items")
-            .select(`
-              id, barcode, product_name, size, quantity,
-              unit_price, mrp, gst_percent, discount_percent, line_total,
-              sale_id, created_at
-            `)
-            .in("sale_id", ids)
-            .order("id"),
+        focusSaleLines ?? await fetchInIdBatches<any>(saleIds, (ids) =>
+          supabase.from("sale_items").select(saleLineColumns).in("sale_id", ids).order("id"),
         )
       ).sort((a: any, b: any) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
 

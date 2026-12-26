@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
 import React, { useState, useMemo, useEffect, type ReactNode } from "react";
 
 import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
@@ -385,13 +386,17 @@ export default function ItemWiseSalesReport() {
         return { brands: [], categories: [], departments: [], customers: [], colors: [], users: [] as SearchableSelectOption[] };
       }
 
-      const { data: sales } = await supabase
-        .from("sales")
-        .select("customer_name, salesman")
-        .eq("organization_id", currentOrganization.id)
-        .is("deleted_at", null);
+      // Every bill: customers and salesmen past the first 1,000 bills were missing from the filters.
+      const sales = await fetchAllRows<{ customer_name: string | null; salesman: string | null }>(() =>
+        supabase
+          .from("sales")
+          .select("customer_name, salesman")
+          .eq("organization_id", currentOrganization.id)
+          .is("deleted_at", null)
+          .order("id"),
+      ).catch(() => []);
 
-      const salesmen = uniqueNormSorted((sales || []).map((s: { salesman?: string | null }) => s.salesman));
+      const salesmen = uniqueNormSorted(sales.map((s) => s.salesman));
       const salesmanOptions: SearchableSelectOption[] = salesmen.map((name) => ({
         value: `salesman:${name}`,
         label: name,
@@ -425,7 +430,7 @@ export default function ItemWiseSalesReport() {
         brands: [] as string[],
         categories: [] as string[],
         departments: [] as string[],
-        customers: uniqueNormSorted((sales || []).map((s) => s.customer_name)),
+        customers: uniqueNormSorted(sales.map((s) => s.customer_name)),
         colors: [] as string[],
         users,
       };

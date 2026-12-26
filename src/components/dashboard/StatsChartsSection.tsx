@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -40,18 +41,21 @@ export const StatsChartsSection = ({ loadEnabled = false }: StatsChartsSectionPr
         // DC hidden: 7 days of bills, all-DC bills out, DC share of mixed bills out.
         // DC User: bills with a DC line, only their DC share.
         const { startIso, endIso } = localDayBounds(last7Days[0].key, last7Days[6].key);
-        let trendQuery = supabase
-          .from("sales")
-          .select(salesSelectForDcView("id, net_amount, sale_date", { onlyDc }))
-          .eq("organization_id", currentOrganization.id)
-          .is("deleted_at", null)
-          .eq("is_cancelled", false)
-          .gte("sale_date", startIso)
-          .lte("sale_date", endIso);
-        trendQuery = filterSalesForDcView(trendQuery, { hideDc, onlyDc });
-        const { data, error } = await trendQuery;
-        if (error) throw error;
-        const rows = await saleRowsForDcView(supabase, data || [], { hideDc, onlyDc });
+        // Every bill of the week, past the server's 1,000-row limit.
+        const data = await fetchAllRows<any>(() =>
+          filterSalesForDcView(
+            supabase
+              .from("sales")
+              .select(salesSelectForDcView("id, net_amount, sale_date", { onlyDc }))
+              .eq("organization_id", currentOrganization.id)
+              .is("deleted_at", null)
+              .eq("is_cancelled", false)
+              .gte("sale_date", startIso)
+              .lte("sale_date", endIso),
+            { hideDc, onlyDc },
+          ).order("id"),
+        );
+        const rows = await saleRowsForDcView(supabase, data, { hideDc, onlyDc });
         amountByDay = new Map();
         for (const row of rows) {
           const key = format(new Date(row.sale_date), "yyyy-MM-dd");

@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
 import { supabase } from "@/integrations/supabase/client";
 import { isNoBarcodeVariant } from "@/lib/noBarcodeMode";
 import { insertProductsPreferringPurchaseFlag } from "@/utils/productCreatedInPurchaseColumn";
@@ -295,26 +296,29 @@ async function fetchSkuIdsWithPostedHistory(
 
   try {
     const [purchaseRows, saleRows] = await Promise.all([
-      fetchInIdChunks(unique, async (chunk) => {
-        const { data, error } = await supabase
-          .from("purchase_items")
-          .select("sku_id, purchase_bills!inner(organization_id)")
-          .eq("purchase_bills.organization_id", organizationId)
-          .in("sku_id", chunk)
-          .is("deleted_at", null);
-        if (error) throw error;
-        return (data as { sku_id: string | null }[]) ?? [];
-      }),
-      fetchInIdChunks(unique, async (chunk) => {
-        const { data, error } = await supabase
-          .from("sale_items")
-          .select("variant_id")
-          .eq("organization_id", organizationId)
-          .in("variant_id", chunk)
-          .is("deleted_at", null);
-        if (error) throw error;
-        return (data as { variant_id: string | null }[]) ?? [];
-      }),
+      // Every line: a cut list would call a billed size "never billed" and edit it in place.
+      fetchInIdChunks(unique, (chunk) =>
+        fetchAllRows<{ sku_id: string | null }>(() =>
+          supabase
+            .from("purchase_items")
+            .select("sku_id, purchase_bills!inner(organization_id)")
+            .eq("purchase_bills.organization_id", organizationId)
+            .in("sku_id", chunk)
+            .is("deleted_at", null)
+            .order("id"),
+        ),
+      ),
+      fetchInIdChunks(unique, (chunk) =>
+        fetchAllRows<{ variant_id: string | null }>(() =>
+          supabase
+            .from("sale_items")
+            .select("variant_id")
+            .eq("organization_id", organizationId)
+            .in("variant_id", chunk)
+            .is("deleted_at", null)
+            .order("id"),
+        ),
+      ),
     ]);
 
     const found = new Set<string>();

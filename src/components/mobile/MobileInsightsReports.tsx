@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
 import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -107,7 +108,8 @@ export function MobileCashierReport({ orgId, start, end }: DateProps) {
     queryFn: () =>
       withMobileQueryTimeout(async () => {
         const { startIso, endIso } = localDayBounds(start!, end!);
-        let salesQuery = supabase
+        // Every bill of the period: the totals above the list were of the latest 400 bills only.
+        const buildSalesQuery = () => filterSalesForDcView(supabase
           .from("sales")
           .select(
             salesSelectForDcView(
@@ -119,22 +121,20 @@ export function MobileCashierReport({ orgId, start, end }: DateProps) {
           .is("deleted_at", null)
           .eq("is_cancelled", false)
           .gte("sale_date", startIso)
-          .lte("sale_date", endIso);
+          .lte("sale_date", endIso), { hideDc, onlyDc });
         // DC hidden: all-DC bills out, DC share of mixed bills out of every figure.
         // DC User: only bills with a DC line, only their DC share.
-        salesQuery = filterSalesForDcView(salesQuery, { hideDc, onlyDc });
-        const { data: fetched, error } = await salesQuery
-          .order("sale_date", { ascending: false })
-          .limit(400);
-        if (error) throw error;
-        const sales = await saleRowsForDcView(supabase, fetched || [], { hideDc, onlyDc });
+        const fetched = await fetchAllRows<any>(() =>
+          buildSalesQuery().order("sale_date", { ascending: false }).order("id"),
+        );
+        const sales = await saleRowsForDcView(supabase, fetched, { hideDc, onlyDc });
         // Same bills as the web Cashier Report: no held or cancelled-status bills.
         return (sales || []).filter((s) => {
           const status = String(s.payment_status || "");
           if (status === "cancelled" || status === "hold") return false;
           return !(status === "pending" && String(s.sale_number || "").startsWith("Hold/"));
         });
-      }),
+      }, 25_000),
   });
 
   const rows = useMemo(
@@ -204,7 +204,11 @@ export function MobileCashierReport({ orgId, start, end }: DateProps) {
         <MetricCard label="UPI" value={fmt(totals.upi)} color="text-blue-600" />
         <MetricCard label="Card" value={fmt(totals.card)} color="text-violet-600" />
       </div>
-      <MobileReportTable variant="insights" columns={columns} rows={rows} rowKey={(r) => r.id} />
+      {/* Totals above are of every bill; the phone draws the latest 400. */}
+      <MobileReportTable variant="insights" columns={columns} rows={rows.slice(0, 400)} rowKey={(r) => r.id} />
+      {rows.length > 400 && (
+        <p className="text-center text-xs text-muted-foreground">Showing the latest 400 of {rows.length} bills. Totals include all.</p>
+      )}
     </div>
   );
 }
@@ -518,7 +522,8 @@ function SalesGroupReport({
     queryFn: () =>
       withMobileQueryTimeout(async () => {
         const { startIso, endIso } = localDayBounds(start!, end!);
-        let salesQuery = supabase
+        // Every bill of the period (one request returns at most 1,000).
+        const buildSalesQuery = () => filterSalesForDcView(supabase
           .from("sales")
           .select(
             salesSelectForDcView(
@@ -531,11 +536,9 @@ function SalesGroupReport({
           .eq("is_cancelled", false)
           .neq("payment_status", "cancelled")
           .gte("sale_date", startIso)
-          .lte("sale_date", endIso);
-        salesQuery = filterSalesForDcView(salesQuery, { hideDc, onlyDc });
-        const { data: fetched, error } = await salesQuery.limit(2000);
-        if (error) throw error;
-        const sales = await saleRowsForDcView(supabase, fetched || [], { hideDc, onlyDc });
+          .lte("sale_date", endIso), { hideDc, onlyDc });
+        const fetched = await fetchAllRows<any>(() => buildSalesQuery().order("id"));
+        const sales = await saleRowsForDcView(supabase, fetched, { hideDc, onlyDc });
         return (sales || []).filter((s) => !isExcludedHoldSale(s));
       }, 25_000),
   });

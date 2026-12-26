@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
 import { useState, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -148,13 +149,20 @@ export function LegacyInvoiceImportDialog({
     const errors: string[] = [];
 
     // First, fetch existing customers to match
-    const { data: existingCustomers } = await supabase
-      .from('customers')
-      .select('id, customer_name, phone')
-      .eq('organization_id', organizationId);
+    // (every customer: bills of a customer past the first 1,000 were saved with no customer).
+    let existingCustomers: { id: string; customer_name: string }[];
+    try {
+      existingCustomers = await fetchAllRows<{ id: string; customer_name: string }>(() =>
+        supabase.from('customers').select('id, customer_name').eq('organization_id', organizationId).order('id'),
+      );
+    } catch {
+      toast.error('Could not load customers. Check the internet and try again.');
+      setImporting(false);
+      return;
+    }
 
     const customerMap = new Map<string, string>();
-    existingCustomers?.forEach(c => {
+    existingCustomers.forEach(c => {
       customerMap.set(c.customer_name.toLowerCase().trim(), c.id);
     });
 

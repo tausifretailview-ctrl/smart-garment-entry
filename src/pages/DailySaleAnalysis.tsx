@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
 import { useState, useMemo, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -276,13 +277,16 @@ export default function DailySaleAnalysis() {
       const velocityMap = new Map<string, { last7: number; last30: number }>();
       for (let i = 0; i < variantIds.length; i += 50) {
         const batch = variantIds.slice(i, i + 50);
-        const { data: vel30 } = await supabase
-          .from("sale_items")
-          .select("variant_id, quantity, sales!inner(sale_date, organization_id, deleted_at)")
-          .in("variant_id", batch)
-          .eq("sales.organization_id", orgId)
-          .is("sales.deleted_at", null)
-          .gte("sales.sale_date", thirtyDaysAgo);
+        const vel30 = await fetchAllRows<any>(() =>
+          supabase
+            .from("sale_items")
+            .select("variant_id, quantity, sales!inner(sale_date, organization_id, deleted_at)")
+            .in("variant_id", batch)
+            .eq("sales.organization_id", orgId)
+            .is("sales.deleted_at", null)
+            .gte("sales.sale_date", thirtyDaysAgo)
+            .order("id"),
+        ).catch(() => null);
         if (vel30) {
           for (const row of vel30) {
             const vid = row.variant_id;
@@ -300,13 +304,15 @@ export default function DailySaleAnalysis() {
       const purchaseMap = new Map<string, { date: string; qty: number; rate: number; billNo: string; supplierName: string; supplierPhone: string }>();
       for (let i = 0; i < variantIds.length; i += 50) {
         const batch = variantIds.slice(i, i + 50);
-        const { data: purItems } = await supabase
+        const purItems = await fetchAllRows<any>(() => supabase
           .from("purchase_items")
           .select("sku_id, qty, pur_price, purchase_bills!inner(bill_date, software_bill_no, supplier_name, supplier_id, organization_id, deleted_at)")
           .in("sku_id", batch)
           .eq("purchase_bills.organization_id", orgId)
           .is("purchase_bills.deleted_at", null)
-          .order("created_at", { ascending: false });
+          .order("created_at", { ascending: false })
+          .order("id"),
+        ).catch(() => null);
         if (purItems) {
           for (const pi of purItems as any[]) {
             if (!purchaseMap.has(pi.sku_id)) {

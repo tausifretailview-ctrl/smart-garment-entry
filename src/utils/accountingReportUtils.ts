@@ -565,29 +565,24 @@ export async function fetchVoucherExpenseTotal(
   organizationId: string,
   dateFilter: VoucherDateFilter,
 ): Promise<number> {
-  let query = supabase
-    .from("voucher_entries")
-    .select("total_amount")
-    .eq("organization_id", organizationId)
-    .eq("voucher_type", "expense")
-    .is("deleted_at", null);
-
-  if ("asOfDate" in dateFilter) {
-    query = query.lte("voucher_date", dateFilter.asOfDate);
-  } else {
-    query = query
-      .gte("voucher_date", dateFilter.fromDate)
-      .lte("voucher_date", dateFilter.toDate);
-  }
-
-  const { data, error } = await query;
-  if (error) throw error;
-  return roundMoney(
-    (data || []).reduce(
-      (sum, row) => sum + Number((row as { total_amount?: number }).total_amount || 0),
-      0,
-    ),
-  );
+  // Every row, past the server's 1,000-row limit (like salaries below).
+  const data = await fetchAllRows<{ id: string; total_amount: number | null }>(() => {
+    let query = supabase
+      .from("voucher_entries")
+      .select("id, total_amount")
+      .eq("organization_id", organizationId)
+      .eq("voucher_type", "expense")
+      .is("deleted_at", null);
+    if ("asOfDate" in dateFilter) {
+      query = query.lte("voucher_date", dateFilter.asOfDate);
+    } else {
+      query = query
+        .gte("voucher_date", dateFilter.fromDate)
+        .lte("voucher_date", dateFilter.toDate);
+    }
+    return query.order("id");
+  });
+  return roundMoney(data.reduce((sum, row) => sum + Number(row.total_amount || 0), 0));
 }
 
 /** Employee salary payments (payment vouchers with reference_type = employee). */
