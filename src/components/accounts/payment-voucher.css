@@ -97,7 +97,7 @@
     letter-spacing: 0;
   }
 }
-@container pay (max-width: 959px) {
+@container pay (max-width: 1019px) {
   .pay-grid .pay-col-no {
     display: none;
   }

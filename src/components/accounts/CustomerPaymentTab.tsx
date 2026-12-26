@@ -2737,7 +2737,7 @@ export function CustomerPaymentTab({
                                     <span className="text-slate-300">—</span>
                                   )}
                                   {isPart && (
-                                    <div className="mt-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-400 whitespace-nowrap">
+                                    <div className="mt-0.5 whitespace-normal font-sans text-[10px] font-semibold leading-tight text-amber-700 dark:text-amber-400">
                                       part · {formatPayRupee(roundedBalance - allocated)} left
                                     </div>
                                   )}

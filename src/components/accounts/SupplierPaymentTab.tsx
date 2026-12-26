@@ -1370,7 +1370,7 @@ export function SupplierPaymentTab({
                             <TableRow className={payGridHeadRowClass}>
                               <TableHead className="w-10 text-center">✓</TableHead>
                               <TableHead className="pay-col-no w-8 text-center">#</TableHead>
-                              <TableHead>Purchase bill</TableHead>
+                              <TableHead>Bill no</TableHead>
                               <TableHead className="pay-col-date">Date</TableHead>
                               <TableHead className="text-center">Days</TableHead>
                               <TableHead className="pay-col-bill text-right">Bill amt</TableHead>
@@ -1418,14 +1418,14 @@ export function SupplierPaymentTab({
                                   <TableCell className={cn("text-right font-extrabold whitespace-nowrap", payMoneyClass)}>
                                     {isSelected ? (
                                       <>
-                                        <span className={cn("inline-block min-w-[4.75rem] rounded-md border-[1.5px] px-1.5 py-1", isPart ? "border-amber-500 bg-amber-50 text-amber-800 dark:bg-amber-950/30" : "border-indigo-600 text-indigo-800 dark:text-indigo-300")}>
+                                        <span className={cn("inline-block min-w-[4.25rem] rounded-md border-[1.5px] px-1.5 py-1", isPart ? "border-amber-500 bg-amber-50 text-amber-800 dark:bg-amber-950/30" : "border-indigo-600 text-indigo-800 dark:text-indigo-300")}>
                                           {Math.round(payNow).toLocaleString("en-IN")}
                                         </span>
                                         {fromAdvance > 0 && (
                                           <div className="mt-0.5 font-sans text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">+ adv ₹{Math.round(fromAdvance).toLocaleString("en-IN")}</div>
                                         )}
                                         {isPart && (
-                                          <div className="mt-0.5 font-sans text-[10px] font-semibold text-amber-700 dark:text-amber-400">
+                                          <div className="mt-0.5 whitespace-normal font-sans text-[10px] font-semibold leading-tight text-amber-700 dark:text-amber-400">
                                             part · {formatPayRupee(roundToRupee(netPayable) - payNow - fromAdvance)} left
                                           </div>
                                         )}

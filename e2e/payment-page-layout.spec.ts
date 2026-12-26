@@ -30,10 +30,19 @@ async function shot(page: Page, name: string) {
 async function expectSaveOnScreen(page: Page) {
   for (const size of [{ width: 1090, height: 740 }, { width: 1366, height: 768 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(size);
-    // Every column fits: the bills grid never scrolls sideways.
+    // Every column fits with room to spare (fonts are a little wider on some computers).
     await expect
-      .poll(() => page.locator("table.pay-grid").evaluate((t) => t.scrollWidth - (t.closest(".rounded-xl") as HTMLElement).clientWidth))
-      .toBeLessThanOrEqual(1);
+      .poll(() =>
+        page.locator("table.pay-grid").evaluate((el) => {
+          const t = el as HTMLElement;
+          const room = (t.closest(".rounded-xl") as HTMLElement).clientWidth;
+          t.style.width = "1px"; // shrinks to the least width its columns need
+          const needs = t.getBoundingClientRect().width;
+          t.style.width = "";
+          return room - needs;
+        }),
+      )
+      .toBeGreaterThanOrEqual(15);
     await expect(page.getByRole("button", { name: "Record Payment" })).toBeInViewport({ ratio: 1 });
   }
 }
