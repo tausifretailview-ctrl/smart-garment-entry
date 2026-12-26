@@ -50,6 +50,21 @@ export function extractErrorInfo(error: unknown): {
   return { message: String(error ?? 'Unknown error'), stack: null, code: null, details: null };
 }
 
+/**
+ * The shop this login last opened (OrganizationContext keeps it), for errors logged without one,
+ * such as unhandled rejections; without it Platform Admin cannot tell which shop is failing
+ * (145 of 243 errors in a week had no shop, 27 Dec 2026).
+ */
+export function lastOpenedShopId(userId: string): string | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const id = localStorage.getItem(`currentOrgId_${userId}`);
+    return id && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function logError(ctx: ErrorContext, error: unknown): Promise<void> {
   const info = extractErrorInfo(error);
   // Always log to console first for immediate visibility
@@ -62,7 +77,7 @@ export async function logError(ctx: ErrorContext, error: unknown): Promise<void>
     if (!user) return;
 
     const { error: insertErr } = await (supabase as any).from('app_error_logs').insert({
-      organization_id: ctx.organizationId || null,
+      organization_id: ctx.organizationId || lastOpenedShopId(user.id),
       user_id: user.id,
       page_path: ctx.page || (typeof window !== 'undefined' ? window.location.pathname : null),
       operation: ctx.operation,
