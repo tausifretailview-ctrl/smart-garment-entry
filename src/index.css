@@ -2335,7 +2335,7 @@ main:has(.dashboard-workspace) .dashboard-workspace,
   flex-shrink: 0;
 }
 .dashboard-metric-card-inner {
-  min-height: 100px;
+  min-height: 84px;
 }
 .dashboard-charts-panel {
   content-visibility: auto;
