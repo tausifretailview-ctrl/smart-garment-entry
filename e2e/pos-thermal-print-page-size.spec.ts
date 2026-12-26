@@ -16,7 +16,7 @@ const variant = {
   sale_price: 849, mrp: 849, pur_price: 500, stock_qty: 10, active: true, deleted_at: null, products: product,
 };
 
-/** Save a bill, print it from the preview, and return what the print frame had. */
+/** Save a bill, print it, and return what the print frame had. */
 async function printReceipt(page: import("@playwright/test").Page) {
   await page.goto(`/${E2E_ORG_SLUG}/pos-sales`);
   const scan = page.getByPlaceholder(/^Scan barcode or search/).filter({ visible: true });
@@ -28,9 +28,7 @@ async function printReceipt(page: import("@playwright/test").Page) {
   const saved = page.getByRole("alertdialog", { name: "Invoice Saved!" });
   await expect(saved).toBeVisible();
   await saved.getByRole("button", { name: "Print" }).click();
-  const preview = page.getByRole("dialog", { name: "Print Preview" });
-  await expect(preview).toBeVisible();
-  await preview.getByRole("button", { name: "Print", exact: true }).click();
+  // POS prints straight away, no preview window.
   await expect.poll(() => page.evaluate(() => (window as unknown as { __printed?: unknown[] }).__printed?.length ?? 0), { timeout: 20_000 }).toBe(1);
   const [printed] = (await page.evaluate(() => (window as unknown as { __printed: unknown[] }).__printed)) as Array<{
     rule: string | null; receipt: boolean; top: boolean;

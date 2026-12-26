@@ -1,5 +1,6 @@
 import { test, expect } from "./support/test";
 import { E2E_ORG_ID, E2E_ORG_SLUG } from "./support/mockBackend";
+import { capturePrintedBill, printedBill } from "./support/printedBill";
 
 /**
  * Patel R Choice (Dec 2026), Trendzo 80mm thermal POS bill. A line printed as
@@ -26,8 +27,9 @@ const nameOnly = {
 const descriptionLookups = (backend: { reads: { table: string; query: string }[] }) =>
   backend.reads.filter((r) => r.table === "products" && r.query.includes("select=id,product_name,brand,category,style,color"));
 
-/** Scan the shirt, save with Cash and open the print preview. */
+/** Scan the shirt, save with Cash, print, and return what was printed. */
 async function billAndPreview(page: import("@playwright/test").Page) {
+  await capturePrintedBill(page);
   await page.goto(`/${E2E_ORG_SLUG}/pos-sales`);
   const scan = page.getByPlaceholder(/^Scan barcode or search/).filter({ visible: true });
   await expect(scan).toBeVisible({ timeout: 60_000 });
@@ -38,9 +40,7 @@ async function billAndPreview(page: import("@playwright/test").Page) {
   const saved = page.getByRole("alertdialog", { name: "Invoice Saved!" });
   await expect(saved).toBeVisible();
   await saved.getByRole("button", { name: "Print" }).click();
-  const preview = page.getByRole("dialog", { name: "Print Preview" });
-  await expect(preview).toBeVisible();
-  return preview;
+  return printedBill(page);
 }
 
 test("POS Trendzo bill prints only the product name when category and style are unticked", async ({ page, backend }) => {

@@ -53,8 +53,6 @@ test("POS: no print copy of the live cart; a long bill still saves and prints", 
 
   // Print the saved bill: the copy is drawn now, with every line.
   await saved.getByRole("button", { name: "Print" }).click();
-  const preview = page.getByRole("dialog", { name: "Print Preview" });
-  await expect(preview).toBeVisible();
-  await preview.getByRole("button", { name: "Print", exact: true }).click();
+  // POS prints straight away, no preview window.
   await expect.poll(() => page.evaluate(() => (window as unknown as { __printedRows?: number[] }).__printedRows?.length ?? 0)).toBe(1);
 });
