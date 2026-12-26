@@ -1,4 +1,10 @@
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
+import {
+  getEffectiveUnitSalePrice,
+  getGarmentSlabPrice,
+  resolveGarmentGstForLine,
+  type GarmentGstRuleSettings,
+} from "@/utils/gstRules";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { SaleOrderHistoryDialog } from "@/components/SaleOrderHistoryDialog";
 import { useIsRestoring, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -791,7 +797,28 @@ export default function SaleOrderDashboard() {
   const handleConvertToSaleBill = async () => {
     if (!selectedOrder) return;
 
-    const itemsToConvert = conversionItems.filter(item => item.selected && item.convert_qty > 0);
+    // Garment / footwear GST slab (Settings → Purchase): order lines carry the product's GST
+    // as it was, so judge the slab here on the piece price after line discount, as Sale Bill does
+    // (ARK COLLECTION, 26 Dec 2026: bills from orders kept 5% above ₹2,625).
+    const purchaseSettings = (settings as { purchase_settings?: GarmentGstRuleSettings } | null)?.purchase_settings;
+    const slabSettings: GarmentGstRuleSettings = {
+      garment_gst_rule_enabled: purchaseSettings?.garment_gst_rule_enabled === true,
+      garment_gst_threshold: purchaseSettings?.garment_gst_threshold,
+      garment_gst_below_rate: purchaseSettings?.garment_gst_below_rate,
+    };
+    const itemsToConvert = conversionItems
+      .filter(item => item.selected && item.convert_qty > 0)
+      .map((item) => {
+        if (!slabSettings.garment_gst_rule_enabled) return item;
+        const net = getEffectiveUnitSalePrice({
+          unitPrice: item.unit_price || 0,
+          quantity: item.convert_qty,
+          discountPercent: item.discount_percent || 0,
+        });
+        const slab = getGarmentSlabPrice(net, { priceIncludesGst: selectedOrder.tax_type !== "exclusive" }, slabSettings);
+        const gst = resolveGarmentGstForLine(slab, item.gst_percent || 0, item.gst_percent || 0, slabSettings);
+        return gst === item.gst_percent ? item : { ...item, gst_percent: gst };
+      });
     if (itemsToConvert.length === 0) {
       toast({ title: "Error", description: "No items selected for conversion", variant: "destructive" });
       return;

@@ -57,6 +57,16 @@ describe("garment GST slab after discount", () => {
     expect(saleLineGst({ price: 2999, billRatio: 0, currentGst: 5 })).toBe(18);
   });
 
+  it("ARK COLLECTION, inclusive MRPs with a 66% flat discount", () => {
+    // 8,195 → 2,786.30 and 7,995 → 2,718.30 a pair: above ₹2,625, so 18% whatever the line had
+    expect(saleLineGst({ price: 8195, billRatio: 0.66, currentGst: 5 })).toBe(18);
+    expect(saleLineGst({ price: 7995, billRatio: 0.66, currentGst: 5 })).toBe(18);
+    expect(saleLineGst({ price: 7995, billRatio: 0.66, currentGst: 18 })).toBe(18);
+    // 7,495 → 2,548.30 and 4,795 → 1,630.30: 5%, also when the line came in at 18%
+    expect(saleLineGst({ price: 7495, billRatio: 0.66, currentGst: 18 })).toBe(5);
+    expect(saleLineGst({ price: 4795, billRatio: 0.66, currentGst: 5 })).toBe(5);
+  });
+
   it("grosses exclusive prices up so ₹2500 taxable is the limit", () => {
     expect(getGarmentSlabPrice(2500, { priceIncludesGst: false }, ON)).toBe(2625);
     expect(saleLineGst({ price: 2500, inclusive: false, currentGst: 18 })).toBe(5);

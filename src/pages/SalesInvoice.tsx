@@ -835,6 +835,9 @@ export default function SalesInvoice() {
   const isInitializingEditRef = useRef(false);
   /** Share of each line removed by the bill-level (flat) discount — set from totals each render. */
   const billDiscountRatioRef = useRef(0);
+  // Bumped when a saved bill finishes loading for edit, so the garment GST slab is judged
+  // again on its lines (they come back with the GST they were saved with).
+  const [slabRecheckTick, setSlabRecheckTick] = useState(0);
   const hasManuallyAddedNewItemRef = useRef(false);
   const [originalItemsForEdit, setOriginalItemsForEdit] = useState<Array<{ variantId: string; quantity: number }>>([]);
   // Edit mode: pieces already on the saved bill come back on save, so they count as available.
@@ -1725,6 +1728,7 @@ export default function SalesInvoice() {
         })));
       }
       isInitializingEditRef.current = false;
+      setSlabRecheckTick((t) => t + 1);
       };
       void hydrateFromState();
     }
@@ -3826,6 +3830,7 @@ export default function SalesInvoice() {
       toast({ variant: 'destructive', title: 'Error', description: 'Failed to load invoice' });
     } finally {
       isInitializingEditRef.current = false;
+      setSlabRecheckTick((t) => t + 1);
       setIsLoadingNavInvoice(false);
     }
   }, [currentOrganization?.id, toast, rebuildStagedQtyByVariantRef, capturePaidInvoiceGuard]);
@@ -5981,9 +5986,27 @@ Thank you for choosing us!`;
 
   // A bill discount changes every line's per-piece price, so re-judge the garment
   // GST slab on all lines when it changes (lines keep their GST when the slab holds).
+  // Also once a saved bill has loaded for edit: its flat discount loads together with its
+  // lines, so the change above is skipped, and lines kept the GST they were saved with
+  // (ARK COLLECTION, 26 Dec 2026: MRP 8,195 less 66% = 2,786 stayed at 5% while 7,995 was 18%,
+  // e.g. a bill saved before the slab setting was on, or converted from a Sale Order).
+  const lastSlabRecheckTickRef = useRef(0);
   useEffect(() => {
     if (isInitializingEditRef.current) return;
     if (!garmentGstSettings.garment_gst_rule_enabled) return;
+    const afterEditLoad = slabRecheckTick !== lastSlabRecheckTickRef.current;
+    lastSlabRecheckTickRef.current = slabRecheckTick;
+    if (afterEditLoad) {
+      const changedLines = lineItems.filter(
+        (item) => item.productId && calculateLineTotal(item).gstPercent !== item.gstPercent,
+      ).length;
+      if (changedLines > 0) {
+        toast({
+          title: "GST slab re-checked",
+          description: `${changedLines} line${changedLines === 1 ? "" : "s"} changed GST % for the price after discount. Save the bill to keep it.`,
+        });
+      }
+    }
     setLineItems((prev) => {
       let changed = false;
       const next = prev.map((item) => {
@@ -5996,7 +6019,7 @@ Thank you for choosing us!`;
       return changed ? next : prev;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [billDiscountRatioKey, garmentGstSettings.garment_gst_rule_enabled]);
+  }, [billDiscountRatioKey, garmentGstSettings.garment_gst_rule_enabled, slabRecheckTick]);
   
   const flatDiscountParts = splitOverLines(flatDiscountAmount, lineValuesForBillDiscount);
   const totalGST = lineItems.reduce((sum, item, index) => {
