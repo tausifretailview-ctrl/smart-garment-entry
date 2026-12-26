@@ -7,12 +7,30 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
+
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { CalendarIcon, History, MessageCircle, Plus, TrendingDown, Printer, Check, ChevronsUpDown, Pencil, Trash2, ChevronLeft, ChevronRight, Coins, Send, Link2, Zap, Wallet, RefreshCw, ChevronDown } from "lucide-react";
-import { Filter, Layers } from "lucide-react";
+import { CalendarIcon, History, MessageCircle, TrendingDown, Printer, Check, ChevronsUpDown, Pencil, Trash2, ChevronLeft, ChevronRight, Coins, Send, Link2, Zap, Wallet, RefreshCw, ChevronDown } from "lucide-react";
+import { Filter, Layers, Search, ArrowUpDown } from "lucide-react";
+import {
+  PAY_TONE,
+  PayAgeChip,
+  PayAgeLegend,
+  PayRowCheck,
+  PaySaveBar,
+  PaySummaryBox,
+  PayVoucherCard,
+  PaymentMethodButtons,
+  allocateOldestFirst,
+  usePaySaveShortcut,
+  formatPayMoney,
+  formatPayRupee,
+  payGridHeadRowClass,
+  payGridTableClass,
+  payLabelClass,
+  payMoneyClass,
+} from "@/components/accounts/paymentVoucherUi";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -81,11 +99,7 @@ import {
 import { ReassignPaymentDialog } from "./ReassignPaymentDialog";
 import { AccountsExportButtons } from "@/components/accounts/AccountsExportButtons";
 import { AccountsHistoryPanel } from "@/components/accounts/AccountsHistoryPanel";
-import {
-  paymentPickerAmountBadgeClass,
-  paymentPickerDaysClass,
-  paymentPickerRefClass,
-} from "@/components/accounts/accountsHistoryUi";
+
 import { invalidateCustomerFinancialSnapshot } from "@/utils/customerFinancialSnapshot";
 import { invalidateAfterCustomerPaymentMutation } from "@/utils/invalidateDashboardQueries";
 import {
@@ -94,13 +108,13 @@ import {
   INVOICE_OVERPAYMENT_WARN_TOLERANCE_RUPEE,
   paymentExceedsOutstandingCap,
 } from "@/utils/invoiceOverpaymentGuard";
-import { CustomerAccountSummaryStrip } from "@/components/CustomerAccountSummaryStrip";
+import { CustomerPayKpis } from "@/components/accounts/CustomerPayKpis";
 import {
   fetchCustomerOpeningBalanceRemaining,
   readCustomerOpeningBalanceFromOrgLedgerCache,
 } from "@/utils/customerOpeningBalanceRemaining";
 import { STALE_FREQUENT } from "@/lib/queryStaleTimes";
-import { paymentSubmitFooterClass, resolvePaymentPickerGridHeight, resolvePaymentTabLayout } from "@/utils/paymentTabLayout";
+import { resolvePaymentPickerGridHeight, resolvePaymentTabLayout } from "@/utils/paymentTabLayout";
 import {
   consumeAdvanceFIFO,
   createReceiptVoucher,
@@ -322,6 +336,15 @@ export function CustomerPaymentTab({
   const [discountAmount, setDiscountAmount] = useState("");
   const [discountReason, setDiscountReason] = useState("");
   const [showDiscountOptions, setShowDiscountOptions] = useState(false);
+  const [invoiceSearch, setInvoiceSearch] = useState("");
+  const [invoiceSortNewest, setInvoiceSortNewest] = useState(false);
+  const [autoFillAmount, setAutoFillAmount] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
+  usePaySaveShortcut(formRef);
+  useEffect(() => {
+    setInvoiceSearch("");
+    setAutoFillAmount("");
+  }, [referenceId]);
   const savingRef = useRef(false);
 
   // Customer search
@@ -1727,6 +1750,124 @@ export function CustomerPaymentTab({
   );
   const invoiceGridMinHeight = fullPage ? 320 : 200;
 
+  /** Invoice grid rows: oldest first by default, filtered by the search box. */
+  const allInvoiceRows = useMemo(() => {
+    const rows = (customerInvoices || []).map((invoice: any) => {
+      const balance = getInvoiceOutstanding(invoice, safeMapGet(invoiceVoucherSplits, invoice.id));
+      const roundedBalance = roundToRupee(balance);
+      const billAmount = Number(invoice.net_amount || 0);
+      const invoiceDate = invoice.sale_date ? new Date(invoice.sale_date) : null;
+      const validDate = invoiceDate && !Number.isNaN(invoiceDate.getTime()) ? invoiceDate : null;
+      return {
+        invoice,
+        roundedBalance,
+        billAmount,
+        paidOrAdjusted: Math.max(0, billAmount - roundedBalance),
+        time: validDate ? validDate.getTime() : 0,
+        dateText: validDate ? format(validDate, "dd/MM/yy") : "-",
+        pendingDays: validDate ? Math.max(0, differenceInDays(voucherDate, validDate)) : null,
+      };
+    });
+    return rows.sort((a, b) => (invoiceSortNewest ? b.time - a.time : a.time - b.time));
+  }, [customerInvoicesKey, invoiceVoucherSplitsKey, customerInvoices, invoiceVoucherSplits, voucherDate, invoiceSortNewest]);
+
+  const invoiceGridRows = useMemo(() => {
+    const q = invoiceSearch.trim().toLowerCase();
+    if (!q) return allInvoiceRows;
+    return allInvoiceRows.filter(
+      (r) =>
+        String(r.invoice.sale_number || "").toLowerCase().includes(q) ||
+        String(r.roundedBalance).includes(q) ||
+        String(Math.round(r.billAmount)).includes(q),
+    );
+  }, [allInvoiceRows, invoiceSearch]);
+
+  const allInvoicesSelected =
+    invoiceGridRows.length > 0 && invoiceGridRows.every((r) => selectedInvoiceIds.includes(r.invoice.id));
+
+  const toggleSelectAllInvoices = () => {
+    if (allInvoicesSelected) {
+      const shown = new Set(invoiceGridRows.map((r) => r.invoice.id));
+      const nextIds = selectedInvoiceIds.filter((id) => !shown.has(id));
+      const nextAlloc = { ...allocatedAmounts };
+      shown.forEach((id) => delete nextAlloc[id]);
+      setSelectedInvoiceIds(nextIds);
+      setAllocatedAmounts(nextAlloc);
+      applyAmountFromSelection(nextIds, nextAlloc);
+      return;
+    }
+    const nextIds = [...selectedInvoiceIds];
+    const nextAlloc = { ...allocatedAmounts };
+    for (const r of invoiceGridRows) {
+      if (r.roundedBalance <= 0 || nextIds.includes(r.invoice.id)) continue;
+      nextIds.push(r.invoice.id);
+      nextAlloc[r.invoice.id] = r.roundedBalance.toFixed(2);
+    }
+    setSelectedInvoiceIds(nextIds);
+    setAllocatedAmounts(nextAlloc);
+    applyAmountFromSelection(nextIds, nextAlloc);
+  };
+
+  /** Spread the typed received amount over bills, Opening Balance first, then oldest bill first. */
+  const autoFillOldestFirst = () => {
+    const total = roundToRupee(autoFillAmount);
+    if (total <= 0) return;
+    const bills = [
+      ...(openingBalanceRemaining > 0 ? [{ id: OPENING_BALANCE_ID, pending: roundToRupee(openingBalanceRemaining) }] : []),
+      ...[...allInvoiceRows]
+        .sort((a, b) => a.time - b.time)
+        .map((r) => ({ id: r.invoice.id as string, pending: r.roundedBalance })),
+    ];
+    const plan = allocateOldestFirst(bills, total);
+    const nextIds = Object.keys(plan);
+    const nextAlloc: Record<string, string> = {};
+    for (const id of nextIds) if (id !== OPENING_BALANCE_ID) nextAlloc[id] = plan[id].toFixed(2);
+    setSelectedCnIds([]);
+    setSelectedInvoiceIds(nextIds);
+    setAllocatedAmounts(nextAlloc);
+    // Not the ticked total: Opening Balance has no amount box, so it may be ticked but part paid.
+    const placed = Object.values(plan).reduce((sum, v) => sum + v, 0);
+    setAmount(placed.toFixed(2));
+    if (placed < total) {
+      toast.info(`Only ${formatPayRupee(placed)} is pending on these bills`);
+    }
+  };
+
+  /** Bill / paid / pending totals of the ticked invoice rows (grid footer). */
+  const selectedGridTotals = useMemo(() => {
+    let bill = 0;
+    let paid = 0;
+    let pending = 0;
+    for (const r of allInvoiceRows) {
+      if (!selectedInvoiceIds.includes(r.invoice.id)) continue;
+      bill += r.billAmount;
+      paid += r.paidOrAdjusted;
+      pending += r.roundedBalance;
+    }
+    if (selectedInvoiceIds.includes(OPENING_BALANCE_ID) && openingBalanceRemaining > 0) {
+      bill += openingBalanceRemaining;
+      pending += openingBalanceRemaining;
+    }
+    return { bill, paid, pending };
+  }, [allInvoiceRows, selectedInvoiceIdsKey, selectedInvoiceIds, openingBalanceRemaining]);
+
+  const handlePaymentMethodChange = (value: string) => {
+    setPaymentMethod(value);
+    if (value === MIX_RECEIPT_METHOD) {
+      setMixAmounts({
+        ...EMPTY_MIX_RECEIPT_AMOUNTS,
+        cash: paymentBreakdown.cash > 0 ? String(paymentBreakdown.cash) : "",
+      });
+      setMixTouched(new Set());
+    } else if (!paymentMethodNeedsReceivingBank(value)) {
+      setSelectedBankAccountId(null);
+    }
+    setChequeNumber("");
+    setChequeDate(undefined);
+    setTransactionId("");
+    setUpiPaymentDate(undefined);
+  };
+
   useEffect(() => {
     if (discountPercent || discountAmount || discountReason || paymentBreakdown.discount > 0) {
       setShowDiscountOptions(true);
@@ -2233,56 +2374,81 @@ export function CustomerPaymentTab({
       </AccountsHistoryPanel>
   );
 
+  /** Save button (with its checks): voucher card on a wide page, bottom bar in one column. */
+  const saveButton = (() => {
+                const { cash: paymentAmount, discount: discountValue } = resolvePaymentBreakdown(
+                  amount,
+                  discountPercent,
+                  discountAmount,
+                );
+                const totalSettled = paymentAmount + discountValue;
+                // Cap against selected invoices (+ OB row), not lifetime party balance.
+                // Ticked credit notes take their share first; cash is capped at what is left.
+                const outstandingCap = payableAfterCn;
+                const isExcessPayment =
+                  totalSettled > 0 && paymentExceedsOutstandingCap(totalSettled, outstandingCap);
+                const isZeroBalance = selectedPayableTotal <= 0;
+                const cnOnlySave = cnPlan.total > 0 && totalSettled <= 0;
+                const isDisabled = isZeroBalance || isExcessPayment;
+                return (
+                  <div className="space-y-2">
+                    {isExcessPayment && (
+                      <p className="text-sm text-red-600 dark:text-red-400">
+                        {formatPaymentExceedsOutstandingMessage(outstandingCap)}
+                      </p>
+                    )}
+                    <Button
+                      type="submit"
+                      className={cn("h-11 w-full gap-2 text-[15px] font-extrabold text-white disabled:opacity-50", PAY_TONE.teal.save)}
+                      disabled={isDisabled || createVoucher.isPending || savingRef.current}
+                    >
+                      <Check className="h-4 w-4" />
+                      {createVoucher.isPending
+                        ? "Recording..."
+                        : cnOnlySave
+                          ? `Adjust credit note ₹${cnPlan.total.toLocaleString("en-IN")}`
+                          : "Record Payment"}
+                    </Button>
+                  </div>
+                );
+              })();
+
   return (
     <div className={cn(shell ? "space-y-0" : "space-y-6")}>
       <Card className={cn(shell && "border-0 shadow-none bg-transparent")}>
         <CardHeader className={cn(shell ? "px-0 pt-0 pb-2" : undefined)}>
           <CardTitle className={cn("flex items-center justify-between gap-2", shell && (compact ? "text-base" : "text-lg font-bold"))}>
             <span>Customer Payment Receipt (RCP)</span>
-            <span className="flex items-center gap-2">
-              {previewReceiptNumber && (
-                <Badge variant="outline" className={cn("font-mono bg-primary/10 text-primary border-primary/30", compact ? "text-sm" : "text-base")}>
-                  {previewReceiptNumber}
-                </Badge>
-              )}
-              <Button
-                type="button"
-                size="sm"
-                className="h-9 gap-1.5 bg-teal-600 px-3 text-sm font-semibold text-white shadow-sm hover:bg-teal-700"
-                onClick={() => {
-                  setCustomerPaymentsPage(1);
-                  setReceiptHistoryOpen(true);
-                }}
-              >
-                <History className="h-4 w-4" />
-                Customer Receipts
-              </Button>
-            </span>
+            <Button
+              type="button"
+              size="sm"
+              className="h-9 gap-1.5 bg-teal-600 px-3 text-sm font-semibold text-white shadow-sm hover:bg-teal-700"
+              onClick={() => {
+                setCustomerPaymentsPage(1);
+                setReceiptHistoryOpen(true);
+              }}
+            >
+              <History className="h-4 w-4" />
+              Customer Receipts
+            </Button>
           </CardTitle>
           {!shell && (
             <CardDescription>Record payment received from customers</CardDescription>
           )}
         </CardHeader>
         <CardContent className={cn(shell && "px-0 pb-0")}>
-          <form onSubmit={handleSubmit} className={cn(compact ? "space-y-2.5" : "space-y-4")} noValidate>
-            <div className={cn("grid grid-cols-1 md:grid-cols-2", compact ? "gap-2" : "gap-4")}>
-              {/* Date */}
-              <div className={cn("space-y-2", compact && "space-y-1")}>
-                <Label className={compact ? "text-xs" : "text-sm font-medium"}>Date</Label>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button variant="outline" className={cn("w-full justify-start text-left font-normal", !voucherDate && "text-muted-foreground", (compact || fullPage) && "h-10 text-sm")}>
-                      <CalendarIcon className="mr-2 h-4 w-4" />
-                      {voucherDate ? format(voucherDate, "dd MMM yyyy") : <span>Pick a date</span>}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0">
-                    <Calendar mode="single" selected={voucherDate} onSelect={(date) => date && setVoucherDate(date)} initialFocus />
-                  </PopoverContent>
-                </Popover>
-              </div>
+          <div className={cn("pay-layout", !shell && "pay-layout--accounts")}>
+          <form
+            ref={formRef}
+            onSubmit={handleSubmit}
+            className="pay-form"
+            noValidate
+          >
+            {/* Left: customer + pending invoices */}
+            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950">
+              <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 p-3 dark:border-slate-800">
+                <div className="min-w-[14rem] flex-1 space-y-1 [&_label]:text-[10.5px] [&_label]:font-bold [&_label]:uppercase [&_label]:tracking-wider [&_label]:text-slate-500">
 
-              <div className="space-y-2">
               <AdaptiveCustomerPicker
                 label="Customer"
                 open={customerSearchOpen}
@@ -2345,17 +2511,12 @@ export function CustomerPaymentTab({
                   Retry loading customers
                 </Button>
               )}
+                </div>
+                <div className="min-w-0">
+
                 {referenceId && organizationId && (
-                  <div className="mt-2 space-y-2">
-                    <CustomerAccountSummaryStrip
-                      organizationId={organizationId}
-                      customerId={referenceId}
-                      customerName={
-                        customersWithBalance?.find((c) => c.id === referenceId)?.customer_name
-                      }
-                      compact={compact}
-                      hideAuditButton
-                    />
+                  <div className="space-y-2">
+                    <CustomerPayKpis customerId={referenceId} organizationId={organizationId} />
                     {(() => {
                       if (balanceBannerLoading || lifetimeOutstanding === undefined) return null;
                       const lifetimeDr = lifetimeOutstanding;
@@ -2400,45 +2561,105 @@ export function CustomerPaymentTab({
                     )}
                   </div>
                 )}
+                </div>
               </div>
-            </div>
 
-            {/* Invoice Selection — full width (same layout as Supplier bills) */}
-            <div className={cn("space-y-2", compact && "space-y-1")}>
-                <Label className={compact ? "text-xs font-medium" : "text-sm font-semibold"}>{(customerInvoices && customerInvoices.length > 0) || openingBalanceRemaining > 0 ? "Select Invoices (Required)" : "Select Invoices"}</Label>
+              {/* Invoice grid */}
+              <div className="space-y-2 p-3">
                 {!referenceId ? (
-                  <p className="text-xs text-muted-foreground">Select a customer first</p>
+                  <div className="rounded-xl border border-dashed border-slate-300 py-10 text-center text-sm text-muted-foreground">
+                    Select a customer to see pending invoices
+                  </div>
                 ) : (customerInvoices?.length === 0 && openingBalanceRemaining <= 0) ? (
                   <div className="p-3 bg-muted/30 border rounded-md">
                     <p className="text-xs text-muted-foreground">No pending invoices - Payment will be applied to Opening Balance</p>
                   </div>
                 ) : (
                   <>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative w-full sm:w-56">
+                        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                        <Input
+                          value={invoiceSearch}
+                          onChange={(e) => setInvoiceSearch(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") e.preventDefault(); // Enter here must not save the voucher
+                          }}
+                          placeholder="Search bill no / amount"
+                          className="no-uppercase h-8 pl-8 text-sm"
+                        />
+                      </div>
+                      <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5" onClick={toggleSelectAllInvoices}>
+                        <Check className="h-3.5 w-3.5" />
+                        {allInvoicesSelected ? "Unselect all" : `Select all (${invoiceGridRows.length})`}
+                      </Button>
+                      <div className="flex items-center gap-1">
+                        <Input
+                          type="number"
+                          step="1"
+                          value={autoFillAmount}
+                          onChange={(e) => setAutoFillAmount(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              autoFillOldestFirst();
+                            }
+                          }}
+                          placeholder="₹ received"
+                          aria-label="Amount to spread over bills"
+                          className="no-uppercase h-8 w-28 text-sm"
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className={cn("h-8 gap-1.5 font-semibold", PAY_TONE.teal.chip)}
+                          disabled={roundToRupee(autoFillAmount) <= 0}
+                          onClick={autoFillOldestFirst}
+                          title="Ticks bills oldest first for this amount; the last bill may be part paid"
+                        >
+                          <Zap className="h-3.5 w-3.5" />
+                          Auto-fill oldest first
+                        </Button>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1"
+                        onClick={() => setInvoiceSortNewest((v) => !v)}
+                        title="Change bill order"
+                      >
+                        <ArrowUpDown className="h-3.5 w-3.5" />
+                        {invoiceSortNewest ? "Newest first" : "Oldest first"}
+                      </Button>
+                      {selectedInvoiceIds.length > 0 && (
+                        <Button type="button" variant="ghost" size="sm" className="h-8" onClick={() => { setSelectedInvoiceIds([]); setAllocatedAmounts({}); setSelectedCnIds([]); setAmount(""); }}>
+                          Clear
+                        </Button>
+                      )}
+                      <PayAgeLegend />
+                    </div>
                     <div
-                      className="border rounded-lg overflow-y-auto overflow-x-auto bg-white dark:bg-background"
+                      className="overflow-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-background"
                       style={
                         invoiceGridMaxHeight
-                          ? { maxHeight: invoiceGridMaxHeight, minHeight: invoiceGridMinHeight }
+                          ? { maxHeight: invoiceGridMaxHeight + 60, minHeight: invoiceGridMinHeight }
                           : { minHeight: invoiceGridMinHeight }
                       }
                     >
-                      <Table
-                        className={cn(
-                          shell
-                            ? compact
-                              ? "text-sm [&_td]:py-1.5 [&_td]:px-2 [&_th]:h-9 [&_th]:py-2 [&_th]:px-2"
-                              : "text-sm [&_td]:py-2 [&_td]:px-3 [&_th]:h-10 [&_th]:py-2.5 [&_th]:px-3 [&_th]:text-xs"
-                            : "[&_td]:py-2 [&_td]:px-3 [&_th]:py-2 [&_th]:px-3",
-                        )}
-                      >
+                      <Table className={payGridTableClass}>
                         <TableHeader className="sticky top-0 z-10">
-                          <TableRow className="bg-slate-800 hover:bg-slate-800 border-none [&_th]:text-[11px] [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-white">
-                            <TableHead className="w-[50px]">Select</TableHead>
+                          <TableRow className={payGridHeadRowClass}>
+                            <TableHead className="w-10 text-center">✓</TableHead>
+                            <TableHead className="pay-col-no w-8 text-center">#</TableHead>
                             <TableHead>Invoice</TableHead>
-                            <TableHead className="w-[5.5rem]">Date</TableHead>
-                            <TableHead className="text-center w-[4.5rem]">Days</TableHead>
-                            <TableHead className="text-right w-[7rem]">Pending</TableHead>
-                            <TableHead className="w-28 text-right">Pay</TableHead>
+                            <TableHead className="pay-col-date">Date</TableHead>
+                            <TableHead className="text-center">Days</TableHead>
+                            <TableHead className="pay-col-bill text-right">Bill amt</TableHead>
+                            <TableHead className="pay-col-paid text-right">Paid / adj</TableHead>
+                            <TableHead className="text-right">Pending</TableHead>
+                            <TableHead className="w-[6.75rem] text-right">Receive now</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -2447,90 +2668,56 @@ export function CustomerPaymentTab({
                             return (
                               <TableRow
                                 key={OPENING_BALANCE_ID}
-                                className={cn(
-                                  "cursor-pointer transition-colors",
-                                  isSelected ? "bg-amber-100/60 dark:bg-amber-900/20" : "hover:bg-muted",
-                                )}
+                                className={cn("cursor-pointer transition-colors", isSelected ? "!bg-amber-50 dark:!bg-amber-900/20 shadow-[inset_3px_0_0_theme(colors.amber.500)]" : "hover:bg-muted/60")}
                                 onClick={toggleOpeningBalanceSelection}
                               >
-                                <TableCell>
-                                  <span
-                                    aria-hidden="true"
-                                    className={cn(
-                                      "flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border border-primary",
-                                      isSelected && "bg-primary text-primary-foreground",
-                                    )}
-                                  >
-                                    {isSelected ? <Check className="h-3.5 w-3.5" /> : null}
-                                  </span>
+                                <TableCell className="text-center"><PayRowCheck on={isSelected} tone="teal" label="Opening Balance" /></TableCell>
+                                <TableCell className="pay-col-no text-center text-[11px] text-slate-400">—</TableCell>
+                                <TableCell className="font-extrabold text-amber-700 dark:text-amber-400">Opening Balance</TableCell>
+                                <TableCell className="pay-col-date text-muted-foreground">—</TableCell>
+                                <TableCell className="text-center text-muted-foreground">—</TableCell>
+                                <TableCell className={cn("pay-col-bill text-right", payMoneyClass)}>{formatPayMoney(openingBalanceRemaining)}</TableCell>
+                                <TableCell className={cn("pay-col-paid text-right text-muted-foreground", payMoneyClass)}>—</TableCell>
+                                <TableCell className={cn("text-right font-extrabold text-red-600", payMoneyClass)}>{formatPayMoney(openingBalanceRemaining)}</TableCell>
+                                <TableCell className={cn("text-right font-bold", payMoneyClass, isSelected ? PAY_TONE.teal.text : "text-slate-300")}>
+                                  {isSelected ? Math.round(openingBalanceRemaining).toLocaleString("en-IN") : "—"}
                                 </TableCell>
-                                <TableCell className={cn(paymentPickerRefClass, "text-amber-700 dark:text-amber-400")}>Opening Balance</TableCell>
-                                <TableCell className="text-muted-foreground">—</TableCell>
-                                <TableCell className={cn(paymentPickerDaysClass, "text-muted-foreground")}>—</TableCell>
-                                <TableCell className="text-right">
-                                  <Badge variant="destructive" className={paymentPickerAmountBadgeClass}>₹{Number(openingBalanceRemaining).toFixed(2)}</Badge>
-                                </TableCell>
-                                <TableCell />
                               </TableRow>
                             );
                           })()}
-                          {customerInvoices?.map((invoice) => {
-                            const balance = getInvoiceOutstanding(invoice, safeMapGet(invoiceVoucherSplits, invoice.id));
-                            const roundedBalance = roundToRupee(balance);
+                          {invoiceGridRows.map((row, rowIndex) => {
+                            const { invoice, roundedBalance, billAmount, paidOrAdjusted, dateText: invoiceDateText, pendingDays } = row;
                             const isSelected = selectedInvoiceIds.includes(invoice.id);
-                            const invoiceDate = invoice.sale_date ? new Date(invoice.sale_date) : null;
-                            const invoiceDateText = invoiceDate && !Number.isNaN(invoiceDate.getTime()) ? format(invoiceDate, "dd/MM/yy") : "-";
-                            const pendingDays = invoiceDate && !Number.isNaN(invoiceDate.getTime())
-                              ? Math.max(0, differenceInDays(voucherDate, invoiceDate))
-                              : null;
+                            const allocated = isSelected ? allocatedAmountForInvoice(allocatedAmounts, invoice.id, roundedBalance) : 0;
+                            const isPart = isSelected && allocated > 0 && allocated < roundedBalance;
                             return (
                               <TableRow
                                 key={invoice.id}
-                                className={cn(
-                                  "cursor-pointer transition-colors",
-                                  isSelected ? "bg-primary/10" : "hover:bg-muted",
-                                )}
+                                data-testid="cp-invoice-row"
+                                className={cn("cursor-pointer transition-colors", isSelected ? PAY_TONE.teal.rowSel : "hover:bg-muted/60")}
                                 onClick={() => toggleInvoiceSelection(invoice.id, roundedBalance)}
                               >
-                                <TableCell>
-                                  <span
-                                    aria-hidden="true"
-                                    className={cn(
-                                      "flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border border-primary",
-                                      isSelected && "bg-primary text-primary-foreground",
-                                    )}
-                                  >
-                                    {isSelected ? <Check className="h-3.5 w-3.5" /> : null}
-                                  </span>
-                                </TableCell>
-                                <TableCell className={cn(shell ? "text-sm font-semibold" : paymentPickerRefClass)}>{invoice.sale_number}</TableCell>
-                                <TableCell className="font-mono tabular-nums text-muted-foreground">{invoiceDateText}</TableCell>
-                                <TableCell
-                                  className={cn(
-                                    paymentPickerDaysClass,
-                                    pendingDays === null
-                                      ? "text-muted-foreground"
-                                      : pendingDays > 30
-                                        ? "text-destructive"
-                                        : pendingDays > 7
-                                          ? "text-amber-600 dark:text-amber-400"
-                                          : "text-muted-foreground",
-                                  )}
-                                >
-                                  {pendingDays !== null ? `${pendingDays}d` : "—"}
+                                <TableCell className="text-center"><PayRowCheck on={isSelected} tone="teal" label={`Select ${invoice.sale_number}`} /></TableCell>
+                                <TableCell className="pay-col-no text-center text-[11px] text-slate-400">{rowIndex + 1}</TableCell>
+                                <TableCell className="text-[13.5px] font-extrabold whitespace-nowrap">{invoice.sale_number}</TableCell>
+                                <TableCell className={cn("pay-col-date text-muted-foreground whitespace-nowrap", payMoneyClass)}>{invoiceDateText}</TableCell>
+                                <TableCell className="text-center"><PayAgeChip days={pendingDays} /></TableCell>
+                                <TableCell className={cn("pay-col-bill text-right whitespace-nowrap", payMoneyClass)}>{formatPayMoney(billAmount)}</TableCell>
+                                <TableCell className={cn("pay-col-paid text-right text-muted-foreground whitespace-nowrap", payMoneyClass)}>{formatPayMoney(paidOrAdjusted)}</TableCell>
+                                <TableCell className={cn("text-right font-extrabold whitespace-nowrap", payMoneyClass, roundedBalance > 0 ? "text-red-600" : "text-muted-foreground")}>
+                                  {formatPayMoney(roundedBalance)}
                                 </TableCell>
                                 <TableCell className="text-right">
-                                  <Badge variant={roundedBalance > 0 ? "destructive" : "secondary"} className={paymentPickerAmountBadgeClass}>
-                                    ₹{roundedBalance.toFixed(2)}
-                                  </Badge>
-                                </TableCell>
-                                <TableCell className="text-right">
-                                  {isSelected && (
+                                  {isSelected ? (
                                     <Input
                                       type="number"
                                       step="1"
-                                      className="h-8 w-full min-w-0"
-                                      value={allocatedAmounts[invoice.id] ?? roundedBalance.toFixed(2)}
+                                      className={cn(
+                                        "pay-amount-input no-uppercase ml-auto h-8 w-full min-w-0 max-w-[7.5rem] border-[1.5px] text-right font-extrabold",
+                                        isPart ? "border-amber-500 bg-amber-50 dark:bg-amber-950/30" : PAY_TONE.teal.payInput,
+                                      )}
+                                      value={(allocatedAmounts[invoice.id] ?? String(roundedBalance)).replace(/\.00$/, "")}
+                                      aria-label={`Receive now for ${invoice.sale_number}`}
                                       onClick={(e) => e.stopPropagation()}
                                       onChange={(e) => {
                                         const raw = e.target.value;
@@ -2546,26 +2733,34 @@ export function CustomerPaymentTab({
                                         applyAmountFromSelection(selectedInvoiceIds, nextAlloc);
                                       }}
                                     />
+                                  ) : (
+                                    <span className="text-slate-300">—</span>
+                                  )}
+                                  {isPart && (
+                                    <div className="mt-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-400 whitespace-nowrap">
+                                      part · {formatPayRupee(roundedBalance - allocated)} left
+                                    </div>
                                   )}
                                   {isSelected && (cnPlan.bySale.get(invoice.id) || 0) > 0 && (
                                     <div className="mt-0.5 text-[11px] leading-tight text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                                       CN −₹{cnPlan.bySale.get(invoice.id)} · cash ₹
-                                      {Math.max(
-                                        0,
-                                        Math.min(
-                                          roundedBalance,
-                                          allocatedAmountForInvoice(allocatedAmounts, invoice.id, roundedBalance),
-                                        ) - (cnPlan.bySale.get(invoice.id) || 0),
-                                      )}
+                                      {Math.max(0, Math.min(roundedBalance, allocated) - (cnPlan.bySale.get(invoice.id) || 0))}
                                     </div>
                                   )}
                                 </TableCell>
                               </TableRow>
                             );
                           })}
+                          {invoiceGridRows.length === 0 && (customerInvoices?.length ?? 0) > 0 && (
+                            <TableRow className="hover:bg-transparent">
+                              <TableCell colSpan={9} className="py-6 text-center text-sm text-muted-foreground">
+                                No bill matches “{invoiceSearch}”
+                              </TableCell>
+                            </TableRow>
+                          )}
                           {pendingCreditNotes.length > 0 && (
-                            <TableRow className="hover:bg-transparent bg-emerald-50/70 dark:bg-emerald-950/30">
-                              <TableCell colSpan={6} className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
+                            <TableRow className="!bg-emerald-50 dark:!bg-emerald-950/30">
+                              <TableCell colSpan={9} className="py-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
                                 Pending credit notes — tick to adjust against the selected invoice(s)
                               </TableCell>
                             </TableRow>
@@ -2581,35 +2776,26 @@ export function CustomerPaymentTab({
                                 data-testid="cp-pending-cn-row"
                                 className={cn(
                                   "cursor-pointer transition-colors",
-                                  isSelected ? "bg-emerald-100/70 dark:bg-emerald-900/30" : "hover:bg-muted",
+                                  isSelected ? "!bg-emerald-50 dark:!bg-emerald-900/30 shadow-[inset_3px_0_0_theme(colors.emerald.600)]" : "hover:bg-muted/60",
                                 )}
                                 onClick={() => toggleCreditNoteSelection(note.saleReturnId)}
                               >
-                                <TableCell>
-                                  <span
-                                    aria-hidden="true"
-                                    className={cn(
-                                      "flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border border-emerald-600",
-                                      isSelected && "bg-emerald-600 text-white",
-                                    )}
-                                  >
-                                    {isSelected ? <Check className="h-3.5 w-3.5" /> : null}
-                                  </span>
-                                </TableCell>
-                                <TableCell className={cn(shell ? "text-sm font-semibold" : paymentPickerRefClass, "text-emerald-800 dark:text-emerald-300")}>
+                                <TableCell className="text-center"><PayRowCheck on={isSelected} tone="teal" green label={`Adjust ${note.label}`} /></TableCell>
+                                <TableCell className="pay-col-no" />
+                                <TableCell className="font-extrabold text-emerald-800 dark:text-emerald-300 whitespace-nowrap">
                                   {note.label}
                                   {note.label !== note.returnNumber && (
                                     <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">({note.returnNumber})</span>
                                   )}
                                 </TableCell>
-                                <TableCell className="font-mono tabular-nums text-muted-foreground">{cnDateText}</TableCell>
-                                <TableCell className={cn(paymentPickerDaysClass, "text-muted-foreground")}>CN</TableCell>
-                                <TableCell className="text-right">
-                                  <Badge className={cn(paymentPickerAmountBadgeClass, "bg-emerald-600 hover:bg-emerald-600 text-white")}>
-                                    −₹{note.available.toFixed(2)}
-                                  </Badge>
+                                <TableCell className={cn("pay-col-date text-muted-foreground", payMoneyClass)}>{cnDateText}</TableCell>
+                                <TableCell className="text-center"><PayAgeChip days={null} label="CN" /></TableCell>
+                                <TableCell className="pay-col-bill" />
+                                <TableCell className="pay-col-paid" />
+                                <TableCell className={cn("text-right font-extrabold text-emerald-700 dark:text-emerald-400 whitespace-nowrap", payMoneyClass)}>
+                                  −{formatPayMoney(note.available)}
                                 </TableCell>
-                                <TableCell className="text-right text-xs tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                                <TableCell className="text-right text-xs font-bold tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                                   {isSelected
                                     ? used > 0
                                       ? `−₹${used}${used < note.available ? ` (₹${note.available - used} left)` : ""}`
@@ -2620,106 +2806,128 @@ export function CustomerPaymentTab({
                             );
                           })}
                         </TableBody>
+                        {selectedInvoiceIds.length > 0 && (
+                          <TableFooter className="sticky bottom-0 z-10">
+                            <TableRow className="bg-slate-50 hover:bg-slate-50 border-t-2 border-slate-300 dark:bg-slate-900 [&_td]:py-2 [&_td]:font-extrabold">
+                              <TableCell className={cn("text-center", PAY_TONE.teal.text)}>
+                                {selectedInvoiceIds.length}/{(customerInvoices?.length ?? 0) + (openingBalanceRemaining > 0 ? 1 : 0)}
+                              </TableCell>
+                              <TableCell className="pay-col-no" />
+                              <TableCell className="whitespace-nowrap">Selected total</TableCell>
+                              <TableCell className="pay-col-date" />
+                              <TableCell />
+                              <TableCell className={cn("pay-col-bill text-right", payMoneyClass)}>{formatPayMoney(selectedGridTotals.bill)}</TableCell>
+                              <TableCell className={cn("pay-col-paid text-right text-muted-foreground", payMoneyClass)}>{formatPayMoney(selectedGridTotals.paid)}</TableCell>
+                              <TableCell className={cn("text-right text-red-600", payMoneyClass)}>{formatPayMoney(selectedGridTotals.pending)}</TableCell>
+                              <TableCell className={cn("text-right text-[14px]", payMoneyClass, PAY_TONE.teal.text)} data-testid="cp-grid-pay-total">
+                                {formatPayRupee(selectedPayableTotal)}
+                              </TableCell>
+                            </TableRow>
+                          </TableFooter>
+                        )}
                       </Table>
                     </div>
                     {selectedInvoiceIds.length === 0 && referenceId && (
                       <p className="text-xs text-red-600 dark:text-red-400">⚠️ Please select at least one invoice to proceed</p>
                     )}
+                    {selectedCnIds.length > 0 && cnPlan.total <= 0 && selectedInvoiceIds.length > 0 && (
+                      <p className="text-xs text-amber-700 dark:text-amber-400">
+                        Ticked credit note is not used — pick an invoice (not only Opening Balance).
+                      </p>
+                    )}
+                    {pendingCreditNotes.length === 0 && adjustedOutstandingCreditTotal > 0 && (
+                      <p className="text-xs text-emerald-700 dark:text-emerald-400">
+                        Credit notes available (apply separately): ₹{Number(adjustedOutstandingCreditTotal).toLocaleString("en-IN")}
+                      </p>
+                    )}
                   </>
                 )}
-                {selectedInvoiceIds.length > 0 && (
-                  <div className="flex items-center gap-2 mt-2">
-                    <Badge variant="secondary" className="bg-primary/10">{selectedInvoiceIds.length} invoice(s) selected</Badge>
-                    <div className="text-sm text-muted-foreground">
-                      {(() => {
-                        const grandTotal = roundToRupee(selectedPayableTotal);
-                        return (
-                          <div className="space-y-0.5">
-                            {cnPlan.total > 0 ? (
-                              <>
-                                <div className="text-xs">
-                                  Bills ₹{grandTotal.toFixed(2)} − Credit note ₹{cnPlan.total.toFixed(2)}
-                                </div>
-                                <div className="font-semibold text-foreground" data-testid="cp-total-after-cn">
-                                  Total to collect: ₹{payableAfterCn.toFixed(2)}
-                                </div>
-                              </>
-                            ) : (
-                              <div className="font-semibold text-foreground">
-                                Total to collect: ₹{grandTotal.toFixed(2)}
-                              </div>
-                            )}
-                            {selectedCnIds.length > 0 && cnPlan.total <= 0 && (
-                              <div className="text-xs text-amber-700 dark:text-amber-400">
-                                Ticked credit note is not used — pick an invoice (not only Opening Balance).
-                              </div>
-                            )}
-                            {pendingCreditNotes.length === 0 && adjustedOutstandingCreditTotal > 0 && (
-                              <div className="text-xs text-emerald-700 dark:text-emerald-400">
-                                Credit notes available (apply separately): ₹
-                                {Number(adjustedOutstandingCreditTotal).toLocaleString("en-IN")}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })()}
-                    </div>
-                    <Button type="button" variant="ghost" size="sm" onClick={() => { setSelectedInvoiceIds([]); setAllocatedAmounts({}); setSelectedCnIds([]); setAmount(""); }}>Clear</Button>
-                  </div>
-                )}
+              </div>
+            </section>
+
+            {/* Right: voucher card */}
+            <PayVoucherCard
+              tone="teal"
+              title="Receipt"
+              number={previewReceiptNumber}
+              footer={
+                <>
+              <PaySummaryBox
+                lines={[
+                  { label: `Invoices ticked (${selectedInvoiceIds.length})`, value: formatPayRupee(selectedPayableTotal) },
+                  ...(cnPlan.total > 0 ? [{ label: "Credit note adjusted", value: `− ${formatPayRupee(cnPlan.total)}`, tone: "green" as const }] : []),
+                  ...(paymentBreakdown.discount > 0 ? [{ label: "Discount", value: `− ${formatPayRupee(paymentBreakdown.discount)}`, tone: "amber" as const }] : []),
+                ]}
+                totalLabel="Collect now"
+                totalValue={formatPayRupee(paymentBreakdown.cash)}
+                footLabel={lifetimeOutstanding !== undefined ? "Balance after this" : undefined}
+                footValue={
+                  lifetimeOutstanding !== undefined
+                    ? (() => {
+                        // Net balance already has pending credit notes taken off: adjusting one changes nothing.
+                        const after = Math.round(Number(lifetimeOutstanding) - paymentBreakdown.cash - paymentBreakdown.discount);
+                        return `₹${Math.abs(after).toLocaleString("en-IN")} ${after >= 0 ? "Dr" : "Cr"}`;
+                      })()
+                    : undefined
+                }
+              />
+              <span className="sr-only" data-testid="cp-total-after-cn">Total to collect: ₹{payableAfterCn.toFixed(2)}</span>
+
+                </>
+              }
+              save={saveButton}
+            >
+              <div className="flex items-center gap-3">
+                <div className={payLabelClass}>Date</div>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button variant="outline" className={cn("h-9 flex-1 justify-start px-2.5 text-left text-sm font-semibold", !voucherDate && "text-muted-foreground")}>
+                        <CalendarIcon className="mr-1.5 h-4 w-4" />
+                        {voucherDate ? format(voucherDate, "dd MMM yyyy") : <span>Pick a date</span>}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0">
+                      <Calendar mode="single" selected={voucherDate} onSelect={(date) => date && setVoucherDate(date)} initialFocus />
+                    </PopoverContent>
+                  </Popover>
               </div>
 
-            <div className={cn("grid grid-cols-1 md:grid-cols-2", compact ? "gap-2" : "gap-4")}>
-              <AdaptivePaymentMethodPicker
-                label={compact ? <span className="text-xs">Payment Method</span> : <span className="text-sm font-medium">Payment Method</span>}
-                value={paymentMethod}
+              <div className="space-y-1">
+                <div className={payLabelClass}>{selectedInvoiceIds.length > 0 ? "Settlement amount" : "Amount received"}</div>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-lg font-bold text-slate-400">₹</span>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    placeholder="Enter amount"
+                    value={amount}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (raw === "") {
+                        setAmount("");
+                        return;
+                      }
+                      const entered = roundToRupee(raw);
+                      const maxAllowed =
+                        selectedInvoiceIds.length > 0
+                          ? payableAfterCn
+                          : Infinity;
+                      setAmount(Math.min(entered, maxAllowed).toFixed(2));
+                    }}
+                    required
+                    className={cn("no-uppercase h-11 border-2 pl-8 text-xl font-black tabular-nums", PAY_TONE.teal.ring)}
+                  />
+                </div>
+              </div>
+
+              <PaymentMethodButtons
+                tone="teal"
                 methods={RECEIPT_METHODS_WITH_MIX}
-                onChange={(value) => {
-                  setPaymentMethod(value);
-                  if (value === MIX_RECEIPT_METHOD) {
-                    setMixAmounts({
-                      ...EMPTY_MIX_RECEIPT_AMOUNTS,
-                      cash: paymentBreakdown.cash > 0 ? String(paymentBreakdown.cash) : "",
-                    });
-                    setMixTouched(new Set());
-                  } else if (!paymentMethodNeedsReceivingBank(value)) {
-                    setSelectedBankAccountId(null);
-                  }
-                  setChequeNumber("");
-                  setChequeDate(undefined);
-                  setTransactionId("");
-                  setUpiPaymentDate(undefined);
-                }}
+                value={paymentMethod}
+                onChange={handlePaymentMethodChange}
               />
 
-              <div className={cn("space-y-2", compact && "space-y-1")}>
-                <Label className={compact ? "text-xs" : "text-sm font-medium"}>
-                  {selectedInvoiceIds.length > 0 ? "Settlement Amount" : "Amount"}
-                </Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  placeholder="Enter amount"
-                  value={amount}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    if (raw === "") {
-                      setAmount("");
-                      return;
-                    }
-                    const entered = roundToRupee(raw);
-                    const maxAllowed =
-                      selectedInvoiceIds.length > 0
-                        ? payableAfterCn
-                        : Infinity;
-                    setAmount(Math.min(entered, maxAllowed).toFixed(2));
-                  }}
-                  required
-                  className={cn("no-uppercase", (compact || fullPage) && (compact ? "h-9 text-sm" : "h-10 text-sm"))}
-                />
-              </div>
 
-              <div className={cn("md:col-span-2 space-y-2", compact && "space-y-1.5")}>
               {paymentMethod === MIX_RECEIPT_METHOD && (
                 <MixReceiptInputs
                   amounts={mixAmounts}
@@ -2818,7 +3026,7 @@ export function CustomerPaymentTab({
                 </button>
                 {showDiscountOptions && (
                 <div className="px-3 pb-3 pt-1 space-y-3 border-t border-slate-200 dark:border-slate-700">
-                  <div className={cn("grid grid-cols-1 md:grid-cols-3 pt-2", compact ? "gap-2" : "gap-4")}>
+                  <div className="grid grid-cols-2 gap-2.5 pt-2">
                     <div className="space-y-1">
                       <Label className={compact ? "text-xs" : "text-sm font-medium"}>Discount %</Label>
                       <Input
@@ -2859,7 +3067,7 @@ export function CustomerPaymentTab({
                         className={cn("no-uppercase", (compact || fullPage) && (compact ? "h-9 text-sm" : "h-10 text-sm"))}
                       />
                     </div>
-                    <div className="space-y-1">
+                    <div className="col-span-2 space-y-1">
                       <Label className={compact ? "text-xs" : "text-sm font-medium"}>
                         Discount Reason
                         {paymentBreakdown.discount > 0 && <span className="text-red-500"> *</span>}
@@ -2915,56 +3123,15 @@ export function CustomerPaymentTab({
                 )}
               </div>
 
-              {!shell && (
-              <div className="space-y-2">
-                <Label>Description</Label>
-                <Textarea placeholder="Payment description" value={description} onChange={(e) => setDescription(e.target.value)} />
-              </div>
-              )}
-              {shell && (
               <div className="space-y-1">
-                <Label className={compact ? "text-xs" : "text-sm font-medium"}>Description (optional)</Label>
-                <Input placeholder="Payment note" value={description} onChange={(e) => setDescription(e.target.value)} className={cn("no-uppercase", compact ? "h-9 text-sm" : "h-10 text-sm")} />
+                <div className={payLabelClass}>Narration (optional)</div>
+                <Input placeholder="e.g. Payment against Nov bills" value={description} onChange={(e) => setDescription(e.target.value)} className="no-uppercase h-10 text-sm" />
               </div>
-              )}
-              </div>
-            </div>
 
-            {/* Submit button with validation */}
-            {(() => {
-              const { cash: paymentAmount, discount: discountValue } = resolvePaymentBreakdown(
-                amount,
-                discountPercent,
-                discountAmount,
-              );
-              const totalSettled = paymentAmount + discountValue;
-              // Cap against selected invoices (+ OB row), not lifetime party balance.
-              // Ticked credit notes take their share first; cash is capped at what is left.
-              const outstandingCap = payableAfterCn;
-              const isExcessPayment =
-                totalSettled > 0 && paymentExceedsOutstandingCap(totalSettled, outstandingCap);
-              const isZeroBalance = selectedPayableTotal <= 0;
-              const cnOnlySave = cnPlan.total > 0 && totalSettled <= 0;
-              const isDisabled = isZeroBalance || isExcessPayment;
-              return (
-                <div className={cn("space-y-2", compact && "space-y-1 pt-0.5", paymentSubmitFooterClass(fullPage))}>
-                  {isExcessPayment && (
-                    <p className="text-sm text-red-600 dark:text-red-400">
-                      {formatPaymentExceedsOutstandingMessage(outstandingCap)}
-                    </p>
-                  )}
-                  <Button type="submit" className={cn(compact ? "w-full h-9" : fullPage ? "w-full md:w-auto h-10 px-6" : "w-full md:w-auto")} disabled={isDisabled || createVoucher.isPending || savingRef.current}>
-                    <Plus className="mr-2 h-4 w-4" />
-                    {createVoucher.isPending
-                      ? "Recording..."
-                      : cnOnlySave
-                        ? `Adjust credit note ₹${cnPlan.total.toLocaleString("en-IN")}`
-                        : "Record Payment"}
-                  </Button>
-                </div>
-              );
-            })()}
+            </PayVoucherCard>
+            <PaySaveBar>{saveButton}</PaySaveBar>
           </form>
+          </div>
         </CardContent>
       </Card>
 

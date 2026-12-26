@@ -1,0 +1,136 @@
+/* Payments → Customer / Supplier Payment. Sized by the space the form really has (the side
+   menu may be open), not by the screen: bills grid + voucher card side by side when both fit. */
+.pay-layout {
+  container: pay / inline-size;
+}
+/* Accounts Management has a taller heading above the form. */
+.pay-layout--accounts {
+  --pay-card-gap: 18.5rem;
+}
+.pay-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+/* One column: Save sits in a bar that stays at the bottom while the bills are ticked. */
+.pay-save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+}
+.pay-card .pay-card-save {
+  display: none;
+}
+
+@container pay (min-width: 950px) {
+  .pay-form {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+  .pay-card {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 20rem;
+    max-height: calc(100dvh - var(--pay-card-gap, 14rem));
+  }
+  .pay-card-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .pay-card .pay-card-save {
+    display: block;
+  }
+  .pay-save-bar {
+    display: none;
+  }
+}
+@container pay (min-width: 1200px) {
+  .pay-form {
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 16px;
+  }
+  .pay-legend {
+    display: flex;
+  }
+}
+
+.pay-amount-input {
+  appearance: textfield;
+  -moz-appearance: textfield;
+  padding: 0 8px !important;
+  font-size: 13px !important;
+}
+.pay-amount-input::-webkit-inner-spin-button,
+.pay-amount-input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.pay-legend {
+  display: none;
+}
+
+/* The app sets 15px on every table cell; nine columns need 13px. */
+.pay-grid td {
+  font-size: 13px !important;
+}
+
+/* Tight bills grid: smaller gaps first, then fewer columns, so Pending and Pay always show. */
+@container pay (max-width: 1199px) {
+  .pay-grid :is(th, td) {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+  }
+}
+@container pay (max-width: 1079px) {
+  .pay-grid :is(th, td) {
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+  }
+  .pay-grid td {
+    font-size: 12px !important;
+  }
+  .pay-grid th:last-child {
+    width: 88px;
+    letter-spacing: 0;
+  }
+}
+@container pay (max-width: 959px) {
+  .pay-grid .pay-col-no {
+    display: none;
+  }
+}
+@container pay (max-width: 670px) {
+  .pay-grid .pay-col-date {
+    display: none;
+  }
+}
+@container pay (max-width: 600px) {
+  .pay-grid :is(.pay-col-bill, .pay-col-paid) {
+    display: none;
+  }
+  .pay-grid th:last-child {
+    width: 76px;
+    white-space: normal !important;
+  }
+  .pay-grid :is(th, td):first-child {
+    width: 28px;
+  }
+  .pay-grid td:nth-child(3) {
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  .pay-grid .pay-age {
+    min-width: 0;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+}
+/* Phone: keep the Save bar above the app's bottom menu. */
+@media (max-width: 767px) {
+  .pay-save-bar {
+    bottom: 4.5rem;
+  }
+}
