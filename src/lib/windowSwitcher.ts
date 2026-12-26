@@ -64,3 +64,21 @@ export function withCurrentFirst<T extends { path: string; id?: string }>(window
   if (i <= 0) return windows;
   return [windows[i], ...windows.slice(0, i), ...windows.slice(i + 1)];
 }
+
+/** Bill windows that sit together in the bill tab row (Sale Bill, Sale Return, Purchase Bill). */
+export const BILL_WINDOW_PATHS = ["sales-invoice", "sale-return-entry", "purchase-entry"] as const;
+
+export const isBillWindowPath = (path: string) =>
+  (BILL_WINDOW_PATHS as readonly string[]).includes((path || "").replace(/^\//, "").split("/")[0].split("~")[0]);
+
+/**
+ * After a bill window is closed (Sale Bill ×, Ctrl+W): the bill window to show next, so the
+ * user lands on Sale Bill 2 / Sale Return / Purchase Bill still open, not on the dashboard.
+ * Most recently used first; null when no other bill window is open.
+ */
+export function nextBillWindowAfterClose<T extends { path: string; id?: string }>(
+  windowsLeft: T[],
+  recent: string[],
+): T | null {
+  return orderByRecent(windowsLeft.filter((w) => isBillWindowPath(w.path)), recent)[0] ?? null;
+}
