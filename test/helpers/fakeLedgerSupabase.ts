@@ -12,8 +12,7 @@ function val(row: Record<string, unknown>, col: string): unknown {
 
 class FakeQuery {
   private filters: Filter[] = [];
-  private sortCol: string | null = null;
-  private sortAsc = true;
+  private sorts: { col: string; asc: boolean }[] = [];
   private mode: "list" | "single" | "update" = "list";
   private rangeFromTo: [number, number] | null = null;
 
@@ -80,8 +79,7 @@ class FakeQuery {
   }
 
   order(col: string, opts?: { ascending?: boolean }): this {
-    this.sortCol = col;
-    this.sortAsc = opts?.ascending !== false;
+    this.sorts.push({ col, asc: opts?.ascending !== false });
     return this;
   }
 
@@ -108,19 +106,19 @@ class FakeQuery {
 
   private execute(): Record<string, unknown>[] {
     let out = this.rows.filter((row) => this.filters.every((f) => f(row)));
-    if (this.sortCol) {
-      const col = this.sortCol;
-      const asc = this.sortAsc;
+    if (this.sorts.length > 0) {
       out = [...out].sort((a, b) => {
-        const av = String(val(a, col) ?? "");
-        const bv = String(val(b, col) ?? "");
-        if (av === bv) return 0;
-        const cmp = av < bv ? -1 : 1;
-        return asc ? cmp : -cmp;
+        for (const { col, asc } of this.sorts) {
+          const av = String(val(a, col) ?? "");
+          const bv = String(val(b, col) ?? "");
+          if (av !== bv) return (av < bv ? -1 : 1) * (asc ? 1 : -1);
+        }
+        return 0;
       });
     }
     if (this.rangeFromTo) out = out.slice(this.rangeFromTo[0], this.rangeFromTo[1] + 1);
-    return out;
+    // The real server answers at most 1,000 rows per request, without saying so.
+    return out.slice(0, 1000);
   }
 
   then<TResult1 = unknown, TResult2 = never>(

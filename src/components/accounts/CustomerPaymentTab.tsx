@@ -1,3 +1,4 @@
+import { everyRow } from "@/lib/data/everyRow";
 import { useState, useRef, useMemo, useCallback, useEffect } from "react";
 import { getAccountingEngineSettingsRow } from "@/lib/data/orgSettings";
 import { useCustomerBalance } from "@/hooks/useCustomerBalance";
@@ -445,7 +446,7 @@ export function CustomerPaymentTab({
   const { data: customerInvoices } = useQuery({
     queryKey: ["customer-invoices", referenceId],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await everyRow(supabase
         .from("sales")
         .select("*")
         .eq("customer_id", referenceId)
@@ -453,7 +454,7 @@ export function CustomerPaymentTab({
         .not("payment_status", "in", '("cancelled","hold")')
         .eq("is_cancelled", false)
         .is("deleted_at", null)
-        .order("sale_date", { ascending: false });
+        .order("sale_date", { ascending: false }));
       if (error) throw error;
       const salesRows = (data || []).filter(
         (sale: { payment_status?: string | null; sale_number?: string | null; is_cancelled?: boolean | null }) =>

@@ -1,3 +1,4 @@
+import { everyRow } from "@/lib/data/everyRow";
 import { useEffect, useMemo, useState } from "react";
 import { useDashboardFilterPersistence } from "@/hooks/useDashboardFilterPersistence";
 import { restoreDashboardFilters, WINDOW_FILTER_IDS } from "@/lib/dashboardFilterPersistence";
@@ -177,12 +178,12 @@ export default function CustomerLedgerPage() {
     queryFn: async () => {
       // Source rows: `get_customer_ledger_statement` (SQL maintained in Supabase; not in this repo).
       // Client merge below repairs gaps; export the RPC into supabase/migrations if server-side changes are needed.
-      const { data, error } = await supabase.rpc("get_customer_ledger_statement", {
+      const { data, error } = await everyRow(supabase.rpc("get_customer_ledger_statement", {
         p_customer_id: customerId!,
         p_organization_id: currentOrganization!.id,
         p_start_date: fromDate ? format(fromDate, "yyyy-MM-dd") : undefined,
         p_end_date: toDate ? format(toDate, "yyyy-MM-dd") : undefined,
-      });
+      }));
       if (error) throw error;
 
       const rpcRowsNormalized = ((data ?? []) as LedgerRow[]).map(normalizeApplicationLedgerRow);
@@ -204,7 +205,7 @@ export default function CustomerLedgerPage() {
       if (fromIso) salesQuery = salesQuery.gte("sale_date", fromIso);
       if (toIso) salesQuery = salesQuery.lte("sale_date", toIso);
 
-      const { data: inRangeSales, error: salesError } = await salesQuery;
+      const { data: inRangeSales, error: salesError } = await everyRow(salesQuery);
       if (salesError) throw salesError;
 
       const existingInvoiceRefs = new Set(
@@ -237,7 +238,7 @@ export default function CustomerLedgerPage() {
       if (fromDate) saleReturnsQuery = saleReturnsQuery.gte("return_date", format(fromDate, "yyyy-MM-dd"));
       if (toDate) saleReturnsQuery = saleReturnsQuery.lte("return_date", format(toDate, "yyyy-MM-dd"));
 
-      const { data: saleReturns, error: saleReturnsError } = await saleReturnsQuery;
+      const { data: saleReturns, error: saleReturnsError } = await everyRow(saleReturnsQuery);
       if (saleReturnsError) throw saleReturnsError;
 
       // Also include direct credit-note vouchers when present in ledger period.
@@ -253,7 +254,7 @@ export default function CustomerLedgerPage() {
       if (fromDate) creditNoteVouchersQuery = creditNoteVouchersQuery.gte("voucher_date", format(fromDate, "yyyy-MM-dd"));
       if (toDate) creditNoteVouchersQuery = creditNoteVouchersQuery.lte("voucher_date", format(toDate, "yyyy-MM-dd"));
 
-      const { data: creditNoteVouchers, error: creditNoteVouchersError } = await creditNoteVouchersQuery;
+      const { data: creditNoteVouchers, error: creditNoteVouchersError } = await everyRow(creditNoteVouchersQuery);
       if (creditNoteVouchersError) throw creditNoteVouchersError;
 
       const allReturnNumbers = new Set(
@@ -342,12 +343,12 @@ export default function CustomerLedgerPage() {
       };
 
       // All sales for this customer (voucher_date filters receipts; sales may be older).
-      const { data: custSaleList, error: custSaleListErr } = await supabase
+      const { data: custSaleList, error: custSaleListErr } = await everyRow(supabase
         .from("sales")
         .select("id, sale_number")
         .eq("customer_id", customerId!)
         .eq("organization_id", currentOrganization!.id)
-        .is("deleted_at", null);
+        .is("deleted_at", null));
       if (custSaleListErr) throw custSaleListErr;
       const saleIds = (custSaleList || []).map((s: { id: string }) => s.id).filter(Boolean);
       const saleIdToNumber = new Map<string, string>();
@@ -490,7 +491,7 @@ export default function CustomerLedgerPage() {
         .in("voucher_type", ["receipt", "payment"]);
       if (fromDate) veCustQ = veCustQ.gte("voucher_date", format(fromDate, "yyyy-MM-dd"));
       if (toDate) veCustQ = veCustQ.lte("voucher_date", format(toDate, "yyyy-MM-dd"));
-      const { data: customerVouchers, error: customerVouchersErr } = await veCustQ;
+      const { data: customerVouchers, error: customerVouchersErr } = await everyRow(veCustQ);
       if (customerVouchersErr) throw customerVouchersErr;
 
       const customerVoucherLedgerRows: LedgerRow[] = [];
@@ -548,7 +549,7 @@ export default function CustomerLedgerPage() {
         .eq("organization_id", currentOrganization!.id);
       if (fromDate) advBookQ = advBookQ.gte("advance_date", format(fromDate, "yyyy-MM-dd"));
       if (toDate) advBookQ = advBookQ.lte("advance_date", format(toDate, "yyyy-MM-dd"));
-      const { data: advanceBookings, error: advanceBookingsErr } = await advBookQ;
+      const { data: advanceBookings, error: advanceBookingsErr } = await everyRow(advBookQ);
       if (advanceBookingsErr) throw advanceBookingsErr;
 
       const advanceBookingLedgerRows: LedgerRow[] = [];
@@ -624,7 +625,7 @@ export default function CustomerLedgerPage() {
         .eq("organization_id", currentOrganization!.id);
       if (fromDate) adjQ = adjQ.gte("adjustment_date", format(fromDate, "yyyy-MM-dd"));
       if (toDate) adjQ = adjQ.lte("adjustment_date", format(toDate, "yyyy-MM-dd"));
-      const { data: balAdjs, error: balAdjsErr } = await adjQ;
+      const { data: balAdjs, error: balAdjsErr } = await everyRow(adjQ);
       if (balAdjsErr) throw balAdjsErr;
 
       const balanceAdjustmentLedgerRows: LedgerRow[] = [];

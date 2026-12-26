@@ -1,3 +1,4 @@
+import { everyRow } from "@/lib/data/everyRow";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
@@ -153,12 +154,12 @@ export async function runCustomerAccountAudit(
     customerName = String(cust?.customer_name || "").trim() || "Customer";
   }
 
-  const { data: sales, error: salesErr } = await client
+  const { data: sales, error: salesErr } = await everyRow(client
     .from("sales")
     .select("id, sale_number")
     .eq("organization_id", organizationId)
     .eq("customer_id", customerId)
-    .is("deleted_at", null);
+    .is("deleted_at", null));
   if (salesErr) throw salesErr;
 
   const saleIds = new Set((sales || []).map((s) => String(s.id)));

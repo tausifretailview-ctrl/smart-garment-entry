@@ -1,3 +1,4 @@
+import { everyRow } from "@/lib/data/everyRow";
 /**
  * Supplier-ledger transaction list — moved VERBATIM from the `SupplierLedger.tsx`
  * `supplier-transactions` queryFn so the Payment Flow page shows the same rows
@@ -53,7 +54,7 @@ export async function fetchSupplierLedgerTransactions(
     billsQuery = billsQuery.lte("bill_date", format(endDate, 'yyyy-MM-dd'));
   }
 
-  const { data: billsData, error: billsError } = await billsQuery.order("bill_date", { ascending: true });
+  const { data: billsData, error: billsError } = await everyRow(billsQuery.order("bill_date", { ascending: true }));
 
   if (billsError) throw billsError;
 
@@ -115,7 +116,7 @@ export async function fetchSupplierLedgerTransactions(
     openingBalanceQuery = openingBalanceQuery.lte("voucher_date", format(endDate, 'yyyy-MM-dd'));
   }
 
-  const { data: openingBalancePayments, error: openingError } = await openingBalanceQuery.order("voucher_date", { ascending: true });
+  const { data: openingBalancePayments, error: openingError } = await everyRow(openingBalanceQuery.order("voucher_date", { ascending: true }));
 
   if (openingError) throw openingError;
 
@@ -135,7 +136,7 @@ export async function fetchSupplierLedgerTransactions(
     creditNotesQuery = creditNotesQuery.lte("voucher_date", format(endDate, 'yyyy-MM-dd'));
   }
 
-  const { data: creditNotesData, error: creditNotesError } = await creditNotesQuery.order("voucher_date", { ascending: true });
+  const { data: creditNotesData, error: creditNotesError } = await everyRow(creditNotesQuery.order("voucher_date", { ascending: true }));
 
   if (creditNotesError) throw creditNotesError;
 
@@ -152,13 +153,13 @@ export async function fetchSupplierLedgerTransactions(
   ];
   let purchaseReturnsData: any[] | null = null;
   for (const sel of prSelectTiers) {
-    const res = await supabase
+    const res = await everyRow(supabase
       .from("purchase_returns" as any)
       .select(sel)
       .eq("supplier_id", selectedSupplier.id)
       .eq("organization_id", organizationId)
       .is("deleted_at", null)
-      .order("return_date", { ascending: true });
+      .order("return_date", { ascending: true }));
     if (!res.error) {
       purchaseReturnsData = (res.data as any[]) || [];
       break;
@@ -181,11 +182,11 @@ export async function fetchSupplierLedgerTransactions(
   );
 
   // Fetch refunds received from supplier (when CN is marked 'refunded')
-  const { data: supplierRefunds } = await supabase
+  const { data: supplierRefunds } = await everyRow(supabase
     .from('voucher_entries').select('*')
     .eq('reference_type', 'supplier').eq('reference_id', selectedSupplier.id)
     .eq('voucher_type', 'receipt').is('deleted_at', null)
-    .order('voucher_date', { ascending: true });
+    .order('voucher_date', { ascending: true }));
 
   // Merge bill payments and opening balance payments
   // Skip legacy supplier-referenced vouchers whose description already names a specific bill

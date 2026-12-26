@@ -634,7 +634,9 @@ async function fetchSaleReceiptVoucherRowsForInvoicesInternal(
       p_voucher_date_from: options?.voucherDateFrom || null,
       p_voucher_date_to: options?.voucherDateTo || null,
     });
-    if (!error && Array.isArray(data)) {
+    // A full 1,000 rows means the server cut the answer: bills whose receipts were dropped showed as
+    // unpaid. Read them in pages below instead.
+    if (!error && Array.isArray(data) && data.length < RECEIPT_VOUCHER_PAGE) {
       return dedupeReceiptRows(data as SaleReceiptVoucherRow[]);
     }
     if (error && !isMissingReceiptBatchRpcError(error)) {
@@ -739,6 +741,7 @@ async function fetchPaginatedReceiptRows(
     q = apply(q);
     const { data, error } = await q
       .order("created_at", { ascending: false })
+      .order("id")
       .range(offset, offset + RECEIPT_VOUCHER_PAGE - 1);
     if (error) throw error;
     if (!data?.length) break;

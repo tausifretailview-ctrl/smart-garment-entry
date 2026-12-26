@@ -1,3 +1,4 @@
+import { everyRow } from "@/lib/data/everyRow";
 import { istCalendarYmd } from "@/lib/localDayBounds";
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useVisibilityInvalidate } from "@/hooks/useVisibilityRefetch";
@@ -1416,15 +1417,15 @@ export function CustomerLedger({
 
       const [{ data: customerSales, error: salesError }, { data: openingBalancePayments, error: openingError }] =
         await Promise.all([
-          supabase
+          everyRow(supabase
             .from("sales")
             .select("id, sale_number, net_amount, paid_amount, cash_amount, card_amount, upi_amount, sale_date, payment_method, payment_status, sale_return_adjust")
             .eq("organization_id", organizationId)
             .eq("customer_id", selectedCustomer.id)
             .is("deleted_at", null)
             .neq("payment_status", "hold")
-            .eq("is_cancelled", false),
-          openingBalanceQuery.order("voucher_date", { ascending: false }),
+            .eq("is_cancelled", false)),
+          everyRow(openingBalanceQuery.order("voucher_date", { ascending: false })),
         ]);
 
       if (salesError) throw salesError;
@@ -2263,13 +2264,13 @@ export function CustomerLedger({
         return { advanceRows: [], cnRows: [] };
       }
       const custId = selectedCustomer.id;
-      const { data: salesRows, error: salesErr } = await supabase
+      const { data: salesRows, error: salesErr } = await everyRow(supabase
         .from("sales")
         .select("id, sale_number")
         .eq("customer_id", custId)
         .eq("organization_id", organizationId)
         .is("deleted_at", null)
-        .neq("payment_status", "hold");
+        .neq("payment_status", "hold"));
       if (salesErr) throw salesErr;
       const saleIds = (salesRows || []).map((s: { id: string }) => s.id).filter(Boolean);
       const saleNumById = new Map<string, string>(
@@ -2388,7 +2389,7 @@ export function CustomerLedger({
         .order("voucher_date", { ascending: true });
       if (startDate) vq = vq.gte("voucher_date", format(startDate, "yyyy-MM-dd"));
       if (endDate) vq = vq.lte("voucher_date", format(endDate, "yyyy-MM-dd"));
-      const { data: vouchers, error } = await vq;
+      const { data: vouchers, error } = await everyRow(vq);
       if (error) throw error;
       const rows: CnRefundLedgerRow[] = [];
       for (const v of vouchers || []) {

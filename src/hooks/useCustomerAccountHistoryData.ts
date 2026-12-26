@@ -1,3 +1,4 @@
+import { everyRow } from "@/lib/data/everyRow";
 import { useMemo } from "react";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -261,7 +262,7 @@ export function useCustomerAccountHistoryData({
     queryKey: ["customer-sales-history", customerId, organizationId],
     queryFn: async () => {
       if (!customerId || !organizationId) return [];
-      const { data, error } = await supabase
+      const { data, error } = await everyRow(supabase
         .from("sales")
         .select(`
           id, sale_number, sale_date, net_amount, payment_status, paid_amount, sale_return_adjust, sale_type, refund_amount,
@@ -274,7 +275,7 @@ export function useCustomerAccountHistoryData({
         .eq("organization_id", organizationId)
         .is("deleted_at", null)
         .or("payment_status.neq.hold,is_cancelled.eq.true")
-        .order("sale_date", { ascending: false });
+        .order("sale_date", { ascending: false }));
       if (error) throw error;
       return data || [];
     },
@@ -285,33 +286,39 @@ export function useCustomerAccountHistoryData({
     queryKey: ["customer-payment-history", customerId, organizationId],
     queryFn: async () => {
       if (!customerId || !organizationId) return [];
-      const { data: sales } = await supabase
+      const { data: sales } = await everyRow(supabase
         .from("sales")
         .select("id")
         .eq("customer_id", customerId)
         .eq("organization_id", organizationId)
         .is("deleted_at", null)
-        .not("sale_type", "eq", "delivery_challan");
+        .not("sale_type", "eq", "delivery_challan"));
 
       const saleIds = (sales || []).map((s) => s.id);
 
-      const { data, error } = await supabase
-        .from("voucher_entries")
-        .select(
-          "id, voucher_number, voucher_date, voucher_type, total_amount, description, created_at, created_by, payment_method, reference_id, reference_type, receiving_bank_account_id",
-        )
-        .eq("organization_id", organizationId)
-        .or("voucher_type.eq.receipt,voucher_type.eq.RECEIPT")
-        .is("deleted_at", null)
-        .or(
-          saleIds.length > 0
-            ? `reference_id.in.(${saleIds.join(",")}),and(reference_type.eq.customer,reference_id.eq.${customerId})`
-            : `and(reference_type.eq.customer,reference_id.eq.${customerId})`,
-        )
-        .order("voucher_date", { ascending: false })
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data || [];
+      // 200 ids per request, every row: all of a big customer's bill ids in one was too long.
+      const receiptsQuery = () =>
+        supabase
+          .from("voucher_entries")
+          .select(
+            "id, voucher_number, voucher_date, voucher_type, total_amount, description, created_at, created_by, payment_method, reference_id, reference_type, receiving_bank_account_id",
+          )
+          .eq("organization_id", organizationId)
+          .or("voucher_type.eq.receipt,voucher_type.eq.RECEIPT")
+          .is("deleted_at", null);
+      type ReceiptRow = NonNullable<Awaited<ReturnType<typeof receiptsQuery>>["data"]>[number];
+      const [ofBills, ofCustomer] = await Promise.all([
+        fetchInIdBatches<ReceiptRow>(saleIds, (ids) => receiptsQuery().in("reference_id", ids).order("id")),
+        fetchInIdBatches<ReceiptRow>([customerId], (ids) =>
+          receiptsQuery().eq("reference_type", "customer").in("reference_id", ids).order("id"),
+        ),
+      ]);
+      // Newest first: by voucher date, then by entry time.
+      return [...ofBills, ...ofCustomer].sort(
+        (a, b) =>
+          String(b.voucher_date || "").localeCompare(String(a.voucher_date || "")) ||
+          String(b.created_at || "").localeCompare(String(a.created_at || "")),
+      );
     },
     enabled: historyEnabled,
   });

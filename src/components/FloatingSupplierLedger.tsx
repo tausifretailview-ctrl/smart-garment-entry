@@ -1,3 +1,4 @@
+import { everyRow } from "@/lib/data/everyRow";
 import { useState, useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -80,18 +81,18 @@ export const FloatingSupplierLedger = ({
     queryKey: ["floating-supplier-ledger", supplierId, organizationId],
     queryFn: async () => {
       // Purchase bills
-      const { data: bills, error: billsError } = await supabase
+      const { data: bills, error: billsError } = await everyRow(supabase
         .from("purchase_bills")
         .select("*")
         .eq("supplier_id", supplierId)
         .is("deleted_at", null)
         .or("is_cancelled.is.null,is_cancelled.eq.false")
-        .order("bill_date", { ascending: true });
+        .order("bill_date", { ascending: true }));
       if (billsError) throw billsError;
 
       const billIds = bills?.map((b) => b.id) || [];
 
-      const { data: purchaseReturnsData } = await supabase
+      const { data: purchaseReturnsData } = await everyRow(supabase
         .from("purchase_returns" as any)
         .select(
           "id, return_number, return_date, net_amount, credit_status, credit_note_id, linked_bill_id, credit_available_balance, created_at"
@@ -99,7 +100,7 @@ export const FloatingSupplierLedger = ({
         .eq("supplier_id", supplierId)
         .eq("organization_id", organizationId)
         .is("deleted_at", null)
-        .order("return_date", { ascending: true });
+        .order("return_date", { ascending: true }));
 
       // Voucher payments (bill-linked)
       let vouchersData: any[] = [];
@@ -121,33 +122,33 @@ export const FloatingSupplierLedger = ({
       }
 
       // Opening balance payments (reference_id = supplier_id)
-      const { data: openingPayments, error: openingError } = await supabase
+      const { data: openingPayments, error: openingError } = await everyRow(supabase
         .from("voucher_entries")
         .select("*")
         .eq("reference_type", "supplier")
         .eq("reference_id", supplierId)
         .eq("voucher_type", "payment")
         .is("deleted_at", null)
-        .order("voucher_date", { ascending: true });
+        .order("voucher_date", { ascending: true }));
       if (openingError) throw openingError;
 
       // Credit notes
-      const { data: creditNotes, error: cnError } = await supabase
+      const { data: creditNotes, error: cnError } = await everyRow(supabase
         .from("voucher_entries")
         .select("*")
         .eq("reference_type", "supplier")
         .eq("reference_id", supplierId)
         .eq("voucher_type", "credit_note")
         .is("deleted_at", null)
-        .order("voucher_date", { ascending: true });
+        .order("voucher_date", { ascending: true }));
       if (cnError) throw cnError;
 
       // Fetch refunds received from supplier (when CN is marked 'refunded')
-      const { data: supplierRefunds } = await supabase
+      const { data: supplierRefunds } = await everyRow(supabase
         .from('voucher_entries').select('*')
         .eq('reference_type', 'supplier').eq('reference_id', supplierId)
         .eq('voucher_type', 'receipt').is('deleted_at', null)
-        .order('voucher_date', { ascending: true });
+        .order('voucher_date', { ascending: true }));
 
       return {
         bills: bills || [],

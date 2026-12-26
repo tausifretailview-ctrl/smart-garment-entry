@@ -1,3 +1,4 @@
+import { everyRow } from "@/lib/data/everyRow";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -98,7 +99,7 @@ export function AdjustCustomerCreditNoteDialog({
     queryFn: async () => {
       if (!customerId || customerId === "" || !currentOrganization?.id) return [];
 
-      const { data: salesData, error: salesError } = await supabase
+      const { data: salesData, error: salesError } = await everyRow(supabase
         .from("sales")
         .select(
           "id, sale_number, sale_date, net_amount, paid_amount, payment_status, is_cancelled, sale_return_adjust"
@@ -107,7 +108,7 @@ export function AdjustCustomerCreditNoteDialog({
         .eq("organization_id", currentOrganization.id)
         .is("deleted_at", null)
         .or("payment_status.is.null,payment_status.neq.completed")
-        .order("sale_date", { ascending: true });
+        .order("sale_date", { ascending: true }));
 
       if (salesError) throw salesError;
 

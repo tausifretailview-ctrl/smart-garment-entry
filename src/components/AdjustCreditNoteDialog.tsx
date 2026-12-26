@@ -1,3 +1,4 @@
+import { everyRow } from "@/lib/data/everyRow";
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -99,7 +100,7 @@ export function AdjustCreditNoteDialog({
       if (!supplierId || !currentOrganization?.id) return [];
 
       // Get all bills for this supplier
-      const { data: billsData, error: billsError } = await supabase
+      const { data: billsData, error: billsError } = await everyRow(supabase
         .from("purchase_bills")
         .select(
           "id, software_bill_no, supplier_invoice_no, bill_date, net_amount, paid_amount, payment_status, is_cancelled"
@@ -108,7 +109,7 @@ export function AdjustCreditNoteDialog({
         .eq("organization_id", currentOrganization.id)
         .is("deleted_at", null)
         .or("is_cancelled.is.null,is_cancelled.eq.false")
-        .order("bill_date", { ascending: true });
+        .order("bill_date", { ascending: true }));
 
       if (billsError) throw billsError;
 
