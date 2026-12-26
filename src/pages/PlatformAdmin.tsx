@@ -35,6 +35,7 @@ import { PlatformWhatsAppSettings } from "@/components/PlatformWhatsAppSettings"
 import { PlatformWhatsAppLogs } from "@/components/PlatformWhatsAppLogs";
 import { PlatformWhatsAppShops } from "@/components/PlatformWhatsAppShops";
 import { PlatformSupportTokens } from "@/components/PlatformSupportTokens";
+import { PlatformShopErrorAlerts } from "@/components/PlatformShopErrorAlerts";
 import { PlatformWhatsAppLinkAlerts } from "@/components/PlatformWhatsAppLinkAlerts";
 import { CloudUsageWidget } from "@/components/dashboard/CloudUsageWidget";
 import { useAuth } from "@/contexts/AuthContext";
@@ -1136,6 +1137,7 @@ export default function PlatformAdmin() {
         </div>
 
         <PlatformWhatsAppLinkAlerts />
+        <PlatformShopErrorAlerts />
 
         {/* Tabs */}
         <Tabs value={activeTab} onValueChange={openTab} className="space-y-4">

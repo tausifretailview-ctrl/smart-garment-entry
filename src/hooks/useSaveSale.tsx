@@ -2303,6 +2303,22 @@ export const useSaveSale = () => {
         }
       }
       console.error('Error saving sale:', error);
+      // Platform Admin sees failing shops (SQL 227 card). A lapsed sign-in refreshes itself below.
+      if (!isJwtExpiredError(error)) {
+        void logError(
+          {
+            operation: "bill_save_failed",
+            organizationId: currentOrganization.id,
+            additionalContext: {
+              sale_type: saleType,
+              items: saleData.items.length,
+              header_saved: Boolean(insertedSaleIdForRollback),
+              network: isNetworkFailure(error),
+            },
+          },
+          error,
+        );
+      }
       const isDuplicate = error?.code === '23505' || 
                           error?.message?.includes('duplicate key');
       const isTaxTypeCheck =
@@ -2789,6 +2805,12 @@ export const useSaveSale = () => {
       return { ...sale, ...creditResult };
     } catch (error: any) {
       console.error('Error updating sale:', error);
+      if (!isJwtExpiredError(error)) {
+        void logError(
+          { operation: "bill_update_failed", organizationId: currentOrganization.id, additionalContext: { sale_id: saleId } },
+          error,
+        );
+      }
       toast({
         title: "Error updating sale",
         description: isJwtExpiredError(error)
