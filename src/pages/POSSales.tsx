@@ -134,6 +134,7 @@ import { fillCustomerAddressFromWebsiteOrder, markWebsiteOrderBilled } from "@/l
 import { websiteFrom } from "@/lib/websiteDb";
 import { supabase } from "@/integrations/supabase/client";
 import { assignSameBillReturnsToCustomer, linkSameBillReturnsToSale } from "@/utils/assignSameBillReturnsToCustomer";
+import { addSameBillReturnToSr } from "@/utils/billAdjustedReturns";
 import { isJwtExpiredError, withJwtRetry } from "@/lib/jwtRetry";
 import { useVisibilityRefetch } from "@/hooks/useVisibilityRefetch";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -5299,15 +5300,24 @@ export default function POSSales() {
     // Same-bill exchange / CN-from-return: keep full return on the S/R field so
     // finalAmount can go negative and Mix Payment offers refund vs credit note.
     if (refundType === "exchange" || refundType === "credit_note") {
-      setSameBillReturnGross(raw);
-      setSaleReturnAdjust(raw);
-      const applied = Math.min(raw, maxSrFromBill);
-      const refundDue = Math.max(0, Math.round((raw - applied) * 100) / 100);
+      // Adds to the S/R the bill already holds (bill opened again to edit, or a second return on
+      // this bill). Before, the new return replaced it and the first return dropped off the bill.
+      const next = addSameBillReturnToSr({
+        currentSaleReturnAdjust: saleReturnAdjust,
+        currentSameBillReturnGross: sameBillReturnGross,
+        newReturnAmount: raw,
+      });
+      setSameBillReturnGross(next.sameBillReturnGross);
+      setSaleReturnAdjust(next.saleReturnAdjust);
+      const total = next.saleReturnAdjust;
+      const applied = Math.min(total, maxSrFromBill);
+      const refundDue = Math.max(0, Math.round((total - applied) * 100) / 100);
+      const earlier = Math.round((total - raw) * 100) / 100;
       toast.success(refundType === "exchange" ? "Exchange Applied" : "Credit Note Created", {
         description:
           refundDue > 0.01
-            ? `${returnNumber} — Return ₹${Math.round(raw)} · Applied ₹${Math.round(applied)} · Refund due ₹${Math.round(refundDue)}. Open Mix Payment (F6) to refund cash or issue C/Note.`
-            : `${returnNumber} — ₹${Math.round(amount)} ${refundType === "exchange" ? "deducted from new bill" : "credit note issued"}`,
+            ? `${returnNumber} — Return ₹${Math.round(raw)}${earlier > 0.01 ? ` + earlier S/R ₹${Math.round(earlier)}` : ""} · Applied ₹${Math.round(applied)} · Refund due ₹${Math.round(refundDue)}. Open Mix Payment (F6) to refund cash or issue C/Note.`
+            : `${returnNumber} — ₹${Math.round(amount)} ${refundType === "exchange" ? "deducted from new bill" : "credit note issued"}${earlier > 0.01 ? ` · bill S/R now ₹${Math.round(total)}` : ""}`,
       });
       return;
     }
@@ -8603,6 +8613,8 @@ export default function POSSales() {
           customerName={customerName || undefined}
           customerPhone={customerPhone || undefined}
           posCurrentSaleId={currentSaleId}
+          adjustedReturnIds={showFloatingSaleReturn ? sameBillExchangeReturnIdsRef.current : undefined}
+          billSaleReturnAdjust={saleReturnAdjust}
           onReturnSaved={handleSaleReturnSavedToBill}
         />
         <Dialog open={showAddCustomerDialog} onOpenChange={setShowAddCustomerDialog}>
@@ -8737,6 +8749,8 @@ export default function POSSales() {
           customerName={customerName || undefined}
           customerPhone={customerPhone || undefined}
           posCurrentSaleId={currentSaleId}
+          adjustedReturnIds={showFloatingSaleReturn ? sameBillExchangeReturnIdsRef.current : undefined}
+          billSaleReturnAdjust={saleReturnAdjust}
           onReturnSaved={handleSaleReturnSavedToBill}
         />
 
@@ -10388,6 +10402,8 @@ export default function POSSales() {
           customerName={customerName || undefined}
           customerPhone={customerPhone || undefined}
           posCurrentSaleId={currentSaleId}
+          adjustedReturnIds={showFloatingSaleReturn ? sameBillExchangeReturnIdsRef.current : undefined}
+          billSaleReturnAdjust={saleReturnAdjust}
           onReturnSaved={handleSaleReturnSavedToBill}
         />
 
