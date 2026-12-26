@@ -85,6 +85,8 @@ import {
   sendCreditNoteWhatsApp,
 } from "@/utils/creditNoteWhatsApp";
 
+import { fetchBillAdjustedReturns, type BillAdjustedReturn } from "@/utils/billAdjustedReturns";
+
 type RefundType = "cash_refund" | "credit_note" | "exchange";
 
 /** Saved to `sale_returns.payment_method` when issuing a direct refund; drives 1000 vs 1010 in GL. */
@@ -143,6 +145,10 @@ interface FloatingSaleReturnProps {
   customerPhone?: string;
   /** Saved POS / held sale id — CN redeem uses adjust_invoice_balance when set */
   posCurrentSaleId?: string | null;
+  /** This bill's exchange returns saved earlier and not linked to the bill yet (held / being edited). */
+  adjustedReturnIds?: string[];
+  /** S/R already on the POS bill: shown with the returns adjusted on it. */
+  billSaleReturnAdjust?: number;
   onReturnSaved: (
     returnAmount: number,
     returnNumber: string,
@@ -160,6 +166,8 @@ export const FloatingSaleReturn = ({
   customerName,
   customerPhone,
   posCurrentSaleId,
+  adjustedReturnIds,
+  billSaleReturnAdjust = 0,
   onReturnSaved,
 }: FloatingSaleReturnProps) => {
   const { toast } = useToast();
@@ -365,6 +373,35 @@ export const FloatingSaleReturn = ({
   const [appliedCreditAmount, setAppliedCreditAmount] = useState(0);
   // Per-CN editable redeem amount (keyed by sale_return id). Defaults to full amount.
   const [cnRedeemInputs, setCnRedeemInputs] = useState<Record<string, number>>({});
+
+  // Returns already adjusted on this POS bill (opened again to edit): listed above the new
+  // return items so the cashier sees them before adding more return products.
+  const [billAdjustedReturns, setBillAdjustedReturns] = useState<BillAdjustedReturn[]>([]);
+  const adjustedReturnIdsKey = (adjustedReturnIds || []).join(",");
+  useEffect(() => {
+    if (!open || !organizationId || (!posCurrentSaleId && !adjustedReturnIdsKey)) {
+      setBillAdjustedReturns([]);
+      return;
+    }
+    let cancelled = false;
+    fetchBillAdjustedReturns(supabase, {
+      organizationId,
+      saleId: posCurrentSaleId,
+      returnIds: adjustedReturnIdsKey ? adjustedReturnIdsKey.split(",") : [],
+    })
+      .then((list) => {
+        if (!cancelled) setBillAdjustedReturns(list);
+      })
+      .catch((err) => {
+        console.error("S/R window: could not load returns adjusted on this bill", err);
+        if (!cancelled) setBillAdjustedReturns([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, organizationId, posCurrentSaleId, adjustedReturnIdsKey]);
+  const billAdjustedTotal = Math.round(billAdjustedReturns.reduce((sum, r) => sum + r.netAmount, 0) * 100) / 100;
+  const billSrAlready = Math.max(billAdjustedTotal, Math.max(0, Number(billSaleReturnAdjust) || 0));
 
   // Fetch sale return price setting
   // Re-read each time the window opens so a Settings change applies without reloading POS.
@@ -2079,6 +2116,45 @@ export const FloatingSaleReturn = ({
           </Button>
         </form>
 
+        {/* Returns already adjusted on this bill (edit): read only, new return products add to them */}
+        {billSrAlready > 0.005 && (
+          <div className="sr-adjusted rounded-lg border border-amber-300 bg-amber-50 overflow-hidden" data-testid="sr-already-adjusted">
+            <div className="flex items-center justify-between px-3 py-1.5 text-xs font-semibold text-amber-900 border-b border-amber-200">
+              <span>Already adjusted on this bill</span>
+              <span>S/R ₹{Math.round(billSrAlready).toLocaleString("en-IN")}</span>
+            </div>
+            {billAdjustedReturns.length > 0 ? (
+              <div className="max-h-40 overflow-y-auto">
+                <table className="w-full text-xs">
+                  <tbody>
+                    {billAdjustedReturns.map((r) => (
+                      <React.Fragment key={r.id}>
+                        <tr className="bg-amber-100/60 text-amber-900">
+                          <td className="px-3 py-1 font-semibold" colSpan={3}>{r.returnNumber || "Sale return"}</td>
+                          <td className="px-3 py-1 text-right font-semibold">₹{r.netAmount.toFixed(2)}</td>
+                        </tr>
+                        {r.lines.map((l, i) => (
+                          <tr key={`${r.id}-${i}`} className="text-slate-700">
+                            <td className="px-3 py-0.5">{l.productName}</td>
+                            <td className="px-2 py-0.5 text-center w-[70px]">{l.size}</td>
+                            <td className="px-2 py-0.5 text-center w-[90px]">{l.quantity} × ₹{l.unitPrice.toFixed(2)}</td>
+                            <td className="px-3 py-0.5 text-right w-[90px]">₹{l.lineTotal.toFixed(2)}</td>
+                          </tr>
+                        ))}
+                      </React.Fragment>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="px-3 py-1.5 text-xs text-amber-900">S/R amount on the bill (no return items found for it).</p>
+            )}
+            <p className="px-3 py-1 text-[11px] text-amber-800 border-t border-amber-200">
+              Scan more return products below. They are added to this bill's S/R.
+            </p>
+          </div>
+        )}
+
         {/* Return Items Table */}
         {returnItems.length > 0 ? (
           <div className="sr-items rounded-lg border overflow-hidden">
@@ -2394,6 +2470,12 @@ export const FloatingSaleReturn = ({
                 <span className="sr-total-amount" data-testid="sale-return-total">
                   ₹{Math.round(totalAmount).toLocaleString("en-IN")}
                 </span>
+                {billSrAlready > 0.005 && (refundType === "exchange" || refundType === "credit_note") && (
+                  <span className="ml-2 text-xs font-normal text-muted-foreground" data-testid="sale-return-bill-sr-after">
+                    + already ₹{Math.round(billSrAlready).toLocaleString("en-IN")} = bill S/R ₹
+                    {Math.round(billSrAlready + totalAmount).toLocaleString("en-IN")}
+                  </span>
+                )}
               </div>
             )}
           </div>
