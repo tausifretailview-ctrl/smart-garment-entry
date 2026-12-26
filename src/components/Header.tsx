@@ -105,8 +105,10 @@ export const Header = () => {
   };
   const { data: appSettings } = useSettings();
   /** Settings → Company "Clean Dashboard": only the slim title row stays, no menu bar or shortcut buttons. */
+  const forceDesktopForClean = useForceDesktopView();
   const cleanDashboard = isCleanDashboardShown(
     (appSettings as { sale_settings?: unknown } | null)?.sale_settings,
+    forceDesktopForClean,
   );
   /** Account Tally shortcut shows only when Settings → POS "Close day" is on. */
   const showAccountTallyButton =
