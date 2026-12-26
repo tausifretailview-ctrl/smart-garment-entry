@@ -1,5 +1,6 @@
 import type { DispatchDetails } from "@/lib/data/saleDispatchDetails";
 import type { DispatchOrderRow } from "@/lib/data/saleOrderDispatch";
+import { compareSizes } from "@/utils/sizeSort";
 
 /**
  * Dispatch app (Dec 2026, SQL 201): the phone app of the staff who pack and dispatch orders,
@@ -160,4 +161,111 @@ export function dispatchAppShopChoices<T extends DispatchAppShop>(
 /** Where the Dispatch app of a shop opens. */
 export function dispatchAppHomePath(slug: string): string {
   return `/${String(slug ?? "").trim()}/dispatch-app`;
+}
+
+// ── Items list of one order (Dec 2026) ─────────────────────────────────────────────────────
+
+/** One line of the items check. Stock is the item's stock now (null = not known). */
+export type DispatchLine = {
+  id: string;
+  product_id: string | null;
+  variant_id: string | null;
+  product_name: string;
+  brand: string;
+  color: string;
+  size: string;
+  qty: number;
+  stock: number | null;
+};
+
+export type DispatchLineGroup = { key: string; name: string; brand: string; qty: number; lines: DispatchLine[] };
+
+const text = (v: unknown) => String(v ?? "").trim();
+const byText = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true, sensitivity: "base" });
+
+/** Order/bill line rows (order_qty = pieces) to items-check lines, without brand and stock yet. */
+export function toDispatchLines(raw: ReadonlyArray<Record<string, unknown>>): DispatchLine[] {
+  return raw.map((l) => ({
+    id: text(l.id),
+    product_id: text(l.product_id) || null,
+    variant_id: text(l.variant_id) || null,
+    product_name: text(l.product_name),
+    brand: "",
+    color: text(l.color),
+    size: text(l.size),
+    qty: Number(l.order_qty) || 0,
+    stock: null,
+  }));
+}
+
+/**
+ * Fixed order: article name, then colour, then size (7, 8, 9, 10…). Order lines saved together
+ * have the same time, so the database returned them in a different order on each load and the
+ * list jumped while staff scrolled and ticked.
+ */
+export function sortDispatchLines(lines: readonly DispatchLine[]): DispatchLine[] {
+  return [...lines].sort(
+    (a, b) =>
+      byText(a.product_name, b.product_name) ||
+      byText(a.brand, b.brand) ||
+      byText(a.color, b.color) ||
+      compareSizes(a.size, b.size) ||
+      byText(a.id, b.id),
+  );
+}
+
+/** Sorted lines under one heading per article (same name and brand). */
+export function groupDispatchLines(lines: readonly DispatchLine[]): DispatchLineGroup[] {
+  const out: DispatchLineGroup[] = [];
+  for (const l of sortDispatchLines(lines)) {
+    const key = `${l.product_name.toLowerCase()}|${l.brand.toLowerCase()}`;
+    let g = out[out.length - 1];
+    if (!g || g.key !== key) {
+      g = { key, name: l.product_name, brand: l.brand, qty: 0, lines: [] };
+      out.push(g);
+    }
+    g.qty += l.qty;
+    g.lines.push(l);
+  }
+  return out;
+}
+
+/** Any client with from().select().in() (the app's Supabase client, or a test double). */
+type SelectInClient = {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  from: (table: any) => any;
+};
+
+const CHUNK = 150;
+
+async function selectIn(client: SelectInClient, table: string, cols: string, ids: string[]): Promise<Array<Record<string, unknown>>> {
+  const rows: Array<Record<string, unknown>> = [];
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const { data, error } = await client.from(table).select(cols).in("id", ids.slice(i, i + CHUNK));
+    if (error) throw new Error(error.message || `Could not load ${table}`);
+    rows.push(...((data ?? []) as Array<Record<string, unknown>>));
+  }
+  return rows;
+}
+
+/**
+ * Adds each line's brand (Product Master) and stock now (the size's stock). When either read
+ * fails the lines are kept without it, so the items check still opens.
+ */
+export async function addDispatchLineBrandStock(client: SelectInClient, lines: readonly DispatchLine[]): Promise<DispatchLine[]> {
+  const productIds = [...new Set(lines.map((l) => l.product_id).filter((x): x is string => !!x))];
+  const variantIds = [...new Set(lines.map((l) => l.variant_id).filter((x): x is string => !!x))];
+  const [products, variants] = await Promise.all([
+    productIds.length ? selectIn(client, "products", "id, brand", productIds).catch(() => []) : Promise.resolve([]),
+    variantIds.length ? selectIn(client, "product_variants", "id, stock_qty", variantIds).catch(() => []) : Promise.resolve([]),
+  ]);
+  const brandOf = new Map(products.map((p) => [text(p.id), text(p.brand)]));
+  const stockOf = new Map(
+    variants.filter((v) => v.stock_qty != null && Number.isFinite(Number(v.stock_qty))).map((v) => [text(v.id), Number(v.stock_qty)]),
+  );
+  return lines.map((l) => ({
+    ...l,
+    brand: (l.product_id && brandOf.get(l.product_id)) || l.brand,
+    stock: l.variant_id && stockOf.has(l.variant_id) ? stockOf.get(l.variant_id)! : l.stock,
+  }));
 }

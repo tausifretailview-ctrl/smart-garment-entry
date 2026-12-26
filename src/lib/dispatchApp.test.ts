@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  addDispatchLineBrandStock,
   diffNewDispatchRows,
+  groupDispatchLines,
+  sortDispatchLines,
+  toDispatchLines,
   dispatchAppHomePath,
   dispatchAppShopChoices,
   dispatchAppInviteText,
@@ -111,5 +115,44 @@ describe("Dispatch app: shop switch", () => {
 
   it("opens the shop's Dispatch app", () => {
     expect(dispatchAppHomePath(" deejay-sons ")).toBe("/deejay-sons/dispatch-app");
+  });
+});
+
+describe("Dispatch app: items list", () => {
+  const raw = [
+    { id: "1", product_id: "p2", variant_id: "v1", product_name: "RACER", color: "BEG/TAN", size: "9", order_qty: 1 },
+    { id: "2", product_id: "p1", variant_id: "v2", product_name: "FLINT", color: "BEIGE", size: "10", order_qty: 1 },
+    { id: "3", product_id: "p2", variant_id: "v3", product_name: "RACER", color: "BEG/TAN", size: "6", order_qty: 2 },
+    { id: "4", product_id: "p1", variant_id: "v4", product_name: "FLINT", color: "BEIGE", size: "7", order_qty: 1 },
+    { id: "5", product_id: "p2", variant_id: "v5", product_name: "RACER", color: "BEG/TAN", size: "10", order_qty: 1 },
+  ];
+
+  it("keeps one article together, sizes in order, whatever order the lines came in", () => {
+    const a = sortDispatchLines(toDispatchLines(raw)).map((l) => l.id);
+    const b = sortDispatchLines(toDispatchLines([...raw].reverse())).map((l) => l.id);
+    expect(a).toEqual(["4", "2", "3", "1", "5"]);
+    expect(b).toEqual(a);
+  });
+
+  it("groups by article with total pieces", () => {
+    const g = groupDispatchLines(toDispatchLines(raw));
+    expect(g.map((x) => [x.name, x.qty, x.lines.length])).toEqual([["FLINT", 2, 2], ["RACER", 4, 3]]);
+  });
+
+  it("adds brand and stock now, and keeps lines when a read fails", async () => {
+    const tables: Record<string, { data: unknown; error: unknown }> = {
+      products: { data: [{ id: "p1", brand: "JINDAL" }, { id: "p2", brand: "GO RIDE" }], error: null },
+      product_variants: { data: [{ id: "v1", stock_qty: 5 }, { id: "v3", stock_qty: 0 }], error: null },
+    };
+    const client = { from: (t: string) => ({ select: () => ({ in: async () => tables[t] }) }) };
+    const out = await addDispatchLineBrandStock(client, toDispatchLines(raw));
+    expect(out.find((l) => l.id === "1")).toMatchObject({ brand: "GO RIDE", stock: 5 });
+    expect(out.find((l) => l.id === "3")).toMatchObject({ stock: 0 });
+    expect(out.find((l) => l.id === "2")).toMatchObject({ brand: "JINDAL", stock: null });
+
+    tables.product_variants = { data: null, error: { message: "permission denied" } };
+    const kept = await addDispatchLineBrandStock(client, toDispatchLines(raw));
+    expect(kept).toHaveLength(5);
+    expect(kept.every((l) => l.stock === null)).toBe(true);
   });
 });
