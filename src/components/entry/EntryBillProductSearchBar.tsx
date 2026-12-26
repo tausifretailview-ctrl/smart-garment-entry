@@ -14,13 +14,33 @@ import {
 } from "@/components/ui/command";
 import { cn, buildProductDisplayName } from "@/lib/utils";
 import { entryPageSectionX } from "@/lib/entryPageLayout";
-import { ERPVariantRow, groupVariantsByProduct } from "@/components/ERPVariantSearchDropdown";
+import { SEARCH_CHIP, SEARCH_COMMAND_PRICE, SEARCH_COMMAND_ROW, searchStockChip } from "@/lib/searchRowStyles";
+import { formatSearchMrpList } from "@/utils/saleBillWholesaleSearch";
 import { CameraScanButton } from "@/components/CameraBarcodeScannerDialog";
 import {
   buildSaleOrderProductGroupKey,
   type SaleOrderProductSearchGroup,
   type SaleOrderVariantSearchResult,
 } from "@/utils/saleOrderProductSearch";
+
+/** Colour names shown on a search row before "+N colours". */
+const MAX_COLOUR_CHIPS = 5;
+
+function formatRupees(n: number): string {
+  return Number.isInteger(n) ? String(n) : n.toFixed(2);
+}
+
+/** Distinct MRPs of an article's sizes, lowest first; 0 / blank left out. */
+function distinctSearchMrps(variants: readonly { mrp?: number | null }[]): number[] {
+  const byPaise = new Map<number, number>();
+  for (const v of variants) {
+    const mrp = Number(v.mrp) || 0;
+    if (mrp <= 0) continue;
+    const paise = Math.round(mrp * 100);
+    if (!byPaise.has(paise)) byPaise.set(paise, paise / 100);
+  }
+  return [...byPaise.values()].sort((a, b) => a - b);
+}
 
 export interface EntryBillProductSearchBarProps {
   entryMode: "grid" | "inline";
@@ -54,6 +74,8 @@ export interface EntryBillProductSearchBarProps {
   newestFirst?: boolean;
   /** Shows a sort icon on the search row that flips the line order. */
   onNewestFirstChange?: (newestFirst: boolean) => void;
+  /** MRP shops: the search list shows MRP as the main price, sale price small beside it. */
+  showMrp?: boolean;
 }
 
 export function EntryBillProductSearchBar({
@@ -84,6 +106,7 @@ export function EntryBillProductSearchBar({
   onAddNewProduct,
   newestFirst = true,
   onNewestFirstChange,
+  showMrp = false,
 }: EntryBillProductSearchBarProps) {
   const visibleGroups = productSearchGroups.slice(0, displayLimit);
   const visibleResults = popoverSearchResults.slice(0, displayLimit);
@@ -213,7 +236,13 @@ export function EntryBillProductSearchBar({
                 )}
                 <CommandGroup>
                   {entryMode === "grid"
-                    ? visibleGroups.map((group) => (
+                    ? visibleGroups.map((group) => {
+                        const mrps = distinctSearchMrps(group.variants);
+                        const salePrice = Number(group.representative.sale_price) || 0;
+                        const mainMrp = showMrp && mrps.length > 0;
+                        const colours = group.colors.filter((c) => c && c.trim() && c.trim() !== "-");
+                        const shownColours = colours.slice(0, MAX_COLOUR_CHIPS);
+                        return (
                         <CommandItem
                           key={`${buildSaleOrderProductGroupKey(group.representative, searchInput)}-${group.productIds.join("-")}`}
                           onSelect={() => {
@@ -221,12 +250,13 @@ export function EntryBillProductSearchBar({
                             onOpenProductSearchChange(false);
                             onSearchInputChange("");
                           }}
-                          className="group p-0 cursor-pointer"
+                          className={cn(SEARCH_COMMAND_ROW, "px-4")}
+                          data-testid="entry-search-group-row"
                         >
-                          <div className="flex w-full flex-col gap-1 px-4 py-3">
+                          <div className="flex w-full flex-col gap-1">
                             <div className="flex items-center justify-between gap-2">
-                              <div className="flex min-w-0 items-center gap-2">
-                                <span className="truncate text-base font-bold text-foreground group-data-[selected=true]:text-white">
+                              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                <span className="truncate text-[16px] font-bold">
                                   {buildProductDisplayName({
                                     product_name: group.productName,
                                     brand: group.brand,
@@ -234,79 +264,121 @@ export function EntryBillProductSearchBar({
                                     category: group.category,
                                   })}
                                 </span>
-                                {group.size_range && (
-                                  <span className="shrink-0 rounded bg-blue-500/10 px-1.5 py-0.5 text-xs font-semibold text-blue-600 group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white">
-                                    {group.size_range}
-                                  </span>
-                                )}
-                                {group.colorCount > 0 && (
-                                  <span className="shrink-0 rounded border border-purple-200 bg-purple-50 px-1.5 py-0.5 text-[10px] font-semibold text-purple-700 group-data-[selected=true]:border-white/30 group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white">
-                                    {group.colorCount} color{group.colorCount === 1 ? "" : "s"}
-                                  </span>
-                                )}
-                                <span className="shrink-0 rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 group-data-[selected=true]:border-white/30 group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white">
-                                  {group.sizeCount} sizes
-                                </span>
+                                {group.size_range && <span className={SEARCH_CHIP.size}>{group.size_range}</span>}
+                                <span className={SEARCH_CHIP.size}>{group.sizeCount} sizes</span>
                               </div>
-                              <span className="shrink-0 text-base font-bold text-primary group-data-[selected=true]:text-white">
-                                ₹{(group.representative.sale_price || 0).toFixed(2)}
-                              </span>
+                              {/* MRP shops (Settings → Sale → MRP column on) price by MRP, so it is the big price
+                                  (Tausif, 26 Dec 2026); the sale price only shows small when it differs. */}
+                              <div className="flex shrink-0 flex-col items-end leading-tight">
+                                {mainMrp ? (
+                                  <>
+                                    <span
+                                      className="text-xl font-black tabular-nums text-orange-800 dark:text-orange-300 group-data-[selected=true]:text-yellow-300"
+                                      data-testid="entry-search-group-mrp"
+                                    >
+                                      {formatSearchMrpList(mrps)}
+                                    </span>
+                                    {salePrice > 0 && !mrps.some((m) => Math.abs(m - salePrice) < 0.005) && (
+                                      <span className="text-[13px] font-semibold tabular-nums text-green-800 dark:text-green-300 group-data-[selected=true]:text-green-300">
+                                        Sale ₹{salePrice.toFixed(2)}
+                                      </span>
+                                    )}
+                                  </>
+                                ) : (
+                                  <span className={cn("text-xl font-black tabular-nums", SEARCH_COMMAND_PRICE)}>
+                                    ₹{salePrice.toFixed(2)}
+                                  </span>
+                                )}
+                              </div>
                             </div>
-                            <div className="flex items-center justify-between gap-2 text-sm">
-                              <div className="flex flex-wrap gap-2 text-muted-foreground group-data-[selected=true]:text-white/85">
-                                {group.style && <span>{group.style}</span>}
-                                {group.brand && <span>{group.brand}</span>}
+                            <div className="flex items-center justify-between gap-2 text-[13px] font-semibold">
+                              <div className="flex flex-wrap gap-1">
+                                {group.brand && <span className={SEARCH_CHIP.brand}>{group.brand}</span>}
+                                {group.style && <span className={SEARCH_CHIP.style}>{group.style}</span>}
+                                {shownColours.map((c) => (
+                                  <span key={c} className={SEARCH_CHIP.color}>
+                                    {c}
+                                  </span>
+                                ))}
+                                {colours.length > shownColours.length && (
+                                  <span className={SEARCH_CHIP.color}>+{colours.length - shownColours.length} colours</span>
+                                )}
                               </div>
                               {!noStockRestriction && (
-                                <span
-                                  className={cn(
-                                    "shrink-0 rounded-md border px-2.5 py-1 text-base font-bold tabular-nums",
-                                    group.totalStock > 0
-                                      ? "border-emerald-200 bg-emerald-100 text-emerald-800 group-data-[selected=true]:border-white/30 group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white"
-                                      : "border-red-200 bg-red-100 text-red-800 group-data-[selected=true]:border-white/30 group-data-[selected=true]:bg-white/20 group-data-[selected=true]:text-white",
-                                  )}
-                                >
+                                <span className={cn("whitespace-nowrap", searchStockChip(group.totalStock))}>
                                   Total Qty: {group.totalStock}
                                 </span>
                               )}
                             </div>
                           </div>
                         </CommandItem>
-                      ))
-                    : (() => {
-                        const grouped = groupVariantsByProduct(visibleResults);
-                        return grouped.flatMap((group) =>
-                          group.variants.map((result) => (
-                            <CommandItem
-                              key={result.id}
-                              onSelect={() => {
-                                onSelectResult(result as SaleOrderVariantSearchResult);
-                                onOpenProductSearchChange(false);
-                                onSearchInputChange("");
-                              }}
-                              className="group p-0 cursor-pointer"
-                            >
-                              <ERPVariantRow
-                                result={{
-                                  id: result.id!,
-                                  product_id: result.product_id,
-                                  product_name: result.product_name,
-                                  brand: result.brand,
-                                  category: result.category,
-                                  style: result.style,
-                                  color: result.color || "",
-                                  size: result.size,
-                                  barcode: result.barcode,
-                                  sale_price: result.sale_price,
-                                  mrp: result.mrp,
-                                  stock_qty: result.stock_qty || 0,
-                                }}
-                                showProductName
-                              />
-                            </CommandItem>
-                          )),
                         );
-                      })()}
+                      })
+                    : visibleResults.map((result) => {
+                        const mrp = Number(result.mrp) || 0;
+                        const sale = Number(result.sale_price) || 0;
+                        const mainMrp = showMrp && mrp > 0;
+                        const colour = result.color && result.color.trim() !== "-" ? result.color : "";
+                        return (
+                          <CommandItem
+                            key={result.id}
+                            onSelect={() => {
+                              onSelectResult(result);
+                              onOpenProductSearchChange(false);
+                              onSearchInputChange("");
+                            }}
+                            className={cn(SEARCH_COMMAND_ROW, "px-4")}
+                            data-testid="entry-search-variant-row"
+                          >
+                            <div className="flex w-full flex-col gap-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="truncate text-[16px] font-bold">
+                                  {buildProductDisplayName({
+                                    product_name: result.product_name,
+                                    brand: result.brand,
+                                    style: result.style,
+                                    category: result.category,
+                                  })}
+                                </span>
+                                <span
+                                  className={cn(
+                                    "shrink-0 text-xl font-black tabular-nums",
+                                    mainMrp
+                                      ? "text-orange-800 dark:text-orange-300 group-data-[selected=true]:text-yellow-300"
+                                      : SEARCH_COMMAND_PRICE,
+                                  )}
+                                >
+                                  {mainMrp ? `MRP ₹${formatRupees(mrp)}` : `₹${sale.toFixed(2)}`}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between gap-2 text-[13px] font-semibold">
+                                <div className="flex flex-wrap gap-1">
+                                  {result.brand && <span className={SEARCH_CHIP.brand}>{result.brand}</span>}
+                                  {colour && <span className={SEARCH_CHIP.color}>{colour}</span>}
+                                  {result.size && <span className={SEARCH_CHIP.size}>Size: {result.size}</span>}
+                                  {result.barcode && <span className={cn(SEARCH_CHIP.matched, "font-mono")}>{result.barcode}</span>}
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  {mainMrp
+                                    ? sale > 0 && Math.abs(sale - mrp) >= 0.005 && (
+                                        <span className="tabular-nums text-green-800 dark:text-green-300 group-data-[selected=true]:text-green-300">
+                                          Sale ₹{sale.toFixed(2)}
+                                        </span>
+                                      )
+                                    : mrp > 0 && Math.abs(mrp - sale) >= 0.005 && (
+                                        <span className="tabular-nums text-orange-800 dark:text-orange-300 group-data-[selected=true]:text-yellow-300">
+                                          MRP ₹{formatRupees(mrp)}
+                                        </span>
+                                      )}
+                                  {!noStockRestriction && (
+                                    <span className={searchStockChip(result.stock_qty || 0)}>Stock: {result.stock_qty || 0}</span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </CommandItem>
+                        );
+                      })}
                 </CommandGroup>
               </CommandList>
             </Command>
