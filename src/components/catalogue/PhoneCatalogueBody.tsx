@@ -10,6 +10,7 @@ import { CatalogueProductSearch } from "@/components/catalogue/CatalogueProductS
 import { isNativeApp } from "@/lib/nativeFiles";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { useProductFieldSettings } from "@/hooks/useSettings";
 import {
   cataloguePriceLine,
   catalogueStockStatus,
@@ -33,6 +34,12 @@ const STOCK_BADGE = {
   low: "bg-amber-100 text-amber-800",
   out: "bg-red-100 text-red-700",
 } as const;
+/** The "All" chip of the department row (no department is spelled like this). */
+const ALL_DEPARTMENTS = "\u0000all";
+/** GENTS → Gents on the chip (the filter still uses the stored name). */
+function departmentChipLabel(name: string): string {
+  return name.toLowerCase().replace(/(^|[\s/-])(\p{L})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase());
+}
 const PDF_LAYOUTS: CatalogueLayout[] = ["3x3", "2x2"];
 
 const PRICE_MODES: Array<{ key: CataloguePriceMode; label: string }> = [
@@ -64,6 +71,12 @@ export function PhoneCatalogueBody({
   const priceModes = noSalePrice ? PRICE_MODES.filter((m) => m.key === "mrp" || m.key === "none") : PRICE_MODES;
   const [photo, setPhoto] = useState<{ url: string; name: string } | null>(null);
   const [previewFiles, setPreviewFiles] = useState<File[] | null>(null);
+
+  // Department (Gents / Ladies / Kids …) is the product's Style field; a shop that renamed that
+  // field in Settings → Product sees its own name here.
+  const styleField = useProductFieldSettings().style;
+  const departmentLabel = styleField?.label && styleField.label !== "Style" ? styleField.label : "Department";
+  const departmentNames = styleField?.enabled === false ? [] : c.options?.departments ?? [];
 
   const multiTrigger = "h-11 rounded-xl border-slate-300 text-sm font-medium text-slate-800";
   const openPreview = async () => {
@@ -148,6 +161,32 @@ export function PhoneCatalogueBody({
             >
               Clear ticks
             </button>
+          </div>
+        )}
+        {departmentNames.length > 0 && (
+          <div className="-mx-3 flex items-center gap-1.5 overflow-x-auto px-3 pb-0.5" role="group" aria-label={departmentLabel} data-testid="fs-catalogue-department">
+            <span className="shrink-0 text-[13px] font-semibold text-slate-600">{departmentLabel}</span>
+            {[ALL_DEPARTMENTS, ...departmentNames].map((d) => {
+              const all = d === ALL_DEPARTMENTS;
+              const on = all ? c.departments.length === 0 : c.departments.includes(d);
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() =>
+                    c.setDepartments(all ? [] : on ? c.departments.filter((x) => x !== d) : [...c.departments, d])
+                  }
+                  className={cn(
+                    "h-9 shrink-0 rounded-full border px-3 text-[13px] font-semibold",
+                    on ? "border-indigo-700 bg-indigo-700 text-white" : "border-slate-300 bg-white text-slate-700",
+                  )}
+                  data-testid={all ? "fs-catalogue-department-all" : "fs-catalogue-department-chip"}
+                >
+                  {all ? "All" : departmentChipLabel(d)}
+                </button>
+              );
+            })}
           </div>
         )}
         <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5" role="group" aria-label="Stock filter">
