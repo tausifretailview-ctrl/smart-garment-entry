@@ -100,4 +100,13 @@ describe("Clean Dashboard not on phones", () => {
     setScreen(852, 393);
     expect(isCleanDashboardShown({ clean_dashboard: true })).toBe(false);
   });
+
+  it("shows on a phone in Desktop View only when the shop turns on that switch", () => {
+    setScreen(393, 852);
+    const on = { clean_dashboard: true, clean_dashboard_phone_desktop_view: true };
+    expect(isCleanDashboardShown(on, true)).toBe(true);
+    expect(isCleanDashboardShown(on, false)).toBe(false);
+    expect(isCleanDashboardShown({ clean_dashboard: true }, true)).toBe(false);
+    expect(isCleanDashboardShown({ clean_dashboard_phone_desktop_view: true }, true)).toBe(false);
+  });
 });

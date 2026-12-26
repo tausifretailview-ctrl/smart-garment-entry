@@ -382,6 +382,7 @@ interface SaleSettings {
   clean_dashboard?: boolean;
   /** With Clean Dashboard on: hide the "Overview" (figures) tab on home, buttons only. */
   clean_dashboard_hide_overview?: boolean;
+  clean_dashboard_phone_desktop_view?: boolean;
   /** Settings > Product: Industrial mode (Platform Admin feature `industrial_mode` + this switch). */
   industrial_mode?: IndustrialModeConfig;
   /** Settings > WhatsApp: gift voucher buttons (off until turned on). */
@@ -1702,6 +1703,30 @@ export default function Settings() {
                       <span className="block text-sm font-medium">Hide Overview tab</span>
                       <span className="block text-xs font-normal text-muted-foreground">
                         Home shows only the colour buttons. The Buttons / Overview switch and the figures page are removed for every user of this shop.
+                      </span>
+                    </Label>
+                  </div>
+                )}
+                {settings.sale_settings?.clean_dashboard === true && (
+                  <div className="mt-2 ml-4 flex items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+                    <Checkbox
+                      id="clean_dashboard_phone_desktop_view"
+                      className="mt-0.5"
+                      checked={settings.sale_settings?.clean_dashboard_phone_desktop_view === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            clean_dashboard_phone_desktop_view: checked === true,
+                          },
+                        })
+                      }
+                    />
+                    <Label htmlFor="clean_dashboard_phone_desktop_view" className="cursor-pointer">
+                      <span className="block text-sm font-medium">Also on phone in Desktop View</span>
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        Phones and the mobile app show the colour buttons too when “Switch to Desktop View” is on. The normal mobile home stays as it is.
                       </span>
                     </Label>
                   </div>

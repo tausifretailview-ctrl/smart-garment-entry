@@ -6,6 +6,7 @@
  * so the Settings page (which saves sale_settings whole) cannot overwrite the choice.
  */
 import { Capacitor } from "@capacitor/core";
+import { isForceDesktopViewEnabled } from "@/lib/desktopViewPreference";
 import { getMenuPermissionForPath } from "@/lib/menuPermissions";
 
 export const CLEAN_DASHBOARD_KEY = "clean_dashboard";
@@ -106,9 +107,23 @@ export function isPhoneForCleanDashboard(): boolean {
   return Math.min(window.screen.width, window.screen.height) < 768;
 }
 
-/** Clean Dashboard as shown on this device: the shop setting, but never on a phone. */
-export function isCleanDashboardShown(saleSettings: unknown): boolean {
-  return isCleanDashboardEnabled(saleSettings) && !isPhoneForCleanDashboard();
+export const CLEAN_PHONE_DESKTOP_KEY = "clean_dashboard_phone_desktop_view";
+
+/** Settings → Company "Also on phone in Desktop View" (with Clean Dashboard on, off by default). */
+export function isCleanOnPhoneDesktopView(saleSettings: unknown): boolean {
+  if (!isCleanDashboardEnabled(saleSettings)) return false;
+  return (saleSettings as Record<string, unknown>)[CLEAN_PHONE_DESKTOP_KEY] === true;
+}
+
+/**
+ * Clean Dashboard as shown on this device: the shop setting, but not on a phone, unless the shop
+ * turned on "Also on phone in Desktop View" and the phone is in "Switch to Desktop View".
+ * The normal mobile home is never replaced.
+ */
+export function isCleanDashboardShown(saleSettings: unknown, forceDesktopView = isForceDesktopViewEnabled()): boolean {
+  if (!isCleanDashboardEnabled(saleSettings)) return false;
+  if (!isPhoneForCleanDashboard()) return true;
+  return forceDesktopView && isCleanOnPhoneDesktopView(saleSettings);
 }
 
 export const CLEAN_HIDE_OVERVIEW_KEY = "clean_dashboard_hide_overview";

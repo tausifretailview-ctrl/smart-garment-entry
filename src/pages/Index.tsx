@@ -3,6 +3,7 @@ import { WholesaleLauncher } from "@/components/dashboard/WholesaleLauncher";
 import { LAUNCHER_VIEW_KEY, isWholesaleDashboardEnabled } from "@/lib/wholesaleLauncher";
 import { CleanDashboard } from "@/components/dashboard/CleanDashboard";
 import { isCleanDashboardShown, isCleanOverviewHidden } from "@/lib/cleanDashboard";
+import { useForceDesktopView } from "@/hooks/useDesktopViewPreference";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { flushSync } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1539,7 +1540,8 @@ const DashboardContent = () => {
   const { data: settings } = useSettings();
   const saleSettings = (settings as { sale_settings?: unknown } | null)?.sale_settings;
   /** Settings → Company "Clean Dashboard": the board of chosen buttons (wins over the Apps launcher). Not on phones. */
-  const cleanOn = isCleanDashboardShown(saleSettings);
+  const forceDesktopView = useForceDesktopView();
+  const cleanOn = isCleanDashboardShown(saleSettings, forceDesktopView);
   const launcherOn = cleanOn || isWholesaleDashboardEnabled(saleSettings);
   /** Settings → Company "Hide Overview tab": only the buttons, no figures page. */
   const overviewHidden = cleanOn && isCleanOverviewHidden(saleSettings);
