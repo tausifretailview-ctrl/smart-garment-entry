@@ -1,6 +1,6 @@
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { generateVoucherNumber, insertVoucherRetryingNumber } from "@/utils/voucherNumberRetry";
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useCallback, useState, useEffect, useRef, useMemo } from "react";
 import { getAccountingEngineSettingsRow } from "@/lib/data/orgSettings";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -87,6 +87,7 @@ import {
 import { ChequePrintDialog } from "@/components/ChequePrintDialog";
 import { SupplierCnOffsetDialog } from "@/components/accounts/SupplierCnOffsetDialog";
 import { explainSupplierCnOffset, fetchSupplierCnNotes } from "@/utils/supplierCnOffsetDetails";
+import { applySupplierCnsToBills, planSupplierCnAllocation } from "@/utils/supplierCnAdjust";
 import { SupplierPaymentHistoryWindow } from "@/components/accounts/SupplierPaymentHistoryWindow";
 import { useUserRoles } from "@/hooks/useUserRoles";
 import { useAuth } from "@/contexts/AuthContext";
@@ -137,6 +138,16 @@ const EMPTY_SUPPLIER_SNAPSHOT = (supplierId: string): SupplierBalanceSnapshot =>
 /** Columns the Accounts voucher list caches (see Accounts / useAccountsVoucherData). */
 const SAVED_VOUCHER_COLUMNS =
   "id, voucher_number, voucher_date, voucher_type, total_amount, description, reference_type, reference_id, payment_method, discount_amount, discount_reason, created_at, created_by, category, paid_by, receipt_number";
+
+/** Screens that show purchase returns / CN credit, refreshed after a CN is adjusted here. */
+const SUPPLIER_CN_QUERY_KEYS = [
+  "supplier-adjusted-outstanding-credit",
+  "purchase-returns",
+  "purchase-return-linked-bills",
+  "purchase-return-bill-adjusts",
+  "unpaid-supplier-bills",
+  "floating-supplier-ledger",
+];
 
 interface SupplierPaymentTabProps {
   organizationId: string;
@@ -198,6 +209,8 @@ export function SupplierPaymentTab({
   const [isAdvancePayment, setIsAdvancePayment] = useState(false);
   /** Advance payments ticked to adjust against the selected bills. */
   const [selectedAdvanceIds, setSelectedAdvanceIds] = useState<string[]>([]);
+  /** Purchase return credit notes ticked to adjust against the selected bills. */
+  const [selectedCnKeys, setSelectedCnKeys] = useState<string[]>([]);
   const savingRef = useRef(false);
 
   // Search
@@ -504,27 +517,62 @@ export function SupplierPaymentTab({
   const advanceEntries = advanceSummary?.entries ?? [];
   const advanceTotalAvailable = advanceSummary?.totalAvailable ?? 0;
 
-  /** Ticked advances spread over ticked bills: oldest advance first, oldest bill first. */
+  /** Ticked bills, oldest first: where ticked credit notes and advances go. */
+  const creditTargetBills = useMemo(
+    () =>
+      (supplierBills ?? [])
+        .filter((b) => selectedSupplierBillIds.includes(b.id))
+        .sort((a, b) => String(a.bill_date || "").localeCompare(String(b.bill_date || "")))
+        .map((b) => ({
+          billId: b.id as string,
+          billRef: (b.supplier_invoice_no || b.software_bill_no || b.id.slice(0, 8)) as string,
+          pending:
+            safeMapGet<SupplierBillOutstandingBreakdown>(billOutstandingMap, b.id)?.rawOutstanding ??
+            getSupplierBillRawOutstanding(b, voucherPaidByBill),
+        })),
+    [supplierBills, selectedSupplierBillIds, billOutstandingMap, voucherPaidByBill],
+  );
+
+  /** Ticked credit notes on ticked bills (one note = one bill). Placed before the advances. */
+  const cnPlan = useMemo(
+    () => planSupplierCnAllocation(cnDetails.notes.filter((n) => selectedCnKeys.includes(n.key)), creditTargetBills),
+    [cnDetails.notes, selectedCnKeys, creditTargetBills],
+  );
+  const cnByBill = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of cnPlan) m.set(p.billId, roundMoney((m.get(p.billId) || 0) + p.amount));
+    return m;
+  }, [cnPlan]);
+  const cnAppliedTotal = useMemo(() => roundMoney(cnPlan.reduce((s, p) => s + p.amount, 0)), [cnPlan]);
+
+  /** Ticked advances spread over what the credit notes leave: oldest advance first, oldest bill first. */
   const advancePlan = useMemo(() => {
-    if (selectedAdvanceIds.length === 0 || selectedSupplierBillIds.length === 0) return [];
+    if (selectedAdvanceIds.length === 0 || creditTargetBills.length === 0) return [];
     const advances = advanceEntries.filter((a) => selectedAdvanceIds.includes(a.voucherId));
-    const bills = (supplierBills ?? [])
-      .filter((b) => selectedSupplierBillIds.includes(b.id))
-      .sort((a, b) => String(a.bill_date || "").localeCompare(String(b.bill_date || "")))
-      .map((b) => ({
-        billId: b.id,
-        billRef: b.supplier_invoice_no || b.software_bill_no || b.id.slice(0, 8),
-        pending:
-          safeMapGet<SupplierBillOutstandingBreakdown>(billOutstandingMap, b.id)?.rawOutstanding ??
-          getSupplierBillRawOutstanding(b, voucherPaidByBill),
-      }));
-    return planAdvanceAllocation(advances, bills);
-  }, [selectedAdvanceIds, selectedSupplierBillIds, advanceEntries, supplierBills, billOutstandingMap, voucherPaidByBill]);
+    return planAdvanceAllocation(
+      advances,
+      creditTargetBills.map((b) => ({ ...b, pending: roundMoney(b.pending - (cnByBill.get(b.billId) || 0)) })),
+    );
+  }, [selectedAdvanceIds, advanceEntries, creditTargetBills, cnByBill]);
   const advanceByBill = useMemo(() => advancePlanTotalsByBill(advancePlan), [advancePlan]);
   const advanceAppliedTotal = useMemo(
     () => roundMoney(advancePlan.reduce((s, p) => s + p.amount, 0)),
     [advancePlan],
   );
+  /** Credit notes + advances that come off Pay now (no money is paid for these). */
+  const creditAppliedTotal = roundMoney(cnAppliedTotal + advanceAppliedTotal);
+  const creditOnBill = useCallback(
+    (billId: string) => roundMoney((cnByBill.get(billId) || 0) + (advanceByBill.get(billId) || 0)),
+    [cnByBill, advanceByBill],
+  );
+
+  // Ticked credit notes that are no longer listed (supplier changed, CN used) drop out.
+  useEffect(() => {
+    setSelectedCnKeys((prev) => {
+      const next = prev.filter((key) => cnDetails.notes.some((n) => n.key === key && n.returnId));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [cnDetails.notes]);
 
   // Ticked advances that are no longer listed (supplier changed, advance used) drop out.
   useEffect(() => {
@@ -553,23 +601,15 @@ export function SupplierPaymentTab({
         0,
       );
 
-  const getSelectedCreditApplied = () =>
-    (supplierBills ?? [])
-      .filter((bill) => selectedSupplierBillIds.includes(bill.id))
-      .reduce(
-        (sum, bill) => sum + (safeMapGet<SupplierBillOutstandingBreakdown>(billOutstandingMap, bill.id)?.creditAllocated ?? 0),
-        0,
-      );
-
   // Auto-fill settlement amount when bills are selected
   useEffect(() => {
     if (selectedSupplierBillIds.length > 0 && supplierBills) {
-      const full = Math.max(0, getSelectedPayableTotal() - advanceAppliedTotal);
+      const full = Math.max(0, getSelectedPayableTotal() - creditAppliedTotal);
       const target = autoFillTargetRef.current;
       autoFillTargetRef.current = null;
       setAmount((target != null ? Math.min(full, target) : full).toFixed(2));
     }
-  }, [selectedSupplierBillIds, supplierBills, billOutstandingMap, advanceAppliedTotal]);
+  }, [selectedSupplierBillIds, supplierBills, billOutstandingMap, creditAppliedTotal]);
 
   useEffect(() => {
     const pct = Number(discountPercent);
@@ -595,6 +635,7 @@ export function SupplierPaymentTab({
     setTransactionId("");
     setIsAdvancePayment(false);
     setSelectedAdvanceIds([]);
+    setSelectedCnKeys([]);
   };
 
   const createVoucher = useMutation({
@@ -617,12 +658,20 @@ export function SupplierPaymentTab({
         supplierNameById.get(referenceId) ||
         "";
 
-      const plannedAdvance = usingAdvance ? advanceAppliedTotal : 0;
+      const usingCn = cnPlan.length > 0;
+      const plannedCredit = creditAppliedTotal;
       const cashPartWanted = breakdown.settlement > 0;
       const advanceOnly = isAdvancePayment && selectedSupplierBillIds.length === 0;
 
       // Checks for the cash part come before anything is saved.
-      if (!usingAdvance && breakdown.settlement <= 0) throw new Error("Please enter a valid settlement amount");
+      if (selectedCnKeys.length > cnPlan.length) {
+        throw new Error(
+          usingCn
+            ? "A ticked CN has no bill left to go on. Tick another bill or untick the CN"
+            : "Tick the bill to adjust the CN on, or untick the CN",
+        );
+      }
+      if (!usingAdvance && !usingCn && breakdown.settlement <= 0) throw new Error("Please enter a valid settlement amount");
       if (cashPartWanted) {
         if (breakdown.discount > 0 && !discountReason.trim()) {
           throw new Error("Please enter a discount reason");
@@ -636,11 +685,11 @@ export function SupplierPaymentTab({
           throw new Error("Supplier has credit / overpayment balance — no payment required");
         }
         if (selectedSupplierBillIds.length > 0) {
-          const selectedPayable = roundMoney(getSelectedPayableTotal() - plannedAdvance);
+          const selectedPayable = roundMoney(getSelectedPayableTotal() - plannedCredit);
           if (selectedPayable <= SUPPLIER_MIN_PENDING_RUPEE) {
             throw new Error(
-              usingAdvance
-                ? "Selected bills are fully covered by the advance — set Amount to 0"
+              plannedCredit > 0
+                ? `Selected bills are fully covered by the ${usingCn ? (usingAdvance ? "CN and advance" : "CN") : "advance"} — set Amount to 0`
                 : "Selected bills are fully covered by credit notes — no cash payment needed",
             );
           }
@@ -664,13 +713,13 @@ export function SupplierPaymentTab({
         }
       }
 
+      const billRefById = new Map(creditTargetBills.map((b) => [b.billId, b.billRef]));
+      /** Last step, after the payment is saved: put the ticked credit notes on their bills. */
+      const adjustTickedCns = () => applySupplierCnsToBills(supabase, organizationId, cnPlan, billRefById);
+
       // 1) Advance first: move the ticked advance onto the ticked bills (no new money paid).
       let advanceAdjusted = 0;
       if (usingAdvance) {
-        const billRefById = new Map<string, string>();
-        for (const b of supplierBills ?? []) {
-          billRefById.set(b.id, b.supplier_invoice_no || b.software_bill_no || b.id.slice(0, 8));
-        }
         const res = await applySupplierAdvanceToBills(supabase, {
           organizationId,
           supplierId: referenceId,
@@ -683,7 +732,9 @@ export function SupplierPaymentTab({
         advanceAdjusted = res.adjusted;
       }
       if (!cashPartWanted) {
-        return { savedVoucherRows: [] as SupplierVoucherCacheRow[], advanceAdjusted };
+        const cn = await adjustTickedCns();
+        if (cn.error && cn.adjusted <= 0 && advanceAdjusted <= 0) throw cn.error;
+        return { savedVoucherRows: [] as SupplierVoucherCacheRow[], advanceAdjusted, cn };
       }
 
       // 2) Cash / bank part for what the advance did not cover.
@@ -718,7 +769,7 @@ export function SupplierPaymentTab({
           const netDue = roundMoney(
             (safeMapGet<SupplierBillOutstandingBreakdown>(billOutstandingMap, billId)?.rawOutstanding ??
               getSupplierBillRawOutstanding(bill, voucherPaidByBill)) -
-              (usingAdvance ? advanceByBill.get(billId) || 0 : 0),
+              creditOnBill(billId),
           );
           const pool = remainingCash + remainingDiscount;
           if (pool <= 0 || netDue <= 0) continue;
@@ -892,23 +943,33 @@ export function SupplierPaymentTab({
           }
         }
       }
-      return { savedVoucherRows, advanceAdjusted };
+      return { savedVoucherRows, advanceAdjusted, cn: await adjustTickedCns() };
       } finally {
         savingRef.current = false;
       }
     },
-    onSuccess: ({ savedVoucherRows, advanceAdjusted }) => {
-      if (advanceAdjusted > 0 && (savedVoucherRows?.length ?? 0) === 0) {
-        toast.success(`Advance ₹${advanceAdjusted.toFixed(2)} adjusted against the selected bills`);
-      } else if (advanceAdjusted > 0) {
-        toast.success(`Advance ₹${advanceAdjusted.toFixed(2)} adjusted and payment recorded`);
+    onSuccess: ({ savedVoucherRows, advanceAdjusted, cn }) => {
+      const adjustedText = [
+        cn.adjusted > 0 && `CN ₹${cn.adjusted.toFixed(2)}`,
+        advanceAdjusted > 0 && `Advance ₹${advanceAdjusted.toFixed(2)}`,
+      ].filter(Boolean).join(" and ");
+      if (adjustedText && (savedVoucherRows?.length ?? 0) === 0) {
+        toast.success(`${adjustedText} adjusted against the selected bills`);
+      } else if (adjustedText) {
+        toast.success(`${adjustedText} adjusted and payment recorded`);
       } else {
         toast.success("Payment recorded successfully");
+      }
+      if (cn.error) {
+        toast.error(`A credit note could not be adjusted and is still pending: ${cn.error.message}`, { duration: 15000 });
       }
       if (organizationId) prependVouchersToCache(queryClient, organizationId, savedVoucherRows ?? []);
       void queryClient.invalidateQueries({ queryKey: ["supplier-advances", organizationId] });
       // Purchase dashboard (open or closed), supplier dues, ledger, payment list; pings other tabs.
       invalidateSupplierPaymentQueries(queryClient, organizationId);
+      if (cn.adjusted > 0) {
+        for (const key of SUPPLIER_CN_QUERY_KEYS) void queryClient.invalidateQueries({ queryKey: [key] });
+      }
       resetForm();
     },
     onError: (error: any) => {
@@ -994,11 +1055,15 @@ export function SupplierPaymentTab({
   const billGridMaxHeight = useMemo(
     () =>
       resolvePaymentPickerGridHeight({
-        rowCount: payableBills.length,
+        // Credit note and advance rows (with their heading rows) are part of the same grid.
+        rowCount:
+          payableBills.length +
+          (cnDetails.notes.length > 0 ? cnDetails.notes.length + 3 : 0) +
+          (advanceEntries.length > 0 ? advanceEntries.length + 1 : 0),
         compact,
         fullPage,
       }),
-    [payableBills.length, compact, fullPage],
+    [payableBills.length, cnDetails.notes.length, advanceEntries.length, compact, fullPage],
   );
   const billGridMinHeight = fullPage ? 320 : 200;
 
@@ -1068,6 +1133,7 @@ export function SupplierPaymentTab({
     const placed = ids.reduce((sum, id) => sum + plan[id], 0);
     setIsAdvancePayment(false);
     setSelectedAdvanceIds([]);
+    setSelectedCnKeys([]);
     autoFillTargetRef.current = placed;
     setSelectedSupplierBillIds(ids);
     if (placed < total) toast.info(`Only ${formatPayRupee(placed)} is pending on these bills`);
@@ -1084,14 +1150,14 @@ export function SupplierPaymentTab({
       const due = roundMoney(
         (row?.netPayable ??
           safeMapGet<SupplierBillOutstandingBreakdown>(billOutstandingMap, billId)?.rawOutstanding ??
-          getSupplierBillRawOutstanding(bill, voucherPaidByBill)) - Number(advanceByBill.get(billId) || 0),
+          getSupplierBillRawOutstanding(bill, voucherPaidByBill)) - creditOnBill(billId),
       );
       const take = Math.max(0, Math.min(pool, due));
       out.set(billId, take);
       pool = roundToRupee(pool - take);
     }
     return out;
-  }, [selectedSupplierBillIds, allBillRows, supplierBills, billOutstandingMap, voucherPaidByBill, advanceByBill, paymentBreakdown.settlement]);
+  }, [selectedSupplierBillIds, allBillRows, supplierBills, billOutstandingMap, voucherPaidByBill, creditOnBill, paymentBreakdown.settlement]);
 
   /** Bill / paid / CN / pending totals of the ticked bills (grid footer). */
   const selectedBillTotals = useMemo(() => {
@@ -1112,6 +1178,8 @@ export function SupplierPaymentTab({
     }
   }, [discountPercent, discountAmount, discountReason, paymentBreakdown.discount]);
 
+  const creditLabel = [cnAppliedTotal > 0 && "CN", advanceAppliedTotal > 0 && "Advance"].filter(Boolean).join(" & ");
+
   /** Save button: voucher card on a wide page, bottom bar in one column. */
   const saveButton = (
               <div className="space-y-2">
@@ -1131,10 +1199,10 @@ export function SupplierPaymentTab({
                   <Check className="h-4 w-4" />
                   {createVoucher.isPending
                     ? "Recording..."
-                    : advanceAppliedTotal > 0 && paymentBreakdown.settlement <= 0
-                      ? "Adjust Advance"
-                      : advanceAppliedTotal > 0
-                        ? "Adjust Advance + Record Payment"
+                    : creditAppliedTotal > 0 && paymentBreakdown.settlement <= 0
+                      ? `Adjust ${creditLabel}`
+                      : creditAppliedTotal > 0
+                        ? `Adjust ${creditLabel} + Pay`
                         : isAdvancePayment && selectedSupplierBillIds.length === 0
                           ? "Record Advance"
                           : "Record Payment"}
@@ -1394,7 +1462,7 @@ export function SupplierPaymentTab({
                           {billSortNewest ? "Newest first" : "Oldest first"}
                         </Button>
                         {selectedSupplierBillIds.length > 0 && (
-                        <Button type="button" variant="ghost" size="sm" className="h-8" onClick={() => { setSelectedSupplierBillIds([]); setSelectedAdvanceIds([]); setAmount(""); }}>
+                        <Button type="button" variant="ghost" size="sm" className="h-8" onClick={() => { setSelectedSupplierBillIds([]); setSelectedAdvanceIds([]); setSelectedCnKeys([]); setAmount(""); }}>
                           Clear
                         </Button>
                       )}
@@ -1431,7 +1499,8 @@ export function SupplierPaymentTab({
                               const isSelected = selectedSupplierBillIds.includes(bill.id);
                               const payNow = payNowByBill.get(bill.id) ?? 0;
                               const fromAdvance = Number(advanceByBill.get(bill.id) || 0);
-                              const isPart = isSelected && payNow + fromAdvance > 0 && payNow + fromAdvance < roundToRupee(netPayable);
+                              const fromCn = Number(cnByBill.get(bill.id) || 0);
+                              const isPart = isSelected && payNow + fromAdvance + fromCn > 0 && payNow + fromAdvance + fromCn < roundToRupee(netPayable);
                               return (
                                 <TableRow
                                   key={bill.id}
@@ -1483,12 +1552,15 @@ export function SupplierPaymentTab({
                                         <span className={cn("inline-block min-w-[4.25rem] rounded-md border-[1.5px] px-1.5 py-1", isPart ? "border-amber-500 bg-amber-50 text-amber-800 dark:bg-amber-950/30" : "border-indigo-600 text-indigo-800 dark:text-indigo-300")}>
                                           {Math.round(payNow).toLocaleString("en-IN")}
                                         </span>
+                                        {fromCn > 0 && (
+                                          <div className="pay-note mt-0.5 font-semibold text-emerald-700 dark:text-emerald-400">+ CN ₹{Math.round(fromCn).toLocaleString("en-IN")}</div>
+                                        )}
                                         {fromAdvance > 0 && (
                                           <div className="pay-note mt-0.5 font-semibold text-emerald-700 dark:text-emerald-400">+ adv ₹{Math.round(fromAdvance).toLocaleString("en-IN")}</div>
                                         )}
                                         {isPart && (
                                           <div className="pay-note mt-0.5 whitespace-normal font-semibold leading-tight text-amber-700 dark:text-amber-400">
-                                            part · {formatPayRupee(roundToRupee(netPayable) - payNow - fromAdvance)} left
+                                            part · {formatPayRupee(roundToRupee(netPayable) - payNow - fromAdvance - fromCn)} left
                                           </div>
                                         )}
                                       </>
@@ -1506,6 +1578,68 @@ export function SupplierPaymentTab({
                                 </TableCell>
                               </TableRow>
                             )}
+                            {cnDetails.notes.length > 0 && (
+                              <TableRow className="!bg-emerald-50 dark:!bg-emerald-950/30">
+                                <TableCell colSpan={cnCreditPool > 0 ? 10 : 9} className="pay-band py-1.5 font-extrabold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                                  Credit notes of this supplier ₹{cnCreditPool.toLocaleString("en-IN", { minimumFractionDigits: 2 })} —{" "}
+                                  {selectedSupplierBillIds.length > 0
+                                    ? "tick to take it off the selected bills"
+                                    : "select bills above, then tick a CN to adjust it"}
+                                </TableCell>
+                              </TableRow>
+                            )}
+                            {cnDetails.notes.map((note) => {
+                              const checked = selectedCnKeys.includes(note.key);
+                              const piece = cnPlan.find((p) => p.noteKey === note.key);
+                              const toggle = () => {
+                                if (!note.returnId) return;
+                                setSelectedCnKeys((prev) =>
+                                  prev.includes(note.key) ? prev.filter((k) => k !== note.key) : [...prev, note.key],
+                                );
+                              };
+                              return (
+                                <TableRow
+                                  key={note.key}
+                                  data-testid="sp-cn-row"
+                                  aria-disabled={!note.returnId}
+                                  className={cn(
+                                    "transition-colors",
+                                    note.returnId && "cursor-pointer",
+                                    checked ? "!bg-emerald-50 dark:!bg-emerald-900/30 shadow-[inset_3px_0_0_theme(colors.emerald.600)]" : "hover:bg-muted/60",
+                                  )}
+                                  onClick={toggle}
+                                >
+                                  <TableCell className="text-center">
+                                    {note.returnId && <PayRowCheck on={checked} tone="indigo" green label={`Adjust ${note.number}`} />}
+                                  </TableCell>
+                                  <TableCell className="pay-col-no" />
+                                  <TableCell>
+                                    <div className="font-extrabold text-emerald-800 dark:text-emerald-300">{note.number}</div>
+                                    <div className={cn("pay-sub", note.blockedReason ? "!overflow-visible !whitespace-normal leading-tight text-amber-700 dark:text-amber-400" : "text-slate-500 dark:text-slate-400")}>
+                                      {note.blockedReason ?? (note.originalBill ? `Return of ${note.originalBill}` : "Purchase return")}
+                                    </div>
+                                  </TableCell>
+                                  <TableCell className={cn("pay-col-date text-slate-600 dark:text-slate-300 whitespace-nowrap", payMoneyClass)}>
+                                    {note.date ? format(new Date(`${note.date}T12:00:00`), "dd/MM/yy") : "-"}
+                                  </TableCell>
+                                  <TableCell className="text-center"><PayAgeChip days={null} label="CN" /></TableCell>
+                                  <TableCell className={cn("pay-col-bill text-right whitespace-nowrap", payMoneyClass)}>{formatPayMoney(note.noteAmount)}</TableCell>
+                                  <TableCell className="pay-col-paid" />
+                                  {cnCreditPool > 0 && <TableCell />}
+                                  <TableCell className={cn("text-right font-extrabold text-emerald-700 dark:text-emerald-400 whitespace-nowrap", payMoneyClass)}>
+                                    −{formatPayMoney(note.available)}
+                                  </TableCell>
+                                  <TableCell className={cn("text-right font-bold text-emerald-700 dark:text-emerald-400", payMoneyClass)}>
+                                    {piece ? (
+                                      <>
+                                        <div className="whitespace-nowrap">−{Math.round(piece.amount).toLocaleString("en-IN")}</div>
+                                        <div className="pay-note font-semibold">on {creditTargetBills.find((b) => b.billId === piece.billId)?.billRef}</div>
+                                      </>
+                                    ) : checked ? "pick bill" : ""}
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })}
                             {advanceEntries.length > 0 && (
                               <TableRow className="!bg-emerald-50 dark:!bg-emerald-950/30">
                                 <TableCell colSpan={cnCreditPool > 0 ? 10 : 9} className="pay-band py-1.5 font-extrabold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
@@ -1589,11 +1723,19 @@ export function SupplierPaymentTab({
                     ) : (
                       <div className="border rounded-lg p-4 text-center text-muted-foreground bg-muted/30">No outstanding bills found for this supplier</div>
                     )}
-                    {selectedSupplierBillIds.length > 0 && getSelectedCreditApplied() > 0 && (
+                    {selectedSupplierBillIds.length > 0 && cnCreditPool > 0.005 && cnAppliedTotal <= 0 && (
                       <p className="text-xs text-emerald-700 dark:text-emerald-400">
-                        Unused supplier credit (not deducted from this payment): ₹{getSelectedCreditApplied().toFixed(2)}
+                        Unused supplier credit (not deducted from this payment): ₹{cnCreditPool.toFixed(2)}
+                        {cnDetails.notes.some((n) => n.returnId) && ". Tick a credit note under the bills to take it off Pay now."}
                       </p>
                     )}
+                    {cnPlan.filter((p) => p.leftOver > 0.005).map((p) => (
+                      <p key={p.noteKey} data-testid="sp-cn-leftover" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                        {p.noteNumber}: only ₹{p.amount.toFixed(2)} fits on bill {creditTargetBills.find((b) => b.billId === p.billId)?.billRef}. The other ₹{p.leftOver.toFixed(2)} stays as supplier
+                        credit but cannot be ticked again, because one CN goes on one bill. To use all of it, tick a bill with
+                        ₹{(p.amount + p.leftOver).toFixed(2)} or more pending.
+                      </p>
+                    ))}
                     {selectedSupplierBillIds.length === 0 && (
                       <label className="flex items-start gap-2 rounded-lg border border-dashed p-3 text-sm cursor-pointer">
                         <Checkbox
@@ -1630,6 +1772,7 @@ export function SupplierPaymentTab({
               <PaySummaryBox
                 lines={[
                   { label: `Bills ticked (${selectedSupplierBillIds.length})`, value: formatPayRupee(getSelectedPayableTotal()) },
+                  ...(cnAppliedTotal > 0 ? [{ label: "CN adjusted", value: `− ${formatPayRupee(cnAppliedTotal)}`, tone: "green" as const }] : []),
                   ...(advanceAppliedTotal > 0 ? [{ label: "Advance adjusted", value: `− ${formatPayRupee(advanceAppliedTotal)}`, tone: "green" as const }] : []),
                   ...(paymentBreakdown.discount > 0 ? [{ label: "Discount", value: `− ${formatPayRupee(paymentBreakdown.discount)}`, tone: "amber" as const }] : []),
                 ]}
@@ -1683,17 +1826,17 @@ export function SupplierPaymentTab({
                       const entered = roundToRupee(raw);
                       const maxAllowed =
                         selectedSupplierBillIds.length > 0
-                          ? roundToRupee(Math.max(0, getSelectedPayableTotal() - advanceAppliedTotal))
+                          ? roundToRupee(Math.max(0, getSelectedPayableTotal() - creditAppliedTotal))
                           : Infinity;
                       setAmount(Math.min(entered, maxAllowed).toFixed(2));
                     }}
-                    required={advanceAppliedTotal <= 0}
+                    required={creditAppliedTotal <= 0}
                     className={cn("no-uppercase h-11 border-2 pl-8 text-xl font-black tabular-nums", PAY_TONE.indigo.ring)}
                   />
                 </div>
-                {advanceAppliedTotal > 0 && (
+                {creditAppliedTotal > 0 && (
                   <p className="text-[10.5px] text-emerald-700 dark:text-emerald-400">
-                    ₹{advanceAppliedTotal.toFixed(2)} comes from advance. Enter only the extra cash/bank paid now, or 0.
+                    ₹{creditAppliedTotal.toFixed(2)} comes from {creditLabel.replace("Advance", "advance")}. Enter only the extra cash/bank paid now, or 0.
                   </p>
                 )}
               </div>

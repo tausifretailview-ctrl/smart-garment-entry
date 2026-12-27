@@ -75,3 +75,17 @@ export function buildPurchaseReturnAdjustByBillId(
   }
   return out;
 }
+
+export type BillPaymentDriftRow = { bill_id: string; drift_amount: number | null };
+
+/**
+ * `supplier_bill_payment_voucher_drift` lists bills whose paid amount differs from their payment
+ * vouchers. A return adjusted on the bill explains the difference; true when some bill has more.
+ */
+export function hasUnexplainedBillPaymentDrift(
+  drifts: BillPaymentDriftRow[],
+  returns: PurchaseReturnLinkedRow[],
+): boolean {
+  const returnCredit = buildAppliedReturnAdjustByBillIdMap(returns);
+  return drifts.some((d) => Math.abs((Number(d.drift_amount) || 0) - (returnCredit.get(d.bill_id) || 0)) > 0.5);
+}
