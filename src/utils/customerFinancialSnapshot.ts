@@ -37,6 +37,8 @@ const EMPTY_SNAPSHOT: CustomerFinancialSnapshot = {
  * with many vouchers/sales; 10 keeps us safe while still amortising round-trips.
  */
 const SNAPSHOT_BATCH_CHUNK = 10;
+/** Batch calls sent at the same time. */
+const SNAPSHOT_PARALLEL_CHUNKS = 3;
 
 /**
  * Above this many ids, one set-based get_customer_financial_snapshot_all call beats
@@ -267,8 +269,13 @@ export async function fetchCustomerFinancialSnapshotMap(
   }
 
   try {
+    const chunks: string[][] = [];
     for (let i = 0; i < pending.length; i += SNAPSHOT_BATCH_CHUNK) {
-      const chunk = pending.slice(i, i + SNAPSHOT_BATCH_CHUNK);
+      chunks.push(pending.slice(i, i + SNAPSHOT_BATCH_CHUNK));
+    }
+    // A few chunks at a time, not one after another: a 20-customer picker waited for two 0.3 s
+    // calls in a row (27 Dec 2026).
+    const runChunk = async (chunk: string[]) => {
       try {
         const { data, error } = await (client.rpc as any)("get_customer_financial_snapshot_batch", {
           p_organization_id: organizationId,
@@ -291,6 +298,9 @@ export async function fetchCustomerFinancialSnapshotMap(
       } catch (err) {
         console.warn("customer financial snapshot chunk failed (treated as empty):", err);
       }
+    };
+    for (let i = 0; i < chunks.length; i += SNAPSHOT_PARALLEL_CHUNKS) {
+      await Promise.all(chunks.slice(i, i + SNAPSHOT_PARALLEL_CHUNKS).map(runChunk));
     }
   } catch (err) {
     console.error("[customerFinancialSnapshot] batch map fetch failed", err);
