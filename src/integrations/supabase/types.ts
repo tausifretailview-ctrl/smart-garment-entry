@@ -504,6 +504,25 @@ export type Database = {
         }
         Relationships: []
       }
+      backup_deejay_product_group_26dec: {
+        Row: {
+          backed_up_at: string | null
+          id: string | null
+          size_group_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          backed_up_at?: string | null
+          id?: string | null
+          size_group_id?: string | null
+        }
+        Update: {
+          backed_up_at?: string | null
+          id?: string | null
+          size_group_id?: string | null
+        }
+        Relationships: []
+      }
       backup_deejay_sale_price_18dec: {
         Row: {
           barcode: string | null
@@ -526,6 +545,47 @@ export type Database = {
           mrp?: number | null
           sale_price?: number | null
           saved_at?: string | null
+        }
+        Relationships: []
+      }
+      backup_deejay_size_group_26dec: {
+        Row: {
+          backed_up_at: string | null
+          id: string | null
+          size_group_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          backed_up_at?: string | null
+          id?: string | null
+          size_group_id?: string | null
+        }
+        Update: {
+          backed_up_at?: string | null
+          id?: string | null
+          size_group_id?: string | null
+        }
+        Relationships: []
+      }
+      backup_deejay_size_groups_26dec: {
+        Row: {
+          backed_up_at: string | null
+          group_name: string | null
+          id: string | null
+          sizes: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          backed_up_at?: string | null
+          group_name?: string | null
+          id?: string | null
+          sizes?: Json | null
+        }
+        Update: {
+          backed_up_at?: string | null
+          group_name?: string | null
+          id?: string | null
+          sizes?: Json | null
         }
         Relationships: []
       }
@@ -579,6 +639,28 @@ export type Database = {
           id?: string
           token?: string
           used_at?: string | null
+        }
+        Relationships: []
+      }
+      backup_jindal_barcode_26dec: {
+        Row: {
+          id: string
+          new_barcode: string | null
+          old_barcode: string | null
+          saved_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          id: string
+          new_barcode?: string | null
+          old_barcode?: string | null
+          saved_at?: string | null
+        }
+        Update: {
+          id?: string
+          new_barcode?: string | null
+          old_barcode?: string | null
+          saved_at?: string | null
         }
         Relationships: []
       }
@@ -667,6 +749,28 @@ export type Database = {
         }
         Relationships: []
       }
+      backup_jindal_product_group_26dec: {
+        Row: {
+          id: string
+          new_group: string | null
+          old_group: string | null
+          saved_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          id: string
+          new_group?: string | null
+          old_group?: string | null
+          saved_at?: string | null
+        }
+        Update: {
+          id?: string
+          new_group?: string | null
+          old_group?: string | null
+          saved_at?: string | null
+        }
+        Relationships: []
+      }
       backup_jindal_size_group_20dec: {
         Row: {
           old_size_group_id: string | null
@@ -683,6 +787,28 @@ export type Database = {
           old_size_group_id?: string | null
           product_id?: string | null
           saved_at?: string | null
+        }
+        Relationships: []
+      }
+      backup_jindal_size_lists_26dec: {
+        Row: {
+          group_name: string | null
+          id: string | null
+          saved_at: string | null
+          sizes: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          group_name?: string | null
+          id?: string | null
+          saved_at?: string | null
+          sizes?: Json | null
+        }
+        Update: {
+          group_name?: string | null
+          id?: string | null
+          saved_at?: string | null
+          sizes?: Json | null
         }
         Relationships: []
       }
@@ -3845,6 +3971,9 @@ export type Database = {
           sub_supply_desc: string | null
           sub_supply_type: string | null
           test_mode: boolean
+          to_pin: string | null
+          to_place: string | null
+          to_state_code: string | null
           trans_doc_date: string | null
           trans_doc_no: string | null
           trans_mode: string | null
@@ -3877,6 +4006,9 @@ export type Database = {
           sub_supply_desc?: string | null
           sub_supply_type?: string | null
           test_mode?: boolean
+          to_pin?: string | null
+          to_place?: string | null
+          to_state_code?: string | null
           trans_doc_date?: string | null
           trans_doc_no?: string | null
           trans_mode?: string | null
@@ -3908,6 +4040,9 @@ export type Database = {
           sub_supply_desc?: string | null
           sub_supply_type?: string | null
           test_mode?: boolean
+          to_pin?: string | null
+          to_place?: string | null
+          to_state_code?: string | null
           trans_doc_date?: string | null
           trans_doc_no?: string | null
           trans_mode?: string | null
@@ -11475,6 +11610,28 @@ export type Database = {
           },
         ]
       }
+      scratch_jindal_file_26dec: {
+        Row: {
+          barcode: string
+          file_qty: number | null
+          part: number | null
+          size: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          barcode: string
+          file_qty?: number | null
+          part?: number | null
+          size?: string | null
+        }
+        Update: {
+          barcode?: string
+          file_qty?: number | null
+          part?: number | null
+          size?: string | null
+        }
+        Relationships: []
+      }
       security_guard_backup_20260927: {
         Row: {
           new_def: string
@@ -17534,6 +17691,18 @@ export type Database = {
           supplier_name: string
           unit_price: number
           variant_id: string
+        }[]
+      }
+      get_platform_shop_errors: {
+        Args: { p_hours?: number }
+        Returns: {
+          errors: number
+          last_at: string
+          last_message: string
+          operation: string
+          organization_id: string
+          shop: string
+          users: number
         }[]
       }
       get_pnl_aggregates: {
