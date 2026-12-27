@@ -4,7 +4,8 @@
 -- closed Razorpay without paying still had an order in Order Book holding stock.
 -- Now the store saves it with submit_public_storefront_order_online: status 'awaiting_payment',
 -- hold_until = now() + 30 minutes.
---   * Order Book, menu counts, Enquiries and the shopper's "My orders" leave it out.
+--   * Order Book, menu counts and the shopper's "My orders" leave it out; Website → Enquiries
+--     lists it as "Payment not completed" so the shop can follow up (Move to Order Book / Close).
 --   * It holds its sizes for 30 minutes only (website_order_reserved_qty below), so two shoppers
 --     can't pay for the last piece; after that the stock is free again and the row stays hidden.
 --   * Razorpay / PhonePe confirms (popup check or webhook) → Payment approved (contacted) and it

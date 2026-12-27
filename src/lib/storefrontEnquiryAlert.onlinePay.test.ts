@@ -14,3 +14,18 @@ describe("online-pay website orders (SQL 230)", () => {
     expect(storefrontEnquiryAlert({ ...row, online_paid_amount: null }).title).toBe("New website order · Asha");
   });
 });
+
+import { enquiryKindNote, isUnpaidWebsiteOrder } from "./storefrontRequests";
+
+describe("unpaid online order in the Enquiries tab", () => {
+  const now = new Date("2026-12-27T20:00:00Z");
+  it("says pieces are kept while the 30 minutes run, then free", () => {
+    const row = { kind: "order", status: "awaiting_payment", hold_until: "2026-12-27T20:20:00Z" };
+    expect(isUnpaidWebsiteOrder(row)).toBe(true);
+    expect(enquiryKindNote(row, undefined, now)?.text).toMatch(/^Payment not completed · pieces kept till /);
+    expect(enquiryKindNote({ ...row, hold_until: "2026-12-27T19:50:00Z" }, undefined, now)?.text).toBe(
+      "Payment not completed · pieces free again",
+    );
+    expect(isUnpaidWebsiteOrder({ kind: "order", status: "new" })).toBe(false);
+  });
+});
