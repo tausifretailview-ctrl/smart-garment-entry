@@ -707,29 +707,6 @@ export function EllaCartSheet({
                 ) : null}
               </div>
 
-              {gateway && payNow > 0 ? (
-                <div className="ella-online-pay">
-                  <button
-                    type="button"
-                    className="ella-btn ella-online-pay-btn"
-                    disabled={submitting}
-                    onClick={() => void placeOrder("online")}
-                  >
-                    {submitting ? "Opening payment page" : `Place order & pay ${formatStorefrontPrice(payNow)}`}
-                  </button>
-                  <p className="ella-form-note">
-                    {onlinePay?.checkout === "standard"
-                      ? "Your order is saved first, then a secure Razorpay window opens with Google Pay, PhonePe, Paytm, cards and net banking."
-                      : "Your order is saved first, then the payment page opens with Google Pay, PhonePe, Paytm and other UPI apps."}
-                    {onlinePay?.test ? " Test mode: no real money." : ""}
-                  </p>
-                  {upiId && !showQr ? (
-                    <button type="button" className="ella-link-underline ella-online-pay-alt" onClick={() => setShowQr(true)}>
-                      Pay by UPI QR / UPI ID instead
-                    </button>
-                  ) : null}
-                </div>
-              ) : null}
               {!gateway || payNow <= 0 || showQr ? (
                 <>
                   <EllaUpiPayBlock
@@ -789,11 +766,34 @@ export function EllaCartSheet({
                 ) : null}
               </div>
 
+              {gateway && payNow > 0 ? (
+                <div className="ella-online-pay">
+                  <button
+                    type="button"
+                    className="ella-btn ella-online-pay-btn"
+                    disabled={submitting}
+                    onClick={() => void placeOrder("online")}
+                  >
+                    {submitting ? "Opening payment page" : `Place order & pay ${formatStorefrontPrice(payNow)}`}
+                  </button>
+                  <p className="ella-form-note">
+                    {onlinePay?.checkout === "standard"
+                      ? "Your order is saved first, then a secure Razorpay window opens with Google Pay, PhonePe, Paytm, cards and net banking."
+                      : "Your order is saved first, then the payment page opens with Google Pay, PhonePe, Paytm and other UPI apps."}
+                    {onlinePay?.test ? " Test mode: no real money." : ""}
+                  </p>
+                  {upiId && !showQr ? (
+                    <button type="button" className="ella-link-underline ella-online-pay-alt" onClick={() => setShowQr(true)}>
+                      Pay by UPI QR / UPI ID instead
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
               {error ? <p className="ella-error">{error}</p> : null}
 
               {/* Stays at the bottom of the screen: after paying, the shopper must not have to
                   scroll past the QR to find "I have paid — place order". */}
-              <div className="ella-form-actions ella-pay-actions">
+              <div className={`ella-form-actions${!gateway || payNow <= 0 || showQr ? " ella-pay-actions" : ""}`}>
                 {!gateway || payNow <= 0 || showQr ? (
                   <button
                     type="button"
@@ -880,11 +880,16 @@ export function EllaCartSheet({
               <div className="ella-track">
                 {[
                   ["Order placed", "Created in Ezzy ERP"],
-                  ["Payment verified", "Studio checks the bank feed"],
+                  paidOnGateway
+                    ? ["Payment verified", rzpOrder?.test || paidTest ? "Test payment (no money)" : "Paid online, confirmed by Razorpay"]
+                    : ["Payment verified", "Studio checks the bank feed"],
                   ["Packed at studio", "Stock moved out of your size"],
                   ["Dispatched", "Tracking sent on WhatsApp"],
                 ].map(([title, body], index) => (
-                  <div key={title} className={`ella-track-row${index === 0 ? " ella-track-row-done" : ""}`}>
+                  <div
+                    key={title}
+                    className={`ella-track-row${index === 0 || (index === 1 && paidOnGateway) ? " ella-track-row-done" : ""}`}
+                  >
                     <span className="ella-track-dot" aria-hidden />
                     <span>
                       <span className="ella-display ella-track-title">{title}</span>

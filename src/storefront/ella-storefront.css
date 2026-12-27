@@ -2953,3 +2953,53 @@ body.ella-root {
   color: #b42318;
   font-weight: 600;
 }
+
+/* --- bag / checkout on a computer (Dec 2026) ------------------------------- */
+@media (min-width: 640px) {
+  /* Order placed: the four steps side by side. */
+  .ella-track {
+    display: grid;
+    gap: 0 16px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .ella-track-row {
+    border-bottom: 0;
+    border-top: 2px solid var(--ella-hairline);
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px 0 4px;
+  }
+
+  .ella-track-row-done {
+    border-top-color: var(--ella-gold);
+  }
+
+  .ella-track-dot {
+    margin-top: 0;
+  }
+
+  .ella-track-title {
+    letter-spacing: 0.08em;
+  }
+
+  .ella-track-body {
+    font-size: 13px;
+  }
+}
+
+@media (min-width: 1024px) {
+  /* Bag, details, payment, order placed: wider window, less side padding. */
+  .ella-sheet.ella-sheet-tall {
+    max-width: 720px;
+  }
+
+  .ella-sheet-tall .ella-sheet-scroll {
+    padding-left: 40px;
+    padding-right: 40px;
+  }
+
+  .ella-sheet-tall .ella-success {
+    padding: 28px 32px;
+  }
+}
