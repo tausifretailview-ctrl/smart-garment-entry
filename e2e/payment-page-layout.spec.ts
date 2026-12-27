@@ -205,10 +205,16 @@ test("Supplier Payment with a return to adjust: the extra CN offset column fits 
         payment_status: paid ? "partial" : "unpaid",
       })),
     )
-    .addRows("purchase_returns", [{
-      ...base, id: "pr-1", supplier_id: "sup-1", supplier_name: "GOLDEN THREADS", return_number: "PR/26-27/9",
-      return_date: "2026-12-05", net_amount: 12500, credit_status: "adjusted_outstanding",
-    }]);
+    .addRows("voucher_entries", [
+      { ...base, id: "cn-1", voucher_number: "CN/26-27/14", voucher_type: "credit_note", voucher_date: "2026-11-02",
+        reference_type: "supplier", reference_id: "sup-1", total_amount: 5000, discount_amount: 0, description: "Purchase return" },
+    ])
+    .addRows("purchase_returns", [
+      { ...base, id: "pr-0", supplier_id: "sup-1", supplier_name: "GOLDEN THREADS", return_number: "PR/26-27/4",
+        return_date: "2026-11-02", net_amount: 5000, credit_status: "pending", credit_note_id: "cn-1", original_bill_number: "GT/41" },
+      { ...base, id: "pr-1", supplier_id: "sup-1", supplier_name: "GOLDEN THREADS", return_number: "PR/26-27/9",
+        return_date: "2026-12-05", net_amount: 12500, credit_status: "adjusted_outstanding" },
+    ]);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/${E2E_ORG_SLUG}/accounts?tab=supplier-payment`);
   await page.getByRole("combobox").filter({ hasText: /Select supplier/ }).click({ timeout: 60_000 });
@@ -218,6 +224,44 @@ test("Supplier Payment with a return to adjust: the extra CN offset column fits 
   await page.getByTestId("sp-bill-row").last().click();
   await expectSaveOnScreen(page);
   await shot(page, "accounts_supplier_cn_1440");
+
+  // "2 CN · details" on the oldest bill: which returns are behind its offset (8,450 = 5,000 + 3,450).
+  const ticked = await page.getByTestId("sp-bill-row").getByRole("checkbox", { checked: true }).count();
+  await page.getByRole("button", { name: "CN offset details of GT/41" }).click();
+  const dialog = page.getByTestId("cn-offset-dialog");
+  await expect(dialog.getByTestId("cn-offset-sum")).toContainText("Bill pending8,450.00Less CN offset−8,450.00Left after CN0.00");
+  await expect(dialog.getByTestId("cn-offset-note")).toHaveText([
+    /PR\/26-27\/4.*CN\/26-27\/14.*returned from bill GT\/41.*Not adjusted yet.*02\/11\/26.*5,000\.00.*−5,000\.00/,
+    /PR\/26-27\/9.*Adjusted in outstanding.*05\/12\/26.*12,500\.00.*−3,450\.00/,
+  ]);
+  await shot(page, "accounts_supplier_cn_bill");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(await page.getByTestId("sp-bill-row").getByRole("checkbox", { checked: true }).count()).toBe(ticked); // the row was not ticked
+
+  await page.getByRole("button", { name: /CN \/ returns/ }).click();
+  await expect(dialog.getByTestId("cn-offset-total")).toHaveText("17,500.00");
+  await expect(dialog.getByTestId("cn-offset-note").nth(1)).toContainText("GT/41−3,450.00GT/48−9,050.00");
+  await shot(page, "accounts_supplier_cn_all");
+  await page.keyboard.press("Escape");
+
+  // Phone (its own layout, so the supplier is picked again): the window fits the screen.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/${E2E_ORG_SLUG}/accounts-payments?tab=supplier-payment`);
+  await page.getByRole("combobox").filter({ hasText: /Select supplier/ }).click({ timeout: 20_000 });
+  await page.getByText("GOLDEN THREADS").last().click();
+  await expect(page.getByRole("button", { name: "CN offset details of GT/41" })).toBeVisible();
+  const cut = await page.locator("table.pay-grid").evaluate((t) => t.scrollWidth - (t.closest(".rounded-xl") as HTMLElement).clientWidth);
+  expect(cut).toBeLessThanOrEqual(1); // Pay now is not cut
+  await page.getByRole("button", { name: "CN offset details of GT/41" }).click({ timeout: 10_000 });
+  await expect(dialog.getByTestId("cn-offset-note")).toHaveCount(2);
+  const box = await dialog.boundingBox({ timeout: 5_000 });
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+  await expect(dialog.getByTestId("cn-offset-total")).toBeInViewport({ ratio: 1 }); // last column not cut
+  await shot(page, "accounts_supplier_cn_phone");
+  await page.keyboard.press("Escape");
+  await shot(page, "accounts_supplier_cn_phone_grid");
 });
 
 test("Customer Payment on a phone: Pending, Receive now and Save are on screen", async ({ page, backend }) => {

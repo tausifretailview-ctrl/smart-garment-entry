@@ -85,6 +85,8 @@ import {
   type SupplierBillOutstandingBreakdown,
 } from "@/utils/supplierBillOutstanding";
 import { ChequePrintDialog } from "@/components/ChequePrintDialog";
+import { SupplierCnOffsetDialog } from "@/components/accounts/SupplierCnOffsetDialog";
+import { explainSupplierCnOffset, fetchSupplierCnNotes } from "@/utils/supplierCnOffsetDetails";
 import { SupplierPaymentHistoryWindow } from "@/components/accounts/SupplierPaymentHistoryWindow";
 import { useUserRoles } from "@/hooks/useUserRoles";
 import { useAuth } from "@/contexts/AuthContext";
@@ -449,6 +451,36 @@ export function SupplierPaymentTab({
       return new Map<string, SupplierBillOutstandingBreakdown>();
     }
   }, [supplierBills, cnCreditPool, voucherPaidByBill]);
+
+  // Which returns / credit notes make up the CN offset (details window only). The key starts
+  // with "supplier-adjusted-outstanding-credit" so adjusting a CN refreshes it as well.
+  const { data: cnNotes = [], isLoading: cnNotesLoading } = useQuery({
+    queryKey: ["supplier-adjusted-outstanding-credit", organizationId, referenceId, "notes", cnCreditPool],
+    queryFn: () => fetchSupplierCnNotes(supabase, organizationId, referenceId),
+    enabled: !!organizationId && !!referenceId && tabActive && cnCreditPool > 0,
+  });
+  /** null = closed, "" = all credit notes of the supplier, else the bill id. */
+  const [cnDetailsFor, setCnDetailsFor] = useState<string | null>(null);
+  const cnDetails = useMemo(() => {
+    const bills = (supplierBills ?? [])
+      .map((b) => {
+        const breakdown = safeMapGet<SupplierBillOutstandingBreakdown>(billOutstandingMap, b.id);
+        return {
+          id: b.id as string,
+          ref: b.supplier_invoice_no || b.software_bill_no || b.id.slice(0, 8),
+          internalNo: b.supplier_invoice_no ? b.software_bill_no ?? null : null,
+          pending: breakdown?.rawOutstanding ?? 0,
+          offset: breakdown?.creditAllocated ?? 0,
+          time: b.bill_date ? new Date(b.bill_date).getTime() : 0,
+        };
+      })
+      .filter((b) => b.offset > 0)
+      .sort((a, b) => a.time - b.time);
+    const { notes, uses } = explainSupplierCnOffset(cnNotes, cnCreditPool, bills);
+    const countByBill = new Map<string, number>();
+    for (const u of uses) countByBill.set(u.billId, (countByBill.get(u.billId) || 0) + 1);
+    return { bills, notes, uses, countByBill };
+  }, [supplierBills, billOutstandingMap, cnNotes, cnCreditPool]);
 
   const listedBillPendingTotal = useMemo(
     () => sumSupplierBillNetPayable(billOutstandingMap),
@@ -1279,6 +1311,15 @@ export function SupplierPaymentTab({
                   <div className="flex flex-wrap gap-2">
                     <PayKpi label="Bills pending" value={formatPayRupee(listedBillPendingTotal)} tone="red" />
                     {advanceTotalAvailable > 0 && <PayKpi label="Advance" value={formatPayRupee(advanceTotalAvailable)} tone="green" />}
+                    {cnCreditPool > 0 && (
+                      <PayKpi
+                        label="CN / returns"
+                        value={formatPayRupee(cnCreditPool)}
+                        tone="green"
+                        title="See the credit notes"
+                        onClick={() => setCnDetailsFor("")}
+                      />
+                    )}
                     <PayKpi
                       label="Net balance"
                       value={`₹${Math.abs(Math.round(lifetimePayable)).toLocaleString("en-IN")} ${lifetimePayable >= 0 ? "Cr" : "Dr"}`}
@@ -1415,7 +1456,24 @@ export function SupplierPaymentTab({
                                   <TableCell className={cn("pay-col-paid text-right text-slate-600 dark:text-slate-300 whitespace-nowrap", payMoneyClass)}>{formatPayMoney(paidAmount)}</TableCell>
                                   {cnCreditPool > 0 && (
                                     <TableCell className={cn("text-right text-emerald-600 dark:text-emerald-400 whitespace-nowrap", payMoneyClass)}>
-                                      {cnOffset > 0 ? `−${formatPayMoney(cnOffset)}` : "—"}
+                                      {cnOffset > 0 ? (
+                                        <button
+                                          type="button"
+                                          className="rounded text-right hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600"
+                                          aria-label={`CN offset details of ${bill.supplier_invoice_no || bill.software_bill_no || "bill"}`}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setCnDetailsFor(bill.id);
+                                          }}
+                                        >
+                                          −{formatPayMoney(cnOffset)}
+                                          <span className="pay-sub block underline underline-offset-2">
+                                            {cnNotesLoading ? "details" : `${cnDetails.countByBill.get(bill.id) || 1} CN · details`}
+                                          </span>
+                                        </button>
+                                      ) : (
+                                        "—"
+                                      )}
                                     </TableCell>
                                   )}
                                   <TableCell className={cn("text-right font-extrabold text-red-600 whitespace-nowrap", payMoneyClass)}>{formatPayMoney(netPayable)}</TableCell>
@@ -1985,6 +2043,17 @@ export function SupplierPaymentTab({
 
       {paymentDelete.dialog}
 
+      <SupplierCnOffsetDialog
+        open={cnDetailsFor !== null}
+        onOpenChange={(o) => !o && setCnDetailsFor(null)}
+        supplierName={selectedSupplierName}
+        billId={cnDetailsFor || null}
+        onShowAll={() => setCnDetailsFor("")}
+        bills={cnDetails.bills}
+        notes={cnDetails.notes}
+        uses={cnDetails.uses}
+        loading={cnNotesLoading}
+      />
       {historyWindowOpen && (
         <SupplierPaymentHistoryWindow
           open={historyWindowOpen}
