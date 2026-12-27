@@ -6,7 +6,7 @@ import { isMissingRpcFunctionError } from "@/utils/fetchAllRows";
  * Reads get_platform_shop_errors (SQL 227): app_error_logs counted per shop and step.
  */
 
-export type ShopErrorKind = "bill_save" | "stock_check" | "backup" | "whatsapp_bill" | "other";
+export type ShopErrorKind = "bill_save" | "stock_check" | "backup" | "timeout" | "whatsapp_bill" | "other";
 
 export type ShopErrorRow = {
   organization_id: string | null;
@@ -21,7 +21,7 @@ export type ShopErrorRow = {
 export type ShopErrorSummary = {
   organizationId: string | null;
   shop: string;
-  /** Serious failures only: bill saves, stock checks, backups. */
+  /** Serious failures only: bill saves, stock checks, backups, database time limits. */
   serious: number;
   byKind: Partial<Record<ShopErrorKind, number>>;
   users: number;
@@ -34,6 +34,7 @@ export const SHOP_ERROR_KIND_LABELS: Record<ShopErrorKind, string> = {
   bill_save: "Bill save failed",
   stock_check: "Stock check failed",
   backup: "Backup failed",
+  timeout: "Too slow (time limit)",
   whatsapp_bill: "Bill WhatsApp not sent",
   other: "Other",
 };
@@ -53,12 +54,13 @@ export function shopErrorKind(operation: string): ShopErrorKind {
   if (BILL_SAVE_OPS.has(op) || op.startsWith("unhandled:save")) return "bill_save";
   if (op.startsWith("stock_check")) return "stock_check";
   if (BACKUP_OPS.has(op)) return "backup";
+  if (op.startsWith("statement_timeout")) return "timeout";
   if (op === "bill_whatsapp_not_sent") return "whatsapp_bill";
   return "other";
 }
 
 export function isSeriousKind(kind: ShopErrorKind): boolean {
-  return kind === "bill_save" || kind === "stock_check" || kind === "backup";
+  return kind === "bill_save" || kind === "stock_check" || kind === "backup" || kind === "timeout";
 }
 
 /** One line per shop that had a serious failure, most failures first. */

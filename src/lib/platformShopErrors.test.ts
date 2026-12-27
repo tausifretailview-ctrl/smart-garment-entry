@@ -22,6 +22,8 @@ describe("shopErrorKind", () => {
     expect(shopErrorKind("unhandled:save the bill")).toBe("bill_save");
     expect(shopErrorKind("stock_check_cart")).toBe("stock_check");
     expect(shopErrorKind("auto_backup")).toBe("backup");
+    expect(shopErrorKind("statement_timeout_read")).toBe("timeout");
+    expect(shopErrorKind("statement_timeout_write")).toBe("timeout");
     expect(shopErrorKind("bill_whatsapp_not_sent")).toBe("whatsapp_bill");
     expect(shopErrorKind("page_load_stalled")).toBe("other");
   });
