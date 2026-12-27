@@ -344,3 +344,62 @@ export function transferBarcodeItems(
     ];
   });
 }
+
+/**
+ * The entry page keeps its unsent transfer in this browser tab (Dec 2026, PATEL R CHOICE: after
+ * "Not enough stock" the user pressed Esc, the page went back to the dashboard and every line
+ * typed was gone). Opening Stock Transfer Entry again puts the same lines back.
+ */
+export interface TransferEntryDraft {
+  toOrgId: string;
+  notes: string;
+  lines: TransferLine[];
+}
+
+export function transferDraftKey(orgId: string): string {
+  return `ezzy-stock-transfer-draft:${orgId}`;
+}
+
+export function readTransferDraft(storage: Pick<Storage, "getItem">, orgId: string): TransferEntryDraft | null {
+  try {
+    const raw = storage.getItem(transferDraftKey(orgId));
+    if (!raw) return null;
+    const d = JSON.parse(raw) as Partial<TransferEntryDraft>;
+    const lines = Array.isArray(d.lines) ? d.lines.filter((l) => l && typeof l.id === "string" && Number(l.qty) > 0) : [];
+    if (lines.length === 0 && !d.notes) return null;
+    return { toOrgId: typeof d.toOrgId === "string" ? d.toOrgId : "", notes: typeof d.notes === "string" ? d.notes : "", lines };
+  } catch {
+    return null;
+  }
+}
+
+export function writeTransferDraft(
+  storage: Pick<Storage, "setItem" | "removeItem">,
+  orgId: string,
+  draft: TransferEntryDraft,
+): void {
+  try {
+    if (draft.lines.length === 0 && !draft.notes.trim()) storage.removeItem(transferDraftKey(orgId));
+    else storage.setItem(transferDraftKey(orgId), JSON.stringify(draft));
+  } catch {
+    // storage full or blocked
+  }
+}
+
+/**
+ * "Not enough stock for NAME SIZE (barcode X): have N, transfer M" from create_stock_transfer:
+ * the barcode, the real stock and the qty asked, so the page can mark that line.
+ */
+export function parseTransferStockError(message: string): { barcode: string; have: number; qty: number } | null {
+  const m = /Not enough stock for .*\(barcode ([^)]*)\): have (-?[\d.]+), transfer (-?[\d.]+)/.exec(message || "");
+  if (!m) return null;
+  return { barcode: m[1].trim(), have: Number(m[2]), qty: Number(m[3]) };
+}
+
+/** Lines the stock error is about (same barcode; PRC short codes sit on many prices, so qty too). */
+export function linesForStockError(lines: TransferLine[], err: { barcode: string; qty: number }): string[] {
+  const same = lines.filter((l) => (l.barcode ?? "-") === err.barcode);
+  if (same.length <= 1) return same.map((l) => l.id);
+  const byQty = same.filter((l) => Number(l.qty) === err.qty);
+  return (byQty.length > 0 ? byQty : same).map((l) => l.id);
+}

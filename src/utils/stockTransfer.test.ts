@@ -3,6 +3,9 @@ import {
   addScanToLines,
   buildTransferNoteHtml,
   filterTransfers,
+  linesForStockError,
+  parseTransferStockError,
+  readTransferDraft,
   setLineQty,
   transferBarcodeItems,
   transferDateRange,
@@ -10,6 +13,7 @@ import {
   transferStatus,
   transferTag,
   transferTotals,
+  writeTransferDraft,
   type TransferScanVariant,
 } from "./stockTransfer";
 
@@ -184,5 +188,49 @@ describe("stock transfer accept flow helpers", () => {
       items: [],
     });
     expect(html).toContain("WAITING TO BE RECEIVED");
+  });
+});
+
+describe("unsent transfer kept when leaving the entry page", () => {
+  const memory = () => {
+    const m = new Map<string, string>();
+    return {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+    };
+  };
+
+  it("puts the same lines back, per shop, and forgets an emptied transfer", () => {
+    const store = memory();
+    const draft = { toOrgId: "shop-b", notes: "", lines: [{ ...shirt, qty: 2 }] };
+    writeTransferDraft(store, "shop-a", draft);
+    expect(readTransferDraft(store, "shop-a")).toEqual(draft);
+    expect(readTransferDraft(store, "shop-b")).toBeNull();
+    writeTransferDraft(store, "shop-a", { ...draft, lines: [] });
+    expect(readTransferDraft(store, "shop-a")).toBeNull();
+  });
+
+  it("ignores a broken copy", () => {
+    expect(readTransferDraft({ getItem: () => "{oops" }, "shop-a")).toBeNull();
+  });
+});
+
+describe("not enough stock on send", () => {
+  const msg = "Not enough stock for T-SHIRT (NEW) M (barcode 95): have 0, transfer 2";
+
+  it("reads barcode, stock and qty from the server message", () => {
+    expect(parseTransferStockError(msg)).toEqual({ barcode: "95", have: 0, qty: 2 });
+    expect(parseTransferStockError("Transfer not found")).toBeNull();
+  });
+
+  it("marks the line by barcode, and by qty when one code has many prices", () => {
+    const lines = [
+      { ...shirt, id: "a", barcode: "95", qty: 1 },
+      { ...shirt, id: "b", barcode: "95", qty: 2 },
+      { ...shirt, id: "c", barcode: "96", qty: 2 },
+    ];
+    expect(linesForStockError(lines, { barcode: "95", qty: 2 })).toEqual(["b"]);
+    expect(linesForStockError(lines, { barcode: "96", qty: 9 })).toEqual(["c"]);
   });
 });

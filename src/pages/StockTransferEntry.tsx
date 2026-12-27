@@ -25,12 +25,18 @@ import {
 import { INSIGHTS_NEUTRAL_TH } from "@/components/business-insights/insightsLayout";
 import { cn } from "@/lib/utils";
 import { entryPageMainClass, entryPageSectionX, entryPageShellClass } from "@/lib/entryPageLayout";
+import { registerUnsavedWorkSource } from "@/lib/unsavedWorkGuard";
 import { invalidateStatusBarSummary } from "@/utils/invalidateDashboardQueries";
 import { printStockTransferNote } from "@/utils/stockTransferPrint";
 import { searchTransferProducts, type TransferSearchResult } from "@/utils/stockTransferSearch";
 import {
   addScanToLines,
+  linesForStockError,
+  parseTransferStockError,
+  readTransferDraft,
   setLineQty,
+  transferDraftKey,
+  writeTransferDraft,
   transferTotals,
   type TransferLine,
   type TransferScanVariant,
@@ -66,7 +72,35 @@ const StockTransferEntry = () => {
   const [searching, setSearching] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [savedTransfer, setSavedTransfer] = useState<{ id: string; number: string } | null>(null);
+  // Lines the last send was refused for ("Not enough stock"), shown in red until fixed.
+  const [shortIds, setShortIds] = useState<string[]>([]);
+  // The shop whose kept transfer is on screen; nothing is kept until it has been read.
+  const [draftOrgId, setDraftOrgId] = useState<string | null>(null);
   const scanRef = useRef<HTMLInputElement>(null);
+
+  // Esc (or the menu) leaves this page: the unsent transfer is kept in this tab and put back.
+  useEffect(() => {
+    if (!orgId) return;
+    const draft = readTransferDraft(sessionStorage, orgId);
+    setLines(draft?.lines ?? []);
+    setNotes(draft?.notes ?? "");
+    setToOrgId(draft?.toOrgId ?? "");
+    setShortIds([]);
+    setDraftOrgId(orgId);
+    if (draft?.lines.length) {
+      toast.info(`Your unsent transfer is back: ${draft.lines.length} item(s)`, { id: "stock-transfer-draft" });
+    }
+  }, [orgId]);
+
+  useEffect(() => {
+    if (!orgId || draftOrgId !== orgId) return;
+    writeTransferDraft(sessionStorage, orgId, { toOrgId, notes, lines });
+  }, [orgId, draftOrgId, toOrgId, notes, lines]);
+
+  // An automatic app update must not reload the page over an unsent transfer.
+  const hasLinesRef = useRef(false);
+  hasLinesRef.current = lines.length > 0;
+  useEffect(() => registerUnsavedWorkSource("stock-transfer-entry", () => hasLinesRef.current), []);
 
   const { data: siblings = [], isLoading: siblingsLoading, isError: siblingsError } = useQuery({
     queryKey: ["sibling-shops", orgId],
@@ -89,6 +123,9 @@ const StockTransferEntry = () => {
     const r = addScanToLines(lines, v);
     if (!r.ok) {
       toast.error((r as { reason: string }).reason);
+      // Keep the cursor in the scan box: Esc then only clears it, and the next scan replaces it.
+      scanRef.current?.focus();
+      scanRef.current?.select();
       return;
     }
     setLines(r.lines);
@@ -175,6 +212,7 @@ const StockTransferEntry = () => {
       };
     },
     onSuccess: (res) => {
+      if (orgId) sessionStorage.removeItem(transferDraftKey(orgId));
       if (res.status === "pending") {
         toast.success(
           `Transfer ${res.transfer_number} sent: ${res.total_qty} pcs. ${shopName(toOrgId)} will see it as Receive in their Stock Transfer dashboard.`,
@@ -184,6 +222,7 @@ const StockTransferEntry = () => {
         toast.success(`Transfer ${res.transfer_number} saved: ${res.total_qty} pcs sent to ${shopName(toOrgId)}${created}`);
       }
       setLines([]);
+      setShortIds([]);
       setNotes("");
       setConfirmOpen(false);
       void queryClient.invalidateQueries({ queryKey: ["stock-transfers"] });
@@ -192,6 +231,16 @@ const StockTransferEntry = () => {
     },
     onError: (e: Error) => {
       setConfirmOpen(false);
+      const short = parseTransferStockError(e.message);
+      if (short) {
+        const ids = linesForStockError(lines, short);
+        setShortIds(ids);
+        setLines((prev) => prev.map((l) => (ids.includes(l.id) ? { ...l, stock_qty: short.have } : l)));
+        toast.error(`${e.message}. Nothing was sent. Reduce or remove the red line, then send again.`, {
+          duration: 10000,
+        });
+        return;
+      }
       toast.error(e.message || "Transfer failed");
     },
   });
@@ -393,7 +442,15 @@ const StockTransferEntry = () => {
                   </TableHeader>
                   <TableBody>
                     {lines.map((l, index) => (
-                      <TableRow key={l.id} className="border-b border-slate-100 hover:bg-sky-50/70 even:bg-slate-50/80">
+                      <TableRow
+                        key={l.id}
+                        className={cn(
+                          "border-b border-slate-100",
+                          shortIds.includes(l.id) && l.qty > l.stock_qty
+                            ? "!bg-red-100 hover:!bg-red-100"
+                            : "hover:bg-sky-50/70 even:bg-slate-50/80",
+                        )}
+                      >
                         <TableCell className="text-center text-black/60 font-mono !text-[15px] py-1.5">{index + 1}</TableCell>
                         <TableCell className="font-bold !text-[17px] text-black py-1.5 leading-snug">{l.product_name}</TableCell>
                         <TableCell className="text-center !text-[16px] font-mono font-semibold text-black py-1.5">{l.size || "-"}</TableCell>
@@ -508,8 +565,14 @@ const StockTransferEntry = () => {
         </div>
       </footer>
 
-      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent>
+      <AlertDialog open={confirmOpen} onOpenChange={(o) => !saveMutation.isPending && setConfirmOpen(o)}>
+        <AlertDialogContent
+          onCloseAutoFocus={(e) => {
+            // Not back on the Send button: there Esc would leave the page.
+            e.preventDefault();
+            scanRef.current?.focus();
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>
               Send {totals.qty} pcs to {shopName(toOrgId)}?
@@ -520,7 +583,7 @@ const StockTransferEntry = () => {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Back</AlertDialogCancel>
+            <AlertDialogCancel disabled={saveMutation.isPending}>Back</AlertDialogCancel>
             <AlertDialogAction
               disabled={saveMutation.isPending}
               onClick={(e) => {

@@ -63,6 +63,8 @@ import {
   type TransferListRow,
   type TransferStatusFilter,
   type TransferTagTone,
+  readTransferDraft,
+  transferTotals,
 } from "@/utils/stockTransfer";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -327,6 +329,10 @@ const StockTransfer = () => {
     }
   }
 
+  // A transfer typed but not sent (Esc leaves the entry page); kept in this browser tab.
+  const unsent = isAdmin && orgId ? readTransferDraft(sessionStorage, orgId) : null;
+  const unsentQty = unsent ? transferTotals(unsent.lines).qty : 0;
+
   return (
     <div className="business-insights-workspace flex flex-col bg-slate-50 px-2 sm:px-3 py-2 min-h-0 h-full overflow-hidden w-full">
       <div className="w-full min-w-0 flex flex-col flex-1 min-h-0 gap-2">
@@ -359,6 +365,25 @@ const StockTransfer = () => {
             )}
           </div>
         </div>
+
+        {unsent && unsent.lines.length > 0 && (
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 shrink-0"
+            data-testid="unsent-transfer"
+          >
+            <span className="text-sm font-semibold text-amber-900">
+              You have a transfer not sent yet: {unsent.lines.length} item{unsent.lines.length !== 1 ? "s" : ""}, {unsentQty} pcs
+              {unsent.toOrgId ? ` to ${shopName(unsent.toOrgId)}` : ""}
+            </span>
+            <Button
+              size="sm"
+              className="h-8 bg-amber-600 hover:bg-amber-700 text-white"
+              onClick={() => orgNavigate("/stock-transfer-entry")}
+            >
+              Continue transfer
+            </Button>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 w-full shrink-0">
           {/* Click: list only those transfers. Counted whatever the date filter. */}
