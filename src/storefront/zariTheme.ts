@@ -182,12 +182,12 @@ export type ZariTrustItem = { icon: ZariTrustIcon; title: string; sub: string };
 
 /**
  * The four promises under the banner. Each is something the store really does
- * (live stock, UPI, WhatsApp, a shop to visit) — nothing the shop has not set up.
+ * (live stock, online payment, WhatsApp, a shop to visit) — nothing the shop has not set up.
  */
 export function zariTrustItems(facts: { upi: boolean; whatsapp: boolean; location: string | null }): ZariTrustItem[] {
   const items: Array<ZariTrustItem | null> = [
     { icon: "live", title: "Live stock", sub: "Sizes shown as they are in the shop" },
-    facts.upi ? { icon: "upi", title: "Secure UPI payment", sub: "Pay straight to the shop" } : null,
+    facts.upi ? { icon: "upi", title: "Secure online payment", sub: "Pay safely before we ship" } : null,
     facts.whatsapp ? { icon: "chat", title: "WhatsApp support", sub: "Ask us anything before you buy" } : null,
     facts.location ? { icon: "pin", title: "Visit our store", sub: facts.location } : null,
     { icon: "spark", title: "New styles often", sub: "Fresh pieces added regularly" },

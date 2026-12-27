@@ -79,7 +79,7 @@ export function useZariMotion(rootRef: RefObject<HTMLElement | null>, active: bo
         el.setAttribute("data-zr-reveal", kind);
         // Neighbours follow one another instead of all arriving at once.
         const place = el.parentElement ? Array.prototype.indexOf.call(el.parentElement.children, el) : 0;
-        el.style.setProperty("--zr-delay", `${(place % 6) * 70}ms`);
+        el.style.setProperty("--zr-delay", `${(place % 6) * 40}ms`);
         seen.observe(el);
       });
     };

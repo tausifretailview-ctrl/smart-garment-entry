@@ -487,7 +487,7 @@ export function ZariFooter({
       </div>
       <StorefrontPolicyLinks orgSlug={orgSlug} className="sp-store-links zr-policy-links" />
       <div className="st-footer-base">
-        © {new Date().getFullYear()} {shopName} · Stock synced live from Ezzy ERP
+        © {new Date().getFullYear()} {shopName}
       </div>
     </footer>
   );
@@ -498,12 +498,15 @@ export function ZariFooter({
 export function ZariFloat({
   whatsappHref,
   instagramUrl,
+  quietOnPhone = false,
 }: {
   whatsappHref: string | null;
   instagramUrl: string | null | undefined;
+  /** Product page: on a phone the buttons would sit over "Buy now", so they hide there. */
+  quietOnPhone?: boolean;
 }) {
   return (
-    <div className="zr-float">
+    <div className={`zr-float${quietOnPhone ? " zr-float-quiet" : ""}`}>
       {/* shown once the page is scrolled well down (data-zr-deep on the store root) */}
       <button
         type="button"

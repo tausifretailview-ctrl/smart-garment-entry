@@ -3003,3 +3003,20 @@ body.ella-root {
     padding: 28px 32px;
   }
 }
+
+/* The app writes every text box in capitals (index.css); a shopper's name, address and search
+   on the website show as typed. */
+body.ella-root input[type="text"],
+body.ella-root input:not([type]),
+body.ella-root textarea {
+  text-transform: none;
+}
+
+.ella-empty-bag {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 12px 0 8px;
+}
+.ella-empty-bag .ella-btn { padding-left: 28px; padding-right: 28px; }

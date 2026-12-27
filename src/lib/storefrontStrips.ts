@@ -61,12 +61,12 @@ export function resolveStorefrontStrips(
   const general = [
     "New styles added regularly",
     "Sizes and stock shown live from the store",
-    facts.upi ? "Order online · pay by UPI" : null,
+    facts.upi ? "Order online · secure payment" : null,
     facts.whatsapp ? "Questions? Chat with us on WhatsApp" : null,
     facts.location ? `Visit us · ${facts.location}` : null,
   ].filter((l): l is string => Boolean(l));
   const footer = [
-    facts.upi ? "Safe payment by UPI" : null,
+    facts.upi ? "Safe online payment" : null,
     "Sizes and stock shown live from the store",
     facts.whatsapp ? "Delivery questions? Chat with us on WhatsApp" : null,
   ].filter((l): l is string => Boolean(l));

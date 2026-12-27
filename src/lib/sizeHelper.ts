@@ -104,7 +104,7 @@ const KIDS_WORDS = /\b(kid|kids|boy|boys|girl|girls|baby|infant|junior|toddler|c
 const NO_HELPER_WORDS =
   /\b(shoe|shoes|sandal|sandals|slipper|slippers|chappal|footwear|sneaker|sneakers|sock|socks|cap|belt|bra|brief|briefs|panty|innerwear|saree|sari|dupatta|stole|bag|watch)\b/i;
 const WOMEN_WORDS =
-  /\b(women|womens|woman|ladies|lady|female|kurti|kurtis|lehenga|blouse|gown|anarkali|salwar|suit set|palazzo|leggings?|skirt|top|tops|tunic|dress|dresses|nighty|churidar|sharara|kaftan)\b/i;
+  /\b(women|womens|woman|ladies|lady|female|kurti|kurtis|lehenga|blouse|gown|anarkali|salwar|suit set|palazzo|leggings?|skirt|top|tops|tunic|dress|dresses|nighty|churidar|sharara|kaftan|dupatta|[23] ?pcs?)\b/i;
 const MEN_WORDS = /\b(men|mens|man|gents|male|sherwani|kurta pajama)\b/i;
 const BOTTOM_WORDS =
   /\b(jeans?|trousers?|pants?|shorts?|joggers?|chinos?|cargos|track ?pants?|palazzo|leggings?|skirt|pyjama|pajama|lower|lowers|bermuda|capri)\b/i;

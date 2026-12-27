@@ -82,7 +82,7 @@ test("Zari store on a desktop: script logo, menu row, promise strip, visit-us fo
   await expect(page.locator(".st-slide.st-on .zr-ornament")).toBeVisible();
 
   // Only what the shop has set up is promised: live stock, UPI, WhatsApp, a shop to visit.
-  await expect(page.locator(".zr-trust-item strong")).toHaveText(["Live stock", "Secure UPI payment", "WhatsApp support", "Visit our store"]);
+  await expect(page.locator(".zr-trust-item strong")).toHaveText(["Live stock", "Secure online payment", "WhatsApp support", "Visit our store"]);
 
   // Blocks start hidden and appear once scrolled to.
   const visit = page.locator(".zr-visit-card");
@@ -105,6 +105,11 @@ test("Zari store on a desktop: script logo, menu row, promise strip, visit-us fo
   await expect(page.locator(".st-collection .st-card")).toHaveCount(3);
   await page.locator(".st-collection .st-card-open").first().click();
   await expect(page.locator(".st-pdp-name")).toBeVisible();
+  // No size is picked for the shopper: the button asks for one and nothing goes in the bag.
+  await expect(page.locator(".st-pdp-info .st-size.st-on")).toHaveCount(0);
+  await page.locator(".st-pdp-actions").getByRole("button", { name: "Select size" }).click();
+  await expect(page.locator(".st-pdp-info .st-stock")).toHaveText("Please select a size first");
+  await expect(page.locator(".zr-header").getByRole("button", { name: "Bag" }).locator(".st-count")).toHaveCount(0);
   await page.locator(".st-pdp-info .st-size").first().click();
   await page.getByRole("button", { name: "Add to bag" }).click();
   await expect(page.locator(".zr-header").getByRole("button", { name: "Bag" }).locator(".st-count")).toHaveText("1");
