@@ -28,7 +28,7 @@ interface ErrorLogRow {
   browser_info: any;
   additional_context: any;
   created_at: string;
-  organizations?: { org_name?: string } | null;
+  organizations?: { name?: string } | null;
 }
 
 function relativeTime(iso: string): string {
@@ -68,7 +68,7 @@ export default function AdminHealth() {
           id, organization_id, user_id, page_path, operation,
           error_message, error_stack, error_code,
           browser_info, additional_context, created_at,
-          organizations:organization_id (org_name)
+          organizations:organization_id (name)
         `)
         .gte("created_at", since.toISOString())
         .order("created_at", { ascending: false })
@@ -300,7 +300,7 @@ export default function AdminHealth() {
                             {relativeTime(row.created_at)}
                           </TableCell>
                           <TableCell className="text-xs">
-                            {row.organizations?.org_name || "—"}
+                            {row.organizations?.name || "—"}
                           </TableCell>
                           <TableCell>
                             <Badge variant="outline" className="font-mono text-[10px]">
