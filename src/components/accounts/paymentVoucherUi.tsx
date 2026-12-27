@@ -277,20 +277,21 @@ export function PaySummaryBox({
 }
 
 /** Party KPI box (Bills due / Credit notes / Net balance). */
-export function PayKpi({ label, value, tone, title }: { label: string; value: string; tone?: "red" | "green"; title?: string }) {
-  return (
-    <div
-      title={title}
-      className={cn(
-        "min-w-[5.5rem] rounded-lg border px-2.5 py-1",
-        tone === "red"
-          ? "border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/30"
-          : tone === "green"
-            ? "border-emerald-200 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/30"
-            : "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900",
-      )}
-    >
-      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</div>
+export function PayKpi({ label, value, tone, title, onClick }: { label: string; value: string; tone?: "red" | "green"; title?: string; onClick?: () => void }) {
+  const boxClass = cn(
+    "min-w-[5.5rem] rounded-lg border px-2.5 py-1",
+    tone === "red"
+      ? "border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/30"
+      : tone === "green"
+        ? "border-emerald-200 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/30"
+        : "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900",
+  );
+  const body = (
+    <>
+      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+        {label}
+        {onClick && <span className="ml-1 text-emerald-700 underline dark:text-emerald-400">view</span>}
+      </div>
       <div
         className={cn(
           "text-[15px] font-extrabold tabular-nums",
@@ -300,6 +301,18 @@ export function PayKpi({ label, value, tone, title }: { label: string; value: st
       >
         {value}
       </div>
+    </>
+  );
+  if (onClick) {
+    return (
+      <button type="button" title={title} onClick={onClick} className={cn(boxClass, "text-left hover:border-emerald-500")}>
+        {body}
+      </button>
+    );
+  }
+  return (
+    <div title={title} className={boxClass}>
+      {body}
     </div>
   );
 }

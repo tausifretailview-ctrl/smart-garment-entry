@@ -210,6 +210,12 @@
     padding-right: 6px;
   }
 }
+/* Phone with a CN offset column: Days (5th column) makes room for Pay now. */
+@container pay (max-width: 600px) {
+  .pay-grid--cn :is(th, td):nth-child(5) {
+    display: none;
+  }
+}
 /* Phone: keep the Save bar above the app's bottom menu. */
 @media (max-width: 767px) {
   .pay-save-bar {
