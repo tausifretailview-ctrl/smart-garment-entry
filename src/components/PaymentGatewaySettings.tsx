@@ -62,7 +62,7 @@ export function PaymentGatewaySettings() {
   }, [gatewaySettings]);
 
   const handleSave = () => {
-    saveSettings(localSettings);
+    saveSettings({ ...localSettings, razorpay_key_id: localSettings.razorpay_key_id.trim() });
 
     // Only send fields the user actually typed into; blanks mean "unchanged".
     const secretPayload: Record<string, string> = {};
@@ -269,6 +269,7 @@ export function PaymentGatewaySettings() {
                   <Label htmlFor="razorpay_key_id">API Key ID *</Label>
                   <Input
                     id="razorpay_key_id"
+                    className="no-uppercase"
                     value={localSettings.razorpay_key_id}
                     onChange={(e) => setLocalSettings({ ...localSettings, razorpay_key_id: e.target.value })}
                     placeholder="rzp_live_xxxxxxxxxxxxx"
@@ -340,7 +341,7 @@ export function PaymentGatewaySettings() {
                     <Input
                       value={razorpayWebhookUrl}
                       readOnly
-                      className="font-mono text-xs"
+                      className="font-mono text-xs no-uppercase"
                     />
                     <Button
                       variant="outline"
@@ -390,6 +391,7 @@ export function PaymentGatewaySettings() {
                   <Label htmlFor="phonepe_merchant_id">Merchant ID *</Label>
                   <Input
                     id="phonepe_merchant_id"
+                    className="no-uppercase"
                     value={localSettings.phonepe_merchant_id}
                     onChange={(e) => setLocalSettings({ ...localSettings, phonepe_merchant_id: e.target.value })}
                     placeholder="MERCHANTID123"
@@ -453,7 +455,7 @@ export function PaymentGatewaySettings() {
                     <Input
                       value={phonepeCallbackUrl}
                       readOnly
-                      className="font-mono text-xs"
+                      className="font-mono text-xs no-uppercase"
                     />
                     <Button
                       variant="outline"
