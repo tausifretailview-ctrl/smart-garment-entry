@@ -1,6 +1,7 @@
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useMemo, useCallback, useState, useEffect, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { reusePickerSnapshots } from "@/utils/customerSnapshotReuse";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { STALE_LIVE } from "@/lib/queryStaleTimes";
@@ -219,6 +220,7 @@ export const useCustomerBalances = (options?: UseCustomerBalancesOptions) => {
   );
   const visibleIdsRef = useRef(visibleIds);
   visibleIdsRef.current = visibleIds;
+  const queryClient = useQueryClient();
 
   const {
     data: snapshotByCustomerId = {},
@@ -238,10 +240,29 @@ export const useCustomerBalances = (options?: UseCustomerBalancesOptions) => {
 
       if (ids.length === 0) return {};
 
-      const snapshotMap = await fetchCustomerFinancialSnapshotMap(currentOrganization.id, ids);
+      // Balances an earlier search fetched this minute (and no bill or payment invalidated since).
+      const scoped = visibleIdsRef.current && visibleIdsRef.current.length > 0;
+      const { reused, missing } = scoped
+        ? reusePickerSnapshots(
+            ids,
+            queryClient
+              .getQueryCache()
+              .findAll({ queryKey: ["customer-balances-search", currentOrganization.id] })
+              .map((q) => ({
+                data: q.state.data as Record<string, CustomerFinancialSnapshot> | undefined,
+                updatedAt: q.state.dataUpdatedAt,
+                invalidated: q.state.isInvalidated,
+              })),
+            Date.now(),
+          )
+        : { reused: {} as Record<string, CustomerFinancialSnapshot>, missing: ids };
+
+      const snapshotMap = missing.length
+        ? await fetchCustomerFinancialSnapshotMap(currentOrganization.id, missing)
+        : new Map<string, CustomerFinancialSnapshot>();
       const merged: Record<string, CustomerFinancialSnapshot> = {};
       for (const id of ids) {
-        merged[id] = snapshotMap.get(id) ?? {
+        merged[id] = reused[id] ?? snapshotMap.get(id) ?? {
           outstandingDr: 0,
           advanceAvailable: 0,
           cnAvailableTotal: 0,
