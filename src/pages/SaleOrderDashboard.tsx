@@ -1259,11 +1259,11 @@ export default function SaleOrderDashboard() {
   return (
     <div
       className={cn(
-        "erp-dashboard-readable sale-order-dashboard relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]",
+        "sale-order-dashboard relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]",
         !inTabCache && !sharedShell && "h-[calc(100vh-3.5rem)]",
       )}
     >
-      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-[6px]">
+      <div className="erp-dashboard-readable flex min-h-0 w-full min-w-0 flex-1 flex-col gap-[6px]">
 
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-baseline gap-2.5">

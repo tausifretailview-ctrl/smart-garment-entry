@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import { getAccountingEngineSettingsRow } from "@/lib/data/orgSettings";
@@ -551,9 +552,9 @@ export default function AdvanceBookingDashboard() {
   const fmt = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 
   return (
-    <div className="erp-dashboard-readable erp-grid-dashboard erp-scroll-workspace bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-24 lg:pb-[6px] space-y-[6px]">
+    <div className="erp-grid-dashboard erp-scroll-workspace bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-24 lg:pb-[6px] space-y-[6px]">
       {/* Header */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="erp-dashboard-readable flex flex-wrap items-center gap-2">
         <div className="mr-auto flex min-w-0 items-baseline gap-2.5">
           <h1 className="text-[20px] font-bold leading-7 tracking-tight text-slate-900">Advance Booking</h1>
           <p className="hidden truncate text-[14px] text-slate-600 md:block">{totalCount.toLocaleString("en-IN")} records · customer advances and gift vouchers</p>
@@ -591,7 +592,7 @@ export default function AdvanceBookingDashboard() {
       </div>
 
       {/* Summary tiles */}
-      <div className={dashboardStatGridClass(4)}>
+      <div className={cn("erp-dashboard-readable", dashboardStatGridClass(4))}>
         <DashboardStatTile
           label="Total Advances"
           value={summary?.total || 0}
@@ -604,7 +605,7 @@ export default function AdvanceBookingDashboard() {
         <DashboardStatTile label="Available Balance" value={`₹${fmt(summary?.available || 0)}`} icon={Wallet} tone="purple" />
       </div>
 
-      <Card className="rounded-lg border border-slate-300 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] overflow-hidden p-0">
+      <Card className="erp-dashboard-readable rounded-lg border border-slate-300 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] overflow-hidden p-0">
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2 px-[8px] py-[6px] border-b border-slate-200 bg-white">
         <div className="relative flex-1 min-w-[200px] max-w-sm">

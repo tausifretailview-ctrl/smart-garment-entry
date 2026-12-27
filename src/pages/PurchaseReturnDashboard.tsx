@@ -879,8 +879,8 @@ const PurchaseReturnDashboard = () => {
 
   // Shell renders immediately; table shows skeleton rows while data loads.
   return (
-    <div className="erp-dashboard-readable erp-grid-dashboard erp-scroll-workspace bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-24 lg:pb-[6px]">
-      <div className="w-full min-w-0 max-w-none space-y-[6px]">
+    <div className="erp-grid-dashboard erp-scroll-workspace bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-24 lg:pb-[6px]">
+      <div className="erp-dashboard-readable w-full min-w-0 max-w-none space-y-[6px]">
       <div className="flex flex-wrap justify-between items-center gap-2">
         <div className="flex min-w-0 items-baseline gap-2.5">
           <h1 className="text-[20px] font-bold leading-7 tracking-tight text-slate-900">

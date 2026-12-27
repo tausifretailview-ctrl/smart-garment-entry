@@ -337,8 +337,8 @@ export default function PurchaseOrderDashboard() {
   };
 
   return (
-    <div className="erp-dashboard-readable erp-grid-dashboard erp-scroll-workspace bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-24 lg:pb-[6px] space-y-[6px]">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="erp-grid-dashboard erp-scroll-workspace bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-24 lg:pb-[6px] space-y-[6px]">
+      <div className="erp-dashboard-readable flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <BackToDashboard />
           <h1 className="text-[20px] font-bold leading-7 tracking-tight text-slate-900">
@@ -351,7 +351,7 @@ export default function PurchaseOrderDashboard() {
         </Button>
       </div>
 
-      <div className={dashboardStatGridClass(6)}>
+      <div className={cn("erp-dashboard-readable", dashboardStatGridClass(6))}>
         <DashboardStatTile label="Total Orders" hint="All orders" value={stats.total} icon={ClipboardList} tone="blue" active={statusFilter === 'all'} onClick={() => handleCardClick('all')} />
         <DashboardStatTile label="Pending" hint="Not started" value={stats.pending} icon={Clock} tone="amber" active={statusFilter === 'pending'} onClick={() => handleCardClick('pending')} />
         <DashboardStatTile label="Partial" hint="In progress" value={stats.partial} icon={Package} tone="indigo" active={statusFilter === 'partial'} onClick={() => handleCardClick('partial')} />
@@ -361,7 +361,7 @@ export default function PurchaseOrderDashboard() {
       </div>
 
       {/* Orders list: filters on top, then the table */}
-      <Card className="rounded-lg border border-slate-300 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] overflow-hidden p-0">
+      <Card className="erp-dashboard-readable rounded-lg border border-slate-300 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] overflow-hidden p-0">
         <div className="flex flex-wrap items-center gap-2 px-[8px] py-[6px] border-b border-slate-200 bg-white">
           <div className="relative flex-1 min-w-[200px] max-w-full sm:max-w-md md:max-w-lg">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
