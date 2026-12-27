@@ -1,4 +1,5 @@
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
+import { logIfStatementTimeout } from "@/lib/statementTimeoutLog";
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import type { QueryClient } from "@tanstack/react-query";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -636,6 +637,7 @@ export async function fetchInvoiceDashboardStats(
         "get_invoice_dashboard_stats RPC failed, using client fallback:",
         invoiceDashboardRpcErrorMessage(error),
       );
+      logIfStatementTimeout("get_invoice_dashboard_stats", filters.organizationId, error);
       return fetchInvoiceDashboardStatsClient(client, filters);
     }
 

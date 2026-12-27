@@ -1,4 +1,5 @@
 import { logError } from "@/lib/errorLogger";
+import { isStatementTimeout } from "@/utils/statementTimeout";
 
 /**
  * Database time-limit errors (statement timeout, 57014) used to show only a red toast, so nobody
@@ -71,4 +72,13 @@ export function logStatementTimeout(
     },
     error,
   );
+}
+
+/**
+ * For a database call whose error is caught and replaced by a fallback (so it never reaches the
+ * query cache): write it down when it was a time-limit error. `data` names the call.
+ */
+export function logIfStatementTimeout(data: string, organizationId: string | null | undefined, error: unknown): void {
+  if (!isStatementTimeout(error)) return;
+  logStatementTimeout("read", [data, organizationId ?? null], error, { caught: true });
 }
