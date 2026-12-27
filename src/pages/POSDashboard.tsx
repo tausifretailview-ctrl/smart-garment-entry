@@ -3710,7 +3710,7 @@ const POSDashboard = () => {
       ) : (
     <div
       className={cn(
-        "pos-dashboard-workspace erp-grid-dashboard flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]",
+        "erp-dashboard-readable pos-dashboard-workspace erp-grid-dashboard flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]",
         !inTabCache && !sharedShell && "h-[calc(100vh-3.5rem)]",
       )}
     >
@@ -4390,7 +4390,7 @@ const POSDashboard = () => {
                             <TableCell className="text-base font-medium py-2.5" onClick={() => toggleExpanded(sale.id)}>
                               <div className="flex flex-col gap-0.5 min-w-0">
                                 <div className="flex items-center gap-1 flex-wrap">
-                                  <span className={cn("text-blue-600 hover:text-blue-800 font-semibold", cancelStrike)}>
+                                  <span className={cn("whitespace-nowrap text-blue-600 hover:text-blue-800 font-semibold", cancelStrike)}>
                                     {sale.sale_number}
                                   </span>
                                   {shopScope.isCrossShop && (
@@ -4633,7 +4633,7 @@ const POSDashboard = () => {
                             {columnSettings.status && (
                               <TableCell className="px-2 py-1.5" onClick={() => toggleExpanded(sale.id)}>
                                 {cancelled ? (
-                                  <Badge className="min-w-[72px] justify-center rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide border-0 bg-red-500 text-white hover:bg-red-500">
+                                  <Badge className="min-w-[72px] justify-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide border-0 bg-red-500 text-white hover:bg-red-500">
                                     Cancelled
                                   </Badge>
                                 ) : (() => {
@@ -4647,7 +4647,7 @@ const POSDashboard = () => {
                                   return (
                                     <Badge 
                                       className={cn(
-                                        "min-w-[72px] justify-center rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide border-0",
+                                        "min-w-[72px] justify-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide border-0",
                                         es === "completed" 
                                           ? "bg-emerald-500 text-white hover:bg-emerald-500" 
                                           : es === "partial" 

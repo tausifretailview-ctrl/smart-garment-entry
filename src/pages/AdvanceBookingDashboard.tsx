@@ -551,7 +551,7 @@ export default function AdvanceBookingDashboard() {
   const fmt = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 
   return (
-    <div className="erp-grid-dashboard erp-scroll-workspace bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-24 lg:pb-[6px] space-y-[6px]">
+    <div className="erp-dashboard-readable erp-grid-dashboard erp-scroll-workspace bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-24 lg:pb-[6px] space-y-[6px]">
       {/* Header */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="mr-auto flex min-w-0 items-baseline gap-2.5">

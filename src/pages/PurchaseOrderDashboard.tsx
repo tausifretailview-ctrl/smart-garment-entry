@@ -337,7 +337,7 @@ export default function PurchaseOrderDashboard() {
   };
 
   return (
-    <div className="erp-grid-dashboard erp-scroll-workspace bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-24 lg:pb-[6px] space-y-[6px]">
+    <div className="erp-dashboard-readable erp-grid-dashboard erp-scroll-workspace bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-24 lg:pb-[6px] space-y-[6px]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <BackToDashboard />

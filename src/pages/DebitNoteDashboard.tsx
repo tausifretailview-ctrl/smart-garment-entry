@@ -335,7 +335,7 @@ export default function DebitNoteDashboard() {
   return (
     <div
       className={cn(
-        "purchase-dashboard-workspace purchase-bill-dashboard erp-grid-dashboard flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]",
+        "erp-dashboard-readable purchase-dashboard-workspace purchase-bill-dashboard erp-grid-dashboard flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]",
         !inTabCache && !sharedShell && "h-[calc(100vh-3.5rem)]",
       )}
     >
@@ -469,7 +469,7 @@ export default function DebitNoteDashboard() {
                     return (
                       <TableRow key={n.id} className="text-sm">
                         <TableCell className="font-semibold text-sky-800">
-                          <button type="button" className="hover:underline" onClick={() => openEdit(n)}>
+                          <button type="button" className="whitespace-nowrap hover:underline" onClick={() => openEdit(n)}>
                             {n.sale_number}
                           </button>
                         </TableCell>

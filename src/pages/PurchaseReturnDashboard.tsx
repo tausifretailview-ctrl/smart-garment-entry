@@ -879,7 +879,7 @@ const PurchaseReturnDashboard = () => {
 
   // Shell renders immediately; table shows skeleton rows while data loads.
   return (
-    <div className="erp-grid-dashboard erp-scroll-workspace bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-24 lg:pb-[6px]">
+    <div className="erp-dashboard-readable erp-grid-dashboard erp-scroll-workspace bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-24 lg:pb-[6px]">
       <div className="w-full min-w-0 max-w-none space-y-[6px]">
       <div className="flex flex-wrap justify-between items-center gap-2">
         <div className="flex min-w-0 items-baseline gap-2.5">
@@ -1097,7 +1097,7 @@ const PurchaseReturnDashboard = () => {
                         <TableCell className="px-2 py-1.5 text-sm whitespace-nowrap">
                           {format(new Date(returnRecord.return_date), "dd MMM yyyy")}
                         </TableCell>
-                        <TableCell className="px-2 py-1.5 text-sm font-medium max-w-[160px] truncate">
+                        <TableCell className="px-2 py-1.5 text-sm font-medium min-w-[160px] max-w-[260px]">
                           <span 
                             className={returnRecord.supplier_id ? "cursor-pointer text-blue-600 hover:underline" : ""}
                             onClick={(e) => {

@@ -1821,7 +1821,7 @@ export default function SaleReturnDashboard() {
   }
 
   return (
-    <div className="erp-grid-dashboard erp-scroll-workspace bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-24 lg:pb-[6px]">
+    <div className="erp-dashboard-readable erp-grid-dashboard erp-scroll-workspace bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-24 lg:pb-[6px]">
       <div className="w-full min-w-0 max-w-none space-y-[6px]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-baseline gap-2.5">
@@ -1995,8 +1995,8 @@ export default function SaleReturnDashboard() {
                       {columnSettings.gross && <col className="w-[4.25rem]" />}
                       {columnSettings.gst && <col className="w-[3.75rem]" />}
                       <col className="w-[4.5rem]" />
-                      <col className="w-[5.75rem]" />
-                      <col className="w-[5.25rem]" />
+                      <col className="w-[6.25rem]" />
+                      <col className="w-[4.75rem]" />
                       {columnSettings.adjInvoice && <col className="w-[7rem]" />}
                       <col className="w-[6rem]" />
                       {irnColumn && <col className="w-[8rem]" />}
@@ -2082,7 +2082,7 @@ export default function SaleReturnDashboard() {
                                 openCustomerAccount(ret.customer_id, ret.customer_name);
                               }}
                             >
-                              <div className="truncate">{ret.customer_name?.toUpperCase()}</div>
+                              <div className="line-clamp-2 leading-tight">{ret.customer_name?.toUpperCase()}</div>
                               {ret.customer_phone ? (
                                 <div className="text-xs text-muted-foreground font-normal">{ret.customer_phone}</div>
                               ) : null}

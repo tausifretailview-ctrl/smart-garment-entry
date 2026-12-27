@@ -1259,7 +1259,7 @@ export default function SaleOrderDashboard() {
   return (
     <div
       className={cn(
-        "sale-order-dashboard relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]",
+        "erp-dashboard-readable sale-order-dashboard relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]",
         !inTabCache && !sharedShell && "h-[calc(100vh-3.5rem)]",
       )}
     >

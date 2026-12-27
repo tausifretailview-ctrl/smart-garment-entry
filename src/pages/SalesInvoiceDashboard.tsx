@@ -526,11 +526,11 @@ export default function SalesInvoiceDashboard() {
     const slots: { pct: number }[] = [
       { pct: 2 },
       { pct: 2 },
-      { pct: 11.5 },
-      { pct: 15.5 },
+      { pct: 12.5 },
+      { pct: 13.75 },
     ];
-    if (columnSettings.phone) slots.push({ pct: 7 });
-    slots.push({ pct: 6 }, { pct: 3.5 }, { pct: 5.5 }, { pct: 7 });
+    if (columnSettings.phone) slots.push({ pct: 8 });
+    slots.push({ pct: 7.25 }, { pct: 3.5 }, { pct: 4.5 }, { pct: 7 });
     if (columnSettings.status) slots.push({ pct: 6.5 }, { pct: 6.5 });
     if (columnSettings.deliveryColumn) slots.push({ pct: 5.5 });
     if (columnSettings.packedBy) slots.push({ pct: 7 });
@@ -4089,7 +4089,7 @@ export default function SalesInvoiceDashboard() {
   return (
     <div
       className={cn(
-        "sales-dashboard-workspace sales-invoice-dashboard erp-grid-dashboard relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]",
+        "erp-dashboard-readable sales-dashboard-workspace sales-invoice-dashboard erp-grid-dashboard relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]",
         !inTabCache && !sharedShell && "h-[calc(100vh-3.5rem)]",
       )}
     >

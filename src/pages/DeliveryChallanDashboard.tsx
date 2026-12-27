@@ -455,7 +455,7 @@ export default function DeliveryChallanDashboard() {
   return (
     <div
       className={cn(
-        "purchase-dashboard-workspace purchase-bill-dashboard erp-grid-dashboard flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]",
+        "erp-dashboard-readable purchase-dashboard-workspace purchase-bill-dashboard erp-grid-dashboard flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]",
         !inTabCache && !sharedShell && "h-[calc(100vh-3.5rem)]",
       )}
     >

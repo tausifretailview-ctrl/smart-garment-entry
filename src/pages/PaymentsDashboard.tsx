@@ -1101,7 +1101,7 @@ Thank you for your business!`;
     format(dateTo, "yyyy-MM-dd") === format(to, "yyyy-MM-dd");
 
   return (
-    <div className="erp-grid-dashboard erp-scroll-workspace flex flex-col gap-[6px] bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-6">
+    <div className="erp-dashboard-readable erp-grid-dashboard erp-scroll-workspace flex flex-col gap-[6px] bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-6">
       <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex min-w-0 items-baseline gap-2.5">
           <h1 className="text-[20px] font-bold leading-7 tracking-tight text-slate-900">Payments</h1>
