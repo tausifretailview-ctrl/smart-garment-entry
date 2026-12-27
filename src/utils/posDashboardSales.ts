@@ -37,6 +37,7 @@ import { getSaleReportGrossAmount, getSaleReportNetAmount } from "@/utils/cashie
 import { saleBillFigures } from "@/utils/saleBillFigures";
 import { withDashboardTimeout } from "@/utils/withDashboardTimeout";
 import { fetchSalesHeaderMatchIds, NO_SALE_ID } from "@/utils/salesHeaderSearch";
+import { logIfStatementTimeout } from "@/lib/statementTimeoutLog";
 import { totalFromShortPage } from "@/utils/dashboardShortPageCount";
 import { saleRowsForDcView } from "@/utils/dcSaleShare";
 import { filterSalesForDcView, salesSelectForDcView } from "@/utils/dcView";
@@ -743,6 +744,7 @@ async function fetchPosDashboardSummaryViaRpc(
       warnPosDashboardStatsRpcFallback(error.code || String(error.status ?? "404"));
     } else {
       console.warn("get_pos_dashboard_stats RPC failed, using client fallback:", error.message || error);
+      logIfStatementTimeout("get_pos_dashboard_stats", filters.organizationId, error);
     }
     throw error;
   }

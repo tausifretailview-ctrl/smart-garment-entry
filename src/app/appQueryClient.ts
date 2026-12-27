@@ -8,6 +8,7 @@ import { toast as showToast } from "@/hooks/use-toast";
 import { clearMissingQueryFnError, isMissingQueryFnError } from "@/utils/refetchQueriesWithFn";
 import { APP_BUILD_BUSTER, holdsMapOrSet, isVolatileOrSensitiveQuery, persister } from "@/lib/queryPersister";
 import { isOutdatedHeldQuery } from "@/lib/hiddenTabQueries";
+import { logStatementTimeout } from "@/lib/statementTimeoutLog";
 
 /**
  * The app's React Query client and its on-disk cache settings, moved out of App.tsx
@@ -40,7 +41,11 @@ export function createAppQueryClient(): QueryClient {
         // a background refetch of one is not a real failure — never surface it.
         if (clearMissingQueryFnError(query, error)) return;
         if (!isStatementTimeout(error)) return;
-        if (query.state.data !== undefined && query.state.data !== null) return;
+        const hadData = query.state.data !== undefined && query.state.data !== null;
+        // Written down every time (throttled), also on background refetches: each one is a
+        // database call that hit the time limit.
+        logStatementTimeout("read", query.queryKey, error, { had_data: hadData });
+        if (hadData) return;
         const head = String(query.queryKey[0] ?? "").toLowerCase();
         // Platform Admin queries (keys "platform-…") show their own inline errors.
         if (head.startsWith("platform")) return;
@@ -48,8 +53,10 @@ export function createAppQueryClient(): QueryClient {
       },
     }),
     mutationCache: new MutationCache({
-      onError: (error) => {
-        if (isStatementTimeout(error)) notifyWriteTimeout();
+      onError: (error, _variables, _context, mutation) => {
+        if (!isStatementTimeout(error)) return;
+        logStatementTimeout("write", mutation.options.mutationKey ?? ["mutation"], error);
+        notifyWriteTimeout();
       },
     }),
     defaultOptions: {
