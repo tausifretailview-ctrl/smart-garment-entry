@@ -7,6 +7,7 @@ import {
   buildOrderConfirmText,
   cleanOrderRef,
   type ConfirmLineInput,
+  isOnlinePayOrder,
   isStoreOrderMessage,
   parseStoreOrder,
   shopperWhatsAppNumber,
@@ -84,6 +85,10 @@ Deno.serve(async (req) => {
     .limit(5);
   const enquiry = (enquiries ?? []).find((e: { message: string | null }) => String(e.message ?? "").trim() === savedText);
   if (!enquiry) return json(404, { skipped: true, reason: "order not found" });
+
+  // "Pay ₹X online": no "Order confirmed" before the money is in. The payment step sends it with
+  // "Paid online" (and alerts the shop's number) once the gateway confirms: websiteOrderPaidWhatsApp.ts.
+  if (isOnlinePayOrder(String(enquiry.message))) return json(200, { skipped: true, reason: "sent after payment" });
 
   const order = parseStoreOrder(String(enquiry.message), lines);
   if (!order) return json(400, { skipped: true, reason: "order lines do not match" });

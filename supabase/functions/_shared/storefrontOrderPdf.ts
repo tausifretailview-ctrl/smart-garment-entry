@@ -209,6 +209,7 @@ export async function buildOrderConfirmPdf(lib: PdfLib, p: OrderPdfInput): Promi
   if (p.order.paidNow) row("Paid now", p.order.paidNow);
   if (p.order.dueLater) row("Balance due", p.order.dueLater, true);
   if (p.order.utr) row("UPI ref", p.order.utr);
+  if (p.order.paymentRef) row("Payment ID", p.order.paymentRef);
 
   // Footer
   y = Math.min(y - 20, 90);
