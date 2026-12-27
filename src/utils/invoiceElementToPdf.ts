@@ -3,6 +3,11 @@ import type jsPDFType from "jspdf";
 import { applyWappConnectInvoicePdfCloneFixes } from "@/utils/wappConnectInvoicePdfCapture";
 import { PDF_IMAGE_COMPRESSION, resolveInvoicePdfRasterOptions } from "@/utils/invoicePdfRaster";
 import { applyThermalPdfColourTheme } from "@/utils/thermalPdfColourTheme";
+import {
+  applyInlineImagesToClone,
+  prepareInlineImages,
+  type InlineImageResult,
+} from "@/utils/pdfImageInline";
 
 function yieldToBrowser(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
@@ -86,9 +91,21 @@ async function rasterizeElement(
   const thermalReceipt =
     element.classList.contains("thermal-receipt-container") ||
     Boolean(element.querySelector(".thermal-receipt-container"));
+  // Logo etc. downloaded and checked whole first: a half-downloaded JPEG drew a grey
+  // block over the shop logo in WhatsApp bills.
+  const inlineImages = await prepareInlineImages(element).catch(
+    () => new Map<string, InlineImageResult>(),
+  );
   const releaseBaselineFix = thermalReceipt ? installHtml2CanvasBaselineFix() : () => {};
   try {
-    return await renderWithHtml2Canvas(html2canvas, element, scale, wappConnectPdf, isolateClone);
+    return await renderWithHtml2Canvas(
+      html2canvas,
+      element,
+      scale,
+      wappConnectPdf,
+      isolateClone,
+      inlineImages,
+    );
   } finally {
     releaseBaselineFix();
   }
@@ -119,6 +136,7 @@ function renderWithHtml2Canvas(
   scale: number,
   wappConnectPdf: boolean,
   isolateClone: boolean,
+  inlineImages: Map<string, InlineImageResult> = new Map(),
 ): Promise<HTMLCanvasElement> {
   return html2canvas(element, {
     ...(isolateClone ? { ignoreElements: makeInvoiceCloneFilter(element) } : {}),
@@ -129,7 +147,8 @@ function renderWithHtml2Canvas(
     backgroundColor: "#ffffff",
     scrollX: 0,
     scrollY: 0,
-    onclone: (clonedDoc: Document, clonedElement: HTMLElement) => {
+    onclone: async (clonedDoc: Document, clonedElement: HTMLElement) => {
+      await applyInlineImagesToClone(clonedElement, inlineImages);
       if (wappConnectPdf) applyWappConnectInvoicePdfCloneFixes(clonedDoc, clonedElement);
       // Colour look for thermal bill PDFs (WhatsApp / Download / Share). Clone only —
       // the thermal printer keeps printing black & white.
@@ -246,7 +265,9 @@ export async function captureElementToPdfBlob(
       Math.round(((canvas.height * rollWidth) / Math.max(1, canvas.width)) * 100) / 100,
     );
     const pdf = new jsPDF({
-      orientation: "portrait",
+      // jsPDF swaps width/height of a "portrait" page wider than tall, which squeezed a
+      // short receipt (under 80 mm) sideways and stretched its logo.
+      orientation: contentHeight < rollWidth ? "landscape" : "portrait",
       unit: "mm",
       format: [rollWidth, contentHeight],
     });
