@@ -32,6 +32,13 @@ import {
   type SupplierBalanceMapForOrg,
 } from "@/utils/supplierBalanceUtils";
 import { fetchSupplierDirectory } from "@/utils/fetchAllRows";
+import { everyRow } from "@/lib/data/everyRow";
+import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
+import {
+  hasUnexplainedBillPaymentDrift,
+  type BillPaymentDriftRow,
+  type PurchaseReturnLinkedRow,
+} from "@/utils/purchaseBillReturnAdjust";
 import {
   fetchSupplierLedgerTransactions,
   type SupplierLedgerTransaction,
@@ -362,13 +369,27 @@ export function SupplierLedger({
   const { data: supplierBillPaymentDrift } = useQuery({
     queryKey: ["supplier-bill-payment-voucher-drift", organizationId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("supplier_bill_payment_voucher_drift" as any)
-        .select("bill_id")
-        .eq("organization_id", organizationId)
-        .limit(1);
+      const { data, error } = await everyRow(
+        supabase
+          .from("supplier_bill_payment_voucher_drift" as any)
+          .select("bill_id, drift_amount")
+          .eq("organization_id", organizationId)
+          .order("bill_id"),
+      );
       if (error) throw error;
-      return (data?.length ?? 0) > 0;
+      const drifts = (data ?? []) as unknown as BillPaymentDriftRow[];
+      if (drifts.length === 0) return false;
+      // A bill paid part by CN, part by cash is right: the CN has no payment voucher.
+      const returns = await fetchInIdBatches<PurchaseReturnLinkedRow>(drifts.map((d) => d.bill_id), (ids) =>
+        supabase
+          .from("purchase_returns")
+          .select("linked_bill_id, net_amount, credit_available_balance, credit_status")
+          .eq("organization_id", organizationId)
+          .in("linked_bill_id", ids)
+          .is("deleted_at", null)
+          .order("id"),
+      );
+      return hasUnexplainedBillPaymentDrift(drifts, returns);
     },
     enabled: !!organizationId && tabActive,
   });

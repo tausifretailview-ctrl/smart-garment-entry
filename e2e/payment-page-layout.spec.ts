@@ -261,7 +261,80 @@ test("Supplier Payment with a return to adjust: the extra CN offset column fits 
   await expect(dialog.getByTestId("cn-offset-total")).toBeInViewport({ ratio: 1 }); // last column not cut
   await shot(page, "accounts_supplier_cn_phone");
   await page.keyboard.press("Escape");
+  await page.getByTestId("sp-cn-row").last().scrollIntoViewIfNeeded();
   await shot(page, "accounts_supplier_cn_phone_grid");
+});
+
+test("Supplier Payment: tick a credit note, it comes off Pay now and saving puts it on the bill", async ({ page, backend }) => {
+  backend.onRpc("generate_voucher_number", () => "PAY/26-27/412");
+  backend.keepInserts("voucher_entries", "purchase_returns", "purchase_bills").honourInFilters("purchase_returns");
+  const inv = (no: string, date: string, net: number) => ({
+    ...base, id: `bill-${no}`, supplier_id: "sup-1", supplier_name: "GOLDEN THREADS", supplier_invoice_no: `GT/${no}`,
+    software_bill_no: `PUR/26-27/${no}`, bill_date: date, net_amount: net, paid_amount: 0, payment_status: "unpaid",
+  });
+  const cn = (id: string, amount: number) => ({
+    ...base, id, voucher_number: `CN/26-27/${id}`, voucher_type: "credit_note", voucher_date: "2026-11-02",
+    reference_type: "supplier", reference_id: "sup-1", total_amount: amount, discount_amount: 0, description: "Purchase return",
+  });
+  const pr = (id: string, amount: number, over: object) => ({
+    ...base, id: `pr-${id}`, supplier_id: "sup-1", supplier_name: "GOLDEN THREADS", return_number: `PR/26-27/${id}`,
+    return_date: "2026-11-02", net_amount: amount, credit_status: "pending", credit_note_id: null, linked_bill_id: null,
+    credit_available_balance: null, original_bill_number: null, ...over,
+  });
+  backend
+    .addRows("suppliers", [{ ...base, id: "sup-1", supplier_name: "GOLDEN THREADS", phone: "9876543210", email: null, opening_balance: 0 }])
+    .addRows("purchase_bills", [inv("41", "2026-10-18", 3000), inv("48", "2026-11-02", 12300)])
+    .addRows("voucher_entries", [cn("14", 5000)])
+    .addRows("purchase_returns", [
+      pr("4", 5000, { credit_note_id: "14", original_bill_number: "GT/41" }),
+      pr("9", 1200, { credit_status: "adjusted_outstanding", return_date: "2026-12-05" }), // no CN voucher: cannot be ticked
+    ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/${E2E_ORG_SLUG}/accounts?tab=supplier-payment`);
+  await page.getByRole("combobox").filter({ hasText: /Select supplier/ }).click({ timeout: 60_000 });
+  await page.getByRole("option", { name: /GOLDEN THREADS/ }).first().click();
+
+  const bills = page.getByTestId("sp-bill-row");
+  const notes = page.getByTestId("sp-cn-row");
+  const summary = page.getByTestId("pay-summary");
+  await expect(notes).toHaveCount(2);
+  await expect(notes.nth(1)).toContainText("Already in balance");
+  await expect(notes.nth(1).getByRole("checkbox")).toHaveCount(0);
+
+  // Too small a bill: the screen says how much stays, then a bigger bill takes the whole CN.
+  await bills.nth(0).click();
+  await notes.nth(0).click();
+  await expect(notes.nth(0).getByRole("checkbox")).toBeChecked();
+  await expect(page.getByTestId("sp-cn-leftover")).toContainText("only ₹3000.00 fits on bill GT/41. The other ₹2000.00 stays");
+  await bills.nth(1).click();
+  await expect(page.getByTestId("sp-cn-leftover")).toHaveCount(0);
+  await bills.nth(0).click();
+  await expect(page.getByPlaceholder("Enter amount")).toHaveValue("7300.00");
+  await expect(summary).toContainText("Bills ticked (1)₹12,300CN adjusted− ₹5,000Pay now₹7,300");
+  await expect(bills.nth(1)).toContainText("+ CN ₹5,000");
+  await expect(notes.nth(0)).toContainText("−5,000on GT/48");
+  await expect(bills.nth(1)).not.toContainText("left"); // cash + CN pay the whole bill
+  await expect(notes.nth(0).getByRole("checkbox")).toBeInViewport({ ratio: 1 });
+  await notes.nth(1).scrollIntoViewIfNeeded();
+  await shot(page, "accounts_supplier_cn_ticked");
+  await page.setViewportSize({ width: 1920, height: 940 });
+  await shot(page, "accounts_supplier_cn_ticked_1920");
+
+  // Cash and CN together: one payment voucher for the cash, and the CN on the same bill.
+  await page.getByRole("button", { name: "Adjust CN + Pay" }).click();
+  await expect(page.getByText("CN ₹5000.00 adjusted and payment recorded")).toBeVisible();
+  const last = (name: string) => backend.calls.filter((c) => c.kind === "update" && c.name === name).at(-1)?.body;
+  expect(last("purchase_returns")).toEqual({ credit_status: "adjusted", linked_bill_id: "bill-48", credit_available_balance: 0 });
+  expect(last("purchase_bills")).toEqual({ paid_amount: 12300, payment_status: "paid" });
+  const paid = backend.calls.filter((c) => c.kind === "insert" && c.name === "voucher_entries").map((c) => c.body as Record<string, unknown>);
+  expect(paid.map((v) => [v.reference_id, v.voucher_type, v.total_amount])).toEqual([["bill-48", "payment", 7300]]);
+
+  // The adjusted CN and the paid bill are gone from the page.
+  await page.getByRole("combobox").filter({ hasText: /Select supplier/ }).click();
+  await page.getByRole("option", { name: /GOLDEN THREADS/ }).first().click();
+  await expect(bills).toHaveCount(1);
+  await expect(notes).toHaveCount(1);
+  await expect(page.getByPlaceholder("Enter amount")).toHaveValue("");
 });
 
 test("Customer Payment on a phone: Pending, Receive now and Save are on screen", async ({ page, backend }) => {

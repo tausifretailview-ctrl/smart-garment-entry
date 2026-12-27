@@ -2,6 +2,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { voucherSettlementCredit } from "@/utils/paymentSettlementBreakdown";
+import { purchaseReturnAppliedToBillAmount, type PurchaseReturnLinkedRow } from "@/utils/purchaseBillReturnAdjust";
 
 const EPS = 0.01;
 const SYNC_EPS = 0.009;
@@ -80,7 +81,29 @@ function sumBillLinkedPaymentSettlement(
   );
 }
 
-/** Canonical writer: align purchase_bills.paid_amount/status with bill-linked payment vouchers. */
+/** Return credit already adjusted on this bill (Adjust CN → bill). */
+export async function fetchReturnCreditOnBill(
+  billId: string,
+  organizationId: string,
+  client: SupabaseClient,
+): Promise<number> {
+  const { data, error } = await client
+    .from("purchase_returns")
+    .select("linked_bill_id, net_amount, credit_available_balance, credit_status")
+    .eq("organization_id", organizationId)
+    .eq("linked_bill_id", billId)
+    .is("deleted_at", null);
+  if (error) throw error;
+  return round2(
+    ((data || []) as PurchaseReturnLinkedRow[]).reduce((sum, row) => sum + purchaseReturnAppliedToBillAmount(row), 0),
+  );
+}
+
+/**
+ * Canonical writer: align purchase_bills.paid_amount/status with bill-linked payment vouchers
+ * plus the return credit adjusted on the bill. Credit has no payment voucher, so without it a
+ * payment saved after a CN (₹200 CN, then ₹300 cash) would leave the bill at ₹300 paid, not ₹500.
+ */
 export async function syncPurchaseBillPaymentFromVouchers(
   billId: string,
   organizationId: string,
@@ -106,8 +129,10 @@ export async function syncPurchaseBillPaymentFromVouchers(
     .is("deleted_at", null);
   if (voucherError) throw voucherError;
 
-  const voucherSettlementTotal = sumBillLinkedPaymentSettlement(voucherRows || []);
-  const rec = reconcilePurchaseBillPaymentState(bill, voucherSettlementTotal);
+  const settledOnBill = round2(
+    sumBillLinkedPaymentSettlement(voucherRows || []) + (await fetchReturnCreditOnBill(billId, organizationId, client)),
+  );
+  const rec = reconcilePurchaseBillPaymentState(bill, settledOnBill);
   if (rec.changed) {
     const { error: updateError } = await client
       .from("purchase_bills")

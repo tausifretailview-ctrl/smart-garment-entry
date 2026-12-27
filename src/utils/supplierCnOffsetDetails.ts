@@ -42,11 +42,27 @@ export type SupplierCnNote = {
   /** Part not yet adjusted to a bill: this is what the CN offset uses. */
   available: number;
   status: "open" | "outstanding" | "other";
+  /** Purchase return to mark adjusted when this note is ticked on a bill; null = cannot be ticked. */
+  returnId: string | null;
+  /** Why it cannot be ticked (shown on the row); null when it can. */
+  blockedReason: string | null;
 };
 
 export type SupplierCnUse = { noteKey: string; billId: string; amount: number };
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+/**
+ * Only a note of exactly one return, not on a bill yet and with a live CN voucher, can be ticked:
+ * a return holds one bill (`linked_bill_id`), and without the voucher the supplier balance would
+ * take the return off twice.
+ */
+function tickState(linked: SupplierCnReturnRow[]): Pick<SupplierCnNote, "returnId" | "blockedReason"> {
+  if (linked.length === 0) return { returnId: null, blockedReason: "No return on this CN" };
+  if (linked.length > 1) return { returnId: null, blockedReason: "CN of many returns" };
+  if (linked[0].linked_bill_id) return { returnId: null, blockedReason: "Rest of a used CN" };
+  return { returnId: linked[0].id, blockedReason: null };
+}
+
 const day = (d: string | null | undefined) => String(d || "").slice(0, 10) || null;
 
 /** Open credit notes of one supplier, oldest first. Same rules as `unappliedCreditNotes` + returns adjusted in outstanding. */
@@ -78,6 +94,7 @@ export function buildSupplierCnNotes(
       noteAmount: round2(total),
       available,
       status: "open",
+      ...tickState(linked),
     });
   }
   const voucherById = new Map(vouchers.map((v) => [v.id, v]));
@@ -95,6 +112,9 @@ export function buildSupplierCnNotes(
       noteAmount: amount,
       available: amount,
       status: "outstanding",
+      ...(r.credit_note_id && voucherById.has(r.credit_note_id)
+        ? tickState(returns.filter((x) => x.credit_note_id === r.credit_note_id))
+        : { returnId: null, blockedReason: "Already in balance" }),
     });
   }
   return notes.sort((a, b) => (a.date || "").localeCompare(b.date || "") || a.number.localeCompare(b.number));
@@ -120,6 +140,8 @@ function matchPool(notes: SupplierCnNote[], pool: number): SupplierCnNote[] {
       noteAmount: left,
       available: left,
       status: "other",
+      returnId: null,
+      blockedReason: "No CN found",
     });
   }
   return out;
