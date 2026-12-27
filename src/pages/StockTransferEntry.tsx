@@ -28,6 +28,7 @@ import { entryPageMainClass, entryPageSectionX, entryPageShellClass } from "@/li
 import { registerUnsavedWorkSource } from "@/lib/unsavedWorkGuard";
 import { invalidateStatusBarSummary } from "@/utils/invalidateDashboardQueries";
 import { printStockTransferNote } from "@/utils/stockTransferPrint";
+import { SEARCH_CHIP, SEARCH_ROW_IDLE, SEARCH_ROW_PICKED, searchRateColors, searchStockChip } from "@/lib/searchRowStyles";
 import { searchTransferProducts, type TransferSearchResult } from "@/utils/stockTransferSearch";
 import {
   addScanToLines,
@@ -161,6 +162,12 @@ const StockTransferEntry = () => {
     }, 300);
     return () => clearTimeout(timer);
   }, [scan, orgId]);
+
+  // Arrow keys keep the picked row in view.
+  const matchListRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    matchListRef.current?.querySelector(`[data-match-row="${highlight}"]`)?.scrollIntoView?.({ block: "nearest" });
+  }, [highlight]);
 
   // Enter: an exact barcode adds straight away (scanner), else the highlighted row.
   const handleEnter = async () => {
@@ -344,7 +351,7 @@ const StockTransferEntry = () => {
                   type="text"
                   autoFocus
                   autoComplete="off"
-                  placeholder="SCAN BARCODE OR SEARCH BY NAME, BRAND, CATEGORY, STYLE..."
+                  placeholder="SCAN BARCODE OR SEARCH NAME, BRAND, COLOUR, MRP, SALE RATE (E.G. MIDI 1999)"
                   value={scan}
                   onChange={(e) => setScan(e.target.value)}
                   onKeyDown={(e) => {
@@ -359,58 +366,66 @@ const StockTransferEntry = () => {
                       setHighlight((h) => Math.max(h - 1, 0));
                     }
                   }}
-                  className="pl-10 h-10 text-sm bg-white border-black/20 uppercase font-semibold"
+                  className="pl-10 h-11 text-[16px] bg-white border-2 border-slate-400 text-slate-950 uppercase font-bold placeholder:text-[13px] placeholder:font-semibold placeholder:text-slate-500 focus-visible:border-blue-700"
                 />
                 {scan.trim().length >= 2 && (matches.length > 0 || !searching) && (
-                  <div className="absolute left-0 right-0 top-full mt-1 z-30 border border-black/20 rounded-md bg-white shadow-lg max-h-80 overflow-auto">
+                  <div ref={matchListRef} className="absolute left-0 right-0 top-full mt-1 z-30 border-2 border-slate-400 rounded-md bg-white shadow-xl max-h-[420px] overflow-auto dark:bg-slate-900 dark:border-slate-600">
                     {matches.length === 0 ? (
-                      <p className="px-3 py-3 text-sm text-black/50 text-center">No products with stock found</p>
+                      <p className="px-3 py-3 text-[15px] font-semibold text-slate-600 text-center">No products with stock found</p>
                     ) : (
-                      matches.slice(0, 50).map((m, i) => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onMouseEnter={() => setHighlight(i)}
-                          onClick={() => addVariant(m)}
-                          className={cn(
-                            "w-full text-left px-3.5 py-2.5 border-b border-black/5 last:border-0 transition-colors",
-                            i === highlight ? "bg-sky-50" : "hover:bg-sky-50",
-                          )}
-                        >
-                          <div className="flex justify-between items-start gap-2">
-                            <div className="min-w-0 flex-1">
-                              <p className="text-[15px] font-bold text-black truncate">{m.product_name}</p>
-                              <div className="flex flex-wrap items-center gap-1 mt-0.5">
-                                {m.brand && (
-                                  <span className="text-[11px] bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded">{m.brand}</span>
+                      matches.slice(0, 50).map((m, i) => {
+                        const picked = i === highlight;
+                        const rate = searchRateColors(picked);
+                        return (
+                          <button
+                            key={m.id}
+                            data-match-row={i}
+                            type="button"
+                            onMouseEnter={() => setHighlight(i)}
+                            onClick={() => addVariant(m)}
+                            className={cn(
+                              "w-full text-left px-3.5 py-2.5 border-b border-slate-300 last:border-0 dark:border-slate-700",
+                              picked ? SEARCH_ROW_PICKED : SEARCH_ROW_IDLE,
+                            )}
+                          >
+                            <div className="flex justify-between items-center gap-3">
+                              <div className="min-w-0 flex-1">
+                                <p className="text-[16px] font-extrabold truncate uppercase">{m.product_name}</p>
+                                <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                  {m.brand && <span className={SEARCH_CHIP.brand}>{m.brand}</span>}
+                                  {m.category && <span className={SEARCH_CHIP.category}>{m.category}</span>}
+                                  {m.style && <span className={SEARCH_CHIP.style}>{m.style}</span>}
+                                  {m.color && m.color !== "-" && <span className={SEARCH_CHIP.color}>{m.color}</span>}
+                                  {m.size && <span className={SEARCH_CHIP.size}>Size: {m.size}</span>}
+                                  {m.barcode && (
+                                    <span className={cn("ml-1 font-mono text-[13px] font-bold", picked ? "text-white" : "text-slate-700 dark:text-slate-300")}>
+                                      {m.barcode}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-4 shrink-0 tabular-nums">
+                                {Number(m.mrp) > 0 && (
+                                  <div className="text-right">
+                                    <p className={cn("text-[11px] font-bold uppercase", picked ? "text-slate-300" : "text-slate-500")}>MRP</p>
+                                    <p className={cn("text-[15px] font-extrabold", rate.mrp)}>₹{Number(m.mrp)}</p>
+                                  </div>
                                 )}
-                                {m.category && (
-                                  <span className="text-[11px] bg-purple-50 text-purple-700 border border-purple-200 px-1.5 py-0.5 rounded">{m.category}</span>
-                                )}
-                                {m.style && (
-                                  <span className="text-[11px] bg-amber-50 text-amber-700 border border-amber-200 px-1.5 py-0.5 rounded">{m.style}</span>
-                                )}
-                                {m.color && m.color !== "-" && (
-                                  <span className="text-[11px] bg-neutral-100 text-black/70 px-1.5 py-0.5 rounded">{m.color}</span>
-                                )}
-                                {m.size && (
-                                  <span className="text-[11px] bg-neutral-100 text-black/70 px-1.5 py-0.5 rounded font-mono">Size: {m.size}</span>
-                                )}
-                                {m.barcode && <span className="text-xs text-black/50 font-mono ml-1">{m.barcode}</span>}
+                                <div className="text-right">
+                                  <p className={cn("text-[11px] font-bold uppercase", picked ? "text-slate-300" : "text-slate-500")}>Sale</p>
+                                  <p className={cn("text-[15px] font-extrabold", rate.sale)}>₹{Number(m.sale_price) || 0}</p>
+                                </div>
+                                <span className={searchStockChip(m.stock_qty)}>Stock: {m.stock_qty}</span>
                               </div>
                             </div>
-                            <div className="text-right shrink-0">
-                              <p className="text-sm font-bold text-black">₹{Number(m.sale_price) || 0}</p>
-                              <p className="text-[11px] font-medium text-emerald-600">Stock: {m.stock_qty}</p>
-                            </div>
-                          </div>
-                        </button>
-                      ))
+                          </button>
+                        );
+                      })
                     )}
                   </div>
                 )}
               </div>
-              <Button type="submit" className="h-10 px-5 bg-black text-white hover:bg-black/90 font-bold shrink-0">
+              <Button type="submit" className="h-11 px-5 bg-black text-white hover:bg-black/90 font-bold shrink-0">
                 {searching ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Search className="h-4 w-4 mr-1" />}
                 Add
               </Button>
