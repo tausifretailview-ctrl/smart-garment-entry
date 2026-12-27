@@ -6118,3 +6118,33 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
   padding: 0 8px;
   font-size: 12.5px;
 }
+
+/* ─── List dashboards one size bigger ("medium") on PC (Dec 2026) ───
+   Class erp-dashboard-readable on the content of Purchase Bills, Sales Invoices, POS, Sale Orders, Sale / Purchase
+   Returns, Purchase Orders, Payments, Quotations, Delivery Challans, Debit Notes, Advance Booking.
+   1rem is 19px in this app: text-xs is already 14.25px and text-sm 16.6px, so never set those lower here.
+   Card amounts stay 22px: bigger cuts lakh amounts when 8 cards share a row.
+   Put the class on the content block, never on the page root: the hidden bill that gets printed or made
+   into a PDF is a child of the root, and bigger text there pushes the bill onto extra pages. */
+@media screen and (min-width: 1024px) {
+  .erp-dashboard-readable .text-\[10px\] { font-size: 13px !important; }
+  .erp-dashboard-readable :is(.text-\[11px\], .text-\[12px\]) { font-size: 14px !important; }
+  .erp-dashboard-readable :is(.text-\[13px\], .text-xs) { font-size: 15px !important; }
+  .erp-dashboard-readable .text-\[14px\] { font-size: 16px !important; }
+  .erp-dashboard-readable .text-\[15px\] { font-size: 17px !important; }
+  .erp-dashboard-readable .text-\[20px\] { font-size: 22px !important; }
+  .erp-dashboard-readable table > thead > tr > th { font-size: 14px !important; }
+  .erp-dashboard-readable table > tbody > tr > td { font-size: 17px !important; }
+  .erp-dashboard-readable .erp-desktop-table > tbody > tr > td:not([colspan]) { height: 42px; padding-left: 8px; padding-right: 8px; }
+  .erp-dashboard-readable .erp-desktop-table > thead > tr > th { padding-left: 8px; padding-right: 8px; }
+  .erp-dashboard-readable .text-\[12px\].leading-4 { font-size: 13px !important; }
+  .erp-dashboard-readable .pos-dashboard-table-panel td button.w-10 { width: 36px; height: 36px; }
+  .erp-dashboard-readable input[class*="w-[150px]"] { width: 166px; }
+  /* Filter boxes and date buttons take the width of their text. */
+  .erp-dashboard-readable button.h-9:is([class*=" w-[1"], [class^="w-[1"]) { width: max-content !important; min-width: 118px; }
+}
+/* Smaller laptop windows: one step less, so dates and phone numbers stay inside their columns. */
+@media screen and (min-width: 1024px) and (max-width: 1499px) {
+  .erp-dashboard-readable .text-\[15px\],
+  .erp-dashboard-readable table > tbody > tr > td { font-size: 16px !important; }
+}

@@ -1930,7 +1930,7 @@ const PurchaseBillDashboard = () => {
         const globalIndex = paginatedBills.indexOf(row.original);
         return <span className="block text-center text-[15px] font-medium tabular-nums text-slate-500">{(currentPage - 1) * itemsPerPage + globalIndex + 1}</span>;
       },
-      size: 52,
+      size: 46,
       minSize: 44,
     },
     ...(shopScope.isCrossShop
@@ -1998,7 +1998,7 @@ const PurchaseBillDashboard = () => {
           </div>
         );
       },
-      size: 200,
+      size: 170,
       minSize: 120,
     },
     {
@@ -2012,7 +2012,7 @@ const PurchaseBillDashboard = () => {
           {format(new Date(row.original.bill_date), "dd MMM yy")}
         </span>
       ),
-      size: 104,
+      size: 100,
       minSize: 90,
     },
     {
@@ -2021,7 +2021,7 @@ const PurchaseBillDashboard = () => {
       cell: ({ row }) => (
         <span className="block truncate whitespace-nowrap text-[15px] tabular-nums text-slate-800">{row.original.supplier_invoice_no}</span>
       ),
-      size: 100,
+      size: 96,
       minSize: 72,
     },
     {
@@ -2030,9 +2030,10 @@ const PurchaseBillDashboard = () => {
       cell: ({ row }) => {
         const bill = row.original;
         return (
-          <div className="flex items-center gap-2 min-w-0">
+          // w-0 min-w-full: a long name wraps to two lines and never pushes Items under Actions.
+          <div className="flex w-0 min-w-full items-center gap-2" title={bill.supplier_name}>
             <span 
-              className={cn("truncate text-[15px]", bill.supplier_id ? "cursor-pointer text-slate-900 hover:text-blue-700 hover:underline font-semibold" : "font-semibold text-slate-900")}
+              className={cn("line-clamp-2 text-[15px] leading-tight", bill.supplier_id ? "cursor-pointer text-slate-900 hover:text-blue-700 hover:underline font-semibold" : "font-semibold text-slate-900")}
               onClick={(e) => {
                 if (bill.supplier_id) {
                   e.stopPropagation();
@@ -2049,7 +2050,7 @@ const PurchaseBillDashboard = () => {
           </div>
         );
       },
-      size: 200,
+      size: 210,
       minSize: 140,
     },
     {
@@ -2190,7 +2191,7 @@ const PurchaseBillDashboard = () => {
         const displayCount = countFromExpand ?? bill.total_items ?? 0;
         return <span className="text-center block text-[15px] font-medium tabular-nums">{displayCount}</span>;
       },
-      size: 70,
+      size: 62,
       minSize: 48,
     },
     {
@@ -2725,7 +2726,7 @@ const PurchaseBillDashboard = () => {
         queryKeys={[purchaseBillsQueryKey, purchaseSummaryQueryKey]}
         enabled={purchaseQueriesEnabled}
       />
-      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-[6px]">
+      <div className="erp-dashboard-readable flex min-h-0 w-full min-w-0 flex-1 flex-col gap-[6px]">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-baseline gap-2.5">
             <h1 className="text-[20px] font-bold leading-7 tracking-tight text-slate-900">

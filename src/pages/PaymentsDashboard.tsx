@@ -1102,7 +1102,7 @@ Thank you for your business!`;
 
   return (
     <div className="erp-grid-dashboard erp-scroll-workspace flex flex-col gap-[6px] bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-6">
-      <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <div className="erp-dashboard-readable flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex min-w-0 items-baseline gap-2.5">
           <h1 className="text-[20px] font-bold leading-7 tracking-tight text-slate-900">Payments</h1>
           <p className="hidden truncate text-[14px] text-slate-600 md:block">Invoice collections · customer &amp; supplier account totals</p>
@@ -1141,7 +1141,7 @@ Thank you for your business!`;
       )}
 
       <div
-        className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-[6px] shrink-0"
+        className="erp-dashboard-readable grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-[6px] shrink-0"
         title={`Invoice tiles follow the filters (${periodLabel}). Account tiles use the ledger snapshot (same as Customer Ledger).`}
       >
         <MetricCard
@@ -1198,7 +1198,7 @@ Thank you for your business!`;
         />
       </div>
 
-      <Card className="rounded-lg border border-slate-300 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] overflow-hidden p-0 flex-1 shrink-0 flex flex-col">
+      <Card className="erp-dashboard-readable rounded-lg border border-slate-300 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] overflow-hidden p-0 flex-1 shrink-0 flex flex-col">
         <div className="flex flex-wrap items-center gap-2 px-[8px] py-[6px] border-b border-slate-200 bg-white shrink-0">
           <div className="flex flex-wrap gap-1.5 shrink-0">
             <Button

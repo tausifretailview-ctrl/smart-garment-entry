@@ -526,11 +526,11 @@ export default function SalesInvoiceDashboard() {
     const slots: { pct: number }[] = [
       { pct: 2 },
       { pct: 2 },
-      { pct: 11.5 },
-      { pct: 15.5 },
+      { pct: 12.5 },
+      { pct: 13.75 },
     ];
-    if (columnSettings.phone) slots.push({ pct: 7 });
-    slots.push({ pct: 6 }, { pct: 3.5 }, { pct: 5.5 }, { pct: 7 });
+    if (columnSettings.phone) slots.push({ pct: 8 });
+    slots.push({ pct: 7.25 }, { pct: 3.5 }, { pct: 4.5 }, { pct: 7 });
     if (columnSettings.status) slots.push({ pct: 6.5 }, { pct: 6.5 });
     if (columnSettings.deliveryColumn) slots.push({ pct: 5.5 });
     if (columnSettings.packedBy) slots.push({ pct: 7 });
@@ -4094,7 +4094,7 @@ export default function SalesInvoiceDashboard() {
       )}
     >
       <QuietRefreshBar queryKey={dashboardQueryKey} enabled={dashboardQueryEnabled} />
-      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-[6px]">
+      <div className="erp-dashboard-readable flex min-h-0 w-full min-w-0 flex-1 flex-col gap-[6px]">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-baseline gap-2.5">
             <h1 className="text-[20px] font-bold leading-7 tracking-tight text-slate-900">
