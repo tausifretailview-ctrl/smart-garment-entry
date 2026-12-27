@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { markWebsiteOrderPaidOnline } from "../_shared/websiteOrderPayment.ts";
+import { sendWebsiteOrderPaidWhatsAppInBackground } from "../_shared/websiteOrderPaidWhatsApp.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -181,11 +182,13 @@ serve(async (req) => {
     // A website order (SQL 200) has no bill yet: mark the order paid online instead of writing a
     // receipt against a sale. The shop bills it later from Website → Order Book.
     if (paymentLink.website_order_id && !paymentLink.sale_id) {
-      const { error: orderError } = await markWebsiteOrderPaidOnline(supabase, paymentLink, amount, gatewayPaymentId);
+      const { error: orderError, alreadyPaid } = await markWebsiteOrderPaidOnline(supabase, paymentLink, amount, gatewayPaymentId);
       if (orderError) {
         console.error('Razorpay webhook: website order update failed:', orderError);
         return json({ error: 'Failed to record payment' }, 500);
       }
+      // Shop's own number + shopper on WhatsApp, once (whoever marked it paid first sends).
+      if (!alreadyPaid) sendWebsiteOrderPaidWhatsAppInBackground(supabase, paymentLink, amount, gatewayPaymentId);
       console.log(`Razorpay webhook: website order paid ${amount}`);
       return json({ success: true });
     }

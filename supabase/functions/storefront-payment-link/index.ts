@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { cleanOrderRef, isStoreOrderMessage } from "../_shared/storefrontOrderConfirm.ts";
+import { sendWebsiteOrderPaidWhatsAppInBackground } from "../_shared/websiteOrderPaidWhatsApp.ts";
 import {
   onlinePayAmountFromOrder,
   safeStoreReturnUrl,
@@ -388,10 +389,12 @@ async function verifyRazorpayPayment(
     console.error("storefront-payment-link: Razorpay payment fetch/capture failed", e);
   }
 
-  const { error } = await markWebsiteOrderPaidOnline(db, link, Number(link.amount), paymentId);
+  const { error, alreadyPaid } = await markWebsiteOrderPaidOnline(db, link, Number(link.amount), paymentId);
   if (error) {
     console.error("storefront-payment-link: could not mark the order paid", error);
     return json(500, { error: "Paid, but the shop could not be updated. The shop will confirm on WhatsApp." });
   }
+  // Shop's own number + shopper on WhatsApp, once (the webhook may have marked it paid first).
+  if (!alreadyPaid) sendWebsiteOrderPaidWhatsAppInBackground(db, link, Number(link.amount), paymentId);
   return json(200, { paid: true, test: false });
 }

@@ -23,6 +23,8 @@ export type ParsedStoreOrder = {
   paidNow: string | null;
   dueLater: string | null;
   utr: string | null;
+  /** Gateway payment id (Razorpay pay_…) once the shop's gateway confirmed the money. */
+  paymentRef?: string | null;
   address: string | null;
   pincode: string | null;
 };
@@ -62,7 +64,11 @@ export function parseStoreOrder(savedMessage: string, lines: ConfirmLineInput[])
   }
   const head = STORE_ORDER_PREFIX + storeOrderLinesText(lines);
   if (message !== head && !message.startsWith(head + SEP)) return null;
+  return parseOrderTail(lines, message.slice(head.length + SEP.length));
+}
 
+/** Total, payment, address and PIN after the item list of a saved "STORE ORDER · …" text. */
+function parseOrderTail(lines: ConfirmLineInput[], rest: string): ParsedStoreOrder {
   const parsed: ParsedStoreOrder = {
     lines,
     savings: [],
@@ -74,7 +80,6 @@ export function parseStoreOrder(savedMessage: string, lines: ConfirmLineInput[])
     address: null,
     pincode: null,
   };
-  const rest = message.slice(head.length + SEP.length);
   if (!rest) return parsed;
   // The address is the only free text: everything from "Ship: " up to " · PIN " belongs to it.
   const shipAt = rest.indexOf("Ship: ");
@@ -100,6 +105,130 @@ export function parseStoreOrder(savedMessage: string, lines: ConfirmLineInput[])
     if (pin) parsed.pincode = pin.slice(4).trim();
   }
   return parsed;
+}
+
+export type SavedLineHint = { productId?: string | null; size?: string | null };
+
+/**
+ * Reads a saved "STORE ORDER · …" text without the browser's cart (used after the payment
+ * gateway confirms the money, when no browser is involved). `hints` are website_enquiries.order_lines
+ * in cart order (product + size); they are used only when there is one per item.
+ */
+export function parseSavedStoreOrder(savedMessage: string, hints: SavedLineHint[] = []): ParsedStoreOrder | null {
+  const message = stripVariantMarks(savedMessage);
+  if (!isStoreOrderMessage(message)) return null;
+  const body = message.slice(STORE_ORDER_PREFIX.length);
+  const sepAt = body.indexOf(SEP);
+  const itemsText = sepAt >= 0 ? body.slice(0, sepAt) : body;
+  const items = itemsText.split("; ").map((s) => s.trim()).filter(Boolean);
+  if (items.length === 0 || items.length > 60) return null;
+  const useHints = hints.length === items.length;
+  const lines: ConfirmLineInput[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const m = items[i].match(/^(.+?) x(\d+)(?: @(.+))?$/);
+    if (!m) return null;
+    const hint = useHints ? hints[i] : null;
+    const size = hint?.size ? String(hint.size).trim() : "";
+    let code = m[1].trim();
+    if (size && code.endsWith(` ${size}`)) code = code.slice(0, -size.length - 1).trim();
+    lines.push({
+      productId: hint?.productId ?? null,
+      code,
+      size: size && code !== m[1].trim() ? size : null,
+      qty: Number(m[2]),
+      priceLabel: m[3]?.trim() || null,
+    });
+  }
+  return parseOrderTail(lines, sepAt >= 0 ? body.slice(sepAt + SEP.length) : "");
+}
+
+/** The shopper chose to pay on the shop's gateway ("Pay ₹X online"): money not confirmed yet. */
+export function isOnlinePayOrder(message: string | null | undefined): boolean {
+  return stripVariantMarks(String(message ?? ""))
+    .split(SEP)
+    .some((seg) => /^Pay .+ online$/.test(seg.trim()));
+}
+
+/** "₹1,299" style amount for WhatsApp text and the PDF. */
+export function rupees(amount: number): string {
+  const n = Math.round(Number(amount) * 100) / 100;
+  return `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+}
+
+/** The order as it reads once the gateway confirmed the money: "Paid online" instead of "Pay ₹X online". */
+export function withOnlinePayment(
+  order: ParsedStoreOrder,
+  paid: { amount: number; gateway?: string | null; paymentId?: string | null },
+): ParsedStoreOrder {
+  const via = paid.gateway === "phonepe" ? "PhonePe" : paid.gateway?.startsWith("razorpay") ? "Razorpay" : "";
+  return {
+    ...order,
+    payment: `Paid online${via ? ` (${via})` : ""}`,
+    paidNow: rupees(paid.amount),
+    utr: null,
+    paymentRef: paid.paymentId ? String(paid.paymentId).slice(0, 60) : null,
+  };
+}
+
+export type ShopAlertInput = {
+  customerName: string;
+  customerPhone: string;
+  orderRef: string;
+  order: ParsedStoreOrder;
+  names: Record<string, string>;
+};
+
+/** WhatsApp alert to the shop's own number: a website order was just paid online. */
+export function buildShopOrderAlertText(p: ShopAlertInput): string {
+  const { order } = p;
+  const phone = String(p.customerPhone || "").replace(/\D/g, "");
+  const items = order.lines.map((line, i) => {
+    const size = line.size ? ` · Size ${line.size}` : "";
+    const price = line.priceLabel ? ` · ${line.priceLabel}` : "";
+    return `${i + 1}. ${lineDisplayName(line, p.names)}${size} × ${line.qty}${price}`;
+  });
+  const out: Array<string | null> = [
+    `🛍️ *New website order - PAID*${p.orderRef ? ` (${p.orderRef})` : ""}`,
+    "",
+    `Customer: ${String(p.customerName || "").trim() || "Customer"}`,
+    phone ? `Mobile: ${phone.length === 12 && phone.startsWith("91") ? phone.slice(2) : phone}` : null,
+    "",
+    ...items,
+    "",
+    ...order.savings,
+    order.total ? `Total: ${order.total}` : null,
+    order.paidNow ? `✅ ${order.payment || "Paid online"}: ${order.paidNow}` : null,
+    order.dueLater ? `Balance to collect: ${order.dueLater}` : null,
+    order.paymentRef ? `Payment ID: ${order.paymentRef}` : null,
+    order.address ? `Deliver to: ${order.address}${order.pincode ? ` - ${order.pincode}` : ""}` : null,
+    "",
+    "Open Ezzy ERP → Website → Order Book to pack and bill it.",
+  ];
+  return out
+    .filter((l) => l !== null)
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/**
+ * Shop's number for website order alerts: the website's WhatsApp number, else the owner's phone,
+ * else the shop mobile (Settings). Null when none is a valid number or it is the shopper's own.
+ */
+export function shopAlertWhatsAppNumber(
+  candidates: Array<string | null | undefined>,
+  shopperPhone: string,
+): string | null {
+  const shopper = String(shopperPhone || "").replace(/\D/g, "").slice(-10);
+  for (const raw of candidates) {
+    let d = String(raw ?? "").replace(/\D/g, "");
+    if (d.startsWith("00")) d = d.slice(2);
+    if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+    if (d.length < 10 || d.length > 15) continue;
+    if (d.slice(-10) === shopper) return null;
+    return d.length === 10 ? `91${d}` : d;
+  }
+  return null;
 }
 
 /** Amount in a price label such as "₹1,299" or "Rs 1299.50"; null when there is none. */
@@ -160,6 +289,7 @@ export function buildOrderConfirmText(p: ConfirmTextInput): string {
     order.paidNow ? `Paid now: ${order.paidNow}` : null,
     order.dueLater ? `Balance: ${order.dueLater}` : null,
     order.utr ? `UPI ref: ${order.utr}` : null,
+    order.paymentRef ? `Payment ID: ${order.paymentRef}` : null,
     order.address ? `Deliver to: ${order.address}${order.pincode ? ` - ${order.pincode}` : ""}` : null,
     "",
     "Your order confirmation PDF is attached. We will message you when it is packed and sent.",

@@ -4,8 +4,13 @@ import { buildEllaOrderMessage } from "./ellaOrder";
 import type { EllaCartLine } from "./ellaCart";
 import {
   buildOrderConfirmText,
+  buildShopOrderAlertText,
   cleanOrderRef,
+  isOnlinePayOrder,
+  parseSavedStoreOrder,
   parseStoreOrder,
+  shopAlertWhatsAppNumber,
+  withOnlinePayment,
   pdfSafe,
   shopperWhatsAppNumber,
 } from "../../supabase/functions/_shared/storefrontOrderConfirm";
@@ -96,5 +101,74 @@ describe("website order WhatsApp confirmation", () => {
     expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
     const loaded = await PDFLib.PDFDocument.load(bytes);
     expect(loaded.getPageCount()).toBe(1);
+  });
+
+  describe("paid on the shop's gateway", () => {
+    const online = buildEllaOrderMessage({ cart, total: 2997, method: "upi", customer, payOnline: true });
+    const hints = [
+      { productId: P1, size: "M" },
+      { productId: P2, size: null },
+    ];
+
+    it("knows a Pay online order and reads it without the browser's cart", () => {
+      expect(isOnlinePayOrder(online)).toBe(true);
+      expect(isOnlinePayOrder(saved)).toBe(false);
+      const order = parseSavedStoreOrder(online, hints)!;
+      expect(order).not.toBeNull();
+      expect(order.lines).toEqual(lines.map((l) => ({ ...l, priceLabel: l.priceLabel })));
+      expect(order.total).toBe("₹2,997");
+      expect(order.address).toBe("12, MG Road, Near Station, Surat");
+      expect(order.pincode).toBe("395003");
+    });
+
+    it("still reads the lines when the sizes are unknown", () => {
+      const order = parseSavedStoreOrder(online)!;
+      expect(order.lines[0]).toMatchObject({ code: "KUR101 M", size: null, qty: 2, priceLabel: "₹1,299" });
+      expect(parseSavedStoreOrder("Hi, is this in stock?")).toBeNull();
+    });
+
+    it("shopper text says paid online, never pending", () => {
+      const order = withOnlinePayment(parseSavedStoreOrder(online, hints)!, {
+        amount: 2997,
+        gateway: "razorpay",
+        paymentId: "pay_ABC123",
+      });
+      const text = buildOrderConfirmText({
+        shopName: "Ella Studio",
+        customerName: "Asha Patel",
+        orderRef: "EN-261227-01",
+        order,
+        names: { [P1]: "Navy Kurti" },
+      });
+      expect(text).toContain("Payment: Paid online (Razorpay)");
+      expect(text).toContain("Paid now: ₹2,997");
+      expect(text).toContain("Payment ID: pay_ABC123");
+      expect(text).not.toMatch(/online$/m);
+      expect(text).not.toContain("₹2,997 online");
+    });
+
+    it("shop alert lists customer, items, paid amount and address", () => {
+      const order = withOnlinePayment(parseSavedStoreOrder(online, hints)!, { amount: 2997, gateway: "razorpay", paymentId: "pay_ABC123" });
+      const text = buildShopOrderAlertText({
+        customerName: "Asha Patel",
+        customerPhone: "9876543210",
+        orderRef: "EN-261227-01",
+        order,
+        names: { [P1]: "Navy Kurti" },
+      });
+      expect(text).toContain("*New website order - PAID* (EN-261227-01)");
+      expect(text).toContain("Mobile: 9876543210");
+      expect(text).toContain("1. Navy Kurti (KUR101) · Size M × 2 · ₹1,299");
+      expect(text).toContain("✅ Paid online (Razorpay): ₹2,997");
+      expect(text).toContain("Deliver to: 12, MG Road, Near Station, Surat - 395003");
+      expect(text).toContain("Order Book");
+    });
+
+    it("picks the shop's number", () => {
+      expect(shopAlertWhatsAppNumber(["", "98000 00000", "9811111111"], "9876543210")).toBe("919800000000");
+      expect(shopAlertWhatsAppNumber(["+91 98000 00000"], "9876543210")).toBe("919800000000");
+      expect(shopAlertWhatsAppNumber([null, undefined, "123"], "9876543210")).toBeNull();
+      expect(shopAlertWhatsAppNumber(["9876543210"], "9876543210")).toBeNull();
+    });
   });
 });
