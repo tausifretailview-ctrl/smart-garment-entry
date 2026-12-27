@@ -710,7 +710,18 @@
   transition: transform 350ms var(--zr-ease), opacity 300ms ease;
   width: 50px;
 }
-/* phones: Instagram stacks with WhatsApp on the right, above the bottom bar (Tausif, 20 Dec 2026) */
+/* phones: one small WhatsApp button only (Tausif, 27 Dec 2026). Three stacked buttons covered
+   "Buy now", the quick-add buttons and text; Instagram is in the menu and the footer, and the
+   bottom bar's Home goes back to the top. Hidden on the product page. Computers: see 1024px. */
+@media (max-width: 1023.98px) {
+  .ella-store.zari-store .zr-float-ig,
+  .ella-store.zari-store .zr-float-top,
+  .zari-store .zr-float.zr-float-quiet { display: none; }
+  .ella-store.zari-store .zr-float-btn { height: 44px; width: 44px; }
+  .zari-store .zr-float .zr-float-icon { height: 24px; width: 24px; }
+}
+/* "Few left" stays on the product page ("Only 1 left"), not on every card. */
+.street-store.zari-store .st-card .st-flag-few { display: none; }
 .zari-store .zr-float-icon { display: block; height: 27px; width: 27px; }
 .ella-store.zari-store .zr-float-wa { background: #25d366; }
 .ella-store.zari-store .zr-float-ig {
@@ -1046,7 +1057,7 @@
   /* blocks marked by useZariMotion: hidden until they first come on screen */
   .zari-store[data-zr-motion] [data-zr-reveal] {
     opacity: 0;
-    transition: opacity 800ms ease var(--zr-delay, 0ms), transform 900ms var(--zr-ease) var(--zr-delay, 0ms);
+    transition: opacity 420ms ease var(--zr-delay, 0ms), transform 480ms var(--zr-ease) var(--zr-delay, 0ms);
   }
   .zari-store[data-zr-motion] [data-zr-reveal="rise"] { transform: translateY(28px); }
   .zari-store[data-zr-motion] [data-zr-reveal="grow"] { transform: scale(0.94); }
@@ -1295,4 +1306,10 @@
   .street-store.zari-store .zr-footer .st-footer-head { font-size: 32px; }
   .street-store.zari-store .zr-footer .st-footer-link { font-size: 19.5px; }
   .street-store.zari-store .zr-footer .st-footer-base { font-size: 16px; }
+}
+
+/* phones: the big category word band is one moving strip too many beside the top bar and the
+   footer strip, so it shows on computers only (27 Dec 2026). */
+@media (max-width: 1023.98px) {
+  .zari-store .zr-band { display: none; }
 }

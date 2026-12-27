@@ -302,7 +302,7 @@ function StreetCard({
         </button>
         {live ? <span className={`st-flag st-flag-${live.kind}`}>{live.text}</span> : null}
         {!live && flag === "new" ? <span className="st-flag st-flag-new">New</span> : null}
-        {flag === "few-left" ? <span className="st-flag">Few left</span> : null}
+        {flag === "few-left" ? <span className="st-flag st-flag-few">Few left</span> : null}
         {flag === "sold-out" ? <span className="st-flag st-flag-out">Sold out</span> : null}
         <button
           type="button"
@@ -523,7 +523,12 @@ function StreetProductPage({
   onOpen: (product: EllaStorefrontProduct) => void;
   onQuickAdd: (product: EllaStorefrontProduct) => void;
 }) {
-  const [sizeLabel, setSizeLabel] = useState<string | null>(product.defaultSize?.label ?? null);
+  // With more than one size on sale the shopper picks the size: nothing is picked for them,
+  // so a tap on "Add to bag" can never put a size in the bag that they did not choose.
+  const mustPickSize = product.sizes.filter((s) => s.inStock).length > 1;
+  const startLabel = mustPickSize ? null : product.defaultSize?.label ?? null;
+  const [sizeLabel, setSizeLabel] = useState<string | null>(startLabel);
+  const [sizeNudge, setSizeNudge] = useState(false);
   const [qty, setQty] = useState(1);
   const [open, setOpen] = useState<"description" | "details" | "help" | null>("description");
   const [copied, setCopied] = useState(false);
@@ -539,17 +544,20 @@ function StreetProductPage({
       : null;
 
   useEffect(() => {
-    setSizeLabel(suggestedLabel.current ?? product.defaultSize?.label ?? null);
+    setSizeLabel(suggestedLabel.current ?? startLabel);
+    setSizeNudge(false);
     setQty(1);
     setOpen("description");
     setCopied(false);
     setRequestKind(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product.productId, product.defaultSize]);
 
   const size = useMemo(
-    () => findSize(product.sizes, sizeLabel) ?? product.defaultSize,
-    [product.sizes, product.defaultSize, sizeLabel],
+    () => findSize(product.sizes, sizeLabel) ?? (mustPickSize ? null : product.defaultSize),
+    [product.sizes, product.defaultSize, sizeLabel, mustPickSize],
   );
+  const needsSize = mustPickSize && !size;
   const canBuy = Boolean(size?.inStock);
   const maxQty = size && size.availableKnown ? Math.max(1, size.available) : 5;
   const inBag = cart.find((line) => line.key === ellaCartLineKey(product.productId, size?.label ?? null))?.qty ?? 0;
@@ -598,7 +606,11 @@ function StreetProductPage({
 
   const stockLine = !anyInStock
     ? "Sold out online right now"
-    : !canBuy
+    : needsSize
+      ? sizeNudge
+        ? "Please select a size first"
+        : "In stock · select your size"
+      : !canBuy
       ? "Sold out in this size"
       : size?.low
         ? `Only ${size.available} left${oneSize ? "" : ` in ${size.label}`}`
@@ -687,6 +699,7 @@ function StreetProductPage({
                     disabled={!option.inStock && !(requests.restock && option.variantId)}
                     onClick={() => {
                       setSizeLabel(option.label);
+                      setSizeNudge(false);
                       setRequestKind(null);
                     }}
                   >
@@ -703,12 +716,20 @@ function StreetProductPage({
                   config={sizeHelper}
                   profile={sizeProfile}
                   onSaveProfile={saveSizeProfile}
-                  onPick={setSizeLabel}
+                  onPick={(label) => {
+                    setSizeLabel(label);
+                    setSizeNudge(false);
+                  }}
                 />
               ) : null}
             </>
           ) : null}
-          <div className={`st-stock${canBuy && !size?.low ? "" : " st-stock-warn"}`}>{stockLine}</div>
+          <div
+            className={`st-stock${(canBuy && !size?.low) || (needsSize && !sizeNudge) ? "" : " st-stock-warn"}`}
+            role={needsSize && sizeNudge ? "alert" : undefined}
+          >
+            {stockLine}
+          </div>
 
           {canBuy ? (
             <div className="st-qty" aria-label="Quantity">
@@ -733,7 +754,16 @@ function StreetProductPage({
           />
 
           <div className="st-pdp-actions">
-            {canBuy ? (
+            {needsSize ? (
+              <>
+                <button type="button" className="st-btn st-btn-solid" onClick={() => setSizeNudge(true)}>
+                  Select size
+                </button>
+                <button type="button" className="st-btn" onClick={() => setSizeNudge(true)}>
+                  Buy now
+                </button>
+              </>
+            ) : canBuy ? (
               <>
                 <button type="button" className="st-btn st-btn-solid" onClick={() => onAdd(product, size, qty, false)}>
                   {inBag > 0 ? `Add to bag · ${inBag} in bag` : "Add to bag"}
@@ -1995,12 +2025,12 @@ export function StreetStorefront({
         </div>
         <StorefrontPolicyLinks orgSlug={orgSlug} className="sp-store-links" />
         <div className="st-footer-base">
-          © {new Date().getFullYear()} {shopName} · Stock synced live from Ezzy ERP
+          © {new Date().getFullYear()} {shopName}
         </div>
       </footer>
       )}
 
-      {zari ? <ZariFloat whatsappHref={waHello} instagramUrl={shop.instagram_url} /> : null}
+      {zari ? <ZariFloat whatsappHref={waHello} instagramUrl={shop.instagram_url} quietOnPhone={view.kind === "product"} /> : null}
 
       <nav className="st-tabbar" aria-label="Store">
         <button type="button" className={view.kind === "home" ? "st-on" : ""} onClick={goHome}>
@@ -2098,6 +2128,11 @@ export function StreetStorefront({
               >
                 Contact us
               </button>
+              {zari && shop.instagram_url ? (
+                <a className="st-drawer-link" href={shop.instagram_url} target="_blank" rel="noreferrer">
+                  Instagram
+                </a>
+              ) : null}
             </div>
           </div>
         </div>

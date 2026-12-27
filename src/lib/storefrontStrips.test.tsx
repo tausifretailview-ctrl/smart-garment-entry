@@ -27,7 +27,7 @@ describe("store notice strips and currency picker", () => {
     expect(saved).toEqual({ top: ["No exchange / no return"], after_banner: null, footer: [] });
     const shown = resolveStorefrontStrips(saved, { upi: true, whatsapp: false, location: null });
     expect(shown.top).toEqual(["No exchange / no return"]);
-    expect(shown.after_banner).toContain("Order online · pay by UPI");
+    expect(shown.after_banner).toContain("Order online · secure payment");
     expect(shown.footer).toEqual([]);
     expect(parseStorefrontStrips(null)).toEqual({ top: null, after_banner: null, footer: null });
     expect(stripLinesFromText("a\n\n b \na\n" + "x".repeat(300))).toEqual(["a", "b", "x".repeat(160)]);

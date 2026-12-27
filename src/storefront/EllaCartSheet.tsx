@@ -17,7 +17,6 @@ import {
 } from "./storefrontClient";
 import { EllaUpiPayBlock } from "./EllaUpiPayBlock";
 import { loadRazorpayCheckout, openRazorpayCheckout, razorpayTestRequested } from "./razorpayCheckout";
-import { ellaCopy } from "./storefrontTheme";
 import {
   ellaCartCount,
   ellaCartSummaryText,
@@ -490,7 +489,12 @@ export function EllaCartSheet({
           {step === "bag" ? (
             <>
               {cart.length === 0 ? (
-                <p className="ella-empty-inline">Your bag is empty.</p>
+                <div className="ella-empty-bag">
+                  <p className="ella-empty-inline">Your bag is empty.</p>
+                  <button type="button" className="ella-btn" onClick={closeSheet}>
+                    Continue shopping
+                  </button>
+                </div>
               ) : (
                 <ul className="ella-cart-list">
                   {cart.map((line) => (
@@ -682,7 +686,7 @@ export function EllaCartSheet({
                 <PayOption
                   id="upi"
                   active={method === "upi"}
-                  title="UPI — pay now"
+                  title={gateway ? "Pay online" : "UPI — pay now"}
                   body={
                     gateway
                       ? onlinePay?.checkout === "standard"
@@ -808,7 +812,6 @@ export function EllaCartSheet({
                   Back
                 </button>
               </div>
-              <p className="ella-form-note">{ellaCopy.enquiryNote}</p>
             </>
           ) : null}
 
