@@ -40,6 +40,8 @@ const PUBLIC_BY_DESIGN = new Set([
   // SQL 198: same checkout, then remembers the shopper by a random browser key (only its hash
   // is stored) and adds / finds the customer by mobile in the store's own shop.
   "submit_public_storefront_order_v2",
+  // SQL 230: same checkout (calls the two above), then marks only that new order "awaiting payment".
+  "submit_public_storefront_order_online",
   // "My orders": the random browser key is the key; only that browser's orders of that shop.
   "get_public_storefront_shopper",
   // Spin & Win page (/spin/<bill id>): the unguessable bill id is the key, as for the online

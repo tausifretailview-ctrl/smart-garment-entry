@@ -7,7 +7,7 @@ import { useOrganization } from "@/contexts/OrganizationContext";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
 import { useUserRoles } from "@/hooks/useUserRoles";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
-import { storefrontEnquiryAlert, type StorefrontEnquiryRow } from "@/lib/storefrontEnquiryAlert";
+import { isOnlinePayStoreOrder, storefrontEnquiryAlert, type StorefrontEnquiryRow } from "@/lib/storefrontEnquiryAlert";
 
 const OPEN_MESSAGE = "ezzy-open-path";
 
@@ -48,6 +48,41 @@ export function StorefrontEnquiryNotifier() {
   useEffect(() => {
     if (!canNotify || !orgId) return;
 
+    const alertFor = (row: StorefrontEnquiryRow, seenKey: string) => {
+      if (!row?.id || seenRef.current.has(seenKey)) return;
+      seenRef.current.add(seenKey);
+      if (seenRef.current.size > 200) seenRef.current = new Set([...seenRef.current].slice(-100));
+
+      void queryClient.invalidateQueries({ queryKey: ["website_enquiries", orgId] });
+
+      const alert = storefrontEnquiryAlert(row);
+      const open = () => navigateRef.current("/website");
+      const canAsk =
+        typeof window !== "undefined" && "Notification" in window && Notification.permission === "default";
+
+      toast(alert.title, {
+        description: alert.body,
+        duration: 15_000,
+        icon: <ShoppingBag className="h-4 w-4 text-amber-700" />,
+        action: { label: "Open", onClick: open },
+        // Browsers only honour a permission request made from a click.
+        ...(canAsk
+          ? {
+              cancel: {
+                label: "Turn on alerts",
+                onClick: () => {
+                  void Notification.requestPermission().catch(() => {});
+                },
+              },
+            }
+          : {}),
+      });
+
+      if (document.hidden) {
+        void showSystemNotification(alert.title, alert.body, `website-${row.id}`, websiteUrlRef.current, open);
+      }
+    };
+
     const channel = supabase
       .channel(`storefront-enquiry-notify-${orgId}`)
       .on(
@@ -60,38 +95,26 @@ export function StorefrontEnquiryNotifier() {
         },
         (payload) => {
           const row = payload.new as StorefrontEnquiryRow;
-          if (!row?.id || seenRef.current.has(row.id)) return;
-          seenRef.current.add(row.id);
-          if (seenRef.current.size > 200) seenRef.current = new Set([...seenRef.current].slice(-100));
-
-          void queryClient.invalidateQueries({ queryKey: ["website_enquiries", orgId] });
-
-          const alert = storefrontEnquiryAlert(row);
-          const open = () => navigateRef.current("/website");
-          const canAsk =
-            typeof window !== "undefined" && "Notification" in window && Notification.permission === "default";
-
-          toast(alert.title, {
-            description: alert.body,
-            duration: 15_000,
-            icon: <ShoppingBag className="h-4 w-4 text-amber-700" />,
-            action: { label: "Open", onClick: open },
-            // Browsers only honour a permission request made from a click.
-            ...(canAsk
-              ? {
-                  cancel: {
-                    label: "Turn on alerts",
-                    onClick: () => {
-                      void Notification.requestPermission().catch(() => {});
-                    },
-                  },
-                }
-              : {}),
-          });
-
-          if (document.hidden) {
-            void showSystemNotification(alert.title, alert.body, `website-${row.id}`, websiteUrlRef.current, open);
+          // "Place order & pay": no alert until the money is in (UPDATE below, SQL 230).
+          if (isOnlinePayStoreOrder(row.message)) {
+            void queryClient.invalidateQueries({ queryKey: ["website_enquiries", orgId] });
+            return;
           }
+          alertFor(row, row.id);
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "website_enquiries",
+          filter: `organization_id=eq.${orgId}`,
+        },
+        (payload) => {
+          const row = payload.new as StorefrontEnquiryRow;
+          if (!isOnlinePayStoreOrder(row.message) || !(Number(row.online_paid_amount) > 0)) return;
+          alertFor(row, `paid:${row.id}`);
         },
       )
       .subscribe();

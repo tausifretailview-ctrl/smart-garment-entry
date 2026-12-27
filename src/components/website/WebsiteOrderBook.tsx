@@ -119,6 +119,8 @@ export function WebsiteOrderBook({ orgId }: { orgId?: string }) {
         .select("*")
         .eq("organization_id", orgId!)
         .like("message", `${STORE_ORDER_PREFIX}%`)
+        // "Place order & pay" not paid yet (SQL 230): not an order until the gateway confirms.
+        .neq("status", "awaiting_payment")
         .order("created_at", { ascending: false })
         .limit(300);
       if (error) throw error;

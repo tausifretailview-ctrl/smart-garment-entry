@@ -2028,6 +2028,7 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
       const { data, error } = await websiteFrom("website_enquiries")
         .select("*")
         .eq("organization_id", orgId!)
+        .neq("status", "awaiting_payment")
         .order("created_at", { ascending: false })
         .limit(300);
       if (error) throw error;

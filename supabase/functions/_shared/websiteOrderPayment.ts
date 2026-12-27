@@ -109,7 +109,11 @@ export async function markWebsiteOrderPaidOnline(
     online_paid_at: now,
     online_payment_id: gatewayPaymentId,
   };
-  if (fullyPaid && order.status === "new") update.status = "contacted";
+  // "Place order & pay" orders wait hidden (SQL 230 awaiting_payment) until this point.
+  if (order.status === "new" || order.status === "awaiting_payment") {
+    if (fullyPaid) update.status = "contacted";
+    else if (order.status === "awaiting_payment") update.status = "new";
+  }
   const { error: updateError } = await db
     .from("website_enquiries")
     .update(update)

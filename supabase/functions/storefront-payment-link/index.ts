@@ -22,6 +22,9 @@ import {
 //                                                        → { orderId, amount (paise), currency, keyId, name, test }
 //   { mode: "verify", slug, razorpay_order_id, razorpay_payment_id, razorpay_signature }
 //                                                        → { paid: true, test } | 400 on a bad signature
+//   { mode: "status", slug, razorpay_order_id }          → { paid }   (after a reload)
+//   { mode: "unpaid", slug, customerPhone, message }     → { ok }     (payment could not start:
+//                                                          the waiting order becomes Booked)
 // "create" and "order" only work for a Booked order saved in the last 30 minutes for that store +
 // mobile with exactly that text, and the amount comes from that saved order ("Pay ₹X online").
 // The Key Secret never leaves the server: the browser only gets the Key ID and the order id.
@@ -102,7 +105,9 @@ Deno.serve(async (req) => {
     return await verifyRazorpayPayment(db, orgId, body, settings!, secrets!);
   }
 
-  if (body.mode === "order" ? !standardCheckout : !gateway) {
+  if (body.mode === "status") return await razorpayOrderStatus(db, orgId, body);
+
+  if (body.mode === "unpaid" ? false : body.mode === "order" ? !standardCheckout : !gateway) {
     return json(200, { error: "This store has no online payment set up", gateway: null });
   }
 
@@ -123,7 +128,18 @@ Deno.serve(async (req) => {
     .limit(5);
   const order = (rows ?? []).find((r: { message: string | null }) => String(r.message ?? "").trim() === savedText);
   if (!order || order.kind !== "order") return json(404, { error: "Order not found" });
-  if (order.status !== "new") return json(409, { error: "This order is already paid or closed" });
+  // new = Booked; awaiting_payment = "Place order & pay" saved, not paid yet (SQL 230).
+  if (order.status !== "new" && order.status !== "awaiting_payment") {
+    return json(409, { error: "This order is already paid or closed" });
+  }
+
+  // Online payment could not start at all: show the order to the shop as Booked (pay by QR).
+  if (body.mode === "unpaid") {
+    if (order.status === "awaiting_payment") {
+      await db.from("website_enquiries").update({ status: "new" }).eq("id", order.id).eq("organization_id", orgId);
+    }
+    return json(200, { ok: true });
+  }
 
   const amount = onlinePayAmountFromOrder(order.message);
   if (amount === null || amount > 1_000_000) return json(400, { error: "No online amount on this order" });
@@ -397,4 +413,17 @@ async function verifyRazorpayPayment(
   // Shop's own number + shopper on WhatsApp, once (the webhook may have marked it paid first).
   if (!alreadyPaid) sendWebsiteOrderPaidWhatsAppInBackground(db, link, Number(link.amount), paymentId);
   return json(200, { paid: true, test: false });
+}
+
+/** Was this popup order paid (popup check or webhook)? Only says yes / no. */
+async function razorpayOrderStatus(db: Db, orgId: string, body: Record<string, unknown>): Promise<Response> {
+  const orderId = String(body.razorpay_order_id ?? "");
+  if (!/^order_[A-Za-z0-9]{1,40}$/.test(orderId)) return json(400, { error: "Invalid payment details" });
+  const { data: link } = await db
+    .from("payment_links")
+    .select("status")
+    .eq("organization_id", orgId)
+    .eq("gateway_link_id", orderId)
+    .maybeSingle();
+  return json(200, { paid: link?.status === "paid" });
 }
