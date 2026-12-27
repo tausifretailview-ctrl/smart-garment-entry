@@ -7,7 +7,7 @@
 --   * Order Book, menu counts and the shopper's "My orders" leave it out; Website → Enquiries
 --     lists it as "Payment not completed" so the shop can follow up (Move to Order Book / Close).
 --   * It holds its sizes for 30 minutes only (website_order_reserved_qty below), so two shoppers
---     can't pay for the last piece; after that the stock is free again and the row stays hidden.
+--     can't pay for the last piece; after that the stock is free again.
 --   * Razorpay / PhonePe confirms (popup check or webhook) → Payment approved (contacted) and it
 --     shows in Order Book with "Paid online ₹X", even if the shopper closed the browser.
 -- UPI QR shops (no gateway) are unchanged: their orders are saved as Booked as before.
