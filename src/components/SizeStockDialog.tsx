@@ -1,3 +1,4 @@
+import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { pickSizeStockMatches } from "@/utils/sizeStockSearch";
 import { useState, useCallback, useRef, useEffect, useMemo, type KeyboardEvent } from "react";
@@ -479,7 +480,8 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: "always",
     queryFn: async (): Promise<SizeStockGrid> => {
-      const { data, error } = await supabase
+      // Several big articles together can pass the 1,000 rows one request returns.
+      const data = await fetchInIdBatches<unknown>(productIds, (ids) => supabase
         .from("product_variants")
         .select(`
           id,
@@ -498,9 +500,9 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
         .eq("organization_id", currentOrganization!.id)
         .is("deleted_at", null)
         .is("products.deleted_at", null)
-        .in("product_id", productIds);
-      if (error) throw error;
-      const rows = ((data ?? []) as unknown as Array<SizeStockVariantRow & { product_id: string }>).filter((row) => {
+        .in("product_id", ids)
+        .order("id"));
+      const rows = (data as Array<SizeStockVariantRow & { product_id: string }>).filter((row) => {
         const only = sizesByProduct[row.product_id];
         return !only || only.includes(groupSizeKey(row.size));
       });

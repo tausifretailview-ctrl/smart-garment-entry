@@ -118,33 +118,34 @@
         { data: priorAdv },
         { data: priorReturns },
       ] = await Promise.all([
-        allCustomerSalesQuery,
-        salesQuery.order("sale_date", { ascending: true }),
-        openingBalanceQuery.order("voucher_date", { ascending: true }),
-        advancesQuery.order("advance_date", { ascending: true }),
-        adjustmentsQuery.order("created_at", { ascending: true }),
-        saleReturnsQuery.order("return_date", { ascending: true }),
-        creditNotesQuery.order("issue_date", { ascending: true }),
+        // everyRow: a customer with more than 1,000 bills lost the rest, and the balance with them.
+        everyRow(allCustomerSalesQuery),
+        everyRow(salesQuery.order("sale_date", { ascending: true })),
+        everyRow(openingBalanceQuery.order("voucher_date", { ascending: true })),
+        everyRow(advancesQuery.order("advance_date", { ascending: true })),
+        everyRow<any>(adjustmentsQuery.order("created_at", { ascending: true })),
+        everyRow(saleReturnsQuery.order("return_date", { ascending: true })),
+        everyRow(creditNotesQuery.order("issue_date", { ascending: true })),
         priorStartDateStr
-          ? supabase
+          ? everyRow(supabase
               .from('sales')
               .select('id, net_amount, paid_amount, sale_return_adjust, payment_status, is_cancelled, cash_amount, card_amount, upi_amount')
               .eq('customer_id', selectedCustomer.id)
               .is('deleted_at', null)
               .neq('payment_status', 'hold')
               .eq('is_cancelled', false)
-              .lt('sale_date', saleDayStartIso ?? priorStartDateStr)
+              .lt('sale_date', saleDayStartIso ?? priorStartDateStr))
           : noRows,
         priorStartDateStr
-          ? supabase
+          ? everyRow(supabase
               .from('customer_advances')
               .select('amount')
               .eq('customer_id', selectedCustomer.id)
               .eq('organization_id', organizationId)
-              .lt('advance_date', priorStartDateStr)
+              .lt('advance_date', priorStartDateStr))
           : noRows,
         priorStartDateStr
-          ? supabase
+          ? everyRow(supabase
               .from('sale_returns')
               .select('net_amount, credit_status')
               .eq('customer_id', selectedCustomer.id)
@@ -152,7 +153,7 @@
               .is('deleted_at', null)
               .neq('credit_status', 'pending')
               .neq('credit_status', 'adjusted')
-              .lt('return_date', priorStartDateStr)
+              .lt('return_date', priorStartDateStr))
           : noRows,
       ]);
 
@@ -193,9 +194,27 @@
       const returnNumbers = (saleReturnsData || [])
         .map((sr: any) => String(sr.return_number || "").trim())
         .filter(Boolean);
-      const orFilter = returnNumbers
-        .map((rn: string) => `description.ilike.%${rn.replace(/[%,()]/g, " ")}%`)
-        .join(",");
+      // 40 return numbers per request: all of a big customer's in one made the URL too long, and the
+      // refunds went missing from the ledger without an error.
+      const returnNumberGroups: string[][] = [];
+      for (let i = 0; i < returnNumbers.length; i += 40) returnNumberGroups.push(returnNumbers.slice(i, i + 40));
+      const fetchSaleReturnRefundVouchers = async () => {
+        const pages = await Promise.all(
+          returnNumberGroups.map((group) =>
+            everyRow(supabase
+              .from("voucher_entries")
+              .select("*")
+              .eq("organization_id", organizationId)
+              .eq("voucher_type", "payment")
+              .eq("reference_type", "customer")
+              .is("deleted_at", null)
+              .or(group.map((rn: string) => `description.ilike.%${rn.replace(/[%,()]/g, " ")}%`).join(","))
+              .order("voucher_date", { ascending: true })),
+          ),
+        );
+        // Rows are merged by voucher id below, so a voucher naming two returns counts once.
+        return { data: pages.flatMap((page) => (page.data ?? []) as any[]) };
+      };
 
       // Get linked sale numbers for display
       const linkedSaleIds = (saleReturnsData || []).filter((sr: any) => sr.linked_sale_id).map((sr: any) => sr.linked_sale_id);
@@ -214,23 +233,10 @@
         { data: priorVouchers },
       ] = await Promise.all([
         fetchVouchersOfSales(),
-        orFilter
-          ? supabase
-              .from("voucher_entries")
-              .select("*")
-              .eq("organization_id", organizationId)
-              .eq("voucher_type", "payment")
-              .eq("reference_type", "customer")
-              .is("deleted_at", null)
-              .or(orFilter)
-              .order("voucher_date", { ascending: true })
-          : noRows,
-        linkedSaleIds.length > 0
-          ? supabase
-              .from("sales")
-              .select("id, sale_number")
-              .in("id", linkedSaleIds)
-          : noRows,
+        fetchSaleReturnRefundVouchers(),
+        fetchInIdBatches<{ id: string; sale_number: string | null }>(linkedSaleIds, (ids) =>
+          supabase.from("sales").select("id, sale_number").in("id", ids).order("id"),
+        ).then((data) => ({ data, error: null }), () => ({ data: null, error: null })),
         customerAdvanceIds.length > 0
           ? fetchAdvanceRefundsForAdvances(
               supabase,

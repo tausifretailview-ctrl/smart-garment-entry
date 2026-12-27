@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
 import { normalizeBrand as normalizeBrandBase } from "@/utils/customerBrandDiscountLookup";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -34,17 +35,18 @@ export type BrandDuplicateGroup = {
 export async function findDuplicateBrandGroups(
   organizationId: string,
 ): Promise<BrandDuplicateGroup[]> {
-  const { data, error } = await supabase
-    .from("products")
-    .select("id, brand")
-    .eq("organization_id", organizationId)
-    .is("deleted_at", null)
-    .not("brand", "is", null);
-
-  if (error) throw error;
+  const data = await fetchAllRows<{ id: string; brand: string | null }>(() =>
+    supabase
+      .from("products")
+      .select("id, brand")
+      .eq("organization_id", organizationId)
+      .is("deleted_at", null)
+      .not("brand", "is", null)
+      .order("id"),
+  );
 
   const byKey = new Map<string, { rawCounts: Map<string, number>; total: number }>();
-  for (const row of data || []) {
+  for (const row of data) {
     const raw = (row.brand || "").trim();
     if (!raw) continue;
     const key = normalizeBrand(raw);

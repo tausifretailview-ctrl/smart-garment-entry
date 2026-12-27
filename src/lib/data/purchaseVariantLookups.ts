@@ -1,3 +1,4 @@
+import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -124,16 +125,16 @@ export async function fetchPurchaseVariantsForProducts(
 ): Promise<PurchaseVariantRow[]> {
   const ids = [...new Set(productIds.filter(Boolean))];
   if (ids.length === 0) return [];
-  let q = supabase
-    .from("product_variants")
-    .select(PURCHASE_VARIANT_SELECT_LEFT)
-    .in("product_id", ids)
-    .eq("organization_id", orgId)
-    .is("deleted_at", null);
-  q = opts.includeNullActive ? q.or("active.eq.true,active.is.null") : q.eq("active", true);
-  const { data, error } = await q;
-  if (error) throw error;
-  return (data ?? []) as PurchaseVariantRow[];
+  // Every size row, past the server's 1,000-row limit.
+  return fetchInIdBatches<PurchaseVariantRow>(ids, (batch) => {
+    const q = supabase
+      .from("product_variants")
+      .select(PURCHASE_VARIANT_SELECT_LEFT)
+      .in("product_id", batch)
+      .eq("organization_id", orgId)
+      .is("deleted_at", null);
+    return (opts.includeNullActive ? q.or("active.eq.true,active.is.null") : q.eq("active", true)).order("id");
+  });
 }
 
 export type ImportCatalogProduct = {

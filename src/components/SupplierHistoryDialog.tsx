@@ -1,3 +1,5 @@
+import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
+import { everyRow } from "@/lib/data/everyRow";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -54,12 +56,12 @@ export const SupplierHistoryDialog = ({
   const { data: purchaseBills, isLoading: loadingPurchases } = useQuery({
     queryKey: ["supplier-purchases", supplierId],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await everyRow(supabase
         .from("purchase_bills")
         .select("*")
         .eq("supplier_id", supplierId)
         .is("deleted_at", null)
-        .order("bill_date", { ascending: false });
+        .order("bill_date", { ascending: false }));
       if (error) throw error;
       return data || [];
     },
@@ -87,29 +89,33 @@ export const SupplierHistoryDialog = ({
     queryKey: ["supplier-payments", supplierId, organizationId],
     queryFn: async () => {
       // Get all purchase bill IDs for this supplier
-      const { data: bills } = await supabase
+      const { data: bills } = await everyRow(supabase
         .from("purchase_bills")
         .select("id")
         .eq("supplier_id", supplierId)
-        .is("deleted_at", null);
+        .is("deleted_at", null));
 
       const billIds = (bills || []).map(b => b.id);
 
       // Fetch both: supplier-level payments AND bill-linked payments
-      const { data, error } = await supabase
-        .from("voucher_entries")
-        .select("*")
-        .eq("organization_id", organizationId)
-        .or("voucher_type.eq.payment,voucher_type.eq.PAYMENT")
-        .is("deleted_at", null)
-        .or(
-          billIds.length > 0
-            ? `and(reference_type.eq.supplier,reference_id.eq.${supplierId}),reference_id.in.(${billIds.join(",")})`
-            : `reference_type.eq.supplier,reference_id.eq.${supplierId}`
-        )
-        .order("voucher_date", { ascending: false });
-      if (error) throw error;
-      return data || [];
+      // (200 ids per request: every bill id of a big supplier in one was too long).
+      const paymentsQuery = () =>
+        supabase
+          .from("voucher_entries")
+          .select("*")
+          .eq("organization_id", organizationId)
+          .or("voucher_type.eq.payment,voucher_type.eq.PAYMENT")
+          .is("deleted_at", null);
+      type PaymentRow = NonNullable<Awaited<ReturnType<typeof paymentsQuery>>["data"]>[number];
+      const [ofBills, ofSupplier] = await Promise.all([
+        fetchInIdBatches<PaymentRow>(billIds, (ids) => paymentsQuery().in("reference_id", ids).order("id")),
+        fetchInIdBatches<PaymentRow>([supplierId], (ids) =>
+          paymentsQuery().eq("reference_type", "supplier").in("reference_id", ids).order("id"),
+        ),
+      ]);
+      return [...ofBills, ...ofSupplier].sort((a, b) =>
+        String(b.voucher_date || "").localeCompare(String(a.voucher_date || "")),
+      );
     },
     enabled: isOpen && !!supplierId,
   });

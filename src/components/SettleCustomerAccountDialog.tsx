@@ -1,3 +1,4 @@
+import { everyRow } from "@/lib/data/everyRow";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getAccountingEngineSettingsRow } from "@/lib/data/orgSettings";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -130,7 +131,7 @@ export function SettleCustomerAccountDialog({
   const { data: pendingInvoices, isLoading: invoicesLoading } = useQuery({
     queryKey: ["settle-pending-invoices", customerId, organizationId],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await everyRow(supabase
         .from("sales")
         .select(
           "id, sale_number, sale_date, net_amount, paid_amount, sale_return_adjust, payment_status, payment_method, delivery_status"
@@ -140,7 +141,7 @@ export function SettleCustomerAccountDialog({
         .is("deleted_at", null)
         .or("is_cancelled.is.null,is_cancelled.eq.false")
         .in("payment_status", ["pending", "partial"])
-        .order("sale_date", { ascending: true });
+        .order("sale_date", { ascending: true }));
       if (error) throw error;
       return (data || [])
         .map((inv) => ({

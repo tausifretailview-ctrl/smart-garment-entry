@@ -1,4 +1,4 @@
-import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
+import { fetchAllRows, type RangeQuery } from "@/lib/data/fetchInIdBatches";
 import { coalesceRefresh } from "@/utils/coalesceRefresh";
 import type { QueryClient } from "@tanstack/react-query";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -57,67 +57,67 @@ export async function fetchCustomersWithFinancialActivity(
   const ids = new Set<string>();
   if (!organizationId) return ids;
 
-  const [
-    salesRes,
-    advancesRes,
-    returnsRes,
-    adjustmentsRes,
-    vouchersRes,
-    openingBalanceRes,
-  ] = await Promise.all([
-    client
-      .from("sales")
-      .select("customer_id")
-      .eq("organization_id", organizationId)
-      .is("deleted_at", null)
-      .not("customer_id", "is", null),
-    client
-      .from("customer_advances")
-      .select("customer_id")
-      .eq("organization_id", organizationId)
-      .not("customer_id", "is", null),
-    client
-      .from("sale_returns")
-      .select("customer_id")
-      .eq("organization_id", organizationId)
-      .is("deleted_at", null)
-      .not("customer_id", "is", null),
-    client
-      .from("customer_balance_adjustments")
-      .select("customer_id")
-      .eq("organization_id", organizationId)
-      .not("customer_id", "is", null),
-    client
-      .from("voucher_entries")
-      .select("reference_id")
-      .eq("organization_id", organizationId)
-      .eq("reference_type", "customer")
-      .not("reference_id", "is", null),
-    client
-      .from("customers")
-      .select("id")
-      .eq("organization_id", organizationId)
-      .is("deleted_at", null)
-      .neq("opening_balance", 0),
+  // Every row, past the server's 1,000-row limit: a customer missing here disappears from
+  // Outstanding and from the payment picker's fallback list.
+  type IdRow = { customer_id?: string | null; reference_id?: string | null; id?: string | null };
+  const all = (build: () => unknown) => fetchAllRows<IdRow>(build as () => RangeQuery<IdRow>);
+  const lists = await Promise.all([
+    all(() =>
+      client
+        .from("sales")
+        .select("customer_id")
+        .eq("organization_id", organizationId)
+        .is("deleted_at", null)
+        .not("customer_id", "is", null)
+        .order("id"),
+    ),
+    all(() =>
+      client
+        .from("customer_advances")
+        .select("customer_id")
+        .eq("organization_id", organizationId)
+        .not("customer_id", "is", null)
+        .order("id"),
+    ),
+    all(() =>
+      client
+        .from("sale_returns")
+        .select("customer_id")
+        .eq("organization_id", organizationId)
+        .is("deleted_at", null)
+        .not("customer_id", "is", null)
+        .order("id"),
+    ),
+    all(() =>
+      client
+        .from("customer_balance_adjustments")
+        .select("customer_id")
+        .eq("organization_id", organizationId)
+        .not("customer_id", "is", null)
+        .order("id"),
+    ),
+    all(() =>
+      client
+        .from("voucher_entries")
+        .select("reference_id")
+        .eq("organization_id", organizationId)
+        .eq("reference_type", "customer")
+        .not("reference_id", "is", null)
+        .order("id"),
+    ),
+    all(() =>
+      client
+        .from("customers")
+        .select("id")
+        .eq("organization_id", organizationId)
+        .is("deleted_at", null)
+        .neq("opening_balance", 0)
+        .order("id"),
+    ),
   ]);
-
-  for (const row of salesRes.data || []) {
-    if (row.customer_id) ids.add(row.customer_id);
-  }
-  for (const row of advancesRes.data || []) {
-    if (row.customer_id) ids.add(row.customer_id);
-  }
-  for (const row of returnsRes.data || []) {
-    if (row.customer_id) ids.add(row.customer_id);
-  }
-  for (const row of adjustmentsRes.data || []) {
-    if (row.customer_id) ids.add(row.customer_id);
-  }
-  for (const row of vouchersRes.data || []) {
-    if (row.reference_id) ids.add(row.reference_id);
-  }
-  for (const row of openingBalanceRes.data || []) {
-    if (row.id) ids.add(row.id);
+  for (const row of lists.flat()) {
+    const id = row.customer_id || row.reference_id || row.id;
+    if (id) ids.add(id);
   }
 
   return ids;

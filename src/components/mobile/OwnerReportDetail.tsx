@@ -1,3 +1,4 @@
+import { fetchSaleLinesOfPeriod } from "@/lib/data/periodLines";
 import { useMemo, useState, useCallback, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
@@ -21,7 +22,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { localDayBounds } from "@/lib/localDayBounds";
-import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
+import { fetchAllRows, fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { MobilePageHeader } from "@/components/mobile/MobilePageHeader";
 import { MetricCard } from "@/components/mobile/MobileReportMetricCard";
 import type { ReportType } from "./OwnerReportsHub";
@@ -616,14 +617,12 @@ const GSTReport = ({ orgId, start, end }: RProps) => {
       // A DC User never sees GST bills.
       if (onlyDc) return [];
       const { startIso, endIso } = saleDateBounds(start!, end!);
-      const { data: items } = await supabase.from("sale_items")
-        .select("gst_percent, line_total, quantity, unit_price, sale_id, sales!inner(organization_id, sale_date, deleted_at, is_cancelled)")
-        .eq("sales.organization_id", orgId!)
-        .is("sales.deleted_at", null).eq("sales.is_cancelled", false)
-        .gte("sales.sale_date", startIso).lte("sales.sale_date", endIso)
+      return fetchSaleLinesOfPeriod<{ gst_percent: number | null; quantity: number | null; unit_price: number | null }>({
+        organizationId: orgId!, startIso, endIso, skipCancelled: true,
+        columns: "gst_percent, quantity, unit_price",
         // DC (No GST) lines never count in GST figures, like the web GST reports.
-        .not("is_dc_item", "is", true);
-      return items || [];
+        refine: (query) => filterSaleLinesForDcView(query, { hideDc: true, onlyDc: false }),
+      });
     },
   });
 
@@ -712,19 +711,18 @@ const BrandSalesReport = ({ orgId, start, end }: RProps) => {
     enabled: !!orgId,
     queryFn: async () => {
       const { startIso, endIso } = saleDateBounds(start!, end!);
-      let itemsQuery = supabase.from("sale_items")
-        .select("product_id, quantity, line_total, sale_id, sales!inner(organization_id, sale_date, deleted_at, is_cancelled)")
-        .eq("sales.organization_id", orgId!)
-        .is("sales.deleted_at", null).eq("sales.is_cancelled", false)
-        .gte("sales.sale_date", startIso).lte("sales.sale_date", endIso);
-      itemsQuery = filterSaleLinesForDcView(itemsQuery, { hideDc, onlyDc });
-      const { data: items } = await itemsQuery;
+      const items = await fetchSaleLinesOfPeriod<{ product_id: string; quantity: number | null; line_total: number | null }>({
+        organizationId: orgId!, startIso, endIso, skipCancelled: true,
+        columns: "product_id, quantity, line_total",
+        refine: (query) => filterSaleLinesForDcView(query, { hideDc, onlyDc }),
+      });
 
-      const prodIds = [...new Set((items || []).map((i: any) => i.product_id))];
+      const prodIds = [...new Set(items.map((i) => i.product_id))];
       if (!prodIds.length) return [];
 
-      const { data: products } = await supabase.from("products")
-        .select("id, brand").in("id", prodIds);
+      const products = await fetchInIdBatches<{ id: string; brand: string | null }>(prodIds, (ids) =>
+        supabase.from("products").select("id, brand").in("id", ids).order("id"),
+      );
 
       const brandMap = new Map<string, string>();
       (products || []).forEach((p: any) => brandMap.set(p.id, p.brand || "Unknown"));
@@ -801,13 +799,11 @@ const SizeSalesReport = ({ orgId, start, end }: RProps) => {
     enabled: !!orgId,
     queryFn: async () => {
       const { startIso, endIso } = saleDateBounds(start!, end!);
-      let itemsQuery = supabase.from("sale_items")
-        .select("size, quantity, line_total, sale_id, sales!inner(organization_id, sale_date, deleted_at, is_cancelled)")
-        .eq("sales.organization_id", orgId!)
-        .is("sales.deleted_at", null).eq("sales.is_cancelled", false)
-        .gte("sales.sale_date", startIso).lte("sales.sale_date", endIso);
-      itemsQuery = filterSaleLinesForDcView(itemsQuery, { hideDc, onlyDc });
-      const { data: items } = await itemsQuery;
+      const items = await fetchSaleLinesOfPeriod<{ size: string | null; quantity: number | null; line_total: number | null }>({
+        organizationId: orgId!, startIso, endIso, skipCancelled: true,
+        columns: "size, quantity, line_total",
+        refine: (query) => filterSaleLinesForDcView(query, { hideDc, onlyDc }),
+      });
 
       const map = new Map<string, { qty: number; total: number }>();
       (items || []).forEach((i: any) => {
@@ -880,13 +876,15 @@ const PaymentCollectionReport = ({ orgId, start, end }: RProps) => {
     enabled: !!orgId,
     queryFn: async () => {
       const { startIso, endIso } = saleDateBounds(start!, end!);
-      let query = supabase.from("sales")
-        .select("id, cash_amount, upi_amount, card_amount, net_amount, sale_date")
-        .eq("organization_id", orgId!).is("deleted_at", null).eq("is_cancelled", false)
-        .gte("sale_date", startIso).lte("sale_date", endIso);
-      if (hideDc) query = query.eq("is_dc_bill", false);
-      const { data: sales } = await query;
-      return saleRowsForDcView(supabase, sales || [], { hideDc, onlyDc });
+      const sales = await fetchAllRows<{ id: string; cash_amount: number | null; upi_amount: number | null; card_amount: number | null; net_amount: number | null; sale_date: string }>(() => {
+        let query = supabase.from("sales")
+          .select("id, cash_amount, upi_amount, card_amount, net_amount, sale_date")
+          .eq("organization_id", orgId!).is("deleted_at", null).eq("is_cancelled", false)
+          .gte("sale_date", startIso).lte("sale_date", endIso);
+        if (hideDc) query = query.eq("is_dc_bill", false);
+        return query.order("id");
+      });
+      return saleRowsForDcView(supabase, sales, { hideDc, onlyDc });
     },
   });
 

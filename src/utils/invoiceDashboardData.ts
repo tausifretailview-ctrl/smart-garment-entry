@@ -1,3 +1,4 @@
+import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import type { QueryClient } from "@tanstack/react-query";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -843,23 +844,26 @@ export async function applyDisplayFifoForKhataCustomers(
     );
   }
 
-  const { data: fullSalesRaw, error: fullSalesError } = await client
-    .from("sales")
-    .select(
-      "id, customer_id, sale_date, created_at, net_amount, sale_return_adjust, sale_number, is_cancelled, payment_status",
-    )
-    .eq("organization_id", filters.organizationId)
-    .eq("sale_type", "invoice")
-    .in("customer_id", pageCustomerIds)
-    .is("deleted_at", null)
-    .eq("is_cancelled", false);
-
-  if (fullSalesError) {
+  // Every bill of these customers: with some dropped at 1,000 rows, balances landed on wrong bills.
+  let fullSales: KhataFifoSaleRow[];
+  try {
+    fullSales = await fetchInIdBatches<KhataFifoSaleRow>(pageCustomerIds, (batch) =>
+      client
+        .from("sales")
+        .select(
+          "id, customer_id, sale_date, created_at, net_amount, sale_return_adjust, sale_number, is_cancelled, payment_status",
+        )
+        .eq("organization_id", filters.organizationId)
+        .eq("sale_type", "invoice")
+        .in("customer_id", batch)
+        .is("deleted_at", null)
+        .eq("is_cancelled", false)
+        .order("id"),
+    );
+  } catch (fullSalesError) {
     console.warn("applyDisplayFifoForKhataCustomers: full sales fetch failed", fullSalesError);
     return reconciledRows;
   }
-
-  const fullSales = (fullSalesRaw || []) as KhataFifoSaleRow[];
   if (fullSales.length === 0) {
     return reconciledRows;
   }

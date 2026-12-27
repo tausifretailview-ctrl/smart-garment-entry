@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -46,15 +47,17 @@ export const MobileAccountsSummary = () => {
   const { data: receivables, isLoading: loadingReceivables } = useQuery({
     queryKey: ["total-receivables", currentOrganization?.id],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("sales")
-        .select("net_amount, paid_amount")
-        .eq("organization_id", currentOrganization?.id)
-        .in("payment_status", ["pending", "partial"])
-        .is("deleted_at", null);
-      
-      if (error) throw error;
-      return data?.reduce((sum, s) => sum + Math.max(0, (s.net_amount || 0) - (s.paid_amount || 0)), 0) || 0;
+      // Every unpaid bill, past the server's 1,000-row limit.
+      const data = await fetchAllRows<{ net_amount: number | null; paid_amount: number | null }>(() =>
+        supabase
+          .from("sales")
+          .select("net_amount, paid_amount")
+          .eq("organization_id", currentOrganization!.id)
+          .in("payment_status", ["pending", "partial"])
+          .is("deleted_at", null)
+          .order("id"),
+      );
+      return data.reduce((sum, s) => sum + Math.max(0, (s.net_amount || 0) - (s.paid_amount || 0)), 0) || 0;
     },
     enabled: !!currentOrganization?.id,
     staleTime: 120000,
@@ -64,14 +67,15 @@ export const MobileAccountsSummary = () => {
   const { data: payables, isLoading: loadingPayables } = useQuery({
     queryKey: ["total-payables", currentOrganization?.id],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("purchase_bills")
-        .select("net_amount, paid_amount")
-        .eq("organization_id", currentOrganization?.id)
-        .is("deleted_at", null);
-      
-      if (error) throw error;
-      return data?.reduce((sum, b) => sum + Math.max(0, (b.net_amount || 0) - (b.paid_amount || 0)), 0) || 0;
+      const data = await fetchAllRows<{ net_amount: number | null; paid_amount: number | null }>(() =>
+        supabase
+          .from("purchase_bills")
+          .select("net_amount, paid_amount")
+          .eq("organization_id", currentOrganization!.id)
+          .is("deleted_at", null)
+          .order("id"),
+      );
+      return data.reduce((sum, b) => sum + Math.max(0, (b.net_amount || 0) - (b.paid_amount || 0)), 0) || 0;
     },
     enabled: !!currentOrganization?.id,
     staleTime: 120000,

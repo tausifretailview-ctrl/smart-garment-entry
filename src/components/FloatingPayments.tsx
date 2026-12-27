@@ -1,3 +1,4 @@
+import { everyRow } from "@/lib/data/everyRow";
 import { generateVoucherNumber, insertVoucherRetryingNumber } from "@/utils/voucherNumberRetry";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { getAccountingEngineSettingsRow } from "@/lib/data/orgSettings";
@@ -273,7 +274,7 @@ function CustomerPaymentForm({
   const { data: customerInvoices } = useQuery({
     queryKey: ["customer-invoices", organizationId, referenceId, "with-sra"],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data } = await everyRow(supabase
         .from("sales")
         .select(
           "id, sale_number, sale_date, net_amount, paid_amount, sale_return_adjust, payment_status, payment_method, cash_amount, card_amount, upi_amount, customer_id, customer_name, customer_phone, customer_address, is_cancelled",
@@ -283,7 +284,7 @@ function CustomerPaymentForm({
         .in("payment_status", ["pending", "partial"])
         .eq("is_cancelled", false)
         .is("deleted_at", null)
-        .order("sale_date", { ascending: false });
+        .order("sale_date", { ascending: false }));
       const salesRows = (data || []).filter((sale) => !isSaleExcludedFromCustomerPaymentPicker(sale));
       if (!organizationId || salesRows.length === 0) return salesRows;
 
@@ -912,7 +913,7 @@ function SupplierPaymentForm({ organizationId }: { organizationId: string }) {
   const { data: supplierBills } = useQuery({
     queryKey: ["supplier-bills", referenceId],
     queryFn: async () => {
-      const { data } = await supabase.from("purchase_bills").select("id, software_bill_no, supplier_invoice_no, bill_date, net_amount, paid_amount, payment_status").eq("supplier_id", referenceId).is("deleted_at", null).order("bill_date", { ascending: false });
+      const { data } = await everyRow(supabase.from("purchase_bills").select("id, software_bill_no, supplier_invoice_no, bill_date, net_amount, paid_amount, payment_status").eq("supplier_id", referenceId).is("deleted_at", null).order("bill_date", { ascending: false }));
       return data?.filter(b => (b.net_amount || 0) - (b.paid_amount || 0) > 0) || [];
     },
     enabled: !!referenceId,

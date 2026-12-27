@@ -1,3 +1,4 @@
+import { fetchAllRows, fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -28,13 +29,13 @@ export async function fetchArticleSizeStockForProductIds(
   const ids = [...new Set(productIds.filter(Boolean))];
   if (!organizationId || ids.length === 0) return empty;
 
-  const { data: baseProducts, error: baseErr } = await supabase
-    .from("products")
-    .select("id, product_name, brand, style")
-    .in("id", ids);
-  if (baseErr) throw baseErr;
+  // Every read goes past the server's 1,000-row limit (KS FOOTWEAR SO/26-27/2299: 1,440 size rows).
+  type ProductRow = { id: string; product_name: string | null; brand: string | null; style: string | null };
+  const baseProducts = await fetchInIdBatches<ProductRow>(ids, (batch) =>
+    supabase.from("products").select("id, product_name, brand, style").in("id", batch).order("id"),
+  );
 
-  for (const p of baseProducts ?? []) {
+  for (const p of baseProducts) {
     productMeta.set(p.id, {
       product_name: p.product_name || "",
       brand: p.brand || "",
@@ -42,22 +43,31 @@ export async function fetchArticleSizeStockForProductIds(
     });
   }
 
-  const names = [...new Set((baseProducts ?? []).map((p) => p.product_name).filter(Boolean))] as string[];
+  const names = [...new Set(baseProducts.map((p) => p.product_name).filter(Boolean))] as string[];
   const familyKey = (p: { product_name?: string | null; brand?: string | null }) =>
     `${articleCodeKey(p.product_name)}|${(p.brand || "").trim().toUpperCase()}`;
-  const orderedFamilies = new Set((baseProducts ?? []).map(familyKey));
+  const orderedFamilies = new Set(baseProducts.map(familyKey));
 
   let expandedIds = ids;
   const codes = [...new Set(names.map((n) => articleCodeKey(n)).filter(Boolean))];
   if (codes.length > 0) {
-    const { data: sameName, error: nameErr } = await supabase
-      .from("products")
-      .select("id, product_name, brand, style")
-      .eq("organization_id", organizationId)
-      .is("deleted_at", null)
-      .or(codes.map((c) => `product_name.ilike.${pgFilterValue(`${c}%`)}`).join(","));
-    if (nameErr) throw nameErr;
-    const siblingsOfFamily = (sameName ?? []).filter((p) => orderedFamilies.has(familyKey(p)));
+    // Codes in groups so a long order does not make one over-long request URL.
+    const sameName: ProductRow[] = [];
+    for (let i = 0; i < codes.length; i += 40) {
+      const codeBatch = codes.slice(i, i + 40);
+      sameName.push(
+        ...(await fetchAllRows<ProductRow>(() =>
+          supabase
+            .from("products")
+            .select("id, product_name, brand, style")
+            .eq("organization_id", organizationId)
+            .is("deleted_at", null)
+            .or(codeBatch.map((c) => `product_name.ilike.${pgFilterValue(`${c}%`)}`).join(","))
+            .order("id"),
+        )),
+      );
+    }
+    const siblingsOfFamily = sameName.filter((p) => orderedFamilies.has(familyKey(p)));
     for (const p of siblingsOfFamily) {
       productMeta.set(p.id, {
         product_name: p.product_name || "",
@@ -68,17 +78,21 @@ export async function fetchArticleSizeStockForProductIds(
     expandedIds = [...new Set([...ids, ...siblingsOfFamily.map((p) => p.id)])];
   }
 
-  const { data: siblings, error: sibErr } = await supabase
-    .from("product_variants")
-    .select("product_id, color, size, stock_qty")
-    .eq("organization_id", organizationId)
-    .in("product_id", expandedIds)
-    .is("deleted_at", null)
-    .eq("active", true);
-  if (sibErr) throw sibErr;
+  const siblings = await fetchInIdBatches<{ product_id: string; color: string | null; size: string | null; stock_qty: number | null }>(
+    expandedIds,
+    (batch) =>
+      supabase
+        .from("product_variants")
+        .select("id, product_id, color, size, stock_qty")
+        .eq("organization_id", organizationId)
+        .in("product_id", batch)
+        .is("deleted_at", null)
+        .eq("active", true)
+        .order("id"),
+  );
 
   const sizeWiseByGroup = aggregateArticleStock(
-    (siblings ?? []).map((v) => {
+    siblings.map((v) => {
       const meta = productMeta.get(v.product_id);
       return {
         product_name: meta?.product_name,

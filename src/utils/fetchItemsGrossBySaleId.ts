@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 const SALE_ITEMS_GROSS_CHUNK = 200;
@@ -25,13 +26,16 @@ async function fetchItemsGrossBySaleIdRowScan(
 
   for (let i = 0; i < unique.length; i += SALE_ITEMS_GROSS_CHUNK) {
     const chunk = unique.slice(i, i + SALE_ITEMS_GROSS_CHUNK);
-    const { data, error } = await client
-      .from("sale_items")
-      .select("sale_id, quantity, mrp, line_total, unit_price")
-      .in("sale_id", chunk)
-      .is("deleted_at", null);
-    if (error) throw error;
-    for (const it of data || []) {
+    // 200 bills can hold more than the 1,000 lines one request returns.
+    const data = await fetchAllRows<Record<string, unknown>>(() =>
+      client
+        .from("sale_items")
+        .select("sale_id, quantity, mrp, line_total, unit_price")
+        .in("sale_id", chunk)
+        .is("deleted_at", null)
+        .order("id"),
+    );
+    for (const it of data) {
       const sid = String((it as { sale_id?: string }).sale_id || "");
       if (!sid) continue;
       const qty = Number((it as { quantity?: number }).quantity) || 0;

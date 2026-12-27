@@ -1,3 +1,4 @@
+import { everyRow } from "@/lib/data/everyRow";
 import { useState, useEffect, useRef } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -85,7 +86,7 @@ export function BulkAdvanceAdjustDialog({
       // Same outstanding definition as Payments → Collect & Pay (CustomerPaymentTab):
       // active sales, exclude cancelled/hold, then keep rows with reconciled outstanding ≥ ₹1.
       // Do NOT use `.is("is_cancelled", null)` — that drops normal rows where is_cancelled = false.
-      const { data: salesData, error: salesError } = await supabase
+      const { data: salesData, error: salesError } = await everyRow(supabase
         .from("sales")
         .select(
           "id, sale_number, sale_date, net_amount, paid_amount, sale_return_adjust, payment_status, is_cancelled, cash_amount, card_amount, upi_amount, customer_id",
@@ -95,7 +96,7 @@ export function BulkAdvanceAdjustDialog({
         .is("deleted_at", null)
         .eq("is_cancelled", false)
         .not("payment_status", "in", '("cancelled","hold")')
-        .order("sale_date", { ascending: true });
+        .order("sale_date", { ascending: true }));
       if (salesError) throw salesError;
 
       const salesRows = (salesData || []).filter(

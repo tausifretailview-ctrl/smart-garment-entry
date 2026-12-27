@@ -1,3 +1,4 @@
+import { everyRow } from "@/lib/data/everyRow";
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { computeCustomerBalanceCore } from "@/utils/customerBalanceCore";
@@ -500,14 +501,14 @@ export async function fetchCustomerAuditBundle(client: SupabaseClient, orgId: st
           .order("id"),
       ),
     ),
-    client
+    everyRow(client
       .from("voucher_entries")
       .select(VOUCHER_COLS)
       .eq("organization_id", orgId)
       .eq("reference_type", "customer")
       .eq("reference_id", customerId)
       .is("deleted_at", null)
-      .in("voucher_type", ["receipt", "payment", "credit_note"]),
+      .in("voucher_type", ["receipt", "payment", "credit_note"])),
     client
       .from("customer_advances")
       .select("id, advance_number, advance_date, amount, used_amount, manual_used_amount, status, description, payment_method")

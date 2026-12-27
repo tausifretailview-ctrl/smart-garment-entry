@@ -645,12 +645,10 @@ async function fetchBarcodeDuplicateLookup(
     if (variantIds.length > 0) {
       for (let si = 0; si < variantIds.length; si += BARCODE_IN_QUERY_SIZE) {
         const idChunk = variantIds.slice(si, si + BARCODE_IN_QUERY_SIZE);
-        const { data: stockRows, error: stockError } = await supabase
-          .from("batch_stock")
-          .select("variant_id, quantity")
-          .in("variant_id", idChunk);
-        if (stockError) throw stockError;
-        for (const row of stockRows ?? []) {
+        const stockRows = await fetchInIdBatches<{ variant_id: string; quantity: number | null }>(idChunk, (ids) =>
+          supabase.from("batch_stock").select("variant_id, quantity").in("variant_id", ids).order("id"),
+        );
+        for (const row of stockRows) {
           const vid = row.variant_id as string;
           stockByVariant.set(vid, (stockByVariant.get(vid) ?? 0) + Number(row.quantity ?? 0));
         }

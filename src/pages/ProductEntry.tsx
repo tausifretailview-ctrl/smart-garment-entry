@@ -479,18 +479,22 @@ const ProductEntry = () => {
   const fetchPreviousValues = async () => {
     if (!currentOrganization) return;
     
-    const { data, error } = await supabase
-      .from("products")
-      .select("category, brand, hsn_code, style")
-      .eq("organization_id", currentOrganization.id)
-      .is("deleted_at", null);
+    // Every product: values used only past the first 1,000 products were not suggested.
+    const data = await fetchAllRows<{ category: string | null; brand: string | null; hsn_code: string | null; style: string | null }>(() =>
+      supabase
+        .from("products")
+        .select("category, brand, hsn_code, style")
+        .eq("organization_id", currentOrganization.id)
+        .is("deleted_at", null)
+        .order("id"),
+    ).catch(() => null);
 
     // Product Master lists (Master → Product Master) join the values already on items.
     const lists = await fetchProductAttributeLists(
       supabase as unknown as AttributeListsDb,
       currentOrganization.id,
     ).catch(() => null);
-    if (!error && data) {
+    if (data) {
       setCategories(mergeSuggestions(lists?.category, data.map(p => p.category).filter(Boolean) as string[]));
       setBrands(mergeSuggestions(lists?.brand, data.map(p => p.brand).filter(Boolean) as string[]));
       setHsnCodes(mergeSuggestions(lists?.hsn, data.map(p => p.hsn_code).filter(Boolean) as string[]));

@@ -1,3 +1,4 @@
+import { fetchAllRows, type RangeQuery } from "@/lib/data/fetchInIdBatches";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -50,31 +51,32 @@ export async function fetchExpenseSalaryReportRows(
   const select =
     "id, voucher_date, voucher_number, voucher_type, reference_type, reference_id, category, description, payment_method, total_amount";
 
-  const [expenseRes, salaryRes] = await Promise.all([
-    client
-      .from("voucher_entries")
-      .select(select)
-      .eq("organization_id", organizationId)
-      .eq("voucher_type", "expense")
-      .is("deleted_at", null)
-      .gte("voucher_date", fromDateStr)
-      .lte("voucher_date", toDateStr),
-    client
-      .from("voucher_entries")
-      .select(select)
-      .eq("organization_id", organizationId)
-      .eq("voucher_type", "payment")
-      .eq("reference_type", "employee")
-      .is("deleted_at", null)
-      .gte("voucher_date", fromDateStr)
-      .lte("voucher_date", toDateStr),
+  // Every voucher of the period, past the server's 1,000-row limit.
+  const [expenseVouchers, salaryVouchers] = await Promise.all([
+    fetchAllRows<VoucherLite>(() =>
+      client
+        .from("voucher_entries")
+        .select(select)
+        .eq("organization_id", organizationId)
+        .eq("voucher_type", "expense")
+        .is("deleted_at", null)
+        .gte("voucher_date", fromDateStr)
+        .lte("voucher_date", toDateStr)
+        .order("id") as unknown as RangeQuery<VoucherLite>,
+    ),
+    fetchAllRows<VoucherLite>(() =>
+      client
+        .from("voucher_entries")
+        .select(select)
+        .eq("organization_id", organizationId)
+        .eq("voucher_type", "payment")
+        .eq("reference_type", "employee")
+        .is("deleted_at", null)
+        .gte("voucher_date", fromDateStr)
+        .lte("voucher_date", toDateStr)
+        .order("id") as unknown as RangeQuery<VoucherLite>,
+    ),
   ]);
-
-  if (expenseRes.error) throw expenseRes.error;
-  if (salaryRes.error) throw salaryRes.error;
-
-  const expenseVouchers = (expenseRes.data || []) as VoucherLite[];
-  const salaryVouchers = (salaryRes.data || []) as VoucherLite[];
 
   const employeeIds = Array.from(
     new Set(salaryVouchers.map((v) => v.reference_id).filter(Boolean) as string[]),

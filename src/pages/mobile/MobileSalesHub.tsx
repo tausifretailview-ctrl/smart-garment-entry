@@ -1,3 +1,4 @@
+import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { MobileHubHeader } from "@/components/mobile/MobileHubHeader";
 import { useMobileUiTheme } from "@/hooks/useMobileUiTheme";
@@ -85,17 +86,19 @@ export default function MobileSalesHub() {
     queryKey: ["mobile-sales-summary", currentOrganization?.id, start, end],
     queryFn: async () => {
       return withMobileQueryTimeout(async () => {
-        const { data, error } = await supabase
-          .from("sales")
-          .select("net_amount, sale_type")
-          .eq("organization_id", currentOrganization!.id)
-          .is("deleted_at", null)
-          .eq("is_cancelled", false)
-          .in("sale_type", [...MOBILE_HOME_SALE_TYPES])
-          .gte("sale_date", startIso)
-          .lte("sale_date", endIso);
-        if (error) throw error;
-        const rows = data || [];
+        // Every bill of the period, past the server's 1,000-row limit.
+        const rows = await fetchAllRows<{ net_amount: number | null; sale_type: string | null }>(() =>
+          supabase
+            .from("sales")
+            .select("net_amount, sale_type")
+            .eq("organization_id", currentOrganization!.id)
+            .is("deleted_at", null)
+            .eq("is_cancelled", false)
+            .in("sale_type", [...MOBILE_HOME_SALE_TYPES])
+            .gte("sale_date", startIso)
+            .lte("sale_date", endIso)
+            .order("id"),
+        );
         let invoiceTotal = 0;
         let posTotal = 0;
         let invoiceCount = 0;

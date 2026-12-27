@@ -1,3 +1,4 @@
+import { everyRow } from "@/lib/data/everyRow";
 import { useState, useMemo, useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -402,32 +403,39 @@ export default function CustomerReconciliation() {
           .eq("organization_id", currentOrganization.id)
           .eq("id", selectedCustomerId)
           .maybeSingle(),
-        supabase
+        everyRow(supabase
           .from("sales")
           .select("id, net_amount, sale_number, created_at, payment_status")
           .eq("organization_id", currentOrganization.id)
           .eq("customer_id", selectedCustomerId)
           .is("deleted_at", null)
-          .not("payment_status", "in", '("cancelled","hold","draft")'),
-        supabase
+          .not("payment_status", "in", '("cancelled","hold","draft")')),
+        everyRow(supabase
           .from("sale_returns")
           .select("id, net_amount, return_number, created_at")
           .eq("organization_id", currentOrganization.id)
           .eq("customer_id", selectedCustomerId)
-          .is("deleted_at", null),
+          .is("deleted_at", null)),
       ]);
 
       const saleIds = (sales || []).map((s: any) => s.id).filter(Boolean);
-      const { data: vouchers } = await supabase
-        .from("voucher_entries")
-        .select("id, total_amount, voucher_number, voucher_type, created_at, description, reference_id, reference_type")
-        .eq("organization_id", currentOrganization.id)
-        .is("deleted_at", null)
-        .in("voucher_type", ["receipt", "payment", "credit_note", "advance", "RECEIPT", "PAYMENT", "CREDIT_NOTE", "ADVANCE"])
-        .or([
-          `and(reference_type.eq.customer,reference_id.eq.${selectedCustomerId})`,
-          saleIds.length > 0 ? `and(reference_type.eq.sale,reference_id.in.(${saleIds.join(",")}))` : "",
-        ].filter(Boolean).join(","));
+      // The customer's own vouchers and those of his bills, 200 ids per request (every bill id in
+      // one request was too long for a big customer, and his payments came back empty).
+      const vouchersOf = (referenceType: "customer" | "sale", ids: string[]) =>
+        fetchInIdBatches<any>(ids, (batch) =>
+          supabase
+            .from("voucher_entries")
+            .select("id, total_amount, voucher_number, voucher_type, created_at, description, reference_id, reference_type")
+            .eq("organization_id", currentOrganization.id)
+            .is("deleted_at", null)
+            .in("voucher_type", ["receipt", "payment", "credit_note", "advance", "RECEIPT", "PAYMENT", "CREDIT_NOTE", "ADVANCE"])
+            .eq("reference_type", referenceType)
+            .in("reference_id", batch)
+            .order("id"),
+        );
+      const vouchers = (
+        await Promise.all([vouchersOf("customer", [selectedCustomerId]), vouchersOf("sale", saleIds)])
+      ).flat();
 
       const txns: AuditTransactionRow[] = [];
 
@@ -473,7 +481,7 @@ export default function CustomerReconciliation() {
 
       let paymentTotal = 0;
       let explicitCreditNoteTotal = 0;
-      (vouchers || []).forEach((v: any) => {
+      vouchers.forEach((v: any) => {
         const voucherType = String(v.voucher_type || "");
         const amount = Number(v.total_amount || 0);
         if (paymentVoucherTypes.has(voucherType)) {

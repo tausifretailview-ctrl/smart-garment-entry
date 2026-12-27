@@ -23,9 +23,8 @@ describe("runCustomerAccountAudit", () => {
           select: () => ({
             eq: () => ({
               eq: () => ({
-                is: async () => ({
-                  data: [{ id: "sale-1653", sale_number: "INV/26-27/1653" }],
-                  error: null,
+                is: () => ({
+                  order: () => ({ range: async () => ({ data: [{ id: "sale-1653", sale_number: "INV/26-27/1653" }], error: null }) }),
                 }),
               }),
             }),
@@ -114,9 +113,8 @@ describe("runCustomerAccountAudit", () => {
           select: () => ({
             eq: () => ({
               eq: () => ({
-                is: async () => ({
-                  data: [{ id: "sale-1", sale_number: "INV/1" }],
-                  error: null,
+                is: () => ({
+                  order: () => ({ range: async () => ({ data: [{ id: "sale-1", sale_number: "INV/1" }], error: null }) }),
                 }),
               }),
             }),

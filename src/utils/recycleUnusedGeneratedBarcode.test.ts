@@ -24,6 +24,8 @@ function chainSelect(rows: unknown[], maybeSingle?: unknown) {
   c.eq = () => self();
   c.in = () => self();
   c.is = () => self();
+  c.order = () => self();
+  c.range = () => self();
   c.maybeSingle = () => Promise.resolve({ data: maybeSingle ?? rows[0] ?? null, error: null });
   c.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
     Promise.resolve({ data: rows, error: null }).then(resolve, reject);
