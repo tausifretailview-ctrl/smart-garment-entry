@@ -286,6 +286,45 @@
       })();
     </script>
     
+    <!-- Dispatch app (Android app ?app=dispatch, or /<shop>/dispatch-app pages): show the shop's
+         logo on the green Dispatch background, not Ezzy ERP, while it opens. The shop is the one
+         this phone opened last (src/lib/dispatchBootBrand.ts writes it; keep the key in step). -->
+    <style>
+      .ez-dispatch-boot #splash-screen { background: linear-gradient(135deg, #064e3b 0%, #065f46 50%, #059669 100%) !important; }
+      .ez-dispatch-boot #splash-screen > *:not(.ez-dispatch-splash) { display: none !important; }
+      .ez-dispatch-splash { display: flex; flex-direction: column; align-items: center; gap: 20px; padding: 24px 32px; text-align: center; color: #fff; }
+      .ez-dispatch-splash .ez-ds-logo { width: 96px; height: 96px; border-radius: 28px; background: #fff; display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box; box-shadow: 0 12px 28px rgba(2, 44, 34, 0.35); }
+      .ez-dispatch-splash .ez-ds-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+      .ez-dispatch-splash .ez-ds-truck { width: 80px; height: 80px; border-radius: 26px; background: rgba(255,255,255,0.15); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.25); display: flex; align-items: center; justify-content: center; }
+      .ez-dispatch-splash .ez-ds-name { font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: -0.2px; max-width: 280px; }
+      .ez-dispatch-splash .ez-ds-tag { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 12px; border-radius: 999px; background: rgba(255,255,255,0.15); font-size: 12px; font-weight: 600; color: #ecfdf5; }
+      .ez-dispatch-splash .ez-ds-dots { display: flex; gap: 8px; margin-top: 8px; }
+      .ez-dispatch-splash .ez-ds-dots span { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.9); animation: pulse 1.2s ease-in-out infinite; }
+      .ez-dispatch-splash .ez-ds-dots span:nth-child(2) { animation-delay: 0.2s; }
+      .ez-dispatch-splash .ez-ds-dots span:nth-child(3) { animation-delay: 0.4s; }
+    </style>
+    <script>
+      (function () {
+        try {
+          var path = String(location.pathname || "");
+          var onPage = /^\/[^/]+\/dispatch-app(-login)?(\/|$)/i.test(path);
+          var mode = false;
+          try {
+            mode = new URLSearchParams(location.search).get("app") === "dispatch" || sessionStorage.getItem("dispatchApp") === "true";
+          } catch (e) { mode = false; }
+          if (!onPage && !mode) return;
+          var brand = null;
+          try { brand = JSON.parse(localStorage.getItem("ezzy:dispatch-brand") || "null"); } catch (e) { brand = null; }
+          if (!brand || typeof brand !== "object" || !brand.name) brand = null;
+          if (brand && onPage && String(path.split("/")[1] || "").toLowerCase() !== String(brand.slug || "").toLowerCase()) brand = null;
+          window.__ezDispatchBoot = { brand: brand };
+          document.documentElement.classList.add("ez-dispatch-boot");
+          var theme = document.querySelector('meta[name="theme-color"]');
+          if (theme) theme.setAttribute("content", "#064E3B");
+        } catch (e) { /* plain Ezzy splash */ }
+      })();
+    </script>
+
     <!-- Self-hosted Inter + Outfit fonts -->
     <style>
       @font-face {
@@ -408,6 +447,50 @@
         })();
       </script>
       <script>
+        // Dispatch app: the shop's logo on green (see the head script).
+        (function () {
+          var boot = window.__ezDispatchBoot;
+          var splash = document.getElementById('splash-screen');
+          if (!boot || !splash) return;
+          var truck = '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>';
+          var box = document.createElement('div');
+          box.className = 'ez-dispatch-splash';
+          var b = boot.brand || {};
+          var icon = document.createElement('div');
+          icon.className = 'ez-ds-truck';
+          icon.innerHTML = truck;
+          if (b.logo) {
+            var wrap = document.createElement('div');
+            wrap.className = 'ez-ds-logo';
+            var img = document.createElement('img');
+            img.src = b.logo;
+            img.alt = '';
+            img.onerror = function () { wrap.replaceWith(icon); };
+            wrap.appendChild(img);
+            box.appendChild(wrap);
+          } else {
+            box.appendChild(icon);
+          }
+          var txt = document.createElement('div');
+          var nm = document.createElement('div');
+          nm.className = 'ez-ds-name';
+          nm.textContent = b.name || 'Dispatch';
+          txt.appendChild(nm);
+          if (b.name) {
+            var tag = document.createElement('div');
+            tag.className = 'ez-ds-tag';
+            tag.textContent = 'Dispatch';
+            txt.appendChild(tag);
+          }
+          box.appendChild(txt);
+          var dots = document.createElement('div');
+          dots.className = 'ez-ds-dots';
+          dots.innerHTML = '<span></span><span></span><span></span>';
+          box.appendChild(dots);
+          splash.insertBefore(box, splash.firstChild);
+        })();
+      </script>
+      <script>
         // Dismiss splash if React mounted but auth never called hideAppBootSplash (Windows Electron).
         setTimeout(function() {
           var splash = document.getElementById('splash-screen');
@@ -422,11 +505,12 @@
           }
           splash.innerHTML =
             '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:32px;text-align:center;font-family:system-ui,sans-serif;">' +
-            (window.__ezStoreBoot ? '' : '<div style="font-size:22px;font-weight:700;color:#1e293b;margin-bottom:8px;">EzzyERP</div>') +
+            (window.__ezStoreBoot || window.__ezDispatchBoot ? '' : '<div style="font-size:22px;font-weight:700;color:#1e293b;margin-bottom:8px;">EzzyERP</div>') +
             '<p style="color:#64748b;font-size:14px;max-width:320px;margin-bottom:20px;">The app is taking longer than expected to load. This can happen after an update or a brief network issue.</p>' +
             '<button type="button" onclick="window.__ezzyBootRecover ? window.__ezzyBootRecover() : location.reload()" style="padding:10px 24px;font-size:14px;font-weight:600;background:#2563eb;color:#fff;border:none;border-radius:8px;cursor:pointer;">Reload</button>' +
             '</div>';
           document.documentElement.classList.remove('ez-store-boot');
+          document.documentElement.classList.remove('ez-dispatch-boot');
           splash.style.display = 'flex';
           splash.style.opacity = '1';
         }, 20000);
