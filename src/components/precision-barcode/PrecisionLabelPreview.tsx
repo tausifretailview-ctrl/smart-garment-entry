@@ -22,6 +22,7 @@ import {
   resolveBarcodeSlotMm,
 } from "@/utils/barcodeLabelLayout";
 import { BoutiqueGridLabelPreview } from "@/components/precision-barcode/BoutiqueGridLabelPreview";
+import { labelSalePriceText } from "@/utils/salePriceCode";
 
 interface PrecisionLabelPreviewProps {
   item: LabelItem;
@@ -44,7 +45,7 @@ const getFieldContent = (key: FieldKey, item: LabelItem, customTextValue?: strin
     case "color": return item.color || "";
     case "style": return item.style || "";
     case "size": return labelSizeText(item.size);
-    case "price": return `Rs.${item.sale_price}`;
+    case "price": return labelSalePriceText(item);
     case "qty": return item.qty ? `${item.qty} ${getUOMLabel(item.uom)}` : "";
     case "mrp": return item.mrp ? `MRP: ${item.mrp}` : "";
     case "saleDiscPercent": return formatLabelSaleDiscPercent(item.sale_disc_percent);
@@ -84,6 +85,7 @@ export function PrecisionLabelPreview({
     mrp: item.mrp,
     saleDiscPercent: item.sale_disc_percent,
     salePrice: item.sale_price,
+    salePriceCode: item.sale_price_code,
     barcode: item.barcode,
     billNumber: item.bill_number,
     purchaseCode: item.purchase_code,
@@ -164,7 +166,7 @@ export function PrecisionLabelPreview({
         </div>
         <div style={{ position: "absolute", top: u(height * 0.2), left: u(1), right: u(1), display: "flex", justifyContent: "space-between", fontSize: fs(Math.max(8, Math.min(11, width * 0.2))), fontWeight: 800 }}>
           <span>{labelSizeText(item.size)}</span>
-          <span>Rs.{item.sale_price}</span>
+          <span>{labelSalePriceText(item)}</span>
         </div>
         {item.barcode && (
           <div style={{ position: "absolute", top: u(height * 0.35), left: u(1), right: u(1), display: "flex", justifyContent: "center" }}>

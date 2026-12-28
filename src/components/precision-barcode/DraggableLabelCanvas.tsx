@@ -103,6 +103,7 @@ export function DraggableLabelCanvas({
     mrp: item.mrp,
     saleDiscPercent: item.sale_disc_percent,
     salePrice: item.sale_price,
+    salePriceCode: item.sale_price_code,
     barcode: item.barcode,
     billNumber: item.bill_number,
     purchaseCode: item.purchase_code,

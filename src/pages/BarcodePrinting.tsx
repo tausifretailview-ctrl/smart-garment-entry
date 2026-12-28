@@ -31,6 +31,11 @@ import {
   resolvePurchaseCodeAlphabet,
   resolvePurchaseCodeIncludeDate,
 } from "@/utils/purchaseCodeEncoder";
+import {
+  resolveSalePriceCodeAlphabet,
+  resolveSalePriceCodeEnabled,
+  withSalePriceCode,
+} from "@/utils/salePriceCode";
 import { generateA4LabelPdf } from '@/utils/a4LabelPdf';
 import {
   computeA4SheetMargins,
@@ -315,7 +320,7 @@ export default function BarcodePrinting() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   // Do not hydrate prior products when Print Barcode just navigated here —
   // otherwise tab-cache/localStorage old rows merge with the new bill items.
-  const [labelItems, setLabelItems] = useState<LabelItem[]>(() => {
+  const [labelItemsRaw, setLabelItems] = useState<LabelItem[]>(() => {
     try {
       if (hasPendingBarcodePurchaseItems()) return [];
       if (typeof window !== "undefined") {
@@ -327,6 +332,17 @@ export default function BarcodePrinting() {
     } catch {}
     return [];
   });
+  /** Settings → Purchase "Sale price code on labels": Price field prints letters, not the rate. */
+  const [salePriceCode, setSalePriceCode] = useState<{ enabled: boolean; alphabet: string }>({
+    enabled: false,
+    alphabet: "ABCDEFGHIK",
+  });
+  // Every label renderer reads `sale_price_code`; derived here so edits to the rate and
+  // every way of adding rows (bill, search, scan, saved list) get the code.
+  const labelItems = useMemo(
+    () => withSalePriceCode(labelItemsRaw, salePriceCode),
+    [labelItemsRaw, salePriceCode],
+  );
   const [labelSourceOpen, setLabelSourceOpen] = useState(false);
   const [layoutStyleOpen, setLayoutStyleOpen] = useState(false);
   const [marginSectionOpen, setMarginSectionOpen] = useState(false);
@@ -1397,6 +1413,10 @@ export default function BarcodePrinting() {
               resolvePurchaseCodeAlphabet(purchaseSettings.purchase_code_alphabet),
             );
           }
+          setSalePriceCode({
+            enabled: resolveSalePriceCodeEnabled(purchaseSettings),
+            alphabet: resolveSalePriceCodeAlphabet(purchaseSettings),
+          });
           if (purchaseSettings.default_uom) {
             setDefaultUom(purchaseSettings.default_uom);
           }
@@ -2607,12 +2627,12 @@ export default function BarcodePrinting() {
 
   // Persist label items to localStorage for reload survival
   useEffect(() => {
-    if (labelItems.length > 0) {
-      try { localStorage.setItem('barcode_label_items', JSON.stringify(labelItems)); } catch {}
+    if (labelItemsRaw.length > 0) {
+      try { localStorage.setItem('barcode_label_items', JSON.stringify(labelItemsRaw)); } catch {}
     } else {
       localStorage.removeItem('barcode_label_items');
     }
-  }, [labelItems]);
+  }, [labelItemsRaw]);
 
   // Search for products as user types
   useEffect(() => {

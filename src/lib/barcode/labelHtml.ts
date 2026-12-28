@@ -10,6 +10,7 @@ import { formatLabelSaleDiscPercent } from "@/utils/labelDesignerPlaceholders";
 import { escapeHtml } from "@/utils/escapeHtml";
 import type { LabelDesignFormat } from "@/lib/barcode/exportLabelsPdf";
 import type { LabelData, TSPLTemplateConfig } from "@/utils/tsplGenerator";
+import { labelSalePriceText } from "@/utils/salePriceCode";
 
 /**
  * Barcode Printing: the HTML of one label for the sheet layouts (print, preview, PDF export).
@@ -67,7 +68,7 @@ export function buildLabelHtml(item: LabelItem, format: LabelDesignFormat, ctx: 
       case 'style': 
         return item.style || '';
       case 'price': 
-        return `Rs.${item.sale_price}`;
+        return labelSalePriceText(item);
       case 'mrp':
         return item.mrp ? `MRP: ${item.mrp}` : '';
       case 'saleDiscPercent':
@@ -121,6 +122,7 @@ export function buildLabelHtml(item: LabelItem, format: LabelDesignFormat, ctx: 
           mrp: item.mrp,
           saleDiscPercent: item.sale_disc_percent,
           salePrice: item.sale_price,
+          salePriceCode: item.sale_price_code,
           barcode,
           billNumber: item.bill_number,
           purchaseCode: item.purchase_code,

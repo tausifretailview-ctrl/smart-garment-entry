@@ -50,6 +50,8 @@ interface DirectPrintDialogProps {
     color?: string;
     mrp?: number;
     salePrice?: number;
+    /** Letters printed instead of the sale price (Settings → Purchase). */
+    salePriceCode?: string;
     saleDiscPercent?: number | null;
     barcode?: string;
     billNumber?: string;
@@ -375,6 +377,7 @@ export const DirectPrintDialog = ({
         color: firstItem.color,
         mrp: firstItem.mrp,
         salePrice: firstItem.salePrice,
+        salePriceCode: firstItem.salePriceCode,
         saleDiscPercent: firstItem.saleDiscPercent,
         barcode: firstItem.barcode,
         billNumber: firstItem.billNumber,
@@ -392,8 +395,9 @@ export const DirectPrintDialog = ({
       preview = preview.replace(/\{COLOR\}/gi, data.color || '[COLOR]');
       preview = preview.replace(/\{STYLE\}/gi, data.style || '[STYLE]');
       preview = preview.replace(/\{MRP\}/gi, data.mrp ? `₹${data.mrp}` : '[MRP]');
-      preview = preview.replace(/\{PRICE\}/gi, data.salePrice ? `₹${data.salePrice}` : '[PRICE]');
-      preview = preview.replace(/\{SALEPRICE\}/gi, data.salePrice ? `₹${data.salePrice}` : '[PRICE]');
+      const previewPrice = data.salePriceCode != null ? data.salePriceCode : data.salePrice ? `₹${data.salePrice}` : '[PRICE]';
+      preview = preview.replace(/\{PRICE\}/gi, previewPrice);
+      preview = preview.replace(/\{SALEPRICE\}/gi, previewPrice);
       preview = preview.replace(/\{DISPERCENT\}/gi, formatLabelSaleDiscPercent(data.saleDiscPercent) || '[DISPERCENT]');
       preview = preview.replace(/\{BARCODE\}/gi, data.barcode || '[BARCODE]');
       preview = preview.replace(/\{BILLNO\}/gi, data.billNumber || '[BILLNO]');
@@ -422,7 +426,7 @@ export const DirectPrintDialog = ({
         const labelItems = items.map(item => ({
           data: {
             productName: item.productName, brand: item.brand, size: item.size,
-            color: item.color, mrp: item.mrp, salePrice: item.salePrice,
+            color: item.color, mrp: item.mrp, salePrice: item.salePrice, salePriceCode: item.salePriceCode,
             saleDiscPercent: item.saleDiscPercent,
             barcode: item.barcode, billNumber: item.billNumber,
             purchaseCode: item.purchaseCode, supplierCode: item.supplierCode, style: item.style,
@@ -443,7 +447,8 @@ export const DirectPrintDialog = ({
                 brand: item.brand || '',
                 color: item.color || '',
                 size: item.size || '',
-                salePrice: item.salePrice ?? 0,
+                // Footwear prints MRP, falling back to the sale price: never the rate when it is coded.
+                salePrice: item.salePriceCode != null ? 0 : item.salePrice ?? 0,
                 mrp: item.mrp,
                 category: item.category,
               },
@@ -457,7 +462,7 @@ export const DirectPrintDialog = ({
         const labelItems = items.map(item => ({
           data: {
             productName: item.productName, brand: item.brand, businessName,
-            size: item.size, color: item.color, mrp: item.mrp, salePrice: item.salePrice,
+            size: item.size, color: item.color, mrp: item.mrp, salePrice: item.salePrice, salePriceCode: item.salePriceCode,
             saleDiscPercent: item.saleDiscPercent,
             barcode: item.barcode, billNumber: item.billNumber,
             purchaseCode: item.purchaseCode, supplierCode: item.supplierCode, style: item.style,

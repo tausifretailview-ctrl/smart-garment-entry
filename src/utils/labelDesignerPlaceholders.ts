@@ -69,6 +69,7 @@ export function getLabelFieldRawContent(
     case "size":
       return labelSizeText(item.size);
     case "price":
+      if (item.sale_price_code != null) return item.sale_price_code;
       return item.sale_price != null && !Number.isNaN(Number(item.sale_price))
         ? `Rs.${item.sale_price}`
         : "";
@@ -117,6 +118,7 @@ export function isLabelFieldDataEmpty(
     case "size":
       return !labelSizeText(item.size);
     case "price":
+      if (item.sale_price_code != null) return !item.sale_price_code;
       return item.sale_price == null || Number.isNaN(Number(item.sale_price));
     case "qty":
       return !item.qty;

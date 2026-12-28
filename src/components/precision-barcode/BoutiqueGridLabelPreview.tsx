@@ -50,6 +50,7 @@ function rowValue(key: GridRowKey, item: LabelItem): string {
     case "mrp":
       return item.mrp != null && item.mrp > 0 ? String(item.mrp) : "";
     case "price":
+      if (item.sale_price_code != null) return item.sale_price_code;
       return item.sale_price != null ? String(item.sale_price) : "";
     default:
       return "";
