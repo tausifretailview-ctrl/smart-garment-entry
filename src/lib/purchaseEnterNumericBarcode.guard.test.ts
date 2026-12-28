@@ -19,4 +19,9 @@ describe("Purchase Bill Enter on a numeric barcode", () => {
     expect(guarded?.length).toBe(2);
     expect(src.match(/isShortNumericProductCode\(typedCode\)/g)?.length).toBe(2);
   });
+
+  it("Enter skips a barcode the typing-pause lookup is already adding (no double line)", () => {
+    expect(src.match(/if \(barcodeTimerResolvingRef\.current === typedCode\) return;/g)?.length).toBe(2);
+    expect(src).toMatch(/barcodeTimerResolvingRef\.current = barcode;/);
+  });
 });

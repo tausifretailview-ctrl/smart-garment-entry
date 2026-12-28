@@ -1030,6 +1030,8 @@ const PurchaseEntry = () => {
     stockById?: Record<string, number>;
   } | null>(null);
   const barcodeScanResolveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Barcode the typing-pause lookup is resolving right now; Enter on it must not add it again. */
+  const barcodeTimerResolvingRef = useRef<string | null>(null);
 
   /** Shape heuristic — barcode/IMEI-like (digit required). Not sufficient alone for auto-open. */
   const looksLikePurchaseBarcodeScan = useCallback((term: string) => {
@@ -3401,10 +3403,15 @@ const PurchaseEntry = () => {
       barcodeScanResolveTimerRef.current = setTimeout(() => {
         void (async () => {
           const barcode = normalizeProductSearchTerm(searchQuery);
-          const variant = await fetchExactBarcodeVariant(barcode);
-          if (variant) {
-            await resolvePurchaseBarcodeScan(searchQuery, { autoOpenIfMissing: false });
-            return;
+          barcodeTimerResolvingRef.current = barcode;
+          try {
+            const variant = await fetchExactBarcodeVariant(barcode);
+            if (variant) {
+              await resolvePurchaseBarcodeScan(searchQuery, { autoOpenIfMissing: false });
+              return;
+            }
+          } finally {
+            if (barcodeTimerResolvingRef.current === barcode) barcodeTimerResolvingRef.current = null;
           }
           await searchProducts(searchQuery);
           // Not in this shop: another shop of the group may have it (PRC product codes).
@@ -9932,6 +9939,9 @@ const PurchaseEntry = () => {
                         return;
                       }
                       if (looksLikePurchaseBarcodeScan(searchQuery)) {
+                        // Typing paused and the lookup is already adding this barcode: a second add
+                        // here made qty 2 / an extra line.
+                        if (barcodeTimerResolvingRef.current === typedCode) return;
                         if (barcodeScanResolveTimerRef.current) {
                           clearTimeout(barcodeScanResolveTimerRef.current);
                           barcodeScanResolveTimerRef.current = null;
@@ -10236,6 +10246,9 @@ const PurchaseEntry = () => {
                           return;
                         }
                         if (looksLikePurchaseBarcodeScan(searchQuery)) {
+                          // Typing paused and the lookup is already adding this barcode: a second add
+                          // here made qty 2 / an extra line.
+                          if (barcodeTimerResolvingRef.current === typedCode) return;
                           if (barcodeScanResolveTimerRef.current) {
                             clearTimeout(barcodeScanResolveTimerRef.current);
                             barcodeScanResolveTimerRef.current = null;
