@@ -72,7 +72,9 @@ test("staff login: lands on the Dispatch app, packs, starts dispatch, delivers; 
   await page.goto(`/${E2E_ORG_SLUG}`);
   await expect(page).toHaveURL(new RegExp(`/${E2E_ORG_SLUG}/dispatch-app$`), { timeout: 60_000 });
   const app = page.getByTestId("dispatch-app");
-  await expect(app.getByTestId("dispatch-app-name")).toHaveText("IMRAN");
+  // Header: the shop (tap to change shop), then the staff's name (Dec 28).
+  await expect(app.getByTestId("dispatch-app-name")).toHaveText("E2E Demo Shop");
+  await expect(app).toContainText("Dispatch · IMRAN");
   await expect(page.getByRole("link", { name: /POS|Dashboard/ })).toHaveCount(0); // no shop menus
 
   // Pending: the two billed orders and the order accepted but not billed yet (Dec 22), pieces
