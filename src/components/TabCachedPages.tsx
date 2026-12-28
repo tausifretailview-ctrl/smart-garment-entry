@@ -93,6 +93,7 @@ const EXPLICIT_PROTECTED_TAB_PATHS = new Set([
   "barcode-printing",
   "stock-settlement",
   "bulk-product-update",
+  "price-change",
   "accounts",
   "payments-dashboard",
   "chart-of-accounts",

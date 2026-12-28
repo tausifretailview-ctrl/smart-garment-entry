@@ -101,6 +101,8 @@ const MENU_PERMISSION_BY_PATH: Record<string, string> = {
   "stock-transfer-entry": "stock_transfer",
   "stock-settlement": "stock_settlement",
   "bulk-product-update": "bulk_product_update",
+  // Price Change & Barcode changes product prices like Bulk Update.
+  "price-change": "bulk_product_update",
   "tally-export": "tally_export",
   "recycle-bin": "recycle_bin",
   "user-rights": "user_rights",
