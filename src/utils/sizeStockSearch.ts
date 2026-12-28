@@ -23,6 +23,19 @@ export type SizeStockCandidate = {
   barcode?: string | null;
 };
 
+/**
+ * The word sent to the server (28 Dec 2026, JINDAL "4 STAR": "No products found", though
+ * "STAR" listed it). The server returns the first 200 products by name that contain this word,
+ * and the other words are checked here. "4" is in every footwear HSN (6404) and in many names,
+ * so 4 STAR fell past the first 200. Take the longest word, preferring one with letters.
+ */
+export function sizeStockServerWord(query: string): string {
+  const words = query.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return query;
+  const score = (w: string) => (/[a-z]/i.test(w) ? 1000 : 0) + w.length;
+  return words.reduce((best, w) => (score(w) > score(best) ? w : best), words[0]);
+}
+
 const lc = (v: string | null | undefined) => (v || "").trim().toLowerCase();
 const tokensOf = (q: string) => lc(q).split(/\s+/).filter(Boolean);
 

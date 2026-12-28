@@ -1,6 +1,6 @@
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
-import { pickSizeStockMatches } from "@/utils/sizeStockSearch";
+import { pickSizeStockMatches, sizeStockServerWord } from "@/utils/sizeStockSearch";
 import { useState, useCallback, useRef, useEffect, useMemo, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -270,8 +270,8 @@ export function SizeStockDialog({ open, onOpenChange }: SizeStockDialogProps) {
 
       // Also search by product name, brand, style, category, color, hsn
       // Use ALL words from query for server-side OR (broadest net), then AND-filter client-side
-      const queryWords = query.trim().split(/\s+/).filter(Boolean);
-      const primaryWord = queryWords[0] || query;
+      // The most telling word ("STAR" in "4 STAR"), not the first: see sizeStockServerWord.
+      const primaryWord = sizeStockServerWord(query);
       
       let productQuery = supabase
         .from("products")
