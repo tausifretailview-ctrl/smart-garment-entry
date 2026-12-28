@@ -124,7 +124,7 @@ export async function shopHasNoBills(db: Db, orgId: string, now: Date = new Date
     ]);
     if (sales.error || purchases.error || org.error) return false;
     const created = Date.parse(String((org.data as { created_at?: string } | null)?.created_at ?? ""));
-    if (!Number.isFinite(created) || now.getTime() - created < NEW_SHOP_DAYS * 86_400_000) return false;
+    if (Number.isFinite(created) && now.getTime() - created < NEW_SHOP_DAYS * 86_400_000) return false;
     return (sales.data ?? []).length === 0 && (purchases.data ?? []).length === 0;
   } catch {
     return false;
