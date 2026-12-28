@@ -166,3 +166,22 @@ describe("dispatchSalesmanLabel", () => {
     expect(dispatchSalesmanLabel(null)).toBe("");
   });
 });
+
+describe("Dispatch app: one row per size across MRPs", () => {
+  it("merges the same colour and size, adds qty, counts each item's stock once", () => {
+    const lines = toDispatchLines([
+      { id: "a", product_id: "p", variant_id: "v8a", product_name: "TOYZ", color: "ROSA", size: "8", order_qty: 3 },
+      { id: "b", product_id: "p", variant_id: "v8b", product_name: "TOYZ", color: "ROSA", size: "8", order_qty: 1 },
+      { id: "c", product_id: "p", variant_id: "v5", product_name: "TOYZ", color: "BLACK", size: "5", order_qty: 1 },
+      { id: "d", product_id: "p", variant_id: "v5", product_name: "TOYZ", color: "BLACK", size: "5", order_qty: 1 },
+      { id: "e", product_id: "p", variant_id: "v9", product_name: "TOYZ", color: "ROSA", size: "9", order_qty: 3 },
+    ]).map((l) => ({ ...l, stock: l.variant_id === "v8a" ? 3 : 1 }));
+    const [g] = groupDispatchLines(lines);
+    expect(g.rows.map((r) => [r.color, r.size, r.qty, r.stock, r.ids])).toEqual([
+      ["BLACK", "5", 2, 1, ["c", "d"]],
+      ["ROSA", "8", 4, 4, ["a", "b"]],
+      ["ROSA", "9", 3, 1, ["e"]],
+    ]);
+    expect(g.qty).toBe(9);
+  });
+});

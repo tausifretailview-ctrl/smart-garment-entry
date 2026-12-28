@@ -190,7 +190,13 @@ export type DispatchLine = {
   stock: number | null;
 };
 
-export type DispatchLineGroup = { key: string; name: string; brand: string; qty: number; lines: DispatchLine[] };
+/**
+ * One row to tick: lines of the same article, colour and size merged, whatever their MRP
+ * (separate MRP rows of one size were listed twice). Stock adds up each different item once.
+ */
+export type DispatchSizeRow = { key: string; ids: string[]; color: string; size: string; qty: number; stock: number | null };
+
+export type DispatchLineGroup = { key: string; name: string; brand: string; qty: number; lines: DispatchLine[]; rows: DispatchSizeRow[] };
 
 const text = (v: unknown) => String(v ?? "").trim();
 const byText = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true, sensitivity: "base" });
@@ -229,15 +235,31 @@ export function sortDispatchLines(lines: readonly DispatchLine[]): DispatchLine[
 /** Sorted lines under one heading per article (same name and brand). */
 export function groupDispatchLines(lines: readonly DispatchLine[]): DispatchLineGroup[] {
   const out: DispatchLineGroup[] = [];
+  const stockSeen = new Map<string, Set<string>>();
   for (const l of sortDispatchLines(lines)) {
     const key = `${l.product_name.toLowerCase()}|${l.brand.toLowerCase()}`;
     let g = out[out.length - 1];
     if (!g || g.key !== key) {
-      g = { key, name: l.product_name, brand: l.brand, qty: 0, lines: [] };
+      g = { key, name: l.product_name, brand: l.brand, qty: 0, lines: [], rows: [] };
       out.push(g);
     }
     g.qty += l.qty;
     g.lines.push(l);
+    const rowKey = `${key}|${l.color.toLowerCase()}|${l.size.toLowerCase()}`;
+    let r = g.rows[g.rows.length - 1];
+    if (!r || r.key !== rowKey) {
+      r = { key: rowKey, ids: [], color: l.color, size: l.size, qty: 0, stock: null };
+      g.rows.push(r);
+      stockSeen.set(rowKey, new Set());
+    }
+    r.ids.push(l.id);
+    r.qty += l.qty;
+    const seen = stockSeen.get(rowKey)!;
+    const item = l.variant_id || l.id;
+    if (l.stock != null && !seen.has(item)) {
+      seen.add(item);
+      r.stock = (r.stock ?? 0) + l.stock;
+    }
   }
   return out;
 }
