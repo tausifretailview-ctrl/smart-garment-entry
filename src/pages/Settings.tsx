@@ -104,9 +104,15 @@ import {
 import {
   encodePurchasePrice,
   normalizePurchaseCodeAlphabet,
+  resolvePurchaseCodeAlphabet,
   resolvePurchaseCodeIncludeDate,
   validatePurchaseCodeAlphabet,
 } from "@/utils/purchaseCodeEncoder";
+import {
+  encodeSalePriceCode,
+  resolveSalePriceCodeAlphabet,
+  resolveSalePriceCodeEnabled,
+} from "@/utils/salePriceCode";
 import { isKsFootwearSlug } from "@/utils/saleScanPricePreference";
 import {
   paperPatchesForInvoiceTemplate,
@@ -287,6 +293,10 @@ interface PurchaseSettings {
   purchase_code_extra_percent?: number;
   /** POS cart: show the letters-only purchase code before Size. Default off. */
   show_purchase_code_on_pos?: boolean;
+  /** Barcode labels: Price field prints the sale price as letters (wholesale / distributor). Default off. */
+  sale_price_code_on_labels?: boolean;
+  /** 10 letters for 0-9 used for the sale price code. Blank = the purchase code letters. */
+  sale_price_code_alphabet?: string;
   show_mrp?: boolean;
   /** ON: GST on the full amount, then DISC % and bill discount come off after GST. Default off (discount before GST). */
   discount_after_gst?: boolean;
@@ -1129,6 +1139,16 @@ export default function Settings() {
       return;
     }
 
+    const saleCodeDraft = settings.purchase_settings?.sale_price_code_alphabet;
+    if (saleCodeDraft && !validatePurchaseCodeAlphabet(saleCodeDraft)) {
+      toast({
+        title: "Invalid sale price code letters",
+        description: "Enter exactly 10 different characters (A-Z or 0-9), or leave it blank to use the purchase code letters.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     // The form is blank until the shop's settings load; saving then wiped the business details.
     if (!settingsLoaded) {
       toast({
@@ -1145,6 +1165,9 @@ export default function Settings() {
         ...settings.purchase_settings,
         ...(alphabetDraft
           ? { purchase_code_alphabet: normalizePurchaseCodeAlphabet(alphabetDraft) }
+          : {}),
+        ...(saleCodeDraft
+          ? { sale_price_code_alphabet: normalizePurchaseCodeAlphabet(saleCodeDraft) }
           : {}),
       };
 
@@ -3164,6 +3187,83 @@ export default function Settings() {
                     disabled={!settings.purchase_settings?.show_purchase_code}
                   />
                 </div>
+              </SettingsSection>
+
+              <SettingsSection
+                title="Sale price code on barcode labels"
+                subtitle="Wholesale / distributor: the label's Price prints secret letters, not the sale rate"
+                icon={Tag}
+                tone="violet"
+                action={
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="sale_price_code_on_labels" className="text-xs font-semibold text-slate-600 cursor-pointer">
+                      Print as code
+                    </label>
+                    <Switch
+                      id="sale_price_code_on_labels"
+                      checked={resolveSalePriceCodeEnabled(settings.purchase_settings)}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          purchase_settings: {
+                            ...settings.purchase_settings,
+                            sale_price_code_on_labels: checked === true,
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                }
+              >
+                <SettingsGrid cols={4}>
+                  <SettingsField
+                    label="Sale code letters for 0 to 9"
+                    htmlFor="sale_price_code_alphabet"
+                    span={2}
+                    help={
+                      settings.purchase_settings?.sale_price_code_alphabet &&
+                      !validatePurchaseCodeAlphabet(settings.purchase_settings.sale_price_code_alphabet) ? (
+                        <span className="text-destructive">Must be exactly 10 different letters or digits (A-Z, 0-9)</span>
+                      ) : (
+                        <>
+                          Blank = same letters as the purchase code.
+                          <span className="ml-1 font-mono tabular-nums text-slate-800">
+                            Preview: ₹350 → {encodeSalePriceCode(350, resolveSalePriceCodeAlphabet(settings.purchase_settings))}
+                            {" · "}
+                            ₹1299 → {encodeSalePriceCode(1299, resolveSalePriceCodeAlphabet(settings.purchase_settings))}
+                          </span>
+                        </>
+                      )
+                    }
+                  >
+                    <Input
+                      id="sale_price_code_alphabet"
+                      value={settings.purchase_settings?.sale_price_code_alphabet || ""}
+                      onChange={(e) => {
+                        const value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+                        setSettings({
+                          ...settings,
+                          purchase_settings: {
+                            ...settings.purchase_settings,
+                            sale_price_code_alphabet: value,
+                          },
+                        });
+                      }}
+                      maxLength={11}
+                      placeholder={resolvePurchaseCodeAlphabet(settings.purchase_settings?.purchase_code_alphabet)}
+                      className={cn(
+                        "max-w-xs font-mono tracking-[0.2em] uppercase",
+                        settings.purchase_settings?.sale_price_code_alphabet &&
+                          !validatePurchaseCodeAlphabet(settings.purchase_settings.sale_price_code_alphabet)
+                          ? "border-destructive"
+                          : "",
+                      )}
+                    />
+                  </SettingsField>
+                  <div className="col-span-2 self-center text-xs text-slate-600">
+                    Labels print only the letters in the Price field (no ₹, no month / year). MRP still prints as a number.
+                  </div>
+                </SettingsGrid>
               </SettingsSection>
 
               <SettingsSection title="Purchase entry options" subtitle="Turn on only what your shop needs" icon={ListChecks} tone="emerald">

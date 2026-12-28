@@ -14,6 +14,8 @@ export interface LabelDataForPRN {
   color?: string;
   mrp?: number;
   salePrice?: number;
+  /** Letters printed for {PRICE}/{SALEPRICE} instead of the rate (Settings → Purchase). */
+  salePriceCode?: string;
   /** Stored products.pricing_sale_disc_percent — print via {DISPERCENT}. */
   saleDiscPercent?: number | null;
   barcode?: string;
@@ -86,8 +88,9 @@ export const mergePRNTemplate = (
   result = result.replace(/\{COLOR\}/gi, data.color || '');
   result = result.replace(/\{STYLE\}/gi, data.style || '');
   result = result.replace(/\{MRP\}/gi, data.mrp ? `₹${data.mrp}` : '');
-  result = result.replace(/\{PRICE\}/gi, data.salePrice ? `₹${data.salePrice}` : '');
-  result = result.replace(/\{SALEPRICE\}/gi, data.salePrice ? `₹${data.salePrice}` : '');
+  const priceText = data.salePriceCode != null ? data.salePriceCode : data.salePrice ? `₹${data.salePrice}` : '';
+  result = result.replace(/\{PRICE\}/gi, priceText);
+  result = result.replace(/\{SALEPRICE\}/gi, priceText);
   result = result.replace(/\{DISPERCENT\}/gi, formatLabelSaleDiscPercent(data.saleDiscPercent));
   result = result.replace(/\{BARCODE\}/gi, data.barcode || '');
   result = result.replace(/\{BILLNO\}/gi, data.billNumber || '');

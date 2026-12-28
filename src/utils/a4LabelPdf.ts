@@ -20,6 +20,7 @@ import {
   pickLabelPdfFont,
 } from '@/utils/labelPdfFonts';
 import type { LabelData, TSPLTemplateConfig } from '@/utils/tsplGenerator';
+import { labelSalePriceText } from "@/utils/salePriceCode";
 
 /** Exact PDF point conversion (72 pt / inch ÷ 25.4 mm/inch). */
 const mmToPt = (mm: number): number => (mm * 72) / 25.4;
@@ -81,7 +82,7 @@ const getFieldContent = (key: FieldKey, item: LabelItem, customTextValue?: strin
     case 'color': return item.color || '';
     case 'style': return item.style || '';
     case 'size': return labelSizeText(item.size);
-    case 'price': return `Rs.${item.sale_price}`;
+    case 'price': return labelSalePriceText(item);
     case 'mrp': return item.mrp ? `MRP: ${item.mrp}` : '';
     case 'saleDiscPercent': return formatLabelSaleDiscPercent(item.sale_disc_percent);
     case 'qty': return item.qty ? `${item.qty} ${item.uom || 'NOS'}` : '';
@@ -328,6 +329,7 @@ export const generateA4LabelPdf = async (
           size: labelSizeText(item.size),
           mrp: item.mrp,
           salePrice: item.sale_price,
+          salePriceCode: item.sale_price_code,
           saleDiscPercent: item.sale_disc_percent,
           barcode: item.barcode,
           billNumber: item.bill_number,

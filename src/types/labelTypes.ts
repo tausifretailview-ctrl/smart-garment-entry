@@ -110,6 +110,8 @@ export interface LabelItem {
   /** Product purchase discount (type + value), taken off the rate in the purchase code. */
   pur_disc?: { type?: string | null; value?: number | null } | null;
   purchase_code?: string;
+  /** Settings → Purchase "Sale price code on labels": letters printed in the Price field instead of the rate. */
+  sale_price_code?: string;
   bill_date?: string;
   barcode: string;
   businessName?: string;

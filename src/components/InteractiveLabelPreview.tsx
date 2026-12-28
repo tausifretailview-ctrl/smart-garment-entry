@@ -57,6 +57,7 @@ interface LabelItem {
   bill_number: string;
   supplier_code?: string;
   purchase_code?: string;
+  sale_price_code?: string;
 }
 
 interface InteractiveLabelPreviewProps {
@@ -305,7 +306,9 @@ export function InteractiveLabelPreview({
         case 'productName': return sampleItem.product_name;
         case 'color': return sampleItem.color || '';
         case 'style': return sampleItem.style || '';
-        case 'price': return showMrpPrefix ? `MRP Rs.${sampleItem.sale_price}` : `₹${sampleItem.sale_price}`;
+        case 'price':
+          if (sampleItem.sale_price_code != null) return sampleItem.sale_price_code;
+          return showMrpPrefix ? `MRP Rs.${sampleItem.sale_price}` : `₹${sampleItem.sale_price}`;
         case 'mrp': return sampleItem.mrp ? `MRP ₹${sampleItem.mrp}` : '';
         case 'barcodeText': return sampleItem.barcode || '';
         case 'billNumber': return sampleItem.bill_number || '';

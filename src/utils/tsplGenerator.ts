@@ -47,6 +47,8 @@ export interface LabelData {
   color?: string;
   mrp?: number;
   salePrice?: number;
+  /** Letters printed instead of the sale price (Settings → Purchase). */
+  salePriceCode?: string;
   barcode?: string;
   billNumber?: string;
   purchaseCode?: string;
@@ -543,7 +545,9 @@ const getFieldContent = (fieldKey: string, data: LabelData): string => {
     case 'color': return data.color || '';
     case 'style': return data.style || '';
     case 'size': return labelSizeText(data.size);
-    case 'price': return data.salePrice ? `Rs.${data.salePrice}` : '';
+    case 'price':
+      if (data.salePriceCode != null) return data.salePriceCode;
+      return data.salePrice ? `Rs.${data.salePrice}` : '';
     case 'mrp': return data.mrp ? `MRP Rs.${data.mrp}` : '';
     case 'saleDiscPercent': return formatLabelSaleDiscPercent(data.saleDiscPercent);
     case 'barcodeText': return data.barcode || '';
@@ -748,10 +752,11 @@ export const generateTSPLLabel = (
   // Prices - MRP and Sale Price on same line if both exist
   if (data.mrp || data.salePrice) {
     let priceText = '';
+    const saleText = data.salePriceCode != null ? data.salePriceCode : `Rs.${data.salePrice}`;
     if (data.mrp && data.salePrice && data.mrp !== data.salePrice) {
-      priceText = `MRP: Rs.${data.mrp} | Rs.${data.salePrice}`;
-    } else if (data.salePrice) {
-      priceText = `Rs.${data.salePrice}`;
+      priceText = saleText ? `MRP: Rs.${data.mrp} | ${saleText}` : `MRP: Rs.${data.mrp}`;
+    } else if (data.salePrice && saleText) {
+      priceText = saleText;
     } else if (data.mrp) {
       priceText = `MRP: Rs.${data.mrp}`;
     }
