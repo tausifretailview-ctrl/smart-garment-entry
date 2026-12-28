@@ -13,6 +13,21 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const SESSION_FILE_RE = /^session-(.+)$/;
 const SENDER_KEY_RE = /^sender-key-/;
 const IDENTITY_FILE_RE = /^identity-key-(.+)$/;
+/**
+ * More per-customer files that only ever grow (Dec 2026: the 5 GB volume filled up with these after the
+ * session / sender-key cleanup above was already running). Baileys fetches each again when it is missing:
+ * device lists and LID mappings over usync on the next send, and contact privacy tokens are tolerated as absent (WhatsApp drops them after 28 days anyway).
+ */
+const DEVICE_LIST_RE = /^device-list-(.+)$/;
+const LID_MAPPING_RE = /^lid-mapping-(.+)$/;
+const TC_TOKEN_RE = /^tctoken-(.+)$/;
+/** tctoken-__index.json lists the tokens Baileys tracks; it is small and never removed. */
+const TC_TOKEN_INDEX_RE = /^tctoken-__index/;
+/** Privacy tokens are valid for about 28 days, so none younger than this is removed, even when the disk is low. */
+const TC_TOKEN_MIN_DAYS = 29;
+/** WhatsApp user part of an address or file id ("919876543210.0.json", "1234_1.0.json", "123@lid.json"). */
+const userOf = (id: string) => id.replace(/\.json$/, "").split(/[._@:-]/)[0];
+
 /** Half-written key files left by a restart in the middle of a save (see authState.ts). */
 const TMP_FILE_RE = /\.tmp-\d+-\d+$/;
 
@@ -66,8 +81,8 @@ function mtime(file: string): number | null {
 
 /**
  * Removes a linked number's per-customer files not used for `maxAgeDays`: Signal sessions and group
- * sender keys (WhatsApp sets them up again on the next message), and the identity key of a customer
- * whose session is gone. Account keys, pre-keys, app-state keys and LID mappings are never touched, nor
+ * sender keys (WhatsApp sets them up again on the next message), the identity key and LID mapping of a
+ * customer whose session is gone, device lists and expired privacy tokens. Account keys, pre-keys, app-state keys and LID mappings are never touched, nor
  * the files of the number's own phone and other linked devices (`ownUsers`: its phone number and LID),
  * which carry the link itself.
  */
@@ -96,6 +111,34 @@ export function pruneSessionDir(sessionDir: string, maxAgeDays: number, now = Da
       removed++;
     } else if (session) {
       live.add(session[1]);
+    }
+  }
+  const liveUsers = new Set([...live].map(userOf));
+  const removeIfOld = (name: string, before: number) => {
+    const file = path.join(sessionDir, name);
+    const at = mtime(file);
+    if (at !== null && at < before) {
+      fs.rmSync(file, { force: true });
+      removed++;
+    }
+  };
+  for (const name of names) {
+    const device = DEVICE_LIST_RE.exec(name);
+    if (device) {
+      if (!ownUsers.includes(userOf(device[1]))) removeIfOld(name, cutoff);
+      continue;
+    }
+    const lid = LID_MAPPING_RE.exec(name);
+    if (lid) {
+      // A mapping is written once and never touched, so its age says nothing; keep it while the customer
+      // still has a live session, and always for the number itself.
+      const user = userOf(lid[1]);
+      if (!ownUsers.includes(user) && !liveUsers.has(user)) removeIfOld(name, cutoff);
+      continue;
+    }
+    const tc = TC_TOKEN_RE.exec(name);
+    if (tc && !TC_TOKEN_INDEX_RE.test(name)) {
+      removeIfOld(name, Math.min(cutoff, now - TC_TOKEN_MIN_DAYS * DAY_MS));
     }
   }
   for (const name of names) {
