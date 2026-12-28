@@ -1,8 +1,13 @@
+import { DispatchBootSplash } from "@/components/dispatch/DispatchBootSplash";
+import { isDispatchBoot } from "@/lib/dispatchBootBrand";
+
 /**
  * Branded full-screen loader for first paint / auth bootstrap.
  * Matches index.html splash so Windows app does not flash a white page + tiny spinner.
  */
 export function AppBootSplash({ message = "Loading…", children }: { message?: string; children?: React.ReactNode }) {
+  // The Dispatch app opens with the shop's logo on green, not Ezzy ERP.
+  if (!children && isDispatchBoot()) return <DispatchBootSplash message={message} />;
   return (
     <div
       className="fixed inset-0 z-[99998] flex flex-col items-center justify-center bg-[#F5F7FA] dark:bg-[#0f172a]"

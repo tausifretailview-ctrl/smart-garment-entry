@@ -130,6 +130,18 @@ export function dispatchAppInviteText(employeeName: string | null | undefined, s
   ].join("\n");
 }
 
+/**
+ * The salesman on an order card. A Field Sales order keeps the salesman's login, which for a
+ * mobile login is "8424034844.demo@fieldsales.ezzy.shop": the card shows the mobile number only.
+ */
+export function dispatchSalesmanLabel(salesman: string | null | undefined): string {
+  const s = String(salesman ?? "").trim();
+  if (!s.includes("@")) return s;
+  const local = s.split("@")[0];
+  const digits = local.match(/^\+?\d{6,15}/);
+  return digits ? digits[0] : local.split(".")[0] || local;
+}
+
 // ── Shop switch ──────────────────────────────────────────────────────────────────────────────
 
 export type DispatchAppShop = {

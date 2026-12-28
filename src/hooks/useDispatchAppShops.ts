@@ -52,6 +52,14 @@ export function useDispatchAppShops() {
     [enabled, accessShopIds, organizations],
   );
 
+  // The login's other shops, where the Dispatch app is not turned on: listed (not to open) so
+  // the staff see every shop of the login, like the Owner app's shop switch.
+  const otherShops = useMemo(() => {
+    if (!enabled || !accessShopIds) return [];
+    const open = new Set(shops.map((s) => s.id));
+    return shopsWithoutMovedCopies(organizations).filter((s) => !s.is_suspended && !open.has(s.id) && s.id !== currentOrganization?.id);
+  }, [enabled, accessShopIds, shops, organizations, currentOrganization?.id]);
+
   const openShop = useCallback(
     (shopId: string) => {
       const shop = shops.find((s) => s.id === shopId);
@@ -64,6 +72,7 @@ export function useDispatchAppShops() {
 
   return {
     shops,
+    otherShops,
     /** More than one shop: the header offers the switch. */
     canSwitch: shops.length > 1,
     openShop,

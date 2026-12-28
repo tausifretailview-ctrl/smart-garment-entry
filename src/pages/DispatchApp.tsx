@@ -26,6 +26,7 @@ import {
   Store,
   Truck,
   Undo2,
+  UserRound,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -41,11 +42,14 @@ import { useDispatchAppAccess } from "@/hooks/useDispatchAppAccess";
 import { useDispatchManifest } from "@/hooks/useDispatchManifest";
 import { DispatchInstallCard } from "@/components/dispatch/DispatchInstallCard";
 import { DispatchShopSwitcher } from "@/components/dispatch/DispatchShopSwitcher";
+import { DispatchBootSplash } from "@/components/dispatch/DispatchBootSplash";
+import { writeDispatchBootBrand } from "@/lib/dispatchBootBrand";
 import { useDispatchAppShops } from "@/hooks/useDispatchAppShops";
 import { useDispatchNewOrders } from "@/components/dispatch/useDispatchNewOrders";
 import {
   addDispatchLineBrandStock,
   dispatchAppSave,
+  dispatchSalesmanLabel,
   groupDispatchLines,
   sortDispatchLines,
   toDispatchLines,
@@ -104,12 +108,6 @@ const TABS: { step: DispatchStep; label: string; icon: typeof Package }[] = [
   { step: "delivered", label: "Delivered", icon: CheckCircle2 },
 ];
 
-const STEP_CHIP: Record<DispatchStep, string> = {
-  pending: "bg-amber-100 text-amber-800",
-  packing: "bg-teal-100 text-teal-800",
-  in_process: "bg-sky-100 text-sky-800",
-  delivered: "bg-emerald-100 text-emerald-800",
-};
 const STEP_WORD: Record<DispatchStep, string> = {
   pending: "To pack",
   packing: "Packed",
@@ -158,6 +156,9 @@ const QUIET_BTN =
   "flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 active:bg-slate-50 disabled:opacity-60";
 const FIELD =
   "no-uppercase h-12 w-full rounded-xl border border-slate-200 bg-white px-3 text-base text-slate-900 outline-none placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100";
+/** The card's buttons: a little lower than the sheets' so more orders fit on a small phone. */
+const CARD_BTN =
+  "flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-700 text-[15px] font-bold text-white shadow-md shadow-emerald-600/25 transition-transform active:scale-[0.98] disabled:opacity-60";
 const SHEET = "mx-auto flex max-h-[92dvh] w-full max-w-xl flex-col gap-0 rounded-t-[28px] border-0 p-0";
 
 /** Whole-number box with big − and + buttons (cartons, bundles). */
@@ -272,6 +273,20 @@ export default function DispatchApp() {
   }, [orgId]);
 
   useDispatchManifest(orgSlug, currentOrganization?.name);
+
+  // Shop logo + name: the header, and the loading screen of the next opening.
+  const billSettings = (settings as { bill_barcode_settings?: { logo_url?: string; login_display_name?: string } | null; business_name?: string | null } | undefined);
+  const shopLogo = billSettings?.bill_barcode_settings?.logo_url || null;
+  const brandName =
+    billSettings?.bill_barcode_settings?.login_display_name ||
+    billSettings?.business_name ||
+    (currentOrganization ? shopDisplayName(currentOrganization, currentOrganization.name) : "");
+  const [logoFailed, setLogoFailed] = useState(false);
+  useEffect(() => setLogoFailed(false), [shopLogo]);
+  useEffect(() => {
+    if (!settings || !currentOrganization?.slug || !brandName) return;
+    writeDispatchBootBrand({ slug: currentOrganization.slug, name: brandName, logo: shopLogo });
+  }, [settings, currentOrganization?.slug, brandName, shopLogo]);
   useEffect(() => {
     document.title = currentOrganization?.name ? `Dispatch · ${currentOrganization.name}` : "Dispatch";
   }, [currentOrganization?.name]);
@@ -540,7 +555,7 @@ export default function DispatchApp() {
   };
 
   // ── Gates ───────────────────────────────────────────────────────────────────────────────
-  const spinner = <Screen><Loader2 className="h-8 w-8 animate-spin text-white" /></Screen>;
+  const spinner = <DispatchBootSplash message="Opening Dispatch…" />;
   if (authLoading) return spinner;
   if (!user) return <Navigate to={`/${orgSlug}/dispatch-app-login`} replace />;
   if (orgLoading || !currentOrganization || (!isOwner && accessLoading)) return spinner;
@@ -601,42 +616,49 @@ export default function DispatchApp() {
   const openChecked = openRow ? checked[openRow.id] ?? [] : [];
   const totalPcs = (lines.data ?? []).reduce((s, l) => s + l.qty, 0);
 
+  const personLine = isOwner ? "Owner view · Dispatch" : `Dispatch · ${staff?.employeeName || "Staff"}`;
+
   return (
-    <div className="flex h-dvh flex-col bg-slate-100" data-testid="dispatch-app">
-      {/* Header: who, shop, alerts; the four steps with their counts are the tabs. */}
+    <div
+      className="flex h-dvh touch-manipulation select-none flex-col bg-slate-100 [-webkit-tap-highlight-color:transparent]"
+      data-testid="dispatch-app"
+    >
+      {/* Header: shop (tap to switch), who, alerts; the four steps with their counts are the tabs. */}
       <header
-        className="shrink-0 rounded-b-[28px] bg-gradient-to-br from-emerald-900 via-emerald-800 to-emerald-600 text-white shadow-lg shadow-emerald-900/20"
+        className="shrink-0 rounded-b-[26px] bg-gradient-to-br from-emerald-900 via-emerald-800 to-emerald-600 text-white shadow-lg shadow-emerald-900/20"
         style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
       >
-        <div className="mx-auto w-full max-w-xl px-4 pb-4 pt-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/20">
-              <Truck className="h-5 w-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-lg font-bold leading-tight" data-testid="dispatch-app-name">
-                {isOwner ? "Dispatch" : staff?.employeeName || "Dispatch"}
-              </div>
-              {dispatchShops.canSwitch ? (
-                <button
-                  type="button"
-                  onClick={() => setShopSwitcherOpen(true)}
-                  className="-mx-1 flex max-w-full items-center gap-0.5 rounded px-1 text-xs font-semibold text-white active:bg-white/20"
-                  aria-label="Switch shop"
-                  data-testid="dispatch-switch-shop"
-                >
-                  <span className="truncate">{isOwner ? `Owner view · ${shopName}` : shopName}</span>
-                  <ChevronDown className="h-3.5 w-3.5 shrink-0" />
-                </button>
+        <div className="mx-auto w-full max-w-xl px-3.5 pb-3.5 pt-2.5">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setShopSwitcherOpen(true)}
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl text-left transition-opacity active:opacity-75"
+              aria-label={`${brandName}. Switch shop`}
+              data-testid="dispatch-switch-shop"
+            >
+              {shopLogo && !logoFailed ? (
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white p-1 shadow-sm">
+                  <img src={shopLogo} alt="" className="max-h-full max-w-full object-contain" onError={() => setLogoFailed(true)} data-testid="dispatch-app-logo" />
+                </span>
               ) : (
-                <div className="truncate text-xs text-emerald-100">{isOwner ? `Owner view · ${shopName}` : `Dispatch · ${shopName}`}</div>
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/20">
+                  <Truck className="h-5 w-5" />
+                </span>
               )}
-            </div>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1">
+                  <span className="truncate text-[17px] font-bold leading-tight" data-testid="dispatch-app-name">{brandName}</span>
+                  <ChevronDown className="h-4 w-4 shrink-0 opacity-80" />
+                </span>
+                <span className="mt-0.5 block truncate text-xs font-medium text-emerald-100">{personLine}</span>
+              </span>
+            </button>
             <button
               type="button"
               aria-label={newCount > 0 ? `${newCount} new orders` : "No new orders"}
               onClick={() => setTab("pending")}
-              className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 active:bg-white/20"
+              className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 transition-colors active:bg-white/25"
               data-testid="dispatch-app-bell"
             >
               {newCount > 0 ? <BellRing className="h-5 w-5" /> : <Bell className="h-5 w-5" />}
@@ -650,13 +672,13 @@ export default function DispatchApp() {
               type="button"
               aria-label="Menu"
               onClick={() => setMenuOpen(true)}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 active:bg-white/20"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 transition-colors active:bg-white/25"
             >
               <MoreVertical className="h-5 w-5" />
             </button>
           </div>
 
-          <div className="mt-4 grid grid-cols-4 gap-2" role="tablist" aria-label="Dispatch steps">
+          <div className="mt-3 grid grid-cols-4 gap-1.5" role="tablist" aria-label="Dispatch steps">
             {TABS.map((t) => {
               const on = tab === t.step;
               const n = t.step === "delivered" && !delivered.data ? null : byStep[t.step].length;
@@ -669,12 +691,12 @@ export default function DispatchApp() {
                   onClick={() => setTab(t.step)}
                   data-testid={`dispatch-app-tab-${t.step}`}
                   className={cn(
-                    "flex flex-col items-center rounded-2xl px-1 py-2.5 transition-colors",
+                    "flex min-w-0 flex-col items-center rounded-2xl px-0.5 py-2 transition-all duration-200",
                     on ? "bg-white text-emerald-900 shadow-md" : "bg-white/10 text-white ring-1 ring-white/10 active:bg-white/20",
                   )}
                 >
-                  <span className="text-2xl font-bold leading-none tabular-nums">{n ?? <t.icon className="h-6 w-6" />}</span>
-                  <span className={cn("mt-1.5 text-[11px] font-semibold leading-none", on ? "text-emerald-700" : "text-emerald-100")}>{t.label}</span>
+                  <span className="flex h-6 items-center text-[22px] font-bold leading-none tabular-nums">{n ?? <t.icon className="h-5 w-5" />}</span>
+                  <span className={cn("mt-1 w-full truncate text-center text-[11px] font-semibold leading-tight", on ? "text-emerald-700" : "text-emerald-100")}>{t.label}</span>
                 </button>
               );
             })}
@@ -682,33 +704,33 @@ export default function DispatchApp() {
         </div>
       </header>
 
-      <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 16px)" }}>
-        <div className="mx-auto w-full max-w-xl space-y-3 px-4 py-4">
+      <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch]" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 20px)" }}>
+        <div className="mx-auto w-full max-w-xl space-y-2.5 px-3.5 py-3">
           {alerts.permission === "prompt" && (
             <button
               type="button"
               onClick={() => void alerts.enableAlerts().then((p) => p === "granted" && toast.success("Order alerts are on"))}
-              className="flex w-full items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-left active:bg-emerald-100"
+              className="flex w-full items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-left transition-colors active:bg-emerald-100"
               data-testid="dispatch-app-enable-alerts"
             >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
-                <BellRing className="h-5 w-5" />
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                <BellRing className="h-[18px] w-[18px]" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold text-emerald-950">Turn on order alerts</span>
-                <span className="block text-xs text-emerald-900/80">Get a notification when a new order is ready to pack.</span>
+                <span className="block text-sm font-bold leading-tight text-emerald-950">Turn on order alerts</span>
+                <span className="mt-0.5 block truncate text-xs text-emerald-900/75">Ring when a new order is ready to pack</span>
               </span>
               <ChevronRight className="h-5 w-5 shrink-0 text-emerald-700" />
             </button>
           )}
 
           {alerts.banner && (
-            <div className="flex items-center gap-3 rounded-2xl bg-emerald-950 p-3 text-white shadow-lg shadow-emerald-900/30" role="status" data-testid="dispatch-app-alert">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-400 text-emerald-950">
-                <BellRing className="h-5 w-5" />
+            <div className="flex items-center gap-2.5 rounded-2xl bg-emerald-950 px-3 py-2.5 text-white shadow-lg shadow-emerald-900/30" role="status" data-testid="dispatch-app-alert">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-400 text-emerald-950">
+                <BellRing className="h-[18px] w-[18px]" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold">{alerts.banner.title}</span>
+                <span className="block truncate text-sm font-bold">{alerts.banner.title}</span>
                 <span className="block truncate text-xs text-emerald-100">{alerts.banner.body}</span>
               </span>
               <button
@@ -722,29 +744,33 @@ export default function DispatchApp() {
           )}
 
           <div className="flex items-center gap-2">
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search order no, customer, bill no"
-              aria-label="Search orders"
-              className="no-uppercase h-12 w-full rounded-2xl border border-slate-200 bg-white pl-11 pr-10 text-base text-slate-900 shadow-sm outline-none placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
-            />
-            {search && (
-              <button type="button" aria-label="Clear search" onClick={() => setSearch("")}
-                className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-slate-500 active:bg-slate-100">
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-400" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search order or customer"
+                aria-label="Search orders by order no, customer or bill no"
+                enterKeyHint="search"
+                className={cn(
+                  "no-uppercase h-11 w-full select-text rounded-2xl border border-slate-200 bg-white pl-10 text-[15px] text-slate-900 shadow-sm outline-none placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100",
+                  search ? "pr-10" : "pr-3",
+                )}
+              />
+              {search && (
+                <button type="button" aria-label="Clear search" onClick={() => setSearch("")}
+                  className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-slate-500 active:bg-slate-100">
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
             <button
               type="button"
               aria-label="Refresh"
               onClick={reload}
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white text-emerald-700 shadow-sm active:bg-slate-50"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white text-emerald-700 shadow-sm active:bg-slate-50"
             >
-              <RefreshCw className={cn("h-5 w-5", fetching && "animate-spin")} />
+              <RefreshCw className={cn("h-[18px] w-[18px]", fetching && "animate-spin")} />
             </button>
           </div>
 
@@ -777,62 +803,67 @@ export default function DispatchApp() {
               const primary = primaryFor(r);
               const isNew = unreadSet.has(r.id);
               const billNo = r.kind === "bill" ? "" : billNos[r.id] ?? "";
+              const salesman = dispatchSalesmanLabel(r.salesman);
               return (
                 <article
                   key={`${r.kind ?? "order"}-${r.id}`}
                   className={cn(
-                    "overflow-hidden rounded-3xl bg-white shadow-sm ring-1",
-                    isNew ? "ring-2 ring-emerald-500" : "ring-slate-200/70",
+                    "overflow-hidden rounded-[22px] bg-white shadow-sm ring-1 transition-shadow",
+                    isNew ? "ring-2 ring-emerald-500 shadow-emerald-500/10" : "ring-slate-200/70",
                   )}
                   data-testid="dispatch-app-card"
                 >
                   <button
                     type="button"
-                    className="block w-full p-4 text-left active:bg-slate-50"
+                    className="block w-full px-3.5 pb-3 pt-3 text-left transition-colors active:bg-slate-50"
                     onClick={() => { setOpenId(r.id); alerts.markRead(r.id); }}
                     aria-label={`Open ${r.order_number}`}
                   >
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-emerald-700">{r.order_number}</span>
-                      {r.kind === "bill" && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-600">Bill</span>}
-                      {isNew && <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white" data-testid="dispatch-app-new">New</span>}
-                      <span className="ml-auto text-xs font-medium text-slate-500">{day(r.order_date)}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="min-w-0 truncate text-[13px] font-bold tracking-tight text-emerald-700">{r.order_number}</span>
+                      {r.kind === "bill" && <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-600">Bill</span>}
+                      {isNew && <span className="shrink-0 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white" data-testid="dispatch-app-new">New</span>}
+                      <span className="ml-auto shrink-0 text-xs font-medium text-slate-500">{day(r.order_date)}</span>
                     </div>
-                    <div className="mt-1.5 flex items-start gap-2">
-                      <h2 className="min-w-0 flex-1 text-lg font-bold leading-snug text-slate-900">{r.customer_name || "Customer"}</h2>
-                      <ChevronRight className="mt-1 h-5 w-5 shrink-0 text-slate-300" />
+                    <div className="mt-1 flex items-start gap-2">
+                      <h2 className="line-clamp-2 min-w-0 flex-1 break-words text-[17px] font-bold leading-snug text-slate-900">{r.customer_name || "Customer"}</h2>
+                      <ChevronRight className="mt-0.5 h-5 w-5 shrink-0 text-slate-300" />
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-semibold">
-                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">{r.total_qty} pcs</span>
-                      {billNo && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">Bill {billNo}</span>}
+                      <span className="rounded-full bg-slate-100 px-2.5 py-1 tabular-nums text-slate-700">{r.total_qty} pcs</span>
+                      {billNo && <span className="max-w-full truncate rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">Bill {billNo}</span>}
                       {!billNo && isUnbilledDispatchOrder(r) && (
                         <span className="rounded-full bg-amber-100 px-2.5 py-1 text-amber-800" data-testid="dispatch-app-unbilled">Bill not made</span>
                       )}
-                      {r.salesman && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">{r.salesman}</span>}
-                      <span className={cn("rounded-full px-2.5 py-1", STEP_CHIP[step])}>{STEP_WORD[step]}</span>
+                      {salesman && (
+                        <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-slate-700" data-testid="dispatch-app-salesman">
+                          <UserRound className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                          <span className="truncate">{salesman}</span>
+                        </span>
+                      )}
                     </div>
                     {step === "packing" && r.packed_at && <p className="mt-2 text-xs text-slate-500">Packed {dayTime(r.packed_at)}</p>}
                     {step === "in_process" && (
-                      <p className="mt-2 text-xs text-slate-500">
+                      <p className="mt-2 truncate text-xs text-slate-500">
                         {r.dispatch_staff ? `With ${r.dispatch_staff}` : "Dispatch started"}{r.dispatch_started_at ? ` since ${dayTime(r.dispatch_started_at)}` : ""}
                       </p>
                     )}
                     {step === "delivered" && r.delivered_at && (
-                      <p className="mt-2 text-xs text-slate-500">Delivered {dayTime(r.delivered_at)}{r.dispatch_staff ? ` by ${r.dispatch_staff}` : ""}</p>
+                      <p className="mt-2 truncate text-xs text-slate-500">Delivered {dayTime(r.delivered_at)}{r.dispatch_staff ? ` by ${r.dispatch_staff}` : ""}</p>
                     )}
                   </button>
                   {primary && (
-                    <div className="flex gap-2 border-t border-slate-100 bg-slate-50/60 p-3">
+                    <div className="flex gap-2 border-t border-slate-100 bg-slate-50/70 px-3 py-2.5">
                       {r.customer_phone && (
                         <a
                           href={`tel:${r.customer_phone}`}
                           aria-label={`Call ${r.customer_name}`}
-                          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white text-emerald-700 active:bg-slate-50"
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white text-emerald-700 active:bg-slate-100"
                         >
                           <Phone className="h-5 w-5" />
                         </a>
                       )}
-                      <button type="button" className={PRIMARY_BTN} disabled={busy === r.id} onClick={primary.run} data-testid="dispatch-app-primary">
+                      <button type="button" className={CARD_BTN} disabled={busy === r.id} onClick={primary.run} data-testid="dispatch-app-primary">
                         {busy === r.id ? <Loader2 className="h-5 w-5 animate-spin" /> : <primary.icon className="h-5 w-5" />}
                         {primary.label}
                       </button>
@@ -1146,21 +1177,19 @@ export default function DispatchApp() {
           <div className="space-y-3 px-5 pt-5" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 14px)" }}>
             <div>
               <SheetTitle className="text-xl font-bold text-slate-900">{isOwner ? "Dispatch app" : staff?.employeeName || "Dispatch app"}</SheetTitle>
-              <SheetDescription className="mt-0.5 text-sm text-slate-500">{shopName}</SheetDescription>
+              <SheetDescription className="mt-0.5 text-sm text-slate-500">{brandName}</SheetDescription>
             </div>
-            {dispatchShops.canSwitch && (
-              <button
-                type="button"
-                className={QUIET_BTN}
-                onClick={() => {
-                  setMenuOpen(false);
-                  setShopSwitcherOpen(true);
-                }}
-                data-testid="dispatch-menu-switch-shop"
-              >
-                <Store className="h-4 w-4" /> Switch shop
-              </button>
-            )}
+            <button
+              type="button"
+              className={QUIET_BTN}
+              onClick={() => {
+                setMenuOpen(false);
+                setShopSwitcherOpen(true);
+              }}
+              data-testid="dispatch-menu-switch-shop"
+            >
+              <Store className="h-4 w-4" /> Change shop
+            </button>
             <DispatchInstallCard />
             {isOwner && (
               <button type="button" className={QUIET_BTN} onClick={() => orgNavigate("/dispatch")}>
@@ -1174,15 +1203,14 @@ export default function DispatchApp() {
         </SheetContent>
       </Sheet>
 
-      {dispatchShops.canSwitch && (
-        <DispatchShopSwitcher
-          open={shopSwitcherOpen}
-          onOpenChange={setShopSwitcherOpen}
-          shops={dispatchShops.shops}
-          currentShopId={orgId}
-          onPick={dispatchShops.openShop}
-        />
-      )}
+      <DispatchShopSwitcher
+        open={shopSwitcherOpen}
+        onOpenChange={setShopSwitcherOpen}
+        shops={dispatchShops.shops.some((s) => s.id === orgId) ? dispatchShops.shops : [currentOrganization, ...dispatchShops.shops]}
+        otherShops={dispatchShops.otherShops}
+        currentShopId={orgId}
+        onPick={dispatchShops.openShop}
+      />
     </div>
   );
 }

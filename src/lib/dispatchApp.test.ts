@@ -9,6 +9,7 @@ import {
   dispatchAppShopChoices,
   dispatchAppInviteText,
   dispatchAppSave,
+  dispatchSalesmanLabel,
   DISPATCH_SEEN_LIMIT,
   isMissingDispatchAppSql,
   newDispatchAlertBody,
@@ -154,5 +155,14 @@ describe("Dispatch app: items list", () => {
     const kept = await addDispatchLineBrandStock(client, toDispatchLines(raw));
     expect(kept).toHaveLength(5);
     expect(kept.every((l) => l.stock === null)).toBe(true);
+  });
+});
+
+describe("dispatchSalesmanLabel", () => {
+  it("shows the mobile number of a Field Sales login, a name as it is", () => {
+    expect(dispatchSalesmanLabel("8424034844.demo@fieldsales.ezzy.shop")).toBe("8424034844");
+    expect(dispatchSalesmanLabel("ravi@gmail.com")).toBe("ravi");
+    expect(dispatchSalesmanLabel("Ravi Kumar")).toBe("Ravi Kumar");
+    expect(dispatchSalesmanLabel(null)).toBe("");
   });
 });

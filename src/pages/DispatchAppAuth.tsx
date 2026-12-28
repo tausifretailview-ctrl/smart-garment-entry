@@ -12,6 +12,8 @@ import { storeOrgSlug } from "@/lib/orgSlug";
 import { useDispatchManifest } from "@/hooks/useDispatchManifest";
 import { leaveDispatchAppMode } from "@/lib/dispatchAppMode";
 import { DispatchInstallCard } from "@/components/dispatch/DispatchInstallCard";
+import { DispatchBootSplash } from "@/components/dispatch/DispatchBootSplash";
+import { writeDispatchBootBrand } from "@/lib/dispatchBootBrand";
 
 type LoginRpcFn = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
 
@@ -87,6 +89,11 @@ export default function DispatchAppAuth() {
   useEffect(() => {
     document.title = shop?.name ? `Dispatch · ${shop.name}` : "Dispatch login";
   }, [shop?.name]);
+
+  // The next opening of the app shows this shop's logo while it loads.
+  useEffect(() => {
+    if (shop) writeDispatchBootBrand({ slug: shop.slug, name: shop.name, logo: shop.logoUrl ?? null });
+  }, [shop]);
 
   useEffect(() => {
     let cancelled = false;
@@ -233,9 +240,7 @@ export default function DispatchAppAuth() {
   const page = "flex h-dvh flex-col overflow-y-auto bg-gradient-to-br from-emerald-900 via-emerald-800 to-emerald-600";
   const sheet = "-mt-5 flex flex-1 flex-col rounded-t-[28px] bg-white px-5 pt-6";
 
-  if (shopLoading) {
-    return <div className={`${page} items-center justify-center`}><Loader2 className="h-8 w-8 animate-spin text-white" /></div>;
-  }
+  if (shopLoading) return <DispatchBootSplash message="Opening Dispatch…" />;
 
   if (!shop) {
     return (
