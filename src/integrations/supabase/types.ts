@@ -19317,10 +19317,6 @@ export type Database = {
         Args: { p_organization_id: string; p_share: boolean }
         Returns: Json
       }
-      set_org_group_products: {
-        Args: { p_organization_id: string; p_share: boolean }
-        Returns: Json
-      }
       set_org_group_whatsapp: {
         Args: { p_organization_id: string; p_share: boolean }
         Returns: Json
