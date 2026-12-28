@@ -1,6 +1,7 @@
 import { adjustVariantStock } from "@/lib/data/adjustVariantStock";
 import { RepackDialog } from "@/components/stock/RepackDialog";
 import { MakePacketsDialog } from "@/components/stock/MakePacketsDialog";
+import { ScanAdjustEntry } from "@/components/stock/ScanAdjustEntry";
 import { useSettings } from "@/hooks/useSettings";
 import { readPacketBarcodesEnabled } from "@/utils/packetBarcodes";
 import { useState, useMemo, useEffect } from "react";
@@ -398,6 +399,16 @@ const StockAdjustment = () => {
             <div className="text-xl font-bold text-primary">{tableLoading ? "…" : changesCount}</div>
           </Card>
         </div>
+
+        {/* Scan entry: scan or pick an item, Add / Less a qty (like the old software's voucher). */}
+        {currentOrganization?.id ? (
+          <ScanAdjustEntry
+            organizationId={currentOrganization.id}
+            onSaved={() => {
+              queryClient.invalidateQueries({ queryKey: ["stock-adjustment-variants"] });
+            }}
+          />
+        ) : null}
 
         {/* Warnings */}
         {negativeStockCount > 0 && (
