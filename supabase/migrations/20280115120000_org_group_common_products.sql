@@ -10,6 +10,7 @@
 --   keeps its own qty.
 -- * A new item made in any shop of the group (Add Product, purchase, import) is copied to the other
 --   shops at stock 0.
+-- * A size group the other shop doesn't have (by name) is copied with the product (both switches).
 -- * A change of barcode, sale price, MRP, purchase price or active on an item, and of product name,
 --   brand, category, style, HSN, GST, unit, default prices, photo or status, is made in the other
 --   shops too. Stock qty is never copied (unless Common stock is also on).
@@ -157,6 +158,13 @@ BEGIN
            AND lower(btrim(mine.group_name)) = lower(btrim(theirs.group_name))
           WHERE theirs.id = vp.size_group_id
           LIMIT 1;
+          -- A new shop has no size groups yet: copy this one (same name and sizes).
+          IF v_size_group IS NULL THEN
+            INSERT INTO public.size_groups (organization_id, group_name, sizes)
+            SELECT v_shop, theirs.group_name, theirs.sizes
+            FROM public.size_groups theirs WHERE theirs.id = vp.size_group_id
+            RETURNING id INTO v_size_group;
+          END IF;
         END IF;
         INSERT INTO public.products (
           organization_id, product_name, product_type, brand, category, style, color,
