@@ -6,6 +6,8 @@ import {
   checkShopOfferCode,
   loadShopperPerks,
   checkStorefrontOnlinePayment,
+  checkStorefrontRazorpayPaid,
+  markStorefrontOrderUnpaid,
   createStorefrontPaymentLink,
   createStorefrontRazorpayOrder,
   verifyStorefrontRazorpayPayment,
@@ -278,6 +280,44 @@ export function EllaCartSheet({
     setStep("payment");
   };
 
+  // Paid: only now is it an order for the shopper; the bag empties.
+  const markPaid = () => {
+    setPaidOnGateway(true);
+    setPayError(null);
+    const last = readSavedWebsiteOrder(slug);
+    if (last) writeSavedWebsiteOrder(slug, { ...last, paid: true });
+    onCartChange([]);
+  };
+
+  // Back from the payment page paid (link / PhonePe), or the popup was paid before a reload.
+  useEffect(() => {
+    if (step !== "done" || paidOnGateway) return;
+    const razorpayId = savedOrder?.razorpay?.orderId;
+    if (!razorpayId) return;
+    let cancelled = false;
+    void checkStorefrontRazorpayPaid(slug, razorpayId).then((paid) => {
+      if (!cancelled && paid) markPaid();
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (paidOnGateway && savedOrder && !savedOrder.paid) markPaid();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** "Place order & pay" saved but not paid: no "Order placed" until the money is in. */
+  const payPending = step === "done" && !paidOnGateway && Boolean(rzpOrder || paymentUrl);
+  const backToBag = () => {
+    clearSavedWebsiteOrder(slug);
+    setRzpOrder(null);
+    setPaymentUrl(null);
+    setPayError(null);
+    setStep("bag");
+  };
+
   const openRazorpay = (order: StorefrontRazorpayOrder, ref: string, contact: string) => {
     setPayError(null);
     const opened = openRazorpayCheckout({
@@ -296,12 +336,11 @@ export function EllaCartSheet({
           setPayError(`${result.error}. If money was taken, send the payment screenshot on WhatsApp.`);
           return;
         }
-        setPaidOnGateway(true);
         setPaidTest(result.test);
-        const last = readSavedWebsiteOrder(slug);
-        if (last) writeSavedWebsiteOrder(slug, { ...last, paid: true });
+        markPaid();
       },
-      onDismiss: () => setPayError("Payment not finished. Your order is saved: tap Pay to try again."),
+      // Closed without paying: the "Payment not completed" panel already says so.
+      onDismiss: () => setPayError(null),
       onFailed: (message) => setPayError(message),
     });
     if (!opened) setPayError("The payment window did not open. Please check your connection and tap Pay again.");
@@ -353,6 +392,7 @@ export function EllaCartSheet({
           madeToOrder: line.madeToOrder,
         })),
         shopper: { key: shopperKey, address: address.trim(), pincode: pincode.trim() },
+        payOnline: online,
       });
       if (!result.ok) {
         setError(
@@ -411,7 +451,6 @@ export function EllaCartSheet({
           });
           setRzpOrder(started.order);
           setPaidAmount(payNow);
-          onCartChange([]);
           setStep("done");
           openRazorpay(started.order, ref, checked.value.customerPhone);
           return;
@@ -431,7 +470,17 @@ export function EllaCartSheet({
         setPaymentUrl(url);
         setPaidAmount(payNow);
         setLinkFailed(!url);
-        onCartChange([]);
+        if (!url) {
+          // No payment page at all: the shop gets it as Booked and the shopper pays by QR.
+          if (result.awaitingPayment) {
+            await markStorefrontOrderUnpaid({
+              slug,
+              customerPhone: checked.value.customerPhone,
+              message: checked.value.message ?? message,
+            });
+          }
+          onCartChange([]);
+        }
         setStep("done");
         if (url) window.location.href = url;
       } else {
@@ -446,7 +495,7 @@ export function EllaCartSheet({
   };
 
   const heading =
-    step === "details" ? "Your details" : step === "payment" ? "Payment" : step === "done" ? "Order placed" : "Your bag";
+    step === "details" ? "Your details" : step === "payment" ? "Payment" : step === "done" ? (payPending ? "Complete payment" : "Order placed") : "Your bag";
 
   return (
     <>
@@ -815,29 +864,24 @@ export function EllaCartSheet({
             </>
           ) : null}
 
-          {step === "done" ? (
-            <div className="ella-success" role="status">
-              <div className="ella-display ella-success-title">Thank you</div>
-              {paidOnGateway ? (
-                <p>
-                  Order {orderRef} is paid{paidAmount > 0 ? ` (${formatStorefrontPrice(paidAmount)})` : ""}. The shop
-                  sees the payment and confirms on WhatsApp.
-                  {paidTest || rzpOrder?.test ? " (Test payment: no real money was taken.)" : ""}
+          {payPending ? (
+            <div className="ella-success ella-pay-pending" role="status">
+              <div className="ella-display ella-success-title">
+                {verifying ? "Checking your payment…" : "Payment not completed"}
+              </div>
+              <p>
+                Your order is not placed yet. It is placed as soon as{" "}
+                {paidAmount > 0 ? formatStorefrontPrice(paidAmount) : "the amount"} is paid, and your pieces are kept
+                for you for 30 minutes.
+                {rzpOrder?.test ? " (Test mode: use Razorpay test cards or UPI success@razorpay.)" : ""}
+              </p>
+              {payError ? (
+                <p className="ella-error" role="alert">
+                  {payError}
                 </p>
-              ) : rzpOrder ? (
-                <>
-                  <p>
-                    Order {orderRef} is saved with the shop.{" "}
-                    {verifying
-                      ? "Checking your payment…"
-                      : `If you have not finished paying ${paidAmount > 0 ? formatStorefrontPrice(paidAmount) : ""} yet, tap Pay.`}
-                    {rzpOrder.test ? " (Test mode: use Razorpay test cards or UPI success@razorpay.)" : ""}
-                  </p>
-                  {payError ? (
-                    <p className="ella-error" role="alert">
-                      {payError}
-                    </p>
-                  ) : null}
+              ) : null}
+              <div className="ella-form-actions">
+                {rzpOrder ? (
                   <button
                     type="button"
                     className="ella-btn"
@@ -846,17 +890,27 @@ export function EllaCartSheet({
                   >
                     {verifying ? "Checking payment" : `Pay ${paidAmount > 0 ? formatStorefrontPrice(paidAmount) : "now"}`}
                   </button>
-                </>
-              ) : paymentUrl ? (
-                <>
-                  <p>
-                    Order {orderRef} is saved with the shop. If you have not finished paying{" "}
-                    {paidAmount > 0 ? formatStorefrontPrice(paidAmount) : ""} yet, open the payment page again.
-                  </p>
+                ) : paymentUrl ? (
                   <a className="ella-btn" href={paymentUrl}>
                     Pay {paidAmount > 0 ? formatStorefrontPrice(paidAmount) : "now"}
                   </a>
-                </>
+                ) : null}
+                <button type="button" className="ella-btn ella-btn-outline" disabled={verifying} onClick={backToBag}>
+                  Back to bag
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {step === "done" && !payPending ? (
+            <div className="ella-success" role="status">
+              <div className="ella-display ella-success-title">Thank you</div>
+              {paidOnGateway ? (
+                <p>
+                  Order {orderRef} is paid{paidAmount > 0 ? ` (${formatStorefrontPrice(paidAmount)})` : ""}. The shop
+                  sees the payment and confirms on WhatsApp.
+                  {paidTest || rzpOrder?.test ? " (Test payment: no real money was taken.)" : ""}
+                </p>
               ) : linkFailed ? (
                 <>
                   <p>

@@ -160,7 +160,10 @@ export function shopperAccountFromRpc(data: unknown): ShopperAccount | null {
     app_subdomain?: unknown;
   };
   if (d.ok !== true || !d.shopper) return null;
-  const orders = (Array.isArray(d.orders) ? d.orders : []).map((raw) => {
+  // SQL 230: "Place order & pay" not paid (yet) is not an order for the shopper either.
+  const orders = (Array.isArray(d.orders) ? d.orders : [])
+    .filter((raw) => (raw as { status?: unknown } | null)?.status !== "awaiting_payment")
+    .map((raw) => {
     const o = (raw ?? {}) as Record<string, unknown>;
     const parsed = parseOrderMessage(String(o.message ?? ""));
     const billRaw = o.bill as Record<string, unknown> | null | undefined;

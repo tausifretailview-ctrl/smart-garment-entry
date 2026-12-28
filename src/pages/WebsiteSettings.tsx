@@ -64,7 +64,13 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
-import { enquiryKindNote, enquiryKindOf, restockMessage, type EnquiryKind } from "@/lib/storefrontRequests";
+import {
+  enquiryKindNote,
+  enquiryKindOf,
+  isUnpaidWebsiteOrder,
+  restockMessage,
+  type EnquiryKind,
+} from "@/lib/storefrontRequests";
 import { storefrontProductUrl } from "@/lib/storefrontPath";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { countNewWebsiteEnquiries, countNewWebsiteOrders } from "@/lib/data/menuAlertCounts";
@@ -1997,12 +2003,23 @@ function SortableListingRow({
   );
 }
 
-const ENQUIRY_KIND_FILTERS: Array<{ id: EnquiryKind | "all"; label: string }> = [
+type InboxKind = EnquiryKind | "payment";
+
+const ENQUIRY_KIND_FILTERS: Array<{ id: InboxKind | "all"; label: string }> = [
   { id: "all", label: "All types" },
   { id: "enquiry", label: "Enquiries" },
   { id: "reserve", label: "Reserve & try" },
   { id: "restock", label: "Waiting for stock" },
+  { id: "payment", label: "Payment not completed" },
 ];
+
+/** Website orders not paid online sit here (as New) until paid, moved to Order Book or closed. */
+function inboxKindOf(row: WebsiteEnquiry): InboxKind {
+  return isUnpaidWebsiteOrder(row) ? "payment" : enquiryKindOf(row);
+}
+function inboxStatusOf(row: WebsiteEnquiry): WebsiteEnquiryStatus {
+  return isUnpaidWebsiteOrder(row) ? "new" : row.status;
+}
 
 const ENQUIRY_NOTE_TONE: Record<"amber" | "slate" | "emerald" | "sky", string> = {
   amber: "bg-amber-50 text-amber-800",
@@ -2015,7 +2032,7 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
   const queryClient = useQueryClient();
   const { orgNavigate } = useOrgNavigation();
   const [statusFilter, setStatusFilter] = useState<WebsiteEnquiryStatus | "all">("all");
-  const [kindFilter, setKindFilter] = useState<EnquiryKind | "all">("all");
+  const [kindFilter, setKindFilter] = useState<InboxKind | "all">("all");
   const [toDelete, setToDelete] = useState<WebsiteEnquiry | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -2036,10 +2053,11 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
   });
 
   const allRows = coerceToArray<WebsiteEnquiry>(enquiriesQuery.data);
-  const notOrders = allRows.filter((row) => !isWebsiteOrder(row));
-  const ofKind = kindFilter === "all" ? notOrders : notOrders.filter((row) => enquiryKindOf(row) === kindFilter);
-  const rows = statusFilter === "all" ? ofKind : ofKind.filter((row) => row.status === statusFilter);
-  const statusCount = (s: WebsiteEnquiryStatus | "all") => (s === "all" ? ofKind.length : ofKind.filter((r) => r.status === s).length);
+  const notOrders = allRows.filter((row) => !isWebsiteOrder(row) || isUnpaidWebsiteOrder(row));
+  const ofKind = kindFilter === "all" ? notOrders : notOrders.filter((row) => inboxKindOf(row) === kindFilter);
+  const rows = statusFilter === "all" ? ofKind : ofKind.filter((row) => inboxStatusOf(row) === statusFilter);
+  const statusCount = (s: WebsiteEnquiryStatus | "all") =>
+    s === "all" ? ofKind.length : ofKind.filter((r) => inboxStatusOf(r) === s).length;
   // "Tell me when it's back" rows: the size's stock now, to say when the customer can be told.
   const waitingVariantIds = [
     ...new Set(
@@ -2186,7 +2204,7 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
             aria-label="Type of request"
             className="ml-auto h-9 rounded-md border border-slate-200 bg-white px-2 text-[14px]"
             value={kindFilter}
-            onChange={(e) => setKindFilter(e.target.value as EnquiryKind | "all")}
+            onChange={(e) => setKindFilter(e.target.value as InboxKind | "all")}
           >
             {ENQUIRY_KIND_FILTERS.map((f) => (
               <option key={f.id} value={f.id}>
@@ -2221,6 +2239,7 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
                   const stockNow = row.variant_id ? lookupMap<number>(waitingStockQuery.data, row.variant_id) : undefined;
                   const note = enquiryKindNote(row, stockNow);
                   const backInStock = note?.tone === "emerald";
+                  const unpaid = isUnpaidWebsiteOrder(row);
                   return (
                   <TableRow key={row.id} className={cn(INSIGHTS_BODY_ROW, "align-top")}>
                     <TableCell className={cn(INSIGHTS_BODY_CELL, "!align-top")}>
@@ -2274,6 +2293,7 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
                           WhatsApp
                         </a>
                       </div>
+                      {unpaid ? null : (
                       <Button
                         type="button"
                         size="sm"
@@ -2285,6 +2305,7 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
                         <Receipt className="mr-1 h-3 w-3" />
                         Make bill
                       </Button>
+                      )}
                     </TableCell>
                     <TableCell className={cn(INSIGHTS_BODY_CELL, "font-semibold text-slate-900")}>
                       {(row.product_id && lookupMap<string>(namesQuery.data, row.product_id)) || "—"}
@@ -2304,6 +2325,32 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
                       {message || "—"}
                     </TableCell>
                     <TableCell className={INSIGHTS_BODY_CELL}>
+                      {unpaid ? (
+                        <div className="flex flex-col items-start gap-1.5">
+                          <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[13px] font-bold text-amber-800 ring-1 ring-inset ring-amber-200">
+                            Not paid
+                          </span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2 text-xs"
+                            title="The customer will pay another way: show it in Order Book as Booked"
+                            onClick={() => void setStatus(row.id, "new")}
+                          >
+                            Move to Order Book
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 px-2 text-xs text-red-700"
+                            onClick={() => void setStatus(row.id, "closed")}
+                          >
+                            Close
+                          </Button>
+                        </div>
+                      ) : (
                       <select
                         aria-label="Enquiry status"
                         className={cn(
@@ -2319,6 +2366,7 @@ function EnquiryInbox({ orgId, orgSlug, shopName }: { orgId?: string; orgSlug: s
                           </option>
                         ))}
                       </select>
+                      )}
                     </TableCell>
                     <TableCell className={cn(INSIGHTS_BODY_CELL, "text-[13px] text-slate-600 whitespace-nowrap tabular-nums")}>
                       {formatDateTimeDMY(row.created_at)}

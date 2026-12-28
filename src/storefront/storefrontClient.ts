@@ -347,7 +347,12 @@ export async function submitStorefrontOrder(payload: {
   lines: Array<{ productId: string; variantId: string | null; qty: number; madeToOrder?: boolean }>;
   /** SQL 198: remember the shopper on this browser and save them in Customer Master. */
   shopper?: { key: string; address: string; pincode: string } | null;
-}): Promise<{ ok: boolean; error?: string; status?: number }> {
+  /**
+   * SQL 230: "Place order & pay" — saved hidden (awaiting payment, stock held 30 minutes) and only
+   * shown in Order Book once the gateway confirms the money. Older database: saved as Booked.
+   */
+  payOnline?: boolean;
+}): Promise<{ ok: boolean; error?: string; status?: number; awaitingPayment?: boolean }> {
   const args = {
     p_slug: payload.slug,
     p_customer_name: payload.customerName,
@@ -363,7 +368,14 @@ export async function submitStorefrontOrder(payload: {
   };
   type RpcReply = { data: unknown; error: { code?: string; message?: string } | null };
   let reply: RpcReply | null = null;
-  if (payload.shopper) {
+  if (payload.payOnline) {
+    reply = (await storefrontClient.rpc("submit_public_storefront_order_online" as never, {
+      ...args,
+      p_shopper: payload.shopper ?? null,
+    } as never)) as RpcReply;
+    if (reply.error && isMissingRpcError(reply.error)) reply = null;
+  }
+  if (!reply && payload.shopper) {
     reply = (await storefrontClient.rpc("submit_public_storefront_order_v2" as never, {
       ...args,
       p_shopper: payload.shopper,
@@ -382,7 +394,7 @@ export async function submitStorefrontOrder(payload: {
   if (!result || result.ok === false) {
     return { ok: false, error: result?.error || "Could not place the order", status: result?.status };
   }
-  return { ok: true };
+  return { ok: true, awaitingPayment: (result as { awaiting_payment?: boolean }).awaiting_payment === true };
 }
 
 /** "My orders" (SQL 198): the orders placed from this browser. Null when unknown / not set up. */
@@ -589,6 +601,36 @@ export async function createStorefrontRazorpayOrder(payload: {
     return { ok: false, error: typeof data?.error === "string" ? data.error : "Could not start the payment" };
   } catch {
     return { ok: false, error: "Could not start the payment" };
+  }
+}
+
+/** After a reload: was the popup order paid meanwhile (popup check or webhook)? */
+export async function checkStorefrontRazorpayPaid(slug: string, razorpayOrderId: string): Promise<boolean> {
+  try {
+    const { url, headers } = storefrontFunctionUrl("storefront-payment-link");
+    const res = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ mode: "status", slug, razorpay_order_id: razorpayOrderId }),
+    });
+    const data = (await res.json().catch(() => null)) as { paid?: unknown } | null;
+    return res.ok && data?.paid === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Online payment could not start: the waiting order goes to the shop as Booked (pay by QR). */
+export async function markStorefrontOrderUnpaid(payload: {
+  slug: string;
+  customerPhone: string;
+  message: string;
+}): Promise<void> {
+  try {
+    const { url, headers } = storefrontFunctionUrl("storefront-payment-link");
+    await fetch(url, { method: "POST", headers, body: JSON.stringify({ mode: "unpaid", ...payload }) });
+  } catch {
+    /* the order stays hidden; the shop still gets it if a payment comes in */
   }
 }
 

@@ -63,6 +63,11 @@ export function holdUntilLabel(iso: string | null | undefined, now: Date = new D
 
 export type EnquiryKind = "enquiry" | StorefrontRequestKind;
 
+/** Website order whose online payment was not completed (status awaiting_payment, SQL 230). */
+export function isUnpaidWebsiteOrder(row: { kind?: string | null; status?: string | null }): boolean {
+  return row.status === "awaiting_payment";
+}
+
 export function enquiryKindOf(row: { kind?: string | null }): EnquiryKind {
   return row.kind === "reserve" || row.kind === "restock" ? row.kind : "enquiry";
 }
@@ -78,6 +83,14 @@ export function enquiryKindNote(
   stock: number | undefined,
   now: Date = new Date(),
 ): EnquiryKindNote {
+  // "Place order & pay" closed without paying (SQL 230): shown here so the shop can follow up.
+  if (isUnpaidWebsiteOrder(row)) {
+    const until = row.hold_until ? new Date(row.hold_until) : null;
+    if (until && !Number.isNaN(until.getTime()) && until.getTime() > now.getTime()) {
+      return { tone: "amber", text: `Payment not completed · pieces kept till ${holdUntilLabel(row.hold_until, now)}` };
+    }
+    return { tone: "slate", text: "Payment not completed · pieces free again" };
+  }
   const kind = enquiryKindOf(row);
   if (kind === "reserve") {
     const until = row.hold_until ? new Date(row.hold_until) : null;
