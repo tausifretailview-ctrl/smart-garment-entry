@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickSizeStockMatches, sizeStockTextTier } from "./sizeStockSearch";
+import { pickSizeStockMatches, sizeStockServerWord, sizeStockTextTier } from "./sizeStockSearch";
 
 // The shop's search for article "1990" (Dec 2026): the other footwear matched by HSN 6404 19 90
 // or by a barcode containing 1990.
@@ -44,5 +44,15 @@ describe("Size Stock search", () => {
     expect(pickSizeStockMatches("6404", [hybrid, kiara], []).map((x) => x.product_name)).toEqual(["Hybrid-113", "KIARA-11"]);
     expect(sizeStockTextTier(hybrid, "1990")).toBe(3);
     expect(sizeStockTextTier(art1990, "red chief")).toBe(1);
+  });
+
+  it("asks the server for the most telling word, not a short number (JINDAL \"4 STAR\")", () => {
+    expect(sizeStockServerWord("4 STAR")).toBe("STAR");
+    expect(sizeStockServerWord("go ride 4 star")).toBe("ride");
+    expect(sizeStockServerWord("1990 tan")).toBe("tan");
+    expect(sizeStockServerWord("1990")).toBe("1990");
+    expect(sizeStockServerWord("  1990  ")).toBe("1990");
+    const star4 = p("4 STAR", { brand: "GO RIDE" });
+    expect(pickSizeStockMatches("4 STAR", [p("7 STAR"), star4, p("Kids Star")], []).map((x) => x.product_name)).toEqual(["4 STAR"]);
   });
 });
