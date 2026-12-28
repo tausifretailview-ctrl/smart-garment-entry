@@ -1,5 +1,5 @@
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
-import { useState, useMemo, type ReactNode } from "react";
+import { useState, useMemo, type ComponentType, type ReactNode } from "react";
 import { useDashboardFilterPersistence } from "@/hooks/useDashboardFilterPersistence";
 import { useCreateFormDraftPersistence } from "@/hooks/useCreateFormDraftPersistence";
 import { restoreDashboardFilters, WINDOW_FILTER_IDS } from "@/lib/dashboardFilterPersistence";
@@ -11,7 +11,7 @@ import { STALE_LIVE } from "@/lib/queryStaleTimes";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useDashboardInvalidation } from "@/hooks/useDashboardInvalidation";
-import { BackToDashboard } from "@/components/BackToDashboard";
+import { DashboardStatTile, type DashboardStatTone } from "@/components/dashboard/DashboardStatTile";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -533,12 +533,16 @@ const SupplierMaster = () => {
     count: number;
     gradient: string;
     icon: ReactNode;
+    tone: DashboardStatTone;
+    Icon: ComponentType<{ className?: string }>;
   }[] = [
     {
       key: "all",
       label: "Total Suppliers",
       count: segmentCounts.total || totalCount,
       gradient: "from-blue-500 to-blue-600",
+      tone: "blue",
+      Icon: Package,
       icon: <Package className="h-4 w-4 text-white" />,
     },
     {
@@ -546,6 +550,8 @@ const SupplierMaster = () => {
       label: "Regular",
       count: segmentCounts.regular,
       gradient: "from-emerald-500 to-emerald-600",
+      tone: "emerald",
+      Icon: Users,
       icon: <Users className="h-4 w-4 text-white" />,
     },
     {
@@ -553,6 +559,8 @@ const SupplierMaster = () => {
       label: "VIP",
       count: segmentCounts.vip,
       gradient: "from-amber-500 to-amber-600",
+      tone: "amber",
+      Icon: Crown,
       icon: <Crown className="h-4 w-4 text-white" />,
     },
     {
@@ -560,6 +568,8 @@ const SupplierMaster = () => {
       label: "At Risk",
       count: segmentCounts.risk,
       gradient: "from-orange-500 to-orange-600",
+      tone: "orange",
+      Icon: AlertTriangle,
       icon: <AlertTriangle className="h-4 w-4 text-white" />,
     },
     {
@@ -567,6 +577,8 @@ const SupplierMaster = () => {
       label: "Lost",
       count: segmentCounts.lost,
       gradient: "from-slate-500 to-slate-600",
+      tone: "slate",
+      Icon: UserX,
       icon: <UserX className="h-4 w-4 text-white" />,
     },
   ];
@@ -783,6 +795,7 @@ const SupplierMaster = () => {
     },
     {
       id: "lifetime_purchases",
+      meta: { isBlank: (r: Supplier) => !!segmentIndex && !segmentIndex.stats[r.id] },
       header: "Lifetime Purchases",
       size: 140,
       cell: ({ row }) => {
@@ -800,6 +813,7 @@ const SupplierMaster = () => {
     },
     {
       id: "bills",
+      meta: { isBlank: (r: Supplier) => !!segmentIndex && !segmentIndex.stats[r.id] },
       header: "Bills",
       size: 80,
       cell: ({ row }) => {
@@ -817,6 +831,7 @@ const SupplierMaster = () => {
     },
     {
       id: "last_purchase",
+      meta: { isBlank: (r: Supplier) => !!segmentIndex && !segmentIndex.stats[r.id] },
       header: "Last Purchase",
       size: 120,
       cell: ({ row }) => {
@@ -880,50 +895,33 @@ const SupplierMaster = () => {
   ]);
 
   return (
-    <div className="bg-slate-50/50 min-h-screen pb-24 lg:pb-0">
-      <div className="space-y-4 p-4">
-        <BackToDashboard />
-        <div>
-          <h1 className="text-2xl font-bold text-blue-700">Supplier Master</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Segments use lifetime purchases: VIP = recent + (5+ bills or ₹50k+), Risk = 91–365 days, Lost = 365+ days.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 w-full">
-          {segmentCards.map((card) => (
-            <Card
-              key={card.key}
-              className={cn(
-                "cursor-pointer hover:shadow-xl transition-all duration-200 hover:scale-[1.02] bg-gradient-to-br border-0 shadow-md rounded-xl min-w-0",
-                card.gradient,
-                segmentFilter === card.key && "ring-4 ring-white ring-offset-2 ring-offset-slate-100 scale-[1.02]",
-              )}
-              onClick={() => handleSegmentFilter(card.key)}
-              title={SUPPLIER_SEGMENT_HINTS[card.key]}
-            >
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-1 pt-3 px-3">
-                <CardDescription className="text-base font-medium text-white/80">
-                  {card.label}
-                </CardDescription>
-                <div className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center">
-                  {card.icon}
-                </div>
-              </CardHeader>
-              <CardContent className="px-3 pb-3 pt-0">
-                <div className="text-2xl font-black text-white tabular-nums leading-tight truncate">
-                  {segmentsLoading ? "…" : card.count.toLocaleString("en-IN")}
-                </div>
-                <p className="text-sm text-white/65 mt-0.5 line-clamp-2">
-                  {SUPPLIER_SEGMENT_HINTS[card.key]}
-                </p>
-              </CardContent>
-            </Card>
-          ))}
+    <div className="supplier-master-workspace erp-master-list flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px] pb-24 lg:pb-[6px]">
+      <div className="erp-dashboard-readable erp-grid-dashboard flex min-h-0 w-full min-w-0 flex-1 flex-col gap-[6px]">
+        <div className="flex shrink-0 flex-wrap items-center gap-[6px] lg:flex-nowrap">
+          <h1
+            className="shrink-0 pr-2 text-[20px] font-bold leading-7 tracking-tight text-slate-900 whitespace-nowrap"
+            title="Segments use lifetime purchases: VIP = recent + (5+ bills or ₹50k+), Risk = 91–365 days, Lost = 365+ days."
+          >
+            Supplier Master
+          </h1>
+          <div className="grid min-w-0 flex-1 grid-cols-2 gap-[6px] sm:grid-cols-3 lg:grid-cols-5">
+            {segmentCards.map((card) => (
+              <DashboardStatTile
+                key={card.key}
+                label={card.label}
+                value={segmentsLoading ? "…" : card.count.toLocaleString("en-IN")}
+                hint={SUPPLIER_SEGMENT_HINTS[card.key]}
+                icon={card.Icon}
+                tone={card.tone}
+                active={segmentFilter === card.key}
+                onClick={() => handleSegmentFilter(card.key)}
+              />
+            ))}
+          </div>
         </div>
 
         {segmentsError && (
-          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-sm">
+          <div className="flex shrink-0 flex-wrap items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-2 text-sm">
             <span className="text-destructive font-medium">
               Could not load lifetime purchase / segment data for this organization.
             </span>
@@ -934,39 +932,30 @@ const SupplierMaster = () => {
           </div>
         )}
 
-        {segmentFilter !== "all" && (
-          <p className="text-sm text-muted-foreground">
-            Showing{" "}
-            <span className="font-semibold text-foreground">
-              {filteredCount.toLocaleString("en-IN")}
-            </span>{" "}
-            {SUPPLIER_SEGMENT_LABELS[segmentFilter]} suppliers
-            {" · "}
-            <button
-              type="button"
-              className="text-primary hover:underline font-medium"
-              onClick={() => handleSegmentFilter("all")}
-            >
-              Clear filter
-            </button>
-          </p>
-        )}
-
-        <Card className="rounded-xl border border-slate-200 shadow-sm overflow-hidden p-0">
-          <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 border-b border-slate-100 bg-white">
-            <span className="text-sm text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full font-medium shrink-0">
+        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-300 bg-white p-0 shadow-[0_1px_2px_rgba(15,23,42,0.06)]">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-[6px]">
+            <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-[14px] font-semibold tabular-nums text-slate-600">
               {segmentFilter === "all"
                 ? `${filteredCount.toLocaleString("en-IN")} of ${totalCount.toLocaleString("en-IN")} records`
                 : `${filteredCount.toLocaleString("en-IN")} in ${SUPPLIER_SEGMENT_LABELS[segmentFilter]}`}
             </span>
+            {segmentFilter !== "all" && (
+              <button
+                type="button"
+                className="shrink-0 text-[14px] font-semibold text-blue-700 hover:underline"
+                onClick={() => handleSegmentFilter("all")}
+              >
+                Show all
+              </button>
+            )}
 
-            <div className="relative flex-1 min-w-[200px] max-w-full sm:max-w-md md:max-w-lg">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+            <div className="relative w-72 min-w-[200px] max-w-full xl:w-96">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Search by name, phone, contact..."
                 value={searchQuery}
                 onChange={(e) => handleSearchChange(e.target.value)}
-                className="pl-11 h-10 text-base border-slate-200 bg-slate-50 focus:bg-white"
+                className="pl-9 h-9 text-[15px] border-slate-300 bg-slate-50 focus:bg-white"
               />
             </div>
 
@@ -976,7 +965,7 @@ const SupplierMaster = () => {
               <Button
                 variant="destructive"
                 size="sm"
-                className="h-10 text-sm px-4 shrink-0"
+                className="h-9 text-sm px-3 shrink-0"
                 onClick={handleBulkDelete}
                 disabled={bulkDeleteSuppliers.isPending}
               >
@@ -989,7 +978,7 @@ const SupplierMaster = () => {
               <Button
                 variant="outline"
                 size="sm"
-                className="h-10 text-sm px-4 shrink-0"
+                className="h-9 text-sm px-3 shrink-0"
                 onClick={() => {
                   const selected = suppliers.filter((s) => selectedSuppliers.has(s.id));
                   setMergeSuppliers(selected);
@@ -1011,8 +1000,8 @@ const SupplierMaster = () => {
               </Button>
               <Dialog open={isDialogOpen} onOpenChange={(open) => { setIsDialogOpen(open); if (!open) resetForm(); }}>
                 <DialogTrigger asChild>
-                  <Button className="h-9 text-sm px-4 rounded-md">
-                    <Plus className="h-4 w-4 mr-2" />
+                  <Button className="h-9 gap-1.5 px-3.5 text-[14px] font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm">
+                    <Plus className="h-4 w-4" />
                     Add Supplier
                   </Button>
                 </DialogTrigger>
@@ -1071,11 +1060,15 @@ const SupplierMaster = () => {
             </div>
           </div>
 
+          <div className="supplier-master-table-panel min-h-0 flex-1 overflow-y-auto overflow-x-auto tab-scroll-stable">
           <ERPTable<Supplier>
             tableId="supplier_master"
             columns={tableColumns}
             data={suppliers}
             stickyFirstColumn={false}
+            fitToContainer
+            autoFitColumns
+            hideBlankColumns
             isLoading={isLoading || (segmentFilter !== "all" && segmentsLoading)}
             emptyMessage={
               segmentFilter !== "all"
@@ -1083,8 +1076,9 @@ const SupplierMaster = () => {
                 : "No suppliers found"
             }
             defaultColumnVisibility={SUPPLIER_MASTER_DEFAULT_COLUMN_VISIBILITY}
-            defaultDensity="comfortable"
-            className="[&_td]:!text-[15px] [&_th]:!text-[13px]"
+            defaultDensity="compact"
+            showDensityToggle={false}
+            className="supplier-master-table purchase-dashboard-table border-0"
             showToolbar={false}
             onRowContextMenu={handleRowContextMenu}
             renderToolbar={(toolbar) => {
@@ -1092,9 +1086,10 @@ const SupplierMaster = () => {
               return el ? createPortal(toolbar, el) : toolbar;
             }}
           />
+          </div>
 
           {totalPages > 1 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 bg-white">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-3 py-1.5 border-t border-slate-200 bg-white">
               <p className="text-sm text-slate-500 tabular-nums">
                 Showing {startIndex + 1}–{Math.min(startIndex + ITEMS_PER_PAGE, filteredCount)} of{" "}
                 {filteredCount.toLocaleString("en-IN")} suppliers

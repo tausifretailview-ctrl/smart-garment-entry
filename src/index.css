@@ -2828,19 +2828,6 @@ main:has(.customer-master-workspace) {
   overscroll-behavior-y: contain;
   background: #fff;
 }
-.customer-master-dashboard .customer-master-table .erp-desktop-table th {
-  height: 2.5rem;
-  padding-top: 0;
-  padding-bottom: 0;
-}
-.customer-master-dashboard .customer-master-table .erp-desktop-table tbody tr.h-10 {
-  height: 44px;
-}
-.customer-master-dashboard .customer-master-table .erp-desktop-table td {
-  height: 44px;
-  font-size: 14px;
-  vertical-align: middle;
-}
 
 /* Product Dashboard — full workspace (Vasy-style) */
 .product-dashboard-workspace {
@@ -6147,4 +6134,40 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
 @media screen and (min-width: 1024px) and (max-width: 1499px) {
   .erp-dashboard-readable .text-\[15px\],
   .erp-dashboard-readable table > tbody > tr > td { font-size: 16px !important; }
+}
+
+/* ─── Employee / Customer / Supplier masters (Dec 2026): Sale Order dashboard look, full page ───
+   ERPTable autoFitColumns: each column as wide as its longest value, one line per cell; the table
+   fills the width and scrolls sideways only when the content is wider than the screen. */
+.erp-autofit-table > thead > tr > th,
+.erp-autofit-table > tbody > tr > td:not([colspan]) {
+  white-space: nowrap;
+}
+.erp-autofit-table > thead > tr > th > div > span.truncate {
+  overflow: visible;
+  text-overflow: clip;
+}
+/* Actions and checkbox columns: as narrow as their icons. */
+.erp-autofit-table > thead > tr > th:last-child,
+.erp-autofit-table > tbody > tr > td:last-child:not([colspan]) {
+  width: 1%;
+}
+.erp-master-list .supplier-master-table-panel,
+.erp-master-list .employee-master-table-panel {
+  overscroll-behavior-y: contain;
+  background: #fff;
+}
+/* Header row stays put while the list scrolls inside the card. */
+.erp-master-list .erp-desktop-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+.erp-master-list .purchase-dashboard-table > div {
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+.erp-master-list .purchase-dashboard-table > div > div {
+  overflow: visible;
 }

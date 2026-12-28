@@ -30,8 +30,19 @@ export function isFillHeightWorkspacePath(pathname: string): boolean {
 export const FILL_HEIGHT_DASHBOARD_PATH =
   /\/(pos-dashboard|sales-invoice-dashboard|sale-order-dashboard|pending-order-items|purchase-bills|purchase-bill-dashboard|barcode-printing|accounts|accounts-payments|customer-party-balances|customer-outstanding-report|supplier-party-balances|third-party-entry|capital-investment|loans-emi|third-party-balances|bank-statement|journal-vouchers|manual-journal|stock-report|stock-summary|product-catalogue|stock-settlement|item-wise-sales|item-wise-stock|customer-master|employees|products|net-profit-analysis|products-sold|reports|insights|daily-cashier-report|cn-sr-adjustment-register|customer-reviews|customer-notifications|discount-scheme-dashboard|spin-and-win|gst-register|gst-reports|gst-analysis|gst-readiness|gst-filing|accounting-reports|settings|website|recycle-bin|salesman-commission|payment-flow|bulk-whatsapp|audit-log|stock-transfer|manufacturing|workshops|fabric-to-workshop|bulk-product-update|godowns|godown-transfers|planner|product-master|transporters|salesman-locations|dispatch|expiry-report|reorder|stock-wastage|pos-shift-report|all-shops|leads)(\/|$)/;
 
+/**
+ * Employee / Customer / Supplier masters: full page like the list dashboards (no blue menu bar,
+ * shortcut row or window tabs; the table scrolls inside the page). Not the Field Sales app's
+ * own /salesman/customers page.
+ */
+export const MASTER_LIST_PATH = /\/(customers|suppliers|employees)\/?$/;
+
+export function isMasterListPath(pathname: string): boolean {
+  return MASTER_LIST_PATH.test(pathname) && !/\/salesman\//.test(pathname);
+}
+
 export function isFillHeightDashboardPath(pathname: string): boolean {
-  return FILL_HEIGHT_DASHBOARD_PATH.test(pathname);
+  return FILL_HEIGHT_DASHBOARD_PATH.test(pathname) || isMasterListPath(pathname);
 }
 
 export function isFillHeightShellPath(pathname: string): boolean {
@@ -51,7 +62,7 @@ export const SIDEBAR_ONLY_WORKSPACE_PATH =
   /\/(customer-party-balances|customer-outstanding-report|supplier-party-balances|third-party-entry|capital-investment|loans-emi|third-party-balances|bank-statement|journal-vouchers|manual-journal|stock-report|stock-summary|product-catalogue|stock-settlement|accounts|accounts-payments|item-wise-sales|item-wise-stock|products|net-profit-analysis|products-sold|insights|daily-cashier-report|cn-sr-adjustment-register|customer-reviews|customer-notifications|gst-register|gst-reports|gst-analysis|gst-readiness|gst-filing|barcode-printing|accounting-reports|settings|website|recycle-bin|salesman-commission|payment-flow|bulk-whatsapp|audit-log|stock-transfer|manufacturing|workshops|fabric-to-workshop|bulk-product-update|godowns|godown-transfers|planner|product-master|transporters|salesman-locations|dispatch|expiry-report|reorder|stock-wastage|pos-shift-report|all-shops|leads)(\/|$)/;
 
 export function isSidebarOnlyWorkspacePath(pathname: string): boolean {
-  return SIDEBAR_ONLY_WORKSPACE_PATH.test(pathname);
+  return SIDEBAR_ONLY_WORKSPACE_PATH.test(pathname) || isMasterListPath(pathname);
 }
 
 /** Voucher entry screens: keep left sidebar, hide global header + shortcut bar + window tabs. */
