@@ -615,6 +615,11 @@ export default function DispatchApp() {
   const openPrimary = openRow ? primaryFor(openRow) : null;
   const openChecked = openRow ? checked[openRow.id] ?? [] : [];
   const totalPcs = (lines.data ?? []).reduce((s, l) => s + l.qty, 0);
+  // Same article, colour and size in one row, across MRPs.
+  const openGroups = groupDispatchLines(lines.data ?? []);
+  const openSizeRows = openGroups.flatMap((g) => g.rows);
+  const openRowCount = openSizeRows.length;
+  const openRowsChecked = openSizeRows.filter((r) => r.ids.every((id) => openChecked.includes(id))).length;
 
   const personLine = isOwner ? "Owner view · Dispatch" : `Dispatch · ${staff?.employeeName || "Staff"}`;
 
@@ -957,7 +962,7 @@ export default function DispatchApp() {
                   <div className="flex items-end justify-between">
                     <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Items</h3>
                     <span className="text-xs font-semibold text-slate-500" data-testid="dispatch-app-checked">
-                      {lines.data ? `${openChecked.length} of ${lines.data.length} checked · ${totalPcs} pcs` : ""}
+                      {lines.data ? `${openRowsChecked} of ${openRowCount} checked · ${totalPcs} pcs` : ""}
                     </span>
                   </div>
                   {lines.isLoading ? (
@@ -966,7 +971,7 @@ export default function DispatchApp() {
                     <p className="py-4 text-sm text-red-600">Could not load the items.</p>
                   ) : (
                     <div className="mt-2 space-y-2" data-testid="dispatch-app-items">
-                      {groupDispatchLines(lines.data ?? []).map((g) => (
+                      {openGroups.map((g) => (
                         <div key={g.key} className="overflow-hidden rounded-2xl border border-slate-200">
                           <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5">
                             <span className="min-w-0 flex-1">
@@ -976,11 +981,11 @@ export default function DispatchApp() {
                             <span className="shrink-0 text-xs font-semibold text-slate-500">{g.qty} pcs</span>
                           </div>
                           <ul className="divide-y divide-slate-100">
-                            {g.lines.map((l) => {
-                              const on = openChecked.includes(l.id);
+                            {g.rows.map((l) => {
+                              const on = l.ids.every((id) => openChecked.includes(id));
                               const short = l.stock != null && l.stock < l.qty;
                               return (
-                                <li key={l.id}>
+                                <li key={l.key}>
                                   <button
                                     type="button"
                                     role="checkbox"
@@ -988,7 +993,8 @@ export default function DispatchApp() {
                                     onClick={() =>
                                       setChecked((c) => {
                                         const cur = c[openRow.id] ?? [];
-                                        return { ...c, [openRow.id]: on ? cur.filter((x) => x !== l.id) : [...cur, l.id] };
+                                        const rest = cur.filter((x) => !l.ids.includes(x));
+                                        return { ...c, [openRow.id]: on ? rest : [...rest, ...l.ids] };
                                       })
                                     }
                                     className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-left", on ? "bg-emerald-50" : "bg-white active:bg-slate-50")}
@@ -997,7 +1003,7 @@ export default function DispatchApp() {
                                       {on && <Check className="h-4 w-4" />}
                                     </span>
                                     <span className={cn("min-w-0 flex-1 truncate text-sm font-semibold", on ? "text-emerald-900" : "text-slate-800")}>
-                                      {[l.color, l.size ? `Size ${l.size}` : ""].filter(Boolean).join(" · ") || l.product_name}
+                                      {[l.color, l.size ? `Size ${l.size}` : ""].filter(Boolean).join(" · ") || g.name}
                                     </span>
                                     {l.stock != null && (
                                       <span
