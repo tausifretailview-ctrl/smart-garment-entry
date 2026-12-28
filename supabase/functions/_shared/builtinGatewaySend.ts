@@ -76,6 +76,11 @@ export function forgetWhatsAppSessionOrgs(): void {
   sessionOrgs.clear();
 }
 
+/** A PDF send downloads the file first, so allow a minute; the edge function itself dies at 150 s. */
+const GATEWAY_TIMEOUT_MS = 60_000;
+const GATEWAY_DOWN_MESSAGE =
+  "Ezzy ERP WhatsApp server is not answering. It may be restarting, so try again in a few minutes";
+
 export async function gatewayRequest(
   path: string,
   init: { method?: string; body?: unknown } = {},
@@ -101,16 +106,29 @@ export async function gatewayRequest(
       method: init.method ?? "GET",
       headers: { "x-api-key": cfg.key, "Content-Type": "application/json" },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      // Without a limit a stuck server keeps the shop's Send button spinning until the function dies.
+      signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS),
     });
     const text = await response.text();
     let data: Record<string, unknown> = {};
     try {
       data = text ? JSON.parse(text) : {};
     } catch {
-      data = { raw: text };
+      data = { raw: text.slice(0, 300) };
+    }
+    if (!response.ok && data.error === undefined && response.status >= 500) {
+      // Railway's own error page (server crashed, restarting or overloaded), not an answer from the gateway.
+      data.error = `${GATEWAY_DOWN_MESSAGE} (server error ${response.status})`;
     }
     return { ok: response.ok, status: response.status, data };
   } catch (error) {
+    if (error instanceof DOMException && error.name === "TimeoutError") {
+      return {
+        ok: false,
+        status: 504,
+        data: { error: `${GATEWAY_DOWN_MESSAGE} (no answer in ${GATEWAY_TIMEOUT_MS / 1000} seconds)` },
+      };
+    }
     return {
       ok: false,
       status: 502,
