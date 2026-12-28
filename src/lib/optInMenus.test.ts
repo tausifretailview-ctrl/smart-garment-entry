@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isOptInMenuOn, optInMenusForUser, withOptInMenu } from "./optInMenus";
+import { isOptInMenuOn, isOptInMenuShown, optInMenusForUser, withOptInMenu } from "./optInMenus";
 
 describe("opt-in main menus (Dispatch, Delivery Status)", () => {
   it("is off for an admin with no rights row until the shop settings tick it", () => {
@@ -25,5 +25,20 @@ describe("opt-in main menus (Dispatch, Delivery Status)", () => {
     const c = withOptInMenu(b, "u1", "delivery", true);
     expect(optInMenusForUser(c, "u1")).toEqual({ dispatch: true, delivery: true });
     expect(optInMenusForUser(c, "u2")).toEqual({ delivery: true });
+  });
+});
+
+describe("isOptInMenuShown", () => {
+  it("hides Delivery Status for a login that has Dispatch", () => {
+    const rights = { mainMenu: { dispatch: true, delivery: true } };
+    expect(isOptInMenuShown("delivery", rights, {}, "u1")).toBe(false);
+    expect(isOptInMenuShown("dispatch", rights, {}, "u1")).toBe(true);
+  });
+  it("keeps Delivery Status for a login without Dispatch", () => {
+    expect(isOptInMenuShown("delivery", { mainMenu: { delivery: true } }, {}, "u1")).toBe(true);
+  });
+  it("applies to the owner's ticks in shop settings too", () => {
+    const settings = { opt_in_menus_by_user: { u1: { dispatch: true, delivery: true } } };
+    expect(isOptInMenuShown("delivery", null, settings, "u1")).toBe(false);
   });
 });

@@ -56,6 +56,23 @@ export function isOptInMenuOn(
   return optInMenusForUser(orgSettings, userId)[menuId] === true;
 }
 
+/**
+ * Whether the main menu shows the item. Same as isOptInMenuOn, except Delivery Status is left out
+ * of the menu for a login that has Dispatch: the two are separate processes and both showed the
+ * same "pending" count (Tausif, 28 Dec 2026: "remove delivery status"). Logins without Dispatch
+ * keep Delivery Status if it was ticked. The User Rights tick itself is kept as saved.
+ */
+export function isOptInMenuShown(
+  menuId: OptInMainMenu,
+  permissions: RightsLike,
+  orgSettings: unknown,
+  userId: string | null | undefined,
+): boolean {
+  if (!isOptInMenuOn(menuId, permissions, orgSettings, userId)) return false;
+  if (menuId === "delivery" && isOptInMenuOn("dispatch", permissions, orgSettings, userId)) return false;
+  return true;
+}
+
 /** organizations.settings with one login's tick changed (other keys and logins kept). */
 export function withOptInMenu(
   orgSettings: Record<string, unknown>,
