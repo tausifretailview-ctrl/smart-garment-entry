@@ -16274,6 +16274,10 @@ export type Database = {
         Args: { p_organization_id: string; p_product_id: string }
         Returns: boolean
       }
+      _product_has_live_document_lines: {
+        Args: { p_product_id: string }
+        Returns: boolean
+      }
       _product_is_new_without_other_history: {
         Args: {
           p_bill_id: string
@@ -18922,6 +18926,10 @@ export type Database = {
       }
       record_user_screen_time: {
         Args: { p_org_id: string; p_rows: Json }
+        Returns: number
+      }
+      recycle_unsaved_purchase_products: {
+        Args: { p_organization_id: string; p_product_ids: string[] }
         Returns: number
       }
       redeem_spin_code: {
