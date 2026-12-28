@@ -153,6 +153,7 @@ import {
   CustomerReconciliation,
   StockReconciliationReport,
   BulkProductUpdate,
+  PriceChange,
   DeliveryChallanEntry,
   DeliveryChallanDashboard,
   DebitNoteDashboard,
@@ -435,6 +436,18 @@ export function AppRoutes() {
               <FullScreenLayout>
                 <ProductEntry />
               </FullScreenLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="price-change"
+          element={
+            <ProtectedRoute>
+              <RoleProtectedRoute allowedRoles={["admin", "manager"]}>
+                <Layout>
+                  <PriceChange />
+                </Layout>
+              </RoleProtectedRoute>
             </ProtectedRoute>
           }
         />

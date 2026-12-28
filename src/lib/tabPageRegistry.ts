@@ -294,6 +294,12 @@ export const TAB_PAGE_REGISTRY: Record<string, TabPageDef> = {
     layout: "layout",
     roles: ["admin", "manager"],
   },
+  // Price Change & Barcode: scan, new sale price / MRP, print labels.
+  "price-change": {
+    loader: () => import("@/pages/PriceChange"),
+    layout: "layout",
+    roles: ["admin", "manager"],
+  },
   profile: { loader: () => import("@/pages/Profile"), layout: "layout" },
   "gst-register": {
     loader: () => import("@/pages/GSTSalePurchaseRegister"),

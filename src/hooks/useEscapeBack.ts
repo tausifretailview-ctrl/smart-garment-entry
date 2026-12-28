@@ -28,6 +28,7 @@ export const BACK_MAP: Record<string, string> = {
   // Products
   "product-entry":            "products",
   "bulk-product-update":      "products",
+  "price-change":             "products",
   // Quotation
   "quotation-entry":          "quotation-dashboard",
   "sale-order-entry":         "sale-order-dashboard",

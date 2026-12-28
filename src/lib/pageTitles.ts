@@ -40,6 +40,7 @@ export const PAGE_TITLE_CONFIG: Record<string, { label: string; icon: string }> 
   employees: { label: "Employees", icon: "UserCheck" },
   "salesman-commission": { label: "Commission", icon: "UserCheck" },
   "bulk-product-update": { label: "Bulk Update", icon: "Layers" },
+  "price-change": { label: "Price Change", icon: "Tag" },
   "stock-settlement": { label: "Stock Settlement", icon: "Package" },
   "stock-adjustment": { label: "Stock Adjustment", icon: "Package" },
   "stock-wastage": { label: "Wastage / Damage", icon: "Package" },

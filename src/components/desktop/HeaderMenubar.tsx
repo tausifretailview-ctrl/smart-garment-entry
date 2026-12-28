@@ -603,6 +603,14 @@ export function HeaderMenubar({
                 Bulk Product Update
               </MenubarItem>
             )}
+            {can("bulk_product_update") && (
+              <MenubarItem
+                {...tabPrefetchProps("price-change")}
+                onClick={() => orgNavigate("/price-change")}
+              >
+                Price Change &amp; Barcode
+              </MenubarItem>
+            )}
             {can("tally_export") && (
               <MenubarItem
                 {...tabPrefetchProps("tally-export")}
