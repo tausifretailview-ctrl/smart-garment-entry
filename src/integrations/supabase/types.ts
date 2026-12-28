@@ -7179,6 +7179,7 @@ export type Database = {
           share_barcodes: boolean
           share_customers: boolean
           share_points: boolean
+          share_products: boolean
           share_stock: boolean
           share_suppliers: boolean
           share_whatsapp: boolean
@@ -7195,6 +7196,7 @@ export type Database = {
           share_barcodes?: boolean
           share_customers?: boolean
           share_points?: boolean
+          share_products?: boolean
           share_stock?: boolean
           share_suppliers?: boolean
           share_whatsapp?: boolean
@@ -7210,6 +7212,7 @@ export type Database = {
           share_barcodes?: boolean
           share_customers?: boolean
           share_points?: boolean
+          share_products?: boolean
           share_stock?: boolean
           share_suppliers?: boolean
           share_whatsapp?: boolean
@@ -19306,6 +19309,10 @@ export type Database = {
         Returns: Json
       }
       set_org_group_stock: {
+        Args: { p_organization_id: string; p_share: boolean }
+        Returns: Json
+      }
+      set_org_group_products: {
         Args: { p_organization_id: string; p_share: boolean }
         Returns: Json
       }

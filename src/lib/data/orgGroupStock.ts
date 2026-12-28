@@ -5,6 +5,9 @@
  * it. With the switch on, every item is in every shop of the group (linked by
  * product_variants.group_stock_key), and a stock change in any shop gives the same qty in all of
  * them. Off by default: only groups that switch it on are affected.
+ *
+ * Common product master (SQL 231, migration 20280115120000), JOCKEY Dec 2026: the same item copy
+ * and links, but each shop keeps its own stock qty (share_products, set_org_group_products).
  */
 type DbError = { code?: string; message?: string } | null;
 type Rpc = (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: DbError }>;
@@ -14,6 +17,8 @@ export type OrgGroupStockShop = { id: string; name: string; items: number; linke
 
 export type OrgGroupStock = {
   share_stock: boolean;
+  /** Common product master: items shared, stock per shop (SQL 231; false before it is run). */
+  share_products: boolean;
   main_organization_id: string;
   main_name: string;
   /** The login is an admin of the main shop. */
@@ -53,6 +58,7 @@ export function toOrgGroupStock(raw: unknown): OrgGroupStock | null {
   const sync = r.sync && typeof r.sync === "object" ? (r.sync as Record<string, unknown>) : null;
   return {
     share_stock: r.share_stock === true,
+    share_products: r.share_products === true,
     main_organization_id: r.main_organization_id,
     main_name: typeof r.main_name === "string" && r.main_name.trim() ? r.main_name.trim() : "the main shop",
     can_switch: r.can_switch === true,
@@ -80,6 +86,33 @@ export async function setOrgGroupStock(db: OrgGroupStockDb, organizationId: stri
       throw new Error("Copying the items took too long. Ask support to run the common stock copy in Supabase.");
     }
     throw new Error(error.message || "Could not change Common stock");
+  }
+  return toOrgGroupStock(data);
+}
+
+/** SQL 231 (common product master) has not been run yet. */
+export function isMissingOrgGroupProductsSql(err: DbError): boolean {
+  if (!err) return false;
+  if (err.code === "PGRST202" || err.code === "42883") return true;
+  const msg = String(err.message || "");
+  return /set_org_group_products/i.test(msg) && /schema cache|does not exist|not find/i.test(msg);
+}
+
+export class OrgGroupProductsSqlMissing extends Error {
+  constructor() {
+    super("Run SQL 231 (common product master) in Supabase first.");
+  }
+}
+
+/** Common product master on (or on again: copy what is missing) or off. Stock stays per shop. */
+export async function setOrgGroupProducts(db: OrgGroupStockDb, organizationId: string, share: boolean): Promise<OrgGroupStock | null> {
+  const { data, error } = await db.rpc("set_org_group_products", { p_organization_id: organizationId, p_share: share });
+  if (error) {
+    if (isMissingOrgGroupProductsSql(error)) throw new OrgGroupProductsSqlMissing();
+    if (/statement timeout|canceling statement/i.test(String(error.message || ""))) {
+      throw new Error("Copying the items took too long. Ask support to run the common items copy in Supabase.");
+    }
+    throw new Error(error.message || "Could not change Common product master");
   }
   return toOrgGroupStock(data);
 }
