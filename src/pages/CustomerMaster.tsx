@@ -9,7 +9,8 @@ import {
 } from "@/lib/customerPrintDetails";
 import { TransporterSelect } from "@/components/transport/TransporterSelect";
 import { customerTransporterPatch, transporterInvoiceText } from "@/lib/data/transporters";
-import { useEffect, useRef, useState, useMemo, useCallback } from "react";
+import { useEffect, useRef, useState, useMemo, useCallback, type ComponentType } from "react";
+import { DashboardStatTile, type DashboardStatTone } from "@/components/dashboard/DashboardStatTile";
 import { useDashboardFilterPersistence } from "@/hooks/useDashboardFilterPersistence";
 import { useCreateFormDraftPersistence } from "@/hooks/useCreateFormDraftPersistence";
 import { restoreDashboardFilters, WINDOW_FILTER_IDS } from "@/lib/dashboardFilterPersistence";
@@ -1215,12 +1216,16 @@ const CustomerMaster = () => {
     count: number;
     gradient: string;
     icon: React.ReactNode;
+    tone: DashboardStatTone;
+    Icon: ComponentType<{ className?: string }>;
   }[] = [
     {
       key: "all",
       label: "Total Customers",
       count: segmentCounts.total || totalCount,
       gradient: "from-blue-500 to-blue-600",
+      tone: "blue",
+      Icon: Users,
       icon: <Users className="h-4 w-4 text-white" />,
     },
     {
@@ -1228,6 +1233,8 @@ const CustomerMaster = () => {
       label: "Regular",
       count: segmentCounts.regular,
       gradient: "from-emerald-500 to-emerald-600",
+      tone: "emerald",
+      Icon: Users,
       icon: <Users className="h-4 w-4 text-white" />,
     },
     {
@@ -1235,6 +1242,8 @@ const CustomerMaster = () => {
       label: "VIP",
       count: segmentCounts.vip,
       gradient: "from-amber-500 to-amber-600",
+      tone: "amber",
+      Icon: Crown,
       icon: <Crown className="h-4 w-4 text-white" />,
     },
     {
@@ -1242,6 +1251,8 @@ const CustomerMaster = () => {
       label: "At Risk",
       count: segmentCounts.risk,
       gradient: "from-orange-500 to-orange-600",
+      tone: "orange",
+      Icon: AlertTriangle,
       icon: <AlertTriangle className="h-4 w-4 text-white" />,
     },
     {
@@ -1249,6 +1260,8 @@ const CustomerMaster = () => {
       label: "Lost",
       count: segmentCounts.lost,
       gradient: "from-slate-500 to-slate-600",
+      tone: "slate",
+      Icon: UserX,
       icon: <UserX className="h-4 w-4 text-white" />,
     },
   ];
@@ -1724,6 +1737,7 @@ const CustomerMaster = () => {
     },
     {
       id: "lifetime_sales",
+      meta: { isBlank: (r: Customer) => !!segmentIndex && !segmentIndex.stats[r.id] },
       header: "Lifetime Sales",
       size: 130,
       cell: ({ row }) => {
@@ -1753,6 +1767,7 @@ const CustomerMaster = () => {
     },
     {
       id: "orders",
+      meta: { isBlank: (r: Customer) => !!segmentIndex && !segmentIndex.stats[r.id] },
       header: "Orders",
       size: 80,
       cell: ({ row }) => {
@@ -1770,6 +1785,7 @@ const CustomerMaster = () => {
     },
     {
       id: "last_sale",
+      meta: { isBlank: (r: Customer) => !!segmentIndex && !segmentIndex.stats[r.id] },
       header: "Last Sale",
       size: 110,
       cell: ({ row }) => {
@@ -2075,45 +2091,35 @@ const CustomerMaster = () => {
 
   return (
     <div
-      className="customer-master-workspace customer-master-dashboard flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-50 px-2 py-2 sm:px-3"
+      className="customer-master-workspace customer-master-dashboard erp-master-list flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]"
       onContextMenu={handlePageContextMenu}
     >
-      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2">
-        <div className="shrink-0">
-          <h1 className="text-xl font-bold leading-none tracking-tight text-blue-700">Customer Master</h1>
-          <p className="mt-1 truncate text-sm text-muted-foreground">
-            Segments use lifetime sales: VIP = recent + (5+ orders or ₹50k+), Risk = 91–365 days, Lost = 365+ days.
-          </p>
-        </div>
-
-        <div className="grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-          {segmentCards.map((card) => (
-            <button
-              key={card.key}
-              type="button"
-              className={cn(
-                "min-w-0 rounded-lg bg-gradient-to-br px-3 py-2 text-left shadow-sm transition-all hover:shadow-md",
-                card.gradient,
-                segmentFilter === card.key && "ring-2 ring-white ring-offset-2 ring-offset-slate-100",
-              )}
-              onClick={() => handleSegmentFilter(card.key)}
-              title={CUSTOMER_SEGMENT_HINTS[card.key]}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <p className="truncate text-xs font-medium leading-none text-white/80">{card.label}</p>
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white/20">
-                  {card.icon}
-                </div>
-              </div>
-              <p className="mt-1 truncate text-base font-black tabular-nums leading-tight text-white sm:text-lg">
-                {chipsPending ? "…" : card.count.toLocaleString("en-IN")}
-              </p>
-            </button>
-          ))}
+      <div className="erp-dashboard-readable erp-grid-dashboard flex min-h-0 w-full min-w-0 flex-1 flex-col gap-[6px]">
+        <div className="flex shrink-0 flex-wrap items-center gap-[6px] lg:flex-nowrap">
+          <h1
+            className="shrink-0 pr-2 text-[20px] font-bold leading-7 tracking-tight text-slate-900 whitespace-nowrap"
+            title="Segments use lifetime sales: VIP = recent + (5+ orders or ₹50k+), Risk = 91–365 days, Lost = 365+ days."
+          >
+            Customer Master
+          </h1>
+          <div className="grid min-w-0 flex-1 grid-cols-2 gap-[6px] sm:grid-cols-3 lg:grid-cols-5">
+            {segmentCards.map((card) => (
+              <DashboardStatTile
+                key={card.key}
+                label={card.label}
+                value={chipsPending ? "…" : card.count.toLocaleString("en-IN")}
+                hint={CUSTOMER_SEGMENT_HINTS[card.key]}
+                icon={card.Icon}
+                tone={card.tone}
+                active={segmentFilter === card.key}
+                onClick={() => handleSegmentFilter(card.key)}
+              />
+            ))}
+          </div>
         </div>
 
         {(segmentsError || segmentCountsError) && !segmentIndex && !segmentCountsRpc && (
-          <div className="flex shrink-0 flex-wrap items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-sm">
+          <div className="flex shrink-0 flex-wrap items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-2 text-sm">
             <span className="text-destructive font-medium">
               Could not load lifetime sales / segment data for this organization.
             </span>
@@ -2124,48 +2130,28 @@ const CustomerMaster = () => {
           </div>
         )}
 
-        {segmentFilter !== "all" && (
-          <p className="shrink-0 text-sm text-muted-foreground">
-            Showing{" "}
-            <span className="font-semibold text-foreground">
-              {filteredCount.toLocaleString("en-IN")}
-            </span>{" "}
-            {CUSTOMER_SEGMENT_LABELS[segmentFilter]} customers
-            {" · "}
-            <button
-              type="button"
-              className="text-primary hover:underline font-medium"
-              onClick={() => handleSegmentFilter("all")}
-            >
-              Clear filter
-            </button>
-          </p>
-        )}
-        {locationFilter.trim() && (
-          <p className="shrink-0 text-sm text-muted-foreground">
-            Location:{" "}
-            <span className="font-semibold text-foreground">{locationFilter.trim()}</span>
-            {" · "}
-            <button
-              type="button"
-              className="text-primary hover:underline font-medium"
-              onClick={() => handleLocationFilter("")}
-            >
-              Clear location
-            </button>
-          </p>
-        )}
-
-        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 p-0 shadow-sm">
-          <div className="flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-slate-100 bg-white px-3 py-2">
-            <span className="shrink-0 whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-sm font-medium tabular-nums text-slate-600">
+        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-300 bg-white p-0 shadow-[0_1px_2px_rgba(15,23,42,0.06)]">
+          <div className="flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-slate-200 bg-white px-3 py-[6px]">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-0.5 text-[14px] font-semibold tabular-nums text-slate-600">
               {segmentFilter === "all"
                 ? `${filteredCount.toLocaleString("en-IN")} of ${totalCount.toLocaleString("en-IN")} records`
                 : `${filteredCount.toLocaleString("en-IN")} in ${CUSTOMER_SEGMENT_LABELS[segmentFilter]}`}
               {locationFilter.trim() ? ` · ${locationFilter.trim()}` : ""}
             </span>
+            {(segmentFilter !== "all" || locationFilter.trim()) && (
+              <button
+                type="button"
+                className="shrink-0 whitespace-nowrap text-[14px] font-semibold text-blue-700 hover:underline"
+                onClick={() => {
+                  if (segmentFilter !== "all") handleSegmentFilter("all");
+                  if (locationFilter.trim()) handleLocationFilter("");
+                }}
+              >
+                Show all
+              </button>
+            )}
 
-            <div className="relative w-44 min-w-[140px] shrink xl:w-64">
+            <div className="relative w-56 min-w-[160px] shrink xl:w-80">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 placeholder="Search name, phone, email, location…"
@@ -2269,8 +2255,8 @@ const CustomerMaster = () => {
               </DropdownMenu>
               <Dialog open={isDialogOpen} onOpenChange={(open) => { setIsDialogOpen(open); if (!open) resetForm(); }}>
                 <DialogTrigger asChild>
-                  <Button className="h-9 text-sm px-3 rounded-md">
-                    <Plus className="h-4 w-4 mr-1.5" />
+                  <Button className="h-9 gap-1.5 px-3.5 text-[14px] font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm">
+                    <Plus className="h-4 w-4" />
                     Add Customer
                   </Button>
                 </DialogTrigger>
@@ -2406,6 +2392,8 @@ const CustomerMaster = () => {
               data={customers}
               stickyFirstColumn={false}
               fitToContainer
+              autoFitColumns
+              hideBlankColumns
               isLoading={isLoading || (segmentFilter !== "all" && segmentsLoading)}
               emptyMessage={
                 locationFilter.trim()
@@ -2416,7 +2404,7 @@ const CustomerMaster = () => {
               }
               defaultColumnVisibility={defaultColumnVisibility}
               defaultDensity="compact"
-              className="customer-master-table [&_td]:!text-sm [&_th]:!text-xs [&_th]:!font-bold [&_th]:!uppercase [&_th]:!tracking-wide [&_tbody_tr:nth-child(even)]:bg-slate-50/80 [&_tbody_tr:hover]:bg-sky-50/70"
+              className="customer-master-table purchase-dashboard-table border-0"
               onRowContextMenu={handleRowContextMenu}
               showToolbar={false}
               showDensityToggle={false}
@@ -2429,7 +2417,7 @@ const CustomerMaster = () => {
           </div>
 
           {totalPages > 1 && (
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-white px-3 py-2">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-3 py-1.5">
               <p className="text-sm text-slate-500 tabular-nums">
                 Showing {startIndex + 1}–{Math.min(startIndex + ITEMS_PER_PAGE, filteredCount)} of{" "}
                 {filteredCount.toLocaleString("en-IN")} customers

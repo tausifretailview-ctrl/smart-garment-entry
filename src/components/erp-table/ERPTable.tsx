@@ -69,6 +69,48 @@ export interface ERPTableProps<T> {
   showColumnToggle?: boolean;
   /** "Reset" (column settings) inside the Columns menu instead of its own button. */
   resetInColumnsMenu?: boolean;
+  /**
+   * Hide a column when every row on screen is blank in it (null, "", "-", 0). Columns with no
+   * accessor are kept unless their meta has `isBlank(row)`; `meta.keepWhenBlank` always keeps one.
+   * Not saved: the column comes back as soon as one row has a value.
+   */
+  hideBlankColumns?: boolean;
+  /** Size columns to their content (auto table layout, one line per cell) instead of fixed widths. */
+  autoFitColumns?: boolean;
+}
+
+function isBlankCellValue(v: unknown): boolean {
+  if (v == null) return true;
+  if (typeof v === "number") return v === 0 || Number.isNaN(v);
+  if (typeof v === "string") {
+    const t = v.trim();
+    return t === "" || t === "-" || t === "—" || t === "0";
+  }
+  if (typeof v === "boolean") return v === false;
+  return false;
+}
+
+/** Ids of columns that are blank in every row (exported for tests). */
+export function findBlankColumnIds<T>(columns: ColumnDef<T, any>[], data: T[]): string[] {
+  if (data.length === 0) return [];
+  const out: string[] = [];
+  for (const col of columns) {
+    const c = col as any;
+    const id: string = c.id ?? c.accessorKey ?? "";
+    if (!id) continue;
+    const meta = c.meta ?? {};
+    if (meta.keepWhenBlank) continue;
+    let test: ((row: T, index: number) => boolean) | null = null;
+    if (typeof meta.isBlank === "function") test = (row) => meta.isBlank(row);
+    else if (typeof c.accessorFn === "function") test = (row, i) => isBlankCellValue(c.accessorFn(row, i));
+    else if (typeof c.accessorKey === "string") {
+      const path = (c.accessorKey as string).split(".");
+      test = (row) => isBlankCellValue(path.reduce<any>((o, k) => (o == null ? o : o[k]), row));
+    }
+    if (!test) continue;
+    if (data.every((row, i) => test!(row, i))) out.push(id);
+  }
+  return out;
 }
 
 export function ERPTable<T>({
@@ -97,6 +139,8 @@ export function ERPTable<T>({
   showColumnToggle = true,
   resetInColumnsMenu = false,
   fitToContainer = false,
+  hideBlankColumns = false,
+  autoFitColumns = false,
 }: ERPTableProps<T>) {
   const defaultColIds = useMemo(() => columns.map((c) => (c as any).accessorKey ?? (c as any).id ?? ""), [columns]);
 
@@ -106,12 +150,23 @@ export function ERPTable<T>({
     density: defaultDensity,
   });
 
+  const blankColumnIds = useMemo(
+    () => (hideBlankColumns && !isLoading ? findBlankColumnIds(columns, data) : []),
+    [hideBlankColumns, isLoading, columns, data]
+  );
+  const columnVisibility = useMemo(() => {
+    if (blankColumnIds.length === 0) return persistence.columnVisibility;
+    const v: Record<string, boolean> = { ...persistence.columnVisibility };
+    for (const id of blankColumnIds) v[id] = false;
+    return v;
+  }, [persistence.columnVisibility, blankColumnIds]);
+
   const table = useReactTable({
     data,
     columns,
     state: {
       columnOrder: persistence.columnOrder as ColumnOrderState,
-      columnVisibility: persistence.columnVisibility as VisibilityState,
+      columnVisibility: columnVisibility as VisibilityState,
       columnSizing: persistence.columnSizing as ColumnSizingState,
     },
     onColumnOrderChange: (updater) => {
@@ -119,8 +174,15 @@ export function ERPTable<T>({
       persistence.updateColumnOrder(newOrder);
     },
     onColumnVisibilityChange: (updater) => {
-      const newVis = typeof updater === "function" ? updater(persistence.columnVisibility) : updater;
-      persistence.updateColumnVisibility(newVis as Record<string, boolean>);
+      const newVis = { ...(typeof updater === "function" ? updater(columnVisibility) : updater) } as Record<string, boolean>;
+      // Auto-hidden blank columns are not the user's choice: keep their saved value unless the user turned them on.
+      for (const id of blankColumnIds) {
+        if (newVis[id] === false) {
+          if (id in persistence.columnVisibility) newVis[id] = persistence.columnVisibility[id];
+          else delete newVis[id];
+        }
+      }
+      persistence.updateColumnVisibility(newVis);
     },
     onColumnSizingChange: (updater) => {
       const newSizing = typeof updater === "function" ? updater(persistence.columnSizing) : updater;
@@ -177,8 +239,8 @@ export function ERPTable<T>({
     <div className={cn("space-y-0", className)}>
       {renderToolbar ? renderToolbar(toolbarElement) : showToolbar && <div className="mb-2">{toolbarElement}</div>}
 
-      <div className={cn("border border-border rounded-md overflow-hidden", fitToContainer && "overflow-x-hidden")}>
-        <div className={cn(fitToContainer ? "overflow-x-hidden" : "overflow-x-auto")}>
+      <div className={cn("border border-border rounded-md overflow-hidden", fitToContainer && !autoFitColumns && "overflow-x-hidden")}>
+        <div className={cn(fitToContainer && !autoFitColumns ? "overflow-x-hidden" : "overflow-x-auto")}>
           <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
@@ -187,12 +249,16 @@ export function ERPTable<T>({
           >
             <table
               data-keynav="cells"
-              className="w-full erp-desktop-table"
-              style={{
-                tableLayout: "fixed",
-                width: fitToContainer ? "100%" : "max-content",
-                minWidth: fitToContainer ? undefined : "100%",
-              }}
+              className={cn("w-full erp-desktop-table", autoFitColumns && "erp-autofit-table")}
+              style={
+                autoFitColumns
+                  ? { tableLayout: "auto", width: "100%" }
+                  : {
+                      tableLayout: "fixed",
+                      width: fitToContainer ? "100%" : "max-content",
+                      minWidth: fitToContainer ? undefined : "100%",
+                    }
+              }
             >
               <thead className="sticky top-0 z-20 bg-black text-white">
                 {headerGroups.map((headerGroup) => (
@@ -207,6 +273,7 @@ export function ERPTable<T>({
                           header={header}
                           isSticky={stickyFirstColumn && idx === 0}
                           density={persistence.density}
+                          autoWidth={autoFitColumns}
                         />
                       ))}
                     </SortableContext>
@@ -272,7 +339,7 @@ export function ERPTable<T>({
                             <td
                               key={cell.id}
                               style={{
-                                width: cell.column.getSize(),
+                                width: autoFitColumns ? undefined : cell.column.getSize(),
                                 ...(((cell.column.columnDef as any).meta as any)?.stickyRight
                                   ? { position: 'sticky', right: 0, zIndex: 5 }
                                   : {}),

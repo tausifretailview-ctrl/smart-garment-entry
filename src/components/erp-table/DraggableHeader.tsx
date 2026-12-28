@@ -9,9 +9,11 @@ interface DraggableHeaderProps<T> {
   header: Header<T, unknown>;
   isSticky?: boolean;
   density: "compact" | "comfortable";
+  /** Table sizes columns to content: no fixed width, no resize handle. */
+  autoWidth?: boolean;
 }
 
-export function DraggableHeader<T>({ header, isSticky, density }: DraggableHeaderProps<T>) {
+export function DraggableHeader<T>({ header, isSticky, density, autoWidth = false }: DraggableHeaderProps<T>) {
   const {
     attributes,
     listeners,
@@ -25,8 +27,8 @@ export function DraggableHeader<T>({ header, isSticky, density }: DraggableHeade
     transform: CSS.Translate.toString(transform),
     transition,
     opacity: isDragging ? 0.5 : 1,
-    width: header.getSize(),
-    minWidth: header.column.columnDef.minSize ?? 60,
+    width: autoWidth ? undefined : header.getSize(),
+    minWidth: autoWidth ? undefined : header.column.columnDef.minSize ?? 60,
     position: isSticky ? "sticky" : "relative",
     left: isSticky ? 0 : undefined,
     zIndex: isSticky ? 15 : isDragging ? 10 : 1,
@@ -71,14 +73,14 @@ export function DraggableHeader<T>({ header, isSticky, density }: DraggableHeade
         </span>
       </div>
       {/* Resize handle */}
-      <div
+      {!autoWidth && <div
         onMouseDown={onResize}
         onTouchStart={header.getResizeHandler()}
         className={cn(
           "erp-col-resize-handle",
           header.column.getIsResizing() && "resizing"
         )}
-      />
+      />}
     </th>
   );
 }

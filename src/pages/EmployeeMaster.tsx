@@ -7,7 +7,6 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { DASHBOARD_TAB_RETURN_QUERY_OPTIONS } from "@/lib/dashboardQueryOptions";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
-import { BackToDashboard } from "@/components/BackToDashboard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -646,6 +645,7 @@ const EmployeeMaster = () => {
             Disabled
           </Badge>
         ),
+      meta: { isBlank: (e: Employee) => !e.field_sales_access },
       size: 190,
     },
     ...(mfgOn
@@ -690,6 +690,7 @@ const EmployeeMaster = () => {
               </div>
             );
           },
+          meta: { isBlank: (e: Employee) => !e.mfg_app_access },
           size: 200,
         } as ColumnDef<Employee, unknown>]
       : []),
@@ -728,6 +729,7 @@ const EmployeeMaster = () => {
         ) : (
           <Badge variant="outline" className="text-sm text-muted-foreground px-2.5 py-0.5">Disabled</Badge>
         ),
+      meta: { isBlank: (e: Employee) => !e.dispatch_app_access },
       size: 180,
     },
     {
@@ -765,29 +767,24 @@ const EmployeeMaster = () => {
   ], [orgUsers, mfgOn, mfgOptions, currentOrganization?.slug, currentOrganization?.name]);
 
   return (
-    <div className="employee-master-workspace flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-50 px-2 py-2 sm:px-3">
-      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2">
-        <div className="shrink-0 space-y-1">
-          <div className="[&_button]:mb-0">
-            <BackToDashboard />
-          </div>
-          <h1 className="text-2xl font-bold leading-none tracking-tight text-blue-700">Employee Master</h1>
-          <p className="text-sm text-muted-foreground">Manage staff, commissions, and field sales access.</p>
-        </div>
-
-        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 p-0 shadow-sm">
-          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-100 bg-white px-3 py-2.5">
-            <span className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-sm font-medium tabular-nums text-slate-600">
-              {employees.length} records
+    <div className="employee-master-workspace erp-master-list flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]">
+      <div className="erp-dashboard-readable erp-grid-dashboard flex min-h-0 w-full min-w-0 flex-1 flex-col gap-[6px]">
+        <Card className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-300 bg-white p-0 shadow-[0_1px_2px_rgba(15,23,42,0.06)]">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-[6px]">
+            <h1 className="text-[20px] font-bold leading-7 tracking-tight text-slate-900 whitespace-nowrap">Employee Master</h1>
+            <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-[14px] font-semibold tabular-nums text-slate-600">
+              {filteredEmployees.length === employees.length
+                ? `${employees.length} records`
+                : `${filteredEmployees.length} of ${employees.length}`}
             </span>
 
-            <div className="relative min-w-[220px] max-w-full flex-1 sm:max-w-md md:max-w-xl">
-              <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+            <div className="relative w-72 min-w-[200px] max-w-full xl:w-96">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder="SEARCH EMPLOYEES..."
+                placeholder="Search name, designation, phone…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-11 border-slate-200 bg-slate-50 pl-10 text-base uppercase placeholder:normal-case focus:bg-white"
+                className="h-9 border-slate-300 bg-slate-50 pl-9 text-[15px] uppercase placeholder:normal-case focus:bg-white"
               />
             </div>
 
@@ -807,8 +804,8 @@ const EmployeeMaster = () => {
                 }}
               >
                 <DialogTrigger asChild>
-                  <Button className="h-11 px-4 text-base">
-                    <Plus className="h-5 w-5 mr-2" />
+                  <Button className="h-9 gap-1.5 px-3.5 text-[14px] font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm">
+                    <Plus className="h-4 w-4" />
                     Add Employee
                   </Button>
                 </DialogTrigger>
@@ -1199,16 +1196,15 @@ const EmployeeMaster = () => {
               data={filteredEmployees}
               stickyFirstColumn={false}
               fitToContainer
+              autoFitColumns
+              hideBlankColumns
               isLoading={isLoading}
               emptyMessage="No employees found"
-              defaultDensity="comfortable"
+              defaultDensity="compact"
+              showDensityToggle={false}
               showToolbar={false}
               onRowContextMenu={handleRowContextMenu}
-              className={cn(
-                "employee-master-table border-0 [&_.border]:border-0",
-                "[&_td]:!text-base [&_th]:!text-sm [&_th]:!font-bold [&_th]:!uppercase [&_th]:!tracking-wide",
-                "[&_tbody_tr:nth-child(even)]:bg-slate-50/80 [&_tbody_tr:hover]:bg-sky-50/70",
-              )}
+              className="employee-master-table purchase-dashboard-table border-0"
               renderToolbar={(toolbar) => {
                 const el = document.getElementById("erp-toolbar-portal-employee");
                 return el ? createPortal(toolbar, el) : toolbar;
