@@ -67,11 +67,17 @@ describe("stock transfer scan list", () => {
       to_name: "Studio",
       notes: null,
       cancelled: false,
-      items: [{ product_name: "<Shirt>", barcode: "1", size: "M", color: null, qty: 2, unit_cost: 250, line_value: 500 }],
+      items: [
+        { product_name: "<Shirt>", barcode: "1", size: "M", color: null, qty: 2, unit_cost: 250, line_value: 500, sale_price: 399 },
+      ],
     });
     expect(html).toContain("A &amp; B");
     expect(html).toContain("&lt;Shirt&gt;");
-    expect(html).toContain("500.00");
+    expect(html).toContain("Sale Price");
+    expect(html).toContain("399.00");
+    expect(html).toContain("798.00");
+    expect(html).not.toContain("250.00");
+    expect(html).not.toContain(">Cost<");
   });
 });
 

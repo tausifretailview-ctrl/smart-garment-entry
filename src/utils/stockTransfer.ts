@@ -78,6 +78,8 @@ export interface TransferNoteItem {
   qty: number;
   unit_cost: number;
   line_value: number;
+  /** Sale price of the sent size (product_variants.sale_price). The note prints this, never the cost. */
+  sale_price?: number | null;
 }
 
 export interface TransferNoteData {
@@ -102,10 +104,13 @@ const esc = (s: unknown) =>
 const money = (n: number) =>
   (Number(n) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** A4 transfer note (delivery slip that travels with the goods). */
+/** Line value on the note: qty × sale price (purchase cost is not printed). */
+const saleValue = (i: TransferNoteItem) => Math.round((Number(i.qty) || 0) * (Number(i.sale_price) || 0) * 100) / 100;
+
+/** A4 transfer note (delivery slip that travels with the goods). Shows sale price, not purchase cost. */
 export function buildTransferNoteHtml(d: TransferNoteData): string {
   const totalQty = d.items.reduce((s, i) => s + (Number(i.qty) || 0), 0);
-  const totalValue = d.items.reduce((s, i) => s + (Number(i.line_value) || 0), 0);
+  const totalValue = d.items.reduce((s, i) => s + saleValue(i), 0);
   const date = new Date(d.transfer_date);
   const dateText = Number.isNaN(date.getTime())
     ? ""
@@ -115,7 +120,7 @@ export function buildTransferNoteHtml(d: TransferNoteData): string {
       (i, idx) => `<tr>
 <td>${idx + 1}</td><td>${esc(i.product_name)}</td><td>${esc(i.barcode)}</td>
 <td>${esc(i.size)}</td><td>${esc(i.color)}</td>
-<td class="r">${esc(i.qty)}</td><td class="r">${money(i.unit_cost)}</td><td class="r">${money(i.line_value)}</td>
+<td class="r">${esc(i.qty)}</td><td class="r">${money(Number(i.sale_price) || 0)}</td><td class="r">${money(saleValue(i))}</td>
 </tr>`,
     )
     .join("");
@@ -144,7 +149,7 @@ ${d.status_text ? `<div class="cancel">${esc(d.status_text)}</div>` : d.cancelle
 <div class="box"><b>To shop</b>${esc(d.to_name)}</div>
 </div>
 <table><thead><tr><th>#</th><th>Item</th><th>Barcode</th><th>Size</th><th>Colour</th>
-<th class="r">Qty</th><th class="r">Cost</th><th class="r">Value</th></tr></thead>
+<th class="r">Qty</th><th class="r">Sale Price</th><th class="r">Value</th></tr></thead>
 <tbody>${rows}</tbody>
 <tfoot><tr><td colspan="5">Total</td><td class="r">${totalQty}</td><td></td><td class="r">${money(totalValue)}</td></tr></tfoot>
 </table>
