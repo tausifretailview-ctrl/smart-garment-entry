@@ -42,9 +42,20 @@ test("Purchase Order: scan twice adds qty, discount and round off, Save & Print 
   }
   await expect(page.getByLabel("Qty COTTON SHIRT - PEPE - SLIM M")).toHaveValue("2");
 
+  // Search works like the Purchase Bill: one row per article (2 sizes), picking opens the size window.
   await search.fill("denim");
-  await expect(page.getByTestId("po-search-results")).toContainText("DENIM JEANS");
-  await page.getByTestId("po-search-results").getByRole("button").first().click();
+  const results = page.getByTestId("po-search-results");
+  await expect(results).toContainText("DENIM JEANS");
+  await expect(results).toContainText("2 sizes");
+  await expect(results.getByRole("button", { name: /DENIM JEANS/ })).toHaveCount(1);
+  if (shots) await page.screenshot({ path: `${shots}/search.png` });
+  await results.getByRole("button", { name: /DENIM JEANS/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("Order Size-wise Qty");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await search.fill("200030");
+  await search.press("Enter");
+  await expect(search).toHaveValue("");
   await page.getByLabel("Qty DENIM JEANS - LEVIS - 511 30").fill("6");
   await page.getByLabel("Disc % DENIM JEANS - LEVIS - 511 30").fill("10");
   await page.getByLabel("Bill discount").fill("100");
