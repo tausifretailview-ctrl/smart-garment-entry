@@ -731,7 +731,7 @@ const UserRights = () => {
           {ownerOptInMode ? (
             <RightsSection
               title="Extra main menus for this admin"
-              hint="This admin has full access. Dispatch and Delivery Status are hidden by default, even for admins: switch on to show them in this login's main menu. Each switch saves at once."
+              hint="This admin has full access. Dispatch and Delivery Status are hidden by default, even for admins: switch on to show them in this login's main menu. Delivery Status is not shown to a login that has Dispatch. Each switch saves at once."
               testId="user-rights-owner-opt-in"
             >
               <div className="grid grid-cols-1 divide-y md:grid-cols-2 md:divide-y-0">

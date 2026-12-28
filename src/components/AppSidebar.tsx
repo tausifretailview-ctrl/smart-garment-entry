@@ -197,7 +197,7 @@ export function AppSidebar() {
   // turns them on for this login (owner included, Dec 2026).
   const showDispatch = hasOptInMenu("dispatch");
   const showDeliveryStatus = hasOptInMenu("delivery");
-  const dispatchPending = useDispatchPending(showDispatch || showDeliveryStatus);
+  const dispatchPending = useDispatchPending(showDispatch);
   const showAccountTally =
     (isAdminPermissions || hasMainMenuAccess("reports")) && (isAdminPermissions || hasMenuAccess("daily_tally"));
   const pendingDayClose = usePosPendingDayClose();
@@ -1557,7 +1557,9 @@ export function AppSidebar() {
           </SidebarGroup>
         )}
 
-        {/* Delivery Status: off until User Rights → Delivery Status is ticked for this login. */}
+        {/* Delivery Status: off until User Rights → Delivery Status is ticked for this login, and
+            hidden while the login has Dispatch (separate process). No red count: it showed
+            Dispatch's pending number. */}
         {showDeliveryStatus && (
           <SidebarGroup>
             <SidebarMenu>
@@ -1566,7 +1568,6 @@ export function AppSidebar() {
                   <NavLink to="/delivery-dashboard" className="flex items-center gap-2 group">
                     <PackageCheck className="h-4 w-4 sidebar-icon text-primary" />
                     {open && <span className="font-bold text-sidebar-foreground group-hover:text-primary">Delivery Status</span>}
-                    <MenuCountBadge count={dispatchPending} label="waiting for dispatch" testId="delivery-status-badge" />
                   </NavLink>
                 </SidebarMenuButton>
               </SidebarMenuItem>

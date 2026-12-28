@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { isMenuPermissionGranted } from "@/lib/menuPermissions";
-import { isOptInMenuOn, type OptInMainMenu } from "@/lib/optInMenus";
+import { isOptInMenuShown, type OptInMainMenu } from "@/lib/optInMenus";
 import { acquireSharedChannel } from "@/lib/sharedRealtimeChannel";
 
 interface UserPermissions {
@@ -118,8 +118,9 @@ export const useUserPermissions = () => {
   };
 
   // Dispatch / Delivery Status: hidden until User Rights gives them to this login, even the owner.
+  // Delivery Status stays hidden while the login has Dispatch (Dec 2026).
   const hasOptInMenu = (menuId: OptInMainMenu): boolean =>
-    isOptInMenuOn(menuId, permissions, currentOrganization?.settings, userId);
+    isOptInMenuShown(menuId, permissions, currentOrganization?.settings, userId);
 
   // Check if user is admin with full access (only when no custom permissions are set)
   const isAdmin = organizationRole === "admin" && permissions === null;
