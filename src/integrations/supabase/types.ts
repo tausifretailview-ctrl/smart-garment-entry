@@ -7179,6 +7179,7 @@ export type Database = {
           share_barcodes: boolean
           share_customers: boolean
           share_points: boolean
+          share_products: boolean
           share_stock: boolean
           share_suppliers: boolean
           share_whatsapp: boolean
@@ -7195,6 +7196,7 @@ export type Database = {
           share_barcodes?: boolean
           share_customers?: boolean
           share_points?: boolean
+          share_products?: boolean
           share_stock?: boolean
           share_suppliers?: boolean
           share_whatsapp?: boolean
@@ -7210,6 +7212,7 @@ export type Database = {
           share_barcodes?: boolean
           share_customers?: boolean
           share_points?: boolean
+          share_products?: boolean
           share_stock?: boolean
           share_suppliers?: boolean
           share_whatsapp?: boolean
@@ -18696,6 +18699,7 @@ export type Database = {
         Args: { p_organization_ids: string[] }
         Returns: undefined
       }
+      org_items_group: { Args: { p_shop: string }; Returns: string }
       org_stock_group: { Args: { p_shop: string }; Returns: string }
       peek_fee_receipt_number: {
         Args: {
@@ -19305,6 +19309,10 @@ export type Database = {
         }
         Returns: Json
       }
+      set_org_group_products: {
+        Args: { p_organization_id: string; p_share: boolean }
+        Returns: Json
+      }
       set_org_group_stock: {
         Args: { p_organization_id: string; p_share: boolean }
         Returns: Json
@@ -19419,6 +19427,18 @@ export type Database = {
           p_lines: Json
           p_message: string
           p_product_id: string
+          p_slug: string
+        }
+        Returns: Json
+      }
+      submit_public_storefront_order_online: {
+        Args: {
+          p_customer_name: string
+          p_customer_phone: string
+          p_lines: Json
+          p_message: string
+          p_product_id: string
+          p_shopper: Json
           p_slug: string
         }
         Returns: Json
