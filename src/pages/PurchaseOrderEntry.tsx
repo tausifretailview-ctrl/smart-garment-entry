@@ -1,7 +1,6 @@
-import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { reportIfFails } from "@/lib/reportIfFails";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useSettings } from "@/hooks/useSettings";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -15,8 +14,21 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CalendarIcon, Check, ChevronLeft, ClipboardList, Loader2, Plus, Printer, Search, Trash2 } from "lucide-react";
 import { format } from "date-fns";
-import { cn, sortSearchResults } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { SizeGridDialog } from "@/components/SizeGridDialog";
+import { PurchaseColourSizeMatrixDialog } from "@/components/purchase/PurchaseColourSizeMatrixDialog";
+import { PurchaseToolbarSearchDropdown } from "@/components/purchase/PurchaseSearchResults";
+import { readWholesalePurchaseOptions } from "@/utils/wholesalePurchaseOptions";
+import { filterVariantsToTier, purchaseGroupTierFilter } from "@/utils/purchaseProductSearchGroup";
+import { buildStockByColorSize } from "@/utils/stockByColorSize";
+import { getSizeGroupsByIds } from "@/lib/data/sizeGroups";
+import { fetchPurchaseVariantsForProducts, type PurchaseVariantRow } from "@/lib/data/purchaseVariantLookups";
+import {
+  purchaseOrderRowFromVariant,
+  searchPurchaseOrderProducts,
+  type PurchaseOrderSearchResult,
+  type PurchaseOrderSearchRow,
+} from "@/lib/data/purchaseOrderSearch";
 import { useToast } from "@/hooks/use-toast";
 import { z } from "zod";
 import { useForm } from "react-hook-form";
@@ -144,6 +156,8 @@ export default function PurchaseOrderEntry() {
   const [sizeGridProduct, setSizeGridProduct] = useState<any>(null);
   const [sizeGridVariants, setSizeGridVariants] = useState<any[]>([]);
   const [sizeGridLoading, setSizeGridLoading] = useState(false);
+  const [sizeGridStock, setSizeGridStock] = useState<Record<string, number> | undefined>(undefined);
+  const [sizeGridGroupNames, setSizeGridGroupNames] = useState<Record<string, string>>({});
   const [showDraftDialog, setShowDraftDialog] = useState(false);
 
   // Draft save hook
@@ -354,83 +368,66 @@ export default function PurchaseOrderEntry() {
     }
   };
 
-  // Product search
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  // Product search: same search as the Purchase Bill, with the shop's Settings → Purchase options
+  // (Dec 2026, Tausif: "Purchase orders search similar to purchase search as per organisation setting").
+  const queryClient = useQueryClient();
+  const wholesaleOpts = useMemo(() => readWholesalePurchaseOptions(settings?.purchase_settings), [settings?.purchase_settings]);
+  const purchaseShowMrp = (settings?.purchase_settings as any)?.show_mrp === true;
+  const [searchResults, setSearchResults] = useState<PurchaseOrderSearchRow[]>([]);
+  const [searchRows, setSearchRows] = useState<PurchaseOrderSearchRow[]>([]);
   const searchAbortControllerRef = useRef<AbortController | null>(null);
 
-  const searchProducts = async (query: string): Promise<SearchResult[]> => {
+  const searchProducts = async (query: string): Promise<PurchaseOrderSearchResult> => {
+    const empty: PurchaseOrderSearchResult = { rows: [], grouped: [] };
     if (searchAbortControllerRef.current) {
       searchAbortControllerRef.current.abort();
     }
     searchAbortControllerRef.current = new AbortController();
     const currentController = searchAbortControllerRef.current;
 
-    if (!query || query.length < 1) {
+    if (!query || query.length < 1 || !currentOrganization?.id) {
       setSearchResults([]);
-      return [];
+      setSearchRows([]);
+      return empty;
     }
 
     setSearching(true);
     try {
-      const { data: matchingProducts } = await supabase
-        .from("products")
-        .select("id, size_group_id")
-        .is("deleted_at", null)
-        .or(`product_name.ilike.${pgFilterValue(`%${query}%`)},brand.ilike.${pgFilterValue(`%${query}%`)},style.ilike.${pgFilterValue(`%${query}%`)}`);
-
-      if (currentController.signal.aborted) return [];
-
-      const productIds = matchingProducts?.map(p => p.id) || [];
-
-      let variantsQuery = supabase
-        .from("product_variants")
-        .select(`
-          id, size, pur_price, sale_price, mrp, barcode, active, color, product_id,
-          products (id, product_name, brand, category, style, color, hsn_code, gst_per, default_pur_price)
-        `)
-        .eq("organization_id", currentOrganization?.id)
-        .eq("active", true)
-        .is("deleted_at", null);
-
-      if (productIds.length > 0) {
-        variantsQuery = variantsQuery.or(`barcode.ilike.${pgFilterValue(`%${query}%`)},product_id.in.(${productIds.join(",")})`);
-      } else {
-        variantsQuery = variantsQuery.ilike("barcode", `%${query}%`);
-      }
-
-      const { data, error } = await variantsQuery;
-      if (currentController.signal.aborted) return [];
-      if (error) throw error;
-
-      const formattedResults: SearchResult[] = (data || []).map((v: any) => ({
-        variantId: v.id,
-        productId: v.products?.id || v.product_id || "",
-        productName: v.products?.product_name || "",
-        brand: v.products?.brand || "",
-        style: v.products?.style || "",
-        size: v.size,
-        barcode: v.barcode,
-        purPrice: v.pur_price || v.products?.default_pur_price || 0,
-        gstPercent: v.products?.gst_per || 0,
-        hsnCode: v.products?.hsn_code || "",
-        color: v.color || v.products?.color || "",
-      }));
-
-      const sortedResults = sortSearchResults(
-        formattedResults,
-        query,
-        { productName: 'productName', barcode: 'barcode', style: 'style' }
-      ).slice(0, 100);
-      setSearchResults(sortedResults);
+      const res = await searchPurchaseOrderProducts(queryClient, currentOrganization.id, query, {
+        searchNameOnly: wholesaleOpts.searchNameOnly,
+        showMrp: purchaseShowMrp,
+        isAborted: () => currentController.signal.aborted,
+      });
+      if (!res || currentController.signal.aborted) return empty;
+      setSearchRows(res.rows);
+      setSearchResults(res.grouped);
       setHighlight(0);
-      return sortedResults;
+      return res;
     } catch (error) {
       console.error("Product search error:", error);
-      return [];
+      return empty;
     } finally {
       if (!currentController.signal.aborted) setSearching(false);
     }
   };
+
+  /** Line name: product - brand - style, or the name only when the shop hides brand/style on purchase. */
+  const lineSourceFromRow = useCallback(
+    (r: PurchaseOrderSearchRow): SearchResult => ({
+      variantId: r.id,
+      productId: r.product_id,
+      productName: r.product_name,
+      brand: wholesaleOpts.hideCategoryStyleBrand ? "" : r.brand,
+      style: wholesaleOpts.hideCategoryStyleBrand ? "" : r.style,
+      size: r.size,
+      barcode: r.barcode,
+      purPrice: r.pur_price,
+      gstPercent: r.gst_per,
+      hsnCode: r.hsn_code,
+      color: r.color,
+    }),
+    [wholesaleOpts.hideCategoryStyleBrand],
+  );
 
   const displayName = (r: { productName: string; brand?: string; style?: string }) =>
     `${r.productName}${r.brand ? ` - ${r.brand}` : ''}${r.style ? ` - ${r.style}` : ''}`;
@@ -470,26 +467,53 @@ export default function PurchaseOrderEntry() {
     });
   }, [taxType]);
 
-  const openSizeGrid = async (result: SearchResult) => {
+  /** Every size of the picked row: all its products (size groups), only the row's MRP / rate tier. */
+  const loadRowSizes = async (row: PurchaseOrderSearchRow) => {
+    if (!currentOrganization?.id) return [];
+    const ids = row.groupedProductIds?.length ? row.groupedProductIds : [row.product_id];
+    const data = await fetchPurchaseVariantsForProducts(currentOrganization.id, ids);
+    return filterVariantsToTier(data, purchaseGroupTierFilter(row)) as PurchaseVariantRow[];
+  };
+
+  const sizeGridRowsRef = useRef<Map<string, PurchaseVariantRow>>(new Map());
+
+  const openSizeGrid = async (row: PurchaseOrderSearchRow) => {
     setSizeGridLoading(true);
     setSizeGridProduct({
-      id: result.productId,
-      product_name: displayName(result),
-      gst_per: result.gstPercent,
-      hsn_code: result.hsnCode,
-      default_pur_price: result.purPrice,
+      id: row.product_id,
+      product_name: wholesaleOpts.hideCategoryStyleBrand ? row.product_name : displayName({ productName: row.product_name, brand: row.brand, style: row.style }),
+      gst_per: row.gst_per,
+      hsn_code: row.hsn_code,
+      default_pur_price: row.pur_price,
     });
     setSizeGridVariants([]);
+    setSizeGridStock(undefined);
+    setSizeGridGroupNames({});
     setShowSizeGrid(true);
     try {
-      const { data, error } = await supabase
-        .from("product_variants")
-        .select("id, size, color, barcode, pur_price, sale_price, mrp, stock_qty, product_id")
-        .eq("product_id", result.productId)
-        .eq("active", true)
-        .is("deleted_at", null);
-      if (error) throw error;
-      setSizeGridVariants(data || []);
+      const data = await loadRowSizes(row);
+      if (data.length === 0) throw new Error("No sizes found for this product");
+      sizeGridRowsRef.current = new Map(data.map((v) => [String(v.id), v]));
+      const groupIds = [...new Set(data.map((v) => v.products?.size_group_id).filter(Boolean) as string[])];
+      if (groupIds.length > 0 && currentOrganization?.id) {
+        const groups = await getSizeGroupsByIds(queryClient, currentOrganization.id, groupIds);
+        setSizeGridGroupNames(Object.fromEntries(groupIds.map((gid) => [gid, String((groups.get(gid) as any)?.group_name || "—")])));
+      }
+      setSizeGridStock(buildStockByColorSize(data));
+      setSizeGridVariants(
+        data.map((v) => ({
+          id: v.id,
+          size: v.size,
+          color: v.color || v.products?.color || "",
+          barcode: v.barcode,
+          pur_price: v.pur_price,
+          sale_price: v.sale_price,
+          mrp: v.mrp,
+          stock_qty: v.stock_qty,
+          product_id: v.product_id,
+          size_group_id: v.products?.size_group_id || null,
+        })),
+      );
     } catch (e: any) {
       toast({ title: "Error", description: e?.message || "Could not load sizes", variant: "destructive" });
       setShowSizeGrid(false);
@@ -499,39 +523,40 @@ export default function PurchaseOrderEntry() {
   };
 
   const handleSizeGridConfirm = (items: Array<{ variant: any; qty: number }>) => {
-    const p = sizeGridProduct;
     for (const { variant, qty } of items) {
       if (!qty || qty <= 0 || variant.isCustomSize) continue;
-      addVariantLine(
-        {
-          variantId: variant.id,
-          productId: p?.id || variant.product_id,
-          productName: p?.product_name || "",
-          brand: "",
-          style: "",
-          size: variant.size,
-          barcode: variant.barcode || "",
-          purPrice: Number(variant.pur_price) || Number(p?.default_pur_price) || 0,
-          gstPercent: Number(p?.gst_per) || 0,
-          hsnCode: p?.hsn_code || "",
-          color: variant.color || "",
-        },
-        qty,
-      );
+      const full = sizeGridRowsRef.current.get(String(variant.id));
+      if (!full) continue;
+      addVariantLine(lineSourceFromRow(purchaseOrderRowFromVariant(full)), qty);
     }
     setShowSizeGrid(false);
     searchInputRef.current?.focus();
   };
 
-  const handleProductSelect = (result: SearchResult) => {
+  /** "+ All variants": every size of the row, qty 1 each (as on the Purchase Bill). */
+  const addAllVariants = async (row: PurchaseOrderSearchRow) => {
     setSearchInput("");
     setSearchResults([]);
     setSearchOpen(false);
-    if (entryMode === "grid") {
-      void openSizeGrid(result);
+    try {
+      const data = await loadRowSizes(row);
+      for (const v of data) addVariantLine(lineSourceFromRow(purchaseOrderRowFromVariant(v)), 1);
+    } catch (e: any) {
+      toast({ title: "Error", description: e?.message || "Could not load sizes", variant: "destructive" });
+    }
+    searchInputRef.current?.focus();
+  };
+
+  const handleProductSelect = (row: PurchaseOrderSearchRow) => {
+    setSearchInput("");
+    setSearchResults([]);
+    setSearchOpen(false);
+    // Grid on, or the row holds several sizes: the size window (as on the Purchase Bill).
+    if (entryMode === "grid" || (row.groupedVariantCount ?? 1) > 1) {
+      void openSizeGrid(row);
       return;
     }
-    addVariantLine(result);
+    addVariantLine(lineSourceFromRow(row));
     searchInputRef.current?.focus();
   };
 
@@ -550,22 +575,24 @@ export default function PurchaseOrderEntry() {
       const q = e.currentTarget.value.trim();
       if (!q) return;
       // A scanned barcode adds at once (always one size, even in Grid mode).
-      const exact = (r: SearchResult[]) => r.find((x) => x.barcode && x.barcode.toLowerCase() === q.toLowerCase());
+      const exact = (r: PurchaseOrderSearchRow[]) => r.find((x) => x.barcode && x.barcode.toLowerCase() === q.toLowerCase());
       // A scanner types and presses Enter before the search for the typed text has answered.
-      let hit = exact(searchResults);
-      let results = searchResults;
+      let hit = exact(searchRows);
+      let grouped = searchResults;
       if (!hit) {
-        results = await searchProducts(q);
-        hit = exact(results);
+        const res = await searchProducts(q);
+        hit = exact(res.rows);
+        grouped = res.grouped;
       }
       if (hit) {
-        addVariantLine(hit);
+        addVariantLine(lineSourceFromRow(hit));
         setSearchInput("");
         setSearchResults([]);
+        setSearchRows([]);
         setSearchOpen(false);
         return;
       }
-      const pick = results[Math.min(highlight, results.length - 1)];
+      const pick = grouped[Math.min(highlight, grouped.length - 1)];
       if (pick) handleProductSelect(pick);
     }
   };
@@ -947,36 +974,21 @@ export default function PurchaseOrderEntry() {
             />
             {searching && <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-teal-600" />}
             {searchOpen && searchInput.trim() !== "" && (
-              <div
-                className="absolute left-0 right-0 top-[calc(100%+4px)] z-50 max-h-[360px] overflow-auto rounded-md border border-teal-200 bg-white shadow-xl"
-                data-testid="po-search-results"
-              >
+              <div data-testid="po-search-results">
                 {searchResults.length === 0 ? (
-                  <div className="px-4 py-3 text-[14px] text-slate-500">{searching ? "Searching…" : "No products found"}</div>
+                  <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-50 rounded-md border border-teal-200 bg-white px-4 py-3 text-[14px] text-slate-500 shadow-xl">
+                    {searching ? "Searching…" : "No products found"}
+                  </div>
                 ) : (
-                  searchResults.map((r, i) => (
-                    <button
-                      key={r.variantId}
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onMouseEnter={() => setHighlight(i)}
-                      onClick={() => handleProductSelect(r)}
-                      className={cn(
-                        "flex w-full items-center gap-3 border-b border-slate-100 px-3 py-2 text-left",
-                        i === highlight ? "bg-teal-700 text-white" : "hover:bg-teal-50",
-                      )}
-                    >
-                      <span className="flex-1 min-w-0">
-                        <span className="block truncate text-[15px] font-bold">{displayName(r)}</span>
-                        <span className={cn("block text-[12.5px]", i === highlight ? "text-teal-100" : "text-slate-500")}>
-                          {r.color ? `${r.color} · ` : ""}Size {r.size || "-"} · {r.barcode || "no barcode"}
-                        </span>
-                      </span>
-                      <span className={cn("shrink-0 font-mono text-[14px] font-bold", i === highlight ? "text-amber-200" : "text-teal-800")}>
-                        ₹{Number(r.purPrice || 0).toLocaleString("en-IN")}
-                      </span>
-                    </button>
-                  ))
+                  <PurchaseToolbarSearchDropdown
+                    results={searchResults}
+                    selectedIndex={highlight}
+                    onHoverIndex={setHighlight}
+                    onSelect={handleProductSelect}
+                    onAddAllVariants={(r) => void addAllVariants(r)}
+                    nameOnly={wholesaleOpts.searchNameOnly}
+                    hideCategoryStyleBrand={wholesaleOpts.hideCategoryStyleBrand}
+                  />
                 )}
               </div>
             )}
@@ -1217,20 +1229,36 @@ export default function PurchaseOrderEntry() {
         </div>
       </footer>
 
-      <SizeGridDialog
-        open={showSizeGrid}
-        onClose={() => { setShowSizeGrid(false); setSizeGridLoading(false); }}
-        product={sizeGridProduct}
-        variants={sizeGridVariants}
-        onConfirm={handleSizeGridConfirm}
-        showStock
-        validateStock={false}
-        title="Order Size-wise Qty"
-        allowCustomSizes={false}
-        allowAddColor={false}
-        allowMultiColor
-        isLoading={sizeGridLoading}
-      />
+      {wholesaleOpts.matrixQtyWindow ? (
+        <PurchaseColourSizeMatrixDialog
+          open={showSizeGrid}
+          onClose={() => { setShowSizeGrid(false); setSizeGridLoading(false); }}
+          product={sizeGridProduct}
+          variants={sizeGridVariants}
+          onConfirm={(items) => handleSizeGridConfirm(items)}
+          stockByKey={sizeGridStock}
+          sizeGroupNames={sizeGridGroupNames}
+          allowAddColor={false}
+          showMrp={purchaseShowMrp}
+          isLoading={sizeGridLoading}
+        />
+      ) : (
+        <SizeGridDialog
+          open={showSizeGrid}
+          onClose={() => { setShowSizeGrid(false); setSizeGridLoading(false); }}
+          product={sizeGridProduct}
+          variants={sizeGridVariants}
+          onConfirm={handleSizeGridConfirm}
+          showStock
+          validateStock={false}
+          title="Order Size-wise Qty"
+          allowCustomSizes={false}
+          allowAddColor={false}
+          allowMultiColor
+          isLoading={sizeGridLoading}
+          sizeGroupNames={sizeGridGroupNames}
+        />
+      )}
 
       {printOrder && (
         <PrintPurchaseOrderDialog
