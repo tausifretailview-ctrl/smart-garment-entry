@@ -51,3 +51,13 @@ describe("sale price code on labels", () => {
     expect(mergePRNTemplate("P={PRICE} S={SALEPRICE}", { salePrice: 350, salePriceCode: "IRS" })).toBe("P=IRS S=IRS");
   });
 });
+
+describe("Sale Code label field", () => {
+  it("prints the letters, blank when the setting is off", () => {
+    const base = { product_name: "TEE", brand: "", category: "", color: "", style: "", size: "M", sale_price: 350, barcode: "1", bill_number: "" } as LabelItem;
+    expect(getLabelFieldRawContent("saleCode", { ...base, sale_price_code: "IRS" })).toBe("IRS");
+    expect(getLabelFieldRawContent("saleCode", base)).toBe("");
+    expect(isLabelFieldDataEmpty("saleCode", base)).toBe(true);
+    expect(mergePRNTemplate("C={SALECODE}", { salePriceCode: "IRS" })).toBe("C=IRS");
+  });
+});

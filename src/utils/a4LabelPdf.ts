@@ -90,6 +90,7 @@ const getFieldContent = (key: FieldKey, item: LabelItem, customTextValue?: strin
     case 'billNumber': return item.bill_number || '';
     case 'supplierCode': return item.supplier_code || '';
     case 'purchaseCode': return item.purchase_code || '';
+    case 'saleCode': return item.sale_price_code || '';
     case 'customText': return customTextValue || '';
     case 'businessName': return businessName || item.businessName || '';
     default: return '';

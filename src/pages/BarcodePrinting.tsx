@@ -511,7 +511,8 @@ export default function BarcodePrinting() {
     billNumber: { show: false, fontSize: 6, bold: false, x: 0, y: 31, width: 100 },
     supplierCode: { show: true, fontSize: 7, bold: false, x: 0, y: 28, width: 50 },
     purchaseCode: { show: false, fontSize: 7, bold: false, x: 25, y: 28, width: 50 },
-    fieldOrder: ['businessName', 'brand', 'productName', 'category', 'size', 'price', 'mrp', 'saleDiscPercent', 'qty', 'customText', 'barcode', 'barcodeText', 'supplierCode', 'purchaseCode', 'billNumber', 'color', 'style'],
+    saleCode: { show: false, fontSize: 8, bold: true, x: 25, y: 8, width: 50 },
+    fieldOrder: ['businessName', 'brand', 'productName', 'category', 'size', 'price', 'mrp', 'saleDiscPercent', 'qty', 'customText', 'barcode', 'barcodeText', 'supplierCode', 'purchaseCode', 'saleCode', 'billNumber', 'color', 'style'],
   });
 
   // Label template state

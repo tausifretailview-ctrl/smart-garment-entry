@@ -116,7 +116,7 @@ export const mergeLabelField = (
 export const ensureCompleteFieldOrder = (config: Partial<LabelDesignConfig>): LabelDesignConfig => {
   const allFields: FieldKey[] = [
     'businessName', 'brand', 'productName', 'category', 'color', 'style', 'size', 'price', 'mrp', 'saleDiscPercent', 'qty',
-    'customText', 'barcode', 'barcodeText', 'billNumber', 'supplierCode', 'purchaseCode', 'supplierInvoiceNo'
+    'customText', 'barcode', 'barcodeText', 'billNumber', 'supplierCode', 'purchaseCode', 'supplierInvoiceNo', 'saleCode'
   ];
 
   const existingOrder = config.fieldOrder || [];
@@ -142,6 +142,7 @@ export const ensureCompleteFieldOrder = (config: Partial<LabelDesignConfig>): La
     supplierCode: mergeLabelField(config.supplierCode, base.supplierCode),
     purchaseCode: mergeLabelField(config.purchaseCode, base.purchaseCode),
     supplierInvoiceNo: mergeLabelField(config.supplierInvoiceNo, base.supplierInvoiceNo!),
+    saleCode: mergeLabelField(config.saleCode, base.saleCode!),
     fieldOrder: [...existingOrder, ...missingFields] as FieldKey[],
     barcodeHeight: config.barcodeHeight ?? base.barcodeHeight,
     barcodeWidth: config.barcodeWidth ?? base.barcodeWidth,

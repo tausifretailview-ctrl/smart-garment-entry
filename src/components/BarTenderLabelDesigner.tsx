@@ -72,6 +72,7 @@ const defaultFieldLabels: Record<FieldKey, string> = {
   supplierCode: 'Supplier Code',
   purchaseCode: 'Purchase Code',
   supplierInvoiceNo: 'Supplier Invoice No',
+  saleCode: 'Sale Code',
 };
 
 // Draggable Field Component for Canvas
@@ -416,6 +417,7 @@ export function BarTenderLabelDesigner({
         billNumber: { x: 0, y: Math.min(25 * yScale, labelHeight - 2), width: 50 },
         supplierCode: { x: labelWidth / 2, y: Math.min(25 * yScale, labelHeight - 2), width: 50 },
         purchaseCode: { x: 0, y: Math.min(28 * yScale, labelHeight - 2), width: 100 },
+        saleCode: { x: labelWidth / 2, y: Math.min(10 * yScale, labelHeight - 3), width: 50 },
       };
 
       labelConfig.fieldOrder.forEach((fieldKey) => {

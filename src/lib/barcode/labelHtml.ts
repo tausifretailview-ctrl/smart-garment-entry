@@ -83,6 +83,8 @@ export function buildLabelHtml(item: LabelItem, format: LabelDesignFormat, ctx: 
         return item.supplier_code || '';
       case 'purchaseCode': 
         return item.purchase_code || '';
+      case 'saleCode':
+        return item.sale_price_code || '';
       case 'supplierInvoiceNo':
         return item.supplier_invoice_no || '';
       case 'size': 
