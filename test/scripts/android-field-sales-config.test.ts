@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { dispatchCapacitorConfig, dispatchStartUrl, fieldSalesCapacitorConfig, fieldSalesStartUrl } from "../../scripts/android-field-sales-config.mjs";
+import { dispatchCapacitorConfig, dispatchStartUrl, fieldSalesCapacitorConfig, fieldSalesStartUrl, leadsCapacitorConfig, leadsStartUrl } from "../../scripts/android-field-sales-config.mjs";
 
 /** Field Sales Android app: own app id, opens the salesman app, orange chrome. */
 describe("Field Sales Android config", () => {
@@ -59,5 +59,39 @@ describe("Dispatch Android config", () => {
     expect(cfg.plugins.SplashScreen).toEqual({ backgroundColor: "#047857", launchAutoHide: false });
     expect(cfg.plugins.StatusBar).toEqual({ backgroundColor: "#047857", style: "LIGHT" });
     expect(owner.appId).toBe("com.ezzyerp.app");
+  });
+});
+
+/** Leads Android app: own app id, opens the Leads app, dark violet chrome. */
+describe("Leads Android config", () => {
+  const owner = {
+    appId: "com.ezzyerp.app",
+    appName: "EzzyERP",
+    server: { url: "https://app.inventoryshop.in", androidScheme: "https" },
+    plugins: { SplashScreen: { backgroundColor: "#1857A6", launchAutoHide: false }, StatusBar: { backgroundColor: "#1857A6", style: "LIGHT" } },
+  };
+
+  it("opens the Leads app for any shop, or one shop's Leads app", () => {
+    expect(leadsStartUrl("https://app.inventoryshop.in")).toBe("https://app.inventoryshop.in/?app=leads");
+    expect(leadsStartUrl("https://app.inventoryshop.in/ella-noor", "Ella-Noor")).toBe("https://app.inventoryshop.in/ella-noor/leads-app?app=leads");
+  });
+
+  it("changes only id, name, start page and colours", () => {
+    const cfg = leadsCapacitorConfig(owner);
+    expect(cfg.appId).toBe("com.ezzyerp.app.leads");
+    expect(cfg.appName).toBe("Leads");
+    expect(cfg.server).toEqual({ ...owner.server, url: "https://app.inventoryshop.in/?app=leads" });
+    expect(cfg.plugins.SplashScreen).toEqual({ backgroundColor: "#24103A", launchAutoHide: false });
+    expect(owner.appId).toBe("com.ezzyerp.app");
+  });
+
+  it("rings at the exact time, reads no contact list and no location", () => {
+    expect(readFileSync("android/app/build.gradle", "utf8")).toMatch(/leads\s*\{[^}]*applicationIdSuffix "\.leads"/);
+    const manifest = readFileSync("android/app/src/leads/AndroidManifest.xml", "utf8");
+    expect(manifest).toContain('SCHEDULE_EXACT_ALARM" />');
+    expect(manifest).not.toContain("READ_CONTACTS");
+    expect(manifest).toMatch(/ACCESS_FINE_LOCATION" tools:node="remove"/);
+    const activity = readFileSync("android/app/src/main/java/com/ezzyerp/app/MainActivity.java", "utf8");
+    expect(activity.indexOf("registerPlugin(LeadsContactsPlugin.class)")).toBeLessThan(activity.indexOf("super.onCreate(savedInstanceState)"));
   });
 });

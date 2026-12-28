@@ -26,7 +26,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Plus, Pencil, Trash2, Search, Smartphone, Link2, MessageCircle, Factory, Truck } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, Smartphone, Link2, MessageCircle, Factory, Target, Truck } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useManufacturerERP } from "@/hooks/useManufacturerERP";
 import { useMfgStages } from "@/components/manufacturing/mfgData";
@@ -41,8 +41,9 @@ import {
   type MfgProcessAccess,
   type MfgProcessOption,
 } from "@/utils/manufacturing";
-import { dispatchAppLink, fieldSalesInstallLink } from "@/lib/orgPwaManifest";
+import { dispatchAppLink, fieldSalesInstallLink, leadsAppLink } from "@/lib/orgPwaManifest";
 import { dispatchAppInviteText, isMissingDispatchAppSql, SQL201_HINT } from "@/lib/dispatchApp";
+import { isMissingLeadsAppSql, leadsAppInviteText, SQL233_HINT } from "@/lib/leadsApp";
 import { whatsappShareUrl } from "@/lib/storefrontShare";
 import { useToast } from "@/hooks/use-toast";
 import { useSoftDelete } from "@/hooks/useSoftDelete";
@@ -90,7 +91,16 @@ interface Employee {
   /** SQL 201: Dispatch app (packing / dispatch staff). */
   dispatch_app_access?: boolean;
   dispatch_app_only?: boolean;
+  /** SQL 233: Leads app (enquiries, follow-ups, quotations). */
+  leads_app_access?: boolean;
+  leads_app_only?: boolean;
+  leads_app_see_all?: boolean;
+  /** Highest discount % on a quotation from the app; null = no limit. */
+  leads_app_max_discount?: number | null;
 }
+
+/** Leads app options of the employee being edited (discount as typed). */
+const NO_LEADS_APP = { access: false, only: true, seeAll: false, maxDiscount: "" };
 
 interface OrgUser {
   id: string;
@@ -157,7 +167,20 @@ const EmployeeMaster = () => {
       toast({ title: "Copy this link", description: dispatchLink() });
     }
   };
-  const needsLogin = formData.field_sales_access || (mfgOn && mfgAccess) || dispatchAccess;
+  // Leads app (SQL 233): staff add leads and follow up on their own phone.
+  const [leadsApp, setLeadsApp] = useState(NO_LEADS_APP);
+  const leadsLink = () => leadsAppLink(currentOrganization?.slug || "");
+  const leadsInvite = (employee: { employee_name?: string | null }) =>
+    leadsAppInviteText(employee.employee_name, currentOrganization?.name, leadsLink());
+  const copyLeadsLink = async (employee: { employee_name?: string | null }) => {
+    try {
+      await navigator.clipboard.writeText(leadsInvite(employee));
+      toast({ title: "Leads app link copied", description: leadsLink() });
+    } catch {
+      toast({ title: "Copy this link", description: leadsLink() });
+    }
+  };
+  const needsLogin = formData.field_sales_access || (mfgOn && mfgAccess) || dispatchAccess || leadsApp.access;
   const loginPerson = formData.field_sales_access ? "salesman" : "employee";
   const productionLink = (origin?: string) => {
     const base = (origin || (typeof window !== "undefined" ? window.location.origin : "")).replace(/\/$/, "");
@@ -299,10 +322,19 @@ const EmployeeMaster = () => {
     ...(dispatchAccess || editingEmployee?.dispatch_app_access === true
       ? { dispatch_app_access: dispatchAccess, dispatch_app_only: dispatchOnly }
       : {}),
+    // Same rule for the Leads app columns (SQL 233).
+    ...(leadsApp.access || editingEmployee?.leads_app_access === true
+      ? {
+          leads_app_access: leadsApp.access,
+          leads_app_only: leadsApp.only,
+          leads_app_see_all: leadsApp.seeAll,
+          leads_app_max_discount: leadsApp.maxDiscount.trim() === "" ? null : Math.min(100, Math.max(0, Number(leadsApp.maxDiscount) || 0)),
+        }
+      : {}),
   });
-  /** SQL 179 / SQL 201 not run yet: say so instead of the raw "column does not exist". */
+  /** SQL 179 / 201 / 233 not run yet: say so instead of the raw "column does not exist". */
   const saveError = (error: { message?: string; code?: string }) =>
-    isMissingMfgAccessColumn(error) ? new Error(SQL179_HINT) : isMissingDispatchAppSql(error) ? new Error(SQL201_HINT) : error;
+    isMissingLeadsAppSql(error) ? new Error(SQL233_HINT) : isMissingMfgAccessColumn(error) ? new Error(SQL179_HINT) : isMissingDispatchAppSql(error) ? new Error(SQL201_HINT) : error;
 
   const createEmployee = useMutation({
     mutationFn: async (data: typeof formData) => {
@@ -331,13 +363,13 @@ const EmployeeMaster = () => {
     onError: (error: any) => { toast({ title: "Error deleting employee", description: error.message, variant: "destructive" }); },
   });
 
-  // Same salesman / dispatch staff for two of the owner's shops: give the login from the other
-  // shop access here too, so the person switches shop in the Field Sales or Dispatch app (a
+  // Same salesman / dispatch / leads staff for two of the owner's shops: give the login from the other
+  // shop access here too, so the person switches shop in the phone app (a
   // second login would mean a second app, with no shop switch).
   const offerOtherShopLogins =
-    isDialogOpen && (formData.field_sales_access || dispatchAccess) && organizations.length > 1 && !!currentOrganization?.id;
+    isDialogOpen && (formData.field_sales_access || dispatchAccess || leadsApp.access) && organizations.length > 1 && !!currentOrganization?.id;
   const { data: otherShopEmployees = [] } = useQuery({
-    queryKey: ["other-shop-salesmen", currentOrganization?.id, "dispatch"],
+    queryKey: ["other-shop-salesmen", currentOrganization?.id, "dispatch-leads"],
     queryFn: async () => {
       type Row = { id: string; employee_name: string | null; phone: string | null; user_id: string | null; organization_id: string | null };
       // Row rules: only employees of the owner's own shops come back.
@@ -351,7 +383,11 @@ const EmployeeMaster = () => {
             .is("deleted_at", null)
             .neq("organization_id", currentOrganization!.id),
         ).limit(1000);
-      let { data, error } = await read((q) => q.or("field_sales_access.eq.true,dispatch_app_access.eq.true"));
+      let { data, error } = await read((q) => q.or("field_sales_access.eq.true,dispatch_app_access.eq.true,leads_app_access.eq.true"));
+      // SQL 233 not run: no Leads column.
+      if (error && isMissingLeadsAppSql(error)) {
+        ({ data, error } = await read((q) => q.or("field_sales_access.eq.true,dispatch_app_access.eq.true")));
+      }
       // SQL 201 not run: no Dispatch column, salesmen only.
       if (error && isMissingDispatchAppSql(error)) ({ data, error } = await read((q) => q.eq("field_sales_access", true)));
       if (error) throw error;
@@ -381,7 +417,7 @@ const EmployeeMaster = () => {
   const showOtherShopLogin =
     otherShopLogins.length > 0 &&
     (!formData.user_id || (!!sameSalesmanElsewhere && sameSalesmanElsewhere.userId !== formData.user_id));
-  const otherShopApp = formData.field_sales_access ? "Field Sales" : "Dispatch";
+  const otherShopApp = formData.field_sales_access ? "Field Sales" : dispatchAccess ? "Dispatch" : "Leads";
   const [otherShopPick, setOtherShopPick] = useState("");
   const [addingOtherShopLogin, setAddingOtherShopLogin] = useState(false);
 
@@ -468,6 +504,7 @@ const EmployeeMaster = () => {
     setMfgProc(NO_MFG_PROCESS_ACCESS);
     setDispatchAccess(false);
     setDispatchOnly(true);
+    setLeadsApp(NO_LEADS_APP);
     setEditingEmployee(null);
   };
 
@@ -507,6 +544,14 @@ const EmployeeMaster = () => {
       });
       return;
     }
+    if (leadsApp.access && !formData.user_id) {
+      toast({
+        title: "Link a login account",
+        description: "Leads App needs a login. Pick one in \"Link User Account\", or create one with the employee's mobile number.",
+        variant: "destructive",
+      });
+      return;
+    }
     if (editingEmployee) { updateEmployee.mutate({ id: editingEmployee.id, data: formData }); }
     else { createEmployee.mutate(formData); }
   };
@@ -524,6 +569,12 @@ const EmployeeMaster = () => {
     setMfgProc(employee.mfg_app_access === true ? parseMfgProcessAccess(employee.mfg_processes) : NO_MFG_PROCESS_ACCESS);
     setDispatchAccess(employee.dispatch_app_access === true);
     setDispatchOnly(employee.dispatch_app_only !== false);
+    setLeadsApp({
+      access: employee.leads_app_access === true,
+      only: employee.leads_app_only !== false,
+      seeAll: employee.leads_app_see_all === true,
+      maxDiscount: employee.leads_app_max_discount == null ? "" : String(employee.leads_app_max_discount),
+    });
     setIsDialogOpen(true);
   };
 
@@ -730,6 +781,50 @@ const EmployeeMaster = () => {
           <Badge variant="outline" className="text-sm text-muted-foreground px-2.5 py-0.5">Disabled</Badge>
         ),
       meta: { isBlank: (e: Employee) => !e.dispatch_app_access },
+      size: 180,
+    },
+    {
+      id: "leads_app",
+      header: "Leads",
+      cell: ({ row }) =>
+        row.original.leads_app_access ? (
+          <div className="flex items-center gap-1">
+            <Badge
+              variant="default"
+              className={cn("text-sm px-2.5 py-0.5", row.original.user_id ? "bg-violet-700" : "bg-amber-600")}
+              title={
+                !row.original.user_id
+                  ? "No login account linked. Edit and pick Link User Account."
+                  : row.original.leads_app_see_all
+                    ? "Leads app is on. Sees all leads."
+                    : "Leads app is on. Sees only own leads."
+              }
+            >
+              <Target className="h-3.5 w-3.5 mr-1" />
+              {!row.original.user_id ? "Not linked" : row.original.leads_app_see_all ? "All leads" : "Own leads"}
+            </Badge>
+            {row.original.user_id && currentOrganization?.slug ? (
+              <>
+                <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-violet-700"
+                  title="Copy Leads app link" aria-label={`Copy Leads app link for ${row.original.employee_name}`}
+                  onClick={(e) => { e.stopPropagation(); void copyLeadsLink(row.original); }}>
+                  <Link2 className="h-4 w-4" />
+                </Button>
+                <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-green-600"
+                  title="Send Leads app link on WhatsApp" aria-label={`Send Leads app link to ${row.original.employee_name} on WhatsApp`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    window.open(whatsappShareUrl(leadsInvite(row.original), row.original.phone), "_blank", "noopener,noreferrer");
+                  }}>
+                  <MessageCircle className="h-4 w-4" />
+                </Button>
+              </>
+            ) : null}
+          </div>
+        ) : (
+          <Badge variant="outline" className="text-sm text-muted-foreground px-2.5 py-0.5">Disabled</Badge>
+        ),
+      meta: { isBlank: (e: Employee) => !e.leads_app_access },
       size: 180,
     },
     {
@@ -968,6 +1063,67 @@ const EmployeeMaster = () => {
                             <span className="font-mono text-emerald-900 break-all">{dispatchLink()}</span>
                             <Button type="button" variant="outline" size="sm" className="h-8 border-emerald-300 text-emerald-800"
                               onClick={() => void copyDispatchLink({ employee_name: formData.employee_name })}>
+                              <Link2 className="h-4 w-4 mr-1" /> Copy
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between p-3 border rounded-lg bg-muted/50" data-testid="employee-leads-access">
+                      <div className="space-y-0.5">
+                        <Label htmlFor="leads_app_access" className="text-base font-medium flex items-center gap-2">
+                          <Target className="h-4 w-4" />
+                          Leads App Access
+                        </Label>
+                        <p className="text-sm text-muted-foreground">
+                          Phone app to add leads, follow up, and send WhatsApp and quotations
+                        </p>
+                      </div>
+                      <Switch id="leads_app_access" checked={leadsApp.access} onCheckedChange={(checked) => setLeadsApp((v) => ({ ...v, access: checked === true }))} />
+                    </div>
+                    {leadsApp.access && (
+                      <div className="sm:col-span-2 rounded-lg border border-violet-200 bg-violet-50/60 p-3 space-y-3" data-testid="employee-leads-options">
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <label className="flex items-start gap-2 text-sm cursor-pointer">
+                            <Checkbox className="mt-0.5" checked={leadsApp.only} onCheckedChange={(v) => setLeadsApp((p) => ({ ...p, only: v === true }))} />
+                            <span>
+                              <span className="font-medium">This login opens only the Leads app</span>
+                              <span className="block text-muted-foreground">
+                                Untick only if the same login also works in the office software (billing, stock) as per User Rights.
+                              </span>
+                            </span>
+                          </label>
+                          <label className="flex items-start gap-2 text-sm cursor-pointer">
+                            <Checkbox className="mt-0.5" checked={leadsApp.seeAll} onCheckedChange={(v) => setLeadsApp((p) => ({ ...p, seeAll: v === true }))} />
+                            <span>
+                              <span className="font-medium">Can see all leads</span>
+                              <span className="block text-muted-foreground">
+                                Unticked: only the leads given to this employee or added by them.
+                              </span>
+                            </span>
+                          </label>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 text-sm">
+                          <Label htmlFor="leads_app_max_discount" className="text-sm font-medium">Highest discount on a quotation</Label>
+                          <Input
+                            id="leads_app_max_discount"
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.5"
+                            className="h-9 w-24 bg-white text-base"
+                            placeholder="No limit"
+                            value={leadsApp.maxDiscount}
+                            onChange={(e) => setLeadsApp((p) => ({ ...p, maxDiscount: e.target.value }))}
+                          />
+                          <span className="text-muted-foreground">% (blank = no limit)</span>
+                        </div>
+                        {formData.user_id && currentOrganization?.slug && (
+                          <div className="flex flex-wrap items-center gap-2 text-sm">
+                            <span className="text-violet-900/80">Staff open:</span>
+                            <span className="font-mono text-violet-900 break-all">{leadsLink()}</span>
+                            <Button type="button" variant="outline" size="sm" className="h-8 border-violet-300 text-violet-800"
+                              onClick={() => void copyLeadsLink({ employee_name: formData.employee_name })}>
                               <Link2 className="h-4 w-4 mr-1" /> Copy
                             </Button>
                           </div>

@@ -75,3 +75,38 @@ test("before SQL 83: the page says to run it", async ({ page, backend }) => {
   await expect(page.getByTestId("leads-missing-sql")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("lead-add").filter({ visible: true })).toBeDisabled();
 });
+
+test("Hot / Warm / Cold and the stage of the Leads app (SQL 233) on the office page", async ({ page, backend }) => {
+  backend.keepInserts("leads", "lead_followups");
+  const base = { organization_id: E2E_ORG_ID, lead_date: "2026-12-20", email: null, address: null, city: null, source: "whatsapp", requirement: null, expected_value: null, status: "open", status_reason: null, follow_up_date: null, follow_up_time: null, assigned_employee_id: null, customer_id: null, closed_at: null, created_at: "2026-12-20T10:00:00Z", created_by: null, deleted_at: null };
+  backend
+    .addRows("leads", [
+      { ...base, id: "l1", name: "HOT BUYER", mobile: "9000000001", temperature: "hot", stage: "quotation" },
+      { ...base, id: "l2", name: "COLD BUYER", mobile: "9000000002", temperature: "cold", stage: "new" },
+    ])
+    .addRows("lead_followups", []);
+  await page.goto(`/${E2E_ORG_SLUG}/leads`);
+  const rows = page.getByTestId("lead-row").filter({ visible: true });
+  await expect(rows).toHaveCount(2, { timeout: 60_000 });
+  const hot = rows.filter({ hasText: "HOT BUYER" });
+  await expect(hot).toContainText("Hot");
+  await expect(hot).toContainText("Quotation sent");
+
+  await page.getByTestId("leads-ready").filter({ visible: true }).click();
+  await page.getByRole("option", { name: "Cold only" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("COLD BUYER");
+
+  // The first follow-up moves a new lead to Talking, as in the app.
+  await rows.getByRole("button", { name: "Follow-up COLD BUYER" }).click();
+  await page.getByTestId("lead-followup-dialog").getByLabel("What was discussed *").fill("Called");
+  await page.getByTestId("lead-followup-save").click();
+  await expect.poll(() => backend.tables.leads.find((l) => l.id === "l2")?.stage).toBe("talking");
+
+  await page.getByTestId("lead-add").filter({ visible: true }).click();
+  const dialog = page.getByTestId("lead-dialog");
+  await dialog.getByLabel("Customer name *").fill("New Buyer");
+  await dialog.getByRole("radio", { name: "Hot" }).click();
+  await page.getByTestId("lead-save").click();
+  await expect.poll(() => backend.tables.leads.find((l) => l.name === "NEW BUYER")).toMatchObject({ temperature: "hot" });
+});

@@ -81,6 +81,8 @@ import {
   ProductionApp,
   DispatchApp,
   DispatchAppAuth,
+  LeadsApp,
+  LeadsAppAuth,
   ProductionAuth,
   NotFound,
   PlatformAdmin,
@@ -215,6 +217,7 @@ import {
 } from "@/app/lazyPages";
 
 import { isDispatchAppMode } from "@/lib/dispatchAppMode";
+import { isLeadsAppMode } from "@/lib/leadsAppMode";
 
 // Check if this is a Field Sales PWA launch (check URL param or sessionStorage)
 function isFieldSalesPWA(): boolean {
@@ -244,6 +247,10 @@ function RootRedirect() {
     // The Dispatch Android app (?app=dispatch) opens the Dispatch app of the shop.
     if (isDispatchAppMode()) {
       return <Navigate to={`/${savedOrgSlug}/dispatch-app`} replace />;
+    }
+    // The Leads Android app (?app=leads) opens the Leads app of the shop.
+    if (isLeadsAppMode()) {
+      return <Navigate to={`/${savedOrgSlug}/leads-app`} replace />;
     }
     return <Navigate to={`/${savedOrgSlug}`} replace />;
   }
@@ -368,6 +375,9 @@ export function AppRoutes() {
         {/* Dispatch app (packing / dispatch staff): own login, then the orders to pack and dispatch */}
         <Route path="dispatch-app-login" element={<DispatchAppAuth />} />
         <Route path="dispatch-app" element={<DispatchApp />} />
+        {/* Leads app (enquiries, follow-ups, quotations): own login, own screens under leads-app/ */}
+        <Route path="leads-app-login" element={<LeadsAppAuth />} />
+        <Route path="leads-app/*" element={<LeadsApp />} />
         {/* Per-organization install landing page - public */}
         <Route path="install" element={<InstallApp />} />
         {/* Public invoice view - org-scoped (no auth required) */}

@@ -57,6 +57,29 @@ export function dispatchCapacitorConfig(ownerConfig, slugRaw = "") {
   return cfg;
 }
 
+const leadsDest = path.join(root, "android/app/src/leads/assets/capacitor.config.json");
+const LEADS_DARK = "#24103A";
+
+export function leadsStartUrl(ownerUrl, slugRaw = "") {
+  const origin = new URL(ownerUrl).origin;
+  const slug = String(slugRaw).trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
+  return slug ? `${origin}/${slug}/leads-app?app=leads` : `${origin}/?app=leads`;
+}
+
+/** Leads Android app (product flavor "leads"): dark violet, opens the Leads app. */
+export function leadsCapacitorConfig(ownerConfig, slugRaw = "") {
+  const cfg = structuredClone(ownerConfig);
+  cfg.appId = `${cfg.appId}.leads`;
+  cfg.appName = "Leads";
+  cfg.server = { ...(cfg.server ?? {}), url: leadsStartUrl(cfg.server?.url ?? "https://app.inventoryshop.in", slugRaw) };
+  cfg.plugins = {
+    ...(cfg.plugins ?? {}),
+    SplashScreen: { ...(cfg.plugins?.SplashScreen ?? {}), backgroundColor: LEADS_DARK },
+    StatusBar: { ...(cfg.plugins?.StatusBar ?? {}), backgroundColor: LEADS_DARK },
+  };
+  return cfg;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (!fs.existsSync(src)) {
     console.error("android/app/src/main/assets/capacitor.config.json not found. Run: npx cap sync android");
@@ -71,4 +94,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   fs.mkdirSync(path.dirname(dispatchDest), { recursive: true });
   fs.writeFileSync(dispatchDest, `${JSON.stringify(dispatchCfg, null, "\t")}\n`);
   console.log(`Dispatch app config → ${path.relative(root, dispatchDest)} (opens ${dispatchCfg.server.url})`);
+  const leadsCfg = leadsCapacitorConfig(owner, process.env.CAPACITOR_ORG_SLUG ?? process.env.VITE_BUNDLED_ORG_SLUG ?? "");
+  fs.mkdirSync(path.dirname(leadsDest), { recursive: true });
+  fs.writeFileSync(leadsDest, `${JSON.stringify(leadsCfg, null, "\t")}\n`);
+  console.log(`Leads app config → ${path.relative(root, leadsDest)} (opens ${leadsCfg.server.url})`);
 }

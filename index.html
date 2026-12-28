@@ -325,6 +325,44 @@
       })();
     </script>
 
+    <!-- Leads app (Android app ?app=leads, or /<shop>/leads-app pages): the same, on the dark violet
+         Leads background (src/lib/leadsBootBrand.ts writes the shop; keep the key in step). -->
+    <style>
+      .ez-leads-boot #splash-screen { background: #24103a !important; }
+      .ez-leads-boot #splash-screen > *:not(.ez-leads-splash) { display: none !important; }
+      .ez-leads-splash { display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 24px 32px; text-align: center; color: #fff; }
+      .ez-leads-splash .ez-ls-logo { width: 96px; height: 96px; border-radius: 28px; background: #fff; display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box; }
+      .ez-leads-splash .ez-ls-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+      .ez-leads-splash .ez-ls-target { width: 84px; height: 84px; border-radius: 26px; background: #6b2fd6; display: flex; align-items: center; justify-content: center; }
+      .ez-leads-splash .ez-ls-name { font-size: 23px; font-weight: 700; line-height: 1.2; letter-spacing: -0.2px; max-width: 280px; }
+      .ez-leads-splash .ez-ls-tag { margin-top: 6px; font-size: 15px; font-weight: 600; color: #ffb95e; }
+      .ez-leads-splash .ez-ls-dots { display: flex; gap: 8px; margin-top: 6px; }
+      .ez-leads-splash .ez-ls-dots span { width: 8px; height: 8px; border-radius: 50%; background: #ffb95e; animation: pulse 1.2s ease-in-out infinite; }
+      .ez-leads-splash .ez-ls-dots span:nth-child(2) { animation-delay: 0.2s; }
+      .ez-leads-splash .ez-ls-dots span:nth-child(3) { animation-delay: 0.4s; }
+    </style>
+    <script>
+      (function () {
+        try {
+          var path = String(location.pathname || "");
+          var onPage = /^\/[^/]+\/leads-app(-login)?(\/|$)/i.test(path);
+          var mode = false;
+          try {
+            mode = new URLSearchParams(location.search).get("app") === "leads" || sessionStorage.getItem("leadsApp") === "true";
+          } catch (e) { mode = false; }
+          if (!onPage && !mode) return;
+          var brand = null;
+          try { brand = JSON.parse(localStorage.getItem("ezzy:leads-brand") || "null"); } catch (e) { brand = null; }
+          if (!brand || typeof brand !== "object" || !brand.name) brand = null;
+          if (brand && onPage && String(path.split("/")[1] || "").toLowerCase() !== String(brand.slug || "").toLowerCase()) brand = null;
+          window.__ezLeadsBoot = { brand: brand };
+          document.documentElement.classList.add("ez-leads-boot");
+          var theme = document.querySelector('meta[name="theme-color"]');
+          if (theme) theme.setAttribute("content", "#24103A");
+        } catch (e) { /* plain Ezzy splash */ }
+      })();
+    </script>
+
     <!-- Self-hosted Inter + Outfit fonts -->
     <style>
       @font-face {
@@ -491,6 +529,49 @@
         })();
       </script>
       <script>
+        // Leads app: the shop's logo on dark violet (see the head script).
+        (function () {
+          var boot = window.__ezLeadsBoot;
+          var splash = document.getElementById('splash-screen');
+          if (!boot || !splash) return;
+          var box = document.createElement('div');
+          box.className = 'ez-leads-splash';
+          var b = boot.brand || {};
+          var icon = document.createElement('div');
+          icon.className = 'ez-ls-target';
+          icon.innerHTML = '<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#ffb95e" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>';
+          if (b.logo) {
+            var wrap = document.createElement('div');
+            wrap.className = 'ez-ls-logo';
+            var img = document.createElement('img');
+            img.src = b.logo;
+            img.alt = '';
+            img.onerror = function () { wrap.replaceWith(icon); };
+            wrap.appendChild(img);
+            box.appendChild(wrap);
+          } else {
+            box.appendChild(icon);
+          }
+          var txt = document.createElement('div');
+          var nm = document.createElement('div');
+          nm.className = 'ez-ls-name';
+          nm.textContent = b.name || 'Leads';
+          txt.appendChild(nm);
+          if (b.name) {
+            var tag = document.createElement('div');
+            tag.className = 'ez-ls-tag';
+            tag.textContent = 'Leads';
+            txt.appendChild(tag);
+          }
+          box.appendChild(txt);
+          var dots = document.createElement('div');
+          dots.className = 'ez-ls-dots';
+          dots.innerHTML = '<span></span><span></span><span></span>';
+          box.appendChild(dots);
+          splash.insertBefore(box, splash.firstChild);
+        })();
+      </script>
+      <script>
         // Dismiss splash if React mounted but auth never called hideAppBootSplash (Windows Electron).
         setTimeout(function() {
           var splash = document.getElementById('splash-screen');
@@ -505,12 +586,13 @@
           }
           splash.innerHTML =
             '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:32px;text-align:center;font-family:system-ui,sans-serif;">' +
-            (window.__ezStoreBoot || window.__ezDispatchBoot ? '' : '<div style="font-size:22px;font-weight:700;color:#1e293b;margin-bottom:8px;">EzzyERP</div>') +
+            (window.__ezStoreBoot || window.__ezDispatchBoot || window.__ezLeadsBoot ? '' : '<div style="font-size:22px;font-weight:700;color:#1e293b;margin-bottom:8px;">EzzyERP</div>') +
             '<p style="color:#64748b;font-size:14px;max-width:320px;margin-bottom:20px;">The app is taking longer than expected to load. This can happen after an update or a brief network issue.</p>' +
             '<button type="button" onclick="window.__ezzyBootRecover ? window.__ezzyBootRecover() : location.reload()" style="padding:10px 24px;font-size:14px;font-weight:600;background:#2563eb;color:#fff;border:none;border-radius:8px;cursor:pointer;">Reload</button>' +
             '</div>';
           document.documentElement.classList.remove('ez-store-boot');
           document.documentElement.classList.remove('ez-dispatch-boot');
+          document.documentElement.classList.remove('ez-leads-boot');
           splash.style.display = 'flex';
           splash.style.opacity = '1';
         }, 20000);

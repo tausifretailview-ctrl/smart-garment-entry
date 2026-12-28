@@ -6,6 +6,8 @@ import { isFieldSalesAppPath, isFieldSalesLoggedOutPath } from "@/lib/fieldSales
 import { useProductionOnlyLogin } from "@/hooks/useMfgStaffAccess";
 import { useDispatchOnlyLogin } from "@/hooks/useDispatchAppAccess";
 import { isDispatchAppMode } from "@/lib/dispatchAppMode";
+import { useLeadsOnlyLogin } from "@/hooks/useLeadsAppAccess";
+import { isLeadsAppMode } from "@/lib/leadsAppMode";
 import { MANUFACTURER_ERP_FEATURE } from "@/utils/manufacturing";
 import { Capacitor } from "@capacitor/core";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -194,6 +196,8 @@ export const OrgLayout = () => {
   });
   // Packing / dispatch staff login made for the Dispatch app only (Employee Master, SQL 201).
   const dispatchLogin = useDispatchOnlyLogin({ orgId: currentOrganization?.id, role: organizationRole });
+  // Staff login made for the Leads app only (Employee Master, SQL 233).
+  const leadsLogin = useLeadsOnlyLogin({ orgId: currentOrganization?.id, role: organizationRole });
   const queryClient = useQueryClient();
   const [isOrgSynced, setIsOrgSynced] = useState(false);
   const [accessDeniedForSlug, setAccessDeniedForSlug] = useState<string | null>(null);
@@ -820,9 +824,12 @@ export const OrgLayout = () => {
   // Dispatch app (packing / dispatch staff): its own login page, and its own page after sign-in.
   const isDispatchAppLoginRoute = /^\/[^/]+\/dispatch-app-login\/?$/.test(location.pathname);
   const isDispatchAppRoute = /^\/[^/]+\/dispatch-app(\/|$)/.test(location.pathname);
+  // Leads app (enquiries and follow-ups on the phone): its own login page and its own screens.
+  const isLeadsAppLoginRoute = /^\/[^/]+\/leads-app-login\/?$/.test(location.pathname);
+  const isLeadsAppRoute = /^\/[^/]+\/leads-app(\/|$)/.test(location.pathname);
   const isPublicRoute =
     isPublicInvoiceRoute || isPublicInstallRoute || isPublicPortalRoute || isPublicStoreRoute || isFieldSalesRoute || isProductionLoginRoute ||
-    isDispatchAppLoginRoute;
+    isDispatchAppLoginRoute || isLeadsAppLoginRoute;
 
   // Per-page window/tab title (browser + Electron chrome). Skip public routes that
   // own their own title (e.g. PublicInvoiceView).
@@ -951,6 +958,11 @@ export const OrgLayout = () => {
     if (orgSlug && (isDispatchAppRoute || dispatchAppAtShopRoot) && !signingIn) {
       return <Navigate to={`/${orgSlug}/dispatch-app-login`} replace />;
     }
+    // The Leads app the same way.
+    const leadsAppAtShopRoot = !!orgSlug && new RegExp(`^/${orgSlug}/?$`, "i").test(location.pathname) && isLeadsAppMode();
+    if (orgSlug && (isLeadsAppRoute || leadsAppAtShopRoot) && !signingIn) {
+      return <Navigate to={`/${orgSlug}/leads-app-login`} replace />;
+    }
     return <OrgAuthChunk />;
   }
 
@@ -1049,7 +1061,14 @@ export const OrgLayout = () => {
       </Suspense>
     );
   }
-  if (productionLogin.checking || dispatchLogin.checking) {
+  if (isLeadsAppRoute) {
+    return (
+      <Suspense fallback={<AppBootSplash message="Opening Leads…" />}>
+        <Outlet />
+      </Suspense>
+    );
+  }
+  if (productionLogin.checking || dispatchLogin.checking || leadsLogin.checking) {
     return <AppBootSplash message="Preparing workspace…" />;
   }
   // The Dispatch Android app, signed in (an owner too), opens on the Dispatch app, not the dashboard.
@@ -1058,6 +1077,10 @@ export const OrgLayout = () => {
   }
   if (dispatchLogin.dispatchOnly && !productionLogin.productionOnly && orgSlug) {
     return <Navigate to={`/${orgSlug}/dispatch-app`} replace />;
+  }
+  // The Leads Android app, and a login made only for the Leads app.
+  if (orgSlug && ((new RegExp(`^/${orgSlug}/?$`, "i").test(location.pathname) && isLeadsAppMode()) || (leadsLogin.leadsOnly && !productionLogin.productionOnly))) {
+    return <Navigate to={`/${orgSlug}/leads-app`} replace />;
   }
   if (productionLogin.checking) {
     return <AppBootSplash message="Preparing workspace…" />;

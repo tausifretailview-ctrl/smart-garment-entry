@@ -286,3 +286,70 @@ export function dispatchAppLink(orgSlug: string, origin?: string): string {
   const base = (origin || (typeof window !== "undefined" ? window.location.origin : "")).replace(/\/$/, "");
   return `${base}/${normalizeOrgSlug(orgSlug)}/dispatch-app`;
 }
+
+/** The Leads app install (violet icon), as a manifest object (exported for tests). */
+export function buildLeadsManifest(orgSlug: string, orgName: string | null | undefined, origin: string) {
+  const slug = normalizeOrgSlug(orgSlug);
+  const base = origin.replace(/\/$/, "");
+  const name = orgName?.trim() || "";
+  const icon192 = `${base}/icon-leads-192.png`;
+  const icon512 = `${base}/icon-leads-512.png`;
+  return {
+    // Its own app id: installs next to the owner app, Field Sales and Dispatch on the same phone.
+    id: `${base}/${slug}/leads-app`,
+    name: name ? `${name} · Leads` : "Leads - EzzyERP",
+    short_name: "Leads",
+    description: "Leads app: enquiries, follow-ups, WhatsApp and quotations",
+    theme_color: "#24103A",
+    background_color: "#24103A",
+    display: "standalone",
+    orientation: "portrait",
+    scope: `${base}/`,
+    start_url: `${base}/${slug}/leads-app`,
+    categories: ["business", "productivity"],
+    icons: [
+      { src: icon192, sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: icon192, sizes: "192x192", type: "image/png", purpose: "maskable" },
+      { src: icon512, sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: icon512, sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
+  };
+}
+
+let leadsManifestBlobUrl: string | null = null;
+
+/** Leads app screens: Chrome's "Install" adds the violet Leads icon that opens /{org}/leads-app. */
+export function applyLeadsPwaManifest(orgSlug: string, orgName?: string | null): () => void {
+  if (typeof document === "undefined" || !isValidOrgSlug(orgSlug)) return () => {};
+  const slug = normalizeOrgSlug(orgSlug);
+  let link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+  if (leadsManifestBlobUrl) URL.revokeObjectURL(leadsManifestBlobUrl);
+  leadsManifestBlobUrl = URL.createObjectURL(
+    new Blob([JSON.stringify(buildLeadsManifest(slug, orgName, window.location.origin))], {
+      type: "application/manifest+json",
+    }),
+  );
+  if (!link) {
+    link = document.createElement("link");
+    link.rel = "manifest";
+    document.head.appendChild(link);
+  }
+  link.removeAttribute("data-ezzy-org-manifest");
+  link.setAttribute(FIELD_SALES_ATTR, slug);
+  link.href = leadsManifestBlobUrl;
+
+  let appleTitle = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]');
+  if (!appleTitle) {
+    appleTitle = document.createElement("meta");
+    appleTitle.name = "apple-mobile-web-app-title";
+    document.head.appendChild(appleTitle);
+  }
+  appleTitle.content = "Leads";
+  return () => restoreShopManifest(slug, orgName);
+}
+
+/** The link staff open on the phone (log in, then install the Leads app). */
+export function leadsAppLink(orgSlug: string, origin?: string): string {
+  const base = (origin || (typeof window !== "undefined" ? window.location.origin : "")).replace(/\/$/, "");
+  return `${base}/${normalizeOrgSlug(orgSlug)}/leads-app`;
+}

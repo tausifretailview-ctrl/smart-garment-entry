@@ -30,9 +30,9 @@ export type NativeBackInput = {
 
 const EXIT_ROOTS = ["/auth", "/install"];
 /** Screens after the shop's name where Back offers to close the app. */
-const HOME_SCREENS = new Set(["mobile-dashboard", "mobile-more", "salesman"]);
+const HOME_SCREENS = new Set(["mobile-dashboard", "mobile-more", "salesman", "leads-app", "leads-app-login"]);
 
-/** True on a home screen: login, the shop's root, the owner app's Home / Menu, Field Sales Home. */
+/** True on a home screen: login, the shop's root, the owner app's Home / Menu, Field Sales and Leads Home. */
 export function isHomeScreenPath(pathname: string): boolean {
   if (EXIT_ROOTS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return true;
   const segments = pathname.split("/").filter(Boolean);
@@ -66,12 +66,13 @@ export function shopRootPath(pathname: string): string {
 }
 
 /**
- * Where Back goes from the first page of a visit: Field Sales pages go to Field Sales Home
- * ("/acme/salesman"), not to the owner's Home, which a salesman has no use for.
+ * Where Back goes from the first page of a visit: Field Sales and Leads app pages go to that
+ * app's Home ("/acme/salesman", "/acme/leads-app"), not to the owner's Home, which its staff
+ * have no use for.
  */
 export function backHomePath(pathname: string): string {
   const segments = pathname.split("/").filter(Boolean);
-  if (segments.length >= 2 && segments[1] === "salesman") return `/${segments[0]}/salesman`;
+  if (segments.length >= 2 && (segments[1] === "salesman" || segments[1] === "leads-app")) return `/${segments[0]}/${segments[1]}`;
   return shopRootPath(pathname);
 }
 

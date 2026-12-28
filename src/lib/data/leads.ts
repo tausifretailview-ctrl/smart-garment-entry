@@ -5,6 +5,9 @@
  * Master: when the deal is done the shop creates the customer with the real details, and the
  * lead only links to it (customer_id) for reports. Follow-up dates show on Calendar - Planner
  * while the lead is open or on hold.
+ *
+ * SQL 233 (Leads phone app) added temperature (Hot / Warm / Cold) and stage (New, Talking,
+ * Quotation). Until it is run the page works as before, without them.
  */
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "@/lib/data/fetchInIdBatches";
@@ -12,6 +15,24 @@ import type { PlannerAutoItem } from "@/lib/data/planner";
 
 export type LeadStatus = "open" | "hold" | "confirmed" | "cancelled";
 export type LeadSource = "walk_in" | "phone" | "whatsapp" | "website" | "reference" | "social" | "field_sales" | "other";
+
+export type LeadTemperature = "hot" | "warm" | "cold";
+/** Where an open lead stands; Confirmed is the status. */
+export type LeadStage = "new" | "talking" | "quotation";
+
+export const LEAD_TEMPERATURES: ReadonlyArray<{ id: LeadTemperature; label: string; chip: string }> = [
+  { id: "hot", label: "Hot", chip: "bg-red-50 text-red-700 border-red-200" },
+  { id: "warm", label: "Warm", chip: "bg-amber-50 text-amber-800 border-amber-200" },
+  { id: "cold", label: "Cold", chip: "bg-sky-50 text-sky-700 border-sky-200" },
+];
+export const leadTemperatureInfo = (t: LeadTemperature | null | undefined) => LEAD_TEMPERATURES.find((x) => x.id === t) ?? null;
+
+export const LEAD_STAGES: ReadonlyArray<{ id: LeadStage; label: string }> = [
+  { id: "new", label: "New" },
+  { id: "talking", label: "Talking" },
+  { id: "quotation", label: "Quotation sent" },
+];
+export const leadStageLabel = (s: LeadStage | null | undefined) => LEAD_STAGES.find((x) => x.id === s)?.label ?? "New";
 
 export const LEAD_STATUSES: ReadonlyArray<{ id: LeadStatus; label: string; chip: string }> = [
   { id: "open", label: "Open", chip: "bg-blue-50 text-blue-700 border-blue-200" },
@@ -58,9 +79,17 @@ export type Lead = {
   customer_id: string | null;
   closed_at: string | null;
   created_at: string;
+  created_by: string | null;
+  /** SQL 233; null = not marked (and always before that SQL). */
+  temperature: LeadTemperature | null;
+  stage: LeadStage;
 };
 
-export type LeadInput = Omit<Lead, "id" | "organization_id" | "closed_at" | "created_at">;
+/** `temperature` / `stage` left out = not touched (and never sent before SQL 233). */
+export type LeadInput = Omit<Lead, "id" | "organization_id" | "closed_at" | "created_at" | "created_by" | "temperature" | "stage"> & {
+  temperature?: LeadTemperature | null;
+  stage?: LeadStage;
+};
 
 export type LeadFollowUp = {
   id: string;
@@ -73,13 +102,21 @@ export type LeadFollowUp = {
 };
 
 const LEAD_COLS =
-  "id, organization_id, lead_date, name, mobile, email, address, city, source, requirement, expected_value, status, status_reason, follow_up_date, follow_up_time, assigned_employee_id, customer_id, closed_at, created_at";
+  "id, organization_id, lead_date, name, mobile, email, address, city, source, requirement, expected_value, status, status_reason, follow_up_date, follow_up_time, assigned_employee_id, customer_id, closed_at, created_at, created_by";
+const LEAD_APP_COLS = `${LEAD_COLS}, temperature, stage`;
 
 type DbError = { message?: string; code?: string } | null | undefined;
 /** Before SQL 83 the tables do not exist. */
 export function isMissingLeadsTable(err: DbError): boolean {
   if (!err) return false;
   return err.code === "42P01" || err.code === "PGRST205" || /relation .*leads.* does not exist|could not find the table/i.test(String(err.message ?? ""));
+}
+
+/** Before SQL 233 the Hot / Warm / Cold and stage columns do not exist. */
+export function isMissingLeadColumns(err: DbError): boolean {
+  if (!err) return false;
+  const msg = String(err.message ?? "");
+  return /temperature|stage/i.test(msg) && (err.code === "42703" || err.code === "PGRST204" || /does not exist|could not find|schema cache/i.test(msg));
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- generated types do not list the new tables yet
@@ -111,26 +148,35 @@ function toLead(r: Record<string, unknown>): Lead {
     customer_id: (r.customer_id as string | null) ?? null,
     closed_at: (r.closed_at as string | null) ?? null,
     created_at: String(r.created_at ?? ""),
+    created_by: (r.created_by as string | null) ?? null,
+    temperature: (r.temperature as LeadTemperature | null) ?? null,
+    stage: (r.stage as LeadStage | null) ?? "new",
   };
 }
 
-/** The shop's leads, newest first. null before SQL 83 is run. */
-export async function fetchLeads(orgId: string): Promise<Lead[] | null> {
+/** One lead row of a live update, in the app's shape. */
+export const leadFromRow = toLead;
+
+const readLeads = (orgId: string, cols: string) =>
+  fetchAllRows<Record<string, unknown>>(
+    () =>
+      db
+        .from("leads")
+        .select(cols)
+        .eq("organization_id", orgId)
+        .is("deleted_at", null)
+        .order("lead_date", { ascending: false })
+        .order("id"),
+  );
+
+/** The shop's leads, newest first; `hasStages` false before SQL 233. null before SQL 83 is run. */
+export async function fetchLeadsWithStages(orgId: string): Promise<{ leads: Lead[]; hasStages: boolean } | null> {
   try {
-    const rows = await fetchAllRows<Record<string, unknown>>(
-      () =>
-        db
-          .from("leads")
-          .select(LEAD_COLS)
-          .eq("organization_id", orgId)
-          .is("deleted_at", null)
-          .order("lead_date", { ascending: false })
-          .order("id"),
-    );
-    return rows.map(toLead);
+    return { leads: (await readLeads(orgId, LEAD_APP_COLS)).map(toLead), hasStages: true };
   } catch (e) {
     if (isMissingLeadsTable(e as DbError)) return null;
-    throw e;
+    if (!isMissingLeadColumns(e as DbError)) throw e;
+    return { leads: (await readLeads(orgId, LEAD_COLS)).map(toLead), hasStages: false };
   }
 }
 
@@ -152,6 +198,8 @@ function leadRow(input: LeadInput) {
     follow_up_time: isLeadActive(input.status) && input.follow_up_date ? input.follow_up_time || null : null,
     assigned_employee_id: input.assigned_employee_id,
     customer_id: input.status === "confirmed" ? input.customer_id : null,
+    ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
+    ...(input.stage !== undefined ? { stage: input.stage } : {}),
   };
 }
 
@@ -194,7 +242,19 @@ export async function fetchLeadFollowUps(leadId: string): Promise<LeadFollowUp[]
 export async function addLeadFollowUp(
   orgId: string,
   lead: Pick<Lead, "id" | "status">,
-  f: { note: string; status: LeadStatus; reason?: string | null; nextDate: string | null; byName: string | null },
+  f: {
+    note: string;
+    status: LeadStatus;
+    reason?: string | null;
+    nextDate: string | null;
+    byName: string | null;
+    /** Leads app (SQL 233); left out by callers that do not know them. */
+    nextTime?: string | null;
+    kind?: string;
+    outcome?: string;
+    temperature?: LeadTemperature | null;
+    stage?: LeadStage;
+  },
 ): Promise<void> {
   const note = f.note.trim();
   if (!note) throw new Error("Write what was discussed");
@@ -209,6 +269,7 @@ export async function addLeadFollowUp(
     status: f.status,
     next_follow_up_date: active ? f.nextDate || null : null,
     created_by_name: clean(f.byName),
+    ...(f.kind ? { kind: f.kind, outcome: f.outcome ?? null } : {}),
   });
   if (error) throw new Error(isMissingLeadsTable(error) ? "Run SQL 83 (Leads) in the database first." : error.message);
   const patch: Record<string, unknown> = {
@@ -216,6 +277,9 @@ export async function addLeadFollowUp(
     follow_up_date: active ? f.nextDate || null : null,
   };
   if (!active || !f.nextDate) patch.follow_up_time = null;
+  else if (f.nextTime !== undefined) patch.follow_up_time = f.nextTime || null;
+  if (f.temperature !== undefined) patch.temperature = f.temperature;
+  if (f.stage !== undefined) patch.stage = f.stage;
   if (f.status !== lead.status) patch.status_reason = leadStatusNeedsReason(f.status) ? clean(f.reason) : null;
   const res = await db.from("leads").update(patch).eq("id", lead.id).eq("organization_id", orgId);
   if (res.error) throw new Error(res.error.message);

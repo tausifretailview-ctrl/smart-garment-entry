@@ -13,6 +13,8 @@ public class MainActivity extends BridgeActivity {
    */
   @Override
   public void onCreate(Bundle savedInstanceState) {
+    // Leads app: "From contacts" (its own plugin, so it must be known before the page loads).
+    if (getPackageName().endsWith(".leads")) registerPlugin(LeadsContactsPlugin.class);
     super.onCreate(savedInstanceState);
     keepDesignedTextSize();
     new Handler(Looper.getMainLooper()).postDelayed(() -> {
@@ -31,13 +33,14 @@ public class MainActivity extends BridgeActivity {
   }
 
   /**
-   * Dispatch app: the WebView scales all text by the phone's Font size setting, so with a large
-   * font the order cards, tabs and search box were cut off (Tausif, 28 Dec 2026). The Dispatch
+   * Dispatch and Leads apps: the WebView scales all text by the phone's Font size setting, so with a large
+   * font the order cards, tabs and search box were cut off (Tausif, 28 Dec 2026). These
    * screens are laid out for a phone already, so they keep their own text size.
    */
   private void keepDesignedTextSize() {
     try {
-      if (!getPackageName().endsWith(".dispatch") || getBridge() == null) return;
+      String app = getPackageName();
+      if (!(app.endsWith(".dispatch") || app.endsWith(".leads")) || getBridge() == null) return;
       WebView webView = getBridge().getWebView();
       if (webView != null) webView.getSettings().setTextZoom(100);
     } catch (Exception ignored) {
