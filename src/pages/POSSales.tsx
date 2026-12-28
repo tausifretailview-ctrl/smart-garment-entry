@@ -133,6 +133,8 @@ import { isWebsiteOrder, orderNeedsApproval, parseWebsiteOrderMessage } from "@/
 import { fillCustomerAddressFromWebsiteOrder, markWebsiteOrderBilled } from "@/lib/websiteOrderBookIo";
 import { websiteFrom } from "@/lib/websiteDb";
 import { supabase } from "@/integrations/supabase/client";
+import { createPackPcsLookup } from "@/lib/data/packPcsLookup";
+import { readPacketBarcodesEnabled } from "@/utils/packetBarcodes";
 import { assignSameBillReturnsToCustomer, linkSameBillReturnsToSale } from "@/utils/assignSameBillReturnsToCustomer";
 import { addSameBillReturnToSr } from "@/utils/billAdjustedReturns";
 import { isJwtExpiredError, withJwtRetry } from "@/lib/jwtRetry";
@@ -1125,6 +1127,16 @@ export default function POSSales() {
 
   // Settings first so grossBasis / garment GST are explicit params into the billing engine.
   const { data: settingsData } = useSettings();
+  // Packet barcodes (Settings → Purchase, SQL 217): a scan of a packet line adds its pieces.
+  const packPcsLookupRef = useRef<ReturnType<typeof createPackPcsLookup> | null>(null);
+  if (!packPcsLookupRef.current) {
+    packPcsLookupRef.current = createPackPcsLookup((variantId) =>
+      supabase.from("product_variants").select("pack_pcs").eq("id", variantId).maybeSingle() as unknown as PromiseLike<{
+        data: { pack_pcs?: number | null } | null;
+        error: unknown;
+      }>,
+    );
+  }
   const _posSaleSettings = (settingsData as any)?.sale_settings || {};
   const giftVouchersOn = isGiftVoucherEnabled(_posSaleSettings);
   // 2nd firm header (Settings > Reports). Per bill; resets to the main firm after each bill.
@@ -4637,6 +4649,22 @@ export default function POSSales() {
     // Block variants currently in an open Stock Settlement session
     if (blockSettlementLockedVariant(variant, product.product_name || product.name || "Product", variant.barcode || "")) {
       return;
+    }
+    // Packet barcodes: a packet line (e.g. 5 pcs) goes on the bill with its pieces, and a
+    // repeat scan adds another packet. Same path as a scale label's weight.
+    if (
+      product.product_type !== 'service' &&
+      !overridePrice &&
+      readPacketBarcodesEnabled((settingsData as { purchase_settings?: unknown } | null)?.purchase_settings)
+    ) {
+      const packPcs = await packPcsLookupRef.current!.get(variant.id, variant);
+      if (packPcs) {
+        await addWeighedItemToCart(product, variant, packPcs);
+        setOpenProductSearch(false);
+        setSearchInput("");
+        focusBarcodeScanInput();
+        return;
+      }
     }
     if (product.product_type !== 'service' && expiryGateOn && !(await passExpiredStockGate(product, variant))) return;
 

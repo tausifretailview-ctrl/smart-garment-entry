@@ -3442,7 +3442,7 @@ export default function Settings() {
                   <SettingsToggle
                     id="packet_barcodes"
                     label="Packet barcodes (loose stock → size group packets)"
-                    description="Buy an article as one loose total (e.g. 3,000 pcs). Stock Adjustment → Make Packets splits it into size group packets (e.g. 32-38 = 4 pcs) and prints one barcode per packet. Scanning a packet on the Sale Bill adds its pieces (4). Needs SQL 217."
+                    description="Purchase Bill lines get a Pcs/Pkt box: type 5 and a line of 5 pcs prints 1 label; one scan of that barcode on Sale Bill or POS adds 5 pcs. Loose stock can also be split later with Stock Adjustment → Make Packets. Needs SQL 217."
                     checked={settings.purchase_settings?.packet_barcodes === true}
                     onCheckedChange={(checked) =>
                       setSettings({

@@ -54,9 +54,11 @@ export type PurchaseLineRowItem = {
   /** Batch & expiry (Settings → Purchase "Batch & expiry on purchase lines"). */
   batch_no?: string;
   expiry_date?: string;
+  /** Packet barcodes (Settings → Purchase): pieces in one packet; "" = a normal line. */
+  pack_pcs?: string;
 };
 
-export type PurchaseLineTextField = "batch_no" | "expiry_date";
+export type PurchaseLineTextField = "batch_no" | "expiry_date" | "pack_pcs";
 
 export type PurchaseLineEditableField = "qty" | "pur_price" | "sale_price" | "mrp" | "gst_per" | "discount_percent";
 
@@ -105,6 +107,8 @@ export type PurchaseLineRowProps<T extends PurchaseLineRowItem> = PurchaseLineCo
   /** "Batch / Expiry" tick under the description (boxes when ticked); needs onUpdateText (stable). */
   showBatchExpiry?: boolean;
   onUpdateText?: (tempId: string, field: PurchaseLineTextField, value: string) => void;
+  /** Packet barcodes (Settings → Purchase): "PCS/PKT" box under the description; needs onUpdateText. */
+  showPackPcs?: boolean;
   /** Wholesale (Settings → Purchase): item name without category / style / brand. */
   hideCategoryStyleBrand?: boolean;
   /**
@@ -203,6 +207,52 @@ function BatchExpiryInputs({
           className="h-6 w-[8.5rem] min-w-0 rounded border border-slate-200 bg-white px-1 text-[12px] font-semibold text-slate-700"
         />
       </label>
+    </div>
+  );
+}
+
+/**
+ * Packet barcodes: pieces in one packet of this line (5). Saved on the item when the bill saves;
+ * Barcode Printing then prints one label per packet, and one scan on Sale Bill / POS adds 5.
+ */
+function PackPcsBox({
+  tempId,
+  productName,
+  qty,
+  packPcs,
+  onUpdateText,
+}: {
+  tempId: string;
+  productName: string;
+  qty: number;
+  packPcs: string;
+  onUpdateText: (tempId: string, field: PurchaseLineTextField, value: string) => void;
+}) {
+  const pack = Number(packPcs) || 0;
+  const labels = pack > 1 && qty > 0 ? Math.ceil(qty / pack) : 0;
+  return (
+    <div className="mt-1 flex items-center gap-1 text-[10px] font-semibold uppercase text-slate-500" onDoubleClick={(e) => e.stopPropagation()}>
+      <label className="flex items-center gap-1">
+        Pcs/Pkt
+        <input
+          key={`pack-${packPcs}`}
+          aria-label={`Pieces per packet ${productName}`}
+          inputMode="numeric"
+          defaultValue={packPcs}
+          placeholder="—"
+          maxLength={5}
+          onBlur={(e) => {
+            const v = e.target.value.replace(/[^0-9]/g, "").replace(/^0+/, "");
+            if (v !== packPcs) onUpdateText(tempId, "pack_pcs", v);
+          }}
+          className="h-6 w-14 min-w-0 rounded border border-slate-200 bg-white px-1 text-[12px] font-semibold text-slate-700"
+        />
+      </label>
+      {labels > 0 ? (
+        <span className="normal-case text-emerald-700" data-testid="pack-labels-hint">
+          = {labels} {labels === 1 ? "packet" : "packets"}{qty % pack !== 0 ? ` (last one ${qty % pack} pcs)` : ""}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -351,6 +401,7 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
   onImeiCorrection,
   showBatchExpiry,
   onUpdateText,
+  showPackPcs = false,
   colOrder = PURCHASE_MOVABLE_COLS,
   hideCategoryStyleBrand = false,
   onBarcodeEdit,
@@ -543,6 +594,9 @@ function PurchaseLineRowInner<T extends PurchaseLineRowItem>({
             expiryDate={item.expiry_date ?? ""}
             onUpdateText={onUpdateText}
           />
+        ) : null}
+        {showPackPcs && onUpdateText ? (
+          <PackPcsBox tempId={item.temp_id} productName={item.product_name} qty={Number(item.qty) || 0} packPcs={item.pack_pcs ?? ""} onUpdateText={onUpdateText} />
         ) : null}
       </TableCell>
       {colOrder.map((k) => (cells[k] ? <Fragment key={k}>{cells[k]}</Fragment> : null))}
