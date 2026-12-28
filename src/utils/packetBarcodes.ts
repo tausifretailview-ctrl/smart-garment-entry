@@ -73,3 +73,10 @@ export function guessLooseLine<T extends { id: string; size?: string | null; pac
   if (plain.length === 0) return null;
   return [...plain].sort((a, b) => (Number(b.stock_qty) || 0) - (Number(a.stock_qty) || 0))[0];
 }
+
+/** Labels for a line: pieces ÷ pieces per packet, a part packet counts as one. */
+export function packetLabelCount(pieces: number, packPcs: number): number {
+  const q = Math.max(0, Number(pieces) || 0);
+  if (!(packPcs > 1) || q === 0) return q;
+  return Math.ceil(q / packPcs - 1e-9);
+}

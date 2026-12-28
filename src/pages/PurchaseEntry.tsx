@@ -12,6 +12,8 @@ import {
 } from "@/lib/noBarcodeMode";
 import { useIndustrialMode } from "@/hooks/useIndustrialMode";
 import { fetchInIdBatches, ID_BATCH_SIZE } from "@/lib/data/fetchInIdBatches";
+import { fetchPackPcsBySku, savePackPcsForLines, type PurchasePackPcsDb } from "@/lib/data/purchasePackPcs";
+import { readPacketBarcodesEnabled } from "@/utils/packetBarcodes";
 import { warnTransferredPriceGaps } from "@/utils/transferredPriceWarning";
 import { reportIfFails } from "@/lib/reportIfFails";
 import { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, type ChangeEvent, type ReactNode } from "react";
@@ -518,6 +520,10 @@ interface LineItem {
   expiry_date?: string;
   /** Excel-style sheet: typed as a new item, made in Product Master when the bill is saved. */
   sheet_new?: boolean;
+  /** Packet barcodes (Settings → Purchase, SQL 217): "Pcs/Pkt" box; written to the item after save. */
+  pack_pcs?: string;
+  /** The item's pieces per packet when the line came on the bill (only a change is written). */
+  pack_pcs_loaded?: string;
 }
 
 function normalizeItemCompareString(val: string | null | undefined): string | null {
@@ -2542,6 +2548,49 @@ const PurchaseEntry = () => {
         packUnitsUnavailableRef.current = true;
       });
   }, [packUnitsWanted, lineItems, currentOrganization?.id]);
+
+  // Packet barcodes (Settings → Purchase, SQL 217): each line's "Pcs/Pkt" box shows the item's
+  // pieces per packet. Other shops make no extra read.
+  const packetBarcodesOn = readPacketBarcodesEnabled((settings as { purchase_settings?: unknown } | null)?.purchase_settings);
+  const packPcsRequestedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!packetBarcodesOn || !currentOrganization?.id) return;
+    const missing = [
+      ...new Set(lineItems.filter((l) => l.sku_id && l.pack_pcs === undefined).map((l) => l.sku_id)),
+    ].filter((id) => !packPcsRequestedRef.current.has(id));
+    if (missing.length === 0) return;
+    missing.forEach((id) => packPcsRequestedRef.current.add(id));
+    void fetchPackPcsBySku(supabase as unknown as PurchasePackPcsDb, currentOrganization.id, missing)
+      .then((bySku) => {
+        setLineItems((prev) =>
+          prev.map((l) => {
+            if (l.pack_pcs !== undefined || !bySku.has(l.sku_id)) return l;
+            const v = bySku.get(l.sku_id) ?? "";
+            return { ...l, pack_pcs: v, pack_pcs_loaded: v };
+          }),
+        );
+      })
+      .catch(() => {
+        // Column not there yet (SQL 217 not run): the boxes start empty.
+      });
+  }, [packetBarcodesOn, lineItems, currentOrganization?.id]);
+
+  /** Pcs/Pkt boxes go on the items after the bill (the save itself is unchanged); a failure only warns. */
+  const saveLinePackPcs = async (lines: readonly LineItem[]) => {
+    const orgId = currentOrganization?.id;
+    if (!packetBarcodesOn || !orgId) return;
+    const changed = lines.filter((l) => l.pack_pcs !== undefined && (l.pack_pcs || "") !== (l.pack_pcs_loaded ?? ""));
+    if (changed.length === 0) return;
+    try {
+      await savePackPcsForLines(supabase as unknown as PurchasePackPcsDb, orgId, changed);
+    } catch (err) {
+      toast({
+        title: "Bill saved — pieces per packet not saved",
+        description: err instanceof Error ? err.message : String(err),
+        variant: "destructive",
+      });
+    }
+  };
 
   /** Org flag only — drives search grouping MRP splits (independent of column visibility). */
   const purchaseShowMrp = (settings?.purchase_settings as any)?.show_mrp === true;
@@ -7753,6 +7802,7 @@ const PurchaseEntry = () => {
 
         const savedSupplierInv = billData.supplier_invoice_no.trim();
         await saveLineBatches(editingBillId, billLinesForSave, linesHaveBatchInfo(originalLineItems));
+        await saveLinePackPcs(billLinesForSave);
         await finalizeSuccessfulPurchaseSave({
           billId: editingBillId,
           softwareBillNo: softwareBillNo.trim(),
@@ -8323,6 +8373,7 @@ const PurchaseEntry = () => {
 
         posSaveMark("post_save_updates");
         await saveLineBatches(billDataResult.id, billLinesForSave, false);
+        await saveLinePackPcs(billLinesForSave);
         await finalizeSuccessfulPurchaseSave({
           billId: billDataResult.id,
           softwareBillNo: savedSwNo,
@@ -8362,6 +8413,7 @@ const PurchaseEntry = () => {
         console.error("[PurchaseEntry] Post-commit step failed after bill was saved:", error);
         await purchaseGodown.syncAfterSave(committedCreateSnapshot.billId, false);
         await saveLineBatches(committedCreateSnapshot.billId, billLinesForSave, false);
+        await saveLinePackPcs(billLinesForSave);
         try {
           await finalizeSuccessfulPurchaseSave({
             billId: committedCreateSnapshot.billId,
@@ -10434,6 +10486,7 @@ const PurchaseEntry = () => {
                       onImeiCorrection={handleImeiCorrectionStable}
                       showBatchExpiry={trackBatchExpiry && !noBarcodeMode}
                       onUpdateText={updateLineTextStable}
+                      showPackPcs={packetBarcodesOn}
                       hideCategoryStyleBrand={wholesaleOpts.hideCategoryStyleBrand}
                       onBarcodeEdit={wholesaleOpts.manualBarcodeEdit && !isBillLocked ? handleOwnBarcodeEditStable : undefined}
                     />

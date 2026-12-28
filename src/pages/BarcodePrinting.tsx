@@ -235,6 +235,7 @@ import { BarcodeLabelListPanel } from "@/components/barcode/BarcodeLabelListPane
 import { BarcodePrintFooter } from "@/components/barcode/BarcodePrintFooter";
 import { builtInLabelTemplates, sheetPresetLabels, sheetPresets, type SheetType } from "@/lib/barcode/sheetPresets";
 import { refreshOrgSettingsCache } from "@/hooks/useSettings";
+import { applyPacketLabelCounts } from "@/lib/data/packetLabelCounts";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   clearDefaultPrinterPresetsForMode,
@@ -2541,6 +2542,12 @@ export default function BarcodePrinting() {
         if (row.sku_id && discMap.has(row.sku_id)) {
           row.sale_disc_percent = discMap.get(row.sku_id);
         }
+      }
+
+      // Packet barcodes (Settings → Purchase): a purchase line of 5 pcs in packets of 5 prints
+      // one label per packet, not one per piece.
+      if (pending.billId) {
+        await applyPacketLabelCounts(queryClient, currentOrganization.id, items);
       }
 
       // User may have pressed Back while this fetch was in flight. Tab cache

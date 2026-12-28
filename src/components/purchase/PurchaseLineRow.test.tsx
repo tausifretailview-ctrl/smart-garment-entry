@@ -201,6 +201,32 @@ describe("PurchaseLineRow batch & expiry", () => {
   });
 });
 
+describe("PurchaseLineRow Pcs/Pkt (packet barcodes)", () => {
+  const box = () => host.querySelector('[aria-label="Pieces per packet SHIRT"]') as HTMLInputElement | null;
+
+  it("shows the box and how many packets the qty makes", () => {
+    render(props({ showPackPcs: true, onUpdateText: vi.fn(), item: { ...item, qty: 5, pack_pcs: "5" } }));
+    expect(box()!.value).toBe("5");
+    expect(host.querySelector('[data-testid="pack-labels-hint"]')!.textContent).toContain("1 packet");
+  });
+
+  it("saves the typed number on leaving the box", () => {
+    const onUpdateText = vi.fn();
+    render(props({ showPackPcs: true, onUpdateText }));
+    const input = box()!;
+    act(() => {
+      input.value = "05";
+      input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    });
+    expect(onUpdateText).toHaveBeenCalledWith("t1", "pack_pcs", "5");
+  });
+
+  it("no box when the setting is off", () => {
+    render(props({ onUpdateText: vi.fn() }));
+    expect(box()).toBeNull();
+  });
+});
+
 describe("PurchaseLinesTableHeader", () => {
   it("select-all tick reflects the selection and toggles", () => {
     const onToggleAll = vi.fn();
