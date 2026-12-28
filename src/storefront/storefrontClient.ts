@@ -523,6 +523,8 @@ export type StorefrontOnlinePayment = {
   checkout: "standard" | "link";
   /** Razorpay test keys (store opened with ?paytest=1): no real money, the order is not marked paid. */
   test: boolean;
+  /** The payment function handles "awaiting payment" orders (SQL 230); older one: save as Booked. */
+  awaiting: boolean;
 };
 
 /**
@@ -542,12 +544,13 @@ export async function checkStorefrontOnlinePayment(
       body: JSON.stringify({ mode: "check", slug, test: options.test === true }),
     });
     if (!res.ok) return null;
-    const data = (await res.json()) as { gateway?: unknown; checkout?: unknown; test?: unknown };
+    const data = (await res.json()) as { gateway?: unknown; checkout?: unknown; test?: unknown; awaiting?: unknown };
     if (data.gateway !== "razorpay" && data.gateway !== "phonepe") return null;
     return {
       gateway: data.gateway,
       checkout: data.checkout === "standard" && data.gateway === "razorpay" ? "standard" : "link",
       test: data.test === true,
+      awaiting: data.awaiting === true,
     };
   } catch {
     return null;

@@ -392,7 +392,8 @@ export function EllaCartSheet({
           madeToOrder: line.madeToOrder,
         })),
         shopper: { key: shopperKey, address: address.trim(), pincode: pincode.trim() },
-        payOnline: online,
+        // Hidden until paid only when the live payment function understands it (else Booked, as before).
+        payOnline: online && onlinePay?.awaiting === true,
       });
       if (!result.ok) {
         setError(

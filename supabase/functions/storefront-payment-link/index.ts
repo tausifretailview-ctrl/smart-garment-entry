@@ -95,6 +95,9 @@ Deno.serve(async (req) => {
       gateway: razorpayTest ? "razorpay" : gateway,
       checkout: standardCheckout ? "standard" : gateway ? "link" : null,
       test: razorpayTest,
+      // This version handles SQL 230 "awaiting payment" orders (order / unpaid / status modes).
+      // The store saves orders that way only when it sees this, so an older function still works.
+      awaiting: true,
     });
   }
 
