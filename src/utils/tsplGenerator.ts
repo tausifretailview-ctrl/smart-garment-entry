@@ -94,6 +94,7 @@ export interface TSPLTemplateConfig {
   purchaseCode: TSPLFieldConfig;
   supplierInvoiceNo?: TSPLFieldConfig;
   saleDiscPercent?: TSPLFieldConfig;
+  saleCode?: TSPLFieldConfig;
   fieldOrder: string[];
   barcodeHeight?: number;
   barcodeWidth?: number;
@@ -554,6 +555,7 @@ const getFieldContent = (fieldKey: string, data: LabelData): string => {
     case 'billNumber': return data.billNumber || '';
     case 'supplierCode': return data.supplierCode || '';
     case 'purchaseCode': return data.purchaseCode || '';
+    case 'saleCode': return data.salePriceCode || '';
     case 'supplierInvoiceNo': return data.supplierInvoiceNo || '';
     default: return '';
   }

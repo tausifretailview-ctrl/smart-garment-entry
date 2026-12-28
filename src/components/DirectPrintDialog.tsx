@@ -403,6 +403,7 @@ export const DirectPrintDialog = ({
       preview = preview.replace(/\{BILLNO\}/gi, data.billNumber || '[BILLNO]');
       preview = preview.replace(/\{BILLNUMBER\}/gi, data.billNumber || '[BILLNO]');
       preview = preview.replace(/\{PURCHASECODE\}/gi, data.purchaseCode || '[PURCHASECODE]');
+      preview = preview.replace(/\{SALECODE\}/gi, data.salePriceCode || '[SALECODE]');
       preview = preview.replace(/\{SUPPLIERCODE\}/gi, data.supplierCode || '[SUPPLIERCODE]');
       
       setPreviewContent(preview);
@@ -479,6 +480,7 @@ export const DirectPrintDialog = ({
             barcode: templateConfig.barcode, barcodeText: templateConfig.barcodeText,
             billNumber: templateConfig.billNumber, supplierCode: templateConfig.supplierCode,
             purchaseCode: templateConfig.purchaseCode,
+            saleCode: templateConfig.saleCode,
             fieldOrder: templateConfig.fieldOrder as string[],
             barcodeHeight: templateConfig.barcodeHeight, barcodeWidth: templateConfig.barcodeWidth,
           };

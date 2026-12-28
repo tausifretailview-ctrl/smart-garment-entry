@@ -50,6 +50,7 @@ export const SUPPORTED_PLACEHOLDERS = [
   '{BILLNO}',
   '{BILLNUMBER}',
   '{PURCHASECODE}',
+  '{SALECODE}',
   '{SUPPLIERCODE}',
 ] as const;
 
@@ -96,6 +97,7 @@ export const mergePRNTemplate = (
   result = result.replace(/\{BILLNO\}/gi, data.billNumber || '');
   result = result.replace(/\{BILLNUMBER\}/gi, data.billNumber || '');
   result = result.replace(/\{PURCHASECODE\}/gi, data.purchaseCode || '');
+  result = result.replace(/\{SALECODE\}/gi, data.salePriceCode || '');
   result = result.replace(/\{SUPPLIERCODE\}/gi, data.supplierCode || '');
   
   return result;

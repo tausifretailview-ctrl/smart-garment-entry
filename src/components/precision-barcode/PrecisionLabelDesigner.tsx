@@ -77,6 +77,7 @@ const FIELD_LABELS: Record<FieldKey, string> = {
   supplierCode: "Supplier Code",
   purchaseCode: "Purchase Code",
   supplierInvoiceNo: "Supplier Invoice No",
+  saleCode: "Sale Code",
 };
 
 const DEFAULT_PRECISION_CONFIG: LabelDesignConfig = {
@@ -98,7 +99,8 @@ const DEFAULT_PRECISION_CONFIG: LabelDesignConfig = {
   supplierCode: { show: false, fontSize: 6, bold: false, x: 25, y: 22, width: 24 },
   purchaseCode: { show: false, fontSize: 6, bold: false, x: 1, y: 23, width: 20 },
   supplierInvoiceNo: { show: false, fontSize: 6, bold: false, x: 25, y: 23, width: 24 },
-  fieldOrder: ["businessName", "brand", "productName", "category", "color", "style", "size", "price", "mrp", "saleDiscPercent", "qty", "barcode", "barcodeText", "customText", "billNumber", "supplierCode", "purchaseCode", "supplierInvoiceNo"],
+  saleCode: { show: false, fontSize: 8, bold: true, x: 30, y: 7, width: 18, textAlign: "right" },
+  fieldOrder: ["businessName", "brand", "productName", "category", "color", "style", "size", "price", "mrp", "saleDiscPercent", "qty", "barcode", "barcodeText", "customText", "billNumber", "supplierCode", "purchaseCode", "saleCode", "supplierInvoiceNo"],
   barcodeHeight: 30,
   barcodeWidth: 1.5,
   customTextValue: "",
@@ -121,6 +123,7 @@ const SAMPLE_ITEM = {
   bill_number: "PB-2024-001",
   supplier_code: "SUP-101",
   purchase_code: "ABC",
+  sale_price_code: "FJJ",
   supplier_invoice_no: "INV-2024-001",
   qty: 10,
   uom: "NOS",

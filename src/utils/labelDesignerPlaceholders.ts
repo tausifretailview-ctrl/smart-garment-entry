@@ -20,6 +20,7 @@ export const DEFAULT_LABEL_FIELD_LABELS: Record<FieldKey, string> = {
   billNumber: "Bill Number",
   supplierCode: "Supplier Code",
   purchaseCode: "Purchase Code",
+  saleCode: "Sale Code",
   supplierInvoiceNo: "Supplier Invoice No",
 };
 
@@ -87,6 +88,8 @@ export function getLabelFieldRawContent(
       return item.supplier_code || "";
     case "purchaseCode":
       return item.purchase_code || "";
+    case "saleCode":
+      return item.sale_price_code || "";
     case "customText":
       return options?.customTextValue || "";
     case "businessName":
@@ -134,6 +137,8 @@ export function isLabelFieldDataEmpty(
       return !item.supplier_code?.trim();
     case "purchaseCode":
       return !item.purchase_code?.trim();
+    case "saleCode":
+      return !item.sale_price_code?.trim();
     case "customText":
       return !options?.customTextValue?.trim();
     case "businessName":

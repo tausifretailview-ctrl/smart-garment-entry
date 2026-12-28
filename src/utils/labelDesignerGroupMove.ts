@@ -21,6 +21,7 @@ const POSITIONABLE_FIELD_KEYS: FieldKey[] = [
   "billNumber",
   "supplierCode",
   "purchaseCode",
+  "saleCode",
   "supplierInvoiceNo",
 ];
 

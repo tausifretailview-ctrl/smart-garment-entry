@@ -79,6 +79,8 @@ export interface LabelDesignConfig {
   supplierCode: LabelFieldConfig;
   purchaseCode: LabelFieldConfig;
   supplierInvoiceNo?: LabelFieldConfig;
+  /** Sale price as letters (Settings → Purchase "Sale price code on labels"). Default show:false. */
+  saleCode?: LabelFieldConfig;
   fieldOrder: Array<keyof Omit<LabelDesignConfig, 'fieldOrder' | 'barcodeHeight' | 'barcodeWidth' | 'customTextValue' | 'customTextFields' | 'lines' | 'labelStyle'>>;
   barcodeHeight?: number;
   barcodeWidth?: number;
