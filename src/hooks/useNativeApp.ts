@@ -16,6 +16,7 @@ import {
 import { closeTopOverlayForBack } from "@/lib/overlayBack";
 import { isLocationSharingActive } from "@/lib/locationSharingActive";
 import { DISPATCH_STATUS_BAR_COLOR, isDispatchNativeApp } from "@/lib/dispatchAppMode";
+import { isLeadsNativeApp, LEADS_STATUS_BAR_COLOR } from "@/lib/leadsAppMode";
 
 const THEME_COLOR = "#1857A6";
 /** Field Sales app bar starts at Tailwind orange-700; the status bar above it matches. */
@@ -48,10 +49,15 @@ export async function initNativeShell(): Promise<void> {
     // (Style.Light meant dark icons on the blue / orange bar, hard to read).
     await StatusBar.setStyle({ style: Style.Dark });
     if (Capacitor.getPlatform() === "android") {
-      const dispatch = isDispatchNativeApp(appId, typeof window !== "undefined" ? window.location.search : "");
-      await StatusBar.setBackgroundColor({
-        color: fieldSales ? FIELD_SALES_STATUS_BAR_COLOR : dispatch ? DISPATCH_STATUS_BAR_COLOR : THEME_COLOR,
-      });
+      const search = typeof window !== "undefined" ? window.location.search : "";
+      const color = fieldSales
+        ? FIELD_SALES_STATUS_BAR_COLOR
+        : isDispatchNativeApp(appId, search)
+          ? DISPATCH_STATUS_BAR_COLOR
+          : isLeadsNativeApp(appId, search)
+            ? LEADS_STATUS_BAR_COLOR
+            : THEME_COLOR;
+      await StatusBar.setBackgroundColor({ color });
     }
     await StatusBar.setOverlaysWebView({ overlay: false });
   } catch {

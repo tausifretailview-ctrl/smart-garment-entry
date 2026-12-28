@@ -22,11 +22,12 @@ function showBootFailureScreen(): void {
     if (!splash || splash.dataset.hiding === "1") return;
     splash.dataset.bootFailed = "1";
     // Shop website splash CSS hides every other child of the splash; show this message.
-    // The Dispatch app's splash CSS does the same.
+    // The Dispatch and Leads apps' splash CSS does the same.
     const storeBoot =
       document.documentElement.classList.contains("ez-store-boot") ||
-      document.documentElement.classList.contains("ez-dispatch-boot");
-    document.documentElement.classList.remove("ez-store-boot", "ez-dispatch-boot");
+      document.documentElement.classList.contains("ez-dispatch-boot") ||
+      document.documentElement.classList.contains("ez-leads-boot");
+    document.documentElement.classList.remove("ez-store-boot", "ez-dispatch-boot", "ez-leads-boot");
     splash.style.display = "flex";
     splash.style.opacity = "1";
     splash.innerHTML =

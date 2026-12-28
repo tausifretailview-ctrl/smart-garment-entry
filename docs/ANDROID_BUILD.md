@@ -115,6 +115,23 @@ Output: `android/app/build/outputs/apk/dispatch/debug/app-dispatch-debug.apk` (b
 - Permissions: internet, camera (packing photo) and notifications (new order alert). No location (`android/app/src/dispatch/AndroidManifest.xml` removes it, like the owner app).
 - It loads the live site, so the Dispatch pages must be deployed (and SQL 201 run) before the app shows them.
 
+## Leads app (sales staff)
+
+A fourth app from the same project (Gradle flavor `leads`): app id `com.ezzyerp.app.leads`, name **Leads**, violet icon and dark splash. It opens the Leads app (`/{shop}/leads-app`) for a login with Leads App Access in Employee Master.
+
+```bash
+npm run build:apk:leads            # debug APK to test
+npm run build:apk:leads:release    # signed when android/keystore.properties exists
+npm run build:aab:leads            # Play Store bundle
+```
+
+Output: `android/app/build/outputs/apk/leads/debug/app-leads-debug.apk`.
+
+- Any shop (default), or one shop: `CAPACITOR_ORG_SLUG=<shop> npm run build:apk:leads`. Start page: `android/app/src/leads/assets/capacitor.config.json`, written by `scripts/android-field-sales-config.mjs`.
+- Permissions: internet, camera (barcode on a quotation), notifications, and `SCHEDULE_EXACT_ALARM` (follow-ups ring at the exact time). Android 14+ keeps "Alarms & reminders" off for a new app: the app shows a button that opens that setting, and without it the phone may ring some minutes late.
+- "From contacts" is `LeadsContactsPlugin.java` (the phone's own picker, no contacts permission), registered only in this app (`MainActivity`).
+- It loads the live site, so the Leads pages must be deployed (and SQL 233 run) before the app shows them.
+
 ## Live reload during development (optional)
 
 Terminal 1:

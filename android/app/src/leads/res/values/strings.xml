@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- Leads app: installs next to EzzyERP, Field Sales and Dispatch (applicationId com.ezzyerp.app.leads). -->
+    <string name="app_name">Leads</string>
+    <string name="title_activity_main">Leads</string>
+</resources>

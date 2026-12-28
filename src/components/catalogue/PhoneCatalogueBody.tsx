@@ -59,6 +59,8 @@ export function PhoneCatalogueBody({
   onOptionsOpenChange,
   sendBarStyle,
   noSalePrice = false,
+  customerPhone,
+  onShared,
 }: {
   optionsOpen: boolean;
   onOptionsOpenChange: (open: boolean) => void;
@@ -66,8 +68,11 @@ export function PhoneCatalogueBody({
   sendBarStyle: CSSProperties;
   /** Field Sales: the sale price is never offered or printed, only MRP or no price. */
   noSalePrice?: boolean;
+  /** Leads app: the customer's number, already filled in. */
+  customerPhone?: string;
+  onShared?: (products: number) => void;
 }) {
-  const c = useProductCatalogue({ noSalePrice });
+  const c = useProductCatalogue({ noSalePrice, customerPhone, onShared });
   const priceModes = noSalePrice ? PRICE_MODES.filter((m) => m.key === "mrp" || m.key === "none") : PRICE_MODES;
   const [photo, setPhoto] = useState<{ url: string; name: string } | null>(null);
   const [previewFiles, setPreviewFiles] = useState<File[] | null>(null);
@@ -351,7 +356,7 @@ export function PhoneCatalogueBody({
           type="button"
           onClick={() => void c.share()}
           disabled={!!c.busy || c.selected.length === 0}
-          className="flex h-12 flex-[1.6] items-center justify-center gap-1.5 rounded-xl bg-green-600 text-[15px] font-bold text-white shadow-md shadow-green-600/25 active:bg-green-700 disabled:opacity-50"
+          className="flex h-12 flex-[1.6] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-green-600 text-[15px] font-bold max-[380px]:text-[13.5px] text-white shadow-md shadow-green-600/25 active:bg-green-700 disabled:opacity-50"
           data-testid="fs-catalogue-share"
         >
           {c.busy === "share" ? <Loader2 className="h-5 w-5 animate-spin" /> : <MessageCircle className="h-5 w-5" />}

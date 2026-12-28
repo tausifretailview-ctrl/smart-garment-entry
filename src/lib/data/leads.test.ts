@@ -38,7 +38,8 @@ import {
 const lead = (id: string, extra: Partial<Lead> = {}): Lead => ({
   id, organization_id: "o", lead_date: "2026-11-20", name: `Lead ${id}`, mobile: null, email: null, address: null, city: null,
   source: "walk_in", requirement: null, expected_value: null, status: "open", status_reason: null, follow_up_date: null,
-  follow_up_time: null, assigned_employee_id: null, customer_id: null, closed_at: null, created_at: "2026-11-20T10:00:00Z", ...extra,
+  follow_up_time: null, assigned_employee_id: null, customer_id: null, closed_at: null, created_at: "2026-11-20T10:00:00Z",
+  created_by: null, temperature: null, stage: "new", ...extra,
 });
 const TODAY = "2026-11-30";
 

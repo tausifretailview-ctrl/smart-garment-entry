@@ -14,7 +14,7 @@ export interface DispatchAppStaff {
   employeeName: string;
   /** Employee Master: "This login opens only the Dispatch app". */
   appOnly: boolean;
-  /** The same employee also has the Field Sales or the Production app. */
+  /** The same employee also has the Field Sales, Production or Leads app. */
   otherApp: boolean;
 }
 
@@ -49,7 +49,7 @@ export function useDispatchAppAccess(orgId?: string, enabled = true) {
         employeeId: String(data.id),
         employeeName: data.employee_name || "",
         appOnly: data.dispatch_app_only !== false,
-        otherApp: data.field_sales_access === true || data.mfg_app_access === true,
+        otherApp: data.field_sales_access === true || data.mfg_app_access === true || data.leads_app_access === true,
       };
     },
   });

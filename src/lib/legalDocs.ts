@@ -11,7 +11,7 @@
  */
 import { EZZY_SUPPORT } from "@/components/support/supportContacts";
 
-export const LEGAL_UPDATED_ON = "6 December 2026";
+export const LEGAL_UPDATED_ON = "28 December 2026";
 export const LEGAL_APP_NAME = "EzzyERP";
 
 export type LegalDocId = "privacy" | "terms" | "delete";
@@ -31,7 +31,7 @@ const privacy: LegalDoc = {
   id: "privacy",
   title: "Privacy Policy",
   intro:
-    `${LEGAL_APP_NAME} is billing, stock and accounts software for shops and distributors. This policy covers the ${LEGAL_APP_NAME} website, the ${LEGAL_APP_NAME} Android app for shop owners and staff, and the Field Sales Android app for salesmen.`,
+    `${LEGAL_APP_NAME} is billing, stock and accounts software for shops and distributors. This policy covers the ${LEGAL_APP_NAME} website, the ${LEGAL_APP_NAME} Android app for shop owners and staff, the Field Sales Android app for salesmen, and the Leads Android app for sales staff.`,
   sections: [
     {
       heading: "Who uses the app",
@@ -56,6 +56,8 @@ const privacy: LegalDoc = {
       bullets: [
         "Camera: to scan barcodes and to take product photos. Nothing is recorded or uploaded unless you take a photo and save it.",
         "Notifications: to show the alerts you turn on (daily report, low stock, bills) and task reminders.",
+        "Alarms and reminders (Field Sales and Leads apps): to ring at the exact time you set for a task or a follow-up.",
+        "Contacts (Leads app only): the app has no permission to read your contacts. When you tap From contacts, the phone shows your contact list and the app gets only the one name and number you pick.",
         "Files: to save a bill or report as a PDF on the phone when you tap Download.",
         "Location (Field Sales app only): see the next section.",
       ],

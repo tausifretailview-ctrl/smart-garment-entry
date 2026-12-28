@@ -28,17 +28,21 @@ import {
 import { fetchPlannerEmployees, searchParties, whatsAppPhone, type PartyHit } from "@/lib/data/planner";
 import {
   LEAD_SOURCES,
+  LEAD_STAGES,
   LEAD_STATUSES,
+  LEAD_TEMPERATURES,
   LEAD_VIEWS,
   addLeadFollowUp,
   fetchLeadFollowUps,
-  fetchLeads,
+  fetchLeadsWithStages,
   filterLeads,
   isLeadActive,
   isLeadDue,
   leadSourceLabel,
+  leadStageLabel,
   leadStatusInfo,
   leadStatusNeedsReason,
+  leadTemperatureInfo,
   leadWhatsAppText,
   removeLead,
   saveLead,
@@ -46,7 +50,9 @@ import {
   type Lead,
   type LeadInput,
   type LeadSource,
+  type LeadStage,
   type LeadStatus,
+  type LeadTemperature,
   type LeadView,
 } from "@/lib/data/leads";
 import { cn } from "@/lib/utils";
@@ -66,7 +72,8 @@ const noteTime = (iso: string | null | undefined) => {
 };
 const money = (v: number | null) => (v != null && v > 0 ? `₹${Math.round(v).toLocaleString("en-IN")}` : "—");
 
-const blankLead = (): LeadInput => ({
+/** `hasStages`: SQL 233 is run, so Hot/Warm/Cold and the stage can be saved. */
+const blankLead = (hasStages: boolean): LeadInput => ({
   lead_date: todayYmd(),
   name: "",
   mobile: "",
@@ -82,9 +89,10 @@ const blankLead = (): LeadInput => ({
   follow_up_time: null,
   assigned_employee_id: null,
   customer_id: null,
+  ...(hasStages ? { temperature: "warm" as const, stage: "new" as const } : {}),
 });
 
-const toInput = (l: Lead): LeadInput => ({
+const toInput = (l: Lead, hasStages: boolean): LeadInput => ({
   lead_date: l.lead_date,
   name: l.name,
   mobile: l.mobile ?? "",
@@ -100,6 +108,7 @@ const toInput = (l: Lead): LeadInput => ({
   follow_up_time: l.follow_up_time,
   assigned_employee_id: l.assigned_employee_id,
   customer_id: l.customer_id,
+  ...(hasStages ? { temperature: l.temperature, stage: l.stage } : {}),
 });
 
 /**
@@ -120,14 +129,16 @@ export default function Leads() {
   const [view, setView] = useState<LeadView>("open");
   const [search, setSearch] = useState("");
   const [staff, setStaff] = useState("everyone");
+  const [ready, setReady] = useState<LeadTemperature | "any">("any");
   const [editing, setEditing] = useState<{ id?: string; input: LeadInput } | null>(null);
   const [followUpLead, setFollowUpLead] = useState<Lead | null>(null);
   const [exporting, setExporting] = useState(false);
 
   const leadsQuery = useQuery({
-    queryKey: ["leads", orgId],
+    // "with-stages": the list was a plain array before Dec 2026, and may be saved in this browser.
+    queryKey: ["leads", orgId, "with-stages"],
     enabled: !!orgId,
-    queryFn: () => fetchLeads(orgId),
+    queryFn: () => fetchLeadsWithStages(orgId),
     staleTime: 30_000,
   });
   const { data: employees = [] } = useQuery({
@@ -137,11 +148,15 @@ export default function Leads() {
     staleTime: 5 * 60_000,
   });
   const missingSql = leadsQuery.data === null;
-  const leads = useMemo(() => leadsQuery.data ?? [], [leadsQuery.data]);
+  const leads = useMemo(() => leadsQuery.data?.leads ?? [], [leadsQuery.data]);
+  const hasStages = leadsQuery.data?.hasStages === true;
   const summary = useMemo(() => summarizeLeads(leads, today), [leads, today]);
   const shown = useMemo(
-    () => filterLeads(leads, { view, search, employeeId: staff === "everyone" ? null : staff, today }),
-    [leads, view, search, staff, today],
+    () =>
+      filterLeads(leads, { view, search, employeeId: staff === "everyone" ? null : staff, today }).filter(
+        (l) => ready === "any" || l.temperature === ready,
+      ),
+    [leads, view, search, staff, today, ready],
   );
   const empName = useMemo(() => new Map(employees.map((e) => [e.id, e.employee_name])), [employees]);
 
@@ -188,6 +203,9 @@ export default function Leads() {
           Source: leadSourceLabel(l.source),
           Requirement: l.requirement ?? "",
           "Expected value": l.expected_value ?? "",
+          ...(hasStages
+            ? { "How ready": leadTemperatureInfo(l.temperature)?.label ?? "", Stage: isLeadActive(l.status) ? leadStageLabel(l.stage) : "" }
+            : {}),
           Status: leadStatusInfo(l.status).label,
           Reason: l.status_reason ?? "",
           "Next follow-up": l.follow_up_date ?? "",
@@ -223,7 +241,7 @@ export default function Leads() {
           <Button
             size="sm"
             className="h-9 bg-teal-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-teal-700"
-            onClick={() => setEditing({ input: blankLead() })}
+            onClick={() => setEditing({ input: blankLead(hasStages) })}
             disabled={missingSql}
             data-testid="lead-add"
           >
@@ -292,6 +310,21 @@ export default function Leads() {
                 aria-label="Search leads"
               />
             </div>
+            {hasStages ? (
+              <Select value={ready} onValueChange={(v) => setReady(v as LeadTemperature | "any")}>
+                <SelectTrigger className="h-9 w-[140px] text-sm" aria-label="How ready to buy" data-testid="leads-ready">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="any">Hot, warm, cold</SelectItem>
+                  {LEAD_TEMPERATURES.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.label} only
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : null}
             <Select value={staff} onValueChange={setStaff}>
               <SelectTrigger className="h-9 w-[160px] text-sm" aria-label="Staff">
                 <SelectValue />
@@ -337,11 +370,19 @@ export default function Leads() {
               shown.map((l) => {
                 const due = isLeadDue(l, today);
                 const st = leadStatusInfo(l.status);
+                const temp = leadTemperatureInfo(l.temperature);
                 return (
                   <TableRow key={l.id} className={cn(INSIGHTS_BODY_ROW, due && "!bg-red-50/60")} data-testid="lead-row">
                     <TableCell className={cn(INSIGHTS_BODY_CELL, "whitespace-nowrap text-sm text-slate-600")}>{shortDate(l.lead_date)}</TableCell>
                     <TableCell className={cn(INSIGHTS_BODY_CELL, "max-w-[15rem] whitespace-normal")}>
-                      <span className="block font-semibold leading-tight text-slate-900">{l.name}</span>
+                      <span className="flex items-center gap-1.5 font-semibold leading-tight text-slate-900">
+                        {l.name}
+                        {temp ? (
+                          <span className={cn("shrink-0 rounded-full border px-1.5 py-px text-[11px] font-bold", temp.chip)} data-testid="lead-temperature">
+                            {temp.label}
+                          </span>
+                        ) : null}
+                      </span>
                       <span className="block text-xs text-slate-500">
                         {[l.mobile, l.email, l.city].filter(Boolean).join(" · ") || "No contact details"}
                       </span>
@@ -369,6 +410,7 @@ export default function Leads() {
                       <span className={cn("inline-block rounded-full border px-2 py-0.5 text-xs font-bold", st.chip)} data-testid="lead-status">
                         {st.label}
                       </span>
+                      {hasStages && l.status === "open" ? <span className="block text-[11px] font-semibold text-slate-500" data-testid="lead-stage">{leadStageLabel(l.stage)}</span> : null}
                       {l.status_reason ? <span className="block max-w-[10rem] truncate text-[11px] text-slate-500" title={l.status_reason}>{l.status_reason}</span> : null}
                     </TableCell>
                     <TableCell className={cn(INSIGHTS_BODY_CELL, "whitespace-nowrap text-right")}>
@@ -379,7 +421,7 @@ export default function Leads() {
                         <Button size="icon" variant="ghost" className="h-8 w-8 text-emerald-700" onClick={() => void whatsApp(l)} aria-label={`WhatsApp ${l.name}`}>
                           <MessageCircle className="h-4 w-4" />
                         </Button>
-                        <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setEditing({ id: l.id, input: toInput(l) })} aria-label={`Edit ${l.name}`}>
+                        <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setEditing({ id: l.id, input: toInput(l, hasStages) })} aria-label={`Edit ${l.name}`}>
                           <Pencil className="h-4 w-4" />
                         </Button>
                         <Button
@@ -426,6 +468,7 @@ export default function Leads() {
         <FollowUpDialog
           orgId={orgId}
           lead={followUpLead}
+          hasStages={hasStages}
           byName={(user?.user_metadata as { full_name?: string } | undefined)?.full_name || user?.email || null}
           onClose={() => setFollowUpLead(null)}
           onSaved={() => {
@@ -625,10 +668,49 @@ function LeadDialog({
               </SelectContent>
             </Select>
           </div>
+          {f.temperature !== undefined ? (
+            <div className="space-y-1.5">
+              <Label>How ready to buy?</Label>
+              <div className="flex gap-1.5" role="radiogroup" aria-label="How ready to buy?">
+                {LEAD_TEMPERATURES.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={f.temperature === t.id}
+                    onClick={() => set("temperature", t.id)}
+                    className={cn(
+                      "h-9 flex-1 rounded-md border text-sm font-bold",
+                      f.temperature === t.id ? t.chip + " ring-1 ring-current" : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50",
+                    )}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
           <div className="space-y-1.5 sm:col-span-2">
             <Label>Status</Label>
             <StatusPicker value={f.status} onChange={(s) => set("status", s)} />
           </div>
+          {f.stage !== undefined && f.status === "open" ? (
+            <div className="space-y-1.5">
+              <Label>Stage</Label>
+              <Select value={f.stage} onValueChange={(v) => set("stage", v as LeadStage)}>
+                <SelectTrigger aria-label="Stage">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {LEAD_STAGES.map((s) => (
+                    <SelectItem key={s.id} value={s.id}>
+                      {s.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
           {leadStatusNeedsReason(f.status) ? (
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="lead-reason">{f.status === "hold" ? "Why on hold? *" : "Why cancelled? *"}</Label>
@@ -671,12 +753,14 @@ function LeadDialog({
 function FollowUpDialog({
   orgId,
   lead,
+  hasStages,
   byName,
   onClose,
   onSaved,
 }: {
   orgId: string;
   lead: Lead;
+  hasStages: boolean;
   byName: string | null;
   onClose: () => void;
   onSaved: () => void;
@@ -696,7 +780,7 @@ function FollowUpDialog({
   const save = async () => {
     setSaving(true);
     try {
-      await addLeadFollowUp(orgId, lead, { note, status, reason, nextDate: active ? nextDate : null, byName });
+      await addLeadFollowUp(orgId, lead, { note, status, reason, nextDate: active ? nextDate : null, byName, ...(hasStages && lead.stage === "new" ? { stage: "talking" as const } : {}) });
       toast.success(active ? `Follow-up saved · next on ${shortDate(nextDate)}` : `Lead ${leadStatusInfo(status).label.toLowerCase()}`);
       onSaved();
     } catch (e) {

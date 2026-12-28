@@ -94,7 +94,17 @@ function saveBlob(blob: Blob, fileName: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-export function useProductCatalogue({ noSalePrice = false }: { noSalePrice?: boolean } = {}) {
+export function useProductCatalogue({
+  noSalePrice = false,
+  customerPhone = "",
+  onShared,
+}: {
+  noSalePrice?: boolean;
+  /** Leads app: the customer the catalogue is for. */
+  customerPhone?: string;
+  /** After the catalogue went to the share screen or the customer's chat, with the number of products. */
+  onShared?: (products: number) => void;
+} = {}) {
   const { currentOrganization } = useOrganization();
   const orgId = currentOrganization?.id;
   const { data: settings } = useSettings();
@@ -132,7 +142,7 @@ export function useProductCatalogue({ noSalePrice = false }: { noSalePrice?: boo
       /* private window: the choice lasts until the page closes */
     }
   };
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState(customerPhone);
   const [deselected, setDeselected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<"" | "download" | "share" | "preview">("");
 
@@ -411,11 +421,13 @@ export function useProductCatalogue({ noSalePrice = false }: { noSalePrice?: boo
       // Android app: no browser share sheet in its WebView; Android's own share sheet (WhatsApp…).
       if (isNativeApp()) {
         await shareFilesNative(files.map((f) => ({ blob: f, name: f.name })), text);
+        onShared?.(selected.length);
         return;
       }
       const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
       if (nav.canShare?.({ files })) {
         await navigator.share({ files, title: text, text });
+        onShared?.(selected.length);
         return;
       }
       files.forEach((f) => saveBlob(f, f.name));
@@ -428,6 +440,7 @@ export function useProductCatalogue({ noSalePrice = false }: { noSalePrice?: boo
         "_blank",
         "noopener,noreferrer",
       );
+      onShared?.(selected.length);
       toast.info(many ? `${files.length} PDFs saved — attach them in the WhatsApp chat that opened.` : "PDF saved — attach it in the WhatsApp chat that opened.");
     } catch (err) {
       if ((err as { name?: string })?.name !== "AbortError") toast.error("Could not share the catalogue");
