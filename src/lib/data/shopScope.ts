@@ -105,18 +105,26 @@ export async function fetchShopsHideDc(
   return out;
 }
 
+/** A shop younger than this with no bills is a new shop, not a head office. */
+export const NEW_SHOP_DAYS = 30;
+
 /**
  * The login's shop has no sale bills and no purchase bills of its own (deleted ones aside): the owner's head-office
  * account (Patel R Choice "ADMIN", Dec 2026), whose own figures are always ₹0. Its dashboards open
- * on "All shops". On an error the answer is false, so the screen opens on this shop as before.
+ * on "All shops". A shop made in the last NEW_SHOP_DAYS days is just new (JOCKEY SV ROAD, 28 Dec
+ * 2026: its Purchase dashboard opened on the other shop's bills), so it opens on itself. On an
+ * error the answer is false, so the screen opens on this shop as before.
  */
-export async function shopHasNoBills(db: Db, orgId: string): Promise<boolean> {
+export async function shopHasNoBills(db: Db, orgId: string, now: Date = new Date()): Promise<boolean> {
   try {
-    const [sales, purchases] = await Promise.all([
+    const [sales, purchases, org] = await Promise.all([
       db.from("sales").select("id").eq("organization_id", orgId).is("deleted_at", null).limit(1),
       db.from("purchase_bills").select("id").eq("organization_id", orgId).is("deleted_at", null).limit(1),
+      db.from("organizations").select("created_at").eq("id", orgId).maybeSingle(),
     ]);
-    if (sales.error || purchases.error) return false;
+    if (sales.error || purchases.error || org.error) return false;
+    const created = Date.parse(String((org.data as { created_at?: string } | null)?.created_at ?? ""));
+    if (Number.isFinite(created) && now.getTime() - created < NEW_SHOP_DAYS * 86_400_000) return false;
     return (sales.data ?? []).length === 0 && (purchases.data ?? []).length === 0;
   } catch {
     return false;

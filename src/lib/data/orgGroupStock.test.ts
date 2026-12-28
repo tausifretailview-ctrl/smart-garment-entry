@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { describeStockSync, isMissingOrgGroupStockSql, shopsMissingItems, toOrgGroupStock } from "./orgGroupStock";
+import {
+  OrgGroupProductsSqlMissing,
+  describeStockSync,
+  isMissingOrgGroupStockSql,
+  setOrgGroupProducts,
+  shopsMissingItems,
+  toOrgGroupStock,
+} from "./orgGroupStock";
 
 const raw = {
   share_stock: true,
@@ -19,6 +26,8 @@ describe("orgGroupStock", () => {
   it("reads the settings view", () => {
     const info = toOrgGroupStock(raw)!;
     expect(info.share_stock).toBe(true);
+    expect(info.share_products).toBe(false);
+    expect(toOrgGroupStock({ ...raw, share_products: true })!.share_products).toBe(true);
     expect(info.shops[0]).toEqual({ id: "m", name: "YESHA", items: 120, linked: 120 });
     expect(info.sync).toEqual({ copied: 117, linked: 3 });
     expect(toOrgGroupStock(null)).toBeNull();
@@ -38,5 +47,20 @@ describe("orgGroupStock", () => {
     expect(isMissingOrgGroupStockSql({ code: "PGRST202" })).toBe(true);
     expect(isMissingOrgGroupStockSql({ message: "Could not find the function public.get_org_group_stock in the schema cache" })).toBe(true);
     expect(isMissingOrgGroupStockSql({ message: "Not a member" })).toBe(false);
+  });
+
+  it("switches Common product master", async () => {
+    const calls: unknown[] = [];
+    const db = {
+      rpc: (fn: string, args?: Record<string, unknown>) => {
+        calls.push([fn, args]);
+        return Promise.resolve({ data: { ...raw, share_stock: false, share_products: true }, error: null });
+      },
+    };
+    const info = await setOrgGroupProducts(db, "m", true);
+    expect(calls).toEqual([["set_org_group_products", { p_organization_id: "m", p_share: true }]]);
+    expect(info?.share_products).toBe(true);
+    const missing = { rpc: () => Promise.resolve({ data: null, error: { code: "PGRST202" } }) };
+    await expect(setOrgGroupProducts(missing, "m", true)).rejects.toBeInstanceOf(OrgGroupProductsSqlMissing);
   });
 });

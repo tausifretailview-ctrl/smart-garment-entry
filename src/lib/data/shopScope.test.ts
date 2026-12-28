@@ -60,16 +60,24 @@ describe("shop scope", () => {
     expect(defaultShopScope("b", false)).toBe("b");
   });
 
-  it("finds a shop with no sale or purchase bills; an error counts as having bills", async () => {
-    const dbWith = (rows: Record<string, unknown[]>, error: unknown = null) => ({
+  it("finds a shop with no sale or purchase bills; an error or a new shop counts as having bills", async () => {
+    const now = new Date("2026-12-28T08:00:00Z");
+    const dbWith = (rows: Record<string, unknown[]>, error: unknown = null, createdAt = "2026-10-01T00:00:00Z") => ({
       from: (t: string) => ({
-        select: () => ({ eq: () => ({ is: () => ({ limit: async () => ({ data: rows[t] ?? [], error }) }) }) }),
+        select: () => ({
+          eq: () => ({
+            is: () => ({ limit: async () => ({ data: rows[t] ?? [], error }) }),
+            maybeSingle: async () => ({ data: { created_at: createdAt }, error }),
+          }),
+        }),
       }),
     });
-    expect(await shopHasNoBills(dbWith({}), "a")).toBe(true);
-    expect(await shopHasNoBills(dbWith({ sales: [{ id: 1 }] }), "a")).toBe(false);
-    expect(await shopHasNoBills(dbWith({ purchase_bills: [{ id: 1 }] }), "a")).toBe(false);
-    expect(await shopHasNoBills(dbWith({}, { message: "x" }), "a")).toBe(false);
+    expect(await shopHasNoBills(dbWith({}) as never, "a", now)).toBe(true);
+    expect(await shopHasNoBills(dbWith({ sales: [{ id: 1 }] }) as never, "a", now)).toBe(false);
+    expect(await shopHasNoBills(dbWith({ purchase_bills: [{ id: 1 }] }) as never, "a", now)).toBe(false);
+    expect(await shopHasNoBills(dbWith({}, { message: "x" }) as never, "a", now)).toBe(false);
+    // Made today with no bills yet: a new shop, not a head office.
+    expect(await shopHasNoBills(dbWith({}, null, "2026-12-28T06:00:00Z") as never, "a", now)).toBe(false);
   });
 
   it("merges several shops' pages in one order, exactly, with each row's shop", async () => {

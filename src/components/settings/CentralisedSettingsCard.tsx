@@ -23,6 +23,7 @@ import { CommonWhatsAppSwitch, ORG_GROUP_WHATSAPP_QUERY_HEAD } from "@/component
 import { NoPointsShopsPicker } from "@/components/settings/NoPointsShopsPicker";
 import { CommonBarcodeSeriesSwitch } from "@/components/settings/CommonBarcodeSeriesSwitch";
 import { CommonStockSwitch } from "@/components/settings/CommonStockSwitch";
+import { CommonProductsSwitch } from "@/components/settings/CommonProductsSwitch";
 import {
   ORG_GROUP_FEATURES,
   OrgGroupSqlMissing,
@@ -147,7 +148,7 @@ export function CentralisedSettingsCard() {
     <SettingsSection
       className="mt-3"
       title="Centralised settings"
-      subtitle="One owner, several shops: common customers, suppliers, loyalty points and stock"
+      subtitle="One owner, several shops: common customers, suppliers, loyalty points, products and stock"
       icon={Network}
       tone="violet"
       action={
@@ -251,6 +252,9 @@ export function CentralisedSettingsCard() {
 
             {/* One barcode series for the whole group (SQL 175): saved at once, not with the button below. */}
             {group && org?.id ? <CommonBarcodeSeriesSwitch organizationId={org.id} disabled={busy} /> : null}
+
+            {/* One product master, stock per shop (SQL 231): saved at once, not with the button below. */}
+            {group && org?.id ? <CommonProductsSwitch organizationId={org.id} disabled={busy} /> : null}
 
             {/* One stock for the whole group (SQL 213): saved at once, not with the button below. */}
             {group && org?.id ? <CommonStockSwitch organizationId={org.id} disabled={busy} /> : null}
