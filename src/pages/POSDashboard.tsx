@@ -143,6 +143,11 @@ import {
 } from "@/utils/customerPageLink";
 import { useOpenCustomerAccount } from "@/hooks/useOpenCustomerAccount";
 import { useSoftDelete } from "@/hooks/useSoftDelete";
+import { DeleteBillReturnsDialog } from "@/components/pos/DeleteBillReturnsDialog";
+import { fetchBillAdjustedReturns, type BillAdjustedReturn } from "@/utils/billAdjustedReturns";
+import { fetchOtherBillsUsingReturns } from "@/utils/saleReturnOtherBills";
+import { fetchSaleReturnIrnStates } from "@/utils/saleReturnEInvoice";
+import { findLiveReturnsLinkedToSale, saleDeleteBlockedByReturnMessage } from "@/utils/saleDeleteReturnGuard";
 import {
   POS_BULK_DELETE_CONFIRM_WORD,
   requiresTypedPosDeleteConfirm,
@@ -517,6 +522,15 @@ const POSDashboard = () => {
   const [saleToDelete, setSaleToDelete] = useState<Sale | null>(null);
   const [itemCountToDelete, setItemCountToDelete] = useState<number | null>(null);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  /** Bill whose adjusted sale return must be deleted before the bill itself. */
+  const [returnsBeforeDelete, setReturnsBeforeDelete] = useState<{
+    sale: Sale;
+    returns: BillAdjustedReturn[];
+    otherBills: string[];
+  } | null>(null);
+  const [isDeletingReturns, setIsDeletingReturns] = useState(false);
+  /** Returns just deleted for the bill in the delete window (shown there). */
+  const [returnsDeletedForBill, setReturnsDeletedForBill] = useState<string[]>([]);
   const [showBulkDeleteDialog, setShowBulkDeleteDialog] = useState(false);
   const [bulkDeleteConfirmText, setBulkDeleteConfirmText] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
@@ -1624,6 +1638,32 @@ const POSDashboard = () => {
       return;
     }
 
+    // Sale return adjusted on this bill: it is deleted first, in its own window.
+    if (currentOrganization?.id) {
+      try {
+        const returns = await fetchBillAdjustedReturns(supabase, {
+          organizationId: currentOrganization.id,
+          saleId: sale.id,
+        });
+        if (returns.length > 0) {
+          const otherBills = await fetchOtherBillsUsingReturns(supabase, {
+            organizationId: currentOrganization.id,
+            saleId: sale.id,
+            returnIds: returns.map((r) => r.id),
+          }).catch((): string[] => []);
+          setReturnsBeforeDelete({ sale, returns, otherBills });
+          return;
+        }
+      } catch (err) {
+        // softDelete checks again before the bill goes, so the bill window can still open.
+        console.error("Sale return check before bill delete failed:", err);
+      }
+    }
+    setReturnsDeletedForBill([]);
+    await openBillDeleteDialog(sale);
+  };
+
+  const openBillDeleteDialog = async (sale: Sale) => {
     setItemCountToDelete(null);
     setDeleteConfirmText("");
     setSaleToDelete(sale);
@@ -1636,6 +1676,57 @@ const POSDashboard = () => {
           .eq('sale_id', sale.id);
         setItemCountToDelete(count ?? null);
       } catch { /* non-blocking */ }
+    }
+  };
+
+  const handleDeleteReturnsBeforeBill = async () => {
+    if (!returnsBeforeDelete || !currentOrganization?.id || !hasSpecialPermission('delete_records')) return;
+    const { sale, returns, otherBills } = returnsBeforeDelete;
+    const orgId = currentOrganization.id;
+    setIsDeletingReturns(true);
+    const deleted: BillAdjustedReturn[] = [];
+    try {
+      // A return reported to the GST portal can't go until its IRN is cancelled (as in Sale Returns).
+      const { rows: irnRows } = await fetchSaleReturnIrnStates(orgId, returns.map((r) => r.id));
+      const locked = returns.find((r) => {
+        const irn = irnRows.get(r.id);
+        return !!irn?.irn && irn.einvoice_status === "generated";
+      });
+      if (locked) {
+        toast({
+          title: "IRN generated",
+          description: `${locked.returnNumber || "This return"} is reported to the GST portal as a credit note, so it can't be deleted. Cancel its IRN first (within 24 hours).`,
+          variant: "destructive",
+        });
+        return;
+      }
+      for (const ret of returns) {
+        // softDelete shows its own error; the returns not deleted stay in the window.
+        if (!(await softDelete("sale_returns", ret.id))) return;
+        deleted.push(ret);
+        if (ret.returnNumber) {
+          await deleteLedgerEntries({ organizationId: orgId, voucherNo: ret.returnNumber, voucherTypes: ['SALE_RETURN'] });
+        }
+      }
+      setReturnsBeforeDelete(null);
+      setReturnsDeletedForBill(deleted.map((r) => r.returnNumber || "Sale return"));
+      await openBillDeleteDialog(sale);
+    } catch (error: any) {
+      console.error("Error deleting sale return before bill:", error);
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete sale return",
+        variant: "destructive",
+      });
+    } finally {
+      setIsDeletingReturns(false);
+      if (deleted.length > 0) {
+        const left = returns.filter((r) => !deleted.includes(r));
+        setReturnsBeforeDelete(left.length > 0 ? { sale, returns: left, otherBills } : null);
+        invalidateStockReportQueries(queryClient, orgId);
+        invalidateMoneyViewsAfterMutation(queryClient, orgId, sale.customer_id);
+        refreshPosDashboard();
+      }
     }
   };
 
@@ -1679,7 +1770,8 @@ const POSDashboard = () => {
           refundVouchersDeleted = vouchers;
         },
       });
-      if (!success) throw new Error("Failed to delete sale");
+      // softDelete already showed why; a second message here would replace it.
+      if (!success) return;
 
       // Confirm soft-delete stuck (stock only reverses when deleted_at is set)
       if (currentOrganization?.id) {
@@ -1787,6 +1879,20 @@ const POSDashboard = () => {
     setIsDeleting(true);
     try {
       const salesToDelete = Array.from(selectedSales);
+      // Bills with a sale return adjusted go one by one (the return is deleted first).
+      for (const sid of salesToDelete) {
+        const linked = await findLiveReturnsLinkedToSale(supabase, sid);
+        if (linked.length > 0) {
+          const billNo = sales.find((x: any) => x.id === sid)?.sale_number;
+          toast({
+            title: "No bill was deleted",
+            description: `${saleDeleteBlockedByReturnMessage(billNo, linked)} Use Delete on that bill's own row, or untick it.`,
+            variant: "destructive",
+            duration: 15000,
+          });
+          return;
+        }
+      }
       let totalQtyRestored = 0;
       let count = 0;
       for (const sid of salesToDelete) {
@@ -5254,6 +5360,15 @@ const POSDashboard = () => {
         />
       )}
 
+      <DeleteBillReturnsDialog
+        saleNumber={returnsBeforeDelete?.sale.sale_number ?? null}
+        returns={returnsBeforeDelete?.returns ?? []}
+        otherBills={returnsBeforeDelete?.otherBills ?? []}
+        deleting={isDeletingReturns}
+        onDeleteReturns={() => void handleDeleteReturnsBeforeBill()}
+        onClose={() => setReturnsBeforeDelete(null)}
+      />
+
       <AlertDialog open={!!saleToDelete} onOpenChange={() => { setSaleToDelete(null); setItemCountToDelete(null); setDeleteConfirmText(""); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -5262,6 +5377,12 @@ const POSDashboard = () => {
             </AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-1">
+                {returnsDeletedForBill.length > 0 && (
+                  <p className="font-medium text-amber-700">
+                    Sale return {returnsDeletedForBill.join(", ")} deleted. Now delete the invoice too: until then it
+                    still shows that return as adjusted.
+                  </p>
+                )}
                 <p>Are you sure you want to delete sale <strong>{saleToDelete?.sale_number}</strong>?</p>
                 {saleToDelete && isSaleInvoiceCancelled(saleToDelete) ? (
                   <p>
