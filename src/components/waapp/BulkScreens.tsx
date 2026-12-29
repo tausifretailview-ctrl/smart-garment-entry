@@ -20,7 +20,8 @@ import { stripBulkExtras } from "@/utils/bulkWhatsAppContacts";
 import { describeBulkFailure, groupBulkFailures, isRetryableBulkFailure } from "@/utils/bulkWhatsAppFailure";
 import { useWaApp } from "./WaAppContext";
 import { ConfirmSheet, Loading, MediaPart, Note, Retry, Ticks, WaSheet, WaText } from "./bits";
-import { campaignNote, campaignWhen, isLive, recipientIn, StateBadge, waitsUntil, type RecipientFilter } from "./bulkParts";
+import { campaignWhen, isLive, recipientIn, StateBadge, waitsUntil, type RecipientFilter } from "./bulkParts";
+import { campaignNote, isHeldBack } from "./bulkWords";
 
 // ── All bulk sends ─────────────────────────────────────────────────────────────────────────
 
@@ -37,13 +38,14 @@ function CampaignCard({ c }: { c: BulkCampaign }) {
         <StateBadge c={c} />
       </span>
       <span className="la-muted" style={{ display: "block", marginTop: 2, fontSize: 14.5 }}>
-        {campaignWhen(c, today)}, {num(c.total_count)} numbers{c.user_id !== userId ? ", by another login" : ""}
+        {campaignWhen(c, today)}, {num(c.total_count)} {c.total_count === 1 ? "number" : "numbers"}{c.user_id !== userId ? ", by another login" : ""}
       </span>
       {live && (
         <span className="wa-progress" style={{ display: "block", marginTop: 10 }}>
           <span style={{ width: `${Math.min(100, (done / Math.max(1, c.total_count)) * 100)}%` }} />
         </span>
       )}
+      {live && campaignNote(c) && <span style={{ display: "block", marginTop: 8, fontSize: 14.5, lineHeight: 1.35, color: isHeldBack(c) ? "#8A5200" : "var(--la-ink-3)" }}>{campaignNote(c)}</span>}
       {done > 0 && (
         <span style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 6, marginTop: 11 }}>
           {(
@@ -81,13 +83,13 @@ export function BulkScreen() {
         <h1 className="la-h1" style={{ flex: 1 }}>
           Bulk messages
         </h1>
-        <button type="button" className="la-ghost" onClick={() => go("bulk/replies")}>
+        <button type="button" className="la-ghost" onClick={() => go("inbox?show=bulk")}>
           <MessageCircleReply size={19} />
           Replies
           {unread > 0 && <span className="wa-count">{num(unread)}</span>}
         </button>
       </header>
-      <main className="la-scroll" style={{ paddingTop: 14, paddingBottom: 26 }}>
+      <main className="la-scroll" style={{ paddingTop: 14, paddingBottom: 96 }}>
         <div style={{ padding: "0 16px 14px" }}>
           {bulkLink.connected ? (
             <Note icon={<Link2 size={21} />} title={<span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span className="wa-dot wa-dot-on" />Your number is linked</span>} sub={bulkLink.number ? formatLinkedNumber(bulkLink.number) : undefined} onClick={() => go("link?number=bulk")} />

@@ -1,6 +1,7 @@
-import { CalendarClock, Check, CircleAlert, Pause, RotateCw, Square } from "lucide-react";
+import { CalendarClock, Check, CircleAlert, Clock3, Pause, RotateCw, Square } from "lucide-react";
 import { scheduledStart, type BulkCampaign, type BulkRecipient } from "@/components/bulk-whatsapp/bulkWhatsAppApi";
 import { whenWord } from "@/lib/waApp";
+import { isHeldBack } from "./bulkWords";
 
 /** Words and small parts of a bulk send, used by the list, one send and the analysis. */
 
@@ -25,6 +26,7 @@ export function campaignState(c: BulkCampaign): CampaignState {
   }
   switch (c.status) {
     case "running":
+      if (isHeldBack(c)) return { word: "Waiting", bg: "#FFF1D6", fg: "#8A5200", icon: <Clock3 size={15} /> };
       return { word: "Sending", bg: "#E0F5E6", fg: "#005C4B", icon: <RotateCw size={15} className="la-spin" /> };
     case "paused":
       return { word: "Paused", bg: "#FFF1D6", fg: "#8A5200", icon: <Pause size={15} /> };
@@ -46,9 +48,6 @@ export function StateBadge({ c }: { c: BulkCampaign }) {
     </span>
   );
 }
-
-/** The server's own note, when it says more than the state (an error, "waiting for shop hours"). */
-export const campaignNote = (c: BulkCampaign) => (c.status_note && !/^starts at /i.test(c.status_note) ? c.status_note : null);
 
 export const isLive = (c: BulkCampaign) => c.status === "running" || c.status === "paused";
 

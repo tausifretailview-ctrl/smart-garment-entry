@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
-import { Ban, Check, CheckCheck, FileText, Megaphone, MoreVertical, RotateCw, Search, SendHorizontal, Tag } from "lucide-react";
-import { BackBar, Chip, Empty, WaIcon } from "@/components/leadsapp/bits";
+import { Ban, Check, FileText, Megaphone, MoreVertical, Tag } from "lucide-react";
+import { BackBar, Chip, WaIcon } from "@/components/leadsapp/bits";
 import {
   callBulkWhatsApp,
   fetchCampaignMessage,
@@ -14,103 +14,17 @@ import {
   type InboxChat,
 } from "@/components/bulk-whatsapp/bulkWhatsAppApi";
 import { overlaysClosed } from "@/lib/overlayBack";
-import { chatNumber, clock, dayText, dayWord, initials, num, showPhone } from "@/lib/waApp";
-import { buildChatTimeline, filterInboxChats, inboxTagList, type TimelineCampaign, type TimelineItem } from "@/utils/bulkWhatsAppInbox";
+import { chatNumber, clock, dayText, dayWord, showPhone } from "@/lib/waApp";
+import { MEDIA_WORD } from "@/lib/waInbox";
+import { buildChatTimeline, inboxTagList, type TimelineCampaign, type TimelineItem } from "@/utils/bulkWhatsAppInbox";
+import { ChatBox } from "./ChatBox";
 import { useWaApp } from "./WaAppContext";
 import { ConfirmSheet, Loading, MediaPart, Retry, Ticks, WaSheet, WaText } from "./bits";
-
-const MEDIA_WORD: Record<string, string> = { image: "Photo", video: "Video", audio: "Voice message", document: "File", sticker: "Sticker", location: "Location", contact: "Contact" };
-
-/** Customers who answered a bulk message, the latest first. */
-export function RepliesScreen({ tab }: { tab: boolean }) {
-  const { orgId, today, back, go } = useWaApp();
-  const query = useInboxChats(orgId, true);
-  const chats = useMemo(() => query.data ?? [], [query.data]);
-  const [filter, setFilter] = useState("all");
-  const [search, setSearch] = useState("");
-  const tags = useMemo(() => inboxTagList(chats).filter((t) => chats.some((c) => c.tags.some((x) => x.toLowerCase() === t.toLowerCase()))), [chats]);
-  const unread = chats.filter((c) => c.unread_count > 0).length;
-  const shown = useMemo(() => filterInboxChats(chats, filter, search), [chats, filter, search]);
-  return (
-    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }} data-testid="wa-replies">
-      {tab ? (
-        <header style={{ flexShrink: 0, padding: "calc(env(safe-area-inset-top, 0px) + 16px) 16px 0" }}>
-          <h1 className="la-h1">Replies</h1>
-        </header>
-      ) : (
-        <BackBar title="Replies" sub="To your bulk messages" onBack={() => back("bulk")} />
-      )}
-      {chats.length > 0 && (
-        <div style={{ flexShrink: 0, padding: "12px 16px 0" }}>
-          <label className="la-search">
-            <Search size={20} />
-            <input type="search" className="no-uppercase" aria-label="Search replies" placeholder="Name, mobile or words" value={search} onChange={(e) => setSearch(e.target.value)} />
-          </label>
-          <div className="la-side-scroll" style={{ margin: "10px -16px 0", padding: "0 16px 10px" }}>
-            <Chip on={filter === "all"} onClick={() => setFilter("all")}>
-              All
-            </Chip>
-            <Chip on={filter === "unread"} onClick={() => setFilter("unread")}>
-              Not read {unread > 0 && num(unread)}
-            </Chip>
-            {tags.map((t) => (
-              <Chip key={t} on={filter === t} onClick={() => setFilter(t)}>
-                {t}
-              </Chip>
-            ))}
-          </div>
-        </div>
-      )}
-      <main className="la-scroll" style={{ paddingBottom: 24, paddingTop: chats.length ? 0 : 6 }}>
-        {query.isPending ? (
-          <Loading />
-        ) : query.isError && !query.data ? (
-          <Retry text="Could not load the replies. Check the internet." onRetry={() => void query.refetch()} />
-        ) : chats.length === 0 ? (
-          <Empty title="No replies yet" text="When customers answer your bulk messages, their chats show here." />
-        ) : shown.length === 0 ? (
-          <Empty text="No chat here. Change the search or the filter." />
-        ) : (
-          <div className="wa-list">
-            {shown.map((c) => {
-              const day = dayText(new Date(c.last_message_at));
-              return (
-                <button key={c.id} type="button" className="wa-msg" onClick={() => go(`bulk/replies/${c.id}`)} data-testid="wa-chat">
-                  <span className="wa-ava">{initials(c.name) || c.phone.slice(-2)}</span>
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-                      <span className="la-one" style={{ flex: 1, fontSize: 17, fontWeight: c.unread_count ? 750 : 650 }}>
-                        {c.name || showPhone(c.phone)}
-                      </span>
-                      <span style={{ flexShrink: 0, fontSize: 13.5, fontWeight: c.unread_count ? 700 : 400, color: c.unread_count ? "var(--la-violet-ink)" : "var(--la-ink-3)" }}>{day === today ? clock(c.last_message_at) : dayWord(day, today)}</span>
-                    </span>
-                    <span style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 1 }}>
-                      {c.last_direction === "out" && <CheckCheck size={16} color="#667781" />}
-                      <span className="la-one la-muted" style={{ flex: 1, fontSize: 15 }}>
-                        {c.last_message_preview ?? ""}
-                      </span>
-                      {c.unread_count > 0 && <span className="wa-count">{c.unread_count}</span>}
-                    </span>
-                    {c.tags.length > 0 && (
-                      <span className="la-one" style={{ display: "block", marginTop: 3, fontSize: 13.5, fontWeight: 650, color: "var(--la-violet-ink)" }}>
-                        {c.tags.join(", ")}
-                      </span>
-                    )}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </main>
-    </div>
-  );
-}
 
 function Bubble({ item }: { item: TimelineItem }) {
   const mine = item.kind === "campaign" || item.direction === "out";
   return (
-    <div className={`wa-bubble${mine ? "" : " wa-bubble-in"}`} style={{ marginBottom: 6 }}>
+    <div className={`wa-bubble${item.kind === "message" ? " wa-bubble-fit" : ""}${mine ? "" : " wa-bubble-in"}`} style={{ marginBottom: 6 }}>
       {item.kind === "campaign" && (
         <span style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 4, fontSize: 13, fontWeight: 700, color: "var(--la-violet-deep)" }}>
           <Megaphone size={14} />
@@ -137,14 +51,11 @@ function Bubble({ item }: { item: TimelineItem }) {
 function Chat({ chat, tags }: { chat: InboxChat; tags: string[] }) {
   const { orgId, userId, today, back, say } = useWaApp();
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
   const [more, setMore] = useState(false);
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [newTag, setNewTag] = useState("");
   const list = useRef<HTMLElement>(null);
-  const field = useRef<HTMLTextAreaElement>(null);
   const mine = chat.user_id === userId;
   const listKey = useMemo(() => ["bulk-whatsapp-inbox", orgId], [orgId]);
 
@@ -183,25 +94,16 @@ function Chat({ chat, tags }: { chat: InboxChat; tags: string[] }) {
   useEffect(() => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
   }, [timeline.length, loadedBodies]);
-  useEffect(() => {
-    const el = field.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [draft]);
 
-  const send = async () => {
-    const text = draft.trim();
-    if (!text || sending) return;
-    setSending(true);
+  const send = async (text: string) => {
     try {
       await callBulkWhatsApp(orgId, "inbox-send", { chatId: chat.id, text });
-      setDraft("");
+      return true;
     } catch (e) {
       const m = e instanceof Error ? e.message : "Not sent";
       say(/not connected/i.test(m) ? "Your number is not linked. Link it, then answer again." : m);
+      return false;
     } finally {
-      setSending(false);
       void queryClient.invalidateQueries({ queryKey: ["bulk-whatsapp-inbox-messages", chat.id] });
       void queryClient.invalidateQueries({ queryKey: listKey });
     }
@@ -237,7 +139,7 @@ function Chat({ chat, tags }: { chat: InboxChat; tags: string[] }) {
   let last = "";
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }} data-testid="wa-chat-view">
-      <BackBar title={name} sub={chat.name ? showPhone(chat.phone) : undefined} onBack={() => back("bulk/replies")}>
+      <BackBar title={name} sub={chat.name ? showPhone(chat.phone) : undefined} onBack={() => back("inbox")}>
         <a className="la-backbtn" href={`https://wa.me/${chatNumber(chat.phone)}`} target="_blank" rel="noreferrer" aria-label="Open in WhatsApp">
           <WaIcon size={21} />
         </a>
@@ -272,18 +174,7 @@ function Chat({ chat, tags }: { chat: InboxChat; tags: string[] }) {
         )}
       </main>
       {mine ? (
-        <form
-          className="wa-reply"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void send();
-          }}
-        >
-          <textarea ref={field} rows={1} className="no-uppercase" maxLength={4000} aria-label="Your answer" placeholder="Type an answer" value={draft} onChange={(e) => setDraft(e.target.value)} />
-          <button type="submit" className="wa-send" aria-label="Send" disabled={!draft.trim() || sending}>
-            {sending ? <RotateCw size={21} className="la-spin" /> : <SendHorizontal size={22} />}
-          </button>
-        </form>
+        <ChatBox onSend={send} />
       ) : (
         <div className="wa-reply la-muted" style={{ fontSize: 15 }}>
           This customer answered another login’s number. Only that login can answer.
@@ -343,6 +234,7 @@ function Chat({ chat, tags }: { chat: InboxChat; tags: string[] }) {
   );
 }
 
+/** One chat of a login's own bulk number (the chats of the shop's number: InboxScreens.tsx). */
 export function ChatScreen() {
   const { id = "" } = useParams<{ id: string }>();
   const { orgId, back } = useWaApp();
@@ -353,7 +245,7 @@ export function ChatScreen() {
   if (chat) return <Chat key={chat.id} chat={chat} tags={tags} />;
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-      <BackBar title="Reply" onBack={() => back("bulk/replies")} />
+      <BackBar title="Reply" onBack={() => back("inbox")} />
       {query.isPending ? <Loading /> : <Retry text="This chat was not found." onRetry={() => void query.refetch()} />}
     </div>
   );

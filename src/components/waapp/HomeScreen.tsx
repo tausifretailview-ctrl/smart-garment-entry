@@ -18,7 +18,7 @@ import {
   Smartphone,
   Wallet,
 } from "lucide-react";
-import { scheduledStart, useBulkCampaigns, useInboxChats } from "@/components/bulk-whatsapp/bulkWhatsAppApi";
+import { scheduledStart, useBulkCampaigns } from "@/components/bulk-whatsapp/bulkWhatsAppApi";
 import { formatLinkedNumber } from "@/lib/data/orgGroupWhatsApp";
 import { fetchCredits, fetchDayStats, fetchMessageAbout, fetchMessages, fetchSavedLinks } from "@/lib/data/waApp";
 import { isWaAppMode } from "@/lib/waAppMode";
@@ -27,9 +27,11 @@ import { loadWaitingBills } from "@/lib/whatsappWaitingBills";
 import { creditState } from "@/utils/whatsappCredits";
 import { useWaApp } from "./WaAppContext";
 import { Bubbles, Note } from "./bits";
+import { runningLine } from "./bulkWords";
 import { MessageColumns, Ring } from "./charts";
 import { MessageLine } from "./MessageLine";
 import { MessageSheet } from "./MessageSheet";
+import { useInboxUnread } from "./useWaInbox";
 import type { MessageRow } from "@/lib/data/waApp";
 
 const POLL_MS = 60_000;
@@ -164,10 +166,25 @@ function BalanceNote() {
   );
 }
 
+/** Customers who wrote and nobody read it yet. */
+function RepliesNote() {
+  const { go } = useWaApp();
+  const unread = useInboxUnread();
+  if (unread === 0) return null;
+  return (
+    <Note
+      icon={<MessageCircleReply size={21} />}
+      title={unread === 1 ? "1 customer wrote to you" : `${num(unread)} customers wrote to you`}
+      sub="Tap to read and answer"
+      onClick={() => go("inbox")}
+      testId="wa-replies-note"
+    />
+  );
+}
+
 function BulkNotes() {
-  const { orgId, userId, go, bulkLink } = useWaApp();
+  const { orgId, go, bulkLink, now } = useWaApp();
   const campaigns = useBulkCampaigns(orgId).data ?? [];
-  const unread = (useInboxChats(orgId, false).data ?? []).filter((c) => c.unread_count > 0 && c.user_id === userId).length;
   const live = campaigns.filter((c) => c.status === "running" && !((scheduledStart(c)?.getTime() ?? 0) > Date.now()));
   return (
     <>
@@ -184,19 +201,10 @@ function BulkNotes() {
             <span className="wa-progress" style={{ display: "block", margin: "9px 0 4px" }}>
               <span style={{ width: `${Math.min(100, (done / Math.max(1, c.total_count)) * 100)}%` }} />
             </span>
-            <span className="wa-note-sub">Sending now, one by one</span>
+            <span className="wa-note-sub">{runningLine(c, live, now.getTime())}</span>
           </button>
         );
       })}
-      {unread > 0 && (
-        <Note
-          icon={<MessageCircleReply size={21} />}
-          title={unread === 1 ? "1 customer replied" : `${num(unread)} customers replied`}
-          sub="To your bulk messages"
-          onClick={() => go("bulk/replies")}
-          testId="wa-replies-note"
-        />
-      )}
       {bulkLink.loggedOut && campaigns.length > 0 && (
         <Note icon={<Link2 size={21} />} tone="warn" title="Your bulk number is not linked" sub="Link it to send bulk messages" onClick={() => go("link?number=bulk")} testId="wa-bulk-unlinked" />
       )}
@@ -349,7 +357,7 @@ export function HomeScreen() {
   const show = (status: string) => (access.logs ? go(`messages?show=${status}&days=today`) : go("analysis"));
 
   return (
-    <main className="la-scroll" style={{ paddingBottom: 26 }} data-testid="wa-home">
+    <main className="la-scroll" style={{ paddingBottom: 96 }} data-testid="wa-home">
       <header className="la-top" style={{ paddingBottom: 74 }}>
         <Bubbles style={{ right: -150, top: -34 }} />
         <ShopHeader />
@@ -387,6 +395,7 @@ export function HomeScreen() {
 
       <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: "14px 16px 0" }}>
         {access.manage && <LinkCard waiting={waiting.length} />}
+        {(access.inbox || access.bulk) && <RepliesNote />}
         {waiting.length > 0 && !cardSaysWaiting && (
           <Note
             icon={<Clock3 size={21} />}
