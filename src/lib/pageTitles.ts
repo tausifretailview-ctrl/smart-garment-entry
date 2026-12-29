@@ -105,6 +105,7 @@ export const PAGE_TITLE_CONFIG: Record<string, { label: string; icon: string }> 
   "tally-export": { label: "Tally Export", icon: "FileSpreadsheet" },
   "payments-dashboard": { label: "Payments", icon: "Wallet" },
   "accounts-payments": { label: "Payments", icon: "Wallet" },
+  "pdc-cheques": { label: "PDC Cheques", icon: "Wallet" },
   accounts: { label: "Accounts", icon: "BookOpen" },
   "chart-of-accounts": { label: "Chart of Accounts", icon: "BookOpen" },
   "journal-vouchers": { label: "Journal Vouchers", icon: "BookOpen" },

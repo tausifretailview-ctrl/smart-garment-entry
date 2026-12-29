@@ -60,6 +60,7 @@ import {
   Lock,
   Unlock,
   Banknote,
+  CalendarClock,
   ShieldCheck,
   LayoutList,
   Scale,
@@ -252,6 +253,7 @@ export function AppSidebar() {
   const accountsPaths = [
     "/accounts",
     "/accounts-payments",
+    "/pdc-cheques",
     "/chart-of-accounts",
     "/journal-vouchers",
     "/manual-journal",
@@ -1709,6 +1711,16 @@ export function AppSidebar() {
                               <NavLink to="/accounts-payments" className="flex items-center gap-2 group">
                                 <Banknote className="h-4 w-4 sidebar-icon text-primary" />
                                 <span className="text-sidebar-foreground font-semibold group-hover:text-primary">Record Payments</span>
+                              </NavLink>
+                            </SidebarMenuSubButton>
+                          </SidebarMenuSubItem>
+                        )}
+                        {(isAdminPermissions || hasMenuAccess("accounts_payments") || hasMenuAccess("payment_recording") || hasMenuAccess("payments_dashboard")) && (
+                          <SidebarMenuSubItem>
+                            <SidebarMenuSubButton asChild isActive={isActive("/pdc-cheques")} className="text-sidebar-foreground hover:bg-sidebar-accent data-[active=true]:border-l-[3px] data-[active=true]:border-l-primary data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-bold">
+                              <NavLink to="/pdc-cheques" className="flex items-center gap-2 group">
+                                <CalendarClock className="h-4 w-4 sidebar-icon text-primary" />
+                                <span className="text-sidebar-foreground font-semibold group-hover:text-primary">PDC Cheques</span>
                               </NavLink>
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>

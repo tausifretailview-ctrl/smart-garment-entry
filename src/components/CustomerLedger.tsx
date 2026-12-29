@@ -1,4 +1,5 @@
 import { everyRow } from "@/lib/data/everyRow";
+import { CustomerPdcStrip } from "@/components/pdc/CustomerPdcStrip";
 import { istCalendarYmd } from "@/lib/localDayBounds";
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useVisibilityInvalidate } from "@/hooks/useVisibilityRefetch";
@@ -3795,6 +3796,13 @@ Please clear your dues at the earliest. Thank you!`;
             </div>
           </CardHeader>
           <CardContent>
+            {!isSchool && organizationId && selectedCustomer?.id && (
+              <CustomerPdcStrip
+                organizationId={organizationId}
+                customerId={selectedCustomer.id}
+                customerName={selectedCustomer.customer_name}
+              />
+            )}
             {!isSchool && (
               <button
                 type="button"

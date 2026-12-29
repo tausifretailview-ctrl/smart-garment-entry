@@ -326,6 +326,12 @@ export const TAB_PAGE_REGISTRY: Record<string, TabPageDef> = {
     layout: "layout",
     roles: ["admin", "manager"],
   },
+  // PDC Cheques: post-dated customer cheques, Clear opens Record Payments (SQL 237).
+  "pdc-cheques": {
+    loader: () => import("@/pages/PdcCheques"),
+    layout: "layout",
+    roles: ["admin", "manager"],
+  },
   "chart-of-accounts": {
     loader: () => import("@/pages/accounts/ChartOfAccounts"),
     layout: "layout",

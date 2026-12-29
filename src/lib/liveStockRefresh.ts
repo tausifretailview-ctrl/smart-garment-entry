@@ -121,6 +121,8 @@ export const MONEY_WRITE_TABLES: ReadonlySet<string> = new Set([
   "purchase_returns",
   "loans",
   "loan_payments",
+  // Post-dated cheques: not in the ledger, but shown beside it and on the PDC page.
+  "pdc_cheques",
 ]);
 
 /** Database functions that change payments or balances. Reads are never listed. */

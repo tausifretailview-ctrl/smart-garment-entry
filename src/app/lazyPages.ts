@@ -164,6 +164,7 @@ export const CustomerReconciliation = lazyWithRetry(() => import("@/pages/Custom
 export const StockReconciliationReport = lazyWithRetry(() => import("@/pages/StockReconciliationReport"));
 export const BulkProductUpdate = lazyWithRetry(() => import("@/pages/BulkProductUpdate"));
 export const PriceChange = lazyWithRetry(() => import("@/pages/PriceChange"));
+export const PdcCheques = lazyWithRetry(() => import("@/pages/PdcCheques"));
 export const DeliveryChallanEntry = lazyWithRetry(() => import("@/pages/DeliveryChallanEntry"));
 export const DeliveryChallanDashboard = lazyWithRetry(() => import("@/pages/DeliveryChallanDashboard"));
 export const DebitNoteDashboard = lazyWithRetry(() => import("@/pages/DebitNoteDashboard"));
