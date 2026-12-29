@@ -31,6 +31,11 @@ interface ProductSearchDropdownProps {
   placeholder?: string;
   className?: string;
   onKeyDown?: (e: React.KeyboardEvent) => void;
+  /**
+   * Also list items whose barcode is exactly a short number (1-4 digits, e.g. PATEL R CHOICE's
+   * 196), shown first. Off by default: elsewhere a short number searches names only.
+   */
+  exactShortBarcode?: boolean;
 }
 
 export function ProductSearchDropdown({
@@ -40,6 +45,7 @@ export function ProductSearchDropdown({
   placeholder = "Search by name, brand, category, style or barcode...",
   className,
   onKeyDown,
+  exactShortBarcode = false,
 }: ProductSearchDropdownProps) {
   const { currentOrganization } = useOrganization();
   const [results, setResults] = useState<ProductResult[]>([]);
@@ -114,16 +120,37 @@ export function ProductSearchDropdown({
           }
         }
 
-        const { data, error } = await query
-          .order("stock_qty", { ascending: false })
-          .limit(80);
+        const shortCode = exactShortBarcode && /^\d{1,4}$/.test(trimmed);
+        const [{ data: mainData, error }, shortRes] = await Promise.all([
+          query.order("stock_qty", { ascending: false }).limit(80),
+          shortCode
+            ? supabase
+                .from("product_variants")
+                .select(`
+                  id, size, color, stock_qty, barcode, sale_price, pur_price, mrp, product_id,
+                  products!inner ( product_name, brand, style, category, deleted_at )
+                `)
+                .eq("organization_id", currentOrganization.id)
+                .eq("active", true)
+                .is("deleted_at", null)
+                .is("products.deleted_at", null)
+                .eq("barcode", trimmed)
+                .order("stock_qty", { ascending: false })
+                .limit(50)
+            : Promise.resolve({ data: [] as unknown[], error: null }),
+        ]);
 
         if (error) throw error;
+        type Row = { id: string };
+        const exactRows = ((shortRes as { data: unknown[] | null }).data || []) as Row[];
+        const exactIds = new Set(exactRows.map((r) => r.id));
+        const data = [...exactRows, ...((mainData || []) as Row[]).filter((r) => !exactIds.has(r.id))];
 
         if (id !== latestReqId.current) return;
 
         const formatted = (data || [])
           .filter((item: any) => {
+            if (exactIds.has(item.id)) return true;
             const haystack = [
               item.products?.product_name,
               item.products?.brand,
@@ -172,7 +199,7 @@ export function ProductSearchDropdown({
       clearTimeout(timer);
       latestReqId.current += 1;
     };
-  }, [value, currentOrganization?.id, updatePosition]);
+  }, [value, currentOrganization?.id, updatePosition, exactShortBarcode]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -285,7 +312,7 @@ export function ProductSearchDropdown({
                     {product.color}
                   </span>
                 )}
-                {product.size && (
+                {product.size && !/^(none|null|-|na|n\/a)$/i.test(product.size.trim()) && (
                   <span className={cn("text-[11px] px-1.5 py-0.5 rounded font-mono", selectedIndex === index ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-muted-foreground")}>
                     Size: {product.size}
                   </span>
@@ -296,8 +323,15 @@ export function ProductSearchDropdown({
                 <span className={cn("text-[11px] font-mono", selectedIndex === index ? "text-primary-foreground/80" : "text-muted-foreground")}>
                   {product.barcode || '—'}
                 </span>
-                <span className={cn("text-sm font-bold", selectedIndex === index ? "text-primary-foreground" : "text-primary")}>
-                  ₹{product.sale_price}
+                <span className="flex items-baseline gap-2">
+                  {product.mrp > 0 && product.mrp !== product.sale_price && (
+                    <span className={cn("text-[11px]", selectedIndex === index ? "text-primary-foreground/80" : "text-muted-foreground")}>
+                      MRP ₹{product.mrp}
+                    </span>
+                  )}
+                  <span className={cn("text-sm font-bold", selectedIndex === index ? "text-primary-foreground" : "text-primary")}>
+                    ₹{product.sale_price}
+                  </span>
                 </span>
               </div>
             </div>
