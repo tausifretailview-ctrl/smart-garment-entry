@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   FIELD_ORDER_STAGE,
   diffOrderStages,
+  fieldInvoicePending,
   fieldOrderStage,
   orderAlertNotificationId,
   orderStatusAlertBody,
@@ -18,12 +19,29 @@ const row = (id: string, extra: Record<string, unknown> = {}) => ({
 
 describe("Field Sales order status alerts", () => {
   it("reads the shop's Accept / Hold / Reject / Cancel as the salesman's words", () => {
-    expect(FIELD_ORDER_STAGE[fieldOrderStage({ status: "pending", acceptance_status: "accepted" })].label).toBe("Accepted");
+    expect(FIELD_ORDER_STAGE[fieldOrderStage({ status: "pending", acceptance_status: "accepted" })].label).toBe("Pending in dispatch");
     expect(FIELD_ORDER_STAGE[fieldOrderStage({ status: "pending", acceptance_status: "hold" })].label).toBe("On hold");
     expect(FIELD_ORDER_STAGE[fieldOrderStage({ status: "pending", acceptance_status: "rejected" })].label).toBe("Rejected");
     expect(FIELD_ORDER_STAGE[fieldOrderStage({ status: "cancelled", acceptance_status: "accepted" })].label).toBe("Cancelled");
     expect(FIELD_ORDER_STAGE[fieldOrderStage({ status: "invoiced" })].label).toBe("Invoiced");
     expect(FIELD_ORDER_STAGE[fieldOrderStage({ status: "pending" })].label).toBe("Pending");
+  });
+
+  it("an accepted order follows Dispatch: pending in dispatch, packing done, dispatched", () => {
+    const acc = { acceptance_status: "accepted" };
+    expect(fieldOrderStage({ ...acc, status: "invoiced" })).toBe("confirmed");
+    expect(fieldOrderStage({ ...acc, status: "pending", dispatch_details: { packed_at: "2026-12-29T10:00:00Z" } })).toBe("packed");
+    expect(fieldOrderStage({ ...acc, status: "invoiced", dispatch_status: "in_process" })).toBe("dispatching");
+    expect(fieldOrderStage({ ...acc, status: "invoiced", dispatch_status: "delivered" })).toBe("dispatching");
+    expect(FIELD_ORDER_STAGE.packed.label).toBe("Packing done");
+    expect(FIELD_ORDER_STAGE.dispatching.label).toBe("Dispatched");
+    expect(fieldInvoicePending({ ...acc, status: "pending" })).toBe(true);
+    expect(fieldInvoicePending({ ...acc, status: "partial" })).toBe(false);
+    expect(fieldInvoicePending({ status: "pending" })).toBe(false);
+    // A stage remembered before the change does not ring once.
+    const r = row("5", { ...acc, status: "invoiced" });
+    expect(diffOrderStages({ 5: "invoiced" }, [r]).changes).toEqual([]);
+    expect(orderStatusAlertTitle({ row: r, from: "pending", to: "confirmed" })).toBe("✅ Order SO/5 accepted · pending in dispatch");
   });
 
   it("first look on a phone only remembers; later changes alert", () => {

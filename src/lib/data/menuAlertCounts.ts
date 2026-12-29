@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DISPATCH_BILLED_ORDER_STATUSES } from "@/lib/data/saleOrderDispatch";
+import { DISPATCH_ACCEPTED_ORDER_STATUSES } from "@/lib/data/saleOrderDispatch";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { WHATSAPP_INBOUND_REPLY_TYPES } from "@/utils/whatsappInboxUnread";
 
@@ -81,7 +81,7 @@ export async function fetchDispatchPendingIds(
     .select("id")
     .eq("organization_id", orgId)
     .eq("customer_accepted", true)
-    .in("status", [...DISPATCH_BILLED_ORDER_STATUSES])
+    .in("status", [...DISPATCH_ACCEPTED_ORDER_STATUSES])
     .eq("dispatch_status", "pending")
     .is("deleted_at", null)
     .order("id")

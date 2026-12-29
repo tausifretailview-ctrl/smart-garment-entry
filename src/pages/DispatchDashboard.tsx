@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Camera, CheckCircle2, ChevronDown, ChevronUp, FileDown, Loader2, Package, Play, Printer, Search, Truck, Undo2, X } from "lucide-react";
+import { Camera, ChevronDown, ChevronUp, FileDown, Loader2, Package, Play, Printer, Search, Truck, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -27,16 +27,16 @@ import { fetchInvoicedSaleNumbers } from "@/lib/saleOrderInvoiceLink";
 import {
   DISPATCH_TABS,
   dispatchStatusLabel,
-  dispatchStepOf,
+  dispatchTabOf,
   fetchDispatchCounts,
   fetchDispatchOrders,
-  markDelivered,
+  isUnbilledDispatchOrder,
   matchEmployee,
   startDispatch,
   undoDispatchStep,
   type DispatchDb,
   type DispatchOrderRow,
-  type DispatchStep,
+  type DispatchTab,
 } from "@/lib/data/saleOrderDispatch";
 import {
   clearPacked,
@@ -48,11 +48,9 @@ import {
 } from "@/lib/data/dispatchPacking";
 import { prepareProductPhoto } from "@/lib/data/productColorImages";
 import {
-  countDispatchRows,
   dispatchSaleBillsFrom,
   fetchDispatchSaleBills,
   fetchSaleBillLines,
-  markBillDelivered,
   mergeDispatchRows,
   startBillDispatch,
   undoBillDispatchStep,
@@ -74,6 +72,9 @@ import {
  * Next: Dispatch (staff) → Dispatching → Delivered (dispatchPacking.ts).
  * With Settings → Sale → "Dispatch Sale Bills too", Sale Bills made with no sale order are
  * listed as well, from the day the option was switched on (saleBillDispatch.ts).
+ * 29 Dec 2026 (Tausif): three tabs only and Dispatch is the last step (no Delivered): Pending →
+ * Packing done → Dispatched. Orders show as soon as they are accepted, with "Invoice pending"
+ * until the Sale Bill is made; they can be packed, and Next: Dispatch waits for the bill.
  */
 const db = supabase as unknown as DispatchDb;
 const money = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -88,11 +89,10 @@ const dmyHm = (iso: string | null) => {
   return Number.isNaN(d.getTime()) ? "" : format(d, "dd/MM/yyyy hh:mm a");
 };
 
-const STATUS_CLASS: Record<DispatchStep, string> = {
+const STATUS_CLASS: Record<DispatchTab, string> = {
   pending: "bg-amber-100 text-amber-800 border-amber-300",
   packing: "bg-violet-100 text-violet-800 border-violet-300",
-  in_process: "bg-blue-100 text-blue-800 border-blue-300",
-  delivered: "bg-green-100 text-green-800 border-green-300",
+  dispatched: "bg-green-100 text-green-800 border-green-300",
 };
 
 type Employee = { id: string; employee_name: string; designation: string | null };
@@ -104,7 +104,7 @@ const DispatchDashboard = () => {
   const { data: settings } = useSettings();
   const { orgNavigate } = useOrgNavigation();
   const billsFrom = dispatchSaleBillsFrom((settings as { sale_settings?: unknown } | undefined)?.sale_settings);
-  const [tab, setTab] = useState<DispatchStep | "all">("pending");
+  const [tab, setTab] = useState<DispatchTab>("pending");
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -138,7 +138,7 @@ const DispatchDashboard = () => {
   });
   const missingSql = orderRows === null || orderCounts === null;
   const billRows = useMemo(
-    () => (billData?.rows ?? []).filter((r) => tab === "all" || dispatchStepOf(r) === tab),
+    () => (billData?.rows ?? []).filter((r) => dispatchTabOf(r) === tab),
     [billData, tab],
   );
   const rows = useMemo(
@@ -147,14 +147,9 @@ const DispatchDashboard = () => {
   );
   const counts = useMemo(() => {
     if (orderCounts === null) return null;
-    const billCounts = countDispatchRows(billData?.rows ?? []);
-    const o = orderCounts ?? { pending: 0, packing: 0, in_process: 0, delivered: 0 };
-    return {
-      pending: o.pending + billCounts.pending,
-      packing: o.packing + billCounts.packing,
-      in_process: o.in_process + billCounts.in_process,
-      delivered: o.delivered + billCounts.delivered,
-    };
+    const out: Record<DispatchTab, number> = { ...(orderCounts ?? { pending: 0, packing: 0, dispatched: 0 }) };
+    for (const r of billData?.rows ?? []) out[dispatchTabOf(r)] += 1;
+    return out;
   }, [orderCounts, billData]);
   const isLoading = ordersLoading || (!!billsFrom && billsLoading);
   const kindOf = (id: string | null) => (id && (billData?.rows ?? []).some((r) => r.id === id) ? "bill" : "order");
@@ -335,7 +330,7 @@ const DispatchDashboard = () => {
     try {
       await savePacking(supabase, orgId, detailsFor.row, detailsFor.target, details, packing);
       toast.success(
-        firstPack ? `${detailsFor.row.order_number}: packed. Next: Dispatch from the Packing tab.` : `${detailsFor.row.order_number}: packing saved`,
+        firstPack ? `${detailsFor.row.order_number}: packed. Next: Dispatch from the Packing done tab.` : `${detailsFor.row.order_number}: packing saved`,
       );
       void queryClient.invalidateQueries({ queryKey: ["invoice-order-extras", orgId] });
       reload();
@@ -366,7 +361,7 @@ const DispatchDashboard = () => {
           ? startBillDispatch(supabase, orgId, order.id, staff)
           : startDispatch(db, orgId, order.id, staff);
       },
-      `${order.order_number}: dispatch started by ${emp?.employee_name ?? staffName.trim()}`,
+      `${order.order_number}: dispatched by ${emp?.employee_name ?? staffName.trim()}`,
     );
   };
 
@@ -376,8 +371,8 @@ const DispatchDashboard = () => {
       title="Dispatch"
       subtitle={
         billsFrom
-          ? "Billed sale orders and Sale Bills made without an order. Pack (cartons, bundles, photo), then Next: Dispatch with the staff who takes it, then Delivered."
-          : "Sale orders after their Sale Bill is made. Pack (cartons, bundles, photo), then Next: Dispatch with the staff who takes it, then Delivered."
+          ? "Accepted sale orders and Sale Bills made without an order. Pack (cartons, bundles, photo), then Dispatch with the staff who takes it."
+          : "Sale orders show here once accepted. Pack (cartons, bundles, photo), then Dispatch with the staff who takes it (after the Sale Bill is made)."
       }
       back={{ label: "Sale Orders", to: "/sale-order-dashboard" }}
       scrollBody={false}
@@ -396,7 +391,7 @@ const DispatchDashboard = () => {
     >
       <div className="flex shrink-0 flex-wrap gap-2" role="tablist">
         {DISPATCH_TABS.map((t) => {
-          const n = t.value === "all" ? null : counts?.[t.value];
+          const n = counts?.[t.value];
           const active = tab === t.value;
           return (
             <Button
@@ -450,11 +445,11 @@ const DispatchDashboard = () => {
         <Card className="shrink-0 rounded-lg border-slate-200 p-4 text-sm text-muted-foreground shadow-sm">
           {tab === "pending"
             ? billsFrom
-              ? "No billed orders or Sale Bills waiting to be packed."
-              : "No billed orders waiting to be packed. An order shows here once its Sale Bill is made."
+              ? "No accepted orders or Sale Bills waiting to be packed."
+              : "No accepted orders waiting to be packed. An order shows here once it is accepted."
             : tab === "packing"
               ? "Nothing packed and waiting for dispatch."
-            : "No orders here."}
+              : "Nothing dispatched yet."}
         </Card>
       ) : null}
 
@@ -517,6 +512,13 @@ const DispatchDashboard = () => {
                           <span className="font-semibold text-green-700">{r.order_number}</span>
                         ) : billNos[r.id] ? (
                           <span className="font-semibold text-green-700">{billNos[r.id]}</span>
+                        ) : isUnbilledDispatchOrder(r) ? (
+                          <span
+                            data-testid="dispatch-invoice-pending"
+                            className="inline-block rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800"
+                          >
+                            Invoice pending
+                          </span>
                         ) : (
                           <span className="text-muted-foreground">—</span>
                         )}
@@ -534,14 +536,13 @@ const DispatchDashboard = () => {
                       <td className={INSIGHTS_BODY_CELL}>
                         <span
                           data-testid="dispatch-status"
-                          className={cn("inline-block rounded-full border px-2 py-0.5 text-xs font-bold", STATUS_CLASS[dispatchStepOf(r)])}
+                          className={cn("inline-block rounded-full border px-2 py-0.5 text-xs font-bold", STATUS_CLASS[dispatchTabOf(r)])}
                         >
-                          {dispatchStatusLabel(dispatchStepOf(r))}
+                          {dispatchStatusLabel(dispatchTabOf(r))}
                         </span>
-                        {dispatchStepOf(r) === "packing" && r.packed_at ? (
+                        {dispatchTabOf(r) === "packing" && r.packed_at ? (
                           <div className="mt-0.5 text-xs text-muted-foreground">Packed {dmyHm(r.packed_at)}</div>
                         ) : null}
-                        {r.delivered_at ? <div className="mt-0.5 text-xs text-muted-foreground">{dmyHm(r.delivered_at)}</div> : null}
                       </td>
                       <td className={INSIGHTS_BODY_CELL}>
                         <div className="flex flex-wrap justify-end gap-1">
@@ -558,17 +559,17 @@ const DispatchDashboard = () => {
                           <Button
                             type="button"
                             size="sm"
-                            variant={dispatchStepOf(r) === "pending" ? "default" : "outline"}
-                            className={dispatchStepOf(r) === "pending" ? "bg-violet-600 hover:bg-violet-700 text-white" : undefined}
+                            variant={dispatchTabOf(r) === "pending" ? "default" : "outline"}
+                            className={dispatchTabOf(r) === "pending" ? "bg-violet-600 hover:bg-violet-700 text-white" : undefined}
                             disabled={busy === r.id}
                             onClick={() => void openDetails(r)}
                             title="Cartons, bundles, transport, vehicle and packing photo (they print on the invoice)"
-                            aria-label={`${dispatchStepOf(r) === "pending" ? "Pack" : "Packing details"} ${r.order_number}`}
+                            aria-label={`${dispatchTabOf(r) === "pending" ? "Pack" : "Packing details"} ${r.order_number}`}
                             data-testid="dispatch-details-btn"
                           >
-                            <Package className="h-4 w-4 mr-1" /> {dispatchStepOf(r) === "pending" ? "Pack" : "Packing"}
+                            <Package className="h-4 w-4 mr-1" /> {dispatchTabOf(r) === "pending" ? "Pack" : "Packing"}
                           </Button>
-                          {dispatchStepOf(r) !== "pending" ? (
+                          {dispatchTabOf(r) !== "pending" && (r.kind === "bill" || !!billNos[r.id] || !isUnbilledDispatchOrder(r)) ? (
                             <Button
                               type="button"
                               size="sm"
@@ -583,56 +584,40 @@ const DispatchDashboard = () => {
                               <Printer className="h-4 w-4 mr-1" /> Print Invoice
                             </Button>
                           ) : null}
-                          {dispatchStepOf(r) === "packing" ? (
+                          {dispatchTabOf(r) === "packing" ? (
                             <Button
                               type="button"
                               size="sm"
                               disabled={busy === r.id}
                               onClick={() => {
+                                if (!billNos[r.id] && isUnbilledDispatchOrder(r)) {
+                                  toast.error("Invoice pending", {
+                                    description: `Make the Sale Bill for ${r.order_number} first, then dispatch.`,
+                                  });
+                                  return;
+                                }
                                 setStaffName("");
                                 setStartFor(r);
                               }}
-                              aria-label={`Start dispatch ${r.order_number}`}
+                              aria-label={`Dispatch ${r.order_number}`}
+                              title={!billNos[r.id] && isUnbilledDispatchOrder(r) ? "Make the Sale Bill first" : undefined}
                               data-testid="dispatch-next-btn"
                             >
-                              <Play className="h-4 w-4 mr-1" /> Next: Dispatch
+                              <Play className="h-4 w-4 mr-1" /> Dispatch
                             </Button>
                           ) : null}
-                          {r.dispatch_status === "in_process" ? (
-                            <Button
-                              type="button"
-                              size="sm"
-                              className="bg-green-600 hover:bg-green-700 text-white"
-                              disabled={busy === r.id}
-                              onClick={() =>
-                                void run(
-                                  r.id,
-                                  () =>
-                                    r.kind === "bill"
-                                      ? markBillDelivered(supabase, orgId!, r.id)
-                                      : markDelivered(db, orgId!, r.id),
-                                  `${r.order_number}: delivered`,
-                                )
-                              }
-                              aria-label={`Mark delivered ${r.order_number}`}
-                            >
-                              <CheckCircle2 className="h-4 w-4 mr-1" /> Delivered
-                            </Button>
-                          ) : null}
-                          {dispatchStepOf(r) !== "pending" ? (
+                          {dispatchTabOf(r) !== "pending" ? (
                             <Button
                               type="button"
                               size="sm"
                               variant="ghost"
                               disabled={busy === r.id}
                               title={
-                                r.dispatch_status === "delivered"
-                                  ? "Back to Dispatching"
-                                  : r.dispatch_status === "in_process"
-                                    ? r.packed_at
-                                      ? "Back to Packing"
-                                      : "Back to Pending"
-                                    : "Back to Pending (not packed)"
+                                r.dispatch_status !== "pending"
+                                  ? r.packed_at
+                                    ? "Not dispatched: back to Packing done"
+                                    : "Not dispatched: back to Pending"
+                                  : "Back to Pending (not packed)"
                               }
                               onClick={() =>
                                 void run(
@@ -641,15 +626,9 @@ const DispatchDashboard = () => {
                                     r.dispatch_status === "pending"
                                       ? clearPacked(supabase, orgId!, r)
                                       : r.kind === "bill"
-                                        ? undoBillDispatchStep(supabase, orgId!, r.id, r.dispatch_status)
-                                        : undoDispatchStep(db, orgId!, r.id, r.dispatch_status),
-                                  `${r.order_number}: moved back to ${
-                                    r.dispatch_status === "delivered"
-                                      ? "Dispatching"
-                                      : r.dispatch_status === "in_process" && r.packed_at
-                                        ? "Packing"
-                                        : "Pending"
-                                  }`,
+                                        ? undoBillDispatchStep(supabase, orgId!, r.id, "in_process")
+                                        : undoDispatchStep(db, orgId!, r.id, "in_process"),
+                                  `${r.order_number}: moved back to ${r.dispatch_status !== "pending" && r.packed_at ? "Packing done" : "Pending"}`,
                                 )
                               }
                               aria-label={`Undo ${r.order_number}`}
@@ -704,7 +683,7 @@ const DispatchDashboard = () => {
       <Dialog open={!!startFor} onOpenChange={(o) => (!o ? setStartFor(null) : null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Start dispatch</DialogTitle>
+            <DialogTitle>Dispatch</DialogTitle>
             <DialogDescription>
               {startFor ? `${startFor.order_number} · ${startFor.customer_name}` : ""}
             </DialogDescription>
@@ -735,7 +714,7 @@ const DispatchDashboard = () => {
               Cancel
             </Button>
             <Button type="button" disabled={!staffName.trim()} onClick={() => void confirmStart()}>
-              <Play className="h-4 w-4 mr-1" /> Start
+              <Play className="h-4 w-4 mr-1" /> Dispatch
             </Button>
           </DialogFooter>
         </DialogContent>

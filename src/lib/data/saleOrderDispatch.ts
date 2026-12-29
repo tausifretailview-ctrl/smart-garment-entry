@@ -12,30 +12,42 @@ export type DispatchStatus = "pending" | "in_process" | "delivered";
 /** The tab a row sits on: the database status, with packed "pending" rows on Packing. */
 export type DispatchStep = DispatchStatus | "packing";
 
-export const DISPATCH_TABS: ReadonlyArray<{ value: DispatchStep | "all"; label: string }> = [
+/**
+ * Dec 2026 (Tausif): Dispatch has three tabs only, and Dispatch is the last step (no delivery):
+ * Pending (accepted, waiting to be packed) → Packing done → Dispatched. An order shows on Pending
+ * as soon as it is accepted, with "Invoice pending" until its Sale Bill is made. Rows marked
+ * Delivered before this change sit on Dispatched.
+ */
+export type DispatchTab = "pending" | "packing" | "dispatched";
+
+export const DISPATCH_TABS: ReadonlyArray<{ value: DispatchTab; label: string }> = [
   { value: "pending", label: "Pending" },
-  { value: "packing", label: "Packing" },
-  { value: "in_process", label: "Dispatching" },
-  { value: "delivered", label: "Delivered" },
-  { value: "all", label: "All" },
+  { value: "packing", label: "Packing done" },
+  { value: "dispatched", label: "Dispatched" },
 ];
+
+/** Which of the three tabs a row is on (Dispatching and old Delivered rows are Dispatched). */
+export function dispatchTabOf(row: { dispatch_status: DispatchStatus; packed_at?: string | null }): DispatchTab {
+  const step = dispatchStepOf(row);
+  return step === "in_process" || step === "delivered" ? "dispatched" : step;
+}
 
 /** Sale order statuses that mean a Sale Bill was made from it (some or all items). */
 export const DISPATCH_BILLED_ORDER_STATUSES = ["partial", "confirmed", "invoiced"] as const;
 
 /**
- * Dispatch app (Dec 2026): an accepted order shows as soon as it is accepted, before its Sale Bill
- * ("pending" = no item billed yet). The office Dispatch screen stays billed-only.
+ * An accepted order shows as soon as it is accepted, before its Sale Bill ("pending" = no item
+ * billed yet): Dispatch app from Dec 2026, office Dispatch screen too from 29 Dec 2026.
  */
 export const DISPATCH_ACCEPTED_ORDER_STATUSES = ["pending", ...DISPATCH_BILLED_ORDER_STATUSES] as const;
 
-/** An accepted order with no Sale Bill made from it yet (only the Dispatch app lists these). */
+/** An accepted order with no Sale Bill made from it yet ("Invoice pending"; dispatch waits for the bill). */
 export function isUnbilledDispatchOrder(row: Pick<DispatchOrderRow, "kind" | "status">): boolean {
   return row.kind !== "bill" && String(row.status || "pending") === "pending";
 }
 
 export function dispatchStatusLabel(s: string | null | undefined): string {
-  return s === "in_process" ? "Dispatching" : s === "delivered" ? "Delivered" : s === "packing" ? "Packed" : "Pending";
+  return s === "in_process" || s === "delivered" || s === "dispatched" ? "Dispatched" : s === "packing" ? "Packing done" : "Pending";
 }
 
 /** Which tab a row is on. */
@@ -110,15 +122,20 @@ function packedAtOf(details: unknown): string | null {
 /** How many accepted orders the list shows at most per tab (newest first). */
 export const DISPATCH_LIST_LIMIT = 300;
 
-/** Accepted, billed orders for a tab (Pending and Packing both read "pending"); null before SQL 76. */
+/**
+ * Accepted orders for a tab (Pending and Packing done both read "pending"; Dispatched reads
+ * Dispatching and old Delivered rows). Orders show from the moment they are accepted, billed or
+ * not; null before SQL 76.
+ */
 export async function fetchDispatchOrders(
   db: DispatchDb,
   orgId: string,
-  tab: DispatchStep | "all",
+  tab: DispatchTab | "all",
 ): Promise<DispatchOrderRow[] | null> {
-  const dbStatus: DispatchStatus | null = tab === "all" ? null : tab === "packing" ? "pending" : tab;
-  const rows = await readOrderRows(db, orgId, dbStatus);
-  if (rows && (tab === "pending" || tab === "packing")) return rows.filter((r) => dispatchStepOf(r) === tab);
+  const dbStatus: DispatchStatus | readonly DispatchStatus[] | null =
+    tab === "all" ? null : tab === "dispatched" ? (["in_process", "delivered"] as const) : "pending";
+  const rows = await readOrderRows(db, orgId, dbStatus, true);
+  if (rows && (tab === "pending" || tab === "packing")) return rows.filter((r) => dispatchTabOf(r) === tab);
   return rows;
 }
 
@@ -135,7 +152,7 @@ export function fetchDispatchOrdersByStatus(
 async function readOrderRows(
   db: DispatchDb,
   orgId: string,
-  dbStatus: DispatchStatus | null,
+  dbStatus: DispatchStatus | readonly DispatchStatus[] | null,
   includeUnbilled = false,
 ): Promise<DispatchOrderRow[] | null> {
   const read = (cols: string) => {
@@ -144,7 +161,8 @@ async function readOrderRows(
       .is("deleted_at", null)
       .eq("customer_accepted", true)
       .in("status", includeUnbilled ? DISPATCH_ACCEPTED_ORDER_STATUSES : DISPATCH_BILLED_ORDER_STATUSES);
-    if (dbStatus) q = q.eq("dispatch_status", dbStatus);
+    if (typeof dbStatus === "string") q = q.eq("dispatch_status", dbStatus);
+    else if (dbStatus) q = q.in("dispatch_status", dbStatus);
     return q.order("order_date", { ascending: false }).limit(DISPATCH_LIST_LIMIT);
   };
   let { data, error } = await read(detailsColumnMissing ? LIST_COLUMNS : LIST_COLUMNS_WITH_DETAILS);
@@ -178,28 +196,26 @@ async function readOrderRows(
   });
 }
 
-/** Tab counts (accepted, billed). Pending and Packing are split by the packing details. */
-export async function fetchDispatchCounts(db: DispatchDb, orgId: string): Promise<Record<DispatchStep, number> | null> {
-  const out: Record<DispatchStep, number> = { pending: 0, packing: 0, in_process: 0, delivered: 0 };
-  for (const s of ["in_process", "delivered"] as const) {
-    const { count, error } = await (db.from("sale_orders").select as (c: string, o: { count: "exact"; head: true }) => CountQuery)(
-      "id",
-      { count: "exact", head: true },
-    )
-      .eq("organization_id", orgId)
-      .eq("customer_accepted", true)
-      .in("status", DISPATCH_BILLED_ORDER_STATUSES)
-      .eq("dispatch_status", s)
-      .is("deleted_at", null);
-    if (error) {
-      if (isMissingDispatchColumns(error)) return null;
-      throw new Error(error.message || "Could not count orders");
-    }
-    out[s] = count ?? 0;
+/** Tab counts (accepted orders, billed or not). Pending and Packing done are split by the packing details. */
+export async function fetchDispatchCounts(db: DispatchDb, orgId: string): Promise<Record<DispatchTab, number> | null> {
+  const out: Record<DispatchTab, number> = { pending: 0, packing: 0, dispatched: 0 };
+  const { count, error } = await (db.from("sale_orders").select as (c: string, o: { count: "exact"; head: true }) => CountQuery)(
+    "id",
+    { count: "exact", head: true },
+  )
+    .eq("organization_id", orgId)
+    .eq("customer_accepted", true)
+    .in("status", DISPATCH_ACCEPTED_ORDER_STATUSES)
+    .in("dispatch_status", ["in_process", "delivered"])
+    .is("deleted_at", null);
+  if (error) {
+    if (isMissingDispatchColumns(error)) return null;
+    throw new Error(error.message || "Could not count orders");
   }
-  const pending = await readOrderRows(db, orgId, "pending");
+  out.dispatched = count ?? 0;
+  const pending = await readOrderRows(db, orgId, "pending", true);
   if (pending === null) return null;
-  for (const r of pending) out[dispatchStepOf(r)] += 1;
+  for (const r of pending) out[dispatchTabOf(r)] += 1;
   return out;
 }
 
@@ -233,7 +249,11 @@ export async function markDelivered(db: DispatchDb, orgId: string, orderId: stri
   await update(db, orgId, orderId, { dispatch_status: "delivered", delivered_at: now.toISOString() });
 }
 
-/** Undo one step: Delivered → Dispatching (keeps the staff), Dispatching → Pending (clears it). */
+/**
+ * Undo one step: Delivered → Dispatching (keeps the staff), Dispatching → Pending (clears it;
+ * a packed row then sits on Packing done). The Dispatch screens now undo a Dispatched row
+ * (old Delivered too) straight back with "in_process".
+ */
 export async function undoDispatchStep(db: DispatchDb, orgId: string, orderId: string, from: DispatchStatus): Promise<void> {
   if (from === "delivered") {
     await update(db, orgId, orderId, { dispatch_status: "in_process", delivered_at: null });
@@ -243,6 +263,7 @@ export async function undoDispatchStep(db: DispatchDb, orgId: string, orderId: s
       dispatch_staff: null,
       dispatch_staff_id: null,
       dispatch_started_at: null,
+      delivered_at: null,
     });
   }
 }

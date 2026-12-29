@@ -21,7 +21,7 @@ test("Sale Order: pick Hold from the acceptance drop-down; saved with the old fl
   await expect(first).toContainText("Select");
   await expect(page.getByLabel("Acceptance SO/26-27/2016").filter({ visible: true })).toContainText("Accepted");
   // Accepted orders show where Dispatch has got to.
-  await expect(page.getByTestId("sale-order-dispatch-status").filter({ visible: true })).toHaveText("Dispatch: Dispatching · SURESH");
+  await expect(page.getByTestId("sale-order-dispatch-status").filter({ visible: true })).toHaveText("Dispatch: Dispatched · SURESH");
   await expect(page.getByLabel("Acceptance SO/26-27/2015").filter({ visible: true })).toContainText("On hold");
 
   await first.click();
