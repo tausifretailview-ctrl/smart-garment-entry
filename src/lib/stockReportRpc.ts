@@ -272,12 +272,18 @@ export function deriveStockReportFilterOptions(
     supplierFilter,
     supplierInvoiceFilter,
   } = selections;
+  // Same rule as get_stock_report: brand/category/style ignore case and extra spaces, and
+  // a product name matches without regard to case or stray spaces. An exact compare here
+  // dropped products whose brand was saved as "2Kids" when "2KIDS" was picked, so the lists
+  // and the report disagreed.
+  const fits = (picked: string, value: string | null | undefined) =>
+    !picked || picked === "all" || filterTextEquals(value, picked);
   const getCandidates = (excludeField?: "product_name" | "brand" | "category" | "style" | "size" | "color") => {
     const productMatches = filterOptions.rawProducts.filter((p) => {
-      if (excludeField !== "product_name" && productNameFilter && p.product_name !== productNameFilter) return false;
-      if (excludeField !== "brand" && brandFilter !== "all" && p.brand !== brandFilter) return false;
-      if (excludeField !== "category" && categoryFilter !== "all" && p.category !== categoryFilter) return false;
-      if (excludeField !== "style" && departmentFilter !== "all" && p.style !== departmentFilter) return false;
+      if (excludeField !== "product_name" && !fits(productNameFilter, p.product_name)) return false;
+      if (excludeField !== "brand" && !fits(brandFilter, p.brand)) return false;
+      if (excludeField !== "category" && !fits(categoryFilter, p.category)) return false;
+      if (excludeField !== "style" && !fits(departmentFilter, p.style)) return false;
       return true;
     });
 
@@ -329,13 +335,43 @@ export function deriveStockReportFilterOptions(
   );
 
   return {
-    productNames: [...new Set(productCandidates.map((p) => p.product_name).filter(Boolean))].sort(),
-    brands: [...new Set(brandCandidates.map((p) => p.brand).filter(Boolean))].sort(),
-    categories: [...new Set(categoryCandidates.map((p) => p.category).filter(Boolean))].sort(),
-    departments: [...new Set(departmentCandidates.map((p) => p.style).filter(Boolean))].sort(),
+    productNames: uniqueNormSorted(productCandidates.map((p) => p.product_name)),
+    brands: uniqueNormSorted(brandCandidates.map((p) => p.brand)),
+    categories: uniqueNormSorted(categoryCandidates.map((p) => p.category)),
+    departments: uniqueNormSorted(departmentCandidates.map((p) => p.style)),
     sizes: [...matchingSizes].sort(),
     colors: [...matchingColors].sort(),
     suppliers: supplierOptions,
     supplierInvoices: supplierInvoiceOptions,
   };
+}
+
+export type StockReportFilterField = keyof StockReportFilterSelections;
+
+/**
+ * A picked value that no longer fits the other picks, or null when all fit.
+ * Only one field is named per call, least important first (invoice … brand, product last),
+ * so two picks that clash do not both get cleared and leave every filter blank.
+ */
+export function firstStaleStockReportFilter(
+  selections: StockReportFilterSelections,
+  options: ReturnType<typeof deriveStockReportFilterOptions>,
+): StockReportFilterField | null {
+  const has = (list: string[], v: string) => list.some((x) => filterTextEquals(x, v));
+  const order: Array<[StockReportFilterField, string[]]> = [
+    ["supplierInvoiceFilter", options.supplierInvoices],
+    ["supplierFilter", options.suppliers],
+    ["colorFilter", options.colors],
+    ["sizeFilter", options.sizes],
+    ["departmentFilter", options.departments],
+    ["categoryFilter", options.categories],
+    ["brandFilter", options.brands],
+    ["productNameFilter", options.productNames],
+  ];
+  for (const [field, list] of order) {
+    const v = selections[field];
+    if (!v || v === "all") continue;
+    if (!has(list, v)) return field;
+  }
+  return null;
 }
