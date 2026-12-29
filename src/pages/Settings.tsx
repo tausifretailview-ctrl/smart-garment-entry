@@ -3971,6 +3971,22 @@ export default function Settings() {
                     />
 
                     <SettingsToggle
+                      label="Cash on Delivery option (Sale Bill + POS)"
+                      description="For online selling: a COD button on Sales Invoice and POS. The bill saves with nothing paid and shows COD Pending on the dashboards. When the money comes, use Record Payment and pick how it was paid (Cash, UPI, Card, Bank); the bill becomes Paid. Needs the customer's name and mobile."
+                      id="cash_on_delivery_enabled"
+                      checked={(settings.sale_settings as any)?.cash_on_delivery_enabled === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            cash_on_delivery_enabled: checked,
+                          } as any,
+                        })
+                      }
+                    />
+
+                    <SettingsToggle
                       label="Suggest older stock of the same item"
                       description="Sales Invoice: after a barcode is added, a small clock icon on the line when the same item (size, colour) has barcodes bought earlier still in stock, in the shop or a godown. Click it to see them and switch the line to the older barcode."
                       id="sale_older_stock_hint"
@@ -4019,6 +4035,22 @@ export default function Settings() {
                         }
                       />
                     )}
+
+                    <SettingsToggle
+                      label="Ask quantity on Sale Order"
+                      description="Sale Order entry: after a product is scanned or picked (one size at a time), the same Qty window opens with Qty and Rate before it is added. The size grid already asks quantities, so it does not open there. Off = added with Qty 1."
+                      id="sale_order_ask_qty_dialog"
+                      checked={(settings.sale_settings as { sale_order_ask_qty_dialog?: boolean } | undefined)?.sale_order_ask_qty_dialog === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            sale_order_ask_qty_dialog: checked,
+                          } as typeof settings.sale_settings,
+                        })
+                      }
+                    />
 
                     <SettingsToggle
                       label="Ask Price When Last Purchase Differs"

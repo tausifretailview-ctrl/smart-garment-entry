@@ -1,4 +1,5 @@
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
+import { COD_PAYMENT_LABEL, codMobileMissing, isCashOnDeliveryEnabled } from "@/utils/cashOnDelivery";
 import { takeEscBackTarget } from "@/lib/escapeHistory";
 import { posSaveBegin, posSaveMark } from "@/lib/posSaveTiming";
 import { PosMobileRequiredDialog } from "@/components/pos/PosMobileRequiredDialog";
@@ -971,7 +972,12 @@ const PERF_PATH = "pos-sales";
 
 /** What to run again once the required mobile is entered. */
 /** creditConfirmed: F4 confirm answered. amountReceivedConfirmed: "Ask amount received" window answered. */
-type PosPayOpts = { creditConfirmed?: boolean; amountReceivedConfirmed?: boolean };
+type PosPayOpts = {
+  creditConfirmed?: boolean;
+  amountReceivedConfirmed?: boolean;
+  /** COD button (Settings → Sale "Cash on Delivery option"): credit bill tagged sales.is_cod. */
+  cod?: boolean;
+};
 
 type PosMobileIntent =
   | { kind: "pay"; method: "cash" | "card" | "upi" | "pay_later"; opts?: PosPayOpts }
@@ -1138,6 +1144,8 @@ export default function POSSales() {
     );
   }
   const _posSaleSettings = (settingsData as any)?.sale_settings || {};
+  // Settings → Sale "Cash on Delivery option": COD button for new bills.
+  const posCodEnabled = isCashOnDeliveryEnabled(_posSaleSettings);
   const giftVouchersOn = isGiftVoucherEnabled(_posSaleSettings);
   // 2nd firm header (Settings > Reports). Per bill; resets to the main firm after each bill.
   const secondFirm = useMemo(() => resolveSecondFirm(settingsData as Record<string, any> | null), [settingsData]);
@@ -6378,7 +6386,35 @@ export default function POSSales() {
     // used to save the bill on credit at once. Ask first; the dialog calls back with creditConfirmed.
     // A refund-due exchange skips this: it falls through to Mix below, as before.
     const refundDue = posHasRefundDue(finalAmount, exchangeRefundDue);
-    if (method === 'pay_later' && opts?.creditConfirmed !== true && !refundDue) {
+    const isCod = opts?.cod === true && method === 'pay_later';
+    if (isCod) {
+      if (paymentLockRef.current || isSaving) return;
+      if (items.length === 0) {
+        toast.error("No Items", { description: "Please add items to the cart before processing payment" });
+        return;
+      }
+      if (currentSaleId && !isHeldSale) {
+        toast.error("COD is for new bills", { description: "Record the payment of a saved bill from the POS Dashboard." });
+        return;
+      }
+      if (refundDue) {
+        toast.error("Nothing to collect", { description: "This bill has a refund due, so it cannot be Cash on Delivery." });
+        return;
+      }
+      if (!hasNamedPosCustomer()) {
+        showCustomerNameRequiredWindow();
+        return;
+      }
+      if (codMobileMissing(customerPhone)) {
+        toast.error("Mobile number needed", { description: "Type the customer's mobile number for a Cash on Delivery bill." });
+        return;
+      }
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        toast.error("No internet", { description: "A Cash on Delivery bill needs the internet to save." });
+        return;
+      }
+    }
+    if (method === 'pay_later' && opts?.creditConfirmed !== true && !refundDue && !isCod) {
       if (paymentLockRef.current || isSaving) return;
       if (items.length === 0) {
         toast.error("No Items", { description: "Please add items to the cart before processing payment" });
@@ -6499,6 +6535,7 @@ export default function POSSales() {
       ...posCrmPointsForPrint,
       financerDetails: financerDetails || null,
       printFirm: posPrintFirm,
+      ...(isCod ? { isCod: true } : {}),
     };
     const exchangeBreakdown =
       cashExchangeRefund > 0.005
@@ -6577,7 +6614,7 @@ export default function POSSales() {
         ...buildSavedBillPrintBase(result, saveAccount, salesmanForPrint),
         finalAmount: cashExchangeRefund > 0.005 ? 0 : finalAmount,
         refundCash: cashExchangeRefund,
-        method: cashExchangeRefund > 0.005 ? "multiple" : method,
+        method: cashExchangeRefund > 0.005 ? "multiple" : isCod ? COD_PAYMENT_LABEL : method,
         // Credit-note redemption prints on the S/R line above, not as Credit tender.
         creditAmount: 0,
         paidAmount: cashExchangeRefund > 0.005 ? 0 : method === 'pay_later' ? 0 : posTenderDue,
@@ -8907,6 +8944,7 @@ export default function POSSales() {
         onLatestInvoice={currentInvoiceIndex === 0}
         hasSavedInvoice={!!savedInvoiceData?.saleId}
         onPay={(method) => handlePaymentAndPrint(method)}
+        onCod={posCodEnabled ? () => reportIfFails(handlePaymentAndPrint('pay_later', { creditConfirmed: true, cod: true }), "save the bill") : undefined}
         onSaleReturn={() => setShowFloatingSaleReturn(true)}
         onMix={handleMixPayment}
         onHold={() => {

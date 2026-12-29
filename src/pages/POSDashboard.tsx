@@ -1,4 +1,6 @@
 import { heldCartFromSale } from "@/utils/posHoldBill";
+import { CodStatusChip, useCodPendingSummary } from "@/components/CodStatusChip";
+import { isCashOnDeliveryEnabled } from "@/utils/cashOnDelivery";
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { reportIfFails } from "@/lib/reportIfFails";
 import { isWappConnectSendProvider } from "@/constants/whatsappSendProvider";
@@ -69,7 +71,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Label } from "@/components/ui/label";
 import { Calendar } from "@/components/ui/calendar";
 import { Textarea } from "@/components/ui/textarea";
-import { Loader2, Receipt, Search, ChevronDown, ChevronRight, Printer, Plus, Edit, Trash2, MessageCircle, Eye, Link2, Settings2, IndianRupee, Send, CheckCircle2, Clock, RefreshCcw, ShoppingCart, Pause, FileText, Lock, FileSpreadsheet, FileCheck, XCircle, Download, FileDown, Ban, Home, Star, History } from "lucide-react";
+import { Loader2, Receipt, Search, ChevronDown, ChevronRight, Printer, Plus, Edit, Trash2, MessageCircle, Eye, Link2, Settings2, IndianRupee, Send, CheckCircle2, Clock, RefreshCcw, ShoppingCart, Pause, FileText, Lock, FileSpreadsheet, FileCheck, XCircle, Download, FileDown, Ban, Home, Star, History, Truck } from "lucide-react";
 import { openReviewLinkOnWhatsApp } from "@/lib/productReviews";
 import { useContextMenu, useIsDesktop } from "@/hooks/useContextMenu";
 import { DesktopContextMenu, ContextMenuItem } from "@/components/DesktopContextMenu";
@@ -275,6 +277,8 @@ interface SaleItem {
 }
 
 interface Sale {
+  /** Cash on Delivery bill (SQL 234). */
+  is_cod?: boolean | null;
   /** Set on "All shops" lists: the shop the bill belongs to. */
   organization_id?: string;
   id: string;
@@ -742,6 +746,9 @@ const POSDashboard = () => {
 
   // Get item display settings from settings
   const saleSettings = settings?.sale_settings as any;
+  // Settings → Sale "Cash on Delivery option": COD filter and the "COD to collect" bar.
+  const codEnabled = isCashOnDeliveryEnabled(saleSettings);
+  const { data: codPending } = useCodPendingSummary(currentOrganization?.id, "pos", codEnabled);
   const showItemBrand = saleSettings?.show_item_brand ?? false;
   const showItemColor = saleSettings?.show_item_color ?? false;
   const showItemStyle = saleSettings?.show_item_style ?? false;
@@ -3498,6 +3505,7 @@ const POSDashboard = () => {
     { v: "card", l: "Card" },
     { v: "multiple", l: "Mix" },
     { v: "pay_later", l: "Later" },
+    ...(codEnabled ? [{ v: "cod", l: "COD" }] : []),
   ];
 
   const selectedPaymentMethods = parsePosPaymentMethodFilter(paymentMethodFilter);
@@ -3519,6 +3527,7 @@ const POSDashboard = () => {
     { v: "card", l: "Card" },
     { v: "multiple", l: "Mix Payment" },
     { v: "pay_later", l: "Pay Later" },
+    ...(codEnabled ? [{ v: "cod", l: "Cash on Delivery" }] : []),
   ];
   const paymentMethodFilterLabel =
     selectedPaymentMethods.length === 0
@@ -3887,6 +3896,22 @@ const POSDashboard = () => {
             )}
           </div>
         </div>
+
+        {codEnabled && (codPending?.count ?? 0) > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              setPaymentMethodFilter("cod");
+              setPaymentStatusFilter(["pending", "partial"]);
+            }}
+            className="flex shrink-0 items-center gap-2 rounded-md border border-orange-300 bg-orange-50 px-3 py-1 text-left text-[13px] font-semibold text-orange-900 hover:bg-orange-100 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-100"
+            title="Show Cash on Delivery bills still to collect (in the dates picked above)"
+          >
+            <Truck className="h-4 w-4" />
+            COD to collect: {codPending!.count} bill{codPending!.count === 1 ? "" : "s"} · ₹{codPending!.amount.toLocaleString("en-IN")}
+            <span className="ml-1 text-[11.5px] font-medium text-orange-700 dark:text-orange-300">(all dates) · Show</span>
+          </button>
+        )}
 
         {/* Summary — Vasy pastel KPI strip */}
         <div className="grid shrink-0 grid-cols-3 gap-[6px] sm:grid-cols-5 xl:grid-cols-9">
@@ -4751,6 +4776,7 @@ const POSDashboard = () => {
                                         ? "partial"
                                         : "pending";
                                   return (
+                                    <>
                                     <Badge 
                                       className={cn(
                                         "min-w-[72px] justify-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide border-0",
@@ -4765,6 +4791,10 @@ const POSDashboard = () => {
                                     >
                                       {es === "completed" ? "Paid" : es === "partial" ? "Partial" : es === "hold" ? "Hold" : "Not Paid"}
                                     </Badge>
+                                    {sale.is_cod && (
+                                      <div><CodStatusChip sale={sale} collected={es === "completed"} /></div>
+                                    )}
+                                    </>
                                   );
                                 })()}
                               </TableCell>
@@ -5600,7 +5630,7 @@ const POSDashboard = () => {
       <Dialog open={showPaymentDialog} onOpenChange={setShowPaymentDialog}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Record Payment</DialogTitle>
+            <DialogTitle>{selectedSaleForPayment?.is_cod ? "Collect Cash on Delivery payment" : "Record Payment"}</DialogTitle>
             <DialogDescription>
               Record payment for POS Sale {selectedSaleForPayment?.sale_number}
             </DialogDescription>

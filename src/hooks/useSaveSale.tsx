@@ -185,6 +185,8 @@ interface SaleData {
    * standard behavior. Format must match `saleDateIsoIst()`.
    */
   saleDate?: string;
+  /** Cash on Delivery bill (Settings → Sale switch): saved as credit with sales.is_cod. */
+  isCod?: boolean;
   /**
    * Print-only financer / EMI block. Not written to `sales`.
    * Frozen onto the WhatsApp PDF snapshot because that capture runs before
@@ -1690,6 +1692,7 @@ export const useSaveSale = () => {
           round_off: saleData.roundOff,
           net_amount: saleData.netAmount,
           payment_method: finalPaymentMethod,
+          ...(saleData.isCod ? { is_cod: true } : {}),
           payment_status: payStatus,
           paid_amount: paidAmt,
           cash_amount: cashAmt,
@@ -2677,6 +2680,7 @@ export const useSaveSale = () => {
           round_off: saleData.roundOff,
           net_amount: saleData.netAmount,
           payment_method: finalPaymentMethod,
+          ...(saleData.isCod ? { is_cod: true } : {}),
           payment_status: payStatus,
           paid_amount: paidAmt,
           cash_amount: cashAmt,
@@ -3206,6 +3210,7 @@ export const useSaveSale = () => {
           round_off: saleData.roundOff,
           net_amount: saleData.netAmount,
           payment_method: finalPaymentMethod,
+          ...(saleData.isCod ? { is_cod: true } : {}),
           payment_status: payStatus,
           paid_amount: paidAmt,
           cash_amount: cashAmt,
