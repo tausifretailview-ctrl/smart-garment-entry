@@ -87,6 +87,9 @@ import {
   deriveStockReportFilterOptions,
   fetchLatestPurchaseSourceByVariantId,
   filterTextEquals,
+  firstStaleStockReportFilter,
+  uniqueNormSorted,
+  type StockReportFilterField,
   type StockReportRpcFilterInput,
   type StockReportRpcRow,
   type SupplierPair,
@@ -538,30 +541,38 @@ export default function StockReport() {
     if (!showColor && colorFilter !== "all") setColorFilter("all");
   }, [showBrand, showCategory, showStyle, showColor, brandFilter, categoryFilter, departmentFilter, colorFilter]);
 
-  // Keep selected values valid when another field narrows options
+  // Keep selected values valid when another field narrows options.
+  // Wait for the dropdown data: with empty lists every saved pick looked invalid and was
+  // wiped on opening the page. Clear one stale pick per pass (least important first), so
+  // a brand and a product that clash do not both get cleared and blank every filter.
   useEffect(() => {
-    if (productNameFilter && !derivedFilterOptions.productNames.includes(productNameFilter)) setProductNameFilter("");
-    if (brandFilter !== "all" && !derivedFilterOptions.brands.some((b) => filterTextEquals(b, brandFilter))) {
-      setBrandFilter("all");
-    }
-    if (categoryFilter !== "all" && !derivedFilterOptions.categories.some((c) => filterTextEquals(c, categoryFilter))) {
-      setCategoryFilter("all");
-    }
-    if (departmentFilter !== "all" && !derivedFilterOptions.departments.some((d) => filterTextEquals(d, departmentFilter))) {
-      setDepartmentFilter("all");
-    }
-    if (sizeFilter !== "all" && !derivedFilterOptions.sizes.includes(sizeFilter)) setSizeFilter("all");
-    if (colorFilter !== "all" && !derivedFilterOptions.colors.includes(colorFilter)) setColorFilter("all");
-    if (supplierFilter !== "all" && !derivedFilterOptions.suppliers.some((s) => filterTextEquals(s, supplierFilter))) {
-      setSupplierFilter("all");
-    }
-    if (
-      supplierInvoiceFilter !== "all" &&
-      !derivedFilterOptions.supplierInvoices.some((inv) => filterTextEquals(inv, supplierInvoiceFilter))
-    ) {
-      setSupplierInvoiceFilter("all");
-    }
-  }, [derivedFilterOptions, productNameFilter, brandFilter, categoryFilter, departmentFilter, sizeFilter, colorFilter, supplierFilter, supplierInvoiceFilter]);
+    if (filterOptions.rawProducts.length === 0) return;
+    const stale = firstStaleStockReportFilter(
+      {
+        productNameFilter,
+        brandFilter,
+        categoryFilter,
+        departmentFilter,
+        sizeFilter,
+        colorFilter,
+        supplierFilter,
+        supplierInvoiceFilter,
+      },
+      derivedFilterOptions,
+    );
+    if (!stale) return;
+    const clear: Record<StockReportFilterField, () => void> = {
+      productNameFilter: () => setProductNameFilter(""),
+      brandFilter: () => setBrandFilter("all"),
+      categoryFilter: () => setCategoryFilter("all"),
+      departmentFilter: () => setDepartmentFilter("all"),
+      sizeFilter: () => setSizeFilter("all"),
+      colorFilter: () => setColorFilter("all"),
+      supplierFilter: () => setSupplierFilter("all"),
+      supplierInvoiceFilter: () => setSupplierInvoiceFilter("all"),
+    };
+    clear[stale]();
+  }, [filterOptions.rawProducts.length, derivedFilterOptions, productNameFilter, brandFilter, categoryFilter, departmentFilter, sizeFilter, colorFilter, supplierFilter, supplierInvoiceFilter]);
 
   // Search for variant IDs by barcode in purchase_items and sale_items (for old/changed barcodes)
   const searchOldBarcodes = async (barcode: string) => {
@@ -2094,22 +2105,27 @@ export default function StockReport() {
               onValueChange={(val) => {
                 const name = val === "all" ? "" : val;
                 setProductNameFilter(name);
-                // Reset dependent filters
-                setBrandFilter("all");
-                setCategoryFilter("all");
-                setDepartmentFilter("all");
-                setSizeFilter("all");
-                setColorFilter("all");
-                // Auto-select if only one value matches
-                if (name) {
-                  const matches = filterOptions.rawProducts.filter(p => p.product_name === name);
-                  const brands = [...new Set(matches.map(p => p.brand).filter(Boolean))];
-                  const cats = [...new Set(matches.map(p => p.category).filter(Boolean))];
-                  const styles = [...new Set(matches.map(p => p.style).filter(Boolean))];
-                  if (brands.length === 1) setBrandFilter(brands[0]);
-                  if (cats.length === 1) setCategoryFilter(cats[0]);
-                  if (styles.length === 1) setDepartmentFilter(styles[0]);
-                }
+                if (!name) return;
+                // Keep the Brand / Category / Style / Size / Color already picked when this
+                // product has them (before, every other filter was reset to All on each
+                // product pick). Clear only a pick the product doesn't have, and fill a
+                // field that is still All when the product has just one value for it.
+                const matches = filterOptions.rawProducts.filter((p) => filterTextEquals(p.product_name, name));
+                const keepOrFill = (current: string, values: Array<string | null | undefined>, set: (v: string) => void) => {
+                  const unique = uniqueNormSorted(values);
+                  if (current !== "all") {
+                    if (!unique.some((v) => filterTextEquals(v, current))) set(unique.length === 1 ? unique[0] : "all");
+                  } else if (unique.length === 1) {
+                    set(unique[0]);
+                  }
+                };
+                keepOrFill(brandFilter, matches.map((p) => p.brand), setBrandFilter);
+                keepOrFill(categoryFilter, matches.map((p) => p.category), setCategoryFilter);
+                keepOrFill(departmentFilter, matches.map((p) => p.style), setDepartmentFilter);
+                const ids = new Set(matches.map((p) => p.id));
+                const variants = filterOptions.variantRows.filter((v) => ids.has(v.product_id));
+                if (sizeFilter !== "all" && !variants.some((v) => v.size === sizeFilter)) setSizeFilter("all");
+                if (colorFilter !== "all" && !variants.some((v) => v.color === colorFilter)) setColorFilter("all");
               }}
               options={derivedFilterOptions.productNames}
               allLabel="All Products"
