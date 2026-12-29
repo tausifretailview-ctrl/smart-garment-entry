@@ -157,6 +157,12 @@ export function InvoiceTemplateSelectItems({
             Krunal A4 — Original + Duplicate, Bill To / Ship To
           </span>
         </SelectItem>
+        <SelectItem value="soni-a4">
+          <span className="flex items-center gap-2">
+            <span className="text-slate-800 font-bold text-xs w-5">SNI</span>
+            Soni A4 — Bill To / Ship To, Tax per item, payment details (Mix, COD), salesman
+          </span>
+        </SelectItem>
         <SelectItem value="rajhans-a4">
           <span className="flex items-center gap-2">
             <span className="text-slate-800 font-bold text-xs w-5">RJ</span>

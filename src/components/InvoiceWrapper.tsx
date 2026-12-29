@@ -31,6 +31,8 @@ import { KlearA4Template } from './invoice-templates/KlearA4Template';
 import { MotasA4Template } from './invoice-templates/MotasA4Template';
 import { KrunalA4Template } from './invoice-templates/KrunalA4Template';
 import { RajhansA4Template } from './invoice-templates/RajhansA4Template';
+import { SoniA4Template } from './invoice-templates/SoniA4Template';
+import { fetchSoniSavedPayment } from '@/utils/soniA4Invoice';
 import { A5HorizontalBillFormat } from './A5HorizontalBillFormat';
 import { ThermalPrint80mm } from './ThermalPrint80mm';
 import { ThermalReceiptCompact } from './ThermalReceiptCompact';
@@ -223,6 +225,8 @@ interface InvoiceWrapperProps {
   /** Invoice heading below business header — e.g. BILL OF SUPPLY, CATERING SERVICE. */
   documentTitle?: string;
   salesman?: string;
+  /** Cash on Delivery bill (sales.is_cod): Soni A4 prints the balance as COD to collect. */
+  isCod?: boolean;
   /** GST inclusive = prices include tax; exclusive = taxable amounts with GST added at bottom (Tally tax invoice). */
   taxType?: GstTaxType | string;
   notes?: string;
@@ -261,13 +265,13 @@ interface InvoiceWrapperProps {
 const TEMPLATES_WITH_OWN_TITLE = new Set([
   'classic', 'modern', 'modern-wholesale', 'ark-wholesale', 'minimal', 'detailed', 'tax-invoice',
   'tally-tax-invoice', 'gift_tally', 'a4-gst-classic', 'wholesale-gst-a4', 'wholesale-size-a4',
-  'wholesale-size-a4-landscape', 'klear-a4', 'motas-a4', 'krunal-a4', 'rajhans-a4', 'a4-electronic',
+  'wholesale-size-a4-landscape', 'klear-a4', 'motas-a4', 'krunal-a4', 'soni-a4', 'rajhans-a4', 'a4-electronic',
   'krishna-mobile-a5', 'retail', 'retail-erp', 'retail-erp-dc', 'zaika', 'gurukrupa',
   'retail-erp-preprinted', 'real-tast', 'retail-tax-ezzy', 'professional',
 ]);
 
 /** Invoice formats with a separate "Shipped To" box next to Billed To. */
-const SHIP_TO_BOX_TEMPLATES = new Set(['a4-gst-classic', 'a4-electronic', 'gift_tally', 'modern-wholesale', 'ark-wholesale', 'wholesale-size-a4', 'wholesale-size-a4-landscape', 'krunal-a4', 'rajhans-a4']);
+const SHIP_TO_BOX_TEMPLATES = new Set(['a4-gst-classic', 'a4-electronic', 'gift_tally', 'modern-wholesale', 'ark-wholesale', 'wholesale-size-a4', 'wholesale-size-a4-landscape', 'krunal-a4', 'soni-a4', 'rajhans-a4']);
 
 export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperProps>(
   (props, ref) => {
@@ -498,9 +502,26 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
       queryFn: () => fetchInvoiceOrderExtras(supabase, orgId!, (props.billNo || '').trim()),
     });
 
+    // Soni A4: payment split (cash / UPI / card), COD and salesman from the saved bill.
+    const soniPaymentEnabled =
+      !!settings &&
+      !!orgId &&
+      extrasTemplate === 'soni-a4' &&
+      (props.documentType ?? 'invoice') !== 'credit-note' &&
+      (props.documentType ?? 'invoice') !== 'quotation' &&
+      (props.documentType ?? 'invoice') !== 'sale-order' &&
+      !!(props.billNo || '').trim();
+    const { data: soniPayment, isLoading: soniPaymentLoading } = useQuery({
+      queryKey: ['invoice-soni-payment', orgId, (props.billNo || '').trim(), props.grandTotal, props.paymentMethod ?? ''],
+      enabled: soniPaymentEnabled,
+      staleTime: 0,
+      queryFn: () => fetchSoniSavedPayment(supabase, orgId!, (props.billNo || '').trim()),
+    });
+
     if (
       !settings ||
       (orderExtrasEnabled && orderExtrasLoading) ||
+      (soniPaymentEnabled && soniPaymentLoading) ||
       (descriptionQueryEnabled && descriptionPartsLoading) ||
       (addressLookupEnabled && masterAddressLoading) ||
       (printDetailsEnabled && printDetailsLoading)
@@ -560,6 +581,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
         isWholesaleSizeA4Template(templateForFormat) ||
         templateForFormat === 'motas-a4' ||
         templateForFormat === 'krunal-a4' ||
+        templateForFormat === 'soni-a4' ||
         templateForFormat === 'rajhans-a4' ||
         templateForFormat === 'ark-wholesale')
     ) {
@@ -1382,6 +1404,26 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
           return <MotasA4Template {...commonProps} />;
         case 'krunal-a4':
           return <KrunalA4Template {...commonProps} />;
+        case 'soni-a4':
+          return (
+            <SoniA4Template
+              {...commonProps}
+              salesman={props.salesman || soniPayment?.salesman || ''}
+              isCod={Boolean(props.isCod || soniPayment?.isCod)}
+              paymentStatus={soniPayment?.paymentStatus}
+              {...(soniPayment
+                ? {
+                    // The saved bill is the truth for its payment (Sale Bill, POS, dashboards print the same).
+                    paymentMethod: soniPayment.paymentMethod || props.paymentMethod,
+                    cashAmount: soniPayment.cashAmount,
+                    upiAmount: soniPayment.upiAmount,
+                    cardAmount: soniPayment.cardAmount,
+                    financeAmount: 0,
+                    paidAmount: soniPayment.paidAmount,
+                  }
+                : {})}
+            />
+          );
         case 'rajhans-a4':
           return <RajhansA4Template {...commonProps} />;
         case 'a4-electronic':

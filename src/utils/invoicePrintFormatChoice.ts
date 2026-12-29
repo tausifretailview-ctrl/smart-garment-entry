@@ -36,6 +36,7 @@ const TEMPLATE_NAMES: Record<string, string> = {
   "klear-a4": "Klear A4",
   "motas-a4": "Motas A4",
   "krunal-a4": "Krunal A4",
+  "soni-a4": "Soni A4",
   "rajhans-a4": "Rajhans A4",
   "gift_tally": "Gift Tally A4",
   "tally-tax-invoice": "Tally Tax Invoice",

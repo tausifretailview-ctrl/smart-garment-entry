@@ -33,6 +33,7 @@ import { WholesaleSizeA4Template } from "@/components/invoice-templates/Wholesal
 import { MotasA4Template } from "@/components/invoice-templates/MotasA4Template";
 import { KrunalA4Template } from '@/components/invoice-templates/KrunalA4Template';
 import { RajhansA4Template } from '@/components/invoice-templates/RajhansA4Template';
+import { SoniA4Template } from '@/components/invoice-templates/SoniA4Template';
 import { ThermalPrint80mm } from "@/components/ThermalPrint80mm";
 import { ModernThermalReceipt80mm } from "@/components/ModernThermalReceipt80mm";
 import { TvsThermalReceipt80mm } from "@/components/TvsThermalReceipt80mm";
@@ -422,6 +423,7 @@ export default function PublicInvoiceView() {
       case 'wholesale-size-a4-landscape': return <WholesaleSizeA4Template {...templateProps} landscape />;
       case 'motas-a4': return <MotasA4Template {...templateProps} />;
       case 'krunal-a4': return <KrunalA4Template {...templateProps} copyLabels={['ORIGINAL FOR RECIPIENT']} />;
+      case 'soni-a4': return <SoniA4Template {...templateProps} isCod={sale?.is_cod === true} paymentStatus={sale?.payment_status || ''} />;
       case 'rajhans-a4': return <RajhansA4Template {...templateProps} />;
       case 'a4-electronic': return <A4ElectronicTemplate {...templateProps} />;
       case 'krishna-mobile-a5': return <KrishnaMobileA5Template {...templateProps} />;
