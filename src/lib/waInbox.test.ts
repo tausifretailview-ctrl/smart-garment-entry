@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runningLine } from "@/components/waapp/bulkWords";
+import { isHeldBack, runningLine } from "@/components/waapp/bulkWords";
 import type { BulkCampaign, InboxChat } from "@/components/bulk-whatsapp/bulkWhatsAppApi";
 import { bulkInboxItems, chatLines, chatPath, cleanChatName, filterInbox, messageLine, metaWindowOpen, shopInboxItems, typedNumber, waitsForLink, whyAnswerFailed, type OutMessage, type ShopMessage } from "./waInbox";
 
@@ -118,6 +118,7 @@ describe("What a started bulk message is doing", () => {
     const first = c("hhgg", "08:00", { status_note: "New number warm-up: 20 messages today (day 1 after linking), more each day." });
     const second = c("tes", "08:10");
     expect(runningLine(first, [first, second], now)).toMatch(/^New number warm-up/);
+    expect([first, second, c("slow", "08:00", { status_note: "Sending slowly. Next message about 4:30 PM." })].map(isHeldBack)).toEqual([true, false, false]);
     expect(runningLine(second, [first, second], now)).toBe("Waits for HHGG to finish");
     expect(runningLine(second, [second], now)).toMatch(/^Not started yet/);
     expect(runningLine(c("new", "11:59"), [], now)).toBe("Sending now, one by one");

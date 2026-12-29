@@ -3,6 +3,9 @@ import type { BulkCampaign } from "@/components/bulk-whatsapp/bulkWhatsAppApi";
 /** The server's own note, when it says more than the state (an error, "waiting for shop hours"). */
 export const campaignNote = (c: BulkCampaign) => (c.status_note && !/^starts at /i.test(c.status_note) ? c.status_note : null);
 
+/** Started, but the server holds it back: number not linked, the day's limit, shop hours closed. */
+export const isHeldBack = (c: BulkCampaign) => c.status === "running" && !!campaignNote(c) && !/^(sending slowly|making the video)/i.test(campaignNote(c)!);
+
 /**
  * What a started bulk message is doing, in one line: the server's reason when it waits (number not
  * linked, day's limit, shop hours), or that another one goes first. Never "sending" while nothing goes.

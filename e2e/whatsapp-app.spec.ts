@@ -349,6 +349,7 @@ test("bulk: pick customers not sent yet, write the message, send, and the report
   await shot(page, "12_home_bulk");
   await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /Bulk/ }).last().click();
   await expect(page.getByTestId("wa-campaign")).toHaveCount(5);
+  await expect(page.getByTestId("wa-campaign").filter({ hasText: "Trial offer" })).toContainText(/Waiting.*1 number.*Daily limit reached/);
   await shot(page, "13_bulk");
 
   await page.getByRole("button", { name: "New bulk message" }).click();
