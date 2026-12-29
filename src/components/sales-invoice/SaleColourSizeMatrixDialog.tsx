@@ -22,7 +22,7 @@ import {
  * size group never imported (missingSize): a grey 0-stock box that takes no qty.
  */
 
-export type SaleMatrixVariant = MatrixVariant & { stock_qty?: number; missingSize?: boolean };
+export type SaleMatrixVariant = MatrixVariant & { stock_qty?: number; missingSize?: boolean; isCustomSize?: boolean };
 export type SaleMatrixItem = { variant: SaleMatrixVariant; qty: number };
 
 const num = (s: string | undefined) => {
@@ -39,6 +39,33 @@ export function saleMatrixCell(
   return variants.find(
     (v) => (v.color || "") === color && v.size === row.size && (v.size_group_id || null) === row.groupId,
   );
+}
+
+/**
+ * Sale Order: a colour + size with no size line yet gets a 0-stock "New" box (made on add),
+ * priced like another line of that size group.
+ */
+export function saleMatrixNewCell(
+  variants: readonly SaleMatrixVariant[],
+  row: Pick<MatrixRow, "size" | "groupId">,
+  color: string,
+): SaleMatrixVariant {
+  const like =
+    variants.find((v) => (v.color || "") === color && (v.size_group_id || null) === row.groupId) ||
+    variants.find((v) => (v.size_group_id || null) === row.groupId) ||
+    variants[0];
+  return {
+    id: `custom-${row.size}-${color}-${row.groupId || ""}`,
+    size: row.size,
+    color,
+    size_group_id: row.groupId,
+    stock_qty: 0,
+    sale_price: like?.sale_price ?? 0,
+    mrp: like?.mrp ?? 0,
+    pur_price: like?.pur_price,
+    product_id: like?.product_id,
+    isCustomSize: true,
+  } as SaleMatrixVariant;
 }
 
 /** Rate of a size group: the highest-stock line's sale price, as the search row shows it. */
@@ -70,13 +97,15 @@ export function buildSaleMatrixItems(args: {
   colors: readonly string[];
   qty: Record<string, string>;
   groupRates: Record<string, string>;
+  /** Sale Order: boxes with no size line become new 0-stock sizes. */
+  fillMissing?: boolean;
 }): SaleMatrixItem[] {
   const items: SaleMatrixItem[] = [];
   for (const color of args.colors) {
     for (const row of args.rows) {
       const q = num(args.qty[cellKey(row.key, color)]);
       if (q <= 0) continue;
-      const v = saleMatrixCell(args.variants, row, color);
+      const v = saleMatrixCell(args.variants, row, color) ?? (args.fillMissing ? saleMatrixNewCell(args.variants, row, color) : undefined);
       if (!v || v.missingSize) continue;
       const rate = num(args.groupRates[row.groupId || ""]);
       items.push({ variant: rate > 0 ? { ...v, sale_price: rate } : v, qty: q });
@@ -95,22 +124,86 @@ type Props = {
   /** Red stock when a box asks for more than there is (Sale Bill still checks stock on add). */
   validateStock?: boolean;
   isLoading?: boolean;
+  /** Sale Order: qty of each box (by id) pending on other open orders, shown as "Res N". */
+  reservedByVariant?: Record<string, { qty: number; tooltip: string }>;
+  /** Footer button text (Sale Order: "Add to order"). */
+  confirmLabel?: string;
+  /**
+   * Sale Order: "+ Size" / "+ Colour" in the window. A new size or colour gets 0-stock boxes
+   * (id "custom-…", isCustomSize) that the page creates as size lines on add.
+   */
+  allowAddSizeColour?: boolean;
 };
+
+/** 0-stock boxes for a size typed in the window: one per colour, in the given size group. */
+export function newSizeBoxes(
+  size: string,
+  colors: readonly string[],
+  groupId: string | null,
+  like?: SaleMatrixVariant,
+): SaleMatrixVariant[] {
+  const s = size.trim().toUpperCase();
+  if (!s) return [];
+  return (colors.length ? colors : [""]).map((c) => ({
+    id: `custom-${s}-${c}-${groupId || ""}`,
+    size: s,
+    color: c,
+    size_group_id: groupId,
+    stock_qty: 0,
+    sale_price: like?.sale_price ?? 0,
+    mrp: like?.mrp ?? 0,
+    pur_price: like?.pur_price,
+    product_id: like?.product_id,
+    isCustomSize: true,
+  }) as SaleMatrixVariant);
+}
+
+/** 0-stock boxes for a colour typed in the window: every size of the article. */
+export function newColourBoxes(colour: string, variants: readonly SaleMatrixVariant[]): SaleMatrixVariant[] {
+  const c = colour.trim().toUpperCase();
+  if (!c) return [];
+  const seen = new Set<string>();
+  const out: SaleMatrixVariant[] = [];
+  for (const v of variants) {
+    const k = `${v.size_group_id || ""}|${v.size}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({
+      id: `custom-${v.size}-${c}-${v.size_group_id || ""}`,
+      size: v.size,
+      color: c,
+      size_group_id: v.size_group_id || null,
+      stock_qty: 0,
+      sale_price: v.sale_price,
+      mrp: v.mrp,
+      pur_price: v.pur_price,
+      isCustomSize: true,
+    } as SaleMatrixVariant);
+  }
+  return out;
+}
 
 export function SaleColourSizeMatrixDialog({
   open,
   onClose,
   product,
-  variants,
+  variants: baseVariants,
   onConfirm,
   sizeGroupNames,
   validateStock = true,
   isLoading = false,
+  reservedByVariant,
+  confirmLabel = "Add to bill",
+  allowAddSizeColour = false,
 }: Props) {
   const { toast } = useToast();
   const [qty, setQty] = useState<Record<string, string>>({});
   const [groupRates, setGroupRates] = useState<Record<string, string>>({});
   const tableRef = useRef<HTMLDivElement>(null);
+  const [extra, setExtra] = useState<SaleMatrixVariant[]>([]);
+  const [adding, setAdding] = useState<null | "size" | "colour">(null);
+  const [addText, setAddText] = useState("");
+  const variants = useMemo(() => (extra.length ? [...baseVariants, ...extra] : baseVariants), [baseVariants, extra]);
 
   const { rows, colors } = useMemo(() => buildMatrixLayout(variants), [variants]);
   const groupIds = useMemo(() => [...new Set(rows.map((r) => r.groupId))], [rows]);
@@ -121,7 +214,33 @@ export function SaleColourSizeMatrixDialog({
     if (!open) return;
     setQty({});
     setGroupRates({});
-  }, [open, product?.product_name, variants]);
+    setExtra([]);
+    setAdding(null);
+    setAddText("");
+  }, [open, product?.product_name, baseVariants]);
+
+  const addTyped = () => {
+    const text = addText.trim();
+    if (!text) return;
+    if (adding === "size") {
+      const lastGroup = groupIds.length === 1 ? groupIds[0] : null;
+      const dup = variants.some((v) => v.size.toUpperCase() === text.toUpperCase() && (v.size_group_id || null) === lastGroup);
+      if (dup) {
+        toast({ title: "Size already there", description: `${text.toUpperCase()} is already in the window.` });
+      } else {
+        const like = variants.find((v) => (v.size_group_id || null) === lastGroup) || variants[0];
+        setExtra((p) => [...p, ...newSizeBoxes(text, colors, lastGroup, like)]);
+      }
+    } else if (adding === "colour") {
+      if (colors.some((c) => c.toUpperCase() === text.toUpperCase())) {
+        toast({ title: "Colour already there", description: `${text.toUpperCase()} is already in the window.` });
+      } else {
+        setExtra((p) => [...p, ...newColourBoxes(text, variants)]);
+      }
+    }
+    setAdding(null);
+    setAddText("");
+  };
 
   useEffect(() => {
     if (!open || isLoading) return;
@@ -138,7 +257,7 @@ export function SaleColourSizeMatrixDialog({
   const amount = rows.reduce((s, r) => s + rowTotal(r) * rateOf(r.groupId), 0);
 
   const confirm = () => {
-    const items = buildSaleMatrixItems({ variants, rows, colors, qty, groupRates });
+    const items = buildSaleMatrixItems({ variants, rows, colors, qty, groupRates, fillMissing: allowAddSizeColour });
     if (items.length === 0) {
       toast({ title: "No qty", description: "Type a qty in at least one box.", variant: "destructive" });
       return;
@@ -257,7 +376,8 @@ export function SaleColourSizeMatrixDialog({
                             </td>
                             {groupRows.map((r) => {
                               const k = cellKey(r.key, c);
-                              const cell = saleMatrixCell(variants, r, c);
+                              const cell =
+                                saleMatrixCell(variants, r, c) ?? (allowAddSizeColour ? saleMatrixNewCell(variants, r, c) : undefined);
                               if (!cell) return <td key={k} className="border-b border-l bg-slate-50 text-center text-slate-300">—</td>;
                               if (cell.missingSize) {
                                 return (
@@ -284,6 +404,7 @@ export function SaleColourSizeMatrixDialog({
                                     min={0}
                                     inputMode="numeric"
                                     data-matrix-qty="1"
+                                    data-testid={cell.isCustomSize ? "sale-matrix-new-qty" : undefined}
                                     data-g={g}
                                     data-c={c}
                                     data-s={r.size}
@@ -317,13 +438,28 @@ export function SaleColourSizeMatrixDialog({
                                       }
                                     }}
                                   />
-                                  <div
-                                    className={cn("mt-0.5 text-[12px] font-bold leading-none", stock > 0 ? "text-green-600" : "text-red-600")}
-                                    title="Stock now"
-                                    data-testid="sale-matrix-stock"
-                                  >
-                                    Stk {stock.toLocaleString("en-IN")}
-                                  </div>
+                                  {cell.isCustomSize ? (
+                                    <div className="mt-0.5 text-[12px] font-bold leading-none text-indigo-600" title="New: made with 0 stock on add">
+                                      New
+                                    </div>
+                                  ) : (
+                                    <div
+                                      className={cn("mt-0.5 text-[12px] font-bold leading-none", stock > 0 ? "text-green-600" : "text-red-600")}
+                                      title="Stock now"
+                                      data-testid="sale-matrix-stock"
+                                    >
+                                      Stk {stock.toLocaleString("en-IN")}
+                                    </div>
+                                  )}
+                                  {reservedByVariant?.[cell.id]?.qty ? (
+                                    <div
+                                      className="mx-auto mt-0.5 w-fit cursor-help rounded bg-amber-100 px-1 text-[11px] font-bold leading-tight text-amber-800"
+                                      title={reservedByVariant[cell.id].tooltip}
+                                      data-testid="sale-matrix-reserved"
+                                    >
+                                      Res {reservedByVariant[cell.id].qty}
+                                    </div>
+                                  ) : null}
                                   {groupMrps.length > 1 && Number(cell.mrp) > 0 ? (
                                     <div className="mt-0.5 text-[11px] font-semibold leading-none text-amber-700" data-testid="sale-matrix-cell-mrp">
                                       M {fmtMrp(Number(cell.mrp))}
@@ -347,6 +483,41 @@ export function SaleColourSizeMatrixDialog({
                 Amount: <b className="text-[17px] text-slate-900">{money(amount)}</b>
                 <div className="text-[11px] text-slate-500">Stk = stock now · Enter = next box · Ctrl+Enter = add</div>
               </div>
+              {allowAddSizeColour ? (
+                <div className="flex items-center gap-1.5" data-testid="sale-matrix-add">
+                  {adding ? (
+                    <>
+                      <input
+                        autoFocus
+                        className="h-8 w-28 rounded-md border border-indigo-300 bg-white px-2 text-[14px] font-bold uppercase"
+                        placeholder={adding === "size" ? "New size" : "New colour"}
+                        value={addText}
+                        onChange={(e) => setAddText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            addTyped();
+                          }
+                        }}
+                        data-testid="sale-matrix-add-input"
+                      />
+                      <Button size="sm" variant="outline" onClick={addTyped}>
+                        OK
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Button size="sm" variant="outline" className="border-dashed border-indigo-300 text-indigo-700" onClick={() => setAdding("size")} data-testid="sale-matrix-add-size">
+                        <Plus className="mr-1 h-4 w-4" /> Size
+                      </Button>
+                      <Button size="sm" variant="outline" className="border-dashed border-indigo-300 text-indigo-700" onClick={() => setAdding("colour")} data-testid="sale-matrix-add-colour">
+                        <Plus className="mr-1 h-4 w-4" /> Colour
+                      </Button>
+                    </>
+                  )}
+                </div>
+              ) : null}
               <div className="flex items-center gap-2">
                 <span className="whitespace-nowrap rounded-full bg-blue-600 px-3 py-1 text-[15px] font-extrabold text-white">
                   Total Qty {totalQty}
@@ -355,7 +526,7 @@ export function SaleColourSizeMatrixDialog({
                   <X className="mr-1 h-4 w-4" /> Cancel (Esc)
                 </Button>
                 <Button size="sm" onClick={confirm} data-testid="sale-matrix-confirm">
-                  <Plus className="mr-1 h-4 w-4" /> Add to bill (Ctrl+Enter)
+                  <Plus className="mr-1 h-4 w-4" /> {confirmLabel} (Ctrl+Enter)
                 </Button>
               </div>
             </div>

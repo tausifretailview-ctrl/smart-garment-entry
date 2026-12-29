@@ -6104,6 +6104,40 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
   margin-right: auto;
 }
 
+/* Sale Order lines bigger text (Tausif, 29 Dec 2026: "product details font size increase").
+   Beats the .sale-order-readable 14px scale; px so the text size setting does not widen columns. */
+.sale-order-page table.sale-order-lines thead th {
+  font-size: 13.5px !important;
+}
+.sale-order-page table.sale-order-lines tbody td {
+  font-size: 16px !important;
+  font-weight: 700;
+}
+.sale-order-page table.sale-order-lines tbody td:first-child {
+  font-size: 15px !important;
+}
+.sale-order-page table.sale-order-lines .so-product {
+  font-size: 17px !important;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.sale-order-page table.sale-order-lines .so-barcode {
+  font-size: 15px !important;
+}
+.sale-order-page table.sale-order-lines .so-size {
+  font-size: 15px !important;
+}
+.sale-order-page table.sale-order-lines .so-diff {
+  font-size: 13.5px !important;
+}
+.sale-order-page table.sale-order-lines .so-cell-input {
+  font-size: 17px !important;
+  font-weight: 700;
+}
+.sale-order-page table.sale-order-lines tbody td:nth-last-child(2) {
+  font-size: 17px !important;
+}
+
 /* Purchase Order entry (Dec 2026 redesign): grid lines on the lines table, Purchase Bill layout in teal. */
 .purchase-order-page .po-lines-table .po-cell {
   padding: 4px 8px;
