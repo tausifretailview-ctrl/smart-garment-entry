@@ -229,6 +229,7 @@ export function PurchaseInlineSearchMenu<T extends PurchaseSearchRow>({
                 <NameOnlyRow
                   key={result.id + idx}
                   name={result.product_name}
+                  brand={result.brand}
                   mrp={rates.mrp}
                   selected={idx === selectedIndex}
                   onSelect={() => onSelect(result)}
@@ -335,6 +336,7 @@ export function PurchaseToolbarSearchDropdown<T extends PurchaseSearchRow & { pr
             <NameOnlyRow
               key={result.product_id + idx}
               name={result.product_name}
+              brand={result.brand}
               mrp={rates.mrp}
               selected={selected}
               onSelect={() => onSelect(result)}
@@ -422,12 +424,15 @@ export function PurchaseToolbarSearchDropdown<T extends PurchaseSearchRow & { pr
 /** Wholesale name-only search row: big product name, MRP on the right. */
 function NameOnlyRow({
   name,
+  brand,
   mrp,
   selected,
   onSelect,
   onHover,
 }: {
   name: string;
+  /** Brand chip beside the name (Tausif, 29 Dec 2026), also when brand is hidden on bill lines. */
+  brand?: string | null;
   mrp: string;
   selected: boolean;
   onSelect: () => void;
@@ -445,7 +450,14 @@ function NameOnlyRow({
         selected ? SEARCH_ROW_PICKED : SEARCH_ROW_IDLE,
       )}
     >
-      <span className="truncate text-[16px] font-bold">{name}</span>
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="truncate text-[16px] font-bold">{name}</span>
+        {brand && String(brand).trim() ? (
+          <span className={cn(SEARCH_CHIP.brand, "shrink-0")} data-testid="purchase-search-name-only-brand">
+            {String(brand).trim()}
+          </span>
+        ) : null}
+      </span>
       {mrp && mrp !== "—" ? (
         <span className={cn("shrink-0 text-[14px] font-bold tabular-nums", searchRateColors(selected).mrp)}>
           MRP {mrp}
