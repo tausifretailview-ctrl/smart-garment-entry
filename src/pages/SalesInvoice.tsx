@@ -7180,7 +7180,7 @@ Thank you for choosing us!`;
         >
           {/* Customer Selection */}
           <div className="col-span-2 md:col-span-1 lg:col-span-2 entry-key-field entry-key-field--party">
-            <Label className="entry-key-label text-[13px] font-semibold text-slate-500">Customer <span className="text-red-500">*</span></Label>
+            <Label className="entry-key-label text-[13px] font-semibold text-slate-500 mb-1 block">Customer <span className="text-red-500">*</span></Label>
             <div className="flex gap-1.5">
               <SalesInvoiceCustomerPicker
                 {...customerPickerProps}
@@ -7390,8 +7390,8 @@ Thank you for choosing us!`;
           </div>
 
           {/* Tax Type */}
-          <div>
-            <label className="text-[13px] font-medium text-muted-foreground mb-1 block">Tax Type</label>
+          <div className="entry-key-field">
+            <label className="entry-key-label text-[13px] font-medium text-muted-foreground mb-1 block">Tax Type</label>
             <Select value={taxType} onValueChange={(v: "exclusive" | "inclusive") => setTaxType(v)}>
               <SelectTrigger className="h-10 text-sm">
                 <SelectValue />
@@ -7404,8 +7404,8 @@ Thank you for choosing us!`;
           </div>
 
            {/* Salesman */}
-          <div>
-            <label className="text-[13px] font-medium text-muted-foreground mb-1 block">Salesman</label>
+          <div className="entry-key-field">
+            <label className="entry-key-label text-[13px] font-medium text-muted-foreground mb-1 block">Salesman</label>
             <Select value={salesman || "none"} onValueChange={(v) => setSalesman(v === "none" ? "" : v)}>
               <SelectTrigger className="h-10 text-sm">
                 <SelectValue placeholder="Select salesman" />
@@ -7430,8 +7430,8 @@ Thank you for choosing us!`;
             const canPickOrder = !!selectedCustomerId && (linkableSaleOrders.length > 0 || !!linkedSaleOrderId);
             const hint = !selectedCustomerId ? "Select customer" : "No open orders";
             return (
-            <div>
-              <label className="text-[13px] font-medium text-muted-foreground mb-1 block">Sale Order No.</label>
+            <div className="entry-key-field">
+              <label className="entry-key-label text-[13px] font-medium text-muted-foreground mb-1 block">Sale Order No.</label>
               <Select
                 disabled={!canPickOrder}
                 value={canPickOrder ? linkedSaleOrderId || "none" : ""}
@@ -8105,7 +8105,7 @@ Thank you for choosing us!`;
 
       {/* Footer — sibling of <main>, locked above the global StatusBar.
           One row (Tausif, 22 Dec 2026): box names sit above the boxes; Cash/UPI/Mix, Import/Excel/PDF
-          and Notes moved up from the old second row; Excel/PDF/Import/Notes show icons only under 1800px. */}
+          and Notes moved up from the old second row; Excel/PDF/Import/Notes show icons only under 2048px (29 Dec 2026: at 1800-2000px the names, F-keys and Gross pushed Save off the screen). */}
       <footer className="entry-page-footer sale-bill-footer-one-row shrink-0 relative z-40 shadow-[0_-10px_30px_rgba(0,0,0,0.4)]" data-testid="sale-bill-footer">
         <div className="bg-gradient-to-r from-slate-800 to-slate-900 text-white border-t-2 border-blue-600 w-full">
           <div className="flex flex-wrap lg:flex-nowrap items-center px-3 2xl:px-4 py-1.5 gap-x-2.5 gap-y-1.5 w-full min-w-0">
@@ -8229,7 +8229,9 @@ Thank you for choosing us!`;
             ) : null}
             </div>
 
-            <div className="flex items-center gap-2 min-w-0 shrink overflow-hidden">
+            {/* Under 1500px there is no room left in the one-row footer: the badge was cut to a
+                small white sliver beside Round (29 Dec 2026). */}
+            <div className="hidden min-[1500px]:flex items-center gap-2 min-w-0 shrink overflow-hidden">
             {selectedCustomerId && (
               <CustomerBalanceBadge
                 grossOutstanding={customerGrossOutstanding}
@@ -8288,7 +8290,7 @@ Thank you for choosing us!`;
               title="Cash payment (F1)"
             >
               <Banknote className="hidden min-[1600px]:block h-4 w-4" />
-              Cash <kbd className="hidden min-[1800px]:inline ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F1</kbd>
+              Cash <kbd className="hidden min-[2048px]:inline ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F1</kbd>
             </Button>
             <Button
               variant="ghost"
@@ -8304,7 +8306,7 @@ Thank you for choosing us!`;
               title="UPI payment (F2)"
             >
               <Smartphone className="hidden min-[1600px]:block h-4 w-4" />
-              UPI <kbd className="hidden min-[1800px]:inline ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F2</kbd>
+              UPI <kbd className="hidden min-[2048px]:inline ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F2</kbd>
             </Button>
             <Button
               variant="ghost"
@@ -8320,7 +8322,7 @@ Thank you for choosing us!`;
               title="Mix payment (F3)"
             >
               <Wallet className="hidden min-[1600px]:block h-4 w-4" />
-              Mix <kbd className="hidden min-[1800px]:inline ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F3</kbd>
+              Mix <kbd className="hidden min-[2048px]:inline ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F3</kbd>
             </Button>
             {paymentOverride && (
               <Button
@@ -8341,11 +8343,11 @@ Thank you for choosing us!`;
               onClick={() => setShowSaleExcelImport(true)}
               disabled={isSaving}
               aria-label="Import"
-              className="h-9 px-2 min-[1800px]:px-3 text-[13.5px] font-bold text-sky-300 hover:bg-sky-900/40 hover:text-sky-200 gap-1.5"
+              className="h-9 px-2 min-[2048px]:px-3 text-[13.5px] font-bold text-sky-300 hover:bg-sky-900/40 hover:text-sky-200 gap-1.5"
               title="Add many items at once from an Excel order sheet (Barcode or Item Name + Size, Qty, Rate)"
             >
               <Upload className="h-4 w-4" />
-              <span className="hidden min-[1800px]:inline">Import</span>
+              <span className="hidden min-[2048px]:inline">Import</span>
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -8354,11 +8356,11 @@ Thank you for choosing us!`;
                   size="sm"
                   disabled={!canExportInvoice || !!exportingAs || isSaving}
                   aria-label="Excel"
-                  className="h-9 px-2 min-[1800px]:px-3 text-[13.5px] font-bold text-emerald-300 hover:bg-emerald-900/40 hover:text-emerald-200 gap-1.5"
+                  className="h-9 px-2 min-[2048px]:px-3 text-[13.5px] font-bold text-emerald-300 hover:bg-emerald-900/40 hover:text-emerald-200 gap-1.5"
                   title={hasSavedPrintData ? "Export this invoice to Excel" : "Export this bill to Excel (not saved yet: marked DRAFT)"}
                 >
                   {exportingAs === "excel" || exportingAs === "purchase" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
-                  <span className="hidden min-[1800px]:inline">Excel</span>
+                  <span className="hidden min-[2048px]:inline">Excel</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent side="top" align="start" className="w-72">
@@ -8378,11 +8380,11 @@ Thank you for choosing us!`;
               onClick={() => void handleExportPdf()}
               disabled={!canExportInvoice || !!exportingAs || isSaving}
               aria-label="PDF"
-              className="h-9 px-2 min-[1800px]:px-3 text-[13.5px] font-bold text-rose-300 hover:bg-rose-900/40 hover:text-rose-200 gap-1.5"
+              className="h-9 px-2 min-[2048px]:px-3 text-[13.5px] font-bold text-rose-300 hover:bg-rose-900/40 hover:text-rose-200 gap-1.5"
               title={hasSavedPrintData ? "Export this invoice as PDF (same layout as Print)" : "Export this bill as PDF (not saved yet: marked DRAFT)"}
             >
               {exportingAs === "pdf" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-              <span className="hidden min-[1800px]:inline">PDF</span>
+              <span className="hidden min-[2048px]:inline">PDF</span>
             </Button>
             <Button
               variant="ghost"
@@ -8390,16 +8392,16 @@ Thank you for choosing us!`;
               onClick={() => setShowNotesSection(prev => !prev)}
               aria-label="Notes"
               title="Notes"
-              className="h-9 px-2 min-[1800px]:px-3 text-[13.5px] font-bold text-slate-200 hover:bg-slate-800 hover:text-white gap-1.5"
+              className="h-9 px-2 min-[2048px]:px-3 text-[13.5px] font-bold text-slate-200 hover:bg-slate-800 hover:text-white gap-1.5"
             >
               <FileText className="h-4 w-4" />
-              <span className="hidden min-[1800px]:inline">Notes</span>
+              <span className="hidden min-[2048px]:inline">Notes</span>
             </Button>
             </div>
 
             {/* Gross / Discount (wide screens) + Net Payable */}
             <div className="flex items-center gap-3 shrink-0">
-              <div className="hidden min-[1800px]:flex flex-col gap-0.5 pl-3 border-l border-slate-600" title={`Subtotal ₹${grossAmount.toFixed(0)} − Disc ₹${(lineItemDiscount + flatDiscountAmount).toFixed(0)} + GST ₹${taxType === 'exclusive' ? totalGST.toFixed(0) : '0'} = Net ₹${netAmount.toLocaleString('en-IN')}`}>
+              <div className="hidden min-[2048px]:flex flex-col gap-0.5 pl-3 border-l border-slate-600" title={`Subtotal ₹${grossAmount.toFixed(0)} − Disc ₹${(lineItemDiscount + flatDiscountAmount).toFixed(0)} + GST ₹${taxType === 'exclusive' ? totalGST.toFixed(0) : '0'} = Net ₹${netAmount.toLocaleString('en-IN')}`}>
                 <div className="flex items-center justify-between gap-3 min-w-[120px]">
                   <span className="sale-footer-mini text-slate-300">Gross</span>
                   <span className="sale-footer-mini-value text-slate-100">₹{grossAmount.toFixed(0)}</span>
@@ -8451,7 +8453,7 @@ Thank you for choosing us!`;
               {isSaving ? (
                 <><Loader2 className="h-4 w-4 animate-spin" /> Saving...</>
               ) : (
-                <><Check className="h-4 w-4" /> <span className="kbd-hint">Save Invoice <kbd className="hidden min-[1800px]:inline">Ctrl+S</kbd></span></>
+                <><Check className="h-4 w-4" /> <span className="kbd-hint">Save Invoice <kbd className="hidden min-[2048px]:inline">Ctrl+S</kbd></span></>
               )}
             </Button>
             </div>

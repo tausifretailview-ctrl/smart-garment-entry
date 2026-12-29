@@ -5350,6 +5350,25 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
     font-size: 18px !important;
     font-weight: 800 !important;
   }
+  /* Sale Bill header row lined up (Tausif, 29 Dec 2026: "aligning proper field"). The Customer
+     name had no gap under it, Tax Type / Salesman / Sale Order No. boxes were 2.5rem and the date
+     2.75rem while Customer / Invoice No were 3rem, so the boxes sat 4-10px apart. Every name now
+     takes the same 16px line + 4px gap, and every box (and the buttons beside Customer) 3rem. */
+  .bill-text-premium .sale-bill-details-section .entry-vasy-key-fields > div > label:first-child {
+    display: block !important;
+    height: 16px;
+    line-height: 16px !important;
+    margin: 0 0 4px !important;
+  }
+  .bill-text-premium .sale-bill-details-section .entry-vasy-key-fields .entry-key-field--date > button,
+  .bill-text-premium .sale-bill-details-section .entry-vasy-key-fields .entry-key-field--party > .flex > button {
+    height: 3rem !important;
+    min-height: 3rem !important;
+    border-radius: 0.5rem !important;
+  }
+  .bill-text-premium .sale-bill-details-section .entry-vasy-key-fields .entry-key-field--party > .flex > button:not([role="combobox"]):not(.sale-bill-analysis-btn) {
+    width: 2.75rem !important;
+  }
   /* Every header value (dates, Tax Type, Salesman, Sale Order...), not only the key fields. */
   .bill-text-premium .entry-vasy-key-fields button:not([role="checkbox"]),
   .bill-text-premium .entry-vasy-key-fields input:not([type="checkbox"]),
@@ -5503,7 +5522,7 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
   .sale-bill-footer-one-row .sale-footer-net {
     font-size: 32px;
   }
-  @media (min-width: 1800px) {
+  @media (min-width: 2048px) {
     .sale-bill-footer-one-row .sale-footer-net { font-size: 38px; }
   }
   /* Sale Return header row: every box (number, customer, date, tax, original sale + Load, notes)

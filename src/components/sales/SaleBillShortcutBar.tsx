@@ -18,7 +18,7 @@ const FloatingStockReport = lazy(() =>
 );
 
 const btnClass =
-  "h-8 text-white hover:text-white hover:bg-white/20 border border-white/30 text-xs gap-1.5 px-2 xl:px-2.5 disabled:opacity-40";
+  "h-8 text-white hover:text-white hover:bg-white/20 border border-white/30 text-xs gap-1.5 px-2 min-[1500px]:px-2.5 disabled:opacity-40";
 
 /** One-click tools in the Sale Bill top bar, like the POS toolbar. Each shows only with its right. */
 export function SaleBillShortcutBar({
@@ -73,13 +73,13 @@ export function SaleBillShortcutBar({
       <Button variant="ghost" size="sm" onClick={goHome} onPointerEnter={() => prefetchTabPage("", { intent: true })}
         className={btnClass} title="Main dashboard (this bill stays open in its tab)" data-testid="sale-shortcut-home">
         <Home className="h-3.5 w-3.5" />
-        <span className="hidden xl:inline">Home</span>
+        <span className="hidden min-[1500px]:inline">Home</span>
       </Button>
       {canStock && (
         <Button variant="ghost" size="sm" onClick={() => setSizeStockOpen(true)} className={btnClass}
           title="Size-wise stock of a product (Ctrl+G)" data-testid="sale-shortcut-size-stock">
           <LayoutGrid className="h-3.5 w-3.5" />
-          <span className="hidden xl:inline">Size Stock</span>
+          <span className="hidden min-[1500px]:inline">Size Stock</span>
           <kbd className="hidden 2xl:inline ml-0.5 px-1 py-px rounded bg-black/30 text-[10px] font-mono text-amber-200">Ctrl+G</kbd>
         </Button>
       )}
@@ -87,28 +87,28 @@ export function SaleBillShortcutBar({
         <Button variant="ghost" size="sm" onClick={() => setStockOpen(true)} className={btnClass}
           title="Quick stock check by name or barcode" data-testid="sale-shortcut-stock">
           <PackageIcon className="h-3.5 w-3.5" />
-          <span className="hidden xl:inline">Stock</span>
+          <span className="hidden min-[1500px]:inline">Stock</span>
         </Button>
       )}
       <Button variant="ghost" size="sm" onClick={onOpenLedger} disabled={!hasCustomer} className={btnClass}
         title={hasCustomer ? "Customer account: bills, payments, returns" : "Pick a customer first"}
         data-testid="sale-shortcut-ledger">
         <UserRound className="h-3.5 w-3.5" />
-        <span className="hidden xl:inline">Ledger</span>
+        <span className="hidden min-[1500px]:inline">Ledger</span>
       </Button>
       {canSaleReturn && (
         <Button variant="ghost" size="sm" onClick={() => orgNavigate("/sale-return-entry")}
           onPointerEnter={() => prefetchTabPage("sale-return-entry", { intent: true })}
           className={btnClass} title="Sale Return (opens in its own tab; this bill stays open)" data-testid="sale-shortcut-sr">
           <RotateCcw className="h-3.5 w-3.5" />
-          <span className="hidden xl:inline">S/R</span>
+          <span className="hidden min-[1500px]:inline">S/R</span>
         </Button>
       )}
       {canPayments && (
         <Button variant="ghost" size="sm" onClick={() => setPaymentsOpen(true)} className={cn(btnClass)}
           title="Quick Payments (Receipt / Supplier / Expense)" data-testid="sale-shortcut-payments">
           <Banknote className="h-3.5 w-3.5" />
-          <span className="hidden xl:inline">Payments</span>
+          <span className="hidden min-[1500px]:inline">Payments</span>
         </Button>
       )}
 
