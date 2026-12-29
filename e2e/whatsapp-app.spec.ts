@@ -58,7 +58,8 @@ async function whatsAppServer(page: Page, backend: MockBackend, start: { shop?: 
     const body = (route.request().postDataJSON() ?? {}) as Row;
     server.calls.push({ fn, body });
     const link = (key: "shop" | "bulk", action: string) => {
-      if (action === "start") server[key] = body.phone ? { status: "qr", pairingCode: "K7M2-PX9D" } : { status: "qr", qr: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" };
+      // As the real server: a QR is always there, a code once it was asked with a number.
+      if (action === "start") server[key] = { status: "qr", qr: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", pairingCode: body.phone ? "K7M2-PX9D" : ((server[key].pairingCode as string) ?? null) };
       if (action === "logout") server[key] = { status: "logged_out" };
       return server[key];
     };
@@ -224,6 +225,17 @@ test("logged out: a code links the phone again and the waiting bills go out once
   expect(server.of("whatsapp-gateway-proxy", "start")).toEqual([{ action: "start", organizationId: E2E_ORG_ID, phone: "9876500011" }]);
   await expect(page.getByRole("link", { name: /Copy code and open WhatsApp/ })).toHaveAttribute("href", "https://wa.me/settings/linked_devices");
   await shot(page, "09_code");
+
+  // Another number, a QR code, and back to the code: each shows its own screen and stays there.
+  await page.getByRole("button", { name: "Change number" }).click();
+  await expect(page.getByTestId("wa-link-form")).toBeVisible();
+  await page.getByRole("button", { name: "Show a QR code instead" }).click();
+  await expect(page.getByRole("img", { name: "WhatsApp link QR code" })).toBeVisible();
+  await page.getByRole("button", { name: "Link with a code instead" }).click();
+  await page.waitForTimeout(3500); // longer than one look at the server
+  await expect(page.getByTestId("wa-link-form")).toBeVisible();
+  await page.getByRole("button", { name: "Get the code" }).click();
+  await expect(page.getByTestId("wa-code-boxes")).toHaveText("K7M2PX9D");
 
   // The phone used the code.
   server.shop = { status: "connected", connectedNumber: "919876500011" };

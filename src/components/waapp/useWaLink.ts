@@ -25,6 +25,10 @@ export function useWaLink(kind: LinkKind, orgId: string, enabled: boolean, onLin
   const [expired, setExpired] = useState(false);
   const [busy, setBusy] = useState<"start" | "logout" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  /** A code or QR asked here, and the phone has not used it yet (also after "Change number"). */
+  const askedHere = useRef(false);
+  /** The code the user turned away from: it stays valid on the server, but is not shown again. */
+  const [leftCode, setLeftCode] = useState<string | null>(null);
 
   const query = useQuery({
     queryKey: waLinkKey(kind, orgId),
@@ -41,6 +45,7 @@ export function useWaLink(kind: LinkKind, orgId: string, enabled: boolean, onLin
   const linkedRef = useRef(onLinked);
   linkedRef.current = onLinked;
   const linked = useCallback(async () => {
+    askedHere.current = false;
     setWaiting(false);
     setExpired(false);
     if (kind === "shop") {
@@ -54,9 +59,11 @@ export function useWaLink(kind: LinkKind, orgId: string, enabled: boolean, onLin
 
   // The phone used the code, or the server stopped waiting for it.
   useEffect(() => {
-    if (!waiting || busy) return;
-    if (status === "connected") void linked();
-    else if (status === "disconnected" || status === "logged_out") {
+    if (busy) return;
+    if (status === "connected") {
+      if (waiting || askedHere.current) void linked();
+    } else if (waiting && (status === "disconnected" || status === "logged_out")) {
+      askedHere.current = false;
       setWaiting(false);
       setExpired(true);
     }
@@ -74,7 +81,11 @@ export function useWaLink(kind: LinkKind, orgId: string, enabled: boolean, onLin
         const res = await ask(kind, orgId, "start", phone);
         queryClient.setQueryData(waLinkKey(kind, orgId), res);
         if (res.status === "connected") await linked();
-        else setWaiting(true);
+        else {
+          askedHere.current = true;
+          setLeftCode(null);
+          setWaiting(true);
+        }
       } catch (e) {
         setWaiting(false);
         setProblem(e instanceof Error ? e.message : "Could not reach the WhatsApp server");
@@ -91,6 +102,7 @@ export function useWaLink(kind: LinkKind, orgId: string, enabled: boolean, onLin
     try {
       await queryClient.cancelQueries({ queryKey: waLinkKey(kind, orgId) });
       await ask(kind, orgId, "logout");
+      askedHere.current = false;
       setWaiting(false);
       queryClient.setQueryData<LinkAnswer>(waLinkKey(kind, orgId), { status: "logged_out" });
       if (kind === "shop") void queryClient.invalidateQueries({ queryKey: ["whatsapp-api-settings"] });
@@ -104,6 +116,7 @@ export function useWaLink(kind: LinkKind, orgId: string, enabled: boolean, onLin
     }
   }, [kind, orgId, queryClient]);
 
+  const code = answer?.pairingCode ?? null;
   return {
     status,
     connected: status === "connected",
@@ -112,7 +125,8 @@ export function useWaLink(kind: LinkKind, orgId: string, enabled: boolean, onLin
     checking: enabled && query.isPending,
     unreachable: query.isError && !answer,
     number: answer?.connectedNumber ?? null,
-    code: answer?.pairingCode ?? null,
+    // While a new one is asked, the old code (maybe of another number) is not shown.
+    code: busy === "start" ? null : code,
     qr: answer?.qr ?? null,
     sharedWith: answer?.sharedWith ?? [],
     lastDisconnect: answer?.lastDisconnect ?? null,
@@ -122,13 +136,15 @@ export function useWaLink(kind: LinkKind, orgId: string, enabled: boolean, onLin
     problem,
     start,
     unlink,
-    /** A code or QR is already out (asked on the computer, or before this screen was closed). */
+    /** A code is already out (asked before this screen was closed): show it and watch for the phone. */
+    codeOut: status === "qr" && !!code && code !== leftCode,
     watch: useCallback(() => setWaiting(true), []),
-    /** Stop watching for the phone (the screen went back to the number). */
+    /** Back to the number: another number, or the other way to link. */
     forget: useCallback(() => {
+      setLeftCode(code);
       setWaiting(false);
       setExpired(false);
-    }, []),
+    }, [code]),
     again: () => void query.refetch(),
   };
 }

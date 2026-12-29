@@ -135,9 +135,9 @@ function LinkPanel({ kind, link, saved, manage }: { kind: LinkKind; link: WaLink
   const number = linkNumber(phone);
   const letters = codeLetters(link.code);
 
-  // A code asked before (here or on the computer) is still open: watch for the phone.
-  const { watch, waiting, busy, status } = link;
-  const open = status === "qr" && !waiting && !busy;
+  // A code asked before is still open: show it again and watch for the phone.
+  const { watch, waiting, busy, codeOut } = link;
+  const open = codeOut && !waiting && !busy;
   useEffect(() => {
     if (open) watch();
   }, [open, watch]);

@@ -91,7 +91,7 @@ export function BulkScreen() {
         <div style={{ padding: "0 16px 14px" }}>
           {bulkLink.connected ? (
             <Note icon={<Link2 size={21} />} title={<span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span className="wa-dot wa-dot-on" />Your number is linked</span>} sub={bulkLink.number ? formatLinkedNumber(bulkLink.number) : undefined} onClick={() => go("link?number=bulk")} />
-          ) : bulkLink.loggedOut ? (
+          ) : bulkLink.loggedOut || bulkLink.status === "qr" ? (
             <Note icon={<Link2 size={21} />} tone="bad" title="Link your WhatsApp to send" sub="With a code, no QR needed" onClick={() => go("link?number=bulk")} testId="wa-bulk-link" />
           ) : bulkLink.unreachable ? (
             <Note icon={<RotateCw size={21} />} tone="warn" title="Could not check your number" sub="Tap to try again" onClick={bulkLink.again} />
