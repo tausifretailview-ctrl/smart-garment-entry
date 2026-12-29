@@ -169,3 +169,38 @@ test("New lot: New product adds the product with its sizes and barcodes, no purc
   await expect(dialog.getByRole("columnheader", { name: "S", exact: true })).toBeVisible();
   await expect(dialog.getByRole("columnheader", { name: "L", exact: true })).toBeVisible();
 });
+
+test("Add New Product: a name typed while the shop's settings arrive keeps the default size group", async ({ page, backend }) => {
+  factory(backend);
+  // A slow computer: React's redraw (posted through a MessageChannel) comes 400 ms late once `slow` is set.
+  await page.addInitScript(() => {
+    const post = MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage = function (this: MessagePort, ...args: unknown[]) {
+      const send = () => (post as (...a: unknown[]) => void).apply(this, args);
+      if ((window as unknown as { slow?: boolean }).slow) setTimeout(send, 400);
+      else send();
+    } as typeof post;
+  });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/rest\/v1\/size_groups/, async (route) => { await held; await route.fallback(); });
+
+  await openManufacturing(page, "Lots");
+  await page.getByRole("button", { name: "New lot" }).click();
+  await page.getByRole("dialog", { name: "New production lot" }).getByRole("button", { name: "New product" }).click();
+  await expect(page.locator("#product_name")).toBeFocused({ timeout: 60_000 });
+
+  await page.evaluate(() => { (window as unknown as { slow?: boolean }).slow = true; });
+  const arrived = page.waitForResponse(/\/rest\/v1\/size_groups/);
+  release();
+  await arrived;
+  for (const name of ["D", "DE", "DEM", "DEMO", "DEMO K", "DEMO KU", "DEMO KURTA"]) {
+    await page.locator("#product_name").fill(name);
+    await page.waitForTimeout(40);
+  }
+  await page.evaluate(() => { (window as unknown as { slow?: boolean }).slow = false; });
+
+  const productForm = page.getByRole("dialog").filter({ hasText: "Manufacturing — Add New Product" });
+  for (const size of ["S", "M", "L"]) await expect(productForm.getByRole("button", { name: `✓ ${size}`, exact: true })).toBeVisible();
+  await expect(page.locator("#product_name")).toHaveValue("DEMO KURTA");
+});
