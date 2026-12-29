@@ -288,6 +288,9 @@ export default function DailyAccountTally() {
   const previous = previousQ.data ?? null;
   const dataLoading =
     salesQ.isLoading || vouchersQ.isLoading || advancesQ.isLoading || refundsQ.isLoading || advanceRefundsQ.isLoading;
+  // The day's saved close and the last closing fill the form when they arrive. Until then the
+  // boxes wait: notes counted on a slow connection were emptied by that fill (Dec 2026).
+  const closeLoading = snapshotQ.isPending || previousQ.isPending;
 
   // A bill saved or re-tendered in POS in this same browser tab (POS and Account Tally side by
   // side as window tabs): reload the day's money. Other tabs and computers are covered by the
@@ -306,7 +309,7 @@ export default function DailyAccountTally() {
 
   // ─── Load saved close / reset for a new day ────────────────────────────
   useEffect(() => {
-    if (snapshotQ.isLoading) return;
+    if (closeLoading) return;
     if (snapshot) {
       const parsed = parseAccountTallyData(snapshot.denomination_data);
       setCounts(parsed.counts);
@@ -327,7 +330,6 @@ export default function DailyAccountTally() {
     } else {
       setCounts(emptyDenominationCounts());
       setCoins(0);
-      setOpeningCash(openingFromPreviousClose(previous));
       setDeposit(0);
       setHandover(0);
       setNotes("");
@@ -339,7 +341,14 @@ export default function DailyAccountTally() {
       setShortReason("");
     }
     setEditOpening(false);
-  }, [snapshot, previous, snapshotQ.isLoading]);
+  }, [orgId, dateStr, snapshot, closeLoading]);
+
+  // A day not saved yet opens with the last closing. On its own, so a change of that closing
+  // moves only the opening cash and leaves the notes already counted.
+  useEffect(() => {
+    if (closeLoading || snapshot) return;
+    setOpeningCash(openingFromPreviousClose(previous));
+  }, [orgId, dateStr, snapshot, previous, closeLoading]);
 
   // ─── Totals ────────────────────────────────────────────────────────────
   const flows = useMemo(
@@ -697,6 +706,7 @@ export default function DailyAccountTally() {
           value={actual ?? ""}
           onChange={(e) => setActual(e.target.value === "" ? null : amountInput(e.target.value))}
           placeholder="As per app"
+          disabled={closeLoading}
           className="h-9 w-full text-right font-semibold tabular-nums placeholder:font-normal placeholder:text-slate-500"
         />
         {diff !== null && (
@@ -915,7 +925,7 @@ export default function DailyAccountTally() {
               <div className="flex items-center gap-1">
                 <span className="text-base font-bold tabular-nums">{fmt(openingCash)}</span>
                 {(canEditAnyDate || !previous) && (
-                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setEditOpening(true)} aria-label="Edit opening cash">
+                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setEditOpening(true)} disabled={closeLoading} aria-label="Edit opening cash">
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
                 )}
@@ -951,6 +961,7 @@ export default function DailyAccountTally() {
           <h2 className="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-teal-600 text-xs text-white">2</span>
             Count cash (notes &amp; ₹1 coins)
+            {closeLoading && <span className="text-xs font-normal normal-case tracking-normal text-muted-foreground">Loading…</span>}
           </h2>
           <div className="space-y-1.5">
             {entryNotes.map((note, index) => (
@@ -974,6 +985,7 @@ export default function DailyAccountTally() {
                     }
                   }}
                   placeholder="0"
+                  disabled={closeLoading}
                   aria-label={`Number of ₹${note} notes`}
                   className="h-9 text-center text-base font-semibold tabular-nums"
                 />
@@ -999,6 +1011,7 @@ export default function DailyAccountTally() {
                 value={coins || ""}
                 onChange={(e) => setCoins(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
                 placeholder="0"
+                disabled={closeLoading}
                 aria-label="Number of ₹1 coins"
                 className="h-9 text-center text-base font-semibold tabular-nums"
               />
@@ -1035,6 +1048,7 @@ export default function DailyAccountTally() {
                 value={shortReason}
                 onChange={(e) => setShortReason(e.target.value)}
                 placeholder="e.g. change given wrong, expense not entered"
+                disabled={closeLoading}
                 className="h-9"
               />
             </div>
@@ -1059,6 +1073,7 @@ export default function DailyAccountTally() {
                   inputMode="decimal"
                   value={handover || ""}
                   onChange={(e) => setHandover(amountInput(e.target.value))}
+                  disabled={closeLoading}
                   placeholder="0"
                   className="h-10 flex-1 text-right text-base font-semibold tabular-nums"
                 />
@@ -1066,6 +1081,7 @@ export default function DailyAccountTally() {
                   value={handoverTo}
                   onChange={(e) => setHandoverTo(e.target.value)}
                   placeholder="Given to"
+                  disabled={closeLoading}
                   className="h-10 w-32"
                 />
               </div>
@@ -1080,6 +1096,7 @@ export default function DailyAccountTally() {
                 inputMode="decimal"
                 value={deposit || ""}
                 onChange={(e) => setDeposit(amountInput(e.target.value))}
+                disabled={closeLoading}
                 placeholder="0"
                 className="h-10 text-right text-base font-semibold tabular-nums"
               />
@@ -1093,7 +1110,7 @@ export default function DailyAccountTally() {
                 size="sm"
                 className="h-8 text-xs"
                 onClick={() => setHandover(Math.max(0, round2(counted - deposit - openingCash)))}
-                disabled={counted <= 0}
+                disabled={closeLoading || counted <= 0}
               >
                 Keep opening {fmt(openingCash)}, rest to owner
               </Button>
@@ -1103,7 +1120,7 @@ export default function DailyAccountTally() {
                 size="sm"
                 className="h-8 text-xs"
                 onClick={() => setHandover(Math.max(0, round2(counted - deposit)))}
-                disabled={counted <= 0}
+                disabled={closeLoading || counted <= 0}
               >
                 All to owner
               </Button>
@@ -1130,11 +1147,11 @@ export default function DailyAccountTally() {
               </p>
             </div>
 
-            <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes (optional)" rows={2} />
+            <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notes (optional)" rows={2} disabled={closeLoading} />
 
             <Button
               onClick={handleClose}
-              disabled={saveMutation.isPending || !orgId || dataLoading}
+              disabled={saveMutation.isPending || !orgId || dataLoading || closeLoading}
               className="h-11 w-full gap-2 bg-teal-700 text-base font-semibold text-white hover:bg-teal-800"
             >
               <Save className="h-5 w-5" />
