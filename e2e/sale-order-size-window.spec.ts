@@ -43,3 +43,39 @@ test("picking a product opens the Sale Bill style size window; qty goes on the o
   await expect(lines.locator("tbody tr", { hasText: "200003631" })).toHaveCount(1);
   await page.screenshot({ path: test.info().outputPath("sale-order-lines.png") });
 });
+
+test("7 sizes × 5 colours: Stk and R (reserved) on one line under each box, window fits a 1366 screen", async ({ page, backend }) => {
+  const art = { ...product, id: "p7", product_name: "PUL61", gst_per: 5, hsn_code: "64029990" };
+  const colours = ["RED", "BK", "NAVY", "MR", "BLUE"];
+  const sz = ["3", "4", "5", "6", "7", "8", "9"];
+  const rows = colours.flatMap((c, ci) =>
+    sz.map((s, si) => ({
+      id: `v7-${c}-${s}`, product_id: "p7", organization_id: E2E_ORG_ID, size: s, color: c, barcode: `3000${ci}${si}`,
+      sale_price: 216.65, mrp: ci === 0 ? 259.5 : 309.5, pur_price: 150, stock_qty: (ci * 7 + si * 3) % 29, active: true, deleted_at: null, products: art,
+    })),
+  );
+  const reserved = rows.filter((_, i) => i % 3 !== 2).map((r, i) => ({
+    id: `soi-${i}`, variant_id: r.id, order_id: `o-${i}`, pending_qty: 10 + ((i * 37) % 270), deleted_at: null,
+    sale_orders: { order_number: `SO/${i}`, customer_name: "SHOP", status: "pending", deleted_at: null, organization_id: E2E_ORG_ID },
+  }));
+  backend.addRows("products", [art]).addRows("product_variants", rows).addRows("sale_order_items", reserved);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto(`/${E2E_ORG_SLUG}/sale-order-entry`);
+  const search = page.getByPlaceholder("Search Products (No Stock Restriction)").filter({ visible: true });
+  await expect(search).toBeVisible({ timeout: 60_000 });
+  await search.click();
+  await page.keyboard.type("PUL61");
+  await page.getByRole("option").first().click({ timeout: 30_000 });
+
+  const dlg = page.getByTestId("sale-matrix-dialog");
+  await expect(dlg).toBeVisible({ timeout: 30_000 });
+  await expect(dlg.getByTestId("sale-matrix-reserved").first()).toBeVisible();
+  // Stk and R share one line.
+  const stk = await dlg.getByTestId("sale-matrix-stock").first().boundingBox();
+  const res = await dlg.getByTestId("sale-matrix-reserved").first().boundingBox();
+  expect(Math.abs((stk!.y + stk!.height / 2) - (res!.y + res!.height / 2))).toBeLessThan(4);
+  const box = await dlg.boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(1366);
+  await page.screenshot({ path: test.info().outputPath("sale-order-size-window-7x5.png") });
+});
