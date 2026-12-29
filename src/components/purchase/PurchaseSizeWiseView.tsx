@@ -5,9 +5,11 @@ import { compareSizes } from "@/utils/sizeSort";
 import { CalculatorInput } from "@/components/ui/calculator-input";
 
 /**
- * Purchase bill "Size wise" view (Settings → Purchase "Wholesale: Size wise view"): one row per
- * product at one set of rates, each colour on its own line with size | qty boxes. Lines stay as
- * they are on the bill; this only shows them grouped. Qty and rates typed here change the lines.
+ * Purchase bill "Size wise" view (Settings → Purchase "Wholesale: Size wise view"): one row (Sr no)
+ * per entry, like the old software: each time a product is added from the size window it gets its
+ * own row, even when the same product was added before. Each colour is on its own line with
+ * size | qty boxes. Lines stay as they are on the bill; this only shows them grouped. Qty and
+ * rates typed here change the lines.
  */
 
 export type SizeWiseLine = {
@@ -24,6 +26,8 @@ export type SizeWiseLine = {
   discount_percent: number;
   line_total: number;
   hsn_code?: string;
+  /** Same value on every line added together from one size window (one entry). */
+  entry_key?: string;
 };
 
 export type SizeWiseColour = {
@@ -32,7 +36,10 @@ export type SizeWiseColour = {
 };
 
 export type SizeWiseRow = {
+  /** Product + rates (rows of one product at one rate share it). */
   key: string;
+  /** Unique per row (first line's id). */
+  rowKey: string;
   product_name: string;
   hsn_code: string;
   colours: SizeWiseColour[];
@@ -46,9 +53,16 @@ export type SizeWiseRow = {
   total: number;
 };
 
-/** Lines grouped into rows: same product, same rates. Rows keep the bill's order. */
+/**
+ * Lines grouped into rows, one row per entry, in the bill's order. A line joins the row above it
+ * only when it is the same product at the same rates and:
+ *  - both came in the same entry (same entry_key), or
+ *  - neither has an entry_key (bill opened for edit, scanned lines) and the row does not already
+ *    have this colour + size — a size that repeats means a new entry started.
+ */
 export function buildSizeWiseRows(lines: SizeWiseLine[]): SizeWiseRow[] {
-  const rows = new Map<string, SizeWiseRow & { byColour: Map<string, SizeWiseColour> }>();
+  type Building = SizeWiseRow & { byColour: Map<string, SizeWiseColour>; entryKey: string; seen: Set<string> };
+  const rows: Building[] = [];
   for (const l of lines) {
     const key = [
       l.product_id || l.product_name,
@@ -58,10 +72,22 @@ export function buildSizeWiseRows(lines: SizeWiseLine[]): SizeWiseRow[] {
       Number(l.gst_per) || 0,
       Number(l.discount_percent) || 0,
     ].join("|");
-    let row = rows.get(key);
+    const colour = (l.color || "").trim();
+    const sizeKey = `${colour.toLowerCase()}\u0000${String(l.size || "").trim().toLowerCase()}`;
+    const entryKey = l.entry_key || "";
+    const last = rows[rows.length - 1];
+    const joins =
+      !!last &&
+      last.key === key &&
+      last.entryKey === entryKey &&
+      (entryKey !== "" || !last.seen.has(sizeKey));
+    let row = joins ? last : undefined;
     if (!row) {
       row = {
         key,
+        rowKey: l.temp_id,
+        entryKey,
+        seen: new Set(),
         product_name: l.product_name,
         hsn_code: l.hsn_code || "",
         colours: [],
@@ -75,9 +101,9 @@ export function buildSizeWiseRows(lines: SizeWiseLine[]): SizeWiseRow[] {
         discount_percent: Number(l.discount_percent) || 0,
         total: 0,
       };
-      rows.set(key, row);
+      rows.push(row);
     }
-    const colour = (l.color || "").trim();
+    row.seen.add(sizeKey);
     let c = row.byColour.get(colour);
     if (!c) {
       c = { color: colour, cells: [] };
@@ -89,7 +115,7 @@ export function buildSizeWiseRows(lines: SizeWiseLine[]): SizeWiseRow[] {
     row.qty += Number(l.qty) || 0;
     row.total += Number(l.line_total) || 0;
   }
-  return [...rows.values()].map(({ byColour: _b, ...r }) => ({
+  return rows.map(({ byColour: _b, entryKey: _e, seen: _s, ...r }) => ({
     ...r,
     colours: r.colours.map((c) => ({ ...c, cells: [...c.cells].sort((a, b) => compareSizes(a.size, b.size)) })),
   }));
@@ -143,7 +169,7 @@ function PurchaseSizeWiseViewImpl({ lines, showMrp, showGst, showDiscPercent, di
       </thead>
       <tbody>
         {rows.map((row, i) => (
-          <tr key={row.key} className={cn("align-middle hover:bg-blue-50/40", i % 2 ? "bg-slate-50/70" : "bg-white")} data-testid="purchase-size-wise-row">
+          <tr key={row.rowKey} className={cn("align-middle hover:bg-blue-50/40", i % 2 ? "bg-slate-50/70" : "bg-white")} data-testid="purchase-size-wise-row">
             <td className="border-b border-slate-200 px-2 py-2 text-center text-[14px] text-slate-500">{i + 1}</td>
             <td className="border-b border-slate-200 px-3 py-2">
               <div className="text-[15px] font-bold leading-tight text-slate-900">{row.product_name}</div>
@@ -226,7 +252,7 @@ function PurchaseSizeWiseViewImpl({ lines, showMrp, showGst, showDiscPercent, di
               <button
                 type="button"
                 disabled={disabled}
-                title="Remove this product (all its sizes)"
+                title="Remove this entry (all its sizes)"
                 className="rounded p-1 text-red-600 hover:bg-red-50"
                 onClick={() => {
                   for (const id of row.lineIds) onRemove(id);
