@@ -65,6 +65,8 @@ export type InvoiceDashboardFilters = {
   hideDc?: boolean;
   /** DC User: only bills with a DC line in the list, only their DC share in the tiles. */
   onlyDc?: boolean;
+  /** "COD to collect" bar: only Cash on Delivery bills (sales.is_cod, SQL 234). */
+  codOnly?: boolean;
 };
 
 export type InvoiceDashboardStats = {
@@ -340,6 +342,9 @@ function applyInvoiceDashboardFilters(query: any, filters: InvoiceDashboardFilte
 
   if (filters.deliveryFilter !== "all") {
     q = q.eq("delivery_status", filters.deliveryFilter);
+  }
+  if (filters.codOnly) {
+    q = q.eq("is_cod", true);
   }
   if (filters.paymentStatusFilter.length > 0) {
     q = applyPaymentStatusFilterToSalesQuery(q, filters.paymentStatusFilter);
@@ -617,8 +622,8 @@ export async function fetchInvoiceDashboardStats(
     return { ...EMPTY_INVOICE_DASHBOARD_STATS };
   }
 
-  // The stats RPC does not know DC; the row scan takes it out (or keeps only it).
-  if (filters.hideDc || filters.onlyDc) {
+  // The stats RPC does not know DC or COD; the row scan takes it out (or keeps only it).
+  if (filters.hideDc || filters.onlyDc || filters.codOnly) {
     return fetchInvoiceDashboardStatsClient(client, filters);
   }
 

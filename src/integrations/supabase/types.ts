@@ -11115,6 +11115,7 @@ export type Database = {
           invoice_type: string | null
           irn: string | null
           is_cancelled: boolean
+          is_cod: boolean
           is_dc_bill: boolean
           journal_error: string | null
           journal_status: string
@@ -11194,6 +11195,7 @@ export type Database = {
           invoice_type?: string | null
           irn?: string | null
           is_cancelled?: boolean
+          is_cod?: boolean
           is_dc_bill?: boolean
           journal_error?: string | null
           journal_status?: string
@@ -11272,6 +11274,7 @@ export type Database = {
           invoice_type?: string | null
           irn?: string | null
           is_cancelled?: boolean
+          is_cod?: boolean
           is_dc_bill?: boolean
           journal_error?: string | null
           journal_status?: string

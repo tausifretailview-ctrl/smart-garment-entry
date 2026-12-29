@@ -54,3 +54,21 @@ describe("Qty window Size box for service products", () => {
     expect(serviceQtyDialogDefaultSize("XL")).toBe("XL");
   });
 });
+
+describe("Sale Order: ask quantity on Sale Order", () => {
+  it("is its own switch in Settings → Sale, off by default", async () => {
+    const { isSaleOrderAskQtyDialogEnabled } = await import("./posGoodsAskQtyDialog");
+    expect(isSaleOrderAskQtyDialogEnabled(undefined)).toBe(false);
+    expect(isSaleOrderAskQtyDialogEnabled({})).toBe(false);
+    expect(isSaleOrderAskQtyDialogEnabled({ sale_order_ask_qty_dialog: true })).toBe(true);
+    const settings = readFileSync(join(process.cwd(), "src/pages/Settings.tsx"), "utf8");
+    expect(settings).toContain('id="sale_order_ask_qty_dialog"');
+  });
+
+  it("opens the Qty window on the Sale Order entry and adds the typed quantity", () => {
+    const page = readFileSync(join(process.cwd(), "src/pages/SaleOrderEntry.tsx"), "utf8");
+    expect(page).toContain("setAskQtyPending({ product, variant });");
+    expect(page).toContain("{ skipSizeGrid: true, quantity, skipQtyDialog: true }");
+    expect(page).toContain("updatedItems[existingIndex].orderQty += addQty;");
+  });
+});

@@ -1,4 +1,5 @@
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
+import { codMobileMissing, isCashOnDeliveryEnabled } from "@/utils/cashOnDelivery";
 import { checkBillPointsAvailable, notEnoughPointsMessage, type BillPointsDb } from "@/lib/data/customerPoints";
 import { isNoBarcodeMode } from "@/lib/noBarcodeMode";
 import { SALE_REQUEST_ID_KEY, confirmSameSavedBill, createSaleRequestTracker, saleRequestFingerprint } from "@/lib/saleRequestId";
@@ -116,8 +117,8 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { CalendarIcon, Home, Plus, X, Search, Eye, Check, Loader2, Scan, Printer, ChevronLeft, ChevronRight, SkipBack, Lock, FileText, Coins, Trash2, Save, RefreshCw, FileSpreadsheet, FileDown, History as HistoryIcon, BarChart3, CopyPlus, Upload } from "lucide-react";
-import { Banknote, Smartphone, Wallet, Grid3x3, ScanBarcode, ListOrdered } from "lucide-react";
-import { MixPaymentDialog } from "@/components/MixPaymentDialog";
+import { Banknote, Smartphone, Wallet, Grid3x3, ScanBarcode, ListOrdered, Truck } from "lucide-react";
+import { MixPaymentDialog, type MixPaymentInitialBreakdown } from "@/components/MixPaymentDialog";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import { CameraScanButton } from "@/components/CameraBarcodeScannerDialog";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -857,6 +858,8 @@ export default function SalesInvoice() {
   const [showPaidLineEditDialog, setShowPaidLineEditDialog] = useState(false);
   const paidLineEditAcknowledgedRef = useRef(false);
   const pendingPaidLineEditRef = useRef<(() => void) | null>(null);
+  // Cash / card / UPI saved on the bill being edited: Mix (F3) opens with them filled in.
+  const [editTenderAtLoad, setEditTenderAtLoad] = useState<MixPaymentInitialBreakdown | null>(null);
 
   const capturePaidInvoiceGuard = useCallback((invoice: {
     paid_amount?: number | null;
@@ -870,6 +873,13 @@ export default function SalesInvoice() {
     pendingPaidLineEditRef.current = null;
     setRecordedReceiptAmount(recordedInvoiceReceiptAmount(invoice));
     setOriginalNetAmount(Number(invoice.net_amount) || 0);
+    // A Cash/UPI/Mix pick left from another bill must not replace this bill's payment.
+    setPaymentOverride(null);
+    setEditTenderAtLoad({
+      cashAmount: Math.max(0, Number(invoice.cash_amount) || 0),
+      cardAmount: Math.max(0, Number(invoice.card_amount) || 0),
+      upiAmount: Math.max(0, Number(invoice.upi_amount) || 0),
+    });
   }, []);
 
   const resetPaidInvoiceGuard = useCallback(() => {
@@ -878,6 +888,7 @@ export default function SalesInvoice() {
     setRecordedReceiptAmount(0);
     setOriginalNetAmount(0);
     setShowPaidLineEditDialog(false);
+    setEditTenderAtLoad(null);
   }, []);
 
   const requestPaidInvoiceLineEdit = useCallback((proceed: () => void) => {
@@ -980,6 +991,10 @@ export default function SalesInvoice() {
   } | null>(null);
   const [showMixPaymentDialog, setShowMixPaymentDialog] = useState(false);
   const pendingAutoSaveRef = useRef(false);
+  // Settings → Sale "Cash on Delivery option": the COD button saves this new bill as credit
+  // with sales.is_cod (SQL 234); the dashboards show it as COD Pending until collected.
+  const [codSelected, setCodSelected] = useState(false);
+  const pendingCodSaveRef = useRef(false);
   
   // Size grid entry mode - default to grid, will be overridden by settings
   const [entryMode, setEntryMode] = useState<"grid" | "inline">("grid");
@@ -1211,6 +1226,7 @@ export default function SalesInvoice() {
       toast({ variant: 'destructive', title: 'No items', description: 'Please add at least one product first.' });
       return;
     }
+    setCodSelected(false);
     if (mode === 'cash') {
       setPaymentOverride({
         method: 'cash',
@@ -1240,6 +1256,37 @@ export default function SalesInvoice() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paymentOverride]);
+
+  // COD button: save the new bill as Cash on Delivery (nothing paid yet).
+  const handleCodShortcut = () => {
+    if (editingInvoiceId) return;
+    const filledItems = lineItems.filter(item => item.productId !== '');
+    if (filledItems.length === 0) {
+      toast({ variant: 'destructive', title: 'No items', description: 'Please add at least one product first.' });
+      return;
+    }
+    if (!selectedCustomer) {
+      toast({ variant: 'destructive', title: 'Select the customer', description: 'A Cash on Delivery bill needs the customer.' });
+      return;
+    }
+    if (codMobileMissing(selectedCustomer.phone)) {
+      toast({ variant: 'destructive', title: 'Mobile number needed', description: 'Add the customer\'s mobile number for a Cash on Delivery bill.' });
+      return;
+    }
+    setPaymentOverride(null);
+    setCodSelected(true);
+    pendingCodSaveRef.current = true;
+  };
+
+  useEffect(() => {
+    if (pendingCodSaveRef.current && codSelected) {
+      pendingCodSaveRef.current = false;
+      if (!isSaving && !savingLockRef.current) {
+        reportIfFails(handleSaveInvoice(), "save the invoice");
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [codSelected]);
 
   // Brand-wise takes precedence: master Customer Discount % is applied as flat
   // only when the customer has NO brand-discount rows. Wait for brands to load
@@ -1308,6 +1355,8 @@ export default function SalesInvoice() {
   const saleAddQtyDefault = saleEditQtyOnAdd ? readSaleFocusQtyDefault((settingsData as any)?.sale_settings) : 1;
   // Settings → Sale "Hide payment buttons": no Cash / UPI / Mix (nor F1 / F2 / F3).
   const hidePaymentButtons = isSalePaymentButtonsHidden((settingsData as any)?.sale_settings);
+  // Settings → Sale "Cash on Delivery option": COD button for new bills.
+  const codEnabled = isCashOnDeliveryEnabled((settingsData as any)?.sale_settings);
   // Lines view: barcode wise (one line per barcode) or size wise (article × size). Settings →
   // Sale picks the one the bill opens with; the switch above the lines changes it for now.
   const [linesViewPicked, setLinesViewPicked] = useState<SaleBillLinesView | null>(null);
@@ -5141,12 +5190,37 @@ Thank you for choosing us!`;
           setSavedInvoiceData((prev: typeof savedInvoiceData) => (prev ? { ...prev, sale_number: editTypedNumber } : prev));
         }
 
+        // Cash / UPI / Mix picked while editing: the bill's counter payment is replaced by it
+        // (as a POS edit does). Before, the edit saved without it, so the ledger and Account
+        // Tally still showed the old payment (or the whole bill as due).
+        const editTender = paymentOverride
+          ? allocateMixPaymentToBill({
+              billAmount: netAmount,
+              cashAmount: paymentOverride.cashAmount,
+              cardAmount: paymentOverride.cardAmount,
+              upiAmount: paymentOverride.upiAmount,
+              bankAmount: paymentOverride.bankAmount,
+              financeAmount: paymentOverride.financeAmount,
+            })
+          : null;
+        const editTenderPatch: Record<string, unknown> = editTender
+          ? {
+              payment_method: paymentOverride!.method,
+              cash_amount: editTender.cash,
+              upi_amount: editTender.upi,
+              card_amount: editTender.card,
+              paid_amount: editTender.totalApplied,
+              payment_status: editTender.totalApplied >= netAmount - 0.5 ? 'completed' : 'partial',
+            }
+          : {};
+
         try {
           await saveSaleEditWithLines({
             kind: "sale",
             organizationId: currentOrganization!.id,
             documentId: editingInvoiceId,
             header: {
+            ...editTenderPatch,
             sale_date: format(invoiceDate, "yyyy-MM-dd"),
             customer_id: selectedCustomerId,
             customer_name: selectedCustomer.customer_name,
@@ -5337,6 +5411,8 @@ Thank you for choosing us!`;
           net_amount: netAmount,
           points_redeemed_amount: pointsRedemptionValue,
           payment_method: paymentOverride?.method ?? 'pay_later',
+          // Cash on Delivery: written only when chosen, so shops without SQL 234 save as before.
+          ...(codSelected && !paymentOverride ? { is_cod: true } : {}),
           payment_status: appliedTender
             ? (appliedTender.totalApplied >= netAmount ? 'completed' : 'partial')
             : 'pending',
@@ -5578,7 +5654,7 @@ Thank you for choosing us!`;
         const invoiceDataForPrint = {
           invoiceNumber: saleNumber,
           // What this bill was saved with (the print used to say "Cash" for every invoice).
-          paymentMethod: paymentOverride?.method ?? 'pay_later',
+          paymentMethod: paymentOverride?.method ?? (codSelected ? 'cod' : 'pay_later'),
           filledItems,
           netAmount,
           grossAmount,
@@ -5772,6 +5848,7 @@ Thank you for choosing us!`;
         setOriginalItemsForEdit([]);
         resetPaidInvoiceGuard();
         setPaymentOverride(null);
+        setCodSelected(false);
         setDuplicateOf(null);
 
         // Bill made for a booked sale order: mark the order Invoiced with this bill's number.
@@ -5874,6 +5951,7 @@ Thank you for choosing us!`;
           : (error?.message || "Failed to save invoice"),
       });
       setPaymentOverride(null);
+      setCodSelected(false);
       if (draftSnapshotAtSave && keepDraftOnFailure) void saveDraft(draftSnapshotAtSave, false);
     } finally {
       clearTimeout(slowSaveTimer);
@@ -8173,6 +8251,25 @@ Thank you for choosing us!`;
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+            {/* Settings → Sale "Cash on Delivery option": save this new bill as COD. */}
+            {codEnabled && !editingInvoiceId && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleCodShortcut}
+                disabled={isSaving || !lineItems.some(i => i.productId)}
+                className={cn(
+                  "h-9 px-2.5 text-[13.5px] gap-1.5 font-extrabold border text-white",
+                  codSelected
+                    ? "bg-orange-500 text-white border-orange-400 hover:bg-orange-500"
+                    : "border-orange-500/60 hover:bg-orange-700/40 hover:text-white"
+                )}
+                title="Cash on Delivery: save with nothing paid, collect later from the dashboard"
+              >
+                <Truck className="hidden min-[1600px]:block h-4 w-4" />
+                COD
+              </Button>
+            )}
             {/* Payment shortcuts: Cash F1 / UPI F2 / Mix F3 (default = Credit / pay_later).
                 Settings → Sale "Hide payment buttons" leaves them out. */}
             {!hidePaymentButtons && (<>
@@ -8366,6 +8463,13 @@ Thank you for choosing us!`;
         open={showMixPaymentDialog}
         onOpenChange={setShowMixPaymentDialog}
         billAmount={netAmount}
+        initialBreakdown={
+          paymentOverride?.method === 'multiple'
+            ? paymentOverride
+            : editingInvoiceId
+              ? editTenderAtLoad
+              : null
+        }
         onSave={(payment) => {
           setShowMixPaymentDialog(false);
           setPaymentOverride({

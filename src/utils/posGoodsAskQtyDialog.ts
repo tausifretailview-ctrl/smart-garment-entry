@@ -92,3 +92,14 @@ export function isSalePaymentButtonsHidden(
 ): boolean {
   return saleSettings?.sale_hide_payment_buttons === true;
 }
+
+/**
+ * Settings → Sale → "Ask quantity on Sale Order": the same Qty window as the Sale Bill opens on
+ * the Sale Order entry when a product is scanned or picked one size at a time (the size grid
+ * already takes quantities). Its own switch, so a shop can have it on one screen only. Default off.
+ */
+export function isSaleOrderAskQtyDialogEnabled(
+  saleSettings?: { sale_order_ask_qty_dialog?: boolean | null } | null,
+): boolean {
+  return saleSettings?.sale_order_ask_qty_dialog === true;
+}

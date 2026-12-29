@@ -1231,6 +1231,15 @@ export async function recordSaleJournalEntry(
     paidAmount = Number(sale.paid_amount ?? 0);
     paymentMethod = String(sale.payment_method ?? "");
     cashAmount = Number(sale.cash_amount ?? 0);
+  } else if (paymentMethod.toLowerCase().trim() === "multiple") {
+    // Mix payment posted with amounts passed in (Sale Bill, POS): the cash part still has to go
+    // to Cash in Hand. Without the saved cash column the whole paid amount went to Bank.
+    const { data: sale } = await client
+      .from("sales")
+      .select("cash_amount")
+      .eq("id", saleId)
+      .maybeSingle();
+    cashAmount = Number((sale as { cash_amount?: number | null } | null)?.cash_amount ?? 0);
   }
 
   const net = round2(netAmount);

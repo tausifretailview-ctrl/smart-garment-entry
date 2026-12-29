@@ -6171,3 +6171,25 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
 .erp-master-list .purchase-dashboard-table > div > div {
   overflow: visible;
 }
+
+/* ─── Stock Summary report (Dec 2026): bigger, clearer text on screen ───
+   Scoped to .stock-summary-page (StockSummary.tsx). Print and PDF are built separately, so they don't change. */
+@media screen and (min-width: 1024px) {
+  .stock-summary-page table > thead > tr > th { font-size: 14px !important; padding-top: 11px; padding-bottom: 11px; }
+  .stock-summary-page table > tbody > tr > td { font-size: 17.5px !important; }
+  .stock-summary-page table > tbody > tr > td:not([colspan]) { height: 42px; }
+  .stock-summary-page table > tbody > tr > td.text-xs { font-size: 15.5px !important; }
+  .stock-summary-page table > tbody > tr > td.text-base { font-size: 19.5px !important; }
+  .stock-summary-page table > tbody > tr > td .text-xs { font-size: 14px !important; }
+  .stock-summary-page table > tbody > tr > td .text-\[10px\] { font-size: 12.5px !important; }
+  .stock-summary-page table > tbody > tr > td .text-\[11px\] { font-size: 13px !important; }
+  .stock-summary-page table > tfoot > tr > td { font-size: 18px !important; padding-top: 10px; padding-bottom: 10px; }
+  .stock-summary-page label.text-\[10px\] { font-size: 12px !important; }
+  .stock-summary-page button[role="combobox"] { font-size: 15px !important; }
+  .stock-summary-page .text-\[11px\] { font-size: 13px; }
+  .stock-summary-page .text-\[10px\] { font-size: 12px; }
+}
+@media screen and (min-width: 1024px) and (max-width: 1499px) {
+  .stock-summary-page table > tbody > tr > td { font-size: 16.5px !important; }
+  .stock-summary-page table > tbody > tr > td.text-xs { font-size: 15px !important; }
+}

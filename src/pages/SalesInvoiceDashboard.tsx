@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { CodStatusChip, useCodPendingSummary } from "@/components/CodStatusChip";
+import { isCashOnDeliveryEnabled } from "@/utils/cashOnDelivery";
 import { isExportSupply, saleSupplyShortLabel, type SaleB2BDetails } from "@/utils/industrialMode";
 import { useIndustrialMode } from "@/hooks/useIndustrialMode";
 import { useEwayBillOn } from "@/hooks/useEwayBillOn";
@@ -322,6 +324,8 @@ export default function SalesInvoiceDashboard() {
   }, []);
   const [periodFilter, setPeriodFilter] = useState<string>("weekly");
   const [paymentStatusFilter, setPaymentStatusFilter] = useState<string[]>([]);
+  // "COD to collect" bar: show only Cash on Delivery bills (sales.is_cod, SQL 234).
+  const [codOnly, setCodOnly] = useState(false);
   const [shopFilter, setShopFilter] = useState<string>("all");
   const [userFilter, setUserFilter] = useState<string>("__pending__");
 
@@ -456,6 +460,7 @@ export default function SalesInvoiceDashboard() {
     searchQuery !== "" ||
     periodFilter !== "weekly" ||
     paymentStatusFilter.length > 0 ||
+    codOnly ||
     deliveryFilter !== "all" ||
     shopFilter !== "all" ||
     (userFilter !== "__pending__" && userFilter !== "all" && userFilter !== "") ||
@@ -466,6 +471,7 @@ export default function SalesInvoiceDashboard() {
     setSearchQuery("");
     setPeriodFilter("weekly");
     setPaymentStatusFilter([]);
+    setCodOnly(false);
     setDeliveryFilter("all");
     setShopFilter("all");
     setUserFilter("all");
@@ -789,6 +795,9 @@ export default function SalesInvoiceDashboard() {
   }, [settings]);
 
   const saleSettings = (settings as any)?.sale_settings;
+  // Settings → Sale "Cash on Delivery option": COD chips and the "COD to collect" bar.
+  const codEnabled = isCashOnDeliveryEnabled(saleSettings);
+  const { data: codPending } = useCodPendingSummary(currentOrganization?.id, "invoice", codEnabled);
   // Settings → Sale → Duplicate invoice (off by default).
   const duplicateInvoiceOn = isDuplicateInvoiceEnabled(saleSettings);
 
@@ -912,10 +921,12 @@ export default function SalesInvoiceDashboard() {
       voucherDateTo: queryDateRange.end,
       hideDc,
       onlyDc,
+      codOnly,
     }),
     [
       hideDc,
       onlyDc,
+      codOnly,
       currentOrganization?.id,
       debouncedSearch,
       deliveryFilter,
@@ -946,6 +957,7 @@ export default function SalesInvoiceDashboard() {
     itemsPerPage,
     // Only when DC is hidden / DC User, so the normal key still matches the login prefetch.
     ...dcViewKeyParts({ hideDc, onlyDc }),
+    ...(codOnly ? ["cod"] : []),
   ] as const;
 
   // Fast server-side summary tiles (parallel with table fetch).
@@ -1121,6 +1133,32 @@ export default function SalesInvoiceDashboard() {
     isStatsLoading,
     isPageFetching,
   ]);
+
+  // Cash on Delivery bills on this page (is_cod is read apart, so the list still loads before
+  // SQL 234 is run). id → payment_method, for the "COD · UPI" chip.
+  const codPageIdsKey = useMemo(
+    () => (codEnabled ? paginatedInvoices.map((inv: any) => String(inv.id)).join(",") : ""),
+    [codEnabled, paginatedInvoices],
+  );
+  const { data: codSaleMethods = new Map<string, string>() } = useQuery({
+    queryKey: ["invoice-dashboard-cod-ids", currentOrganization?.id, codPageIdsKey],
+    enabled: !!currentOrganization?.id && codPageIdsKey !== "",
+    staleTime: 30_000,
+    retry: false,
+    queryFn: async () => {
+      const ids = codPageIdsKey.split(",").filter(Boolean);
+      const { data, error } = await supabase
+        .from("sales")
+        .select("id, payment_method")
+        .eq("organization_id", currentOrganization!.id)
+        .eq("is_cod", true)
+        .in("id", ids);
+      const out = new Map<string, string>();
+      if (error) return out;
+      for (const r of data || []) out.set(String(r.id), String(r.payment_method || ""));
+      return out;
+    },
+  });
   // Industrial mode, Phase 2 step 3: export / SEZ bills on this page (their IRN goes through einvoice-note).
   const industrialMode = useIndustrialMode();
   const einvoiceSwitchOn =
@@ -4227,6 +4265,35 @@ export default function SalesInvoiceDashboard() {
           </Card>
         )}
 
+        {codEnabled && ((codPending?.count ?? 0) > 0 || codOnly) && (
+          <button
+            type="button"
+            onClick={() => {
+              if (codOnly) {
+                setCodOnly(false);
+                setPaymentStatusFilter([]);
+              } else {
+                setCodOnly(true);
+                setPaymentStatusFilter(["pending", "partial"]);
+              }
+              setCurrentPage(1);
+            }}
+            className={cn(
+              "flex shrink-0 items-center gap-2 rounded-md border px-3 py-1 text-left text-[13px] font-semibold",
+              codOnly
+                ? "border-orange-500 bg-orange-500 text-white hover:bg-orange-600"
+                : "border-orange-300 bg-orange-50 text-orange-900 hover:bg-orange-100 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-100",
+            )}
+            title="Cash on Delivery bills still to collect (the list keeps the dates picked above)"
+          >
+            <Truck className="h-4 w-4" />
+            COD to collect: {codPending?.count ?? 0} bill{(codPending?.count ?? 0) === 1 ? "" : "s"} · ₹{(codPending?.amount ?? 0).toLocaleString("en-IN")}
+            <span className={cn("ml-1 text-[11.5px] font-medium", codOnly ? "text-white/90" : "text-orange-700 dark:text-orange-300")}>
+              (all dates) · {codOnly ? "Showing COD only, click to clear" : "Show"}
+            </span>
+          </button>
+        )}
+
         {/* Summary Statistics — compact ERP dashboard cards (collapsible; toggle in page subtitle) */}
         {kpiStripExpanded && (
           isDashboardInitialLoad ? (
@@ -4754,6 +4821,7 @@ export default function SalesInvoiceDashboard() {
                                   (() => {
                                     const displayStatus = getInvoiceDashboardDisplayStatus(invoice);
                                     return (
+                                  <>
                                   <Badge
                                     className={`min-w-0 max-w-full justify-center whitespace-normal text-center text-xs px-1.5 py-0.5 leading-tight border ${
                                       displayStatus === 'completed'
@@ -4769,6 +4837,15 @@ export default function SalesInvoiceDashboard() {
                                         ? 'Partial'
                                         : 'Not Paid'}
                                   </Badge>
+                                  {codSaleMethods.has(String(invoice.id)) && (
+                                    <div>
+                                      <CodStatusChip
+                                        sale={{ is_cod: true, payment_method: codSaleMethods.get(String(invoice.id)) }}
+                                        collected={displayStatus === 'completed'}
+                                      />
+                                    </div>
+                                  )}
+                                  </>
                                     );
                                   })()
                                 )}
@@ -5518,7 +5595,7 @@ export default function SalesInvoiceDashboard() {
         <Dialog open={showPaymentDialog} onOpenChange={setShowPaymentDialog}>
           <DialogContent className="max-w-md">
             <DialogHeader>
-              <DialogTitle>Record Payment</DialogTitle>
+              <DialogTitle>{codSaleMethods.has(String(selectedInvoiceForPayment?.id ?? "")) ? "Collect Cash on Delivery payment" : "Record Payment"}</DialogTitle>
               <DialogDescription>
                 Record payment for Invoice {selectedInvoiceForPayment?.sale_number}
               </DialogDescription>
