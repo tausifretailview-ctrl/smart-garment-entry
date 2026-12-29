@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCheck, Clock3, FileText, Link2, RotateCw } from "lucide-react";
+import { Check, CheckCheck, Clock3, FileText, Link2, MessageCircle, RotateCw } from "lucide-react";
 import { WaIcon } from "@/components/leadsapp/bits";
 import { rupees } from "@/lib/leadsApp";
 import { fetchMessage, markSentAgain, savedBill, type MessageAbout, type MessageRow } from "@/lib/data/waApp";
 import { chatNumber, clock, dayText, dayWord, messageTypeWord, showPhone, statusWord, whenWord, whyNotSent } from "@/lib/waApp";
+import { chatPath } from "@/lib/waInbox";
 import { overlaysClosed } from "@/lib/overlayBack";
 import { sendWaitingBill } from "@/lib/whatsappWaitingBills";
 import { useWaApp } from "./WaAppContext";
@@ -73,10 +74,17 @@ export function MessageSheet({ row, about, onClose }: { row: MessageRow; about?:
       testId="wa-message-sheet"
       footer={
         <>
-          <a className="la-cta-2" style={canSend ? undefined : { flex: 1 }} href={`https://wa.me/${chatNumber(row.phone_number)}`} target="_blank" rel="noreferrer">
-            <WaIcon size={20} />
-            Open chat
-          </a>
+          {access.inbox ? (
+            <button type="button" className="la-cta-2" style={canSend ? undefined : { flex: 1 }} onClick={() => (onClose(), void overlaysClosed().then(() => go(chatPath(chatNumber(row.phone_number)))))}>
+              <MessageCircle size={20} />
+              Open chat
+            </button>
+          ) : (
+            <a className="la-cta-2" style={canSend ? undefined : { flex: 1 }} href={`https://wa.me/${chatNumber(row.phone_number)}`} target="_blank" rel="noreferrer">
+              <WaIcon size={20} />
+              Open chat
+            </a>
+          )}
           {canSend &&
             (loggedOut ? (
               <button type="button" className="la-cta la-grow" onClick={() => (onClose(), void overlaysClosed().then(() => go("link")))}>

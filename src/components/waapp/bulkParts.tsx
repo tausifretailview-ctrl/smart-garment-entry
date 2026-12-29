@@ -47,9 +47,6 @@ export function StateBadge({ c }: { c: BulkCampaign }) {
   );
 }
 
-/** The server's own note, when it says more than the state (an error, "waiting for shop hours"). */
-export const campaignNote = (c: BulkCampaign) => (c.status_note && !/^starts at /i.test(c.status_note) ? c.status_note : null);
-
 export const isLive = (c: BulkCampaign) => c.status === "running" || c.status === "paused";
 
 export type RecipientFilter = "all" | "delivered" | "read" | "failed" | "waiting";

@@ -37,14 +37,15 @@ describe("WhatsApp phone app: who may see what", () => {
   const nothing = { menu: { sales_dashboard: true } } as never;
 
   it("owner and manager see logs and link the number; bulk only where the shop turned it on", () => {
-    expect(waAppAccess({ role: "admin", permissions: null, bulkEnabled: false })).toEqual({ manage: true, logs: true, bulk: false });
-    expect(waAppAccess({ role: "admin", permissions: null, bulkEnabled: true })).toEqual({ manage: true, logs: true, bulk: true });
+    expect(waAppAccess({ role: "admin", permissions: null, bulkEnabled: false })).toEqual({ manage: true, logs: true, bulk: false, inbox: true });
+    expect(waAppAccess({ role: "admin", permissions: null, bulkEnabled: true })).toEqual({ manage: true, logs: true, bulk: true, inbox: true });
     expect(waAppAccess({ role: "manager", permissions: nothing, bulkEnabled: true })).toMatchObject({ manage: true, logs: true, bulk: false });
   });
 
   it("staff see only what User Rights give, and never link the shop's number", () => {
-    expect(waAppAccess({ role: "user", permissions: logs, bulkEnabled: true })).toEqual({ manage: false, logs: true, bulk: false });
-    expect(waAppAccess({ role: "user", permissions: bulk, bulkEnabled: true })).toEqual({ manage: false, logs: false, bulk: true });
+    expect(waAppAccess({ role: "user", permissions: logs, bulkEnabled: true })).toEqual({ manage: false, logs: true, bulk: false, inbox: false });
+    expect(waAppAccess({ role: "user", permissions: bulk, bulkEnabled: true })).toEqual({ manage: false, logs: false, bulk: true, inbox: false });
+    expect(waAppAccess({ role: "user", permissions: { menu: { whatsapp_inbox: true } } as never, bulkEnabled: true })).toEqual({ manage: false, logs: false, bulk: false, inbox: true });
     // The right alone is not enough: the shop's own switch must be on.
     expect(canOpenWaApp(waAppAccess({ role: "user", permissions: bulk, bulkEnabled: false }))).toBe(false);
     expect(canOpenWaApp(waAppAccess({ role: "user", permissions: nothing, bulkEnabled: true }))).toBe(false);
@@ -52,7 +53,7 @@ describe("WhatsApp phone app: who may see what", () => {
   });
 
   it("a WhatsApp-only shop has bulk messages and nothing of bills", () => {
-    expect(waAppAccess({ role: "admin", organizationType: "whatsapp", permissions: null, bulkEnabled: false })).toEqual({ manage: false, logs: false, bulk: true });
+    expect(waAppAccess({ role: "admin", organizationType: "whatsapp", permissions: null, bulkEnabled: false })).toEqual({ manage: false, logs: false, bulk: true, inbox: false });
   });
 });
 

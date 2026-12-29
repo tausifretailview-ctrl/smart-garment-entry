@@ -38,7 +38,8 @@ import {
   type WappConnectInboundMessage,
 } from "../_shared/wappConnectInbound.ts";
 import { sendViaWappConnect } from "../_shared/wappConnectSend.ts";
-import { getGatewayConfig, sendViaBuiltinGateway } from "../_shared/builtinGatewaySend.ts";
+import { getGatewayConfig, sendViaBuiltinGateway, whatsAppSessionOrg } from "../_shared/builtinGatewaySend.ts";
+import { shopOfReply } from "../_shared/shopInbox.ts";
 import { dropOptedOutFromCampaigns } from "../_shared/bulkOptOutDrop.ts";
 import { addCustomerPoints } from "../_shared/customerPoints.ts";
 
@@ -1057,6 +1058,78 @@ async function handleStopMessage(supabase: any, organizationId: string, phone10:
   }
 }
 
+type InboxChat = { id: string; organization_id: string; unread_count: number | null; customer_name: string | null };
+
+/** Puts a customer's text in the shop's Inbox (whatsapp_conversations / whatsapp_messages). */
+async function saveInboundReply(
+  supabase: any,
+  organizationId: string,
+  inbound: WappConnectInboundMessage,
+): Promise<InboxChat | null> {
+  const chat: InboxChat | null = await getOrCreateConversation(
+    supabase,
+    organizationId,
+    inbound.from,
+    inbound.senderName || undefined,
+  ).catch(() => null);
+  if (!chat) return null;
+  if (inbound.messageId) {
+    // WhatsApp can hand over the same message again after a reconnect.
+    const { data: saved } = await supabase
+      .from('whatsapp_messages')
+      .select('id')
+      .eq('wamid', inbound.messageId)
+      .eq('conversation_id', chat.id)
+      .limit(1);
+    if (saved?.length) return chat;
+  }
+  const nowIso = new Date().toISOString();
+  await supabase.from('whatsapp_messages').insert({
+    organization_id: organizationId,
+    conversation_id: chat.id,
+    wamid: inbound.messageId || null,
+    direction: 'inbound',
+    message_type: 'text',
+    message_text: inbound.text,
+    status: 'received',
+    sent_at: nowIso,
+  });
+  await supabase
+    .from('whatsapp_conversations')
+    .update({
+      last_message_at: nowIso,
+      unread_count: (chat.unread_count ?? 0) + 1,
+      customer_name: inbound.senderName || chat.customer_name,
+    })
+    .eq('id', chat.id);
+  return chat;
+}
+
+/**
+ * A text to a shop's own linked number (Ezzy ERP WhatsApp): into the Inbox of the shop the customer
+ * answers. Null = not a customer (friends, family, staff write to this phone too), nothing is saved.
+ */
+async function saveShopNumberReply(
+  supabase: any,
+  loginShop: string,
+  inbound: WappConnectInboundMessage,
+): Promise<InboxChat | null> {
+  try {
+    const shop = await shopOfReply(supabase, loginShop, inbound.from, whatsAppSessionOrg);
+    if (!shop) return null;
+    const { data: settings } = await supabase
+      .from('whatsapp_api_settings')
+      .select('is_active')
+      .eq('organization_id', shop)
+      .maybeSingle();
+    if (!settings?.is_active) return null;
+    return await saveInboundReply(supabase, shop, inbound);
+  } catch (err) {
+    console.error('[builtin-inbound] reply not saved to the Inbox:', err);
+    return null;
+  }
+}
+
 /**
  * WappConnect / Ezzy ERP WhatsApp customer reply. "OK" (to the bill's "Reply OK to save our
  * number") gets the star menu; a 1–5 reply after that menu is saved to Customer Reviews and
@@ -1083,6 +1156,10 @@ async function handleWappConnectInbound(
       return;
     }
   }
+  // Every customer's text goes to the Inbox; the "OK" / star answers below are only for a recent bill.
+  const chat = provider === 'builtin' && opts.organizationId
+    ? await saveShopNumberReply(supabase, opts.organizationId, inbound)
+    : null;
   const since = new Date(Date.now() - WHATSAPP_REVIEW_BILL_DAYS * 86_400_000).toISOString();
 
   let instanceOrgId = opts.organizationId || '';
@@ -1132,32 +1209,12 @@ async function handleWappConnectInbound(
     .maybeSingle();
   if (!settings?.is_active) return;
 
-  const conversation = await getOrCreateConversation(
-    supabase,
-    organizationId,
-    inbound.from,
-    inbound.senderName || undefined,
-  ).catch(() => null);
-  if (conversation) {
-    await supabase.from('whatsapp_messages').insert({
-      organization_id: organizationId,
-      conversation_id: conversation.id,
-      wamid: inbound.messageId || null,
-      direction: 'inbound',
-      message_type: 'text',
-      message_text: inbound.text,
-      status: 'received',
-      sent_at: new Date().toISOString(),
-    });
-    await supabase
-      .from('whatsapp_conversations')
-      .update({
-        last_message_at: new Date().toISOString(),
-        unread_count: (conversation.unread_count ?? 0) + 1,
-        customer_name: inbound.senderName || conversation.customer_name,
-      })
-      .eq('id', conversation.id);
-  }
+  // Saved once: in a shop group the text may already be in the Inbox of the shop that wrote last.
+  const conversation: InboxChat | null = chat?.organization_id === organizationId
+    ? chat
+    : chat
+      ? await getOrCreateConversation(supabase, organizationId, inbound.from, inbound.senderName || undefined).catch(() => null)
+      : await saveInboundReply(supabase, organizationId, inbound);
 
   const { data: promptLogs } = await supabase
     .from('whatsapp_logs')

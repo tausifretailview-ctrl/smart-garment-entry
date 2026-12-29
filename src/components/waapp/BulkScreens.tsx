@@ -20,7 +20,8 @@ import { stripBulkExtras } from "@/utils/bulkWhatsAppContacts";
 import { describeBulkFailure, groupBulkFailures, isRetryableBulkFailure } from "@/utils/bulkWhatsAppFailure";
 import { useWaApp } from "./WaAppContext";
 import { ConfirmSheet, Loading, MediaPart, Note, Retry, Ticks, WaSheet, WaText } from "./bits";
-import { campaignNote, campaignWhen, isLive, recipientIn, StateBadge, waitsUntil, type RecipientFilter } from "./bulkParts";
+import { campaignWhen, isLive, recipientIn, StateBadge, waitsUntil, type RecipientFilter } from "./bulkParts";
+import { campaignNote } from "./bulkWords";
 
 // ── All bulk sends ─────────────────────────────────────────────────────────────────────────
 
@@ -81,13 +82,13 @@ export function BulkScreen() {
         <h1 className="la-h1" style={{ flex: 1 }}>
           Bulk messages
         </h1>
-        <button type="button" className="la-ghost" onClick={() => go("bulk/replies")}>
+        <button type="button" className="la-ghost" onClick={() => go("inbox?show=bulk")}>
           <MessageCircleReply size={19} />
           Replies
           {unread > 0 && <span className="wa-count">{num(unread)}</span>}
         </button>
       </header>
-      <main className="la-scroll" style={{ paddingTop: 14, paddingBottom: 26 }}>
+      <main className="la-scroll" style={{ paddingTop: 14, paddingBottom: 96 }}>
         <div style={{ padding: "0 16px 14px" }}>
           {bulkLink.connected ? (
             <Note icon={<Link2 size={21} />} title={<span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span className="wa-dot wa-dot-on" />Your number is linked</span>} sub={bulkLink.number ? formatLinkedNumber(bulkLink.number) : undefined} onClick={() => go("link?number=bulk")} />

@@ -215,7 +215,7 @@ export function MessagesScreen() {
         })}
       </div>
 
-      <main className="la-scroll" style={{ paddingBottom: 24 }}>
+      <main className="la-scroll" style={{ paddingBottom: 96 }}>
         {pages.isPending ? (
           <Loading />
         ) : pages.isError && list.length === 0 ? (
