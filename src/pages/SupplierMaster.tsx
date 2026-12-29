@@ -38,6 +38,7 @@ import {
   UserX,
   RefreshCw,
   Package,
+  Tag,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -56,6 +57,7 @@ import { ExcelImportDialog, ImportProgress } from "@/components/ExcelImportDialo
 import { supplierMasterFields, supplierMasterSampleData, normalizePhoneNumber } from "@/utils/excelImportUtils";
 import { FloatingSupplierLedger } from "@/components/FloatingSupplierLedger";
 import { MergeSuppliersDialog } from "@/components/MergeSuppliersDialog";
+import { BrandDiscountDialog } from "@/components/BrandDiscountDialog";
 import { ColumnDef } from "@tanstack/react-table";
 import { ERPTable } from "@/components/erp-table";
 
@@ -130,6 +132,7 @@ const SupplierMaster = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [historySupplier, setHistorySupplier] = useState<Supplier | null>(null);
   const [mergeSuppliers, setMergeSuppliers] = useState<Supplier[]>([]);
+  const [brandDiscountSupplier, setBrandDiscountSupplier] = useState<{ id: string; name: string } | null>(null);
 
   const isDesktop = useIsDesktop();
   const rowContextMenu = useContextMenu<Supplier>();
@@ -144,6 +147,11 @@ const SupplierMaster = () => {
       label: "Edit",
       icon: Pencil,
       onClick: () => handleEdit(supplier),
+    },
+    {
+      label: "Brand Discounts",
+      icon: Tag,
+      onClick: () => setBrandDiscountSupplier({ id: supplier.id, name: supplier.supplier_name }),
     },
     { label: "", separator: true, onClick: () => {} },
     {
@@ -846,7 +854,7 @@ const SupplierMaster = () => {
     {
       id: "actions",
       header: "Actions",
-      size: 140,
+      size: 175,
       cell: ({ row }) => (
         <div className="flex items-center justify-end gap-0.5">
           <button
@@ -859,6 +867,17 @@ const SupplierMaster = () => {
             title="View Ledger"
           >
             <BookOpen className="h-4 w-4 text-primary" />
+          </button>
+          <button
+            type="button"
+            className="h-8 w-8 rounded-md hover:bg-muted flex items-center justify-center transition"
+            onClick={(e) => {
+              e.stopPropagation();
+              setBrandDiscountSupplier({ id: row.original.id, name: row.original.supplier_name });
+            }}
+            title="Brand-wise Discount"
+          >
+            <Tag className="h-4 w-4 text-muted-foreground" />
           </button>
           <button
             type="button"
@@ -1143,6 +1162,13 @@ const SupplierMaster = () => {
           organizationId={currentOrganization.id}
         />
       )}
+
+      <BrandDiscountDialog
+        open={!!brandDiscountSupplier}
+        onOpenChange={(open) => { if (!open) setBrandDiscountSupplier(null); }}
+        customer={brandDiscountSupplier}
+        partyType="supplier"
+      />
 
       <MergeSuppliersDialog
         open={mergeSuppliers.length >= 2}

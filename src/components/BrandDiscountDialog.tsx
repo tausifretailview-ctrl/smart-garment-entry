@@ -33,6 +33,10 @@ import {
   customerBrandDiscountsDialogQueryKey,
   invalidateCustomerBrandDiscountQueries,
 } from "@/hooks/useCustomerBrandDiscounts";
+import {
+  supplierBrandDiscountsDialogQueryKey,
+  invalidateSupplierBrandDiscountQueries,
+} from "@/hooks/useSupplierBrandDiscounts";
 
 interface BrandDiscount {
   id: string;
@@ -44,13 +48,21 @@ interface BrandDiscountDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   customer: { id: string; name: string } | null;
+  /** "supplier": Supplier Master (supplier_brand_discounts, SQL 235); default customer. */
+  partyType?: "customer" | "supplier";
 }
 
 export function BrandDiscountDialog({
   open,
   onOpenChange,
   customer,
+  partyType = "customer",
 }: BrandDiscountDialogProps) {
+  const isSupplier = partyType === "supplier";
+  const table = (isSupplier ? "supplier_brand_discounts" : "customer_brand_discounts") as "customer_brand_discounts";
+  const partyColumn = (isSupplier ? "supplier_id" : "customer_id") as "customer_id";
+  const invalidateParty = (qc: typeof queryClient, id: string | null | undefined) =>
+    isSupplier ? invalidateSupplierBrandDiscountQueries(qc, id) : invalidateCustomerBrandDiscountQueries(qc, id);
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { currentOrganization } = useOrganization();
@@ -87,14 +99,16 @@ export function BrandDiscountDialog({
 
   // Fetch existing brand discounts for this customer
   const { data: brandDiscounts = [], isLoading } = useQuery({
-    queryKey: customerBrandDiscountsDialogQueryKey(customer?.id),
+    queryKey: isSupplier
+      ? supplierBrandDiscountsDialogQueryKey(customer?.id)
+      : customerBrandDiscountsDialogQueryKey(customer?.id),
     queryFn: async () => {
       if (!customer?.id || !currentOrganization?.id) return [];
       
       const { data, error } = await supabase
-        .from("customer_brand_discounts")
+        .from(table)
         .select("*")
-        .eq("customer_id", customer.id)
+        .eq(partyColumn, customer.id)
         .eq("organization_id", currentOrganization.id)
         .order("brand");
       
@@ -110,18 +124,18 @@ export function BrandDiscountDialog({
       if (!customer?.id || !currentOrganization?.id) throw new Error("Missing data");
       
       const { error } = await supabase
-        .from("customer_brand_discounts")
+        .from(table)
         .insert({
-          customer_id: customer.id,
+          [partyColumn]: customer.id,
           organization_id: currentOrganization.id,
           brand: data.brand,
           discount_percent: data.discount_percent,
-        });
+        } as any);
       
       if (error) throw error;
     },
     onSuccess: () => {
-      invalidateCustomerBrandDiscountQueries(queryClient, customer?.id);
+      invalidateParty(queryClient, customer?.id);
       toast({ title: "Brand discount added" });
       setNewBrand("");
       setNewDiscount("");
@@ -130,7 +144,7 @@ export function BrandDiscountDialog({
       if (error.message?.includes("duplicate")) {
         toast({ 
           title: "Brand already exists", 
-          description: "This brand already has a discount for this customer",
+          description: `This brand already has a discount for this ${isSupplier ? "supplier" : "customer"}`,
           variant: "destructive" 
         });
       } else {
@@ -143,14 +157,14 @@ export function BrandDiscountDialog({
   const updateBrandDiscount = useMutation({
     mutationFn: async (data: { id: string; discount_percent: number }) => {
       const { error } = await supabase
-        .from("customer_brand_discounts")
+        .from(table)
         .update({ discount_percent: data.discount_percent, updated_at: new Date().toISOString() })
         .eq("id", data.id);
       
       if (error) throw error;
     },
     onSuccess: () => {
-      invalidateCustomerBrandDiscountQueries(queryClient, customer?.id);
+      invalidateParty(queryClient, customer?.id);
       toast({ title: "Discount updated" });
       setEditingId(null);
       setEditDiscount("");
@@ -164,14 +178,14 @@ export function BrandDiscountDialog({
   const deleteBrandDiscount = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase
-        .from("customer_brand_discounts")
+        .from(table)
         .delete()
         .eq("id", id);
       
       if (error) throw error;
     },
     onSuccess: () => {
-      invalidateCustomerBrandDiscountQueries(queryClient, customer?.id);
+      invalidateParty(queryClient, customer?.id);
       toast({ title: "Brand discount removed" });
     },
     onError: (error) => {
@@ -356,7 +370,9 @@ export function BrandDiscountDialog({
           </div>
 
           <p className="text-xs text-muted-foreground">
-            Brand discounts will be auto-applied when scanning products in Sales & POS
+            {isSupplier
+              ? "Brand discounts fill the item's DISC % on Purchase Bill when this supplier is picked"
+              : "Brand discounts will be auto-applied when scanning products in Sales & POS"}
           </p>
         </div>
       </DialogContent>

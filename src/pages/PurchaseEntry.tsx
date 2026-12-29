@@ -134,7 +134,12 @@ import {
   isPurchaseFreightOrChargeRow,
   extractChargeAmountFromRow,
 } from "@/utils/excelImportUtils";
-import { productPurchaseDiscountPercent, savedPurchaseLineDiscountPercent } from "@/utils/purchaseProductDiscount";
+import {
+  productPurchaseDiscountPercent as baseProductPurchaseDiscountPercent,
+  savedPurchaseLineDiscountPercent,
+} from "@/utils/purchaseProductDiscount";
+import { useSupplierBrandDiscounts } from "@/hooks/useSupplierBrandDiscounts";
+import { SupplierBrandDiscountChips } from "@/components/purchase/SupplierBrandDiscountChips";
 import { validatePurchaseBill, validatePurchaseLineItem } from "@/lib/validations";
 import {
   type RepurchaseProductInfo,
@@ -1391,6 +1396,58 @@ const PurchaseEntry = () => {
       supplier_invoice_no: restored?.supplier_invoice_no ?? "",
     };
   });
+  // Supplier Master → Brand-wise Discount (SQL 235): an item added to the bill gets DISC % from
+  // the picked supplier's row for its brand, when the product has no own Purchase Discount.
+  const {
+    brandDiscounts: supplierBrandDiscounts,
+    getBrandDiscountForProduct: getSupplierBrandDiscount,
+    isFetched: supplierBrandDiscountsFetched,
+  } =
+    useSupplierBrandDiscounts(billData.supplier_id || null);
+  const supplierBrandDiscountRef = useRef(getSupplierBrandDiscount);
+  supplierBrandDiscountRef.current = getSupplierBrandDiscount;
+  /** Set when the user picks a supplier: lines already on the bill at 0% take its brand discounts. */
+  const supplierBrandDiscountPendingRef = useRef<string | null>(null);
+  const productPurchaseDiscountPercent = (
+    product:
+      | {
+          purchase_discount_type?: string | null;
+          purchase_discount_value?: number | null;
+          brand?: string | null;
+          product_name?: string | null;
+        }
+      | null
+      | undefined,
+    purPrice: number,
+  ): number => {
+    const own = baseProductPurchaseDiscountPercent(product, purPrice);
+    if (own > 0) return own;
+    return supplierBrandDiscountRef.current(product?.brand, product?.product_name);
+  };
+  useEffect(() => {
+    const supplierId = billData.supplier_id;
+    if (!supplierId || supplierBrandDiscountPendingRef.current !== supplierId) return;
+    if (!supplierBrandDiscountsFetched) return;
+    supplierBrandDiscountPendingRef.current = null;
+    if (!supplierBrandDiscounts.length) return;
+    let changed = 0;
+    const next = lineItemsRef.current.map((item) => {
+      if (Number(item.discount_percent) > 0) return item;
+      const pct = getSupplierBrandDiscount(item.brand, item.product_name);
+      if (!(pct > 0)) return item;
+      changed += 1;
+      return recalcLineTotal({ ...item, discount_percent: pct });
+    });
+    if (changed === 0) return;
+    lineItemsRef.current = next;
+    setLineItems(next);
+    toast({
+      title: "Brand discount applied",
+      description: `${changed} item${changed === 1 ? "" : "s"} got this supplier's brand discount.`,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [billData.supplier_id, supplierBrandDiscounts, supplierBrandDiscountsFetched]);
+
   const supplierInvAutoValueRef = useRef<string | null>(
     typeof (initialBrowserSnapshot?.billData as { supplier_invoice_no?: unknown } | undefined)
       ?.supplier_invoice_no === "string"
@@ -3364,6 +3421,7 @@ const PurchaseEntry = () => {
   const handleSupplierPicked = useCallback(
     (value: string) => {
       const supplier = suppliers.find((s) => s.id === value);
+      if (value) supplierBrandDiscountPendingRef.current = value;
       setBillData((prev) => ({ ...prev, supplier_id: value, supplier_name: supplier?.supplier_name || "" }));
     },
     [suppliers],
@@ -8815,6 +8873,7 @@ const PurchaseEntry = () => {
     if (supplierId) {
       setSupplierListEnabled(true);
       void refetchSuppliers();
+      supplierBrandDiscountPendingRef.current = supplierId;
       setBillData((prev) => ({ ...prev, supplier_id: supplierId!, supplier_name: supplierName }));
     }
     if (header.invoiceNo) {
@@ -9925,6 +9984,7 @@ const PurchaseEntry = () => {
             nextSerial={nextSupplierInvNo}
             supplierPaperInvoiceNo={supplierPaperInvoiceNo}
           />
+          <SupplierBrandDiscountChips discounts={supplierBrandDiscounts} className="px-1 pt-0" />
 
           {/* Product search */}
           <div className="bg-background rounded-2xl p-3.5 border border-border/40 shadow-sm space-y-2">
@@ -10168,6 +10228,7 @@ const PurchaseEntry = () => {
               onDcPurchaseChange={setIsDcPurchase}
               godownField={purchaseGodownField}
             />
+            <SupplierBrandDiscountChips discounts={supplierBrandDiscounts} />
 
             {!isEditMode && (
               <PurchaseSerialHint
@@ -10417,6 +10478,7 @@ const PurchaseEntry = () => {
               toolbarTarget={sheetToolbarEl}
               columnDragOn={purchaseColDragOn}
               userId={user?.id}
+              discountPercentFor={productPurchaseDiscountPercent}
             />
           ) : wholesaleOpts.sizeWiseView && lineViewPref === "size" ? (
             <div className="h-full overflow-auto rounded-lg border border-slate-200 bg-white shadow-sm">
