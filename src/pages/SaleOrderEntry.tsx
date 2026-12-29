@@ -20,7 +20,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CalendarIcon, Plus, X, Save, ClipboardList, AlertTriangle, CheckCircle, Printer, ChevronDown, Loader2, ChevronLeft, FileText } from "lucide-react";
 import { format } from "date-fns";
-import { UOM_OPTIONS, DEFAULT_UOM, UOMType } from "@/constants/uom";
+import { DEFAULT_UOM, UOMType } from "@/constants/uom";
 import { cn, buildProductDisplayName } from "@/lib/utils";
 import {
   buildProductTextOrFilter,
@@ -33,7 +33,7 @@ import { useEntryViewportSync } from "@/hooks/useEntryViewportSync";
 import { useEntryBillProductSearch } from "@/hooks/useEntryBillProductSearch";
 import { EntryBillProductSearchBar } from "@/components/entry/EntryBillProductSearchBar";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
-import { SizeGridDialog } from "@/components/SizeGridDialog";
+import { SaleColourSizeMatrixDialog } from "@/components/sales-invoice/SaleColourSizeMatrixDialog";
 import { ProductEntryDialogGate } from "@/components/ProductEntryDialogGate";
 import { prefetchProductEntryDialog } from "@/lib/productEntryDialogLoad";
 import {
@@ -740,6 +740,9 @@ export default function SaleOrderEntry() {
         fallbackProductId: product.id,
         fallbackProductName: product.product_name,
         existingVariants: sizeGridVariants,
+        // Rate typed in the size window (or the size group's rate) goes on the new size.
+        enteredSalePrice: Number(item.variant.sale_price) || null,
+        enteredMrp: Number(item.variant.mrp) || null,
       });
       if (!plan) {
         toast({
@@ -1047,12 +1050,6 @@ export default function SaleOrderEntry() {
     ));
   };
 
-  const updateBox = (id: string, box: string) => {
-    setLineItems(prev => prev.map(item =>
-      item.id === id ? { ...item, box } : item
-    ));
-  };
-
   const updateDiscountPercent = (id: string, discountPercent: number) => {
     setLineItems(prev => prev.map(item => 
       item.id === id ? calculateLineTotal({ ...item, discountPercent, discountAmount: 0 }) : item
@@ -1074,12 +1071,6 @@ export default function SaleOrderEntry() {
   const updateGstPercent = (id: string, gstPercent: number) => {
     setLineItems(prev => prev.map(item => 
       item.id === id ? calculateLineTotal({ ...item, gstPercent }) : item
-    ));
-  };
-
-  const updateUom = (id: string, uom: string) => {
-    setLineItems(prev => prev.map(item => 
-      item.id === id ? { ...item, uom } : item
     ));
   };
 
@@ -1609,9 +1600,10 @@ export default function SaleOrderEntry() {
   const filledOrderItems = lineItems.filter((item) => item.productId !== "");
   const totalOrderQty = filledOrderItems.reduce((sum, item) => sum + item.orderQty, 0);
   const showMrpCol = (settings?.sale_settings as any)?.showMRP !== false;
-  // Empty/pad rows: Product..Total + delete col — 15 without MRP; +1 MRP; −1 per hidden HSN/Color
+  // Empty/pad rows: Product..Total + delete col — 13 without MRP; +1 MRP; −1 per hidden HSN/Color
+  // (BOX and UOM columns removed, Tausif 29 Dec 2026; saved box/uom values stay on the order.)
   const emptyPadExtraCols =
-    (showMrpCol ? 16 : 15) - (showHsnCol ? 0 : 1) - (showColorCol ? 0 : 1);
+    (showMrpCol ? 14 : 13) - (showHsnCol ? 0 : 1) - (showColorCol ? 0 : 1);
 
   return (
     <div
@@ -1913,26 +1905,24 @@ export default function SaleOrderEntry() {
           <div className="bg-white min-h-full pb-4 w-full min-w-full">
             {/* Sale Order lines (Dec 2026): same dark header + spreadsheet grid as the Sale Bill.
                 Column widths in px so Large text does not push TOTAL off the right edge. */}
-            <table className="w-full min-w-[1332px] table-fixed border-separate border-spacing-0 erp-desktop-table erp-entry-lines-table sale-bill-grid sale-order-lines">
+            <table className="w-full min-w-[1268px] table-fixed border-separate border-spacing-0 erp-desktop-table erp-entry-lines-table sale-bill-grid sale-order-lines">
               <colgroup>
                 {/* Every column has a px width (product too), so on a wide screen the extra space is
                     shared by all columns instead of all going to PRODUCT (Tausif, 23 Dec 2026). */}
-                <col style={{ width: 36 }} />
-                <col style={{ width: 154 }} />
-                <col style={{ width: 128 }} />
-                {showHsnCol && <col style={{ width: 82 }} />}
-                {showColorCol && <col style={{ width: 70 }} />}
-                <col style={{ width: 52 }} />
-                <col style={{ width: 88 }} />
-                <col style={{ width: 52 }} />
-                <col style={{ width: 80 }} />
-                <col style={{ width: 98 }} />
-                <col style={{ width: 84 }} />
-                {showMrpCol && <col style={{ width: 76 }} />}
-                <col style={{ width: 88 }} />
-                <col style={{ width: 60 }} />
-                <col style={{ width: 56 }} />
+                <col style={{ width: 40 }} />
+                <col style={{ width: 200 }} />
+                <col style={{ width: 140 }} />
+                {showHsnCol && <col style={{ width: 86 }} />}
+                {showColorCol && <col style={{ width: 80 }} />}
+                <col style={{ width: 62 }} />
+                <col style={{ width: 92 }} />
                 <col style={{ width: 100 }} />
+                <col style={{ width: 88 }} />
+                {showMrpCol && <col style={{ width: 84 }} />}
+                <col style={{ width: 96 }} />
+                <col style={{ width: 66 }} />
+                <col style={{ width: 62 }} />
+                <col style={{ width: 116 }} />
                 <col style={{ width: 28 }} />
               </colgroup>
               <thead className="sticky top-0 z-10">
@@ -1944,8 +1934,6 @@ export default function SaleOrderEntry() {
                   {showColorCol && <th className="text-center px-2">{colorColLabel}</th>}
                   <th className="text-center px-2">Size</th>
                   <th className="text-center px-2">Order Qty</th>
-                  <th className="text-center px-2">Box</th>
-                  <th className="text-center px-2">UOM</th>
                   <th className="text-center px-2">Stock</th>
                   <th className="text-center px-2">Diff</th>
                   {showMrpCol && <th className="text-right px-3">MRP</th>}
@@ -1986,12 +1974,12 @@ export default function SaleOrderEntry() {
                           <button
                             type="button"
                             onClick={() => setHistoryProduct({ id: item.productId, name: item.productName })}
-                            className="text-slate-900 hover:text-blue-700 hover:underline text-left font-bold break-words text-[14px]"
+                            className="so-product text-slate-900 hover:text-blue-700 hover:underline text-left font-bold break-words"
                           >
                             {item.productName}
                           </button>
                         </td>
-                        <td className="text-center font-mono text-[13px] font-semibold text-blue-700 px-1.5 py-2 truncate" title={item.barcode || undefined}>{item.barcode || "—"}</td>
+                        <td className="so-barcode text-center font-mono font-semibold text-blue-700 px-1.5 py-2 truncate" title={item.barcode || undefined}>{item.barcode || "—"}</td>
                         {showHsnCol && (
                           <td className="text-center text-[13px] px-2 py-2">{item.hsnCode || "—"}</td>
                         )}
@@ -2000,7 +1988,7 @@ export default function SaleOrderEntry() {
                         )}
                         <td className="text-center px-1 py-2">
                           {item.size ? (
-                            <span className="inline-block min-w-[32px] rounded-md bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[13px] font-bold text-emerald-800">{item.size}</span>
+                            <span className="so-size inline-block min-w-[32px] rounded-md bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 font-bold text-emerald-800">{item.size}</span>
                           ) : "—"}
                         </td>
                         <td className="text-center px-1 py-1">
@@ -2010,28 +1998,8 @@ export default function SaleOrderEntry() {
                             value={item.orderQty || ""}
                             onChange={(e) => updateQuantity(item.id, parseInt(e.target.value) || 1)}
                             onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                            className="so-cell-input w-full h-9 text-center font-bold"
+                            className="so-cell-input w-full h-10 text-center font-bold"
                           />
-                        </td>
-                        <td className="text-center px-1 py-1">
-                          <Input
-                            type="text"
-                            value={item.box || ""}
-                            onChange={(e) => updateBox(item.id, e.target.value)}
-                            className="so-cell-input w-full h-9 text-center"
-                          />
-                        </td>
-                        <td className="text-center px-1 py-1">
-                          <Select value={item.uom || DEFAULT_UOM} onValueChange={(v) => updateUom(item.id, v)}>
-                            <SelectTrigger className="so-cell-input w-full h-9 px-1.5 text-xs">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {UOM_OPTIONS.map((opt) => (
-                                <SelectItem key={opt.value} value={opt.value}>{opt.value}</SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
                         </td>
                         <td className="text-center text-[13px] font-bold px-1.5 py-1.5">
                           {item.stockQty}
@@ -2050,7 +2018,7 @@ export default function SaleOrderEntry() {
                         </td>
                         <td className="text-center px-2 py-2">
                           {stockInfo && (
-                            <div className={cn("flex items-center justify-center gap-1 text-xs font-bold", stockInfo.color)}>
+                            <div className={cn("so-diff flex items-center justify-center gap-1 font-bold leading-tight", stockInfo.color)}>
                               <stockInfo.icon className="h-3.5 w-3.5" />
                               {stockInfo.text}
                             </div>
@@ -2065,7 +2033,7 @@ export default function SaleOrderEntry() {
                               value={item.mrp || ""}
                               onChange={(e) => updateMrp(item.id, parseFloat(e.target.value) || 0)}
                               onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                              className="so-cell-input w-full h-9 text-right font-semibold"
+                              className="so-cell-input w-full h-10 text-right font-semibold"
                             />
                           </td>
                         )}
@@ -2077,7 +2045,7 @@ export default function SaleOrderEntry() {
                             value={item.salePrice || ""}
                             onChange={(e) => updateSalePrice(item.id, parseFloat(e.target.value) || 0)}
                             onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                            className="so-cell-input w-full h-9 text-right font-semibold"
+                            className="so-cell-input w-full h-10 text-right font-semibold"
                           />
                         </td>
                         <td className="text-right px-1 py-1">
@@ -2088,7 +2056,7 @@ export default function SaleOrderEntry() {
                             value={item.discountPercent || ""}
                             onChange={(e) => updateDiscountPercent(item.id, parseFloat(e.target.value) || 0)}
                             onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                            className="so-cell-input w-full h-9 text-right"
+                            className="so-cell-input w-full h-10 text-right"
                           />
                         </td>
                         <td className="text-center px-1 py-1">
@@ -2099,7 +2067,7 @@ export default function SaleOrderEntry() {
                             value={item.gstPercent || ""}
                             onChange={(e) => updateGstPercent(item.id, parseFloat(e.target.value) || 0)}
                             onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                            className="so-cell-input w-full h-9 text-center"
+                            className="so-cell-input w-full h-10 text-center"
                           />
                         </td>
                         <td className="text-right px-3 py-2 font-black font-mono tabular-nums text-slate-900">
@@ -2356,8 +2324,9 @@ export default function SaleOrderEntry() {
         </DialogContent>
       </Dialog>
 
-      {/* Size Grid Dialog */}
-      <SizeGridDialog
+      {/* Size window: the compact colour × size window of the Sale Bill (Tausif, 29 Dec 2026:
+          "sale order size window update as we did in sale bill"), plus + Size / + Colour. */}
+      <SaleColourSizeMatrixDialog
         open={showSizeGrid}
         onClose={() => {
           setShowSizeGrid(false);
@@ -2367,16 +2336,11 @@ export default function SaleOrderEntry() {
         product={sizeGridProduct}
         variants={sizeGridVariants}
         reservedByVariant={sizeGridReserved}
-        onConfirm={handleSizeGridConfirm}
-        showStock={true}
+        onConfirm={(items) => void handleSizeGridConfirm(items)}
         validateStock={false}
-        allowMultiColor={true}
-        allowCustomSizes
-        allowAddColor={showColorCol}
-        showSizePrices={false}
-        title="Enter Color & Size-wise Qty"
         sizeGroupNames={sizeGroupNames}
-        enterAdvancesSize
+        confirmLabel="Add to order"
+        allowAddSizeColour
         isLoading={sizeGridLoading}
       />
 
