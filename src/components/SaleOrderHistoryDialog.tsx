@@ -83,7 +83,7 @@ export function SaleOrderHistoryDialog({ open, onOpenChange, orderId, organizati
           .select("id, sale_number, net_amount, created_at, sale_date, notes, is_cancelled")
           .eq("organization_id", organizationId!)
           .is("deleted_at", null)
-          .ilike("notes", `%${orderNumber}%`)
+          .ilike("notes", /^\d+$/.test(orderNumber) ? `%Converted from Sale Order%${orderNumber}%` : `%${orderNumber}%`)
           .order("created_at", { ascending: true })
           .limit(50);
         bills = (billRows || []).filter((b) => notesNameOrder(b.notes, orderNumber));

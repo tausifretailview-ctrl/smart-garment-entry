@@ -127,6 +127,7 @@ import {
   type GstTaxType,
 } from "@/utils/gstRegisterUtils";
 import { Plus, Pencil, Trash2, MapPin } from "lucide-react";
+import { SaleOrderNumberSettings } from "@/components/settings/SaleOrderNumberSettings";
 import { mergeActivityNavigationState } from "@/lib/activityCenterNavigation";
 
 const loadUserManagementPanel = () =>
@@ -518,6 +519,10 @@ interface SaleSettings {
   auto_apply_advance?: boolean;
   pos_series_start?: string;
   invoice_series_start?: string;
+  /** Sale Order number format, e.g. SO/{FY}/{N}, ORD-{N}, {N}. Blank = SO/YY-YY/N (SQL 236). */
+  sale_order_numbering_format?: string;
+  /** First number of the Sale Order series, e.g. 1 or 500. */
+  sale_order_series_start?: string;
   /** Field Sales app: salesmen may take / pick product photos (Product photos screen). */
   field_sales_photo_upload?: boolean;
   /** Field Sales: a salesman sees only his own customers' balance and ledger (SQL 168). */
@@ -3794,6 +3799,14 @@ export default function Settings() {
                     </SettingsField>
                   </SettingsGrid>
                 </SettingsSection>
+
+                <SaleOrderNumberSettings
+                  format={settings.sale_settings?.sale_order_numbering_format}
+                  start={settings.sale_settings?.sale_order_series_start}
+                  onChange={(patch) =>
+                    setSettings({ ...settings, sale_settings: { ...settings.sale_settings, ...patch } })
+                  }
+                />
 
                 <SettingsSection
                   title="Billing options"

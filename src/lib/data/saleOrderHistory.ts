@@ -145,6 +145,13 @@ const by = (email?: string | null) => (email ? [`By: ${email}`] : []);
 export function notesNameOrder(notes: string | null | undefined, orderNumber: string): boolean {
   const num = orderNumber.trim();
   if (!notes || !num) return false;
+  // A plain number ("1", Settings → Sale Order number {N}) is found everywhere in a note ("1 box"):
+  // it counts only in the "Converted from Sale Order(s) 1, 2" list.
+  if (/^\d+$/.test(num)) {
+    return [...notes.matchAll(/Converted from Sale Orders?\s+([^\n]*)/gi)].some((m) =>
+      m[1].split(",").some((part) => part.trim().split(/\s/)[0] === num),
+    );
+  }
   const esc = num.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`(^|[^A-Za-z0-9/])${esc}(?![0-9A-Za-z])`, "i").test(notes);
 }
