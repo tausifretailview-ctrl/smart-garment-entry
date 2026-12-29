@@ -124,7 +124,7 @@ type Props = {
   /** Red stock when a box asks for more than there is (Sale Bill still checks stock on add). */
   validateStock?: boolean;
   isLoading?: boolean;
-  /** Sale Order: qty of each box (by id) pending on other open orders, shown as "Res N". */
+  /** Sale Order: qty of each box (by id) pending on other open orders, shown as "R N" beside Stk. */
   reservedByVariant?: Record<string, { qty: number; tooltip: string }>;
   /** Footer button text (Sale Order: "Add to order"). */
   confirmLabel?: string;
@@ -361,7 +361,7 @@ export function SaleColourSizeMatrixDialog({
                         <tr>
                           <th className="min-w-[110px] bg-slate-700 px-2 py-1.5 text-left text-[13px] font-bold text-white">COLOUR / SIZE</th>
                           {groupRows.map((r) => (
-                            <th key={r.key} className="min-w-[70px] border-l border-slate-600 bg-slate-800 px-1 py-1.5 text-center text-[17px] font-extrabold text-white">
+                            <th key={r.key} className="min-w-[84px] border-l border-slate-600 bg-slate-800 px-1 py-1.5 text-center text-[17px] font-extrabold text-white">
                               {r.size}
                             </th>
                           ))}
@@ -438,30 +438,32 @@ export function SaleColourSizeMatrixDialog({
                                       }
                                     }}
                                   />
-                                  {cell.isCustomSize ? (
-                                    <div className="mt-0.5 text-[12px] font-bold leading-none text-indigo-600" title="New: made with 0 stock on add">
-                                      New
-                                    </div>
-                                  ) : (
-                                    <div
-                                      className={cn("mt-0.5 text-[12px] font-bold leading-none", stock > 0 ? "text-green-600" : "text-red-600")}
-                                      title="Stock now"
-                                      data-testid="sale-matrix-stock"
-                                    >
-                                      Stk {stock.toLocaleString("en-IN")}
-                                    </div>
-                                  )}
-                                  {reservedByVariant?.[cell.id]?.qty ? (
-                                    <div
-                                      className="mx-auto mt-0.5 w-fit cursor-help rounded bg-amber-100 px-1 text-[11px] font-bold leading-tight text-amber-800"
-                                      title={reservedByVariant[cell.id].tooltip}
-                                      data-testid="sale-matrix-reserved"
-                                    >
-                                      Res {reservedByVariant[cell.id].qty}
-                                    </div>
-                                  ) : null}
+                                  {/* Stk and Res on one line, bigger (Tausif, 29 Dec 2026: "increase font size
+                                      res & stock, possible to update 1 row"). */}
+                                  <div className="mt-1 flex items-center justify-center gap-1 whitespace-nowrap text-[14px] font-extrabold leading-none">
+                                    {cell.isCustomSize ? (
+                                      <span className="text-indigo-600" title="New: made with 0 stock on add">New</span>
+                                    ) : (
+                                      <span
+                                        className={stock > 0 ? "text-green-700" : "text-red-600"}
+                                        title="Stock now"
+                                        data-testid="sale-matrix-stock"
+                                      >
+                                        Stk {stock.toLocaleString("en-IN")}
+                                      </span>
+                                    )}
+                                    {reservedByVariant?.[cell.id]?.qty ? (
+                                      <span
+                                        className="cursor-help rounded bg-amber-100 px-1 py-0.5 text-amber-900"
+                                        title={reservedByVariant[cell.id].tooltip}
+                                        data-testid="sale-matrix-reserved"
+                                      >
+                                        R {reservedByVariant[cell.id].qty.toLocaleString("en-IN")}
+                                      </span>
+                                    ) : null}
+                                  </div>
                                   {groupMrps.length > 1 && Number(cell.mrp) > 0 ? (
-                                    <div className="mt-0.5 text-[11px] font-semibold leading-none text-amber-700" data-testid="sale-matrix-cell-mrp">
+                                    <div className="mt-1 text-[13px] font-bold leading-none text-amber-700" data-testid="sale-matrix-cell-mrp">
                                       M {fmtMrp(Number(cell.mrp))}
                                     </div>
                                   ) : null}
