@@ -29,6 +29,10 @@ test("picking a product opens the Sale Bill style size window; qty goes on the o
   await expect(dlg).toBeVisible({ timeout: 30_000 });
   await expect(dlg).toContainText("SHIRT");
   await expect(dlg.getByTestId("sale-matrix-stock")).toHaveText(["Stk 63", "Stk 5", "Stk 4", "Stk 2", "Stk 4"]);
+  // Close × is white on the dark header (Tausif, 29 Dec 2026: "window close sign not show").
+  const close = dlg.getByRole("button", { name: "Close" });
+  await expect(close).toBeVisible();
+  await expect(close).toHaveCSS("color", "rgb(255, 255, 255)");
   await dlg.getByLabel("— size S qty").fill("3");
   await dlg.getByLabel("— size M qty").fill("2");
   await page.screenshot({ path: test.info().outputPath("sale-order-size-window.png") });
