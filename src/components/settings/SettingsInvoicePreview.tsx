@@ -127,6 +127,7 @@ export function SettingsInvoicePreview<T extends SettingsLike>({
           previewTemplate === "wholesale-size-a4-landscape" ||
           previewTemplate === "motas-a4" ||
           previewTemplate === "krunal-a4" ||
+          previewTemplate === "soni-a4" ||
           previewTemplate === "rajhans-a4" ||
           previewTemplate === "ark-wholesale"
         ? "a4"
@@ -140,6 +141,7 @@ export function SettingsInvoicePreview<T extends SettingsLike>({
           previewTemplate === "wholesale-gst-a4" ||
           previewTemplate === "motas-a4" ||
           previewTemplate === "krunal-a4" ||
+          previewTemplate === "soni-a4" ||
           previewTemplate === "rajhans-a4"
         ? "scale(0.78)"
         : previewFormat === "a4"

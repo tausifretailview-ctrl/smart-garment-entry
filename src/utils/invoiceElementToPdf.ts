@@ -171,7 +171,7 @@ async function capturePagedInvoiceTemplatesToPdfBlob(
 ): Promise<Blob | null> {
   const pageEls = Array.from(
     element.querySelectorAll<HTMLElement>(
-      ".retail-erp-invoice-template, .motas-a4-page, .modern-wholesale-page, .krunal-a4-page, .rajhans-a4-page, .wsa4-landscape-page",
+      ".retail-erp-invoice-template, .motas-a4-page, .modern-wholesale-page, .krunal-a4-page, .soni-a4-page, .rajhans-a4-page, .wsa4-landscape-page",
     ),
     // Print-only copies (Krunal A4 DUPLICATE FOR SUPPLIER): the customer's PDF is the original.
   ).filter((el) => el.dataset.pdfSkip !== "true");

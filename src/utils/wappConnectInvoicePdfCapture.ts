@@ -96,6 +96,9 @@ export function applyWappConnectInvoicePdfCloneFixes(
     clonedElement.classList.contains("krunal-a4-page") ||
     clonedElement.classList.contains("krunal-a4-invoice-root") ||
     clonedElement.querySelector(".krunal-a4-invoice-root") ||
+    clonedElement.classList.contains("soni-a4-page") ||
+    clonedElement.classList.contains("soni-a4-invoice-root") ||
+    clonedElement.querySelector(".soni-a4-invoice-root") ||
     clonedElement.classList.contains("rajhans-a4-page") ||
     clonedElement.classList.contains("rajhans-a4-invoice-root") ||
     clonedElement.querySelector(".rajhans-a4-invoice-root")
