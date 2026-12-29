@@ -45,6 +45,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { BulkWhatsAppLink } from "./BulkWhatsAppLink";
+import { MessagePreview, StepTitle } from "./BulkWhatsAppParts";
 import { BulkWhatsAppReport, BulkWhatsAppStats } from "./BulkWhatsAppReport";
 import {
   callBulkWhatsApp,
@@ -74,6 +75,10 @@ import {
 import { BulkWhatsAppContactLists, type PickedContactList } from "./BulkWhatsAppContactLists";
 import { BulkWhatsAppTemplates } from "./BulkWhatsAppTemplates";
 import { SCHEDULE_MAX_DAYS, ScheduledCampaigns, localInput, scheduleTimeOk } from "./BulkWhatsAppScheduled";
+import { useOfficialStatus } from "./official/officialApi";
+import { OfficialSend } from "./official/OfficialSend";
+import { SendModeSwitch } from "./official/SendModeSwitch";
+import { useSendMode, type SendMode } from "./official/useSendMode";
 import { CustomerMasterPicker } from "./CustomerMasterPicker";
 import {
   SLOW_DEFAULT_WINDOW,
@@ -164,7 +169,12 @@ export function BulkWhatsAppWorkspace({
 }) {
   const queryClient = useQueryClient();
 
-  const [linked, setLinked] = useState(false);
+  const [phoneLinked, setLinked] = useState(false);
+  const officialStatus = useOfficialStatus(orgId).data;
+  const [sendMode, setSendMode] = useSendMode(orgId, officialStatus?.available === true);
+  const officialMode = sendMode === "official";
+  /** The checks and contact saving below go through the linked phone, so they rest in official mode. */
+  const linked = phoneLinked && !officialMode;
   const [name, setName] = useState("");
   const [message, setMessage] = useState(() =>
     winBackDays && showCustomerMaster
@@ -359,6 +369,12 @@ export function BulkWhatsAppWorkspace({
 
   /** "Use this message again" from a report: text without the added footer and links, same poster. */
   const reuse = (m: BulkCampaignMessage) => {
+    if (officialMode) {
+      if (onOpenSend) onOpenSend();
+      else window.scrollTo({ top: 0, behavior: "smooth" });
+      toast.info("Pick the approved offer again, add numbers and send.");
+      return;
+    }
     setMessage(stripBulkExtras(m.message ?? ""));
     if (mediaPreview) URL.revokeObjectURL(mediaPreview);
     setMedia(null);
@@ -525,6 +541,16 @@ export function BulkWhatsAppWorkspace({
     setShowRemoved(false);
   };
 
+  const changeSendMode = (next: SendMode) => {
+    if (next === sendMode) return;
+    checkRun.current += 1;
+    setChecking(null);
+    setCheckError(null);
+    stopSavingContacts();
+    setLinked(false);
+    setSendMode(next);
+  };
+
   const insertName = () => {
     const el = messageRef.current;
     const at = el?.selectionStart ?? message.length;
@@ -640,6 +666,301 @@ export function BulkWhatsAppWorkspace({
     }
   };
 
+  const numbersStep = (
+    <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <StepTitle
+        step={2}
+        title="Numbers"
+        hint={contacts.length ? `${contacts.length.toLocaleString("en-IN")} ready to send` : showCustomerMaster ? "Customer Master, Excel, saved list or type" : "Excel, saved list or type"}
+        action={
+          contacts.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1">
+              {checking ? (
+                <span className="flex h-7 items-center rounded-md bg-sky-50 px-2 text-xs font-medium text-sky-700">
+                  <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                  Checking WhatsApp {checking.done}/{checking.total}
+                </span>
+              ) : checkError && unchecked.length ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs"
+                  disabled={!linked || sending}
+                  title={checkError}
+                  onClick={() => setCheckError(null)}
+                >
+                  <ShieldAlert className="mr-1 h-3.5 w-3.5 text-amber-600" /> Check again
+                </Button>
+              ) : linked && !unchecked.length ? (
+                <span className="flex h-7 items-center rounded-md bg-emerald-50 px-2 text-xs font-medium text-emerald-700">
+                  <ShieldCheck className="mr-1 h-3.5 w-3.5" /> All on WhatsApp
+                </span>
+              ) : null}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs"
+                title="Save these numbers under a name, to pick them next time without importing again"
+                onClick={() => setSaveListOpen(true)}
+              >
+                <BookmarkPlus className="mr-1 h-3.5 w-3.5" /> Save list
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs"
+                title="Download these numbers as a contacts file to save them all on the shop phone"
+                onClick={downloadContacts}
+              >
+                <Download className="mr-1 h-3.5 w-3.5" /> Contacts (.vcf)
+              </Button>
+              {officialMode ? null : savingContacts ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 border-sky-200 bg-sky-50 text-xs text-sky-700 hover:bg-sky-100"
+                  title="Stop saving contacts"
+                  onClick={stopSavingContacts}
+                >
+                  <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                  Saving contacts {savingContacts.done}/{savingContacts.total} · Stop
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs"
+                  disabled={!linked || sending || checking !== null}
+                  title={
+                    linked
+                      ? "Save these numbers as contacts in your linked WhatsApp and on that phone"
+                      : "Link your WhatsApp above first"
+                  }
+                  onClick={() => void saveToWhatsApp()}
+                >
+                  <UserPlus className="mr-1 h-3.5 w-3.5" /> Save to WhatsApp
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-7 text-xs text-destructive"
+                onClick={clearContacts}
+              >
+                <Trash2 className="mr-1 h-3.5 w-3.5" /> Clear all
+              </Button>
+            </div>
+          )
+        }
+      />
+      <input
+        ref={excelRef}
+        type="file"
+        accept=".xlsx,.xls,.csv"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void onExcel(f);
+          e.target.value = "";
+        }}
+      />
+      <div className={cn("grid gap-2", showCustomerMaster ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
+        {showCustomerMaster && (
+          <button
+            type="button"
+            onClick={() => setPickerOpen(true)}
+            className="flex w-full items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-left transition hover:border-emerald-300 hover:bg-emerald-50/50"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-700">
+              <Users className="h-5 w-5" />
+            </span>
+            <span>
+              <span className="block text-sm font-semibold text-slate-800">Customer Master</span>
+              <span className="block text-[11px] text-slate-500">Pick your saved customers, or select all</span>
+            </span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => excelRef.current?.click()}
+          className="flex w-full items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-left transition hover:border-emerald-300 hover:bg-emerald-50/50"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+            <FileSpreadsheet className="h-5 w-5" />
+          </span>
+          <span>
+            <span className="block text-sm font-semibold text-slate-800">Import Excel / CSV</span>
+            <span className="block text-[11px] text-slate-500">A Mobile column (and Name for {"{name}"})</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setListsOpen(true)}
+          className="flex w-full items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-left transition hover:border-emerald-300 hover:bg-emerald-50/50"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-violet-700">
+            <ListChecks className="h-5 w-5" />
+          </span>
+          <span>
+            <span className="block text-sm font-semibold text-slate-800">
+              Saved lists{savedListCount ? ` (${savedListCount})` : ""}
+            </span>
+            <span className="block text-[11px] text-slate-500">Pick a list you saved before</span>
+          </span>
+        </button>
+      </div>
+      <p className="text-[11px] text-slate-500">
+        Excel needs a <b>Name</b> and a <b>Mobile</b> column (10-digit or with +91), one customer per row.{" "}
+        <button type="button" className="inline-flex items-center font-medium text-emerald-700 hover:underline" onClick={() => void downloadSampleExcel()}>
+          <Download className="mr-0.5 h-3 w-3" /> Download sample Excel
+        </button>
+      </p>
+      <BulkWhatsAppContactLists
+        organizationId={orgId}
+        listsOpen={listsOpen}
+        onListsOpenChange={setListsOpen}
+        saveOpen={saveListOpen}
+        onSaveOpenChange={setSaveListOpen}
+        current={savedListContacts}
+        onPick={pickContactList}
+      />
+      <p className="text-[11px] text-slate-500">
+        {officialMode
+          ? "Duplicate numbers are removed automatically. Numbers without WhatsApp show as failed in the report, and Meta does not charge for them."
+          : "Duplicate numbers and numbers without WhatsApp are removed automatically."}
+        {optOuts.data ? ` ${optOuts.data.toLocaleString("en-IN")} unsubscribed ${optOuts.data === 1 ? "customer is" : "customers are"} always left out.` : ""}
+      </p>
+      <div className="space-y-1.5">
+        <Label className="text-xs font-medium text-slate-600">Or type numbers, one per line (name optional)</Label>
+        <Textarea
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+          rows={3}
+          className="no-uppercase text-sm"
+          placeholder={"9876543210\nRavi 9123456789"}
+        />
+        <Button type="button" size="sm" variant="secondary" onClick={onTypedAdd} disabled={!typed.trim()}>
+          <Plus className="mr-1 h-4 w-4" /> Add numbers
+        </Button>
+      </div>
+      {!linked && !officialMode && unchecked.length > 0 && (
+        <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">
+          Numbers are checked for WhatsApp once your WhatsApp is linked above.
+        </p>
+      )}
+      {checkError && unchecked.length > 0 && !checking && (
+        <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">
+          {unchecked.length.toLocaleString("en-IN")} {unchecked.length === 1 ? "number was" : "numbers were"} not checked for
+          WhatsApp ({checkError}). Press Check again, or send anyway and they show as failed in the report.
+        </p>
+      )}
+      {removedNoWa.length > 0 && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-2 text-xs text-amber-900">
+          <div className="flex flex-wrap items-center gap-2">
+            <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600" />
+            <span className="flex-1">
+              <b className="tabular-nums">{removedNoWa.length.toLocaleString("en-IN")}</b>{" "}
+              {removedNoWa.length === 1 ? "number has" : "numbers have"} no WhatsApp and {removedNoWa.length === 1 ? "was" : "were"}{" "}
+              removed
+            </span>
+            <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => setShowRemoved((v) => !v)}>
+              {showRemoved ? "Hide" : "Show"}
+            </Button>
+            <Button type="button" size="sm" variant="outline" className="h-6 bg-white px-2 text-xs" onClick={() => addBack(removedNoWa)}>
+              Add back all
+            </Button>
+          </div>
+          {showRemoved && (
+            <div className="mt-2 max-h-40 overflow-auto rounded-md bg-white">
+              {removedNoWa.slice(0, SHOWN_CONTACTS).map((c) => (
+                <div key={c.phone} className="flex items-center gap-2 border-b border-amber-100 px-2 py-1 last:border-0">
+                  <span className="tabular-nums text-slate-800">{formatBulkPhone(c.phone)}</span>
+                  <span className="min-w-0 flex-1 truncate text-slate-500">{c.name ?? ""}</span>
+                  <button type="button" className="font-medium text-emerald-700 hover:underline" onClick={() => addBack([c])}>
+                    Add back
+                  </button>
+                </div>
+              ))}
+              {removedNoWa.length > SHOWN_CONTACTS && (
+                <div className="px-2 py-1 text-slate-500">and {(removedNoWa.length - SHOWN_CONTACTS).toLocaleString("en-IN")} more</div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {unnamedCount > 0 && !officialMode && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-2 text-xs text-slate-600">
+          <span>
+            <b className="tabular-nums">{unnamedCount.toLocaleString("en-IN")}</b> {unnamedCount === 1 ? "number has" : "numbers have"} no
+            name. Type names in the list below, or save them as
+          </span>
+          <Input
+            value={noNamePrefix}
+            onChange={(e) => setNoNamePrefix(e.target.value.slice(0, 60))}
+            onBlur={() => !noNamePrefix.trim() && setNoNamePrefix(DEFAULT_NO_NAME_PREFIX)}
+            className="no-uppercase h-7 w-36 bg-white text-xs"
+          />
+          <span className="text-slate-500">+ last 4 digits, e.g. {contactSaveName({ phone: unnamedExample, name: null }, noNamePrefix)}</span>
+        </div>
+      )}
+      {contacts.length > 0 && (
+        <div className="max-h-64 overflow-auto rounded-lg border border-slate-200">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="sticky top-0 bg-slate-100 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                <th className="w-10 px-2 py-1.5">#</th>
+                <th className="px-2 py-1.5">Mobile</th>
+                <th className="px-2 py-1.5">Name</th>
+                <th className="w-8" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {contacts.slice(0, SHOWN_CONTACTS).map((c, i) => (
+                <tr key={c.phone} className="hover:bg-slate-50">
+                  <td className="px-2 py-1.5 tabular-nums text-slate-400">{i + 1}</td>
+                  <td className="whitespace-nowrap px-2 py-1.5 tabular-nums text-slate-800">{formatBulkPhone(c.phone)}</td>
+                  <td className="px-1 py-0.5">
+                    <input
+                      value={c.name ?? ""}
+                      onChange={(e) => {
+                        const name = e.target.value.slice(0, 100);
+                        setContacts((cur) => cur.map((x) => (x.phone === c.phone ? { ...x, name: name.trim() ? name : null } : x)));
+                      }}
+                      placeholder={contactSaveName({ ...c, name: null }, noNamePrefix)}
+                      title="Name saved in WhatsApp and used for {name}"
+                      className="no-uppercase w-full min-w-[110px] rounded border border-transparent bg-transparent px-1 py-1 text-sm text-slate-700 placeholder:italic placeholder:text-slate-400 hover:border-slate-200 focus:border-emerald-300 focus:bg-white focus:outline-none"
+                    />
+                  </td>
+                  <td className="px-2 py-1.5 text-right">
+                    <button
+                      type="button"
+                      className="text-slate-400 hover:text-destructive"
+                      title="Remove"
+                      onClick={() => setContacts(contacts.filter((x) => x.phone !== c.phone))}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {contacts.length > SHOWN_CONTACTS && (
+            <div className="border-t px-2 py-1.5 text-xs text-slate-500">
+              and {(contacts.length - SHOWN_CONTACTS).toLocaleString("en-IN")} more
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+
   return (
     <div className="flex min-h-full w-full flex-col gap-3 bg-gradient-to-br from-slate-50 via-white to-emerald-50/40 px-2 py-3 sm:px-4">
       {showTitle && (
@@ -659,6 +980,19 @@ export function BulkWhatsAppWorkspace({
       <BulkWhatsAppStats organizationId={orgId} />
 
       {view !== "reports" && (
+      <>
+      {officialStatus?.available && <SendModeSwitch mode={sendMode} onChange={changeSendMode} />}
+      {officialMode && officialStatus?.available ? (
+        <OfficialSend
+          organizationId={orgId}
+          status={officialStatus}
+          contacts={contacts}
+          numbersStep={numbersStep}
+          previewTopClass={previewTopClass}
+          onSent={clearContacts}
+          onOpenReports={onOpenReports}
+        />
+      ) : (
       <>
       <BulkWhatsAppLink organizationId={orgId} onChange={setLinked} />
 
@@ -814,297 +1148,7 @@ export function BulkWhatsAppWorkspace({
           </div>
         </section>
 
-        {/* Step 2: numbers */}
-        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <StepTitle
-            step={2}
-            title="Numbers"
-            hint={contacts.length ? `${contacts.length.toLocaleString("en-IN")} ready to send` : showCustomerMaster ? "Customer Master, Excel, saved list or type" : "Excel, saved list or type"}
-            action={
-              contacts.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1">
-                  {checking ? (
-                    <span className="flex h-7 items-center rounded-md bg-sky-50 px-2 text-xs font-medium text-sky-700">
-                      <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
-                      Checking WhatsApp {checking.done}/{checking.total}
-                    </span>
-                  ) : checkError && unchecked.length ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-xs"
-                      disabled={!linked || sending}
-                      title={checkError}
-                      onClick={() => setCheckError(null)}
-                    >
-                      <ShieldAlert className="mr-1 h-3.5 w-3.5 text-amber-600" /> Check again
-                    </Button>
-                  ) : linked && !unchecked.length ? (
-                    <span className="flex h-7 items-center rounded-md bg-emerald-50 px-2 text-xs font-medium text-emerald-700">
-                      <ShieldCheck className="mr-1 h-3.5 w-3.5" /> All on WhatsApp
-                    </span>
-                  ) : null}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs"
-                    title="Save these numbers under a name, to pick them next time without importing again"
-                    onClick={() => setSaveListOpen(true)}
-                  >
-                    <BookmarkPlus className="mr-1 h-3.5 w-3.5" /> Save list
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs"
-                    title="Download these numbers as a contacts file to save them all on the shop phone"
-                    onClick={downloadContacts}
-                  >
-                    <Download className="mr-1 h-3.5 w-3.5" /> Contacts (.vcf)
-                  </Button>
-                  {savingContacts ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-7 border-sky-200 bg-sky-50 text-xs text-sky-700 hover:bg-sky-100"
-                      title="Stop saving contacts"
-                      onClick={stopSavingContacts}
-                    >
-                      <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
-                      Saving contacts {savingContacts.done}/{savingContacts.total} · Stop
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-xs"
-                      disabled={!linked || sending || checking !== null}
-                      title={
-                        linked
-                          ? "Save these numbers as contacts in your linked WhatsApp and on that phone"
-                          : "Link your WhatsApp above first"
-                      }
-                      onClick={() => void saveToWhatsApp()}
-                    >
-                      <UserPlus className="mr-1 h-3.5 w-3.5" /> Save to WhatsApp
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="h-7 text-xs text-destructive"
-                    onClick={clearContacts}
-                  >
-                    <Trash2 className="mr-1 h-3.5 w-3.5" /> Clear all
-                  </Button>
-                </div>
-              )
-            }
-          />
-          <input
-            ref={excelRef}
-            type="file"
-            accept=".xlsx,.xls,.csv"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void onExcel(f);
-              e.target.value = "";
-            }}
-          />
-          <div className={cn("grid gap-2", showCustomerMaster ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
-            {showCustomerMaster && (
-              <button
-                type="button"
-                onClick={() => setPickerOpen(true)}
-                className="flex w-full items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-left transition hover:border-emerald-300 hover:bg-emerald-50/50"
-              >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-700">
-                  <Users className="h-5 w-5" />
-                </span>
-                <span>
-                  <span className="block text-sm font-semibold text-slate-800">Customer Master</span>
-                  <span className="block text-[11px] text-slate-500">Pick your saved customers, or select all</span>
-                </span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => excelRef.current?.click()}
-              className="flex w-full items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-left transition hover:border-emerald-300 hover:bg-emerald-50/50"
-            >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
-                <FileSpreadsheet className="h-5 w-5" />
-              </span>
-              <span>
-                <span className="block text-sm font-semibold text-slate-800">Import Excel / CSV</span>
-                <span className="block text-[11px] text-slate-500">A Mobile column (and Name for {"{name}"})</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setListsOpen(true)}
-              className="flex w-full items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-left transition hover:border-emerald-300 hover:bg-emerald-50/50"
-            >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-violet-100 text-violet-700">
-                <ListChecks className="h-5 w-5" />
-              </span>
-              <span>
-                <span className="block text-sm font-semibold text-slate-800">
-                  Saved lists{savedListCount ? ` (${savedListCount})` : ""}
-                </span>
-                <span className="block text-[11px] text-slate-500">Pick a list you saved before</span>
-              </span>
-            </button>
-          </div>
-          <p className="text-[11px] text-slate-500">
-            Excel needs a <b>Name</b> and a <b>Mobile</b> column (10-digit or with +91), one customer per row.{" "}
-            <button type="button" className="inline-flex items-center font-medium text-emerald-700 hover:underline" onClick={() => void downloadSampleExcel()}>
-              <Download className="mr-0.5 h-3 w-3" /> Download sample Excel
-            </button>
-          </p>
-          <BulkWhatsAppContactLists
-            organizationId={orgId}
-            listsOpen={listsOpen}
-            onListsOpenChange={setListsOpen}
-            saveOpen={saveListOpen}
-            onSaveOpenChange={setSaveListOpen}
-            current={savedListContacts}
-            onPick={pickContactList}
-          />
-          <p className="text-[11px] text-slate-500">
-            Duplicate numbers and numbers without WhatsApp are removed automatically.
-            {optOuts.data ? ` ${optOuts.data.toLocaleString("en-IN")} unsubscribed ${optOuts.data === 1 ? "customer is" : "customers are"} always left out.` : ""}
-          </p>
-          <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-slate-600">Or type numbers, one per line (name optional)</Label>
-            <Textarea
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-              rows={3}
-              className="no-uppercase text-sm"
-              placeholder={"9876543210\nRavi 9123456789"}
-            />
-            <Button type="button" size="sm" variant="secondary" onClick={onTypedAdd} disabled={!typed.trim()}>
-              <Plus className="mr-1 h-4 w-4" /> Add numbers
-            </Button>
-          </div>
-          {!linked && unchecked.length > 0 && (
-            <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">
-              Numbers are checked for WhatsApp once your WhatsApp is linked above.
-            </p>
-          )}
-          {checkError && unchecked.length > 0 && !checking && (
-            <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">
-              {unchecked.length.toLocaleString("en-IN")} {unchecked.length === 1 ? "number was" : "numbers were"} not checked for
-              WhatsApp ({checkError}). Press Check again, or send anyway and they show as failed in the report.
-            </p>
-          )}
-          {removedNoWa.length > 0 && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-2 text-xs text-amber-900">
-              <div className="flex flex-wrap items-center gap-2">
-                <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600" />
-                <span className="flex-1">
-                  <b className="tabular-nums">{removedNoWa.length.toLocaleString("en-IN")}</b>{" "}
-                  {removedNoWa.length === 1 ? "number has" : "numbers have"} no WhatsApp and {removedNoWa.length === 1 ? "was" : "were"}{" "}
-                  removed
-                </span>
-                <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => setShowRemoved((v) => !v)}>
-                  {showRemoved ? "Hide" : "Show"}
-                </Button>
-                <Button type="button" size="sm" variant="outline" className="h-6 bg-white px-2 text-xs" onClick={() => addBack(removedNoWa)}>
-                  Add back all
-                </Button>
-              </div>
-              {showRemoved && (
-                <div className="mt-2 max-h-40 overflow-auto rounded-md bg-white">
-                  {removedNoWa.slice(0, SHOWN_CONTACTS).map((c) => (
-                    <div key={c.phone} className="flex items-center gap-2 border-b border-amber-100 px-2 py-1 last:border-0">
-                      <span className="tabular-nums text-slate-800">{formatBulkPhone(c.phone)}</span>
-                      <span className="min-w-0 flex-1 truncate text-slate-500">{c.name ?? ""}</span>
-                      <button type="button" className="font-medium text-emerald-700 hover:underline" onClick={() => addBack([c])}>
-                        Add back
-                      </button>
-                    </div>
-                  ))}
-                  {removedNoWa.length > SHOWN_CONTACTS && (
-                    <div className="px-2 py-1 text-slate-500">and {(removedNoWa.length - SHOWN_CONTACTS).toLocaleString("en-IN")} more</div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-          {unnamedCount > 0 && (
-            <div className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-2 text-xs text-slate-600">
-              <span>
-                <b className="tabular-nums">{unnamedCount.toLocaleString("en-IN")}</b> {unnamedCount === 1 ? "number has" : "numbers have"} no
-                name. Type names in the list below, or save them as
-              </span>
-              <Input
-                value={noNamePrefix}
-                onChange={(e) => setNoNamePrefix(e.target.value.slice(0, 60))}
-                onBlur={() => !noNamePrefix.trim() && setNoNamePrefix(DEFAULT_NO_NAME_PREFIX)}
-                className="no-uppercase h-7 w-36 bg-white text-xs"
-              />
-              <span className="text-slate-500">+ last 4 digits, e.g. {contactSaveName({ phone: unnamedExample, name: null }, noNamePrefix)}</span>
-            </div>
-          )}
-          {contacts.length > 0 && (
-            <div className="max-h-64 overflow-auto rounded-lg border border-slate-200">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="sticky top-0 bg-slate-100 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                    <th className="w-10 px-2 py-1.5">#</th>
-                    <th className="px-2 py-1.5">Mobile</th>
-                    <th className="px-2 py-1.5">Name</th>
-                    <th className="w-8" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {contacts.slice(0, SHOWN_CONTACTS).map((c, i) => (
-                    <tr key={c.phone} className="hover:bg-slate-50">
-                      <td className="px-2 py-1.5 tabular-nums text-slate-400">{i + 1}</td>
-                      <td className="whitespace-nowrap px-2 py-1.5 tabular-nums text-slate-800">{formatBulkPhone(c.phone)}</td>
-                      <td className="px-1 py-0.5">
-                        <input
-                          value={c.name ?? ""}
-                          onChange={(e) => {
-                            const name = e.target.value.slice(0, 100);
-                            setContacts((cur) => cur.map((x) => (x.phone === c.phone ? { ...x, name: name.trim() ? name : null } : x)));
-                          }}
-                          placeholder={contactSaveName({ ...c, name: null }, noNamePrefix)}
-                          title="Name saved in WhatsApp and used for {name}"
-                          className="no-uppercase w-full min-w-[110px] rounded border border-transparent bg-transparent px-1 py-1 text-sm text-slate-700 placeholder:italic placeholder:text-slate-400 hover:border-slate-200 focus:border-emerald-300 focus:bg-white focus:outline-none"
-                        />
-                      </td>
-                      <td className="px-2 py-1.5 text-right">
-                        <button
-                          type="button"
-                          className="text-slate-400 hover:text-destructive"
-                          title="Remove"
-                          onClick={() => setContacts(contacts.filter((x) => x.phone !== c.phone))}
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {contacts.length > SHOWN_CONTACTS && (
-                <div className="border-t px-2 py-1.5 text-xs text-slate-500">
-                  and {(contacts.length - SHOWN_CONTACTS).toLocaleString("en-IN")} more
-                </div>
-              )}
-            </div>
-          )}
-        </section>
+        {numbersStep}
       </div>
 
         <aside className={cn("space-y-3 lg:sticky", previewTopClass)}>
@@ -1319,6 +1363,8 @@ export function BulkWhatsAppWorkspace({
       </div>
       </>
       )}
+      </>
+      )}
 
       {view !== "send" && (
         <BulkWhatsAppReport organizationId={orgId} userId={userId} fullPage={view === "reports"} onReuse={reuse} />
@@ -1378,23 +1424,6 @@ export function BulkWhatsAppWorkspace({
   );
 }
 
-function StepTitle({ step, title, hint, action }: { step: number; title: string; hint: string; action?: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="flex items-center gap-2.5">
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-xs font-bold text-white shadow-sm">
-          {step}
-        </span>
-        <div>
-          <div className="text-base font-semibold leading-tight text-slate-900">{title}</div>
-          <div className="text-[11px] text-slate-500">{hint}</div>
-        </div>
-      </div>
-      {action}
-    </div>
-  );
-}
-
 const LINK_FIELDS: { key: keyof BulkLinks; label: string; placeholder: string; icon: ReactNode; tone: string }[] = [
   { key: "call", label: "Call now", placeholder: "Shop mobile, e.g. 9876543210", icon: <Phone className="h-3.5 w-3.5" />, tone: "bg-sky-100 text-sky-700" },
   { key: "enquire", label: "Enquire now", placeholder: "WhatsApp number for enquiries", icon: <MessageCircle className="h-3.5 w-3.5" />, tone: "bg-emerald-100 text-emerald-700" },
@@ -1444,52 +1473,4 @@ function LinksEditor({ links, onChange }: { links: BulkLinks; onChange: (next: B
       </div>
     </div>
   );
-}
-
-/** WhatsApp-style chat preview of the first customer's message. */
-function MessagePreview({ text, mediaName, mediaPreview }: { text: string; mediaName: string | null; mediaPreview: string | null }) {
-  const empty = !text.trim() && !mediaName;
-  return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex items-center gap-2 bg-[#075e54] px-3 py-2 text-white">
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/20">
-          <Users className="h-4 w-4" />
-        </span>
-        <div className="leading-tight">
-          <div className="text-sm font-semibold">Preview</div>
-          <div className="text-[10px] text-white/75">How the first customer sees it</div>
-        </div>
-      </div>
-      <div className="min-h-[220px] overflow-auto bg-[#efeae2] p-3 lg:max-h-[calc(100dvh-22rem)]">
-        {empty ? (
-          <p className="pt-16 text-center text-xs text-slate-500">Write a message or attach a poster to see the preview</p>
-        ) : (
-          <div className="ml-auto max-w-[92%] rounded-lg rounded-tr-none bg-[#d9fdd3] p-1.5 text-sm shadow-sm">
-            {mediaPreview ? (
-              <img src={mediaPreview} alt="" className="mb-1 w-full rounded object-cover" />
-            ) : mediaName ? (
-              <div className="mb-1 flex items-center gap-2 rounded bg-white/70 p-2 text-xs text-slate-700">
-                <FileText className="h-5 w-5 shrink-0 text-slate-500" />
-                <span className="truncate">{mediaName}</span>
-              </div>
-            ) : null}
-            <div className="whitespace-pre-wrap break-words px-1 text-slate-800">{renderWhatsAppText(text)}</div>
-            <div className="mt-0.5 flex items-center justify-end gap-1 px-1 text-[10px] text-slate-500">
-              {format(new Date(), "hh:mm a")} <CheckCheck className="h-3 w-3 text-sky-500" />
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** *bold*, _italic_ and links shown roughly as WhatsApp shows them. */
-function renderWhatsAppText(text: string): ReactNode[] {
-  return text.split(/(\*[^*\n]+\*|_[^_\n]+_|https?:\/\/\S+)/g).map((part, i) => {
-    if (/^\*[^*\n]+\*$/.test(part)) return <b key={i}>{part.slice(1, -1)}</b>;
-    if (/^_[^_\n]+_$/.test(part)) return <i key={i}>{part.slice(1, -1)}</i>;
-    if (/^https?:\/\//.test(part)) return <span key={i} className="break-all text-sky-700 underline">{part}</span>;
-    return part;
-  });
 }

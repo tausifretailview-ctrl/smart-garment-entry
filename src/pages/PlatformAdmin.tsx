@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/pagination";
 import { StockReconciliation } from "@/components/StockReconciliation";
 import { PlatformWhatsAppSettings } from "@/components/PlatformWhatsAppSettings";
+import { PlatformOfficialWhatsApp } from "@/components/PlatformOfficialWhatsApp";
 import { PlatformWhatsAppLogs } from "@/components/PlatformWhatsAppLogs";
 import { PlatformWhatsAppShops } from "@/components/PlatformWhatsAppShops";
 import { PlatformSupportTokens } from "@/components/PlatformSupportTokens";
@@ -1183,7 +1184,12 @@ export default function PlatformAdmin() {
 
           {/* WhatsApp Tab */}
           <TabsContent value="whatsapp" forceMount className={STICKY_TAB_CONTENT_CLASS}>
-            {visitedTabs.has("whatsapp") && <PlatformWhatsAppSettings />}
+            {visitedTabs.has("whatsapp") && (
+              <div className="space-y-4">
+                <PlatformOfficialWhatsApp organizations={organizations} />
+                <PlatformWhatsAppSettings />
+              </div>
+            )}
           </TabsContent>
 
           {/* WhatsApp Logs Tab */}

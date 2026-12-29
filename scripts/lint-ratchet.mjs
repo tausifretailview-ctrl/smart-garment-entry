@@ -11,9 +11,14 @@ const RULE = "@typescript-eslint/no-floating-promises";
 const BASELINE_FILE = ".eslint-floating-promises-baseline.json";
 const baseline = JSON.parse(readFileSync(BASELINE_FILE, "utf8"));
 
+// The rule needs type information, and no tsconfig covers the edge functions: they only ever gave a
+// parse error each, but looking for their project took most of this step (over 13 minutes on a slow
+// runner, past the job's limit, 29 Dec 2026).
+const NOT_IN_A_TSCONFIG = "supabase/functions/**";
+
 let raw = "";
 try {
-  raw = execFileSync("npx", ["eslint", ".", "-f", "json"], {
+  raw = execFileSync("npx", ["eslint", ".", "-f", "json", "--ignore-pattern", NOT_IN_A_TSCONFIG], {
     encoding: "utf8",
     maxBuffer: 256 * 1024 * 1024,
   });
