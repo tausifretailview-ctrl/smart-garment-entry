@@ -244,8 +244,9 @@ $function$;
 COMMENT ON FUNCTION public.generate_sale_order_number(uuid) IS
   'Race-safe sale order number per organization in the format from settings.sale_settings.sale_order_numbering_format (default SO/YY-YY/N) starting at sale_order_series_start. SQL 236.';
 
-REVOKE EXECUTE ON FUNCTION public.sale_order_number_parts(uuid) FROM PUBLIC, anon;
-REVOKE EXECUTE ON FUNCTION public.sale_order_number_live_max(uuid, text, text) FROM PUBLIC, anon;
+-- Helpers have no shop check of their own: only peek / generate call them, never a login.
+REVOKE EXECUTE ON FUNCTION public.sale_order_number_parts(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.sale_order_number_live_max(uuid, text, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.sale_order_number_parts(uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.sale_order_number_live_max(uuid, text, text) TO service_role;
 
