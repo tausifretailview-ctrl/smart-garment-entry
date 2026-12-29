@@ -3303,7 +3303,7 @@ export const ProductEntryDialog = ({
         return true;
       });
       if (uniqueNewColors.length > 0) {
-        setFormData({ ...formData, colors: [...formData.colors, ...uniqueNewColors] });
+        setFormData((prev) => ({ ...prev, colors: [...prev.colors, ...uniqueNewColors] }));
         if (currentOrganization?.id) {
           const orgId = currentOrganization.id;
           const cache = loadProductSuggestionCache(orgId);
@@ -3321,10 +3321,10 @@ export const ProductEntryDialog = ({
   };
 
   const handleRemoveColor = (colorToRemove: string) => {
-    setFormData({
-      ...formData,
-      colors: formData.colors.filter(c => c !== colorToRemove),
-    });
+    setFormData((prev) => ({
+      ...prev,
+      colors: prev.colors.filter(c => c !== colorToRemove),
+    }));
   };
 
   // Mobile ERP: open IMEI scan dialog (serialized products only)
@@ -3518,8 +3518,8 @@ export const ProductEntryDialog = ({
                           setVariants([]);
                           if (!isService) setVariantRebuildTick((n) => n + 1);
                         }
-                        setFormData({
-                          ...formData,
+                        setFormData((prev) => ({
+                          ...prev,
                           product_type: pt.value as ProductType,
                           default_pur_price: isService ? 1 : formData.default_pur_price,
                           default_sale_price: isService ? 1 : formData.default_sale_price,
@@ -3528,7 +3528,7 @@ export const ProductEntryDialog = ({
                           ...(leavingLocalItem
                             ? { requires_imei: getRequiresImeiFormDefault(formData.category) }
                             : {}),
-                        });
+                        }));
                       }}
                       className={`flex items-center gap-2 px-3 py-2 rounded-lg border-[1.5px] cursor-pointer transition-all duration-200 text-left ${
                         isActive
@@ -3548,13 +3548,13 @@ export const ProductEntryDialog = ({
                       title="Local item without a maker barcode: no IMEI, barcode generated automatically"
                       onClick={() => {
                         setMobileLocalItem(true);
-                        setFormData({
-                          ...formData,
+                        setFormData((prev) => ({
+                          ...prev,
                           product_type: "goods",
                           requires_imei: false,
                           default_pur_price: formData.product_type === "service" ? undefined : formData.default_pur_price,
                           default_sale_price: formData.product_type === "service" ? undefined : formData.default_sale_price,
-                        });
+                        }));
                       }}
                       className={`flex items-center gap-2 px-3 py-2 rounded-lg border-[1.5px] cursor-pointer transition-all duration-200 text-left ${
                         mobileLocalItem
@@ -3714,7 +3714,7 @@ export const ProductEntryDialog = ({
                       value={formData.product_name}
                       onChange={(product_name) => {
                         productNameTouchedRef.current = true;
-                        setFormData({ ...formData, product_name });
+                        setFormData((prev) => ({ ...prev, product_name }));
                       }}
                       onValueCommitted={(product_name) => commitPreviousValue("productNames", product_name)}
                       onOptionPicked={(picked) => {
@@ -3735,13 +3735,13 @@ export const ProductEntryDialog = ({
                       id="category"
                       value={formData.category}
                       onChange={(category) =>
-                        setFormData({
-                          ...formData,
+                        setFormData((prev) => ({
+                          ...prev,
                           category,
                           ...(mobileERPMode?.enabled
                             ? { requires_imei: getRequiresImeiFormDefault(category) }
                             : {}),
-                        })
+                        }))
                       }
                       onValueCommitted={(category) => commitPreviousValue("categories", category)}
                       options={categories}
@@ -3765,7 +3765,7 @@ export const ProductEntryDialog = ({
                       id="requires_imei"
                       checked={formData.requires_imei !== false}
                       onCheckedChange={(checked) =>
-                        setFormData({ ...formData, requires_imei: checked })
+                        setFormData((prev) => ({ ...prev, requires_imei: checked }))
                       }
                     />
                   </div>
@@ -3777,7 +3777,7 @@ export const ProductEntryDialog = ({
                     <FreeTextFieldCombobox
                       id="brand"
                       value={formData.brand}
-                      onChange={(brand) => setFormData({ ...formData, brand })}
+                      onChange={(brand) => setFormData((prev) => ({ ...prev, brand }))}
                       onValueCommitted={(brand) => commitPreviousValue("brands", brand)}
                       options={brands}
                       placeholder="Brand"
@@ -3792,7 +3792,7 @@ export const ProductEntryDialog = ({
                     <FreeTextFieldCombobox
                       id="style"
                       value={formData.style}
-                      onChange={(style) => setFormData({ ...formData, style })}
+                      onChange={(style) => setFormData((prev) => ({ ...prev, style }))}
                       onValueCommitted={(style) => commitPreviousValue("styles", style)}
                       options={styles}
                       placeholder="Style"
@@ -3807,7 +3807,7 @@ export const ProductEntryDialog = ({
                   <FreeTextFieldCombobox
                     id="hsn_code"
                     value={formData.hsn_code}
-                    onChange={(hsn_code) => setFormData({ ...formData, hsn_code })}
+                    onChange={(hsn_code) => setFormData((prev) => ({ ...prev, hsn_code }))}
                     onValueCommitted={(hsn_code) => commitPreviousValue("hsnCodes", hsn_code)}
                     options={hsnCodes}
                     placeholder="HSN Code"
@@ -3906,7 +3906,7 @@ export const ProductEntryDialog = ({
                   <Label htmlFor="uom">Unit (UOM)</Label>
                   <Select
                     value={formData.uom}
-                    onValueChange={(value) => setFormData({ ...formData, uom: value })}
+                    onValueChange={(value) => setFormData((prev) => ({ ...prev, uom: value }))}
                   >
                     <SelectTrigger id="uom" onKeyDown={handleSelectEnterAsTab}>
                       <SelectValue />
@@ -3954,7 +3954,7 @@ export const ProductEntryDialog = ({
                           );
                         }
                       }
-                      setFormData({ ...formData, ...updates });
+                      setFormData((prev) => ({ ...prev, ...updates }));
                     }}
                     onKeyDown={handleEnterAsTab}
                     placeholder="0"
@@ -3984,8 +3984,8 @@ export const ProductEntryDialog = ({
                           markupPercent: mk,
                           saleDiscPercent: !isNaN(disc) ? disc : 0,
                         });
-                        setFormData({
-                          ...formData,
+                        setFormData((prev) => ({
+                          ...prev,
                           ...(showMrp && priced.mrp != null ? { default_mrp: priced.mrp } : {}),
                           default_sale_price: priced.salePrice,
                           sale_gst_percent: resolveGarmentGstForLine(
@@ -3994,7 +3994,7 @@ export const ProductEntryDialog = ({
                             formData.sale_gst_percent,
                             garmentGstSettings,
                           ),
-                        });
+                        }));
                       }
                     }}
                     onKeyDown={handleEnterAsTab}
@@ -4031,7 +4031,7 @@ export const ProductEntryDialog = ({
                             setMarkupPercent((((mrp - purPrice) / purPrice) * 100).toFixed(2));
                           }
                         }
-                        setFormData({ ...formData, ...updates });
+                        setFormData((prev) => ({ ...prev, ...updates }));
                       }}
                       onKeyDown={handleEnterAsTab}
                       placeholder="MRP"
@@ -4057,8 +4057,8 @@ export const ProductEntryDialog = ({
                         const mrp = formData.default_mrp;
                         if (mrp != null && mrp > 0) {
                           const salePrice = calcSaleFromMrp(mrp, !isNaN(disc) ? disc : 0);
-                          setFormData({
-                            ...formData,
+                          setFormData((prev) => ({
+                            ...prev,
                             default_sale_price: salePrice,
                             sale_gst_percent: resolveGarmentGstForLine(
                               salePrice,
@@ -4066,7 +4066,7 @@ export const ProductEntryDialog = ({
                               formData.sale_gst_percent,
                               garmentGstSettings,
                             ),
-                          });
+                          }));
                         }
                       }}
                       onKeyDown={handleEnterAsTab}
@@ -4094,7 +4094,7 @@ export const ProductEntryDialog = ({
                         formData.sale_gst_percent,
                         garmentGstSettings,
                       );
-                      setFormData({ ...formData, default_sale_price: salePrice, sale_gst_percent: newGst });
+                      setFormData((prev) => ({ ...prev, default_sale_price: salePrice, sale_gst_percent: newGst }));
                       // When MRP chain is on, Markup tracks MRP↔Pur (not Sale). Do not reverse-fill MRP;
                       // show the Sale Disc % this sale price gives off MRP (1500 → 1300 = 13.33%).
                       if (showMrp) {
@@ -4162,10 +4162,10 @@ export const ProductEntryDialog = ({
                       type="number"
                       placeholder="0"
                       value={formData.default_pur_discount ?? ""}
-                      onChange={(e) => setFormData({
-                        ...formData,
-                        default_pur_discount: e.target.value ? Number(e.target.value) : undefined
-                      })}
+                      onChange={(e) => {
+                        const default_pur_discount = e.target.value ? Number(e.target.value) : undefined;
+                        setFormData((prev) => ({ ...prev, default_pur_discount }));
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === "Enter") {
                           e.preventDefault();
@@ -4186,10 +4186,10 @@ export const ProductEntryDialog = ({
                       type="number"
                       placeholder="0"
                       value={formData.default_sale_discount ?? ""}
-                      onChange={(e) => setFormData({
-                        ...formData,
-                        default_sale_discount: e.target.value ? Number(e.target.value) : undefined
-                      })}
+                      onChange={(e) => {
+                        const default_sale_discount = e.target.value ? Number(e.target.value) : undefined;
+                        setFormData((prev) => ({ ...prev, default_sale_discount }));
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === "Enter") {
                           e.preventDefault();
@@ -4517,7 +4517,7 @@ export const ProductEntryDialog = ({
                           <Select
                             value={formData.size_group_id}
                             onValueChange={(value) => {
-                              setFormData({ ...formData, size_group_id: value });
+                              setFormData((prev) => ({ ...prev, size_group_id: value }));
                               const group = resolveSizeGroup(value);
                               setSelectedSizes(group ? [...group.sizes] : []);
                               if (hideOpeningQty) {
@@ -4567,7 +4567,7 @@ export const ProductEntryDialog = ({
                     <Select
                       value={formData.size_group_id}
                       onValueChange={(value) => {
-                        setFormData({ ...formData, size_group_id: value });
+                        setFormData((prev) => ({ ...prev, size_group_id: value }));
                         const group = resolveSizeGroup(value);
                         setSelectedSizes(group ? [...group.sizes] : []);
                         // Clear variants so useEffect regenerates them for new group
