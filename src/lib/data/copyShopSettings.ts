@@ -30,6 +30,8 @@ export const SALE_KEYS_KEPT_PER_SHOP: ReadonlyArray<string> = [
   "pos_series_start",
   "invoice_numbering_format",
   "pos_numbering_format",
+  "sale_order_numbering_format",
+  "sale_order_series_start",
   "active_discount_scheme_id",
   "einvoice_settings",
   // Pine Labs card machine: each shop has its own machine and switches it on itself.

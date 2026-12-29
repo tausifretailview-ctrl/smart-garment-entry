@@ -3,6 +3,7 @@ import {
   isMissingSaleOrderNumberRpc,
   isSaleOrderNumberConflict,
   saleOrderFyPrefixIst,
+  previewSaleOrderNumber,
 } from "./saleOrderNumber";
 
 describe("isSaleOrderNumberConflict", () => {
@@ -45,5 +46,25 @@ describe("saleOrderFyPrefixIst", () => {
   it("uses IST April–March like generate_sale_order_number", () => {
     expect(saleOrderFyPrefixIst(new Date("2026-06-15T12:00:00Z"))).toBe("SO/26-27/");
     expect(saleOrderFyPrefixIst(new Date("2026-01-15T12:00:00Z"))).toBe("SO/25-26/");
+  });
+});
+
+describe("previewSaleOrderNumber", () => {
+  const dec = new Date("2026-12-29T09:00:00Z");
+  it("blank format keeps SO/YY-YY/N", () => {
+    expect(previewSaleOrderNumber("", "", dec)).toBe("SO/26-27/1");
+  });
+  it("plain number starting at 1", () => {
+    expect(previewSaleOrderNumber("{N}", "1", dec)).toBe("1");
+  });
+  it("prefix without placeholder adds the number at the end", () => {
+    expect(previewSaleOrderNumber("ORD-", "500", dec)).toBe("ORD-500");
+  });
+  it("pads with {###} and takes last digits of a typed full number", () => {
+    expect(previewSaleOrderNumber("SO/{FY}/{###}", "SO/26-27/7", dec)).toBe("SO/26-27/007");
+    expect(previewSaleOrderNumber("SO/{FY}/{###}", "1234", dec)).toBe("SO/26-27/1234");
+  });
+  it("month and year placeholders", () => {
+    expect(previewSaleOrderNumber("SO-{YYYY}{MM}-{N}", "", dec)).toBe("SO-202612-1");
   });
 });

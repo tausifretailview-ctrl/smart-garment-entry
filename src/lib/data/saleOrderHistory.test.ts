@@ -43,4 +43,11 @@ describe("notesNameOrder", () => {
     expect(notesNameOrder("Converted from Sale Orders SO/26-27/3, SO/26-27/4", "SO/26-27/3")).toBe(true);
     expect(notesNameOrder("Converted from Sale Order SO/26-27/30", "SO/26-27/3")).toBe(false);
   });
+  it("a plain number counts only in the converted-from list", () => {
+    expect(notesNameOrder("Converted from Sale Order 1", "1")).toBe(true);
+    expect(notesNameOrder("Converted from Sale Orders 3, 1", "1")).toBe(true);
+    expect(notesNameOrder("Converted from Sale Order 11", "1")).toBe(false);
+    expect(notesNameOrder("Converted from Sale Order ORD-1", "1")).toBe(false);
+    expect(notesNameOrder("Send 1 box extra", "1")).toBe(false);
+  });
 });
