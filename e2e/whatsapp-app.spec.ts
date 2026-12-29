@@ -432,3 +432,28 @@ test("group owner: each shop's messages today, and a shop that is logged out", a
   await expect(page.getByTestId("wa-shops")).toContainText("Demo Kids Wear");
   await shot(page, "27_change_shop");
 });
+
+test("the way in: a QR code on the computer, and the owner app's Menu, with Back to the Menu", async ({ page, backend }) => {
+  shop(backend, { bulk: true });
+  await whatsAppServer(page, backend);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const slug = `/${E2E_ORG_SLUG}`;
+  const dialog = page.getByTestId("wa-phone-app-dialog");
+  for (const [name, path] of [["28_logs_qr", "/whatsapp-logs"], ["29_bulk_qr", "/bulk-whatsapp"]] as const) {
+    await page.goto(slug + path);
+    await page.getByRole("button", { name: "Phone app" }).filter({ visible: true }).first().click({ timeout: 60_000 });
+    await expect(dialog).toContainText(`${slug}/whatsapp-app`);
+    await expect(dialog.getByRole("img", { name: "QR code of the phone app link" })).toBeVisible();
+    await shot(page, name);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${slug}/mobile-more`);
+  await page.getByRole("button", { name: "WhatsApp", exact: true }).click({ timeout: 60_000 });
+  await expect(page.getByTestId("wa-home")).toBeVisible({ timeout: 60_000 });
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`${slug}/mobile-more$`));
+  await shot(page, "30_owner_menu");
+});
