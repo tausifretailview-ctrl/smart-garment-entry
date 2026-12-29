@@ -1,5 +1,5 @@
 import { heldCartFromSale } from "@/utils/posHoldBill";
-import { CodStatusChip, useCodPendingSummary } from "@/components/CodStatusChip";
+import { CodStatusChip } from "@/components/CodStatusChip";
 import { isCashOnDeliveryEnabled } from "@/utils/cashOnDelivery";
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { reportIfFails } from "@/lib/reportIfFails";
@@ -746,9 +746,8 @@ const POSDashboard = () => {
 
   // Get item display settings from settings
   const saleSettings = settings?.sale_settings as any;
-  // Settings → Sale "Cash on Delivery option": COD filter and the "COD to collect" bar.
+  // Settings → Sale "Cash on Delivery option": COD chip and the Cash on Delivery method filter.
   const codEnabled = isCashOnDeliveryEnabled(saleSettings);
-  const { data: codPending } = useCodPendingSummary(currentOrganization?.id, "pos", codEnabled);
   const showItemBrand = saleSettings?.show_item_brand ?? false;
   const showItemColor = saleSettings?.show_item_color ?? false;
   const showItemStyle = saleSettings?.show_item_style ?? false;
@@ -3896,22 +3895,6 @@ const POSDashboard = () => {
             )}
           </div>
         </div>
-
-        {codEnabled && (codPending?.count ?? 0) > 0 && (
-          <button
-            type="button"
-            onClick={() => {
-              setPaymentMethodFilter("cod");
-              setPaymentStatusFilter(["pending", "partial"]);
-            }}
-            className="flex shrink-0 items-center gap-2 rounded-md border border-orange-300 bg-orange-50 px-3 py-1 text-left text-[13px] font-semibold text-orange-900 hover:bg-orange-100 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-100"
-            title="Show Cash on Delivery bills still to collect (in the dates picked above)"
-          >
-            <Truck className="h-4 w-4" />
-            COD to collect: {codPending!.count} bill{codPending!.count === 1 ? "" : "s"} · ₹{codPending!.amount.toLocaleString("en-IN")}
-            <span className="ml-1 text-[11.5px] font-medium text-orange-700 dark:text-orange-300">(all dates) · Show</span>
-          </button>
-        )}
 
         {/* Summary — Vasy pastel KPI strip */}
         <div className="grid shrink-0 grid-cols-3 gap-[6px] sm:grid-cols-5 xl:grid-cols-9">

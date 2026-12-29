@@ -9,7 +9,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Banknote, CreditCard, Smartphone, Building2 } from "lucide-react";
+import { Banknote, CreditCard, Smartphone, Building2, Truck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { clampMixPaymentModeAmount, mixPaymentCreditDue } from "@/utils/mixPaymentAllocation";
 
@@ -38,6 +38,11 @@ interface MixPaymentDialogProps {
   exchangeBreakdown?: MixExchangeBreakdown | null;
   /** When re-opening Mix Pay on an edited POS invoice, prefill tender rows from DB / saved snapshot. */
   initialBreakdown?: MixPaymentInitialBreakdown | null;
+  /**
+   * Settings → Sale "Cash on Delivery option": shows "Balance as COD" so the unpaid rest is
+   * saved as Cash on Delivery (sales.is_cod) instead of plain credit. New bills only.
+   */
+  codEnabled?: boolean;
   onSave: (paymentData: {
     cashAmount: number;
     cardAmount: number;
@@ -49,6 +54,8 @@ interface MixPaymentDialogProps {
     refundAmount: number;
     issueCreditNote?: boolean;
     refundMode?: 'cash' | 'upi' | 'bank_transfer';
+    /** The balance (creditAmount) is Cash on Delivery. */
+    codBalance?: boolean;
   }) => void;
 }
 
@@ -60,8 +67,10 @@ export function MixPaymentDialog({
   advanceApplied = 0,
   exchangeBreakdown = null,
   initialBreakdown = null,
+  codEnabled = false,
   onSave,
 }: MixPaymentDialogProps) {
+  const [codBalance, setCodBalance] = useState(false);
   const [cashAmount, setCashAmount] = useState(0);
   const [cardAmount, setCardAmount] = useState(0);
   const [upiAmount, setUpiAmount] = useState(0);
@@ -83,6 +92,10 @@ export function MixPaymentDialog({
   const creditBalance = isRefundMode ? 0 : mixPaymentCreditDue(payableBill, totalPaid);
   const balanceAmount = creditBalance;
   const exceedsBill = !isRefundMode && totalPaid > payableBill + 0.001;
+  // COD only means something while part of the bill is unpaid.
+  const codOn = codEnabled && codBalance && !isRefundMode && creditBalance > 0.005;
+  // A COD balance may be the whole bill (paid now ₹0).
+  const cannotSave = exceedsBill || (totalPaid <= 0 && !codOn);
 
   // On close: clear. On open (normal mode): restore saved mix tender from initialBreakdown (edit POS / revisit).
   useEffect(() => {
@@ -94,6 +107,7 @@ export function MixPaymentDialog({
       setFinanceAmount(0);
       setRefundAmount(0);
       setRefundMode("cash");
+      setCodBalance(false);
       return;
     }
     if (isRefundMode) {
@@ -158,7 +172,7 @@ export function MixPaymentDialog({
         refundMode,
       });
     } else {
-      if (totalPaid <= 0 || exceedsBill) {
+      if (cannotSave) {
         return;
       }
       onSave({
@@ -171,6 +185,7 @@ export function MixPaymentDialog({
         totalPaid,
         refundAmount: 0,
         issueCreditNote: false,
+        ...(codOn ? { codBalance: true } : {}),
       });
     }
 
@@ -246,15 +261,36 @@ export function MixPaymentDialog({
                 <div
                   className={cn(
                     "rounded-lg border px-3 py-2",
-                    creditBalance > 0
-                      ? "border-amber-300 bg-amber-50 dark:bg-amber-950/40"
-                      : "border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40",
+                    codOn
+                      ? "border-orange-400 bg-orange-50 dark:bg-orange-950/40"
+                      : creditBalance > 0
+                        ? "border-amber-300 bg-amber-50 dark:bg-amber-950/40"
+                        : "border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40",
                   )}
                 >
-                  <div className={cn("text-[11px] font-semibold uppercase tracking-wide", creditBalance > 0 ? "text-amber-700 dark:text-amber-300" : "text-emerald-700 dark:text-emerald-300")}>
-                    {creditBalance > 0 ? "Credit (Pay Later)" : "Balance"}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className={cn("text-[11px] font-semibold uppercase tracking-wide", codOn ? "text-orange-700 dark:text-orange-300" : creditBalance > 0 ? "text-amber-700 dark:text-amber-300" : "text-emerald-700 dark:text-emerald-300")}>
+                      {codOn ? "Balance as COD" : creditBalance > 0 ? "Credit (Pay Later)" : "Balance"}
+                    </div>
+                    {codEnabled && creditBalance > 0.005 && (
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        onClick={() => setCodBalance((v) => !v)}
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-full border px-2 py-px text-[11px] font-bold",
+                          codOn
+                            ? "border-orange-500 bg-orange-500 text-white"
+                            : "border-orange-300 bg-white text-orange-700 hover:bg-orange-100 dark:bg-transparent dark:text-orange-300",
+                        )}
+                        title="Save the unpaid balance as Cash on Delivery (collect later from the dashboard)"
+                      >
+                        <Truck className="h-3 w-3" />
+                        COD
+                      </button>
+                    )}
                   </div>
-                  <div className={cn("text-xl font-extrabold tabular-nums", creditBalance > 0 ? "text-amber-700 dark:text-amber-300" : "text-emerald-700 dark:text-emerald-300")}>
+                  <div className={cn("text-xl font-extrabold tabular-nums", codOn ? "text-orange-700 dark:text-orange-300" : creditBalance > 0 ? "text-amber-700 dark:text-amber-300" : "text-emerald-700 dark:text-emerald-300")}>
                     {formatCurrency(balanceAmount)}
                   </div>
                 </div>
@@ -387,7 +423,7 @@ export function MixPaymentDialog({
         <DialogFooter className="px-5 py-3 border-t bg-muted/40 flex-col sm:flex-row sm:items-center gap-2">
           {!isRefundMode && (
             <p className="text-xs text-muted-foreground sm:mr-auto">
-              Enter = next box. Total cannot be more than {formatCurrency(payableBill)}; the rest stays as credit.
+              Enter = next box. Total cannot be more than {formatCurrency(payableBill)}; the rest stays as {codOn ? "Cash on Delivery" : "credit"}.
             </p>
           )}
           <Button
@@ -416,7 +452,7 @@ export function MixPaymentDialog({
           ) : (
             <Button
               onClick={() => handleSave(false)}
-              disabled={totalPaid <= 0 || exceedsBill}
+              disabled={cannotSave}
               className="min-w-[130px]"
             >
               Save & Print

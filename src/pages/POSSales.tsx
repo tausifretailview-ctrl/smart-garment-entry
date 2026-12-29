@@ -6679,7 +6679,25 @@ export default function POSSales() {
     refundAmount: number;
     issueCreditNote?: boolean;
     refundMode?: 'cash' | 'upi' | 'bank_transfer';
+    codBalance?: boolean;
   }) => {
+    // Mix Payment "Balance as COD": the unpaid rest is Cash on Delivery (new bills only).
+    const mixIsCod = paymentData.codBalance === true && (!currentSaleId || isHeldSale);
+    if (mixIsCod) {
+      if (codMobileMissing(customerPhone)) {
+        toast.error("Mobile number needed", { description: "Type the customer's mobile number for a Cash on Delivery bill." });
+        return;
+      }
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        toast.error("No internet", { description: "A Cash on Delivery bill needs the internet to save." });
+        return;
+      }
+      // Nothing paid now: the same as the COD button.
+      if ((Number(paymentData.totalPaid) || 0) <= 0.005) {
+        await handlePaymentAndPrint('pay_later', { creditConfirmed: true, cod: true });
+        return;
+      }
+    }
     // −200 in the refund box is ₹200 paid back to the customer, not a new charge.
     paymentData = {
       ...paymentData,
@@ -6730,6 +6748,7 @@ export default function POSSales() {
       ...posCrmPointsForPrint,
       financerDetails: financerDetails || null,
       printFirm: posPrintFirm,
+      ...(mixIsCod ? { isCod: true } : {}),
     };
 
     const paymentMethodType: 'multiple' = 'multiple';
@@ -8659,6 +8678,7 @@ export default function POSSales() {
               : null
           }
           initialBreakdown={mixPaymentInitialBreakdown}
+          codEnabled={posCodEnabled && (!currentSaleId || isHeldSale)}
           onSave={handleMixPaymentSave}
         />
         <FloatingSaleReturn
@@ -8793,6 +8813,7 @@ export default function POSSales() {
               : null
           }
           initialBreakdown={mixPaymentInitialBreakdown}
+          codEnabled={posCodEnabled && (!currentSaleId || isHeldSale)}
           onSave={handleMixPaymentSave}
         />
 
@@ -10297,6 +10318,7 @@ export default function POSSales() {
               : null
           }
           initialBreakdown={mixPaymentInitialBreakdown}
+          codEnabled={posCodEnabled && (!currentSaleId || isHeldSale)}
           onSave={handleMixPaymentSave}
         />
 
