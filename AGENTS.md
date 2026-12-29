@@ -45,6 +45,13 @@ EzzyERP — one Vite + React + TypeScript web app (multi-tenant retail POS / bil
 - Follow-up alarms: `src/lib/leadReminders.ts` puts the phone's whole alarm list on again whenever the leads change, so nothing else may schedule for a lead. A lead given to staff rings only on that staff member's phone.
 - Sheets (`LaSheet`) add a Back step on a phone: open a page from a sheet with `goAfterSheet`, never `go` straight away. Loading screen: `src/lib/leadsBootBrand.ts` + `index.html` + `AppBootSplash`, as for Dispatch.
 
+### Official WhatsApp API for bulk (Meta Cloud API)
+- A second way to send on Bulk WhatsApp (ERP page and bulk.ezzyerp.in), beside the QR-linked number: the shop connects its own number in Meta's window (Embedded Signup) and sends offers Meta approved. Screens `src/components/bulk-whatsapp/official/`, function `whatsapp-official` (page, Meta webhook and the every-minute `tick` from pg_cron), SQL 238. The phone app does not have it.
+- Hidden until Platform Admin > WhatsApp API has App ID + Configuration ID, the function secret `META_APP_SECRET` exists, and the shop is a test shop or "Open to all shops" is on. Any error on the status call keeps it hidden and the page as before.
+- The shop's Meta key is in `whatsapp_official_secrets` (service role only, no policy). Never return it, or any Meta answer that holds it, to the browser.
+- A campaign is the usual `bulk_whatsapp_campaigns` / `_recipients` row plus one in `whatsapp_official_campaigns`; `bulk-whatsapp` pauses, stops and resends both kinds (`officialCampaign()` tells which). A number is claimed before it is sent; without an answer from Meta it is closed as failed and never sent again by itself.
+- Rules without network (offer checks, Meta's error codes in plain words, webhook reading) are in `supabase/functions/_shared/officialWhatsApp.ts`, shared with the page; tests `test/officialWhatsApp.test.ts`, `e2e/bulk-whatsapp-official.spec.ts`. A number still open in the WhatsApp Business app also reports the shop's private chats: only customers who got an offer are stored.
+
 ### WhatsApp phone app (Ezzy Messages)
 - `/{shop}/whatsapp-app` (login `/{shop}/whatsapp-app-login`, `src/pages/WhatsAppPhoneApp.tsx`, screens in `src/components/waapp/`): the shop's WhatsApp on the phone (logs, analysis, linking with a code, bills waiting, bulk, replies). It is another face of the same feature, with no tables, SQL or edge function of its own: bill messages go through `whatsapp-gateway-proxy`, bulk through `bulk-whatsapp`. Our own name and icon only, never WhatsApp's.
 - Who sees what is `waAppAccess` (`src/lib/waApp.ts`): logs with the WhatsApp Logs right, bulk only where Settings has Bulk WhatsApp on and the user has the right, linking for owner / manager / admin only.
