@@ -358,15 +358,18 @@ export function purchaseSearchRateLabels(
 /**
  * Wholesale "search shows product name only" (Settings → Purchase): one row per product name and
  * MRP (Tausif, 25 Dec 2026: "1990" showed "MRP ₹2845.00 – ₹2945.00"; the shop wants one line for
- * MRP 2845 and one for 2945). The rows of one name and MRP (rate tiers, size groups, brands) become
+ * MRP 2845 and one for 2945). The rows of one name and MRP (rate tiers, size groups) become
  * one row holding every product of them. When a name has two or more MRPs, picking a line opens
  * the size window with only that MRP's sizes; with one MRP it opens all of them.
  * Pass rows grouped with `showMrp: true`, so each row has one MRP. A row still spanning several
  * MRPs is put under its lowest. Order: names keep the place of their first row, MRPs lowest first.
+ * Brand is part of the key (Tausif, 29 Dec 2026: JINDAL "4011" of two brands showed as plain
+ * "4011" lines; the search row now shows the brand, so one brand's line opens only its products).
  */
 export function mergePurchaseSearchByName<T extends PurchaseSearchVariantLike>(rows: readonly T[]): T[] {
   const byName = new Map<string, Map<string, T>>();
-  const nameKey = (r: T) => String(r.product_name || "").trim().toUpperCase();
+  const nameKey = (r: T) =>
+    [r.product_name, r.brand].map((x) => String(x || "").trim().toUpperCase()).join("||");
   for (const r of rows) {
     const k = nameKey(r);
     const ids = r.groupedProductIds && r.groupedProductIds.length > 0 ? r.groupedProductIds : [r.product_id];

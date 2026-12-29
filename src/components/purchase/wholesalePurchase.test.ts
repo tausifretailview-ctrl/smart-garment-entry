@@ -129,4 +129,16 @@ describe("search shows product name only", () => {
     expect(purchaseGroupTierFilter(merged[0])).toEqual({ mrp: 2845 });
     expect(purchaseGroupTierFilter(merged[2])).toBeUndefined();
   });
+
+  it("keeps one line per brand of the same name and MRP (JINDAL 4011)", () => {
+    const merged = mergePurchaseSearchByName([
+      { ...base, id: "1", product_id: "p1", product_name: "4011", brand: "LAKHANI", pur_price: 1, mrp: 2545 },
+      { ...base, id: "2", product_id: "p2", product_name: "4011", brand: "RED CHIEF", pur_price: 1, mrp: 2545 },
+      { ...base, id: "3", product_id: "p3", product_name: "4011", brand: "lakhani ", pur_price: 1, mrp: 2545 },
+    ]);
+    expect(merged.map((r) => r.brand)).toEqual(["LAKHANI", "RED CHIEF"]);
+    expect(merged[0].groupedProductIds).toEqual(["p1", "p3"]);
+    expect(merged[1].groupedProductIds).toEqual(["p2"]);
+    expect(merged[0].groupedMrpTierCount).toBeUndefined();
+  });
 });
