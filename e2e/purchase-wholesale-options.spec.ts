@@ -44,7 +44,10 @@ test("Colour × size window: sizes across, colours down, live stock, adds the ty
   const nameRow = page.getByTestId("purchase-search-name-only").filter({ visible: true });
   await expect(nameRow).toHaveCount(1);
   await expect(nameRow).toContainText("CARDO (1949)");
-  await expect(page.locator(".purchase-search-dropdown").filter({ visible: true })).not.toContainText("GO RIDE");
+  // Brand shows on the name-only search line even with "hide category / style / brand" on
+  // (Tausif, 29 Dec 2026); category and style stay hidden.
+  await expect(page.getByTestId("purchase-search-name-only-brand").filter({ visible: true })).toHaveText("GO RIDE");
+  await expect(page.locator(".purchase-search-dropdown").filter({ visible: true })).not.toContainText("GENTS SPORTS");
   await page.screenshot({ path: test.info().outputPath("1-search-name-only.png") });
   await nameRow.click();
 
