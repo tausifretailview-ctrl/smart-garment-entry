@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Loader2, Plus, SkipBack, Store } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, Plus, SkipBack, Store, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { purchaseBillNavDisabled } from "@/utils/purchaseBillNav";
@@ -26,6 +26,8 @@ export type PurchaseEntryHeaderProps = {
   shopName?: string;
   /** Full shop name for the badge's tooltip. */
   shopFullName?: string;
+  /** × at the end of the row: close this Purchase Bill window (like Sale Bill). Hidden when not given. */
+  onClose?: () => void;
 };
 
 /**
@@ -49,6 +51,7 @@ export function PurchaseEntryHeader({
   showRestoring,
   shopName,
   shopFullName,
+  onClose,
 }: PurchaseEntryHeaderProps) {
   const off = purchaseBillNavDisabled(isLoadingNavBill, navIndex, billCount);
   const navButton = "h-8 text-white hover:text-white hover:bg-white/20 border border-white/30 text-xs gap-1.5 w-8 p-0";
@@ -150,6 +153,19 @@ export function PurchaseEntryHeader({
           <Button variant="ghost" size="sm" onClick={onNext} disabled={off.next} className={navButton} title="Next">
             <ChevronRight className="h-4 w-4" />
           </Button>
+          {onClose && (
+            <Button
+              variant="ghost"
+              size="sm"
+              data-testid="purchase-close-window"
+              onClick={onClose}
+              className="h-8 w-8 p-0 ml-0.5 text-white hover:text-white hover:bg-red-500/80 border border-white/30"
+              title="Close this Purchase Bill window (Ctrl+W)"
+              aria-label="Close Purchase Bill window"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          )}
         </div>
       </div>
 
