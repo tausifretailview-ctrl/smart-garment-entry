@@ -1,8 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
 import { Truck } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
-import { codCollectedModeLabel, codPendingAmount } from "@/utils/cashOnDelivery";
+import { codCollectedModeLabel } from "@/utils/cashOnDelivery";
 
 /**
  * Small chip under a bill's status on the POS / Sales dashboards for Cash on Delivery bills:
@@ -37,47 +35,4 @@ export function CodStatusChip({
       {collected ? (mode ? `COD · ${mode}` : "COD Collected") : "COD Pending"}
     </span>
   );
-}
-
-export type CodPendingSummary = { count: number; amount: number };
-
-/**
- * All of a shop's COD bills still to collect (any date). Empty when the shop has none or
- * SQL 234 (sales.is_cod) is not run yet.
- */
-export function useCodPendingSummary(
-  organizationId: string | null | undefined,
-  saleType: "pos" | "invoice",
-  enabled: boolean,
-) {
-  return useQuery({
-    queryKey: ["cod-pending-summary", organizationId, saleType],
-    enabled: !!organizationId && enabled,
-    staleTime: 60_000,
-    retry: false,
-    queryFn: async (): Promise<CodPendingSummary> => {
-      let q = supabase
-        .from("sales")
-        .select("net_amount, paid_amount, sale_return_adjust, payment_status, is_cod, is_cancelled")
-        .eq("organization_id", organizationId!)
-        .eq("is_cod", true)
-        .is("deleted_at", null)
-        .eq("is_cancelled", false)
-        .neq("payment_status", "completed")
-        .limit(1000);
-      q = q.eq("sale_type", saleType);
-      const { data, error } = await q;
-      if (error) return { count: 0, amount: 0 };
-      let amount = 0;
-      let count = 0;
-      for (const row of data || []) {
-        const due = codPendingAmount(row as never);
-        if (due > 0.5) {
-          amount += due;
-          count += 1;
-        }
-      }
-      return { count, amount: Math.round(amount) };
-    },
-  });
 }

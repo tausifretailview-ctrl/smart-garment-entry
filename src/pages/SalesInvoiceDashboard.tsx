@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import { CodStatusChip, useCodPendingSummary } from "@/components/CodStatusChip";
+import { CodStatusChip } from "@/components/CodStatusChip";
 import { isCashOnDeliveryEnabled } from "@/utils/cashOnDelivery";
 import { isExportSupply, saleSupplyShortLabel, type SaleB2BDetails } from "@/utils/industrialMode";
 import { useIndustrialMode } from "@/hooks/useIndustrialMode";
@@ -324,7 +324,7 @@ export default function SalesInvoiceDashboard() {
   }, []);
   const [periodFilter, setPeriodFilter] = useState<string>("weekly");
   const [paymentStatusFilter, setPaymentStatusFilter] = useState<string[]>([]);
-  // "COD to collect" bar: show only Cash on Delivery bills (sales.is_cod, SQL 234).
+  // Payments filter "Cash on Delivery": show only COD bills (sales.is_cod, SQL 234).
   const [codOnly, setCodOnly] = useState(false);
   const [shopFilter, setShopFilter] = useState<string>("all");
   const [userFilter, setUserFilter] = useState<string>("__pending__");
@@ -795,9 +795,8 @@ export default function SalesInvoiceDashboard() {
   }, [settings]);
 
   const saleSettings = (settings as any)?.sale_settings;
-  // Settings → Sale "Cash on Delivery option": COD chips and the "COD to collect" bar.
+  // Settings → Sale "Cash on Delivery option": COD chips and the Cash on Delivery filter.
   const codEnabled = isCashOnDeliveryEnabled(saleSettings);
-  const { data: codPending } = useCodPendingSummary(currentOrganization?.id, "invoice", codEnabled);
   // Settings → Sale → Duplicate invoice (off by default).
   const duplicateInvoiceOn = isDuplicateInvoiceEnabled(saleSettings);
 
@@ -4265,35 +4264,6 @@ export default function SalesInvoiceDashboard() {
           </Card>
         )}
 
-        {codEnabled && ((codPending?.count ?? 0) > 0 || codOnly) && (
-          <button
-            type="button"
-            onClick={() => {
-              if (codOnly) {
-                setCodOnly(false);
-                setPaymentStatusFilter([]);
-              } else {
-                setCodOnly(true);
-                setPaymentStatusFilter(["pending", "partial"]);
-              }
-              setCurrentPage(1);
-            }}
-            className={cn(
-              "flex shrink-0 items-center gap-2 rounded-md border px-3 py-1 text-left text-[13px] font-semibold",
-              codOnly
-                ? "border-orange-500 bg-orange-500 text-white hover:bg-orange-600"
-                : "border-orange-300 bg-orange-50 text-orange-900 hover:bg-orange-100 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-100",
-            )}
-            title="Cash on Delivery bills still to collect (the list keeps the dates picked above)"
-          >
-            <Truck className="h-4 w-4" />
-            COD to collect: {codPending?.count ?? 0} bill{(codPending?.count ?? 0) === 1 ? "" : "s"} · ₹{(codPending?.amount ?? 0).toLocaleString("en-IN")}
-            <span className={cn("ml-1 text-[11.5px] font-medium", codOnly ? "text-white/90" : "text-orange-700 dark:text-orange-300")}>
-              (all dates) · {codOnly ? "Showing COD only, click to clear" : "Show"}
-            </span>
-          </button>
-        )}
-
         {/* Summary Statistics — compact ERP dashboard cards (collapsible; toggle in page subtitle) */}
         {kpiStripExpanded && (
           isDashboardInitialLoad ? (
@@ -4477,7 +4447,9 @@ export default function SalesInvoiceDashboard() {
               <Popover>
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="w-[150px] h-9 text-sm border-slate-300 bg-white hover:bg-slate-50 justify-between">
-                    {paymentStatusFilter.length === 0 ? 'All Payments' : paymentStatusFilter.length === 1 ? paymentStatusFilter[0].charAt(0).toUpperCase() + paymentStatusFilter[0].slice(1) : `${paymentStatusFilter.length} Selected`}
+                    {codOnly
+                      ? (paymentStatusFilter.length === 0 ? 'COD' : paymentStatusFilter.length === 1 ? `COD · ${paymentStatusFilter[0].charAt(0).toUpperCase() + paymentStatusFilter[0].slice(1)}` : `COD · ${paymentStatusFilter.length} Selected`)
+                      : paymentStatusFilter.length === 0 ? 'All Payments' : paymentStatusFilter.length === 1 ? paymentStatusFilter[0].charAt(0).toUpperCase() + paymentStatusFilter[0].slice(1) : `${paymentStatusFilter.length} Selected`}
                     <ChevronDown className="h-3.5 w-3.5 opacity-50" />
                   </Button>
                 </PopoverTrigger>
@@ -4497,8 +4469,21 @@ export default function SalesInvoiceDashboard() {
                         {s.l}
                       </label>
                     ))}
-                    {paymentStatusFilter.length > 0 && (
-                      <Button variant="ghost" size="sm" className="w-full text-sm mt-1" onClick={() => { setPaymentStatusFilter([]); setCurrentPage(1); }}>
+                    {/* Settings → Sale "Cash on Delivery option": only COD bills (with Pending / Partial = still to collect). */}
+                    {codEnabled && (
+                      <label className="flex items-center gap-2 px-2 py-1.5 mt-1 border-t pt-2 rounded hover:bg-muted cursor-pointer text-sm font-medium text-orange-700 dark:text-orange-300">
+                        <Checkbox
+                          checked={codOnly}
+                          onCheckedChange={(checked) => {
+                            setCodOnly(checked === true);
+                            setCurrentPage(1);
+                          }}
+                        />
+                        Cash on Delivery
+                      </label>
+                    )}
+                    {(paymentStatusFilter.length > 0 || codOnly) && (
+                      <Button variant="ghost" size="sm" className="w-full text-sm mt-1" onClick={() => { setPaymentStatusFilter([]); setCodOnly(false); setCurrentPage(1); }}>
                         Clear All
                       </Button>
                     )}

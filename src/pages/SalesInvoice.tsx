@@ -5412,7 +5412,8 @@ Thank you for choosing us!`;
           points_redeemed_amount: pointsRedemptionValue,
           payment_method: paymentOverride?.method ?? 'pay_later',
           // Cash on Delivery: written only when chosen, so shops without SQL 234 save as before.
-          ...(codSelected && !paymentOverride ? { is_cod: true } : {}),
+          // Mix Payment "Balance as COD" keeps the paid part and tags the rest as COD.
+          ...(codSelected && (!paymentOverride || paymentOverride.method === 'multiple') ? { is_cod: true } : {}),
           payment_status: appliedTender
             ? (appliedTender.totalApplied >= netAmount ? 'completed' : 'partial')
             : 'pending',
@@ -8470,8 +8471,25 @@ Thank you for choosing us!`;
               ? editTenderAtLoad
               : null
         }
+        codEnabled={codEnabled && !editingInvoiceId}
         onSave={(payment) => {
           setShowMixPaymentDialog(false);
+          // "Balance as COD": the unpaid rest is Cash on Delivery (needs the customer's mobile).
+          if (payment.codBalance) {
+            if (codMobileMissing(selectedCustomer?.phone)) {
+              toast({ variant: 'destructive', title: 'Mobile number needed', description: 'Add the customer\'s mobile number for a Cash on Delivery bill.' });
+              return;
+            }
+            setCodSelected(true);
+            if (payment.totalPaid <= 0.005) {
+              // Nothing paid now: the same as the COD button.
+              setPaymentOverride(null);
+              pendingCodSaveRef.current = true;
+              return;
+            }
+          } else {
+            setCodSelected(false);
+          }
           setPaymentOverride({
             method: 'multiple',
             cashAmount: payment.cashAmount,
