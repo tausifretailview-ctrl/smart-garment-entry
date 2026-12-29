@@ -49,9 +49,10 @@ afterEach(() => {
 });
 
 describe("Bill quick tabs", () => {
-  it("shows Sale Bill, Sale Return and Purchase Bill; the open screen is marked", () => {
+  it("shows Sale Bill, Sale Order, Sale Return and Purchase Bill; the open screen is marked", () => {
     act(() => root.render(<BillQuickTabs />));
     expect(q("sales-invoice")?.getAttribute("aria-current")).toBe("page");
+    expect(q("sale-order-entry")).not.toBeNull();
     expect(q("sale-return-entry")).not.toBeNull();
     expect(q("purchase-entry")).not.toBeNull();
   });
@@ -76,6 +77,7 @@ describe("Bill quick tabs", () => {
     allowed = new Set(["sales_invoice", "sale_return"]);
     act(() => root.render(<BillQuickTabs />));
     expect(q("purchase-entry")).toBeNull();
+    expect(q("sale-order-entry")).toBeNull();
     expect(q("sale-return-entry")).not.toBeNull();
     allowed = new Set(["sales_invoice"]);
     act(() => root.render(<BillQuickTabs key="x" />));

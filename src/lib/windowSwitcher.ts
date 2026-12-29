@@ -66,7 +66,7 @@ export function withCurrentFirst<T extends { path: string; id?: string }>(window
 }
 
 /** Bill windows that sit together in the bill tab row (Sale Bill, Sale Return, Purchase Bill). */
-export const BILL_WINDOW_PATHS = ["sales-invoice", "sale-return-entry", "purchase-entry"] as const;
+export const BILL_WINDOW_PATHS = ["sales-invoice", "sale-return-entry", "purchase-entry", "sale-order-entry"] as const;
 
 export const isBillWindowPath = (path: string) =>
   (BILL_WINDOW_PATHS as readonly string[]).includes((path || "").replace(/^\//, "").split("/")[0].split("~")[0]);

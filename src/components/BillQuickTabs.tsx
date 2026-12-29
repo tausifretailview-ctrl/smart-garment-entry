@@ -1,4 +1,4 @@
-import { FileText, Package, RotateCcw, type LucideIcon } from "lucide-react";
+import { ClipboardList, FileText, Package, RotateCcw, type LucideIcon } from "lucide-react";
 import { useWindowTabs } from "@/contexts/WindowTabsContext";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
 import { prefetchTabPage, resolveTabCachePath } from "@/lib/tabPageRegistry";
@@ -6,12 +6,13 @@ import { parseEntryWindowId, tabIdOf } from "@/lib/entryWindows";
 import { cn } from "@/lib/utils";
 
 /**
- * Tabs on top of the bill screens (Sale Bill, Sale Return, Purchase Bill), like the old
+ * Tabs on top of the bill screens (Sale Bill, Sale Order, Sale Return, Purchase Bill), like the old
  * Windows billing software: one click moves between the three windows and each keeps what
  * was typed (Sale Bill: its draft, Sale Return: kept copy, Purchase Bill: stays mounted).
  */
 export const BILL_QUICK_TABS: Array<{ path: string; label: string; right: string; icon: LucideIcon }> = [
   { path: "sales-invoice", label: "Sale Bill", right: "sales_invoice", icon: FileText },
+  { path: "sale-order-entry", label: "Sale Order", right: "sale_order_entry", icon: ClipboardList },
   { path: "sale-return-entry", label: "Sale Return", right: "sale_return", icon: RotateCcw },
   { path: "purchase-entry", label: "Purchase Bill", right: "purchase_bill", icon: Package },
 ];

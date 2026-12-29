@@ -18,6 +18,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { BillQuickTabs } from "@/components/BillQuickTabs";
+import { useWindowTabs } from "@/contexts/WindowTabsContext";
 import { CalendarIcon, Plus, X, Save, ClipboardList, AlertTriangle, CheckCircle, Printer, ChevronDown, Loader2, ChevronLeft, FileText } from "lucide-react";
 import { format } from "date-fns";
 import { DEFAULT_UOM, UOMType } from "@/constants/uom";
@@ -134,6 +136,9 @@ export default function SaleOrderEntry() {
   const { currentOrganization } = useOrganization();
   const location = useLocation();
   const { orgNavigate: navigate } = useOrgNavigation();
+  // × in the header (like Sale Bill): close this window and go to another open bill window
+  // (Sale Bill / Sale Return / Purchase Bill), else the Sale Orders list. Typed order stays in its draft.
+  const { activeWindow: orderActiveWindow, closeWindow: closeOrderTabWindow } = useWindowTabs();
   const queryClient = useQueryClient();
   const [orderDate, setOrderDate] = useState<Date>(new Date());
   const [expectedDelivery, setExpectedDelivery] = useState<Date>(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000));
@@ -1613,6 +1618,7 @@ export default function SaleOrderEntry() {
       )}
       data-entry-form
     >
+      <BillQuickTabs />
       {/* Own indigo/violet colours, NOT the dark Sale Bill look (Tausif, 23 Dec 2026: staff mix up
           the two screens when they look the same). */}
       <header className="bg-gradient-to-r from-indigo-700 to-violet-700 shrink-0 flex flex-col">
@@ -1683,6 +1689,17 @@ export default function SaleOrderEntry() {
             >
               <Plus className="h-3.5 w-3.5" />
               <span className="hidden xl:inline">New</span>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              data-testid="sale-order-close-window"
+              onClick={() => closeOrderTabWindow(orderActiveWindow || "sale-order-entry", "sale-order-dashboard")}
+              className="h-8 w-8 p-0 text-white hover:text-white hover:bg-red-500/80 border border-white/30"
+              title="Close this Sale Order window (Ctrl+W)"
+              aria-label="Close Sale Order window"
+            >
+              <X className="h-4 w-4" />
             </Button>
           </div>
         </div>
