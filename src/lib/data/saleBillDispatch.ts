@@ -187,6 +187,7 @@ export async function undoBillDispatchStep(
       dispatch_staff: null,
       dispatch_staff_id: null,
       dispatch_started_at: null,
+      delivered_at: null,
     });
   }
 }

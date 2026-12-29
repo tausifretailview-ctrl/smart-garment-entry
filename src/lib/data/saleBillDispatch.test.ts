@@ -174,7 +174,7 @@ describe("sale bill dispatch: steps", () => {
       { delivery_status: "in_process", dispatch_staff: "RAMESH", dispatch_staff_id: "e1", dispatch_started_at: now.toISOString(), delivered_at: null },
       { delivery_status: "delivered", delivered_at: now.toISOString() },
       { delivery_status: "in_process", delivered_at: null },
-      { delivery_status: "undelivered", dispatch_staff: null, dispatch_staff_id: null, dispatch_started_at: null },
+      { delivery_status: "undelivered", dispatch_staff: null, dispatch_staff_id: null, dispatch_started_at: null, delivered_at: null },
     ]);
   });
 

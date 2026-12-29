@@ -4,7 +4,7 @@ import { E2E_ORG_ID, E2E_ORG_SLUG, E2E_USER_ID, type MockBackend } from "./suppo
 /**
  * Dispatch app (Dec 2026, SQL 201): the phone app of the staff who pack and dispatch.
  * A login with "Dispatch App Access" in Employee Master lands on /{shop}/dispatch-app, sees the
- * billed orders waiting, packs, starts dispatch in its own name and marks delivered; every save
+ * billed orders waiting, packs and dispatches in its own name (the last step); every save
  * goes through dispatch_app_save. A new order waiting rings and is marked NEW.
  */
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true });
@@ -64,7 +64,7 @@ function asStaff(backend: MockBackend) {
   backend.tables.user_roles[0].role = "user";
 }
 
-test("staff login: lands on the Dispatch app, packs, starts dispatch, delivers; a new order rings", async ({ page, backend }) => {
+test("staff login: lands on the Dispatch app, three tabs, packs, dispatches; a new order rings", async ({ page, backend }) => {
   shop(backend);
   asStaff(backend);
 
@@ -84,12 +84,15 @@ test("staff login: lands on the Dispatch app, packs, starts dispatch, delivers; 
   const milan = cards.filter({ hasText: "MILAN SHOES" });
   await expect(milan).toContainText("24 pcs");
   await expect(milan).toContainText("Bill INV/26-27/88");
-  await expect(cards.filter({ hasText: "NOT BILLED" }).getByTestId("dispatch-app-unbilled")).toHaveText("Bill not made");
+  await expect(cards.filter({ hasText: "NOT BILLED" }).getByTestId("dispatch-app-unbilled")).toHaveText("Invoice pending");
   await expect(milan.getByTestId("dispatch-app-unbilled")).toHaveCount(0);
   await expect(app).not.toContainText("₹");
   await expect(app.getByTestId("dispatch-app-tab-pending")).toContainText("3");
   await expect(app.getByTestId("dispatch-app-tab-in_process")).toContainText("1");
   await expect(app.getByTestId("dispatch-app-new")).toHaveCount(0); // the first look never rings
+  // Three tabs only (29 Dec 2026): Dispatch is the last step, no Delivered.
+  await expect(app.getByTestId("dispatch-app-tab-delivered")).toHaveCount(0);
+  await expect(app.getByTestId("dispatch-app-tab-in_process")).toContainText("Dispatched");
   await shot(page, "1_pending");
 
   // Open the order: items to tick off.
@@ -123,17 +126,12 @@ test("staff login: lands on the Dispatch app, packs, starts dispatch, delivers; 
   await cards.getByTestId("dispatch-app-primary").click();
   await expect.poll(() => backend.rpcCalls("dispatch_app_save").at(-1)).toMatchObject({ p_id: "so-1", p_action: "start", p_data: { staff: "IMRAN" } });
 
-  // On the way: both parcels; the packing shows on the order; then Delivered.
+  // Dispatched: both parcels, the last step (no Mark delivered).
   await expect(app.getByTestId("dispatch-app-tab-in_process")).toHaveAttribute("aria-selected", "true");
   await expect(cards).toHaveCount(2);
-  await expect(cards.filter({ hasText: "MILAN SHOES" })).toContainText("With IMRAN");
-  await shot(page, "4_on_the_way");
-  await cards.filter({ hasText: "MILAN SHOES" }).getByTestId("dispatch-app-primary").click();
-  await expect.poll(() => backend.rpcCalls("dispatch_app_save").at(-1)).toMatchObject({ p_id: "so-1", p_action: "delivered" });
-  await expect(cards).toHaveCount(1);
-  await app.getByTestId("dispatch-app-tab-delivered").click();
-  await expect(cards).toContainText("MILAN SHOES");
-  await expect(cards).toContainText("Delivered");
+  await expect(cards.filter({ hasText: "MILAN SHOES" })).toContainText("by IMRAN");
+  await expect(cards.getByTestId("dispatch-app-primary")).toHaveCount(0);
+  await shot(page, "4_dispatched");
 
   // A new billed order arrives: the phone says so and marks it NEW until it is opened.
   backend.addRows("sale_orders", [order("so-9", "SO/26-27/40", "2026-12-20", "ELLA NOOR", [15])]);
@@ -225,7 +223,7 @@ test("owner: opens the app as owner view and is asked who takes the parcel", asy
   await app.getByTestId("dispatch-app-tab-packing").click();
   await app.getByTestId("dispatch-app-primary").click();
   await page.getByLabel("Dispatch staff").fill("SURESH");
-  await page.getByRole("button", { name: "Start dispatch" }).last().click();
+  await page.getByRole("button", { name: "Dispatch", exact: true }).last().click();
   await expect.poll(() => backend.rpcCalls("dispatch_app_save").at(-1)).toMatchObject({ p_id: "so-4", p_action: "start", p_data: { staff: "SURESH" } });
 });
 
