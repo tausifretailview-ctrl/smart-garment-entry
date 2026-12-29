@@ -71,6 +71,9 @@ import { useIndustrialMode } from "@/hooks/useIndustrialMode";
 import { fetchCustomerProductPrice } from "@/hooks/useCustomerProductPrice";
 import { pickLastPurchaseScanPrice, resolveSaleScanPriceSource } from "@/utils/saleScanPricePreference";
 import { ProductHistoryDialog } from "@/components/ProductHistoryDialog";
+import { QuickServiceProductDialog } from "@/components/QuickServiceProductDialog";
+import { isSaleOrderAskQtyDialogEnabled, resolveGoodsQtyDialogDefaultPrice, saleGoodsQtyDialogOverride } from "@/utils/posGoodsAskQtyDialog";
+import { isDecimalUOM } from "@/constants/uom";
 import { mergeSizeColorVariantsForGrid } from "@/utils/mergeSizeColorVariantsForGrid";
 import { useSizeGroups } from "@/lib/data/sizeGroups";
 import type { SizeGroupDef } from "@/utils/stockSearchGrouping";
@@ -194,6 +197,8 @@ export default function SaleOrderEntry() {
   const barcodeInputRef = useRef<HTMLInputElement>(null);
   const productSearchInputRef = useRef<HTMLInputElement>(null);
   const savingLockRef = useRef(false);
+  // Settings → Sale "Ask quantity on Sale Order": product waiting in the Qty window.
+  const [askQtyPending, setAskQtyPending] = useState<{ product: any; variant: any } | null>(null);
   const [showNotesSection, setShowNotesSection] = useState(false);
   const [salesman, setSalesman] = useState<string>("");
   const [invoiceFormat, setInvoiceFormat] = useState<"standard" | "wholesale-size-grouping">("standard");
@@ -342,6 +347,11 @@ export default function SaleOrderEntry() {
 
   // Fetch settings for print (centralized, cached 5min)
   const { data: settings } = useSettings();
+  // Read through a ref: the barcode scan callback can hold an older render's add function.
+  const askQtyOnRef = useRef(false);
+  askQtyOnRef.current = isSaleOrderAskQtyDialogEnabled(
+    settings?.sale_settings as { sale_order_ask_qty_dialog?: boolean } | null | undefined,
+  );
   const productFieldSettings = useProductFieldSettings();
   const showHsnCol = productFieldSettings.hsn_code?.enabled !== false;
   const showColorCol = productFieldSettings.color?.enabled !== false;
@@ -873,18 +883,31 @@ export default function SaleOrderEntry() {
     product: any,
     variant: any,
     overridePrice?: { sale_price: number; mrp: number },
-    options?: { skipSizeGrid?: boolean },
+    options?: { skipSizeGrid?: boolean; quantity?: number; skipQtyDialog?: boolean },
   ) => {
     if (entryMode === "grid" && !options?.skipSizeGrid) {
       await openSizeGridForProductGroup([product.id], variant?.sale_price);
       return;
     }
 
+    // Settings → Sale "Ask quantity on Sale Order": Qty window (same as Sale Bill) first.
+    if (!overridePrice && !options?.skipQtyDialog && options?.quantity == null && askQtyOnRef.current) {
+      setAskQtyPending({ product, variant });
+      setOpenProductSearch(false);
+      setSearchInput("");
+      return;
+    }
+    const addQty = options?.quantity != null && options.quantity > 0 ? options.quantity : 1;
+
     const existingIndex = lineItems.findIndex(item => item.variantId === variant.id && item.productId !== '');
     
     if (existingIndex >= 0) {
       const updatedItems = [...lineItems];
-      updatedItems[existingIndex].orderQty += 1;
+      updatedItems[existingIndex].orderQty += addQty;
+      if (overridePrice) {
+        updatedItems[existingIndex].salePrice = overridePrice.sale_price;
+        updatedItems[existingIndex].mrp = overridePrice.mrp;
+      }
       updatedItems[existingIndex] = calculateLineTotal(updatedItems[existingIndex]);
       setLineItems(updatedItems);
     } else {
@@ -952,7 +975,7 @@ export default function SaleOrderEntry() {
            productName: buildProductDisplayName(product),
           size: variant.size,
           barcode: variant.barcode || '',
-          orderQty: 1,
+          orderQty: addQty,
           box: '',
           stockQty: variant.stock_qty || 0,
           mrp: mrpToUse,
@@ -975,7 +998,7 @@ export default function SaleOrderEntry() {
           productName: buildProductDisplayName(product),
           size: variant.size,
           barcode: variant.barcode || '',
-          orderQty: 1,
+          orderQty: addQty,
           box: '',
           stockQty: variant.stock_qty || 0,
           mrp: mrpToUse,
@@ -1151,7 +1174,7 @@ export default function SaleOrderEntry() {
 
   const addProductFromSearchResult = async (
     result: SaleOrderVariantSearchResult,
-    options?: { skipSizeGrid?: boolean },
+    options?: { skipSizeGrid?: boolean; quantity?: number; skipQtyDialog?: boolean },
   ) => {
     const fallbackProduct = {
       id: result.product_id,
@@ -2357,6 +2380,40 @@ export default function SaleOrderEntry() {
         isLoading={sizeGridLoading}
       />
 
+
+      {/* Qty window (Settings → Sale "Ask quantity on Sale Order") */}
+      <QuickServiceProductDialog
+        open={!!askQtyPending}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAskQtyPending(null);
+            setTimeout(() => barcodeInputRef.current?.focus(), 50);
+          }
+        }}
+        serviceCode={askQtyPending?.variant?.barcode || askQtyPending?.product?.product_name || ""}
+        productName={
+          askQtyPending
+            ? `${askQtyPending.product?.product_name || ""}${askQtyPending.variant?.size ? ` (${askQtyPending.variant.size})` : ""}`
+            : undefined
+        }
+        defaultQuantity={1}
+        allowDecimalQty={isDecimalUOM(askQtyPending?.product?.uom)}
+        defaultMrp={askQtyPending ? resolveGoodsQtyDialogDefaultPrice(askQtyPending.variant, "sale_price") : undefined}
+        onAdd={({ quantity, mrp }) => {
+          const pending = askQtyPending;
+          if (!pending) return;
+          setAskQtyPending(null);
+          const defaultPrice = resolveGoodsQtyDialogDefaultPrice(pending.variant, "sale_price");
+          const masterMrp = parseFloat(String(pending.variant?.mrp || 0)) || 0;
+          void addProductToOrder(
+            pending.product,
+            pending.variant,
+            saleGoodsQtyDialogOverride(mrp, defaultPrice, masterMrp),
+            { skipSizeGrid: true, quantity, skipQtyDialog: true },
+          );
+          setTimeout(() => barcodeInputRef.current?.focus(), 100);
+        }}
+      />
 
       {/* Product History Dialog */}
       {historyProduct && currentOrganization && (
