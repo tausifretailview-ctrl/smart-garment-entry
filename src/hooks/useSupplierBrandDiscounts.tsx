@@ -23,8 +23,8 @@ export function invalidateSupplierBrandDiscountQueries(
   queryClient: QueryClient,
   supplierId: string | null | undefined,
 ) {
-  queryClient.invalidateQueries({ queryKey: supplierBrandDiscountsDialogQueryKey(supplierId) });
-  queryClient.invalidateQueries({ queryKey: supplierBrandDiscountsMapQueryKey(supplierId) });
+  void queryClient.invalidateQueries({ queryKey: supplierBrandDiscountsDialogQueryKey(supplierId) });
+  void queryClient.invalidateQueries({ queryKey: supplierBrandDiscountsMapQueryKey(supplierId) });
 }
 
 /**
