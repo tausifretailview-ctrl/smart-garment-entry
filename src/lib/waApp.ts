@@ -21,10 +21,12 @@ export type WaAppAccess = {
   logs: boolean;
   /** Bulk messages from the login's own number. */
   bulk: boolean;
+  /** Customers' replies to the shop's number, and answering them. */
+  inbox: boolean;
 };
 
 /**
- * Same rules as the computer: WhatsApp Logs and Bulk WhatsApp follow User Rights, bulk also needs
+ * Same rules as the computer: WhatsApp Logs, WhatsApp Inbox and Bulk WhatsApp follow User Rights, bulk also needs
  * the shop's Settings → WhatsApp → Bulk WhatsApp switch (a WhatsApp-only shop needs no switch), and
  * the bulk-whatsapp function checks the right again on every call.
  */
@@ -42,10 +44,11 @@ export function waAppAccess(input: {
     manage: manage && !whatsappOnlyShop,
     logs: !whatsappOnlyShop && !!role && (manage || has("whatsapp_logs")),
     bulk: !!role && (bulkEnabled || whatsappOnlyShop) && (role === "admin" || permissions === null || has("bulk_whatsapp")),
+    inbox: !whatsappOnlyShop && !!role && (manage || has("whatsapp_inbox")),
   };
 }
 
-export const canOpenWaApp = (a: WaAppAccess) => a.logs || a.bulk;
+export const canOpenWaApp = (a: WaAppAccess) => a.logs || a.bulk || a.inbox;
 
 // ── Numbers of a period ────────────────────────────────────────────────────────────────────
 
@@ -168,6 +171,7 @@ const TYPE_WORD: Record<string, string> = {
   low_rating_alert: "Low rating alert",
   gift_voucher: "Gift voucher",
   credit_note: "Credit note",
+  manual_message: "Chat message",
   test: "Test message",
 };
 

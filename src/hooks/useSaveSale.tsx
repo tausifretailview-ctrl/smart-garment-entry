@@ -950,6 +950,16 @@ export const useSaveSale = () => {
       } catch (err) {
         creditApplyError = err instanceof Error ? formatCnApplyError(err) : "Could not apply credit to this bill.";
         console.error("POS credit apply failed:", err);
+        // The bill is saved Partial while the printed bill shows the S/R; only a toast said so
+        // (PRCAME POS/26-27/73, 29 Dec 2026). Keep a record for the error alerts.
+        void logError(
+          {
+            operation: "pos_credit_apply_failed",
+            organizationId: currentOrganization.id,
+            additionalContext: { sale_id: args.saleId, amount },
+          },
+          err,
+        );
       }
     }
     if (!creditApplyError && excess > 0.01) {

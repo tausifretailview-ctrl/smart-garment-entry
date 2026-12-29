@@ -22,7 +22,7 @@ function fakeClient() {
 }
 
 describe("assignSameBillReturnsToCustomer", () => {
-  it("moves only this bill's unlinked, customer-less returns onto the bill customer", async () => {
+  it("moves this bill's unlinked exchange returns onto the bill customer, whoever they were saved under", async () => {
     const { client, calls } = fakeClient();
     await assignSameBillReturnsToCustomer(client, {
       organizationId: "org",
@@ -35,7 +35,7 @@ describe("assignSameBillReturnsToCustomer", () => {
       ["update", [{ customer_id: "ziba", customer_name: "ZIBA" }]],
       ["eq", ["organization_id", "org"]],
       ["in", ["id", ["sr25"]]],
-      ["is", ["customer_id", null]],
+      ["eq", ["refund_type", "exchange"]],
       ["is", ["linked_sale_id", null]],
       ["is", ["deleted_at", null]],
     ]);

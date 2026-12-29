@@ -11,7 +11,7 @@
  */
 import { EZZY_SUPPORT } from "@/components/support/supportContacts";
 
-export const LEGAL_UPDATED_ON = "28 December 2026";
+export const LEGAL_UPDATED_ON = "29 December 2026";
 export const LEGAL_APP_NAME = "EzzyERP";
 
 export type LegalDocId = "privacy" | "terms" | "delete";
@@ -48,7 +48,7 @@ const privacy: LegalDoc = {
         "Device details needed to run the app: device type, Android version, app version and a notification token if you turn on alerts.",
         "Location (Field Sales app only): the salesman's location during work hours, as described below.",
         "Phone id (Field Sales app only): the id Android gives the app on the salesman's phone, so a salesman's login works only on the salesman's own phone and the location comes from that phone. It is shown to nobody and is removed when the owner presses Reset phone.",
-        "WhatsApp messages: what the shop sends through the app, whether it was delivered and read, and the replies customers send to the shop's bulk messages. Chats with anyone else are not saved.",
+        "WhatsApp messages: what the shop sends through the app, whether it was delivered and read, and the replies customers send, so the shop can read and answer them in the Inbox. Only people the shop has written to through the app count as customers. Chats with anyone else are not saved.",
         "Official WhatsApp API, only if the shop connects it: the shop's WhatsApp business account, number and the key Meta gives for sending. If that number is not used in the WhatsApp Business app, all messages customers send to it are saved, because they can be read only here.",
         "Usage records: who created or changed a bill and when, kept so the shop can check its own work.",
       ],

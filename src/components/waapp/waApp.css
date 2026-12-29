@@ -73,16 +73,34 @@
 .wa-app .la-nav {
   border-top-color: #dfe6e2;
 }
-.wa-app .la-nav.wa-nav-4 {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+/* New message: a round button over the list, just above the bottom bar. */
+.wa-fab-line {
+  position: relative;
+  z-index: 3;
+  height: 0;
+  flex-shrink: 0;
 }
-.wa-app .la-nav.wa-nav-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.wa-app .la-plus {
+.wa-fab {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  width: 60px;
+  height: 60px;
+  border: 0;
+  border-radius: 20px;
   background: var(--la-apricot);
   color: #06281d;
-  box-shadow: 0 8px 18px rgba(12, 120, 70, 0.32);
+  box-shadow: 0 8px 20px rgba(12, 90, 60, 0.36);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* No bottom bar under it (staff with the Inbox alone). */
+.wa-fab-alone .wa-fab {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+}
+.wa-fab:active {
+  transform: scale(0.95);
 }
 .wa-app .la-seg {
   background: #e1e8e4;
@@ -222,6 +240,21 @@
   align-items: center;
   justify-content: center;
 }
+/* A chat of the bulk number: a small mark on the round picture. */
+.wa-ava-mark {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 21px;
+  height: 21px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--la-violet);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 .wa-day {
   padding: 18px 20px 8px;
   font-size: 15px;
@@ -245,6 +278,11 @@
   line-height: 1.4;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+/* In a chat a short message is a small bubble, as in WhatsApp. */
+.wa-bubble-fit {
+  width: fit-content;
+  min-width: 92px;
 }
 .wa-bubble-in {
   margin-left: 0;
