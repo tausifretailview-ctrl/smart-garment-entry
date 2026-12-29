@@ -8,6 +8,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  *
  * Before the bill saves, move this bill's still-unlinked exchange returns onto the
  * bill's customer so the normal S/R consume links them to the new sale.
+ *
+ * A return saved under another customer is moved too: PATEL R CHOICE PRCAME SR/26-27/1
+ * (₹1,249, 29 Dec 2026) was saved under the shop's "WALL KIN CUSTOMER" row, the cashier then
+ * picked the buyer's mobile for POS/26-27/73, the move skipped it (it only took customer-less
+ * returns), the buyer had no credit to use and the bill saved Partial with ₹1,249 due though
+ * the print showed the S/R. Only exchange returns are touched: they have no credit_notes row
+ * to keep in step, and the ids come from this bill's own S/R window.
  */
 export async function assignSameBillReturnsToCustomer(
   client: SupabaseClient,
@@ -28,7 +35,7 @@ export async function assignSameBillReturnsToCustomer(
     } as never)
     .eq("organization_id", params.organizationId)
     .in("id", ids)
-    .is("customer_id", null)
+    .eq("refund_type", "exchange")
     .is("linked_sale_id", null)
     .is("deleted_at", null);
   if (error) console.error("assignSameBillReturnsToCustomer failed:", error);
