@@ -118,7 +118,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { CalendarIcon, Home, Plus, X, Search, Eye, Check, Loader2, Scan, Printer, ChevronLeft, ChevronRight, SkipBack, Lock, FileText, Coins, Trash2, Save, RefreshCw, FileSpreadsheet, FileDown, History as HistoryIcon, BarChart3, CopyPlus, Upload } from "lucide-react";
 import { Banknote, Smartphone, Wallet, Grid3x3, ScanBarcode, ListOrdered, Truck } from "lucide-react";
-import { MixPaymentDialog } from "@/components/MixPaymentDialog";
+import { MixPaymentDialog, type MixPaymentInitialBreakdown } from "@/components/MixPaymentDialog";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import { CameraScanButton } from "@/components/CameraBarcodeScannerDialog";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -858,6 +858,8 @@ export default function SalesInvoice() {
   const [showPaidLineEditDialog, setShowPaidLineEditDialog] = useState(false);
   const paidLineEditAcknowledgedRef = useRef(false);
   const pendingPaidLineEditRef = useRef<(() => void) | null>(null);
+  // Cash / card / UPI saved on the bill being edited: Mix (F3) opens with them filled in.
+  const [editTenderAtLoad, setEditTenderAtLoad] = useState<MixPaymentInitialBreakdown | null>(null);
 
   const capturePaidInvoiceGuard = useCallback((invoice: {
     paid_amount?: number | null;
@@ -871,6 +873,13 @@ export default function SalesInvoice() {
     pendingPaidLineEditRef.current = null;
     setRecordedReceiptAmount(recordedInvoiceReceiptAmount(invoice));
     setOriginalNetAmount(Number(invoice.net_amount) || 0);
+    // A Cash/UPI/Mix pick left from another bill must not replace this bill's payment.
+    setPaymentOverride(null);
+    setEditTenderAtLoad({
+      cashAmount: Math.max(0, Number(invoice.cash_amount) || 0),
+      cardAmount: Math.max(0, Number(invoice.card_amount) || 0),
+      upiAmount: Math.max(0, Number(invoice.upi_amount) || 0),
+    });
   }, []);
 
   const resetPaidInvoiceGuard = useCallback(() => {
@@ -879,6 +888,7 @@ export default function SalesInvoice() {
     setRecordedReceiptAmount(0);
     setOriginalNetAmount(0);
     setShowPaidLineEditDialog(false);
+    setEditTenderAtLoad(null);
   }, []);
 
   const requestPaidInvoiceLineEdit = useCallback((proceed: () => void) => {
@@ -5180,12 +5190,37 @@ Thank you for choosing us!`;
           setSavedInvoiceData((prev: typeof savedInvoiceData) => (prev ? { ...prev, sale_number: editTypedNumber } : prev));
         }
 
+        // Cash / UPI / Mix picked while editing: the bill's counter payment is replaced by it
+        // (as a POS edit does). Before, the edit saved without it, so the ledger and Account
+        // Tally still showed the old payment (or the whole bill as due).
+        const editTender = paymentOverride
+          ? allocateMixPaymentToBill({
+              billAmount: netAmount,
+              cashAmount: paymentOverride.cashAmount,
+              cardAmount: paymentOverride.cardAmount,
+              upiAmount: paymentOverride.upiAmount,
+              bankAmount: paymentOverride.bankAmount,
+              financeAmount: paymentOverride.financeAmount,
+            })
+          : null;
+        const editTenderPatch: Record<string, unknown> = editTender
+          ? {
+              payment_method: paymentOverride!.method,
+              cash_amount: editTender.cash,
+              upi_amount: editTender.upi,
+              card_amount: editTender.card,
+              paid_amount: editTender.totalApplied,
+              payment_status: editTender.totalApplied >= netAmount - 0.5 ? 'completed' : 'partial',
+            }
+          : {};
+
         try {
           await saveSaleEditWithLines({
             kind: "sale",
             organizationId: currentOrganization!.id,
             documentId: editingInvoiceId,
             header: {
+            ...editTenderPatch,
             sale_date: format(invoiceDate, "yyyy-MM-dd"),
             customer_id: selectedCustomerId,
             customer_name: selectedCustomer.customer_name,
@@ -8428,6 +8463,13 @@ Thank you for choosing us!`;
         open={showMixPaymentDialog}
         onOpenChange={setShowMixPaymentDialog}
         billAmount={netAmount}
+        initialBreakdown={
+          paymentOverride?.method === 'multiple'
+            ? paymentOverride
+            : editingInvoiceId
+              ? editTenderAtLoad
+              : null
+        }
         onSave={(payment) => {
           setShowMixPaymentDialog(false);
           setPaymentOverride({
