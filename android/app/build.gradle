@@ -49,6 +49,12 @@ android {
             dimension "app"
             applicationIdSuffix ".leads"
         }
+        // whatsapp = Ezzy Messages, the WhatsApp phone app (green). Start URL in
+        // src/whatsapp/assets/capacitor.config.json, written by the same script.
+        whatsapp {
+            dimension "app"
+            applicationIdSuffix ".whatsapp"
+        }
     }
     signingConfigs {
         release {

@@ -14,6 +14,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useTierBasedRefresh } from "@/hooks/useTierBasedRefresh";
 import { BuiltinWhatsAppPanel } from "@/components/BuiltinWhatsAppPanel";
+import { WhatsAppPhoneAppButton } from "@/components/whatsapp/WhatsAppPhoneAppButton";
 import { WaitingBillsPanel } from "@/components/whatsapp/WaitingBillsPanel";
 import { MetaTemplateSelector } from "@/components/MetaTemplateSelector";
 import { SyncMetaTemplates } from "@/components/SyncMetaTemplates";
@@ -572,6 +573,7 @@ export const WhatsAppAPISettings = () => {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <WhatsAppPhoneAppButton size="sm" />
           {isWappConnect && (
             <Button
               type="button"

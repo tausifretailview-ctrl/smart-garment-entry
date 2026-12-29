@@ -8,6 +8,7 @@ import { useDispatchOnlyLogin } from "@/hooks/useDispatchAppAccess";
 import { isDispatchAppMode } from "@/lib/dispatchAppMode";
 import { useLeadsOnlyLogin } from "@/hooks/useLeadsAppAccess";
 import { isLeadsAppMode } from "@/lib/leadsAppMode";
+import { isWaAppMode } from "@/lib/waAppMode";
 import { MANUFACTURER_ERP_FEATURE } from "@/utils/manufacturing";
 import { Capacitor } from "@capacitor/core";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -827,9 +828,12 @@ export const OrgLayout = () => {
   // Leads app (enquiries and follow-ups on the phone): its own login page and its own screens.
   const isLeadsAppLoginRoute = /^\/[^/]+\/leads-app-login\/?$/.test(location.pathname);
   const isLeadsAppRoute = /^\/[^/]+\/leads-app(\/|$)/.test(location.pathname);
+  // WhatsApp phone app (message logs, analysis, linking, bulk sends): the same.
+  const isWaAppLoginRoute = /^\/[^/]+\/whatsapp-app-login\/?$/.test(location.pathname);
+  const isWaAppRoute = /^\/[^/]+\/whatsapp-app(\/|$)/.test(location.pathname);
   const isPublicRoute =
     isPublicInvoiceRoute || isPublicInstallRoute || isPublicPortalRoute || isPublicStoreRoute || isFieldSalesRoute || isProductionLoginRoute ||
-    isDispatchAppLoginRoute || isLeadsAppLoginRoute;
+    isDispatchAppLoginRoute || isLeadsAppLoginRoute || isWaAppLoginRoute;
 
   // Per-page window/tab title (browser + Electron chrome). Skip public routes that
   // own their own title (e.g. PublicInvoiceView).
@@ -963,6 +967,11 @@ export const OrgLayout = () => {
     if (orgSlug && (isLeadsAppRoute || leadsAppAtShopRoot) && !signingIn) {
       return <Navigate to={`/${orgSlug}/leads-app-login`} replace />;
     }
+    // The WhatsApp phone app the same way.
+    const waAppAtShopRoot = !!orgSlug && new RegExp(`^/${orgSlug}/?$`, "i").test(location.pathname) && isWaAppMode();
+    if (orgSlug && (isWaAppRoute || waAppAtShopRoot) && !signingIn) {
+      return <Navigate to={`/${orgSlug}/whatsapp-app-login`} replace />;
+    }
     return <OrgAuthChunk />;
   }
 
@@ -1068,6 +1077,13 @@ export const OrgLayout = () => {
       </Suspense>
     );
   }
+  if (isWaAppRoute) {
+    return (
+      <Suspense fallback={<AppBootSplash message="Opening Ezzy Messages…" />}>
+        <Outlet />
+      </Suspense>
+    );
+  }
   if (productionLogin.checking || dispatchLogin.checking || leadsLogin.checking) {
     return <AppBootSplash message="Preparing workspace…" />;
   }
@@ -1081,6 +1097,10 @@ export const OrgLayout = () => {
   // The Leads Android app, and a login made only for the Leads app.
   if (orgSlug && ((new RegExp(`^/${orgSlug}/?$`, "i").test(location.pathname) && isLeadsAppMode()) || (leadsLogin.leadsOnly && !productionLogin.productionOnly))) {
     return <Navigate to={`/${orgSlug}/leads-app`} replace />;
+  }
+  // The WhatsApp Android app.
+  if (orgSlug && new RegExp(`^/${orgSlug}/?$`, "i").test(location.pathname) && isWaAppMode()) {
+    return <Navigate to={`/${orgSlug}/whatsapp-app`} replace />;
   }
   if (productionLogin.checking) {
     return <AppBootSplash message="Preparing workspace…" />;

@@ -1,0 +1,589 @@
+/* WhatsApp phone app ("Ezzy Messages", /<shop>/whatsapp-app). It wears the Leads app's parts
+   (../leadsapp/leadsApp.css) in WhatsApp's greens: this file changes the colours and adds what
+   only this app has (chat bubbles, code boxes, charts). The root carries both classes:
+   "leads-app wa-app". */
+
+.leads-app.wa-app {
+  --la-ink: #111b21;
+  --la-ink-2: #3b4a54;
+  --la-ink-3: #54656f;
+  --la-line: #e4eae6;
+  --la-field: #cbd6cf;
+  --la-page: #f1f4f1;
+  --la-night: #075e54;
+  --la-violet: #008069;
+  --la-violet-ink: #00705c;
+  --la-violet-deep: #005c4b;
+  --la-violet-soft: #e0f5e6;
+  --la-apricot: #25d366;
+  --la-green: #008069;
+  --la-green-ink: #00705c;
+  --la-red: #b3261a;
+  --wa-on-night: #bfe5dc;
+  --wa-tick: #1c9bd1;
+  --wa-chat: #efeae2;
+  --wa-out: #d9fdd3;
+}
+.wa-app input::placeholder,
+.wa-app textarea::placeholder {
+  color: #667781;
+}
+.wa-app :focus-visible {
+  outline-color: #f5a524;
+}
+.wa-app.la-back {
+  background: #d5ddd8;
+}
+.wa-app .la-stat:active,
+.wa-app .la-card-tap:active,
+.wa-app .la-row-tap:active,
+.wa-app .la-cb:active,
+.wa-app .la-icon-tap:active {
+  background: #f4f9f6;
+}
+.wa-app .la-stats {
+  box-shadow: 0 10px 26px rgba(7, 60, 53, 0.13);
+}
+.wa-app .la-chip,
+.wa-app .la-cta-2,
+.wa-app .la-outcome {
+  color: #2a3942;
+}
+.wa-app .la-chip[aria-pressed="true"] {
+  color: #fff;
+}
+.wa-app .la-field:focus {
+  box-shadow: 0 0 0 3px #cdeedb;
+}
+.wa-app .la-switch::before {
+  background: #a5b3ac;
+}
+.wa-app .la-switch[aria-checked="true"]::before {
+  background: var(--la-violet);
+}
+.wa-app .la-cta-2 {
+  border-color: #b9c9c0;
+}
+.wa-app .la-ghost:active {
+  background: #c9ecd5;
+}
+.wa-app .la-foot-up {
+  box-shadow: 0 -8px 24px rgba(7, 60, 53, 0.07);
+}
+.wa-app .la-nav {
+  border-top-color: #dfe6e2;
+}
+.wa-app .la-nav.wa-nav-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.wa-app .la-nav.wa-nav-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.wa-app .la-plus {
+  background: var(--la-apricot);
+  color: #06281d;
+  box-shadow: 0 8px 18px rgba(12, 120, 70, 0.32);
+}
+.wa-app .la-seg {
+  background: #e1e8e4;
+}
+.wa-app .la-seg.wa-seg-text button {
+  flex: 1;
+  width: auto;
+  padding: 0 14px;
+  font-size: 15.5px;
+  font-weight: 650;
+  gap: 7px;
+  white-space: nowrap;
+}
+.wa-app.la-toast-wrap .la-toast,
+.wa-app .la-toast {
+  background: #111b21;
+  box-shadow: 0 12px 30px rgba(17, 27, 33, 0.35);
+}
+.wa-count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--la-apricot);
+  color: #06281d;
+  font-size: 12.5px;
+  font-weight: 750;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ── Notes: what needs the owner ─────────────────────────────────────────── */
+.wa-note {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 14px;
+  border: 1px solid var(--la-line);
+  border-radius: 20px;
+  background: #fff;
+  color: var(--la-ink);
+  text-align: left;
+}
+.wa-note-icon {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--la-violet-soft);
+  color: var(--la-violet-deep);
+}
+.wa-note-title {
+  display: block;
+  font-size: 16.5px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.wa-note-sub {
+  display: block;
+  margin-top: 1px;
+  font-size: 14.5px;
+  line-height: 1.3;
+  color: var(--la-ink-3);
+}
+.wa-tone-bad .wa-note-icon {
+  background: #fdeae7;
+  color: #b3261a;
+}
+.wa-tone-warn .wa-note-icon {
+  background: #fff1d6;
+  color: #8a5200;
+}
+.wa-out-card {
+  margin: 14px 16px 0;
+  padding: 18px;
+  border: 1px solid #f3c9c3;
+  border-radius: 22px;
+  background: #fff;
+}
+.wa-dot {
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #9aa8a1;
+}
+.wa-dot-on {
+  background: #1fae54;
+}
+.wa-dot-off {
+  background: #c2281b;
+}
+
+/* ── Message rows ────────────────────────────────────────────────────────── */
+.wa-list {
+  margin: 0 16px;
+  overflow: hidden;
+  border: 1px solid var(--la-line);
+  border-radius: 22px;
+  background: #fff;
+}
+.wa-msg {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 72px;
+  padding: 11px 14px;
+  border: 0;
+  background: #fff;
+  color: inherit;
+  text-align: left;
+}
+.wa-msg + .wa-msg {
+  border-top: 1px solid var(--la-line);
+}
+.wa-msg:active {
+  background: #f4f9f6;
+}
+.wa-ava {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--la-violet-soft);
+  color: var(--la-violet-deep);
+  font-size: 16.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.wa-day {
+  padding: 18px 20px 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--la-ink-2);
+}
+
+/* ── Chat bubbles ────────────────────────────────────────────────────────── */
+.wa-chatbg {
+  background-color: var(--wa-chat);
+}
+.wa-bubble {
+  position: relative;
+  max-width: 88%;
+  margin-left: auto;
+  padding: 8px 10px 6px;
+  border-radius: 14px 4px 14px 14px;
+  background: var(--wa-out);
+  box-shadow: 0 1px 1px rgba(17, 27, 33, 0.12);
+  font-size: 15.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.wa-bubble-in {
+  margin-left: 0;
+  margin-right: auto;
+  border-radius: 4px 14px 14px 14px;
+  background: #fff;
+}
+.wa-bubble-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  margin-top: 3px;
+  font-size: 12.5px;
+  line-height: 1.2;
+  color: #54656f;
+  white-space: nowrap;
+}
+.wa-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 7px;
+  padding: 10px;
+  border: 0;
+  border-radius: 10px;
+  width: 100%;
+  background: rgba(7, 94, 84, 0.09);
+  color: var(--la-ink);
+  font-size: 14.5px;
+  font-weight: 600;
+  text-align: left;
+  white-space: normal;
+}
+.wa-chat-day {
+  align-self: center;
+  margin: 10px auto 8px;
+  width: max-content;
+  padding: 4px 11px;
+  border-radius: 9px;
+  background: #fff;
+  color: #54656f;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* ── Steps of a message (sent, delivered, read) ──────────────────────────── */
+.wa-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.wa-step {
+  padding: 11px 6px 10px;
+  border-radius: 16px;
+  background: var(--la-page);
+  text-align: center;
+  color: var(--la-ink-3);
+}
+.wa-step b {
+  display: block;
+  margin-top: 3px;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--la-ink);
+}
+.wa-step-on {
+  background: var(--la-violet-soft);
+  color: var(--la-violet-deep);
+}
+
+/* ── Link with a code ────────────────────────────────────────────────────── */
+.wa-code {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  padding: 18px 8px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--la-violet-soft);
+}
+.wa-code span {
+  width: 34px;
+  height: 48px;
+  border-radius: 11px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px #b5dcc4;
+  color: var(--la-violet-deep);
+  font-size: 27px;
+  font-weight: 750;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.wa-code i {
+  width: 10px;
+  height: 3px;
+  flex-shrink: 0;
+  border-radius: 2px;
+  background: #7fb898;
+}
+.wa-how {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: how;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.wa-how li {
+  counter-increment: how;
+  position: relative;
+  padding-left: 40px;
+  min-height: 28px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.wa-how li::before {
+  content: counter(how);
+  position: absolute;
+  left: 0;
+  top: -2px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--la-violet-soft);
+  color: var(--la-violet-deep);
+  font-size: 15px;
+  font-weight: 750;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ── Charts ──────────────────────────────────────────────────────────────── */
+.wa-cols {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 148px;
+}
+.wa-col {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+.wa-col > i {
+  display: block;
+  width: 100%;
+  max-width: 24px;
+  border-radius: 4px 4px 0 0;
+  background: #22a86b;
+}
+.wa-col > i + i {
+  margin-top: 2px;
+  border-radius: 0;
+}
+.wa-col > i.wa-bad {
+  background: #c2281b;
+}
+.wa-cols[data-picked] .wa-col:not([aria-pressed="true"]) > i {
+  opacity: 0.42;
+}
+.wa-axis {
+  display: flex;
+  gap: 2px;
+  margin-top: 6px;
+  border-top: 1px solid var(--la-line);
+  padding-top: 5px;
+  color: var(--la-ink-3);
+  font-size: 13px;
+  line-height: 1.2;
+}
+.wa-axis span {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  white-space: nowrap;
+}
+.wa-axis-days {
+  position: relative;
+  height: 26px;
+}
+.wa-axis-days span {
+  position: absolute;
+  top: 5px;
+}
+.wa-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 14px;
+  color: var(--la-ink-3);
+}
+.wa-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.wa-legend i {
+  width: 11px;
+  height: 11px;
+  border-radius: 4px;
+}
+.wa-hero {
+  margin: 14px 16px 0;
+  padding: 18px;
+  border-radius: 24px;
+  background: var(--la-night);
+  color: #fff;
+}
+.wa-progress {
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #cfe9d9;
+}
+.wa-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: #22a86b;
+  transition: width 0.4s ease;
+}
+
+/* ── Bulk: choosing ──────────────────────────────────────────────────────── */
+.wa-pickcard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 66px;
+  padding: 11px 14px;
+  border: 1.5px solid var(--la-field);
+  border-radius: 18px;
+  background: #fff;
+  color: var(--la-ink);
+  text-align: left;
+}
+.wa-pickcard:active {
+  background: #f4f9f6;
+}
+.wa-pickcard[aria-pressed="true"],
+.wa-pickcard[aria-checked="true"] {
+  border-color: var(--la-violet);
+  background: #f1fbf5;
+}
+.wa-tick {
+  width: 25px;
+  height: 25px;
+  flex-shrink: 0;
+  border: 2px solid #b4c2ba;
+  border-radius: 9px;
+  background: #fff;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+[aria-checked="true"] > .wa-tick,
+[aria-pressed="true"] > .wa-tick {
+  border-color: var(--la-violet);
+  background: var(--la-violet);
+}
+.wa-stepbar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 12px 16px;
+  background: #fff;
+  border-bottom: 1px solid var(--la-line);
+}
+.wa-stepbar span {
+  padding-top: 8px;
+  border-top: 4px solid #dbe4de;
+  border-radius: 2px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--la-ink-3);
+}
+.wa-stepbar span[data-on="true"] {
+  border-top-color: var(--la-violet);
+  color: var(--la-violet-deep);
+  font-weight: 700;
+}
+.wa-reply {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 9px 12px calc(env(safe-area-inset-bottom, 0px) + 10px);
+  background: #f0f2f1;
+}
+.wa-reply textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 132px;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 23px;
+  outline: 0;
+  resize: none;
+  background: #fff;
+  color: var(--la-ink);
+  font-size: 16.5px;
+  line-height: 1.35;
+  text-transform: none;
+}
+.wa-send {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--la-violet);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Small phones: the eight code boxes stay in one row. */
+@media (max-width: 379px) {
+  .wa-code {
+    gap: 4px;
+  }
+  .wa-code span {
+    width: 31px;
+    font-size: 25px;
+  }
+}

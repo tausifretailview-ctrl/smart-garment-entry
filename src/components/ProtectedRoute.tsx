@@ -8,6 +8,7 @@ import { resolveOrgLoginPath } from "@/lib/orgLoginRedirect";
 import { resolveStartupOrgSlug } from "@/lib/bundledOrg";
 import { isDispatchAppMode } from "@/lib/dispatchAppMode";
 import { isLeadsAppMode } from "@/lib/leadsAppMode";
+import { isWaAppMode } from "@/lib/waAppMode";
 
 // Check if this is a Field Sales PWA context
 const isFieldSalesPWA = (): boolean => {
@@ -55,7 +56,7 @@ export const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 
   if (loading) {
     // Branded splash (HTML + React) — avoids white screen + tiny spinner on Windows app cold start
-    return <AppBootSplash message={isFieldSalesPWA() ? "Starting Field Sales…" : isDispatchAppMode() ? "Starting Dispatch…" : isLeadsAppMode() ? "Starting Leads…" : "Starting Ezzy ERP…"} />;
+    return <AppBootSplash message={isFieldSalesPWA() ? "Starting Field Sales…" : isDispatchAppMode() ? "Starting Dispatch…" : isLeadsAppMode() ? "Starting Leads…" : isWaAppMode() ? "Starting Ezzy Messages…" : "Starting Ezzy ERP…"} />;
   }
 
   if (!user) {
@@ -85,6 +86,10 @@ export const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
       // The Leads app likewise.
       if (isLeadsAppMode()) {
         return <Navigate to={`/${orgSlug}/leads-app-login`} replace />;
+      }
+      // The WhatsApp phone app likewise.
+      if (isWaAppMode()) {
+        return <Navigate to={`/${orgSlug}/whatsapp-app-login`} replace />;
       }
       // Redirect to organization-specific login
       return <Navigate to={`/${orgSlug}`} replace />;

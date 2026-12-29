@@ -1,66 +1,15 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { format } from "date-fns";
-import { useQuery } from "@tanstack/react-query";
 import { Cake, Check, Clock, Loader2, Search, Send, Users } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { formatBulkPhone, normalizeBulkPhone, type BulkContact } from "@/utils/bulkWhatsAppContacts";
-import { lastSendByPhone } from "@/utils/bulkWhatsAppHistory";
-import { upcomingSpecialDays } from "@/utils/customerSpecialDays";
-import { fetchSpecialDayCustomers } from "@/utils/customerSpecialDaysFetch";
-import { fetchCustomerSegmentIndex } from "@/utils/customerSegments";
-import { daysSinceLastCompletedBill } from "@/utils/quietCustomers";
-import { CAMPAIGN_LIST_LIMIT, fetchSentHistory, useBulkCampaigns } from "./bulkWhatsAppApi";
+import { formatBulkPhone, type BulkContact } from "@/utils/bulkWhatsAppContacts";
+import { CAMPAIGN_LIST_LIMIT } from "./bulkWhatsAppApi";
+import { useCustomerPick, WIN_BACK_DAY_OPTIONS, type SentFilter } from "./useCustomerPick";
 
-const BATCH = 1000;
-const MAX_CUSTOMERS = 20000;
 const SHOWN_ROWS = 300;
-
-/** "new" = never got a bulk message (the default, so each batch goes to fresh customers). */
-type SentFilter = "new" | "sent" | "all";
-
-/** Win-back: customers whose last completed bill is at least this many days old. */
-export const WIN_BACK_DAY_OPTIONS = [30, 60, 90, 180] as const;
-
-interface PickRow extends BulkContact {
-  id: string;
-  /** Every customer row with this number (the list keeps one row per number). */
-  ids: string[];
-}
-
-interface VisitStats {
-  lastSaleDate: string;
-  daysQuiet: number;
-  revenue: number;
-}
-
-/** Customers with a usable mobile number, one row per number (first name wins). */
-async function fetchCustomerContacts(organizationId: string): Promise<PickRow[]> {
-  const byPhone = new Map<string, PickRow>();
-  for (let from = 0; from < MAX_CUSTOMERS; from += BATCH) {
-    const { data, error } = await supabase
-      .from("customers")
-      .select("id, customer_name, phone")
-      .eq("organization_id", organizationId)
-      .is("deleted_at", null)
-      .not("phone", "is", null)
-      .order("customer_name", { ascending: true })
-      .range(from, from + BATCH - 1);
-    if (error) throw error;
-    for (const c of data ?? []) {
-      const phone = normalizeBulkPhone(c.phone);
-      if (!phone) continue;
-      const row = byPhone.get(phone);
-      if (row) row.ids.push(c.id);
-      else byPhone.set(phone, { id: c.id, ids: [c.id], phone, name: c.customer_name?.trim() || null });
-    }
-    if (!data || data.length < BATCH) break;
-  }
-  return [...byPhone.values()];
-}
 
 /**
  * Choose Customer Master customers for a bulk send; search, select all matching, add. Each customer
@@ -94,85 +43,14 @@ export function CustomerMasterPicker({
       setSentFilter("all");
     }
   }
-  // Same index and bill rules as Business Insights > Quiet Customers; loaded only once the filter is used.
-  const visits = useQuery({
-    queryKey: ["customer-segments", organizationId],
-    queryFn: () => fetchCustomerSegmentIndex(organizationId),
-    enabled: open && quietDays !== null,
-    staleTime: 5 * 60 * 1000,
+  const { q, visits, history, campaigns, sentMap, all, sentCount, specialTodayPhones, visitByPhone, filtered } = useCustomerPick({
+    organizationId,
+    open,
+    search,
+    sentFilter,
+    specialToday,
+    quietDays,
   });
-  // Birthday / anniversary today. Quietly empty until the birthday SQL is run.
-  const special = useQuery({
-    queryKey: ["customer-special-days", organizationId],
-    queryFn: () => fetchSpecialDayCustomers(organizationId),
-    enabled: open,
-    staleTime: 5 * 60 * 1000,
-    retry: false,
-  });
-  const specialTodayPhones = useMemo(() => {
-    const phones = new Set<string>();
-    for (const d of upcomingSpecialDays(special.data ?? [], new Date(), 0)) {
-      const phone = normalizeBulkPhone(d.customer.phone);
-      if (phone) phones.add(phone);
-    }
-    return phones;
-  }, [special.data]);
-  const q = useQuery({
-    queryKey: ["bulk-whatsapp-customer-contacts", organizationId],
-    queryFn: () => fetchCustomerContacts(organizationId),
-    enabled: open,
-    staleTime: 5 * 60 * 1000,
-  });
-  const campaigns = useBulkCampaigns(organizationId).data;
-  // Changes whenever a campaign is added or sends more, so a just-finished batch shows as sent.
-  const historyKey = campaigns
-    ? `${campaigns.length}:${campaigns[0]?.id ?? ""}:${campaigns.reduce((n, c) => n + c.sent_count + c.failed_count, 0)}`
-    : "";
-  const history = useQuery({
-    queryKey: ["bulk-whatsapp-sent-history", organizationId, historyKey],
-    queryFn: async () => lastSendByPhone(await fetchSentHistory(campaigns!.map((c) => c.id)), campaigns!),
-    enabled: open && Boolean(campaigns),
-    staleTime: 60 * 1000,
-  });
-  const sentMap = history.data;
-
-  const all = q.data ?? [];
-  /** Latest completed bill per number, across every customer row sharing that number. */
-  const visitByPhone = useMemo(() => {
-    const map = new Map<string, VisitStats>();
-    const stats = visits.data?.stats;
-    if (!stats) return map;
-    const now = new Date();
-    for (const c of all) {
-      let last: string | null = null;
-      let revenue = 0;
-      for (const id of c.ids) {
-        const st = stats[id];
-        if (!st?.lastSaleDate) continue;
-        const ymd = String(st.lastSaleDate).slice(0, 10);
-        if (!last || ymd > last) last = ymd;
-        revenue += Number(st.revenue || 0);
-      }
-      if (last) map.set(c.phone, { lastSaleDate: last, daysQuiet: daysSinceLastCompletedBill(last, now), revenue });
-    }
-    return map;
-  }, [all, visits.data]);
-  const sentCount = useMemo(() => (sentMap ? all.filter((c) => sentMap.has(c.phone)).length : 0), [all, sentMap]);
-  const filtered = useMemo(() => {
-    const s = search.trim().toLowerCase();
-    const digits = s.replace(/\D/g, "");
-    const rows = all.filter(
-      (c) =>
-        (sentFilter === "all" || !sentMap || (sentFilter === "sent") === sentMap.has(c.phone)) &&
-        (!specialToday || specialTodayPhones.has(c.phone)) &&
-        (quietDays === null || (visitByPhone.get(c.phone)?.daysQuiet ?? -1) >= quietDays) &&
-        (!s || (c.name ?? "").toLowerCase().includes(s) || (digits.length >= 3 && c.phone.includes(digits))),
-    );
-    // Win-back list: biggest spenders first, like Quiet Customers.
-    return quietDays === null
-      ? rows
-      : [...rows].sort((a, b) => (visitByPhone.get(b.phone)?.revenue ?? 0) - (visitByPhone.get(a.phone)?.revenue ?? 0));
-  }, [all, search, sentFilter, sentMap, specialToday, specialTodayPhones, quietDays, visitByPhone]);
   const allFilteredPicked = filtered.length > 0 && filtered.every((c) => picked.has(c.phone));
 
   const toggle = (phone: string) =>

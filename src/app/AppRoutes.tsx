@@ -83,6 +83,8 @@ import {
   DispatchAppAuth,
   LeadsApp,
   LeadsAppAuth,
+  WhatsAppPhoneApp,
+  WhatsAppPhoneAppAuth,
   ProductionAuth,
   NotFound,
   PlatformAdmin,
@@ -218,6 +220,7 @@ import {
 
 import { isDispatchAppMode } from "@/lib/dispatchAppMode";
 import { isLeadsAppMode } from "@/lib/leadsAppMode";
+import { isWaAppMode } from "@/lib/waAppMode";
 
 // Check if this is a Field Sales PWA launch (check URL param or sessionStorage)
 function isFieldSalesPWA(): boolean {
@@ -251,6 +254,10 @@ function RootRedirect() {
     // The Leads Android app (?app=leads) opens the Leads app of the shop.
     if (isLeadsAppMode()) {
       return <Navigate to={`/${savedOrgSlug}/leads-app`} replace />;
+    }
+    // The WhatsApp Android app (?app=whatsapp) likewise.
+    if (isWaAppMode()) {
+      return <Navigate to={`/${savedOrgSlug}/whatsapp-app`} replace />;
     }
     return <Navigate to={`/${savedOrgSlug}`} replace />;
   }
@@ -378,6 +385,9 @@ export function AppRoutes() {
         {/* Leads app (enquiries, follow-ups, quotations): own login, own screens under leads-app/ */}
         <Route path="leads-app-login" element={<LeadsAppAuth />} />
         <Route path="leads-app/*" element={<LeadsApp />} />
+        {/* WhatsApp phone app "Ezzy Messages" (logs, analysis, link with a code, bulk sends) */}
+        <Route path="whatsapp-app-login" element={<WhatsAppPhoneAppAuth />} />
+        <Route path="whatsapp-app/*" element={<WhatsAppPhoneApp />} />
         {/* Per-organization install landing page - public */}
         <Route path="install" element={<InstallApp />} />
         {/* Public invoice view - org-scoped (no auth required) */}

@@ -17,6 +17,7 @@ import { closeTopOverlayForBack } from "@/lib/overlayBack";
 import { isLocationSharingActive } from "@/lib/locationSharingActive";
 import { DISPATCH_STATUS_BAR_COLOR, isDispatchNativeApp } from "@/lib/dispatchAppMode";
 import { isLeadsNativeApp, LEADS_STATUS_BAR_COLOR } from "@/lib/leadsAppMode";
+import { isWaAppMode, isWaNativeApp, WA_APP_STATUS_BAR_COLOR } from "@/lib/waAppMode";
 
 const THEME_COLOR = "#1857A6";
 /** Field Sales app bar starts at Tailwind orange-700; the status bar above it matches. */
@@ -56,7 +57,9 @@ export async function initNativeShell(): Promise<void> {
           ? DISPATCH_STATUS_BAR_COLOR
           : isLeadsNativeApp(appId, search)
             ? LEADS_STATUS_BAR_COLOR
-            : THEME_COLOR;
+            : isWaNativeApp(appId, search)
+              ? WA_APP_STATUS_BAR_COLOR
+              : THEME_COLOR;
       await StatusBar.setBackgroundColor({ color });
     }
     await StatusBar.setOverlaysWebView({ overlay: false });
@@ -124,6 +127,7 @@ export function useNativeBackButton(): void {
         pathname,
         routerIndex: currentRouterIndex(),
         msSinceExitPrompt: since,
+        insideOtherApp: /^\/[^/]+\/whatsapp-app\/?$/.test(pathname) && !isWaAppMode(),
       });
       if (action === "exit") {
         // Field Sales sharing location: closing the app would stop it; go to the background.

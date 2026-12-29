@@ -29,6 +29,8 @@ export const DispatchApp = lazyWithRetry(() => import("@/pages/DispatchApp"));
 export const DispatchAppAuth = lazyWithRetry(() => import("@/pages/DispatchAppAuth"));
 export const LeadsApp = lazyWithRetry(() => import("@/pages/LeadsApp"));
 export const LeadsAppAuth = lazyWithRetry(() => import("@/pages/LeadsAppAuth"));
+export const WhatsAppPhoneApp = lazyWithRetry(() => import("@/pages/WhatsAppPhoneApp"));
+export const WhatsAppPhoneAppAuth = lazyWithRetry(() => import("@/pages/WhatsAppPhoneAppAuth"));
 export const Profile = lazyWithRetry(() => import("@/pages/Profile"));
 export const POSSales = lazyWithRetry(() => import("@/pages/POSSales"));
 export const PosDeliveryChallan = lazyWithRetry(() => import("@/pages/PosDeliveryChallan"));

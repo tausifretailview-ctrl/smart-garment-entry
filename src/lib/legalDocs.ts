@@ -31,7 +31,7 @@ const privacy: LegalDoc = {
   id: "privacy",
   title: "Privacy Policy",
   intro:
-    `${LEGAL_APP_NAME} is billing, stock and accounts software for shops and distributors. This policy covers the ${LEGAL_APP_NAME} website, the ${LEGAL_APP_NAME} Android app for shop owners and staff, the Field Sales Android app for salesmen, and the Leads Android app for sales staff.`,
+    `${LEGAL_APP_NAME} is billing, stock and accounts software for shops and distributors. This policy covers the ${LEGAL_APP_NAME} website, the ${LEGAL_APP_NAME} Android app for shop owners and staff, the Field Sales Android app for salesmen, the Leads Android app for sales staff, and the Ezzy Messages Android app for the shop's WhatsApp messages.`,
   sections: [
     {
       heading: "Who uses the app",
@@ -48,6 +48,7 @@ const privacy: LegalDoc = {
         "Device details needed to run the app: device type, Android version, app version and a notification token if you turn on alerts.",
         "Location (Field Sales app only): the salesman's location during work hours, as described below.",
         "Phone id (Field Sales app only): the id Android gives the app on the salesman's phone, so a salesman's login works only on the salesman's own phone and the location comes from that phone. It is shown to nobody and is removed when the owner presses Reset phone.",
+        "WhatsApp messages: what the shop sends through the app, whether it was delivered and read, and the replies customers send to the shop's bulk messages. Chats with anyone else are not saved.",
         "Usage records: who created or changed a bill and when, kept so the shop can check its own work.",
       ],
     },

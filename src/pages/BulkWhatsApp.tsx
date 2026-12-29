@@ -6,6 +6,7 @@ import { useOrganization } from "@/contexts/OrganizationContext";
 import { BulkWhatsAppWorkspace } from "@/components/bulk-whatsapp/BulkWhatsAppWorkspace";
 import { BulkWhatsAppInbox } from "@/components/bulk-whatsapp/BulkWhatsAppInbox";
 import { useInboxChats } from "@/components/bulk-whatsapp/bulkWhatsAppApi";
+import { WhatsAppPhoneAppButton } from "@/components/whatsapp/WhatsAppPhoneAppButton";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useSettings } from "@/hooks/useSettings";
@@ -76,6 +77,7 @@ function BulkWhatsAppPage({ organizationId, userId }: { organizationId: string; 
             ) : null}
           </button>
         ))}
+        <WhatsAppPhoneAppButton size="sm" className="mb-1 ml-auto hidden sm:inline-flex" />
       </div>
       {/* One workspace for Send and Report, kept mounted so a half-written message survives a look elsewhere. */}
       <div className={cn(tab === "inbox" && "hidden")}>

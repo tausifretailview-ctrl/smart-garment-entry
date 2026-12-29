@@ -132,6 +132,22 @@ Output: `android/app/build/outputs/apk/leads/debug/app-leads-debug.apk`.
 - "From contacts" is `LeadsContactsPlugin.java` (the phone's own picker, no contacts permission), registered only in this app (`MainActivity`).
 - It loads the live site, so the Leads pages must be deployed (and SQL 233 run) before the app shows them.
 
+## Ezzy Messages (the WhatsApp phone app)
+
+A fifth app from the same project (Gradle flavor `whatsapp`): app id `com.ezzyerp.app.whatsapp`, name **Ezzy Messages**, green icon and splash. It opens the WhatsApp phone app (`/{shop}/whatsapp-app`): message logs, analysis, linking the shop's number with a code, and bulk messages where the shop has them on. The name and icon must stay our own: "WhatsApp" and its logo are Meta's, and Google Play removes apps that use them.
+
+```bash
+npm run build:apk:whatsapp            # debug APK to test
+npm run build:apk:whatsapp:release    # signed when android/keystore.properties exists
+npm run build:aab:whatsapp            # Play Store bundle
+```
+
+Output: `android/app/build/outputs/apk/whatsapp/debug/app-whatsapp-debug.apk`.
+
+- Any shop (default), or one shop: `CAPACITOR_ORG_SLUG=<shop> npm run build:apk:whatsapp`. Start page: `android/app/src/whatsapp/assets/capacitor.config.json`, written by `scripts/android-field-sales-config.mjs`.
+- Permissions: internet and notifications. No camera and no location (`android/app/src/whatsapp/AndroidManifest.xml` removes them).
+- It loads the live site, so its pages must be deployed before the app shows them. It needs no SQL of its own.
+
 ## Live reload during development (optional)
 
 Terminal 1:

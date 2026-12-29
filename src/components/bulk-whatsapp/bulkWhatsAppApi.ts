@@ -228,10 +228,11 @@ export async function fetchInboxChats(organizationId: string): Promise<InboxChat
 }
 
 /** Every 8 s while the Inbox is open (new replies), once a minute elsewhere (the unread badge). */
-export function useInboxChats(organizationId: string, open: boolean) {
+export function useInboxChats(organizationId: string, open: boolean, enabled = true) {
   return useQuery({
     queryKey: ["bulk-whatsapp-inbox", organizationId],
     queryFn: () => fetchInboxChats(organizationId),
+    enabled,
     refetchInterval: open ? 8000 : 60000,
   });
 }

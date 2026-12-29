@@ -363,6 +363,44 @@
       })();
     </script>
 
+    <!-- WhatsApp phone app "Ezzy Messages" (Android app ?app=whatsapp, or /<shop>/whatsapp-app pages): the
+         same, on its dark green (src/lib/waAppBootBrand.ts writes the shop; keep the key in step). -->
+    <style>
+      .ez-waapp-boot #splash-screen { background: #075e54 !important; }
+      .ez-waapp-boot #splash-screen > *:not(.ez-waapp-splash) { display: none !important; }
+      .ez-waapp-splash { display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 24px 32px; text-align: center; color: #fff; }
+      .ez-waapp-splash .ez-ws-logo { width: 96px; height: 96px; border-radius: 28px; background: #fff; display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box; }
+      .ez-waapp-splash .ez-ws-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+      .ez-waapp-splash .ez-ws-mark { width: 84px; height: 84px; border-radius: 26px; background: #25d366; display: flex; align-items: center; justify-content: center; }
+      .ez-waapp-splash .ez-ws-name { font-size: 23px; font-weight: 700; line-height: 1.2; letter-spacing: -0.2px; max-width: 280px; }
+      .ez-waapp-splash .ez-ws-tag { margin-top: 6px; font-size: 15px; font-weight: 600; color: #5fe08d; }
+      .ez-waapp-splash .ez-ws-dots { display: flex; gap: 8px; margin-top: 6px; }
+      .ez-waapp-splash .ez-ws-dots span { width: 8px; height: 8px; border-radius: 50%; background: #5fe08d; animation: pulse 1.2s ease-in-out infinite; }
+      .ez-waapp-splash .ez-ws-dots span:nth-child(2) { animation-delay: 0.2s; }
+      .ez-waapp-splash .ez-ws-dots span:nth-child(3) { animation-delay: 0.4s; }
+    </style>
+    <script>
+      (function () {
+        try {
+          var path = String(location.pathname || "");
+          var onPage = /^\/[^/]+\/whatsapp-app(-login)?(\/|$)/i.test(path);
+          var mode = false;
+          try {
+            mode = new URLSearchParams(location.search).get("app") === "whatsapp" || sessionStorage.getItem("whatsappApp") === "true";
+          } catch (e) { mode = false; }
+          if (!onPage && !mode) return;
+          var brand = null;
+          try { brand = JSON.parse(localStorage.getItem("ezzy:whatsapp-app-brand") || "null"); } catch (e) { brand = null; }
+          if (!brand || typeof brand !== "object" || !brand.name) brand = null;
+          if (brand && onPage && String(path.split("/")[1] || "").toLowerCase() !== String(brand.slug || "").toLowerCase()) brand = null;
+          window.__ezWaAppBoot = { brand: brand };
+          document.documentElement.classList.add("ez-waapp-boot");
+          var theme = document.querySelector('meta[name="theme-color"]');
+          if (theme) theme.setAttribute("content", "#075E54");
+        } catch (e) { /* plain Ezzy splash */ }
+      })();
+    </script>
+
     <!-- Self-hosted Inter + Outfit fonts -->
     <style>
       @font-face {
@@ -572,6 +610,49 @@
         })();
       </script>
       <script>
+        // WhatsApp phone app: the shop's logo on dark green (see the head script).
+        (function () {
+          var boot = window.__ezWaAppBoot;
+          var splash = document.getElementById('splash-screen');
+          if (!boot || !splash) return;
+          var box = document.createElement('div');
+          box.className = 'ez-waapp-splash';
+          var b = boot.brand || {};
+          var icon = document.createElement('div');
+          icon.className = 'ez-ws-mark';
+          icon.innerHTML = '<svg width="50" height="50" viewBox="0 0 24 24" fill="none"><path d="M5.6 3.4h12.8a2.9 2.9 0 0 1 2.9 2.9v8.2a2.9 2.9 0 0 1-2.9 2.9h-8l-4 3.5a.6.6 0 0 1-1-.45V17.4a2.9 2.9 0 0 1-2.7-2.9V6.3a2.9 2.9 0 0 1 2.9-2.9z" fill="#fff"/><path d="M6.6 10.7l2.5 2.5 4.9-5.2M11.7 12.8l.5.4 4.9-5.2" stroke="#075e54" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+          if (b.logo) {
+            var wrap = document.createElement('div');
+            wrap.className = 'ez-ws-logo';
+            var img = document.createElement('img');
+            img.src = b.logo;
+            img.alt = '';
+            img.onerror = function () { wrap.replaceWith(icon); };
+            wrap.appendChild(img);
+            box.appendChild(wrap);
+          } else {
+            box.appendChild(icon);
+          }
+          var txt = document.createElement('div');
+          var nm = document.createElement('div');
+          nm.className = 'ez-ws-name';
+          nm.textContent = b.name || 'Ezzy Messages';
+          txt.appendChild(nm);
+          if (b.name) {
+            var tag = document.createElement('div');
+            tag.className = 'ez-ws-tag';
+            tag.textContent = 'Ezzy Messages';
+            txt.appendChild(tag);
+          }
+          box.appendChild(txt);
+          var dots = document.createElement('div');
+          dots.className = 'ez-ws-dots';
+          dots.innerHTML = '<span></span><span></span><span></span>';
+          box.appendChild(dots);
+          splash.insertBefore(box, splash.firstChild);
+        })();
+      </script>
+      <script>
         // Dismiss splash if React mounted but auth never called hideAppBootSplash (Windows Electron).
         setTimeout(function() {
           var splash = document.getElementById('splash-screen');
@@ -586,13 +667,14 @@
           }
           splash.innerHTML =
             '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:32px;text-align:center;font-family:system-ui,sans-serif;">' +
-            (window.__ezStoreBoot || window.__ezDispatchBoot || window.__ezLeadsBoot ? '' : '<div style="font-size:22px;font-weight:700;color:#1e293b;margin-bottom:8px;">EzzyERP</div>') +
+            (window.__ezStoreBoot || window.__ezDispatchBoot || window.__ezLeadsBoot || window.__ezWaAppBoot ? '' : '<div style="font-size:22px;font-weight:700;color:#1e293b;margin-bottom:8px;">EzzyERP</div>') +
             '<p style="color:#64748b;font-size:14px;max-width:320px;margin-bottom:20px;">The app is taking longer than expected to load. This can happen after an update or a brief network issue.</p>' +
             '<button type="button" onclick="window.__ezzyBootRecover ? window.__ezzyBootRecover() : location.reload()" style="padding:10px 24px;font-size:14px;font-weight:600;background:#2563eb;color:#fff;border:none;border-radius:8px;cursor:pointer;">Reload</button>' +
             '</div>';
           document.documentElement.classList.remove('ez-store-boot');
           document.documentElement.classList.remove('ez-dispatch-boot');
           document.documentElement.classList.remove('ez-leads-boot');
+          document.documentElement.classList.remove('ez-waapp-boot');
           splash.style.display = 'flex';
           splash.style.opacity = '1';
         }, 20000);
