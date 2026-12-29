@@ -20,6 +20,7 @@ import { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef, useCallba
 import { isDecimalUOM, getUOMLabel } from "@/constants/uom";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
+import { useWindowTabs } from "@/contexts/WindowTabsContext";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getSizeGroupsByIds } from "@/lib/data/sizeGroups";
 import { supabase } from "@/integrations/supabase/client";
@@ -837,6 +838,10 @@ function LazyOpen({ open, children }: { open: boolean; children: ReactNode }) {
 const PurchaseEntry = () => {
   const { toast } = useToast();
   const { orgNavigate: navigate } = useOrgNavigation();
+  // × in the header: close this window and go to another open bill window (Sale Bill /
+  // Sale Return), else the Purchase Bills list. The typed bill stays in its draft.
+  const { activeWindow: purchaseActiveWindow, closeWindow: closePurchaseTabWindow } = useWindowTabs();
+  const closePurchaseWindow = () => closePurchaseTabWindow(purchaseActiveWindow || "purchase-entry", "purchase-bills");
   const routerNavigate = useNavigate();
   const location = useLocation();
   const { currentOrganization, organizationRole } = useOrganization();
@@ -10191,6 +10196,7 @@ const PurchaseEntry = () => {
         billCount={allBillIds ? allBillIds.length : null}
         isLoadingNavBill={isLoadingNavBill}
         onBack={() => navigate('/purchase-bills')}
+        onClose={closePurchaseWindow}
         onNew={requestNewBill}
         onLast={handleLastBill}
         onPrevious={handlePreviousBill}
