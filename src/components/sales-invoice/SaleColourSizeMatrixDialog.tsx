@@ -297,7 +297,11 @@ export function SaleColourSizeMatrixDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        className="max-h-[92vh] w-max min-w-[min(96vw,560px)] max-w-[min(96vw,1200px)] gap-0 overflow-hidden p-0"
+        className={cn(
+          "max-h-[92vh] w-max min-w-[min(96vw,560px)] max-w-[min(96vw,1200px)] gap-0 overflow-hidden p-0",
+          // Close × on the dark header: white and clear (Tausif, 29 Dec 2026: "window close sign not show").
+          "[&>button:last-child]:right-2 [&>button:last-child]:top-2 [&>button:last-child]:rounded-md [&>button:last-child]:p-1 [&>button:last-child]:!bg-white/15 [&>button:last-child]:!text-white [&>button:last-child]:opacity-100 [&>button:last-child:hover]:!bg-red-500 [&>button:last-child>svg]:h-5 [&>button:last-child>svg]:w-5",
+        )}
         data-testid="sale-matrix-dialog"
         onKeyDown={(e) => {
           if ((e.ctrlKey || e.metaKey) && (e.key === "Enter" || e.key === "a")) {
