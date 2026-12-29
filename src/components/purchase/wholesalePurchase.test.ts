@@ -95,6 +95,26 @@ describe("size wise bill rows", () => {
     expect(rows[0].colours[0].cells.map((c) => c.size)).toEqual(["6", "9"]);
     expect(rows[1].pur_price).toBe(120);
   });
+
+  it("each entry of the same product gets its own Sr no (Sweet Heart BEIGE twice)", () => {
+    const sizes = ["5", "6", "7"];
+    const entry = (prefix: string, colour: string, key?: string) =>
+      sizes.map((s) => ({ ...line(`${prefix}${s}`, colour, s, 8), entry_key: key }));
+    const inSession = buildSizeWiseRows([...entry("a", "MINT", "e1"), ...entry("b", "BEIGE", "e2"), ...entry("c", "BEIGE", "e3")]);
+    expect(inSession).toHaveLength(3);
+    expect(inSession.map((r) => r.qty)).toEqual([24, 24, 24]);
+    expect(inSession[2].colours[0].cells.map((c) => c.size)).toEqual(sizes);
+    expect(new Set(inSession.map((r) => r.rowKey)).size).toBe(3);
+
+    // Bill opened for edit (no entry key): a size that repeats starts the next entry.
+    const reopened = buildSizeWiseRows([...entry("b", "BEIGE"), ...entry("c", "BEIGE")]);
+    expect(reopened).toHaveLength(2);
+    expect(reopened[0].colours[0].cells.map((c) => c.size)).toEqual(sizes);
+
+    // Same product later on the bill, after another product: its own row.
+    const apart = buildSizeWiseRows([line("1", "GREY", "6", 1), { ...line("2", "RED", "6", 1), product_id: "p2" }, line("3", "NAVY", "7", 1)]);
+    expect(apart).toHaveLength(3);
+  });
 });
 
 describe("search shows product name only", () => {

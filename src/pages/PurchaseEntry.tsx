@@ -530,6 +530,8 @@ interface LineItem {
   pack_pcs?: string;
   /** The item's pieces per packet when the line came on the bill (only a change is written). */
   pack_pcs_loaded?: string;
+  /** Lines added together from one size window share it; Size wise view shows each entry on its own Sr no. Not saved. */
+  entry_key?: string;
 }
 
 function normalizeItemCompareString(val: string | null | undefined): string | null {
@@ -5487,6 +5489,9 @@ const PurchaseEntry = () => {
     }
     } finally {
       if (pendingRows.length > 0) {
+        // One entry: Size wise view keeps these on one Sr no, apart from earlier entries of the same product.
+        const entryKey = `e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+        for (const row of pendingRows) row.entry_key = entryKey;
         setLineItems((prev) => [...prev, ...pendingRows]);
       }
     }
