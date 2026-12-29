@@ -959,9 +959,9 @@ export default function DailyAccountTally() {
         {/* 2. Count cash */}
         <section className="rounded-lg border bg-white p-4 shadow-sm dark:bg-card">
           <h2 className="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-teal-600 text-xs text-white">2</span>
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-600 text-xs text-white">2</span>
             Count cash (notes &amp; ₹1 coins)
-            {closeLoading && <span className="text-xs font-normal normal-case tracking-normal text-muted-foreground">Loading…</span>}
+            {closeLoading && <span className="ml-auto text-xs font-normal normal-case tracking-normal text-muted-foreground">Loading…</span>}
           </h2>
           <div className="space-y-1.5">
             {entryNotes.map((note, index) => (
