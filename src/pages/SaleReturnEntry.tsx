@@ -45,6 +45,7 @@ import {
   writeSaleReturnKeepCopy,
 } from "@/lib/saleReturnKeepCopy";
 import { BillQuickTabs } from "@/components/BillQuickTabs";
+import { useWindowTabs } from "@/contexts/WindowTabsContext";
 import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
 import { cn } from "@/lib/utils";
 import { invalidateStatusBarSummary } from "@/utils/invalidateDashboardQueries";
@@ -145,6 +146,9 @@ interface ReturnItem {
 export default function SaleReturnEntry() {
   useEntryViewportSync();
   const { orgNavigate } = useOrgNavigation();
+  // × in the header (like Sale Bill): close this window and go to another open bill window
+  // (Sale Bill / Purchase Bill), else the Sale Returns list. A new return stays in its kept copy.
+  const { activeWindow: returnActiveWindow, closeWindow: closeReturnTabWindow } = useWindowTabs();
   const { editId } = useParams<{ editId?: string }>();
   const { toast } = useToast();
   const { currentOrganization } = useOrganization();
@@ -1683,6 +1687,19 @@ export default function SaleReturnEntry() {
             <span className="bg-rose-600 text-white font-mono text-[11px] font-bold px-3 py-1 rounded-md shrink-0">
               {nextReturnNumber || "NEW"}
             </span>
+          </div>
+          <div className="entry-page-header-actions ml-auto flex items-center gap-0.5 shrink-0">
+            <Button
+              variant="ghost"
+              size="sm"
+              data-testid="sale-return-close-window"
+              onClick={() => closeReturnTabWindow(returnActiveWindow || "sale-return-entry", "sale-returns")}
+              className="h-8 w-8 p-0 text-white hover:text-white hover:bg-red-500/80 border border-white/30"
+              title="Close this Sale Return window (Ctrl+W)"
+              aria-label="Close Sale Return window"
+            >
+              <X className="h-4 w-4" />
+            </Button>
           </div>
         </div>
       </header>
