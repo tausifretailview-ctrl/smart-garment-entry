@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/check-schema-migrations-drift.mjs",
   "generatedAt": "2026-12-29",
-  "count": 1098,
-  "fileCount": 1119,
+  "count": 1099,
+  "fileCount": 1120,
   "versions": [
     "20251106190718",
     "20251106190735",
@@ -1101,7 +1101,8 @@
     "20280118130000",
     "20280119120000",
     "20280120120000",
-    "20280121120000"
+    "20280121120000",
+    "20280121130000"
   ],
   "files": [
     "20251106190718_ff858ff9-7711-4517-9041-0985e2b8127a.sql",
@@ -2222,7 +2223,8 @@
     "20280118130000_supplier_brand_discounts.sql",
     "20280119120000_sale_order_number_format.sql",
     "20280120120000_pdc_cheques.sql",
-    "20280121120000_stock_report_product_name_match.sql"
+    "20280121120000_official_whatsapp_api.sql",
+    "20280121130000_stock_report_product_name_match.sql"
   ],
   "duplicateVersions": [
     {

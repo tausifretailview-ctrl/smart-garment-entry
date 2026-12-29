@@ -66,7 +66,12 @@ test("not on his bill: sale price less his brand-wise discount; MRP and Disc % s
   await expect(row.getByTestId("sale-return-line-disc")).toHaveValue("20");
   await expect(row).toContainText("₹240.00");
 
-  await row.getByTestId("sale-return-line-disc").fill("10");
+  // The scan box is still focused from the scan, so the wait in open() can pass before the screen moves
+  // the cursor back to it; on a slow CI run the 10 then lands in the scan box. Type it again if so.
+  await expect(async () => {
+    await row.getByTestId("sale-return-line-disc").fill("10");
+    await expect(row.getByTestId("sale-return-line-disc")).toHaveValue("10", { timeout: 1_000 });
+  }).toPass();
   await expect(row).toContainText("₹270.00");
   await page.screenshot({ path: test.info().outputPath("sale-return-brand-discount.png") });
 
