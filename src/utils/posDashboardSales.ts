@@ -853,6 +853,10 @@ export function buildPosDashboardPaymentMethodOrFilter(
   if (method === "upi") {
     return "payment_method.eq.upi,and(payment_method.eq.multiple,upi_amount.gt.0)";
   }
+  // Cash on Delivery bills (SQL 234), pending or collected by any mode.
+  if (method === "cod") {
+    return "is_cod.eq.true";
+  }
   return null;
 }
 

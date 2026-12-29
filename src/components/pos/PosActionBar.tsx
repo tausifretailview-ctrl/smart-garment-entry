@@ -9,6 +9,7 @@ import {
   Printer,
   RotateCcw,
   Smartphone,
+  Truck,
   Wallet,
   X,
 } from "lucide-react";
@@ -27,6 +28,8 @@ export type PosActionBarProps = {
   onLatestInvoice: boolean;
   hasSavedInvoice: boolean;
   onPay: (method: PosPayMethod) => void;
+  /** Settings → Sale "Cash on Delivery option": shows the COD button when given. */
+  onCod?: () => void;
   onSaleReturn: () => void;
   onMix: () => void;
   onHold: () => void;
@@ -50,6 +53,7 @@ export const PosActionBar = memo(function PosActionBar({
   onLatestInvoice,
   hasSavedInvoice,
   onPay,
+  onCod,
   onSaleReturn,
   onMix,
   onHold,
@@ -114,6 +118,19 @@ export const PosActionBar = memo(function PosActionBar({
             <Clock className="h-4 w-4" />
             <span>Credit</span>
           </Button>
+
+          {/* Cash on Delivery (only when the setting is on) */}
+          {onCod && (
+            <Button
+              onClick={onCod}
+              disabled={!hasItems || isSaving}
+              className="flex-1 min-h-[34px] flex flex-col items-center justify-center gap-0.5 text-[clamp(9px,0.78vw,12px)] font-semibold relative w-full rounded-lg bg-amber-600 hover:bg-amber-700 active:scale-95 text-white shadow-sm transition-all duration-150 disabled:opacity-40"
+              title="Cash on Delivery - save with nothing paid, collect later from the POS Dashboard"
+            >
+              <Truck className="h-4 w-4" />
+              <span>COD</span>
+            </Button>
+          )}
         
           {/* 5. Sale Return F5 */}
           <Button
