@@ -643,7 +643,13 @@ All colors MUST be HSL.
     flex: 1 1 0%;
     overflow-x: auto;
     overflow-y: hidden;
-    scrollbar-width: thin;
+    /* Still scrolls when the title row is too long, but no little scrollbar under
+       "Sales List" (Tausif, 29 Dec 2026 screenshot). */
+    scrollbar-width: none;
+  }
+
+  [data-entry-form] .entry-page-header-leading::-webkit-scrollbar {
+    display: none;
   }
 
   [data-entry-form] .entry-page-header-actions {

@@ -15,6 +15,8 @@ describe("Closing a bill window", () => {
     const withSecond = [{ path: "" }, { path: "sales-invoice", id: "sales-invoice~2" }, { path: "purchase-entry" }];
     expect(nextBillWindowAfterClose(withSecond, ["sales-invoice", "sales-invoice~2"])?.id).toBe("sales-invoice~2");
     expect(nextBillWindowAfterClose([{ path: "" }, { path: "customers" }], [])).toBeNull();
+    // Sale Order is a bill window too (its tab sits beside Sale Bill).
+    expect(nextBillWindowAfterClose([{ path: "customers" }, { path: "sale-order-entry" }], [])?.path).toBe("sale-order-entry");
     expect(isBillWindowPath("/sale-return-entry/abc")).toBe(true);
     expect(isBillWindowPath("sales-invoice-dashboard")).toBe(false);
   });
