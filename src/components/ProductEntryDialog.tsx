@@ -6,6 +6,10 @@ import { cleanProductName } from "@/utils/productNameMerge";
 import { useQueryClient } from "@tanstack/react-query";
 import { IMEIScanDialog } from "@/components/IMEIScanDialog";
 import { createPortal } from "react-dom";
+import { PurchaseToolbarSearchDropdown } from "@/components/purchase/PurchaseSearchResults";
+import { searchCopyFromProducts, type CopyFromSearchRow } from "@/lib/data/copyFromProductSearch";
+import { readWholesalePurchaseOptions } from "@/utils/wholesalePurchaseOptions";
+import { filterVariantsToTier, purchaseGroupTierFilter, variantFreshness, type PurchaseTierFilter } from "@/utils/purchaseProductSearchGroup";
 import { cn } from "@/lib/utils";
 import { canonicalizeProductBrand } from "@/utils/productBrandUtils";
 import {
@@ -962,7 +966,10 @@ export const ProductEntryDialog = ({
 
   // Copy from existing product
   const [copySearch, setCopySearch] = useState("");
-  const [copyResults, setCopyResults] = useState<any[]>([]);
+  const [copyResults, setCopyResults] = useState<CopyFromSearchRow[]>([]);
+  // Same rows as the Purchase Bill search: Settings → Purchase "search shows product name only",
+  // "hide category / style / brand" and "show MRP" (Tausif, 29 Dec 2026).
+  const [copySearchOpts, setCopySearchOpts] = useState({ nameOnly: false, hideCategoryStyleBrand: false, showMrp: false });
   const [showCopyDropdown, setShowCopyDropdown] = useState(false);
   const [copyLoading, setCopyLoading] = useState(false);
   const [copySelectedIndex, setCopySelectedIndex] = useState(-1);
@@ -1949,32 +1956,31 @@ export const ProductEntryDialog = ({
       setShowCopyDropdown(false);
       return;
     }
+    let cancelled = false;
+    const orgId = currentOrganization.id;
     const timer = setTimeout(async () => {
       setCopyLoading(true);
       try {
-        const esc = copySearch.trim().replace(/[%_,]/g, "");
-        const { data, error } = await supabase
-          .from("products")
-          .select("id, product_name, brand, category, default_sale_price, size_group_id, size_groups(group_name)")
-          .eq("organization_id", currentOrganization.id)
-          .is("deleted_at", null)
-          .or(`product_name.ilike.${pgFilterValue(`%${esc}%`)},brand.ilike.${pgFilterValue(`%${esc}%`)},category.ilike.${pgFilterValue(`%${esc}%`)},style.ilike.${pgFilterValue(`%${esc}%`)}`)
-          .limit(20);
-        if (error) {
-          console.error("Copy search error:", error);
-        }
-        setCopyResults(data || []);
-        setShowCopyDropdown((data || []).length > 0);
-        setCopySelectedIndex(-1);
+        const rows = await searchCopyFromProducts(queryClient, orgId, copySearch, {
+          nameOnly: copySearchOpts.nameOnly,
+          showMrp: copySearchOpts.showMrp,
+        });
+        if (cancelled) return;
+        setCopyResults(rows);
+        setShowCopyDropdown(rows.length > 0);
+        setCopySelectedIndex(rows.length > 0 ? 0 : -1);
         updateCopyDropdownPos();
       } catch (e) {
-        console.error("Copy search error:", e);
+        if (!cancelled) console.error("Copy search error:", e);
       } finally {
-        setCopyLoading(false);
+        if (!cancelled) setCopyLoading(false);
       }
     }, 300);
-    return () => clearTimeout(timer);
-  }, [copySearch, currentOrganization?.id, updateCopyDropdownPos]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [copySearch, currentOrganization?.id, updateCopyDropdownPos, queryClient, copySearchOpts.nameOnly, copySearchOpts.showMrp]);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -2080,7 +2086,7 @@ export const ProductEntryDialog = ({
     [currentOrganization?.id, formData.product_type, garmentGstSettings, toast],
   );
 
-  const handleCopyFromProduct = async (productId: string) => {
+  const handleCopyFromProduct = async (productId: string, tier?: PurchaseTierFilter) => {
     setShowCopyDropdown(false);
     setCopySearch("");
     try {
@@ -2124,8 +2130,22 @@ export const ProductEntryDialog = ({
         pricingSaleDiscPercentInputValue((product as any).pricing_sale_disc_percent),
       );
 
-      const copiedVariants = (product.product_variants || [])
-        .filter((v: any) => v.active !== false && !v.deleted_at)
+      // Picked row = one MRP / rate of the product (as in Purchase): copy that MRP's sizes, one
+      // line per colour + size (newest rate when a size was bought at several rates).
+      const liveVariants = (product.product_variants || []).filter(
+        (v: any) => v.active !== false && !v.deleted_at,
+      );
+      const tierVariants = [...filterVariantsToTier(liveVariants as any[], tier)].sort(
+        (a: any, b: any) => variantFreshness(b) - variantFreshness(a),
+      );
+      const seenColourSize = new Set<string>();
+      const copiedVariants = tierVariants
+        .filter((v: any) => {
+          const k = `${String(v.color || "").trim().toLowerCase()}|${String(v.size || "").trim().toLowerCase()}`;
+          if (seenColourSize.has(k)) return false;
+          seenColourSize.add(k);
+          return true;
+        })
         .map((v: any) => ({
           color: v.color || "",
           size: v.size || "",
@@ -2164,7 +2184,8 @@ export const ProductEntryDialog = ({
     } else if (e.key === "Enter") {
       e.preventDefault();
       const idx = copySelectedIndex >= 0 ? copySelectedIndex : 0;
-      void handleCopyFromProduct(copyResults[idx].id);
+      const row = copyResults[idx];
+      if (row) void handleCopyFromProduct(row.product_id, purchaseGroupTierFilter(row));
     } else if (e.key === "Escape") {
       e.preventDefault();
       setShowCopyDropdown(false);
@@ -2227,6 +2248,14 @@ export const ProductEntryDialog = ({
 
       mrpSettingOffRef.current =
         (data?.purchase_settings as { show_mrp?: boolean } | null | undefined)?.show_mrp !== true;
+      {
+        const wo = readWholesalePurchaseOptions(data?.purchase_settings);
+        setCopySearchOpts({
+          nameOnly: wo.searchNameOnly,
+          hideCategoryStyleBrand: wo.hideCategoryStyleBrand,
+          showMrp: !mrpSettingOffRef.current,
+        });
+      }
 
       if (data) {
         if (typeof data.product_settings === "object" && data.product_settings !== null) {
@@ -3659,35 +3688,23 @@ export const ProductEntryDialog = ({
                 createPortal(
                   <div
                     ref={copyDropdownRef}
-                    className="fixed z-[200] bg-popover border border-border rounded-md shadow-lg max-h-60 overflow-auto"
+                    className="fixed z-[200] h-0"
+                    data-testid="copy-from-dropdown"
                     style={{
-                      top: copyDropdownPos.top,
+                      top: copyDropdownPos.top - 4,
                       left: copyDropdownPos.left,
                       width: copyDropdownPos.width,
                     }}
                   >
-                    {copyResults.map((result, idx) => (
-                      <button
-                        key={result.id}
-                        type="button"
-                        className={cn(
-                          "w-full text-left px-3 py-2.5 text-sm border-b border-border/40 last:border-0 hover:bg-accent transition-colors",
-                          idx === copySelectedIndex && "bg-accent",
-                        )}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onMouseEnter={() => setCopySelectedIndex(idx)}
-                        onClick={() => void handleCopyFromProduct(result.id)}
-                      >
-                        <div className="font-semibold">{result.product_name}</div>
-                        <div className="text-xs text-muted-foreground mt-0.5 flex flex-wrap gap-x-2">
-                          {result.brand && <span>{result.brand}</span>}
-                          {result.category && <span>{result.category}</span>}
-                          {result.size_groups?.group_name && (
-                            <span>{result.size_groups.group_name}</span>
-                          )}
-                        </div>
-                      </button>
-                    ))}
+                    <PurchaseToolbarSearchDropdown
+                      className="min-w-0 max-h-[360px]"
+                      results={copyResults}
+                      selectedIndex={copySelectedIndex}
+                      onHoverIndex={setCopySelectedIndex}
+                      onSelect={(row) => void handleCopyFromProduct(row.product_id, purchaseGroupTierFilter(row))}
+                      nameOnly={copySearchOpts.nameOnly}
+                      hideCategoryStyleBrand={copySearchOpts.hideCategoryStyleBrand}
+                    />
                   </div>,
                   document.body,
                 )}

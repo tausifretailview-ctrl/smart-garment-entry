@@ -146,3 +146,20 @@ describe("PurchaseToolbarSearchDropdown", () => {
     expect(onSelect).toHaveBeenCalledWith(withIds[0]);
   });
 });
+
+describe("PurchaseToolbarSearchDropdown without + All variants (Add New Product Copy from)", () => {
+  it("shows the same rows with no + All variants button", () => {
+    const onSelect = vi.fn();
+    const withIds = rows.map((r, i) => ({ ...r, product_id: `p${i}` }));
+    act(() =>
+      root.render(
+        <PurchaseToolbarSearchDropdown results={withIds} selectedIndex={0} onHoverIndex={() => {}} onSelect={onSelect} />,
+      ),
+    );
+    expect(host.textContent).not.toContain("All variants");
+    expect(host.textContent).toContain("Arrow");
+    const first = host.querySelector(".purchase-search-dropdown > div button") as HTMLButtonElement;
+    act(() => first.click());
+    expect(onSelect).toHaveBeenCalledWith(withIds[0]);
+  });
+});
