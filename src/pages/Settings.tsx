@@ -4021,6 +4021,22 @@ export default function Settings() {
                     )}
 
                     <SettingsToggle
+                      label="Ask quantity on Sale Order"
+                      description="Sale Order entry: after a product is scanned or picked (one size at a time), the same Qty window opens with Qty and Rate before it is added. The size grid already asks quantities, so it does not open there. Off = added with Qty 1."
+                      id="sale_order_ask_qty_dialog"
+                      checked={(settings.sale_settings as { sale_order_ask_qty_dialog?: boolean } | undefined)?.sale_order_ask_qty_dialog === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            sale_order_ask_qty_dialog: checked,
+                          } as typeof settings.sale_settings,
+                        })
+                      }
+                    />
+
+                    <SettingsToggle
                       label="Ask Price When Last Purchase Differs"
                       description="Show price selection dialog when last purchase price differs from master price during billing"
                       id="ask_price_on_scan"
