@@ -144,6 +144,11 @@ export type PurchaseExcelSheetProps<T extends SheetLine> = {
   columnDragOn?: boolean;
   /** Login, for the saved column order (per user, this computer). */
   userId?: string;
+  /**
+   * DISC % for a picked item. Purchase Bill passes one that also uses the supplier's brand-wise
+   * discount (SQL 235). Unset: the product's own Purchase Discount only.
+   */
+  discountPercentFor?: (product: PurchaseVariantRow["products"], purPrice: number) => number;
 };
 
 export function PurchaseExcelSheet<T extends SheetLine>({
@@ -160,6 +165,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
   toolbarTarget,
   columnDragOn = false,
   userId,
+  discountPercentFor = productPurchaseDiscountPercent,
 }: PurchaseExcelSheetProps<T>) {
   const [optional, setOptional] = useState<SheetColumnKey[]>(() => readStoredColumns(showMrp, showHsn));
   const [ghostId, setGhostId] = useState(newTempId);
@@ -370,7 +376,7 @@ export function PurchaseExcelSheet<T extends SheetLine>({
     // Product Master "Purchase Discount" fills Disc %, as on the normal screen.
     const fields = {
       ...sheetLineFromVariant(item),
-      discount_percent: productPurchaseDiscountPercent(item.products, Number(item.pur_price) || 0),
+      discount_percent: discountPercentFor(item.products, Number(item.pur_price) || 0),
     };
     setRowSaleDisc(tempId, null); // the item's own MRP and Sale rate show its Sale Disc %
     const existing = linesRef.current.find((l) => l.temp_id === tempId);

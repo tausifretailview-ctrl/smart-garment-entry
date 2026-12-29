@@ -13570,6 +13570,59 @@ export type Database = {
           },
         ]
       }
+      supplier_brand_discounts: {
+        Row: {
+          brand: string
+          created_at: string | null
+          supplier_id: string
+          discount_percent: number
+          id: string
+          organization_id: string
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          brand: string
+          created_at?: string | null
+          supplier_id: string
+          discount_percent?: number
+          id?: string
+          organization_id: string
+          updated_at?: string | null
+        }
+        Update: {
+          brand?: string
+          created_at?: string | null
+          supplier_id?: string
+          discount_percent?: number
+          id?: string
+          organization_id?: string
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "supplier_brand_discounts_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "supplier_brand_discounts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "supplier_brand_discounts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+        ]
+      }
       suppliers: {
         Row: {
           address: string | null
