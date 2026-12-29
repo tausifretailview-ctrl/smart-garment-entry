@@ -299,6 +299,14 @@ export function HeaderMenubar({
                 Payments Dashboard
               </MenubarItem>
             )}
+            {(can("accounts_payments") || can("payments_dashboard")) && (
+              <MenubarItem
+                {...tabPrefetchProps("pdc-cheques")}
+                onClick={() => orgNavigate("/pdc-cheques")}
+              >
+                PDC Cheques
+              </MenubarItem>
+            )}
             {can("accounts_dashboard") && (
               <MenubarItem {...tabPrefetchProps("accounts")} onClick={() => orgNavigate("/accounts")}>
                 Accounts & Ledger

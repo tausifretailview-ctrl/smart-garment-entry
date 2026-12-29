@@ -1,5 +1,18 @@
 import { everyRow } from "@/lib/data/everyRow";
 import { useState, useRef, useMemo, useCallback, useEffect } from "react";
+import { useLocation, useSearchParams } from "react-router-dom";
+import { useTabCachePanePath } from "@/contexts/TabCacheLayoutContext";
+import { parseISO } from "date-fns";
+import {
+  PDC_CLEAR_PARAM,
+  PDC_QUERY_HEAD,
+  fetchPdcCheque,
+  formatPdcDate,
+  formatRupee,
+  isPdcOpen,
+  markPdcCleared,
+  pdcReceiptDescription,
+} from "@/lib/pdcCheques";
 import { getAccountingEngineSettingsRow } from "@/lib/data/orgSettings";
 import { useCustomerBalance } from "@/hooks/useCustomerBalance";
 import { deleteLedgerEntries } from "@/lib/customerLedger";
@@ -568,7 +581,7 @@ export function CustomerPaymentTab({
     enabled: !!referenceId && tabActive,
   });
 
-  const { data: customerInvoiceVoucherSplitsRaw } = useQuery({
+  const { data: customerInvoiceVoucherSplitsRaw, isFetched: invoiceSplitsFetched } = useQuery({
     queryKey: ["customer-invoice-voucher-splits", organizationId, referenceId, customerInvoices?.length || 0],
     queryFn: async () => {
       const rows = customerInvoices || [];
@@ -612,7 +625,7 @@ export function CustomerPaymentTab({
     [referenceId, organizationId, queryClient, customersWithBalance],
   );
 
-  const { data: openingBalanceRemaining = 0 } = useQuery({
+  const { data: openingBalanceRemaining = 0, isFetched: openingBalanceFetched } = useQuery({
     queryKey: ["customer-opening-balance-remaining", referenceId, organizationId, openingBalanceSeed],
     queryFn: () =>
       fetchCustomerOpeningBalanceRemaining(supabase, organizationId!, referenceId!, queryClient),
@@ -1428,6 +1441,16 @@ export function CustomerPaymentTab({
           { duration: 12000 },
         );
       }
+      if (pdcActive && data.voucherNumber) {
+        const cheque = pdcActive;
+        void markPdcCleared(cheque.id, data.voucherNumber)
+          .then(() => toast.success(`PDC cheque ${cheque.cheque_number} marked cleared (${data.voucherNumber})`))
+          .catch((err: Error) =>
+            toast.error(`Receipt saved, but the PDC cheque was not marked cleared: ${err.message}. Mark it on PDC Cheques.`),
+          )
+          .finally(() => queryClient.invalidateQueries({ queryKey: [PDC_QUERY_HEAD] }));
+        stopClearingPdc();
+      }
       queryClient.invalidateQueries({ queryKey: ["customer-pending-credit-notes"] });
       queryClient.invalidateQueries({ queryKey: ["sale-returns"] });
       queryClient.invalidateQueries({ queryKey: ["sale-returns-summary"] });
@@ -1811,8 +1834,8 @@ export function CustomerPaymentTab({
   };
 
   /** Spread the typed received amount over bills, Opening Balance first, then oldest bill first. */
-  const autoFillOldestFirst = () => {
-    const total = roundToRupee(autoFillAmount);
+  const autoFillOldestFirst = (amountOverride?: number) => {
+    const total = roundToRupee(amountOverride ?? autoFillAmount);
     if (total <= 0) return;
     const bills = [
       ...(openingBalanceRemaining > 0 ? [{ id: OPENING_BALANCE_ID, pending: roundToRupee(openingBalanceRemaining) }] : []),
@@ -1834,6 +1857,74 @@ export function CustomerPaymentTab({
       toast.info(`Only ${formatPayRupee(placed)} is pending on these bills`);
     }
   };
+
+  // ── Clear a post-dated cheque (Accounts → PDC Cheques → Clear, SQL 237) ─────────────────────
+  // The page opens with ?pdc=<id>: the form is filled from the cheque (customer, cheque no. /
+  // date, receipt dated the cheque date, bills ticked oldest first for the amount). Saving the
+  // receipt posts it in the ledger and marks the cheque cleared with the receipt number.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const panePath = useTabCachePanePath();
+  // A hidden window tab (e.g. Accounts) sees the same URL: only the page on show takes the cheque.
+  const paneOnShow = panePath == null || location.pathname.replace(/\/+$/, "").endsWith(`/${panePath}`);
+  const pdcIdParam = paneOnShow ? searchParams.get(PDC_CLEAR_PARAM) : null;
+  const { data: pdcToClear } = useQuery({
+    queryKey: [PDC_QUERY_HEAD, "one", pdcIdParam],
+    queryFn: () => fetchPdcCheque(pdcIdParam!),
+    enabled: !!pdcIdParam && tabActive,
+    staleTime: 0,
+  });
+  const pdcActive =
+    pdcIdParam && pdcToClear?.id === pdcIdParam && isPdcOpen(pdcToClear.status) && pdcToClear.organization_id === organizationId
+      ? pdcToClear
+      : null;
+  const pdcAppliedRef = useRef<string | null>(null);
+  const pdcAllocatedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!pdcActive || pdcAppliedRef.current === pdcActive.id) return;
+    pdcAppliedRef.current = pdcActive.id;
+    pdcAllocatedRef.current = null;
+    const chequeDay = parseISO(pdcActive.cheque_date);
+    const today = new Date();
+    setReferenceId(pdcActive.customer_id);
+    setSelectedInvoiceIds([]);
+    setAllocatedAmounts({});
+    setSelectedCnIds([]);
+    setPaymentMethod("cheque");
+    setChequeNumber(pdcActive.cheque_number);
+    setChequeDate(chequeDay);
+    // Receipt on the cheque date; never a future date (a cheque cleared early is dated today).
+    setVoucherDate(chequeDay > today ? today : chequeDay);
+    setDescription(pdcReceiptDescription(pdcActive));
+    setAmount("");
+  }, [pdcActive]);
+  useEffect(() => {
+    if (!pdcActive || pdcAppliedRef.current !== pdcActive.id || pdcAllocatedRef.current === pdcActive.id) return;
+    if (referenceId !== pdcActive.customer_id || !customerInvoices || !openingBalanceFetched) return;
+    if (customerInvoices.length > 0 && !invoiceSplitsFetched) return;
+    pdcAllocatedRef.current = pdcActive.id;
+    const hasPending = openingBalanceRemaining > 0 || allInvoiceRows.some((r) => r.roundedBalance > 0);
+    if (hasPending) {
+      setAutoFillAmount(String(pdcActive.amount));
+      autoFillOldestFirst(pdcActive.amount);
+    } else {
+      // Nothing pending: saved on the customer's account (like an opening balance payment).
+      setAmount(roundToRupee(pdcActive.amount).toFixed(2));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pdcActive, referenceId, customerInvoices, invoiceSplitsFetched, openingBalanceFetched, allInvoiceRows]);
+  const stopClearingPdc = useCallback(() => {
+    pdcAppliedRef.current = null;
+    pdcAllocatedRef.current = null;
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete(PDC_CLEAR_PARAM);
+        return next;
+      },
+      { replace: true },
+    );
+  }, [setSearchParams]);
 
   /** Bill / paid / pending totals of the ticked invoice rows (grid footer). */
   const selectedGridTotals = useMemo(() => {
@@ -2439,6 +2530,32 @@ export function CustomerPaymentTab({
           )}
         </CardHeader>
         <CardContent className={cn(shell && "px-0 pb-0")}>
+          {pdcActive && (
+            <div
+              className="mb-2 flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+              data-testid="pdc-clear-banner"
+            >
+              <span className="font-bold">Clearing PDC cheque {pdcActive.cheque_number}</span>
+              <span>
+                {formatRupee(pdcActive.amount)} · dated {formatPdcDate(pdcActive.cheque_date)}
+                {pdcActive.bank_name ? ` · ${pdcActive.bank_name}` : ""}
+                {pdcActive.customers?.customer_name ? ` · ${pdcActive.customers.customer_name}` : ""}
+              </span>
+              <span className="text-amber-800">Check the bills ticked and press Save: the receipt goes in the ledger and the cheque is marked cleared.</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="ml-auto h-8 border-amber-300 bg-white"
+                onClick={() => {
+                  stopClearingPdc();
+                  resetForm();
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          )}
           <div className={cn("pay-layout", !shell && "pay-layout--accounts")}>
           <form
             ref={formRef}
@@ -2459,6 +2576,7 @@ export function CustomerPaymentTab({
                 selectedLabel={
                   customersWithBalance?.find((c) => c.id === referenceId)?.customer_name ||
                   customers?.find((c) => c.id === referenceId)?.customer_name ||
+                  (pdcActive?.customer_id === referenceId ? pdcActive.customers?.customer_name : "") ||
                   ""
                 }
                 searchTerm={customerSearchTerm}
@@ -2617,7 +2735,7 @@ export function CustomerPaymentTab({
                           variant="outline"
                           className={cn("h-8 gap-1.5 font-semibold", PAY_TONE.teal.chip)}
                           disabled={roundToRupee(autoFillAmount) <= 0}
-                          onClick={autoFillOldestFirst}
+                          onClick={() => autoFillOldestFirst()}
                           title="Ticks bills oldest first for this amount; the last bill may be part paid"
                         >
                           <Zap className="h-3.5 w-3.5" />

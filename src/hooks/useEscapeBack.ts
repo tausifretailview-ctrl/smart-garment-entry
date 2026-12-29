@@ -120,6 +120,7 @@ export const BACK_MAP: Record<string, string> = {
   "purchase-bills":           "/",
   "accounts":                 "/",
   "accounts-payments":        "/",
+  "pdc-cheques":              "accounts-payments",
   "quotation-dashboard":      "/",
   "sale-order-dashboard":     "/",
   "pending-order-items":      "sale-order-dashboard",
