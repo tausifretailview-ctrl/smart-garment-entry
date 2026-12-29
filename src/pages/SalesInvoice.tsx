@@ -299,6 +299,15 @@ import { useSizeGroups } from "@/lib/data/sizeGroups";
 import { useActiveStaff } from "@/lib/data/employees";
 import { getInvoiceWhatsAppSettings } from "@/lib/data/invoiceWhatsAppSettings";
 import { fetchCustomerInvoiceDetails } from "@/lib/data/customerInvoiceDetails";
+import {
+  SALE_BILL_FROM_SALE_ORDERS_STATE,
+  applyBillToSaleOrders,
+  planBillFromSaleOrders,
+  type BillOrderPlan,
+  type SaleBillFromSaleOrdersState,
+  type SaleBillOrderSource,
+} from "@/lib/data/saleOrderToSaleBill";
+import { convertedFromNote } from "@/lib/data/saleOrderConversion";
 import { applyRecomputedSalePaymentState } from "@/utils/recomputeSalePaymentState";
 import { billDiscountRatio as billDiscountRatioFor, splitOverLines } from "@/utils/billDiscountShares";
 import { allocateMixPaymentToBill } from "@/utils/mixPaymentAllocation";
@@ -1874,6 +1883,136 @@ export default function SalesInvoice() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per navigation
   }, [location.state?.fromQuotationId, currentOrganization?.id]);
+
+  // Sale Order dashboard → Convert to Sale Bill (Tausif, 29 Dec 2026): the bill is not saved by
+  // itself any more. The page opens with the customer, salesman and the order's pending items;
+  // the shop adds or removes items and extra charges and saves by hand. On that save the order's
+  // qty and status follow what the bill really holds (src/lib/data/saleOrderToSaleBill.ts).
+  const saleOrderSourceRef = useRef<(SaleBillOrderSource & { customerId: string }) | null>(null);
+  const saleOrderLoadRef = useRef<SaleBillFromSaleOrdersState | null>(null);
+  useEffect(() => {
+    const req = location.state?.[SALE_BILL_FROM_SALE_ORDERS_STATE] as SaleBillFromSaleOrdersState | undefined;
+    const orgId = currentOrganization?.id;
+    if (!req?.orderIds?.length || !orgId || saleOrderLoadRef.current === req) return;
+    saleOrderLoadRef.current = req;
+    const clearState = () => navigate(`${location.pathname}${location.search}`, { replace: true, state: {} });
+    if (editingInvoiceId || lineItems.some((item) => item.productId !== "")) {
+      toast({
+        variant: "destructive",
+        title: "Finish or clear the current bill first",
+        description: "Then press Convert to Sale Bill again on the Sale Orders list.",
+      });
+      clearState();
+      return;
+    }
+    void (async () => {
+      try {
+        const { data, error } = await supabase
+          .from("sale_orders")
+          .select("*, sale_order_items(*)")
+          .eq("organization_id", orgId)
+          .in("id", req.orderIds)
+          .is("deleted_at", null);
+        if (error) throw error;
+        const byId = new Map(((data ?? []) as any[]).map((o) => [String(o.id), o]));
+        const orders = req.orderIds.map((id) => byId.get(id)).filter(Boolean) as any[];
+        if (orders.length === 0) throw new Error("Sale order not found");
+        const first = orders[0];
+        const orderNos = orders.map((o) => String(o.order_number ?? ""));
+
+        // Customer: the order's, else the one with the order's mobile.
+        let customerId = String(first.customer_id || "");
+        if (!customerId && first.customer_phone) {
+          const found = await findCustomerByNormalizedPhone(String(first.customer_phone), orgId);
+          if (found?.id) customerId = String(found.id);
+        }
+        if (customerId) {
+          const meta = await fetchCustomerInvoiceDetails(orgId, customerId);
+          setSelectedCustomerId(customerId);
+          setSelectedCustomer({
+            id: customerId,
+            customer_name: meta?.customer_name ?? first.customer_name,
+            phone: meta?.phone ?? first.customer_phone ?? null,
+            email: meta?.email ?? first.customer_email ?? null,
+            address: meta?.address ?? first.customer_address ?? null,
+            gst_number: meta?.gst_number ?? null,
+            transport_details: meta?.transport_details || "",
+          });
+        }
+        setEditingInvoiceId(null);
+        setInvoiceDate(new Date());
+        setDueDate(new Date());
+        setTaxType(first.tax_type === "exclusive" ? "exclusive" : "inclusive");
+        setTermsConditions(first.terms_conditions || "");
+        setNotes(convertedFromNote(orderNos));
+        setShippingAddress(first.shipping_address || "");
+        const orderSalesman = saleOrderSalesmanName(first, saleOrderStaff);
+        if (orderSalesman) setSalesman(orderSalesman);
+        // One order: the Sale Order No. box and ORDER QTY column show it.
+        setLinkedSaleOrderId(orders.length === 1 ? String(first.id) : "");
+
+        const orderLines = orders.flatMap((o) => ((o.sale_order_items || []) as any[]).filter((it) => !it.deleted_at));
+        const items: LineItem[] = orderLines
+          .filter((it) => (req.qtyByLine[it.id] ?? 0) > 0)
+          .map((it) =>
+            calculateLineTotal({
+              id: crypto.randomUUID(),
+              productId: it.product_id,
+              variantId: it.variant_id || "",
+              productName: it.product_name,
+              size: it.size || "",
+              barcode: it.barcode || "",
+              color: it.color || "",
+              quantity: req.qtyByLine[it.id],
+              box: "",
+              mrp: Number(it.mrp || 0),
+              salePrice: Number(it.unit_price || 0),
+              discountPercent: Number(it.discount_percent || 0),
+              discountAmount: 0,
+              gstPercent: Number(it.gst_percent || 0),
+              lineTotal: 0,
+              hsnCode: it.hsn_code || "",
+            }),
+          );
+        const emptyRows = Array.from({ length: Math.max(0, 7 - items.length) }, (_, i) => ({
+          id: `row-${i}`, productId: "", variantId: "", productName: "", size: "", barcode: "", color: "",
+          quantity: 0, box: "", mrp: 0, salePrice: 0, discountPercent: 0, discountAmount: 0, gstPercent: 0, lineTotal: 0, hsnCode: "",
+        }));
+        const rows = [...items, ...emptyRows];
+        setLineItems(rows);
+        rebuildStagedQtyByVariantRef(rows);
+        setSlabRecheckTick((t) => t + 1);
+
+        saleOrderSourceRef.current = {
+          customerId,
+          orders: orders.map((o) => ({ id: String(o.id), order_number: String(o.order_number ?? ""), order_date: o.order_date ?? null })),
+          lines: orderLines.map((it) => ({
+            id: String(it.id), order_id: String(it.order_id), variant_id: it.variant_id ?? null, product_id: it.product_id ?? null,
+            barcode: it.barcode ?? null, size: it.size ?? null, color: it.color ?? null,
+          })),
+        };
+        const pendingLines = orderLines.filter((it) => Number(it.pending_qty) > 0).length;
+        const left = pendingLines - items.length;
+        toast({
+          title: `${orderNos.join(", ")} loaded`,
+          description:
+            (left > 0 ? `${left} item${left === 1 ? "" : "s"} with no stock left out. ` : "") +
+            "Add or remove items and charges, then save. The order is updated only when you save.",
+        });
+      } catch (err) {
+        saleOrderSourceRef.current = null;
+        toast({ variant: "destructive", title: "Could not open the sale order", description: err instanceof Error ? err.message : String(err) });
+      } finally {
+        clearState();
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per navigation
+  }, [location.state?.[SALE_BILL_FROM_SALE_ORDERS_STATE], currentOrganization?.id]);
+  // Another customer picked, or a saved bill opened: this bill is no longer the order's.
+  useEffect(() => {
+    const src = saleOrderSourceRef.current;
+    if (src && (editingInvoiceId || (src.customerId && selectedCustomerId !== src.customerId))) saleOrderSourceRef.current = null;
+  }, [selectedCustomerId, editingInvoiceId]);
 
   // Website → Order Book → Make bill → "In Sale Bill" (Tausif, 21 Dec 2026: the shop bills in
   // Sale Bill, not POS). Fills the shopper as customer (found by mobile, else added to Customer
@@ -5111,6 +5250,28 @@ Thank you for choosing us!`;
       return;
     }
 
+    // Bill opened from Sale Order → Convert: read the order(s) again and work out what this bill
+    // takes. An order converted or closed on another screen meanwhile is not billed twice.
+    let saleOrderBillPlan: BillOrderPlan | null = null;
+    const saleOrderSource = !editingInvoiceId ? saleOrderSourceRef.current : null;
+    if (saleOrderSource && currentOrganization?.id) {
+      try {
+        const planned = await planBillFromSaleOrders(supabase, currentOrganization.id, saleOrderSource, filledItems);
+        if (planned.ok === false) {
+          toast({ title: "Sale order changed", description: planned.message, variant: "destructive" });
+          return;
+        }
+        saleOrderBillPlan = planned.plan;
+      } catch (planErr) {
+        toast({
+          title: "Could not read the sale order",
+          description: `${planErr instanceof Error ? planErr.message : String(planErr)}. Nothing was saved; try Save again.`,
+          variant: "destructive",
+        });
+        return;
+      }
+    }
+
     setIsSaving(true);
     let newSaleIdForRollback: string | null = null;
     // Keep the bill in Drafts if the save stalls (shop network) or fails, so a reload or
@@ -5852,7 +6013,24 @@ Thank you for choosing us!`;
         setDuplicateOf(null);
 
         // Bill made for a booked sale order: mark the order Invoiced with this bill's number.
-        if (linkedSaleOrderId) await linkSaleOrderAfterSave(saleData.id, saleNumber);
+        // Bill opened from Sale Order → Convert: the order's qty and status follow this bill.
+        saleOrderSourceRef.current = null;
+        if (saleOrderSource && currentOrganization?.id) {
+          const plan = saleOrderBillPlan ?? { plans: [] };
+          const problems = await applyBillToSaleOrders(supabase, currentOrganization.id, saleData.id, plan);
+          if (problems.length > 0) {
+            toast({ title: `Sale Bill ${saleNumber} saved`, description: problems.join(" "), variant: "destructive" });
+          } else if (plan.plans.length === 0) {
+            toast({ title: `Sale Bill ${saleNumber} saved`, description: "No item of the sale order is on this bill, so the order is still pending." });
+          }
+          void queryClient.invalidateQueries({ queryKey: ["sale-orders-list"] });
+          void queryClient.invalidateQueries({ queryKey: ["sale-orders-stats"] });
+          void queryClient.invalidateQueries({ queryKey: ["sale-order-pending-items"] });
+          void queryClient.invalidateQueries({ queryKey: ["sale-bill-linkable-orders"] });
+        }
+        if (linkedSaleOrderId && !saleOrderSource?.orders.some((o) => o.id === linkedSaleOrderId)) {
+          await linkSaleOrderAfterSave(saleData.id, saleNumber);
+        }
         setLinkedSaleOrderId("");
 
         // Bill made from a website order (Order Book → Make bill → In Sale Bill): mark it Billed.

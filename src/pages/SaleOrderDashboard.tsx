@@ -1,11 +1,5 @@
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { fetchAllRows, fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
-import {
-  getEffectiveUnitSalePrice,
-  getGarmentSlabPrice,
-  resolveGarmentGstForLine,
-  type GarmentGstRuleSettings,
-} from "@/utils/gstRules";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { SaleOrderHistoryDialog } from "@/components/SaleOrderHistoryDialog";
 import { useIsRestoring, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -63,7 +57,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -111,30 +104,16 @@ import {
 import { useTabCacheLayout } from "@/contexts/TabCacheLayoutContext";
 import { useSharedAppShell } from "@/contexts/SharedAppShellContext";
 import { onWheelScrollContainer } from "@/lib/scrollWheel";
-import { isAccountingEngineEnabled } from "@/utils/accounting/isAccountingEngineEnabled";
-import { postSaleJournalInBackground } from "@/utils/accounting/journalService";
-import { saveSaleHeaderAndLines } from "@/lib/data/saveSaleHeaderAndLines";
-import { isAtomicBillSaveEnabled } from "@/lib/saveSaleAtomic";
 import {
   CONVERTIBLE_SALE_ORDER_STATUSES,
-  claimSaleOrderLines,
-  fetchOrderForConversion,
-  planSaleOrderConversion,
-  releaseSaleOrderLines,
-  linkBillToOrderLines,
-  convertedFromNote,
   mergeOrdersProblem,
-  overStockLine,
   shareStockAcrossLines,
-  type ConversionPlan,
-  type OrderLineClaim,
 } from "@/lib/data/saleOrderConversion";
 import { mergeSaleOrders } from "@/lib/data/saleOrderMergeOrders";
+import { SALE_BILL_FROM_SALE_ORDERS_STATE, type SaleBillFromSaleOrdersState } from "@/lib/data/saleOrderToSaleBill";
 import { PrintSaleOrderDialog, type ConversionItem } from "@/components/sale-order/PrintSaleOrderDialog";
 import { linePendingQty, orderHasBilledAndPending, type SaleOrderPrintLine, type SaleOrderPrintPart } from "@/lib/saleOrderPrintPart";
 
-/** A Convert dialog line: which order it is from, and the key its stock is shared under. */
-type OrderConversionItem = ConversionItem & { order_id: string; order_number: string; stockKey: string };
 
 
 // Order list grid: thin column + row lines, compact rows, columns only as wide as their content.
@@ -226,17 +205,10 @@ export default function SaleOrderDashboard() {
   const [expandedLoadingIds, setExpandedLoadingIds] = useState<Set<string>>(new Set());
   const [rowActionLoadingId, setRowActionLoadingId] = useState<string | null>(null);
   
-  // Conversion dialog state
-  const [showConversionDialog, setShowConversionDialog] = useState(false);
+  // Convert to Sale Bill: loading the order before the Sale Bill page opens.
   const [conversionLoading, setConversionLoading] = useState(false);
-  // One order, or several of one customer merged into one bill (Dec 2026). Oldest first.
-  const [conversionOrders, setConversionOrders] = useState<any[]>([]);
-  const selectedOrder = conversionOrders[0] ?? null;
-  const [conversionItems, setConversionItems] = useState<OrderConversionItem[]>([]);
   const [mergeIds, setMergeIds] = useState<Set<string>>(new Set());
   const [mergeOrdersById, setMergeOrdersById] = useState<Record<string, any>>({});
-  const [isConverting, setIsConverting] = useState(false);
-  const [convertStep, setConvertStep] = useState("");
   const [orderToPrint, setOrderToPrint] = useState<{
     order: any;
     mode: "order" | "available-stock";
@@ -324,20 +296,6 @@ export default function SaleOrderDashboard() {
   // Draft save hook
   const { hasDraft, draftData, deleteDraft, lastSaved } = useDraftSave('sale_order');
   const openCustomerAccount = useOpenCustomerAccount();
-
-  const calculateLineTotal = (item: ConversionItem, taxType: string) => {
-    const gross = (item.unit_price || 0) * (item.convert_qty || 0);
-    const discountPercent = item.discount_percent || 0;
-    const discAmount = discountPercent > 0
-      ? (gross * discountPercent) / 100
-      : 0;
-    const afterDisc = gross - discAmount;
-
-    if (taxType === "exclusive") {
-      return afterDisc + (afterDisc * (item.gst_percent || 0) / 100);
-    }
-    return afterDisc;
-  };
 
   // Fetch settings for print (centralized, cached 5min)
   const { data: settings } = useSettings();
@@ -728,13 +686,14 @@ export default function SaleOrderDashboard() {
     return items;
   };
 
+  // Convert to Sale Bill (Tausif, 29 Dec 2026): opens the Sale Bill page with the order's pending
+  // items (qty up to stock, unless Allow Sale Without Stock is on). The shop adds or removes items
+  // and extra charges there and saves by hand; the order's qty and status follow that saved bill
+  // (src/lib/data/saleOrderToSaleBill.ts). Nothing is saved from here.
   const handleOpenConversion = async (orders: any[]) => {
     if (orders.length === 0) return;
     setRowActionLoadingId(orders.length === 1 ? orders[0].id : null);
-    setConversionOrders(orders);
-    setConversionItems([]);
     setConversionLoading(true);
-    setShowConversionDialog(true);
     try {
       const fullOrders = await Promise.all(orders.map((o) => fetchSaleOrderWithItems(o.id)));
       if (fullOrders.some((o) => !o)) throw new Error("Order not found");
@@ -744,25 +703,24 @@ export default function SaleOrderDashboard() {
       );
       const problem = sorted.length > 1 ? mergeOrdersProblem(sorted) : null;
       if (problem) throw new Error(problem);
-      const orderOfLine = new Map<string, any>();
-      for (const o of sorted) for (const it of o.sale_order_items || []) orderOfLine.set(it.id, o);
+      const notOpen = sorted.find((o) => !(CONVERTIBLE_SALE_ORDER_STATUSES as readonly string[]).includes(String(o.status ?? "")));
+      if (notOpen) throw new Error(`${notOpen.order_number} is already converted or closed.`);
       const items = await fetchStockForConversion({
         ...sorted[0],
         sale_order_items: sorted.flatMap((o) => o.sale_order_items || []),
       });
-      const tagged = items.map((it) => {
-        const o = orderOfLine.get(it.id);
-        return {
-          ...it,
-          order_id: o?.id ?? "",
-          order_number: o?.order_number ?? "",
-          stockKey: `${it.product_id}|${String(it.color ?? "").trim().toLowerCase()}|${sizeMatrixKey(it.size)}`,
-        };
-      });
-      setConversionItems(sorted.length > 1 ? shareStockAcrossLines(tagged, allowNegativeStock) : tagged);
-      setConversionOrders(sorted);
+      const withKey = items.map((it) => ({
+        ...it,
+        stockKey: `${it.product_id}|${String(it.color ?? "").trim().toLowerCase()}|${sizeMatrixKey(it.size)}`,
+      }));
+      const shared = sorted.length > 1 ? shareStockAcrossLines(withKey, allowNegativeStock) : withKey;
+      const qtyByLine: Record<string, number> = {};
+      for (const it of shared) if (it.convert_qty > 0) qtyByLine[it.id] = it.convert_qty;
+      const state: SaleBillFromSaleOrdersState = { orderIds: sorted.map((o) => String(o.id)), qtyByLine };
+      setMergeIds(new Set());
+      setMergeOrdersById({});
+      navigate("/sales-invoice", { state: { [SALE_BILL_FROM_SALE_ORDERS_STATE]: state } });
     } catch (error: any) {
-      setShowConversionDialog(false);
       toast({ title: "Error", description: error.message || "Could not load order", variant: "destructive" });
     } finally {
       setConversionLoading(false);
@@ -813,218 +771,6 @@ export default function SaleOrderDashboard() {
     } finally {
       setMergingOrders(false);
       invalidateSaleOrderQueries();
-    }
-  };
-
-  const handleConvertToSaleBill = async () => {
-    if (!selectedOrder) return;
-
-    // Garment / footwear GST slab (Settings → Purchase): order lines carry the product's GST
-    // as it was, so judge the slab here on the piece price after line discount, as Sale Bill does
-    // (ARK COLLECTION, 26 Dec 2026: bills from orders kept 5% above ₹2,625).
-    const purchaseSettings = (settings as { purchase_settings?: GarmentGstRuleSettings } | null)?.purchase_settings;
-    const slabSettings: GarmentGstRuleSettings = {
-      garment_gst_rule_enabled: purchaseSettings?.garment_gst_rule_enabled === true,
-      garment_gst_threshold: purchaseSettings?.garment_gst_threshold,
-      garment_gst_below_rate: purchaseSettings?.garment_gst_below_rate,
-    };
-    const itemsToConvert = conversionItems
-      .filter(item => item.selected && item.convert_qty > 0)
-      .map((item) => {
-        if (!slabSettings.garment_gst_rule_enabled) return item;
-        const net = getEffectiveUnitSalePrice({
-          unitPrice: item.unit_price || 0,
-          quantity: item.convert_qty,
-          discountPercent: item.discount_percent || 0,
-        });
-        const slab = getGarmentSlabPrice(net, { priceIncludesGst: selectedOrder.tax_type !== "exclusive" }, slabSettings);
-        const gst = resolveGarmentGstForLine(slab, item.gst_percent || 0, item.gst_percent || 0, slabSettings);
-        return gst === item.gst_percent ? item : { ...item, gst_percent: gst };
-      });
-    if (itemsToConvert.length === 0) {
-      toast({ title: "Error", description: "No items selected for conversion", variant: "destructive" });
-      return;
-    }
-    const overStock = conversionOrders.length > 1 && !allowNegativeStock ? overStockLine(itemsToConvert) : null;
-    if (overStock) {
-      toast({
-        title: "More than stock",
-        description: `${overStock.product_name} size ${overStock.size}: the orders together take more than the ${overStock.stock_qty} in stock. Lower one of them.`,
-        variant: "destructive",
-      });
-      return;
-    }
-
-    setIsConverting(true);
-    const orgId = currentOrganization?.id;
-    // Quantities taken on the order for this bill; given back when the bill is not saved (B9).
-    let claims: OrderLineClaim[] = [];
-    let billSaved = false;
-    try {
-      if (!orgId) throw new Error("No shop selected");
-      // Each order as it is now: another screen may have converted it since this dialog opened.
-      const plans: Array<{ order: any; plan: Extract<ConversionPlan, { ok: true }> }> = [];
-      for (const order of conversionOrders) {
-        const fresh = await fetchOrderForConversion(supabase, orgId, order.id);
-        const plan = planSaleOrderConversion(
-          fresh.order,
-          fresh.lines,
-          itemsToConvert
-            .filter((item) => item.order_id === order.id)
-            .map((item) => ({ id: item.id, convert_qty: item.convert_qty })),
-        );
-        if (plan.ok === false) {
-          throw new Error(conversionOrders.length > 1 ? `${order.order_number}: ${plan.message}` : plan.message);
-        }
-        plans.push({ order, plan });
-      }
-      setConvertStep(`Updating ${plans.reduce((n, p) => n + p.plan.claims.length, 0)} order lines…`);
-      for (const { plan } of plans) {
-        await claimSaleOrderLines(supabase, plan.claims);
-        claims = [...claims, ...plan.claims];
-      }
-
-      setConvertStep(`Saving bill (${itemsToConvert.length} lines)…`);
-      // Generate sale number
-      const { data: saleNumber, error: numberError } = await supabase.rpc('generate_sale_number_atomic', {
-        p_organization_id: orgId
-      });
-      if (numberError) throw numberError;
-      if (!saleNumber) throw new Error("Could not get a bill number. Nothing was billed.");
-
-      // Calculate totals
-      const grossAmount = itemsToConvert.reduce((sum, item) => sum + (item.unit_price * item.convert_qty), 0);
-      const discountAmount = itemsToConvert.reduce((sum, item) => {
-        const lineAmount = item.unit_price * item.convert_qty;
-        return sum + (lineAmount * item.discount_percent / 100);
-      }, 0);
-      const gstAmount = selectedOrder.tax_type === "exclusive" 
-        ? itemsToConvert.reduce((sum, item) => {
-            const lineAmount = item.unit_price * item.convert_qty;
-            const lineDiscount = lineAmount * item.discount_percent / 100;
-            return sum + ((lineAmount - lineDiscount) * item.gst_percent / 100);
-          }, 0)
-        : 0;
-      const netAmount = grossAmount - discountAmount + gstAmount;
-
-      // The bill and its lines in one step: a failed line save used to leave a bill with no items.
-      const sale = (await saveSaleHeaderAndLines(supabase, {
-        organizationId: orgId,
-        userId: user?.id,
-        oneStep: isAtomicBillSaveEnabled((settings as { sale_settings?: { atomic_bill_save?: unknown } } | null)?.sale_settings),
-        header: {
-          organization_id: orgId,
-          sale_number: saleNumber,
-          sale_date: new Date().toISOString(),
-          sale_type: 'invoice',
-          customer_id: selectedOrder.customer_id,
-          customer_name: selectedOrder.customer_name,
-          customer_phone: selectedOrder.customer_phone,
-          customer_email: selectedOrder.customer_email,
-          customer_address: selectedOrder.customer_address,
-          gross_amount: grossAmount,
-          discount_amount: discountAmount,
-          net_amount: netAmount,
-          // Exclusive orders add GST into line_total (calculateLineTotal), as a Sales Invoice does.
-          tax_type: selectedOrder.tax_type === "exclusive" ? "exclusive" : "inclusive",
-          payment_method: 'pay_later',
-          payment_status: 'pending',
-          notes: convertedFromNote(conversionOrders.map((o) => String(o.order_number ?? ""))),
-          terms_conditions: selectedOrder.terms_conditions,
-          shipping_address: selectedOrder.shipping_address,
-          // Industrial mode: the buyer's PO from the order goes on the bill's Order & dispatch details.
-          ...(() => {
-            if (!industrialMode.enabled) return {};
-            const pos = [...new Set(conversionOrders.map((o) => String(o.customer_po_no ?? "").trim()).filter(Boolean))];
-            if (pos.length === 0) return {};
-            const withPo = conversionOrders.find((o) => String(o.customer_po_no ?? "").trim());
-            return {
-              b2b_details: {
-                customer_po_no: pos.join(", "),
-                ...(pos.length === 1 && withPo?.customer_po_date ? { customer_po_date: String(withPo.customer_po_date).slice(0, 10) } : {}),
-              },
-            };
-          })(),
-        },
-        lines: (saleId) => itemsToConvert.map(item => ({
-          organization_id: orgId,
-          sale_id: saleId,
-          product_id: item.product_id,
-          variant_id: item.variant_id,
-          product_name: item.product_name,
-          size: item.size,
-          color: item.color || null,
-          barcode: item.barcode || null,
-          quantity: item.convert_qty,
-          unit_price: item.unit_price,
-          mrp: item.mrp || 0,
-          discount_percent: item.discount_percent || 0,
-          gst_percent: item.gst_percent || 0,
-          line_total: calculateLineTotal(item, selectedOrder.tax_type),
-          hsn_code: item.hsn_code || null,
-        })),
-      })) as { id: string; net_amount?: number | null; sale_date?: string | null };
-      billSaved = true;
-      // SQL 224: deleting this bill later gives the qty back to the order(s); restore takes it again.
-      const linked = await linkBillToOrderLines(supabase, orgId, sale.id, claims);
-
-      if (isAccountingEngineEnabled(settings as { accounting_engine_enabled?: boolean } | null)) {
-        postSaleJournalInBackground(
-          sale.id,
-          orgId,
-          Number(sale.net_amount ?? netAmount),
-          0,
-          'pay_later',
-          sale.sale_date ?? new Date().toISOString(),
-          supabase,
-        );
-      }
-
-      setConvertStep("Finishing…");
-      // Each order's status, only while nobody else changed it.
-      const statusFailed: string[] = [];
-      for (const { order, plan } of plans) {
-        const { data: statusRows, error: statusError } = await supabase
-          .from('sale_orders')
-          .update({ status: plan.newStatus })
-          .eq('id', order.id)
-          .in('status', [...CONVERTIBLE_SALE_ORDER_STATUSES])
-          .select('id');
-        if (statusError || (statusRows ?? []).length === 0) statusFailed.push(String(order.order_number ?? ""));
-      }
-      if (linked === "failed") {
-        toast({
-          title: `Sale Bill ${saleNumber} created`,
-          description: "The bill is linked to the order lines only partly: if you delete this bill, check the order's pending qty by hand.",
-        });
-      }
-      if (statusFailed.length > 0) {
-        toast({
-          title: `Sale Bill ${saleNumber} created`,
-          description: `The order quantities are updated, but the status of ${statusFailed.join(", ")} could not be changed. Check it on this list; do not convert it again.`,
-        });
-      } else {
-        toast({
-          title: "Success",
-          description: plans.length > 1
-            ? `Sale Bill ${saleNumber} created from ${plans.length} orders`
-            : `Sale Bill ${saleNumber} created from order`,
-        });
-      }
-      setShowConversionDialog(false);
-      setMergeIds(new Set());
-      setMergeOrdersById({});
-      invalidateSaleOrderQueries();
-    } catch (error: any) {
-      let message = error?.message || "Could not convert the order";
-      if (!billSaved && claims.length > 0 && !(await releaseSaleOrderLines(supabase, claims))) {
-        message += " The order's pending quantities could not be put back: check the order before converting it again.";
-      }
-      toast({ title: "Error", description: message, variant: "destructive" });
-      invalidateSaleOrderQueries();
-    } finally {
-      setIsConverting(false);
-      setConvertStep("");
     }
   };
 
@@ -1934,134 +1680,6 @@ export default function SaleOrderDashboard() {
       </AlertDialog>
 
 
-
-      {/* Conversion Dialog */}
-      <Dialog
-        open={showConversionDialog}
-        onOpenChange={(open) => {
-          // Converting: the window stays open until the bill is saved (closing it hid a running save).
-          if ((conversionLoading || isConverting) && !open) return;
-          setShowConversionDialog(open);
-        }}
-      >
-        <DialogContent className={conversionOrders.length > 1 ? "max-w-4xl" : "max-w-3xl"}>
-          <DialogHeader>
-            <DialogTitle>
-              {conversionOrders.length > 1 ? `Merge ${conversionOrders.length} orders into one Sale Bill` : "Convert to Sale Bill"}
-            </DialogTitle>
-            <DialogDescription>
-              {conversionOrders.length > 1
-                ? `${conversionOrders.map((o) => o.order_number).join(", ")} for ${selectedOrder?.customer_name ?? ""}. Each order keeps its own pending quantity; when two orders ask for the same item, the older order gets the stock first.`
-                : "Select items and quantities to convert to a sale bill. " + (allowNegativeStock ? "Allow Sale Without Stock is on: items with no stock can be billed too (stock goes negative)." : "Only items with available stock can be converted.")}
-            </DialogDescription>
-          </DialogHeader>
-          
-          <div className="max-h-96 overflow-auto">
-            {conversionLoading ? (
-              <div className="flex flex-col items-center justify-center gap-3 py-16 text-muted-foreground" aria-busy="true">
-                <Loader2 className="h-8 w-8 animate-spin" />
-                <p className="text-sm">Loading order items…</p>
-              </div>
-            ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-10"></TableHead>
-                  {conversionOrders.length > 1 && <TableHead>Order</TableHead>}
-                  <TableHead>Product</TableHead>
-                  <TableHead>Size</TableHead>
-                  <TableHead>Pending</TableHead>
-                  <TableHead>Stock</TableHead>
-                  <TableHead>Convert Qty</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {conversionItems.map((item, index) => {
-                  const canConvert = allowNegativeStock || item.stock_qty > 0;
-                  return (
-                    <TableRow key={item.id} className={!canConvert ? "opacity-50" : ""}>
-                      <TableCell>
-                        <Checkbox
-                          checked={item.selected}
-                          disabled={!canConvert}
-                          onCheckedChange={(checked) => {
-                            const newItems = [...conversionItems];
-                            newItems[index].selected = !!checked;
-                            setConversionItems(newItems);
-                          }}
-                        />
-                      </TableCell>
-                      {conversionOrders.length > 1 && (
-                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{item.order_number}</TableCell>
-                      )}
-                      <TableCell>{item.product_name}</TableCell>
-                      <TableCell>{item.size}</TableCell>
-                      <TableCell>{item.pending_qty}</TableCell>
-                      <TableCell>
-                        <Badge variant={item.stock_qty > 0 ? "default" : "destructive"}>
-                          {item.stock_qty}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Input
-                          type="number"
-                          min="0"
-                          max={allowNegativeStock ? item.pending_qty : Math.min(item.pending_qty, item.stock_qty)}
-                          value={item.convert_qty}
-                          disabled={!canConvert}
-                          onChange={(e) => {
-                            const newItems = [...conversionItems];
-                            newItems[index].convert_qty = Math.max(0, Math.min(
-                              parseInt(e.target.value) || 0,
-                              item.pending_qty,
-                              allowNegativeStock ? item.pending_qty : item.stock_qty
-                            ));
-                            setConversionItems(newItems);
-                          }}
-                          className="w-20 h-8"
-                        />
-                      </TableCell>
-                      <TableCell>
-                        {item.stock_qty >= item.pending_qty ? (
-                          <div className="flex items-center gap-1 text-green-600">
-                            <CheckCircle className="h-4 w-4" />
-                            Full
-                          </div>
-                        ) : allowNegativeStock && item.convert_qty > Math.max(0, item.stock_qty) ? (
-                          <div className="flex items-center gap-1 text-amber-700" title="Allow Sale Without Stock is on: this qty is billed and stock goes negative" data-testid="conversion-negative-stock">
-                            <AlertTriangle className="h-4 w-4" />
-                            Negative stock ({Math.max(0, item.stock_qty) - item.convert_qty})
-                          </div>
-                        ) : item.stock_qty > 0 ? (
-                          <div className="flex items-center gap-1 text-orange-600">
-                            <AlertTriangle className="h-4 w-4" />
-                            Partial
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-1 text-red-600">
-                            <AlertTriangle className="h-4 w-4" />
-                            No Stock
-                          </div>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-            )}
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowConversionDialog(false)} disabled={conversionLoading || isConverting}>Cancel</Button>
-            <Button onClick={handleConvertToSaleBill} disabled={isConverting || conversionLoading || conversionItems.length === 0}>
-              {isConverting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <ArrowRight className="h-4 w-4 mr-2" />}
-              {isConverting && convertStep ? convertStep : "Create Sale Bill"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* Print Preview Dialog */}
       {orderToPrint && (
