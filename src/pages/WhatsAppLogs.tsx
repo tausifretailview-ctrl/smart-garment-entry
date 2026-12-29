@@ -30,6 +30,7 @@ import {
 import { useWhatsAppAPI, WhatsAppLog } from "@/hooks/useWhatsAppAPI";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { WhatsAppMessageBalance } from "@/components/whatsapp/WhatsAppMessageBalance";
+import { WhatsAppPhoneAppButton } from "@/components/whatsapp/WhatsAppPhoneAppButton";
 import { AllShopsWhatsAppHealth } from "@/components/whatsapp/AllShopsWhatsAppHealth";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
@@ -294,6 +295,7 @@ const WhatsAppLogs = () => {
             </p>
           </div>
           <div className="flex gap-2">
+            <WhatsAppPhoneAppButton />
             <Button variant="outline" onClick={() => void handleReload()} disabled={isFetching}>
               {isFetching ? (
                 <Loader2 className="h-4 w-4 mr-2 animate-spin" />

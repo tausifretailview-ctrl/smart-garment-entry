@@ -1,14 +1,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
-import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/contexts/AuthContext";
 import { LegalLinks } from "@/components/LegalLinks";
-import { validateAuth } from "@/lib/validations";
-import { fieldSalesLoginIdToEmail, otherShopMobileLogins } from "@/lib/fieldSalesLogin";
-import { storeOrgSlug } from "@/lib/orgSlug";
-import { leadInitials } from "@/lib/leadsApp";
+import { leadInitials, leadsAppHomePath } from "@/lib/leadsApp";
+import { useShopAppLogin } from "@/hooks/useShopAppLogin";
 import { useLeadsManifest } from "@/hooks/useLeadsManifest";
 import { leaveLeadsAppMode } from "@/lib/leadsAppMode";
 import { writeLeadsBootBrand } from "@/lib/leadsBootBrand";
@@ -16,15 +12,6 @@ import { LeadsBootSplash } from "@/components/leadsapp/LeadsBootSplash";
 import { LeadsInstallCard } from "@/components/leadsapp/LeadsInstallCard";
 import { LeadsMark, Rings } from "@/components/leadsapp/bits";
 import "@/components/leadsapp/leadsApp.css";
-
-type LoginRpcFn = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
-
-interface ShopInfo {
-  id: string;
-  name: string;
-  slug: string;
-  logoUrl?: string;
-}
 
 /** The SQL 233 column is not in the generated types: only this one read is typed by hand. */
 interface AccessQuery extends PromiseLike<{ data: { id: string } | null }> {
@@ -36,20 +23,18 @@ interface AccessQuery extends PromiseLike<{ data: { id: string } | null }> {
 }
 type AccessClient = { from(table: string): AccessQuery };
 
-const MAX_LOGIN_ATTEMPTS = 5;
-const LOCKOUT_MS = 60_000;
 const NO_ACCESS = "This login has no Leads app access. Ask the owner to turn it on for you in Employee Master.";
 
 /** Owner / manager, or a staff login with "Leads App Access" on in Employee Master. */
-async function mayUseLeadsApp(orgId: string, userId: string): Promise<"yes" | "no" | "not_member"> {
+async function mayUseLeadsApp(orgId: string, userId: string): Promise<string | null> {
   const { data: member, error } = await supabase
     .from("organization_members")
     .select("role")
     .eq("user_id", userId)
     .eq("organization_id", orgId)
     .maybeSingle();
-  if (error || !member) return "not_member";
-  if (member.role === "admin" || member.role === "manager") return "yes";
+  if (error || !member) return "This login does not belong to this shop.";
+  if (member.role === "admin" || member.role === "manager") return null;
   // SQL 233 column; not in the generated types yet. Without SQL 233 the read fails = no access.
   const { data: employee } = await (supabase as unknown as AccessClient)
     .from("employees")
@@ -60,7 +45,7 @@ async function mayUseLeadsApp(orgId: string, userId: string): Promise<"yes" | "n
     .is("deleted_at", null)
     .limit(1)
     .maybeSingle();
-  return employee ? "yes" : "no";
+  return employee ? null : NO_ACCESS;
 }
 
 /**
@@ -70,20 +55,14 @@ async function mayUseLeadsApp(orgId: string, userId: string): Promise<"yes" | "n
 export default function LeadsAppAuth() {
   const { orgSlug } = useParams<{ orgSlug: string }>();
   const navigate = useNavigate();
-  const { user } = useAuth();
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [shopLoading, setShopLoading] = useState(true);
-  const [shopLoadFailed, setShopLoadFailed] = useState(false);
-  const [shopTry, setShopTry] = useState(0);
-  const [shop, setShop] = useState<ShopInfo | null>(null);
-  const [error, setError] = useState("");
-  const [attempts, setAttempts] = useState(0);
-  const [lockoutUntil, setLockoutUntil] = useState<number>(0);
-  // While this page signs in, the "already signed in" check below must not run in parallel.
-  const [signingIn, setSigningIn] = useState(false);
+  const { shop, shopLoading, shopLoadFailed, tryShopAgain, loading, error, signIn } = useShopAppLogin({
+    slug: orgSlug,
+    mayUse: mayUseLeadsApp,
+    home: leadsAppHomePath,
+  });
 
   // "Install" on this page adds the shop's violet Leads app.
   useLeadsManifest(shop?.slug, shop?.name);
@@ -96,135 +75,6 @@ export default function LeadsAppAuth() {
   useEffect(() => {
     if (shop) writeLeadsBootBrand({ slug: shop.slug, name: shop.name, logo: shop.logoUrl ?? null });
   }, [shop]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      setShopLoadFailed(false);
-      if (!orgSlug) {
-        setShopLoading(false);
-        return;
-      }
-      try {
-        // The public shop lookup (same as the shop login): works before sign-in.
-        const { data, error: e } = await supabase.rpc("get_org_public_info" as never, { p_slug: orgSlug } as never);
-        if (e) throw e;
-        const info = data as
-          | { id?: string; name?: string; slug?: string; business_name?: string; bill_barcode_settings?: { logo_url?: string; login_display_name?: string } }
-          | null;
-        if (cancelled) return;
-        if (info?.id && info.slug) {
-          setShop({
-            id: info.id,
-            slug: info.slug,
-            name: info.bill_barcode_settings?.login_display_name || info.business_name || info.name || info.slug,
-            logoUrl: info.bill_barcode_settings?.logo_url,
-          });
-        } else {
-          setShop(null);
-        }
-      } catch {
-        if (!cancelled) setShopLoadFailed(true);
-      } finally {
-        if (!cancelled) setShopLoading(false);
-      }
-    };
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [orgSlug, shopTry]);
-
-  // Already signed in (app reopened): go straight in.
-  useEffect(() => {
-    if (!user || !shop || signingIn) return;
-    let cancelled = false;
-    void mayUseLeadsApp(shop.id, user.id).then((ok) => {
-      if (cancelled || ok !== "yes") return;
-      storeOrgSlug(shop.slug);
-      navigate(`/${shop.slug}/leads-app`, { replace: true });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [user, shop, signingIn, navigate]);
-
-  const handleSignIn = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!shop) return;
-    if (lockoutUntil > Date.now()) {
-      toast.error(`Too many failed attempts. Please wait ${Math.ceil((lockoutUntil - Date.now()) / 1000)} seconds.`);
-      return;
-    }
-    // A mobile number (login made in Employee Master) becomes this shop's mobile login.
-    const email = fieldSalesLoginIdToEmail(loginId, shop.slug);
-    if (!email.includes("@")) {
-      toast.error("Enter your mobile number or email.");
-      return;
-    }
-    const validation = validateAuth(email, password);
-    if (!validation.success) {
-      toast.error(validation.error);
-      return;
-    }
-
-    setLoading(true);
-    setSigningIn(true);
-    setError("");
-    try {
-      await supabase.auth.signOut({ scope: "local" });
-      localStorage.removeItem("auth_refresh_lock");
-      let { data: authData, error: authError } = await supabase.auth.signInWithPassword({ email, password });
-      // Same staff in two shops: the mobile login may be the other shop's, linked here in
-      // Employee Master with "Use same login" (SQL 226, SQL 233).
-      if (authError && /invalid login credentials/i.test(authError.message)) {
-        const others = await otherShopMobileLogins(
-          (fn, args) => (supabase as unknown as { rpc: LoginRpcFn }).rpc(fn, args),
-          shop.id,
-          loginId,
-          email,
-        );
-        for (const other of others) {
-          const retry = await supabase.auth.signInWithPassword({ email: other, password });
-          if (!retry.error) {
-            authData = retry.data;
-            authError = null;
-            break;
-          }
-        }
-      }
-      if (authError || !authData.user) {
-        const n = attempts + 1;
-        if (n >= MAX_LOGIN_ATTEMPTS) {
-          setAttempts(0);
-          setLockoutUntil(Date.now() + LOCKOUT_MS);
-          setError("Too many failed attempts. Please wait 1 minute before trying again.");
-        } else {
-          setAttempts(n);
-          setError(
-            authError?.message.includes("Invalid login credentials") || !authError
-              ? `Wrong mobile number / email or password (${MAX_LOGIN_ATTEMPTS - n} attempts remaining)`
-              : `${authError.message} (${MAX_LOGIN_ATTEMPTS - n} attempts remaining)`,
-          );
-        }
-        return;
-      }
-      setAttempts(0);
-      const ok = await mayUseLeadsApp(shop.id, authData.user.id);
-      if (ok !== "yes") {
-        setError(ok === "not_member" ? "This login does not belong to this shop." : NO_ACCESS);
-        await supabase.auth.signOut({ scope: "local" });
-        return;
-      }
-      storeOrgSlug(shop.slug);
-      navigate(`/${shop.slug}/leads-app`, { replace: true });
-    } catch {
-      setError("Could not sign in. Check the internet and try again.");
-    } finally {
-      setLoading(false);
-      setSigningIn(false);
-    }
-  };
 
   const top = (
     <div style={{ position: "relative", flex: 1, minHeight: 200, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "calc(env(safe-area-inset-top, 0px) + 24px) 20px 24px" }}>
@@ -268,10 +118,7 @@ export default function LeadsAppAuth() {
             type="button"
             className="la-cta"
             style={{ width: "100%", marginTop: 18 }}
-            onClick={() => {
-              setShopLoading(true);
-              setShopTry((n) => n + 1);
-            }}
+            onClick={tryShopAgain}
           >
             Try again
           </button>
@@ -302,7 +149,12 @@ export default function LeadsAppAuth() {
         </div>
       )}
 
-      <form onSubmit={handleSignIn}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void signIn(loginId, password);
+        }}
+      >
         <label className="la-label" htmlFor="leads_login_id">
           Mobile number or email
         </label>

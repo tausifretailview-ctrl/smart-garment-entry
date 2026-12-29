@@ -2,6 +2,8 @@ import { DispatchBootSplash } from "@/components/dispatch/DispatchBootSplash";
 import { isDispatchBoot } from "@/lib/dispatchBootBrand";
 import { LeadsBootSplash } from "@/components/leadsapp/LeadsBootSplash";
 import { isLeadsBoot } from "@/lib/leadsBootBrand";
+import { WaAppBootSplash } from "@/components/waapp/WaAppBootSplash";
+import { isWaAppBoot } from "@/lib/waAppBootBrand";
 
 /**
  * Branded full-screen loader for first paint / auth bootstrap.
@@ -12,6 +14,8 @@ export function AppBootSplash({ message = "Loading…", children }: { message?: 
   if (!children && isDispatchBoot()) return <DispatchBootSplash message={message} />;
   // The Leads app likewise, on its dark violet.
   if (!children && isLeadsBoot()) return <LeadsBootSplash message={message} />;
+  // The WhatsApp phone app, on its dark green.
+  if (!children && isWaAppBoot()) return <WaAppBootSplash message={message} />;
   return (
     <div
       className="fixed inset-0 z-[99998] flex flex-col items-center justify-center bg-[#F5F7FA] dark:bg-[#0f172a]"

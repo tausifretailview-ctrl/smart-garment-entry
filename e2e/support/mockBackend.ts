@@ -146,6 +146,15 @@ export class MockBackend {
     return this;
   }
 
+  /** Tables whose reads honour `col=gte.value` and `col=lte.value` (dates and times as text). */
+  private readonly rangeFilterTables = new Set<string>();
+
+  /** Make reads of `tables` keep only rows inside the `gte.` / `lte.` bounds sent. */
+  honourRangeFilters(...tables: string[]): this {
+    for (const table of tables) this.rangeFilterTables.add(table);
+    return this;
+  }
+
   addRows(table: string, rows: Row[]): this {
     (this.tables[table] ??= []).push(...rows);
     return this;
@@ -330,12 +339,24 @@ export class MockBackend {
         rows = rows.filter((r) => !(col in r) || values.has(String(r[col])));
         continue;
       }
+      const notInList = /^not\.in\.\((.*)\)$/.exec(raw);
+      if (notInList && this.inFilterTables.has(table)) {
+        const values = new Set(notInList[1].split(",").map((v) => v.trim().replace(/^"(.*)"$/, "$1")));
+        rows = rows.filter((r) => !(col in r) || !values.has(String(r[col])));
+        continue;
+      }
       // `col=ilike.pattern`, only for tables that asked for it (honourIlikeFilters).
       const ilike = /^ilike\.(.*)$/.exec(raw);
       if (ilike && this.ilikeFilterTables.has(table)) {
         const escaped = ilike[1].replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/[%*]/g, ".*");
         const re = new RegExp(`^${escaped}$`, "i");
         rows = rows.filter((r) => !(col in r) || re.test(String(r[col] ?? "")));
+        continue;
+      }
+      // `col=gte.x` / `col=lte.x`, only for tables that asked for it (honourRangeFilters).
+      const range = /^(gte|lte)\.(.*)$/.exec(raw);
+      if (range && this.rangeFilterTables.has(table)) {
+        rows = rows.filter((r) => !(col in r) || (range[1] === "gte" ? String(r[col]) >= range[2] : String(r[col]) <= range[2]));
         continue;
       }
       // `col=gt.n` (e.g. only variants with stock).

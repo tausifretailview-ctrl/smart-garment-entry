@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { dispatchCapacitorConfig, dispatchStartUrl, fieldSalesCapacitorConfig, fieldSalesStartUrl, leadsCapacitorConfig, leadsStartUrl } from "../../scripts/android-field-sales-config.mjs";
+import { dispatchCapacitorConfig, dispatchStartUrl, fieldSalesCapacitorConfig, fieldSalesStartUrl, leadsCapacitorConfig, leadsStartUrl, whatsappCapacitorConfig, whatsappStartUrl } from "../../scripts/android-field-sales-config.mjs";
 
 /** Field Sales Android app: own app id, opens the salesman app, orange chrome. */
 describe("Field Sales Android config", () => {
@@ -93,5 +93,38 @@ describe("Leads Android config", () => {
     expect(manifest).toMatch(/ACCESS_FINE_LOCATION" tools:node="remove"/);
     const activity = readFileSync("android/app/src/main/java/com/ezzyerp/app/MainActivity.java", "utf8");
     expect(activity.indexOf("registerPlugin(LeadsContactsPlugin.class)")).toBeLessThan(activity.indexOf("super.onCreate(savedInstanceState)"));
+  });
+});
+
+/** Ezzy Messages (WhatsApp phone app): own app id, opens the WhatsApp app, dark green chrome. */
+describe("Ezzy Messages Android config", () => {
+  const owner = {
+    appId: "com.ezzyerp.app",
+    appName: "EzzyERP",
+    server: { url: "https://app.inventoryshop.in", androidScheme: "https" },
+    plugins: { SplashScreen: { backgroundColor: "#1857A6", launchAutoHide: false }, StatusBar: { backgroundColor: "#1857A6", style: "LIGHT" } },
+  };
+
+  it("opens the WhatsApp phone app for any shop, or one shop's", () => {
+    expect(whatsappStartUrl("https://app.inventoryshop.in")).toBe("https://app.inventoryshop.in/?app=whatsapp");
+    expect(whatsappStartUrl("https://app.inventoryshop.in/ella-noor", "Ella-Noor")).toBe("https://app.inventoryshop.in/ella-noor/whatsapp-app?app=whatsapp");
+  });
+
+  it("changes only id, name, start page and colours", () => {
+    const cfg = whatsappCapacitorConfig(owner);
+    expect(cfg.appId).toBe("com.ezzyerp.app.whatsapp");
+    expect(cfg.appName).toBe("Ezzy Messages");
+    expect(cfg.server).toEqual({ ...owner.server, url: "https://app.inventoryshop.in/?app=whatsapp" });
+    expect(cfg.plugins.SplashScreen).toEqual({ backgroundColor: "#075E54", launchAutoHide: false });
+    expect(cfg.plugins.StatusBar).toEqual({ backgroundColor: "#075E54", style: "LIGHT" });
+    expect(owner.appId).toBe("com.ezzyerp.app");
+  });
+
+  it("installs next to the other apps, under a name that is not WhatsApp's, and reads no location", () => {
+    expect(readFileSync("android/app/build.gradle", "utf8")).toMatch(/whatsapp\s*\{[^}]*applicationIdSuffix "\.whatsapp"/);
+    expect(readFileSync("android/app/src/whatsapp/res/values/strings.xml", "utf8")).toContain('"app_name">Ezzy Messages<');
+    expect(readFileSync("android/app/src/whatsapp/AndroidManifest.xml", "utf8")).toMatch(/ACCESS_FINE_LOCATION" tools:node="remove"/);
+    // The phone's font size setting must not break the drawn screens (as for Dispatch and Leads).
+    expect(readFileSync("android/app/src/main/java/com/ezzyerp/app/MainActivity.java", "utf8")).toContain('endsWith(".whatsapp")');
   });
 });

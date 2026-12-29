@@ -33,14 +33,14 @@ public class MainActivity extends BridgeActivity {
   }
 
   /**
-   * Dispatch and Leads apps: the WebView scales all text by the phone's Font size setting, so with a large
+   * Dispatch, Leads and Ezzy Messages apps: the WebView scales all text by the phone's Font size setting, so with a large
    * font the order cards, tabs and search box were cut off (Tausif, 28 Dec 2026). These
    * screens are laid out for a phone already, so they keep their own text size.
    */
   private void keepDesignedTextSize() {
     try {
       String app = getPackageName();
-      if (!(app.endsWith(".dispatch") || app.endsWith(".leads")) || getBridge() == null) return;
+      if (!(app.endsWith(".dispatch") || app.endsWith(".leads") || app.endsWith(".whatsapp")) || getBridge() == null) return;
       WebView webView = getBridge().getWebView();
       if (webView != null) webView.getSettings().setTextZoom(100);
     } catch (Exception ignored) {

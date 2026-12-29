@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- WhatsApp phone app: installs next to the other Ezzy apps (applicationId com.ezzyerp.app.whatsapp).
+         "WhatsApp" is Meta's trademark: it must not be the app's name or icon. -->
+    <string name="app_name">Ezzy Messages</string>
+    <string name="title_activity_main">Ezzy Messages</string>
+</resources>

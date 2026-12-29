@@ -25,6 +25,7 @@ import {
   Camera,
   BookImage,
   Repeat,
+  MessageSquareText,
 } from "lucide-react";
 import { useCallback, useState } from "react";
 import { ContactSupportSheet } from "@/components/support/ContactSupportSheet";
@@ -102,6 +103,8 @@ export default function MobileMoreMenu() {
 
   // Rows whose page is for admin / manager (the route sends anyone else back to Home).
   const canManage = isAdmin || isManager;
+  // The WhatsApp phone app (message logs, linking, bulk): it shows each login only what User Rights give.
+  const canOpenWhatsApp = canManage || hasMenuAccess("whatsapp_logs") || hasMenuAccess("bulk_whatsapp");
   const allSections: MenuSection[] = [
     {
       title: "Billing",
@@ -140,6 +143,9 @@ export default function MobileMoreMenu() {
           ? [{ icon: BookImage, label: "Product Catalogue", path: "/owner-catalogue", color: "text-emerald-600" } satisfies MenuItem]
           : []),
         { icon: Wallet, label: "Accounts", path: MOBILE_ACCOUNTS_PATH, color: "text-indigo-500" },
+        ...(canOpenWhatsApp
+          ? [{ icon: MessageSquareText, label: "WhatsApp", path: "/whatsapp-app", color: "text-green-600" } satisfies MenuItem]
+          : []),
         { icon: Receipt, label: "Payments", path: "/payments-dashboard", color: "text-teal-500", managerOnly: true },
       ],
     },

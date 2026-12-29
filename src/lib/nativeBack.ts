@@ -26,13 +26,17 @@ export type NativeBackInput = {
   routerIndex: number;
   /** Milliseconds since the last "press again to exit" prompt (Infinity when none). */
   msSinceExitPrompt: number;
+  /** A phone app's Home opened from another app (WhatsApp app from the owner app's Menu): Back returns there. */
+  insideOtherApp?: boolean;
 };
 
 const EXIT_ROOTS = ["/auth", "/install"];
 /** Screens after the shop's name where Back offers to close the app. */
-const HOME_SCREENS = new Set(["mobile-dashboard", "mobile-more", "salesman", "leads-app", "leads-app-login"]);
+const HOME_SCREENS = new Set(["mobile-dashboard", "mobile-more", "salesman", "leads-app", "leads-app-login", "whatsapp-app", "whatsapp-app-login"]);
+/** Phone apps with a Home of their own. */
+const APP_HOMES = new Set(["salesman", "leads-app", "whatsapp-app"]);
 
-/** True on a home screen: login, the shop's root, the owner app's Home / Menu, Field Sales and Leads Home. */
+/** True on a home screen: login, the shop's root, the owner app's Home / Menu, Field Sales, Leads and WhatsApp app Home. */
 export function isHomeScreenPath(pathname: string): boolean {
   if (EXIT_ROOTS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return true;
   const segments = pathname.split("/").filter(Boolean);
@@ -42,6 +46,7 @@ export function isHomeScreenPath(pathname: string): boolean {
 
 export function decideNativeBack(input: NativeBackInput): NativeBackAction {
   if (input.blocked) return "none";
+  if (input.insideOtherApp && input.routerIndex > 0) return "back";
   if (isHomeScreenPath(input.pathname)) {
     return input.msSinceExitPrompt <= EXIT_CONFIRM_MS ? "exit" : "confirm-exit";
   }
@@ -66,13 +71,13 @@ export function shopRootPath(pathname: string): string {
 }
 
 /**
- * Where Back goes from the first page of a visit: Field Sales and Leads app pages go to that
- * app's Home ("/acme/salesman", "/acme/leads-app"), not to the owner's Home, which its staff
+ * Where Back goes from the first page of a visit: Field Sales, Leads and WhatsApp app pages go to
+ * that app's Home ("/acme/salesman", "/acme/leads-app"), not to the owner's Home, which its staff
  * have no use for.
  */
 export function backHomePath(pathname: string): string {
   const segments = pathname.split("/").filter(Boolean);
-  if (segments.length >= 2 && (segments[1] === "salesman" || segments[1] === "leads-app")) return `/${segments[0]}/${segments[1]}`;
+  if (segments.length >= 2 && APP_HOMES.has(segments[1])) return `/${segments[0]}/${segments[1]}`;
   return shopRootPath(pathname);
 }
 

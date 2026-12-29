@@ -28,7 +28,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import type * as XLSXType from "xlsx";
-import { supabase } from "@/integrations/supabase/client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -55,6 +54,23 @@ import {
   type BulkCampaignMessage,
   type BulkTemplate,
 } from "./bulkWhatsAppApi";
+import {
+  canSendOriginal,
+  CHECK_BATCH,
+  CHECK_PAUSE_MS,
+  MAX_CONTACTS,
+  MEDIA_ACCEPT,
+  mediaProblem,
+  missingOnWhatsApp,
+  outgoingBulkText,
+  readContactsFile,
+  readLinks,
+  saveLinks,
+  STOP_LINE,
+  uploadBulkMedia,
+  type SavedMedia,
+  type VideoQuality,
+} from "./bulkSend";
 import { BulkWhatsAppContactLists, type PickedContactList } from "./BulkWhatsAppContactLists";
 import { BulkWhatsAppTemplates } from "./BulkWhatsAppTemplates";
 import { SCHEDULE_MAX_DAYS, ScheduledCampaigns, localInput, scheduleTimeOk } from "./BulkWhatsAppScheduled";
@@ -70,16 +86,13 @@ import {
   type SendWindow,
 } from "@/utils/bulkWhatsAppSlow";
 import {
-  buildBulkLinkLines,
   buildContactsVcf,
   contactSaveName,
   DEFAULT_NO_NAME_PREFIX,
-  EMPTY_BULK_LINKS,
   estimateBulkMinutes,
   fillBulkMessage,
   formatBulkPhone,
   mergeContacts,
-  parseContactSheet,
   parseTypedContacts,
   sampleContactSheetRows,
   stripBulkExtras,
@@ -90,24 +103,14 @@ import {
 let xlsxModulePromise: Promise<typeof XLSXType> | null = null;
 const loadXlsx = (): Promise<typeof XLSXType> => (xlsxModulePromise ??= import("xlsx"));
 
-const MAX_CONTACTS = 5000;
 /** Times one message can be scheduled for in one go (one campaign each). */
 const MAX_SCHEDULE_TIMES = 10;
-const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
-/** Videos made Small / Medium on the WhatsApp server may start bigger; it sends the smaller copy. */
-const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
-const MEDIA_ACCEPT = "image/jpeg,image/png,image/webp,video/mp4,video/quicktime,application/pdf";
-
-type VideoQuality = "small" | "medium" | "original";
 const VIDEO_QUALITIES: { id: VideoQuality; label: string; hint: string }[] = [
   { id: "small", label: "Small", hint: "480p, quickest to send and download" },
   { id: "medium", label: "Medium", hint: "720p, clear and light (best)" },
   { id: "original", label: "Original", hint: "As uploaded, MP4 up to 16 MB" },
 ];
 const SHOWN_CONTACTS = 200;
-/** Added under the message so customers know how to stop bulk messages (STOP is handled by the WhatsApp server). */
-const STOP_LINE = "Reply STOP to stop these messages";
-const linksKey = (orgId: string) => `bulk_whatsapp_links_${orgId}`;
 const noNameKey = (orgId: string) => `bulk_whatsapp_no_name_${orgId}`;
 
 function readNoNamePrefix(orgId: string): string {
@@ -118,31 +121,6 @@ function readNoNamePrefix(orgId: string): string {
   }
 }
 
-/** Shop links are kept per shop in this browser so they are filled in next time. */
-function readLinks(orgId: string): BulkLinks {
-  try {
-    const raw = localStorage.getItem(linksKey(orgId));
-    return raw ? { ...EMPTY_BULK_LINKS, ...(JSON.parse(raw) as Partial<BulkLinks>) } : EMPTY_BULK_LINKS;
-  } catch {
-    return EMPTY_BULK_LINKS;
-  }
-}
-
-/** Original means WhatsApp gets the file as uploaded: only for MP4s that fit its 16 MB size. */
-const canSendOriginal = (file: File) => file.type === "video/mp4" && file.size <= MAX_MEDIA_BYTES;
-
-/** A poster already uploaded for an earlier campaign ("Use this message again"): sent by its link, not uploaded again. */
-interface SavedMedia {
-  url: string;
-  type: string;
-  name: string;
-  /** False when the video is known not to fit WhatsApp's original size (then Small / Medium only). */
-  originalOk?: boolean;
-}
-
-/** Numbers are checked 50 at a time with a short pause, so WhatsApp sees a slow, normal lookup. */
-const CHECK_BATCH = 50;
-const CHECK_PAUSE_MS = 1500;
 /** Contacts are saved on the linked WhatsApp 10 per call; the server pauses 1-2.5 s between numbers. */
 const SAVE_CONTACTS_BATCH = 10;
 /** datetime-local value (local time, minutes). */
@@ -239,11 +217,7 @@ export function BulkWhatsAppWorkspace({
   const [addStopLine, setAddStopLine] = useState(true);
   const [links, setLinks] = useState<BulkLinks>(() => readLinks(orgId));
   useEffect(() => {
-    try {
-      localStorage.setItem(linksKey(orgId), JSON.stringify(links));
-    } catch {
-      /* private mode: links are typed again next time */
-    }
+    saveLinks(orgId, links);
   }, [orgId, links]);
   const optOuts = useQuery({
     queryKey: ["bulk-whatsapp-optouts", orgId],
@@ -287,11 +261,7 @@ export function BulkWhatsAppWorkspace({
 
   const onExcel = async (file: File) => {
     try {
-      const XLSX = await loadXlsx();
-      const book = XLSX.read(await file.arrayBuffer(), { type: "array" });
-      const sheet = book.Sheets[book.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: false, defval: "" });
-      const { contacts: found, invalid } = parseContactSheet(rows);
+      const { contacts: found, invalid } = await readContactsFile(file);
       if (!found.length) {
         toast.error("No mobile numbers found. Keep numbers in one column, e.g. with heading Mobile.");
         return;
@@ -332,8 +302,9 @@ export function BulkWhatsAppWorkspace({
   const onMedia = (file: File | null) => {
     if (mediaPreview) URL.revokeObjectURL(mediaPreview);
     const isVideo = Boolean(file?.type.startsWith("video/"));
-    if (file && file.size > (isVideo ? MAX_VIDEO_BYTES : MAX_MEDIA_BYTES)) {
-      toast.error(isVideo ? "Video is too large (max 50 MB)" : "File is too large (max 16 MB)");
+    const problem = file ? mediaProblem(file) : null;
+    if (problem) {
+      toast.error(problem);
       file = null;
     }
     if (file && isVideo && !canSendOriginal(file)) setVideoQuality((q) => (q === "original" ? "medium" : q));
@@ -342,28 +313,11 @@ export function BulkWhatsAppWorkspace({
     setMediaPreview(file && file.type.startsWith("image/") ? URL.createObjectURL(file) : null);
   };
 
-  /** Puts the poster in storage and returns its public link (sent by link, saved in templates). */
-  const uploadMedia = async (file: File): Promise<string> => {
-    const safe = file.name.replace(/[^\w.-]+/g, "_").slice(-60);
-    const path = `${orgId}/${crypto.randomUUID()}-${safe}`;
-    const { error } = await supabase.storage
-      .from("bulk-whatsapp-media")
-      .upload(path, file, { contentType: file.type, upsert: false });
-    if (error) {
-      throw new Error(
-        file.size > MAX_MEDIA_BYTES && /size|large/i.test(error.message)
-          ? "Videos over 16 MB need the new storage setting (SQL from the update). For now pick a video under 16 MB."
-          : `Poster upload failed: ${error.message}`,
-      );
-    }
-    return supabase.storage.from("bulk-whatsapp-media").getPublicUrl(path).data.publicUrl;
-  };
-
   /** Saves the message as typed (without the links and STOP line, which are added at send) and the poster. */
   const saveAsTemplate = async (templateName: string) => {
     let url = savedMedia?.url ?? null;
     if (media) {
-      url = await uploadMedia(media);
+      url = await uploadBulkMedia(orgId, media);
       // Sending reuses the uploaded file instead of uploading it again.
       const uploaded = { url, type: media.type, name: media.name, originalOk: canSendOriginal(media) };
       if (mediaPreview) URL.revokeObjectURL(mediaPreview);
@@ -436,13 +390,8 @@ export function BulkWhatsAppWorkspace({
       for (let i = 0; i < list.length; i += CHECK_BATCH) {
         if (run !== checkRun.current) return;
         const batch = list.slice(i, i + CHECK_BATCH);
-        const res = await callBulkWhatsApp<{ checked?: string[]; onWhatsApp?: string[] }>(orgId, "check-numbers", {
-          phones: batch.map((c) => c.phone),
-        });
+        const missing = await missingOnWhatsApp(orgId, batch);
         if (run !== checkRun.current) return;
-        const ok = new Set(res.onWhatsApp ?? []);
-        const checked = new Set(res.checked ?? batch.map((c) => c.phone));
-        const missing = batch.filter((c) => checked.has(c.phone) && !ok.has(c.phone));
         const gone = new Set(missing.map((c) => c.phone));
         removed.push(...missing);
         setVerified((v) => {
@@ -582,11 +531,7 @@ export function BulkWhatsAppWorkspace({
     setMessage(`${message.slice(0, at)}{name}${message.slice(at)}`);
   };
 
-  const linkLines = useMemo(() => buildBulkLinkLines(links), [links]);
-  const outgoing = useMemo(() => {
-    const blocks = [message.trimEnd(), linkLines.join("\n"), addStopLine ? `_${STOP_LINE}_` : ""].filter((b) => b.trim());
-    return blocks.join("\n\n");
-  }, [message, linkLines, addStopLine]);
+  const outgoing = useMemo(() => outgoingBulkText(message, links, addStopLine), [message, links, addStopLine]);
   const preview = useMemo(() => fillBulkMessage(outgoing, contacts[0]?.name ?? "Ravi"), [outgoing, contacts]);
   const attachment = media ? { name: media.name, type: media.type } : savedMedia;
   const scheduleTimes = useMemo(
@@ -641,7 +586,7 @@ export function BulkWhatsAppWorkspace({
     setSending(true);
     try {
       let mediaUrl: string | null = savedMedia?.url ?? null;
-      if (media) mediaUrl = await uploadMedia(media);
+      if (media) mediaUrl = await uploadBulkMedia(orgId, media);
       // Slow: worked out again at send time, so "starts now" and the gap are right even if the page sat open.
       const plan = slowOn ? planSlowSend(contacts.length, Date.now(), slowWindow, slowTomorrow, perDayNum) : null;
       const times: (Date | null)[] = plan ? [plan.startAt ? new Date(plan.startAt) : null] : scheduleTimes.length ? scheduleTimes : [null];

@@ -80,6 +80,29 @@ export function leadsCapacitorConfig(ownerConfig, slugRaw = "") {
   return cfg;
 }
 
+const whatsappDest = path.join(root, "android/app/src/whatsapp/assets/capacitor.config.json");
+const MESSAGES_GREEN = "#075E54";
+
+export function whatsappStartUrl(ownerUrl, slugRaw = "") {
+  const origin = new URL(ownerUrl).origin;
+  const slug = String(slugRaw).trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
+  return slug ? `${origin}/${slug}/whatsapp-app?app=whatsapp` : `${origin}/?app=whatsapp`;
+}
+
+/** Ezzy Messages Android app (product flavor "whatsapp"): dark green, opens the WhatsApp phone app. */
+export function whatsappCapacitorConfig(ownerConfig, slugRaw = "") {
+  const cfg = structuredClone(ownerConfig);
+  cfg.appId = `${cfg.appId}.whatsapp`;
+  cfg.appName = "Ezzy Messages";
+  cfg.server = { ...(cfg.server ?? {}), url: whatsappStartUrl(cfg.server?.url ?? "https://app.inventoryshop.in", slugRaw) };
+  cfg.plugins = {
+    ...(cfg.plugins ?? {}),
+    SplashScreen: { ...(cfg.plugins?.SplashScreen ?? {}), backgroundColor: MESSAGES_GREEN },
+    StatusBar: { ...(cfg.plugins?.StatusBar ?? {}), backgroundColor: MESSAGES_GREEN },
+  };
+  return cfg;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (!fs.existsSync(src)) {
     console.error("android/app/src/main/assets/capacitor.config.json not found. Run: npx cap sync android");
@@ -98,4 +121,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   fs.mkdirSync(path.dirname(leadsDest), { recursive: true });
   fs.writeFileSync(leadsDest, `${JSON.stringify(leadsCfg, null, "\t")}\n`);
   console.log(`Leads app config → ${path.relative(root, leadsDest)} (opens ${leadsCfg.server.url})`);
+  const whatsappCfg = whatsappCapacitorConfig(owner, process.env.CAPACITOR_ORG_SLUG ?? process.env.VITE_BUNDLED_ORG_SLUG ?? "");
+  fs.mkdirSync(path.dirname(whatsappDest), { recursive: true });
+  fs.writeFileSync(whatsappDest, `${JSON.stringify(whatsappCfg, null, "\t")}\n`);
+  console.log(`Ezzy Messages app config → ${path.relative(root, whatsappDest)} (opens ${whatsappCfg.server.url})`);
 }

@@ -348,6 +348,73 @@ export function applyLeadsPwaManifest(orgSlug: string, orgName?: string | null):
   return () => restoreShopManifest(slug, orgName);
 }
 
+/** The WhatsApp phone app install (green chat icon), as a manifest object (exported for tests). */
+export function buildWaAppManifest(orgSlug: string, orgName: string | null | undefined, origin: string) {
+  const slug = normalizeOrgSlug(orgSlug);
+  const base = origin.replace(/\/$/, "");
+  const name = orgName?.trim() || "";
+  const icon192 = `${base}/icon-messages-192.png`;
+  const icon512 = `${base}/icon-messages-512.png`;
+  return {
+    // Its own app id: installs next to the owner app, Field Sales, Dispatch and Leads.
+    id: `${base}/${slug}/whatsapp-app`,
+    name: name ? `${name} · Ezzy Messages` : "Ezzy Messages",
+    short_name: "Ezzy Messages",
+    description: "Ezzy Messages for WhatsApp: message logs, delivery analysis, linking and bulk sends",
+    theme_color: "#075E54",
+    background_color: "#075E54",
+    display: "standalone",
+    orientation: "portrait",
+    scope: `${base}/`,
+    start_url: `${base}/${slug}/whatsapp-app`,
+    categories: ["business", "productivity"],
+    icons: [
+      { src: icon192, sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: icon192, sizes: "192x192", type: "image/png", purpose: "maskable" },
+      { src: icon512, sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: icon512, sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
+  };
+}
+
+let waAppManifestBlobUrl: string | null = null;
+
+/** WhatsApp phone app screens: Chrome's "Install" adds the green icon that opens /{org}/whatsapp-app. */
+export function applyWaAppPwaManifest(orgSlug: string, orgName?: string | null): () => void {
+  if (typeof document === "undefined" || !isValidOrgSlug(orgSlug)) return () => {};
+  const slug = normalizeOrgSlug(orgSlug);
+  let link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+  if (waAppManifestBlobUrl) URL.revokeObjectURL(waAppManifestBlobUrl);
+  waAppManifestBlobUrl = URL.createObjectURL(
+    new Blob([JSON.stringify(buildWaAppManifest(slug, orgName, window.location.origin))], {
+      type: "application/manifest+json",
+    }),
+  );
+  if (!link) {
+    link = document.createElement("link");
+    link.rel = "manifest";
+    document.head.appendChild(link);
+  }
+  link.removeAttribute("data-ezzy-org-manifest");
+  link.setAttribute(FIELD_SALES_ATTR, slug);
+  link.href = waAppManifestBlobUrl;
+
+  let appleTitle = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]');
+  if (!appleTitle) {
+    appleTitle = document.createElement("meta");
+    appleTitle.name = "apple-mobile-web-app-title";
+    document.head.appendChild(appleTitle);
+  }
+  appleTitle.content = "Ezzy Messages";
+  return () => restoreShopManifest(slug, orgName);
+}
+
+/** The link to open on the phone (log in, then install the WhatsApp phone app). */
+export function waAppLink(orgSlug: string, origin?: string): string {
+  const base = (origin || (typeof window !== "undefined" ? window.location.origin : "")).replace(/\/$/, "");
+  return `${base}/${normalizeOrgSlug(orgSlug)}/whatsapp-app`;
+}
+
 /** The link staff open on the phone (log in, then install the Leads app). */
 export function leadsAppLink(orgSlug: string, origin?: string): string {
   const base = (origin || (typeof window !== "undefined" ? window.location.origin : "")).replace(/\/$/, "");

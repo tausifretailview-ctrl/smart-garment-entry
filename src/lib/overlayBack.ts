@@ -165,6 +165,21 @@ export function registerOverlayBackStep(el: () => HTMLElement | null): () => voi
 }
 
 /**
+ * Resolves once closing pop-ups have taken their history steps off (after their closing
+ * animation), so a page change right after a pop-up's button leaves no step behind.
+ */
+export function overlaysClosed(maxMs = 1200): Promise<void> {
+  return new Promise((resolve) => {
+    const from = performance.now();
+    const look = () => {
+      if ((!ownBackPending && currentToken() === undefined) || performance.now() - from > maxMs) resolve();
+      else window.setTimeout(look, 25);
+    };
+    look();
+  });
+}
+
+/**
  * Android Back key: close the top pop-up if one is open. Returns true when Back was used up.
  * Pop-ups with a history step close through it; any other open dialog gets Esc.
  */

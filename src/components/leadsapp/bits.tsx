@@ -155,6 +155,7 @@ export function LaSheet({
   footer,
   children,
   testId,
+  className,
 }: {
   title: string;
   /** Said to screen readers with the title. */
@@ -163,12 +164,14 @@ export function LaSheet({
   footer?: ReactNode;
   children: ReactNode;
   testId?: string;
+  /** Colours of another app built on these parts (WhatsApp phone app: "wa-app"). */
+  className?: string;
 }) {
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent
         side="bottom"
-        className="leads-app la-sheet [&>button]:hidden"
+        className={cn("leads-app la-sheet [&>button]:hidden", className)}
         data-testid={testId}
         // No field takes the focus by itself: the keyboard would cover half the sheet.
         onOpenAutoFocus={(e) => e.preventDefault()}
