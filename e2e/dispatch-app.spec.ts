@@ -151,6 +151,62 @@ test("staff login: lands on the Dispatch app, packs, starts dispatch, delivers; 
   await expect(app.getByTestId("dispatch-app-new")).toHaveCount(0);
 });
 
+// DEEJAY & SONS, 29 Dec 2026 (SO/26-27/18): a long colour cut the size off, and the stock was only
+// that of the MRP on the order. Small phone, 360 px.
+test("items: the size always shows, stock adds every MRP inside the size group", async ({ page, backend }) => {
+  shop(backend);
+  asStaff(backend);
+  await page.setViewportSize({ width: 360, height: 740 });
+  const org = { organization_id: E2E_ORG_ID, deleted_at: null };
+  const product = (id: string, product_name: string, size_group_id: string) => ({ ...org, id, product_name, brand: "CAMPUS", size_group_id });
+  const variant = (id: string, product_id: string, color: string, size: string, stock_qty: number) => ({ ...org, id, product_id, color, size, stock_qty, active: true });
+  const line = (id: string, product_id: string, variant_id: string, product_name: string, color: string, size: string, order_qty = 1) => ({
+    id, order_id: "so-3", product_id, variant_id, product_name, color, size, order_qty, created_at: "2026-12-19T09:00:00Z",
+  });
+  backend.honourInFilters("products", "product_variants");
+  backend.tables.sale_order_items = [];
+  backend
+    .addRows("size_groups", [
+      { id: "g610", organization_id: E2E_ORG_ID, group_name: "6X10", sizes: ["6", "7", "8", "9", "10"] },
+      { id: "g810", organization_id: E2E_ORG_ID, group_name: "8X10", sizes: ["8", "9", "10"] },
+      { id: "g611", organization_id: E2E_ORG_ID, group_name: "6X11", sizes: ["6", "7", "8", "9", "10", "11"] },
+    ])
+    .addRows("products", [
+      product("h1399", "HASLEY ADV", "g610"), product("h1499", "HASLEY ADV", "g610"), product("mibro", "MIBRO", "g610"),
+      product("bk", "BINGO VELCRO", "g810"), product("ba", "BINGO VELCRO", "g611"),
+    ])
+    .addRows("product_variants", [
+      variant("h9a", "h1399", "L.GREY/D.TEAL", "9", 3), variant("h9b", "h1499", "L.GREY/D.TEAL", "9", 29), variant("h10", "h1499", "L.GREY/D.TEAL", "10", 28),
+      variant("m6", "mibro", "M.GREY/WHT", "6", 1), variant("m7", "mibro", "M.GREY/WHT", "7", 1),
+      variant("bk8", "bk", "NAVY", "8", 4), variant("ba8", "ba", "NAVY", "8", 7),
+    ])
+    .addRows("sale_order_items", [
+      line("i1", "h1399", "h9a", "HASLEY ADV", "L.GREY/D.TEAL", "9"), line("i2", "h1499", "h9b", "HASLEY ADV", "L.GREY/D.TEAL", "9"),
+      line("i3", "h1499", "h10", "HASLEY ADV", "L.GREY/D.TEAL", "10"),
+      line("i4", "mibro", "m6", "MIBRO", "M.GREY/WHT", "6"), line("i5", "mibro", "m7", "MIBRO", "M.GREY/WHT", "7", 2),
+      line("i6", "bk", "bk8", "BINGO VELCRO", "NAVY", "8"), line("i7", "ba", "ba8", "BINGO VELCRO", "NAVY", "8"),
+    ]);
+  await page.goto(`/${E2E_ORG_SLUG}/dispatch-app`);
+  await page.getByRole("button", { name: "Open SO/26-27/32" }).click({ timeout: 60_000 });
+  const items = page.getByTestId("dispatch-app-order").getByTestId("dispatch-app-items");
+  const rows = items.getByRole("checkbox");
+  await expect(rows).toHaveCount(6);
+  await expect(items.getByTestId("dispatch-app-size-group")).toHaveText(["6X11", "8X10"]);
+  expect(await rows.allInnerTexts().then((all) => all.map((s) => s.split(/\s*\n\s*/).filter(Boolean).join(" | ")))).toEqual([
+    "Size 8 | NAVY | Stock 7 | 1",
+    "Size 8 | NAVY | Stock 4 | 1",
+    "Size 9 | L.GREY/D.TEAL | Stock 32 | 2",
+    "Size 10 | L.GREY/D.TEAL | Stock 28 | 1",
+    "Size 6 | M.GREY/WHT | Stock 1 | 1",
+    "Size 7 | M.GREY/WHT | Stock 1 | 2",
+  ]);
+  // Nothing is cut off sideways.
+  for (const el of await rows.locator("span").all()) expect(await el.evaluate((n) => n.scrollWidth <= n.clientWidth + 1 || getComputedStyle(n).display === "inline")).toBe(true);
+  await rows.nth(2).click();
+  await expect(page.getByTestId("dispatch-app-checked")).toHaveText("1 of 6 checked · 8 pcs");
+  await shot(page, "7_sizes_and_stock");
+});
+
 test("a staff login without Dispatch App Access keeps the shop's screens and cannot open the app", async ({ page, backend }) => {
   shop(backend);
   asStaff(backend);
