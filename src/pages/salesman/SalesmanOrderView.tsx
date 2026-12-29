@@ -242,7 +242,7 @@ const SalesmanOrderView = () => {
         : stage === "cancelled"
           ? "This order was cancelled by the shop."
           : stage === "confirmed"
-            ? "The shop has accepted this order."
+            ? "The shop has accepted this order. It is pending in dispatch."
             : null;
 
   const totalQty = items.reduce((sum, item) => sum + item.order_qty, 0);

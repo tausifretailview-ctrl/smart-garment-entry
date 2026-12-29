@@ -6,6 +6,8 @@ import { E2E_ORG_ID, E2E_ORG_SLUG } from "./support/mockBackend";
  * the staff who dispatches, then Delivered.
  * Dec 2026: only orders with a Sale Bill show, and Pack (boxes / cartons / rolls) comes before
  * Next: Dispatch.
+ * 29 Dec 2026: three tabs only (Pending, Packing done, Dispatched); an accepted order shows before
+ * its bill with "Invoice pending"; Dispatch is the last step (no Delivered).
  */
 const base = {
   organization_id: E2E_ORG_ID, customer_id: null, gross_amount: 0, gst_amount: 0, deleted_at: null,
@@ -20,7 +22,7 @@ const orders = [
     sale_order_items: [{ order_qty: 12 }, { order_qty: 6 }], dispatch_details: null,
   },
   {
-    // Accepted but no Sale Bill yet: not on Dispatch.
+    // Accepted but no Sale Bill yet: on Pending with "Invoice pending".
     ...base, id: "so-3", order_number: "SO/26-27/32", order_date: "2026-11-28", customer_name: "NOT BILLED", customer_phone: "9000000001",
     net_amount: 500, status: "pending", dispatch_status: "pending", created_at: "2026-11-28T09:00:00Z", sale_order_items: [{ order_qty: 1 }],
   },
@@ -35,7 +37,7 @@ const lines = [
   { id: "l2", order_id: "so-1", product_name: "MR50", color: "BK", size: "9", barcode: "200002", order_qty: 6, created_at: "2026-11-27T09:00:01Z" },
 ];
 
-test("Dispatch: accepted orders; items, Start with staff, Delivered", async ({ page, backend }) => {
+test("Dispatch: three tabs; accepted orders, invoice pending, Pack, Dispatch with staff", async ({ page, backend }) => {
   backend.keepInserts("sale_orders");
   backend.honourInFilters("sale_orders");
   backend
@@ -47,6 +49,9 @@ test("Dispatch: accepted orders; items, Start with staff, Delivered", async ({ p
 
   await page.goto(`/${E2E_ORG_SLUG}/dispatch`);
   await expect(page.getByRole("heading", { name: "Dispatch" }).filter({ visible: true })).toBeVisible({ timeout: 60_000 });
+
+  // Three tabs only.
+  await expect(page.getByRole("tab").filter({ visible: true })).toHaveText([/Pending/, /Packing done/, /Dispatched/]);
 
   // Pending tab: the accepted order with its quantity and bill number.
   const row = page.getByTestId("dispatch-row").filter({ visible: true }).filter({ hasText: "SO/26-27/31" });
@@ -61,8 +66,10 @@ test("Dispatch: accepted orders; items, Start with staff, Delivered", async ({ p
   await expect(items).toContainText("MR50");
   await expect(items.locator("tbody tr")).toHaveCount(2);
 
-  await expect(page.getByTestId("dispatch-row").filter({ visible: true }).filter({ hasText: "SO/26-27/32" })).toHaveCount(0);
-  await expect(row.getByRole("button", { name: "Start dispatch SO/26-27/31" })).toHaveCount(0);
+  // The accepted order with no bill yet shows too, marked Invoice pending.
+  const unbilled = page.getByTestId("dispatch-row").filter({ visible: true }).filter({ hasText: "SO/26-27/32" });
+  await expect(unbilled.getByTestId("dispatch-invoice-pending")).toHaveText("Invoice pending");
+  await expect(row.getByRole("button", { name: "Dispatch SO/26-27/31" })).toHaveCount(0);
 
   // Pack: cartons and bundles (no boxes / packed by any more), then it moves to the Packing tab.
   await row.getByRole("button", { name: "Pack SO/26-27/31" }).click();
@@ -80,32 +87,24 @@ test("Dispatch: accepted orders; items, Start with staff, Delivered", async ({ p
   const packCalls = orderUpdates().length;
 
   await page.getByTestId("dispatch-tab-packing").filter({ visible: true }).click();
-  await expect(row.getByTestId("dispatch-status")).toHaveText("Packed");
+  await expect(row.getByTestId("dispatch-status")).toHaveText("Packing done");
 
-  // Next: Dispatch, pick the staff.
-  await row.getByRole("button", { name: "Start dispatch SO/26-27/31" }).click();
-  const dialog = page.getByRole("dialog", { name: "Start dispatch" });
+  // Dispatch, pick the staff.
+  await row.getByRole("button", { name: "Dispatch SO/26-27/31" }).click();
+  const dialog = page.getByRole("dialog", { name: "Dispatch" });
   await dialog.getByLabel("Dispatch staff").fill("ramesh");
-  await dialog.getByRole("button", { name: "Start" }).click();
+  await dialog.getByRole("button", { name: "Dispatch", exact: true }).click();
   await expect.poll(() => orderUpdates().length).toBe(packCalls + 1);
   const start = orderUpdates().at(-1)!.body as Record<string, unknown>;
   expect(start).toMatchObject({ dispatch_status: "in_process", dispatch_staff: "RAMESH", dispatch_staff_id: "emp-1" });
   expect(typeof start.dispatch_started_at).toBe("string");
 
-  // Dispatching tab: mark the other order delivered.
-  await page.getByTestId("dispatch-tab-in_process").filter({ visible: true }).click();
+  // Dispatched tab: the last step, no Delivered button; Download opens the sale order print / PDF.
+  await page.getByTestId("dispatch-tab-dispatched").filter({ visible: true }).click();
   const row2 = page.getByTestId("dispatch-row").filter({ visible: true }).filter({ hasText: "SO/26-27/30" });
   await expect(row2.getByTestId("dispatch-staff")).toContainText("SURESH");
-  await expect(row2.getByTestId("dispatch-status")).toHaveText("Dispatching");
-  await row2.getByRole("button", { name: "Mark delivered SO/26-27/30" }).click();
-  await expect.poll(() => orderUpdates().length).toBe(packCalls + 2);
-  const delivered = orderUpdates().at(-1)!.body as Record<string, unknown>;
-  expect(delivered).toMatchObject({ dispatch_status: "delivered" });
-  expect(typeof delivered.delivered_at).toBe("string");
-
-  // Delivered tab; Download opens the sale order print / PDF.
-  await page.getByTestId("dispatch-tab-delivered").filter({ visible: true }).click();
-  await expect(row2.getByTestId("dispatch-status")).toHaveText("Delivered");
+  await expect(row2.getByTestId("dispatch-status")).toHaveText("Dispatched");
+  await expect(row2.getByRole("button", { name: /delivered/i })).toHaveCount(0);
   await row2.getByRole("button", { name: "Download SO/26-27/30" }).click();
   await expect(page.getByRole("alertdialog").filter({ hasText: /Download PDF|Print/ }).first()).toBeVisible({ timeout: 15_000 });
 });

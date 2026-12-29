@@ -35,6 +35,8 @@ const MAX_ROWS = 300;
 const ORDER_CHANNEL_ID = "field_orders";
 
 const FULL_COLS = "id, order_number, customer_name, status, acceptance_status, customer_accepted, dispatch_status";
+/** With the packing details (SQL 183), for "Packing done". */
+const PACKED_COLS = `${FULL_COLS}, dispatch_details`;
 const OLD_COLS = "id, order_number, customer_name, status, customer_accepted";
 
 async function fetchMyOrderStages(orgId: string, userId: string): Promise<FieldOrderStatusRow[]> {
@@ -49,7 +51,10 @@ async function fetchMyOrderStages(orgId: string, userId: string): Promise<FieldO
       .gte("order_date", since)
       .order("order_date", { ascending: false })
       .limit(MAX_ROWS);
-  let { data, error } = await run(FULL_COLS);
+  const isMissingColumn = (e: { code?: string; message?: string } | null) =>
+    !!e && (e.code === "42703" || e.code === "PGRST204" || /column/i.test(e.message || ""));
+  let { data, error } = await run(PACKED_COLS);
+  if (isMissingColumn(error)) ({ data, error } = await run(FULL_COLS));
   // Before the Hold / Reject or dispatch SQL: the old columns only.
   if (error && (error.code === "42703" || error.code === "PGRST204" || /column/i.test(error.message || ""))) {
     ({ data, error } = await run(OLD_COLS));

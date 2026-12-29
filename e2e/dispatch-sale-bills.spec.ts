@@ -35,7 +35,7 @@ const billLines = [
   { id: "si-2", sale_id: "bill-1", product_name: "MR50", color: "BK", size: "9", barcode: "200002", quantity: 3, deleted_at: null },
 ];
 
-test("Dispatch lists a Sale Bill made without an order: items, Start with staff, Delivered", async ({ page, backend }) => {
+test("Dispatch lists a Sale Bill made without an order: items, Pack, Dispatch with staff", async ({ page, backend }) => {
   Object.assign(backend.tables.settings[0], { sale_settings: { dispatch_sale_bills_from: "2026-12-01" } });
   backend.keepInserts("sales");
   backend.honourInFilters("sale_orders");
@@ -73,11 +73,11 @@ test("Dispatch lists a Sale Bill made without an order: items, Start with staff,
   await pack.getByLabel("No. of cartons").fill("2");
   await pack.getByTestId("dispatch-pack-save").click();
   await page.getByTestId("dispatch-tab-packing").filter({ visible: true }).click();
-  await expect(bill.getByTestId("dispatch-status")).toHaveText("Packed");
-  await bill.getByRole("button", { name: "Start dispatch INV/26-27/101" }).click();
-  const dialog = page.getByRole("dialog", { name: "Start dispatch" });
+  await expect(bill.getByTestId("dispatch-status")).toHaveText("Packing done");
+  await bill.getByRole("button", { name: "Dispatch INV/26-27/101" }).click();
+  const dialog = page.getByRole("dialog", { name: "Dispatch" });
   await dialog.getByLabel("Dispatch staff").fill("ramesh");
-  await dialog.getByRole("button", { name: "Start" }).click();
+  await dialog.getByRole("button", { name: "Dispatch", exact: true }).click();
   const salesUpdates = () =>
     backend.calls.filter((c) => c.kind === "update" && c.name.startsWith("sales") && "delivery_status" in (c.body as object));
   const packUpdate = backend.calls.filter((c) => c.kind === "update" && c.name.startsWith("sales") && "b2b_details" in (c.body as object)).at(-1);
@@ -88,16 +88,12 @@ test("Dispatch lists a Sale Bill made without an order: items, Start with staff,
   expect(typeof start.dispatch_started_at).toBe("string");
   expect(backend.calls.filter((c) => c.kind === "update" && c.name.startsWith("sale_orders"))).toHaveLength(0);
 
-  // Dispatching tab → Delivered.
-  await page.getByTestId("dispatch-tab-in_process").filter({ visible: true }).click();
+  // Dispatched tab: the last step (no Delivered).
+  await page.getByTestId("dispatch-tab-dispatched").filter({ visible: true }).click();
   const moving = rows.filter({ hasText: "INV/26-27/101" });
-  await expect(moving.getByTestId("dispatch-status")).toHaveText("Dispatching");
+  await expect(moving.getByTestId("dispatch-status")).toHaveText("Dispatched");
   await expect(moving.getByTestId("dispatch-staff")).toContainText("RAMESH");
-  await moving.getByRole("button", { name: "Mark delivered INV/26-27/101" }).click();
-  await expect.poll(() => salesUpdates().length).toBe(2);
-  const delivered = salesUpdates()[1].body as Record<string, unknown>;
-  expect(delivered).toMatchObject({ delivery_status: "delivered" });
-  expect(typeof delivered.delivered_at).toBe("string");
+  await expect(moving.getByRole("button", { name: /delivered/i })).toHaveCount(0);
 });
 
 test("Dispatch shows no Sale Bills while the option is off", async ({ page, backend }) => {

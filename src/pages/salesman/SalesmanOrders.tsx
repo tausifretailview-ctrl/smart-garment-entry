@@ -28,7 +28,7 @@ import { format } from "date-fns";
 import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
-import { FIELD_ORDER_STAGE, fieldOrderStage } from "@/lib/fieldOrderStatusAlerts";
+import { FIELD_ORDER_STAGE, fieldInvoicePending, fieldOrderStage } from "@/lib/fieldOrderStatusAlerts";
 import { HELD_ORDERS_CHANGED_EVENT, readHeldOrders } from "@/utils/salesmanHeldOrders";
 
 interface SaleOrder {
@@ -43,11 +43,16 @@ interface SaleOrder {
   customer_accepted: boolean | null;
   acceptance_status?: string | null;
   dispatch_status?: string | null;
+  dispatch_details?: unknown;
 }
 
 const ORDER_COLS = "id, order_number, order_date, customer_name, customer_phone, net_amount, status, created_at, customer_accepted";
 /** With the shop's Accept / Hold / Reject and dispatch (SQL 75 and later). */
 const ORDER_COLS_FULL = `${ORDER_COLS}, acceptance_status, dispatch_status`;
+/** With the packing details (SQL 183), for "Packing done". */
+const ORDER_COLS_PACKED = `${ORDER_COLS_FULL}, dispatch_details`;
+const isMissingColumn = (e: { code?: string; message?: string }) =>
+  e?.code === "42703" || e?.code === "PGRST204" || /column/i.test(String(e?.message || ""));
 
 const SalesmanOrders = () => {
   const { navigate } = useOrgNavigation();
@@ -65,12 +70,15 @@ const SalesmanOrders = () => {
   const orgId = currentOrganization?.id;
   const userId = user?.id;
   const fetchOrders = async (tab: string): Promise<SaleOrder[]> => {
-    const rows = await fetchOrdersWith(tab, ORDER_COLS_FULL).catch((e: { code?: string; message?: string }) => {
-      if (e?.code === "42703" || e?.code === "PGRST204" || /column/i.test(String(e?.message || ""))) {
-        return fetchOrdersWith(tab, ORDER_COLS);
-      }
-      throw e;
-    });
+    const rows = await fetchOrdersWith(tab, ORDER_COLS_PACKED)
+      .catch((e: { code?: string; message?: string }) => {
+        if (isMissingColumn(e)) return fetchOrdersWith(tab, ORDER_COLS_FULL);
+        throw e;
+      })
+      .catch((e: { code?: string; message?: string }) => {
+        if (isMissingColumn(e)) return fetchOrdersWith(tab, ORDER_COLS);
+        throw e;
+      });
     return rows;
   };
   const fetchOrdersWith = async (tab: string, cols: string): Promise<SaleOrder[]> => {
@@ -336,6 +344,11 @@ const SalesmanOrders = () => {
                   >
                     {FIELD_ORDER_STAGE[fieldOrderStage(order)].label}
                   </span>
+                  {fieldInvoicePending(order) && (
+                    <span className="mt-0.5 block text-[10px] font-semibold text-amber-700" data-testid="fs-order-invoice-pending">
+                      Invoice pending
+                    </span>
+                  )}
                 </span>
               </button>
 

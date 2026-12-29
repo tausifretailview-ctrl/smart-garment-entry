@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   DISPATCH_ACCEPTED_ORDER_STATUSES,
   DISPATCH_BILLED_ORDER_STATUSES,
+  DISPATCH_TABS,
   dispatchStatusLabel,
+  dispatchTabOf,
   isUnbilledDispatchOrder,
   dispatchStepOf,
   fetchDispatchOrders,
@@ -37,7 +39,7 @@ function fakeDb(opts: { rows?: Record<string, unknown>[]; error?: { code?: strin
 }
 
 describe("dispatch", () => {
-  it("lists accepted, billed orders for the tab, with total quantity", async () => {
+  it("lists accepted orders (billed or not) for the tab, with total quantity", async () => {
     const { db, filters } = fakeDb({
       rows: [{ id: "so1", order_number: "SO/1", net_amount: "500", dispatch_status: null, sale_order_items: [{ order_qty: 4 }, { order_qty: "2" }] }],
     });
@@ -46,7 +48,7 @@ describe("dispatch", () => {
       "eq organization_id=o1",
       "is deleted_at",
       "eq customer_accepted=true",
-      "in status=partial,confirmed,invoiced",
+      "in status=pending,partial,confirmed,invoiced",
       "eq dispatch_status=pending",
     ]);
     expect(rows?.[0]).toMatchObject({ id: "so1", net_amount: 500, dispatch_status: "pending", packed_at: null, total_qty: 6 });
@@ -60,6 +62,16 @@ describe("dispatch", () => {
     expect((await fetchDispatchOrders(fakeDb({ rows }).db, "o1", "pending"))?.map((r) => r.id)).toEqual(["b"]);
     expect((await fetchDispatchOrders(fakeDb({ rows }).db, "o1", "packing"))?.map((r) => r.id)).toEqual(["a"]);
     expect(dispatchStepOf({ dispatch_status: "in_process", packed_at: "x" })).toBe("in_process");
+  });
+
+  it("three tabs: Dispatching and old Delivered rows are on Dispatched", async () => {
+    expect(DISPATCH_TABS.map((t) => t.label)).toEqual(["Pending", "Packing done", "Dispatched"]);
+    expect(dispatchTabOf({ dispatch_status: "in_process" })).toBe("dispatched");
+    expect(dispatchTabOf({ dispatch_status: "delivered" })).toBe("dispatched");
+    expect(dispatchTabOf({ dispatch_status: "pending", packed_at: "x" })).toBe("packing");
+    const { db, filters } = fakeDb();
+    await fetchDispatchOrders(db, "o1", "dispatched");
+    expect(filters).toContain("in dispatch_status=in_process,delivered");
   });
 
   it("null before SQL 76; saving asks for it", async () => {
@@ -80,12 +92,14 @@ describe("dispatch", () => {
       { dispatch_status: "in_process", dispatch_staff: "RAMESH", dispatch_staff_id: "e1", dispatch_started_at: now.toISOString(), delivered_at: null },
       { dispatch_status: "delivered", delivered_at: now.toISOString() },
       { dispatch_status: "in_process", delivered_at: null },
-      { dispatch_status: "pending", dispatch_staff: null, dispatch_staff_id: null, dispatch_started_at: null },
+      { dispatch_status: "pending", dispatch_staff: null, dispatch_staff_id: null, dispatch_started_at: null, delivered_at: null },
     ]);
   });
 
   it("labels and employee match", () => {
-    expect(dispatchStatusLabel("in_process")).toBe("Dispatching");
+    expect(dispatchStatusLabel("in_process")).toBe("Dispatched");
+    expect(dispatchStatusLabel("delivered")).toBe("Dispatched");
+    expect(dispatchStatusLabel("packing")).toBe("Packing done");
     expect(dispatchStatusLabel(null)).toBe("Pending");
     expect(matchEmployee([{ id: "e1", employee_name: "Ramesh" }], " RAMESH ")?.id).toBe("e1");
     expect(matchEmployee([{ id: "e1", employee_name: "Ramesh" }], "Raj")).toBeNull();
