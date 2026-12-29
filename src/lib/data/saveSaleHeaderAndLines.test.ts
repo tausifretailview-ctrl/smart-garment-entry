@@ -78,12 +78,10 @@ describe("saveSaleHeaderAndLines", () => {
     await expect(saveSaleHeaderAndLines(client, args(true))).rejects.toThrow(/DC\/2 was saved without its items/);
   });
 
-  it("POS Delivery Challan and Sale Order convert use it", () => {
+  it("POS Delivery Challan uses it; Sale Order convert opens the Sale Bill page instead (29 Dec 2026)", () => {
     expect(readFileSync("src/hooks/usePosDeliveryChallan.ts", "utf8")).toContain("await saveSaleHeaderAndLines(supabase, {");
     const so = readFileSync("src/pages/SaleOrderDashboard.tsx", "utf8");
-    expect(so).toContain("await saveSaleHeaderAndLines(supabase, {");
-    // Quantities are taken on the order before the bill, and given back if the bill fails.
-    expect(so.indexOf("await claimSaleOrderLines(supabase, plan.claims);")).toBeLessThan(so.indexOf("await saveSaleHeaderAndLines(supabase, {"));
-    expect(so).toContain("releaseSaleOrderLines(supabase, claims)");
+    expect(so).not.toContain("saveSaleHeaderAndLines");
+    expect(so).toContain("SALE_BILL_FROM_SALE_ORDERS_STATE");
   });
 });
