@@ -134,7 +134,8 @@ export function WaAppProvider({
   useEffect(() => {
     if (!toast) return;
     const place = () => {
-      const foot = [...document.querySelectorAll<HTMLElement>(".wa-app .la-foot, .wa-app .wa-reply, .wa-app .wa-fab")].filter((el) => el.offsetHeight > 0).at(-1);
+      const footEls = [...document.querySelectorAll<HTMLElement>(".wa-app .la-foot, .wa-app .wa-reply, .wa-app .wa-fab")].filter((el) => el.offsetHeight > 0);
+      const foot = footEls[footEls.length - 1];
       setToastUp(Math.max(100, foot ? window.innerHeight - foot.getBoundingClientRect().top + 12 : 0));
     };
     place();

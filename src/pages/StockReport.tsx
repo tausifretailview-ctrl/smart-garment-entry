@@ -6,6 +6,7 @@ import { fetchProductImageMap, fitImageInBox, loadImagesForPdf } from "@/lib/pro
 import { ProductThumb } from "@/components/ProductThumb";
 import { useSearchParams, useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { rpcClient } from "@/lib/data/supabaseRpcClient";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -463,14 +464,7 @@ export default function StockReport() {
     queryFn: async () => {
       if (!currentOrganization?.id) return null;
 
-      const { data, error } = await (
-        supabase as unknown as {
-          rpc: (
-            fn: string,
-            args: Record<string, unknown>,
-          ) => ReturnType<typeof supabase.rpc>;
-        }
-      ).rpc("get_stock_report_filter_options", {
+      const { data, error } = await rpcClient.rpc("get_stock_report_filter_options", {
         p_org_id: currentOrganization.id,
       });
 
@@ -683,14 +677,7 @@ export default function StockReport() {
             ? searchOldBarcodes(activeSearch)
             : Promise.resolve();
 
-        const { data, error } = await (
-          supabase as unknown as {
-            rpc: (
-              fn: string,
-              args: Record<string, unknown>,
-            ) => ReturnType<typeof supabase.rpc>;
-          }
-        ).rpc("get_stock_report", {
+        const { data, error } = await rpcClient.rpc("get_stock_report", {
           ...buildStockReportRpcFilters({
             orgId: currentOrganization.id,
             searchTerm: activeSearch,
@@ -748,14 +735,7 @@ export default function StockReport() {
             if (retryBarcodes.length > 0) {
               const merged = new Map<string, StockReportRpcRow>();
               for (const liveBc of retryBarcodes.slice(0, 5)) {
-                const { data: retryData, error: retryErr } = await (
-                  supabase as unknown as {
-                    rpc: (
-                      fn: string,
-                      args: Record<string, unknown>,
-                    ) => ReturnType<typeof supabase.rpc>;
-                  }
-                ).rpc("get_stock_report", {
+                const { data: retryData, error: retryErr } = await rpcClient.rpc("get_stock_report", {
                   ...buildStockReportRpcFilters({
                     orgId: currentOrganization.id,
                     searchTerm: liveBc,
@@ -1007,14 +987,10 @@ export default function StockReport() {
     queryFn: async () => {
       if (!stockReportRpcFilterInput) return null;
 
-      const { data, error } = await (
-        supabase as unknown as {
-          rpc: (
-            fn: string,
-            args: Record<string, unknown>,
-          ) => ReturnType<typeof supabase.rpc>;
-        }
-      ).rpc("get_stock_report_filtered_totals", buildStockReportRpcFilters(stockReportRpcFilterInput));
+      const { data, error } = await rpcClient.rpc(
+        "get_stock_report_filtered_totals",
+        buildStockReportRpcFilters(stockReportRpcFilterInput),
+      );
 
       if (error) throw error;
 

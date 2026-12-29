@@ -4,6 +4,7 @@ import { useDashboardFilterPersistence } from "@/hooks/useDashboardFilterPersist
 import { restoreDashboardFilters, WINDOW_FILTER_IDS } from "@/lib/dashboardFilterPersistence";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { rpcClient } from "@/lib/data/supabaseRpcClient";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useDcVisibility } from "@/hooks/useDcVisibility";
 import { filterVariantsForDcView } from "@/utils/dcView";
@@ -256,14 +257,7 @@ const ProductTrackingReport = () => {
     queryKey: ["product-tracking-filters", currentOrganization?.id],
     queryFn: async () => {
       if (!currentOrganization?.id) return { categories: [], brands: [] };
-      const { data, error } = await (
-        supabase as unknown as {
-          rpc: (
-            fn: string,
-            args: Record<string, unknown>,
-          ) => ReturnType<typeof supabase.rpc>;
-        }
-      ).rpc("get_stock_report_filter_options", {
+      const { data, error } = await rpcClient.rpc("get_stock_report_filter_options", {
         p_org_id: currentOrganization.id,
       });
       if (error) throw error;
