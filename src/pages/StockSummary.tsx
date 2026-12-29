@@ -28,6 +28,7 @@ import { format } from "date-fns";
 import type * as XLSXType from "xlsx";
 import type jsPDFType from "jspdf";
 import { supabase } from "@/integrations/supabase/client";
+import { rpcClient } from "@/lib/data/supabaseRpcClient";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useProductFieldSettings, useSettings, type ProductFieldKey } from "@/hooks/useSettings";
@@ -112,11 +113,6 @@ interface Totals {
   saleValue: number;
   variantCount: number;
 }
-
-type RpcClient = {
-  rpc: (fn: string, args: Record<string, unknown>) => ReturnType<typeof supabase.rpc>;
-};
-const rpcClient = supabase as unknown as RpcClient;
 
 const REPORT_CACHE = {
   staleTime: 60 * 1000,

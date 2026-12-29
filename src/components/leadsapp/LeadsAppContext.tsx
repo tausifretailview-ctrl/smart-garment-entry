@@ -223,7 +223,8 @@ export function LeadsAppProvider({
   useEffect(() => {
     if (!toast) return;
     const place = () => {
-      const foot = [...document.querySelectorAll<HTMLElement>(".la-foot")].filter((el) => el.offsetHeight > 0).at(-1);
+      const footEls = [...document.querySelectorAll<HTMLElement>(".la-foot")].filter((el) => el.offsetHeight > 0);
+      const foot = footEls[footEls.length - 1];
       setToastUp(Math.max(100, foot ? window.innerHeight - foot.getBoundingClientRect().top + 12 : 0));
     };
     place();

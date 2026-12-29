@@ -327,7 +327,7 @@ function Chat({ chat, onOlder, loadingOlder }: { chat: ShopChat; onOlder: () => 
   }, [chat.messages, orgId, queryClient, now]);
 
   // The newest message is in view; older ones loaded on top do not move the screen down.
-  const lastKey = lines.at(-1)?.key;
+  const lastKey = lines[lines.length - 1]?.key;
   useEffect(() => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
   }, [lastKey]);
