@@ -1,8 +1,7 @@
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format, subDays, startOfDay, endOfDay, parse, isValid } from "date-fns";
-import { FullScreenLayout } from "@/components/FullScreenLayout";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -32,7 +31,10 @@ import { useOrganization } from "@/contexts/OrganizationContext";
 import { WhatsAppMessageBalance } from "@/components/whatsapp/WhatsAppMessageBalance";
 import { WhatsAppPhoneAppButton } from "@/components/whatsapp/WhatsAppPhoneAppButton";
 import { AllShopsWhatsAppHealth } from "@/components/whatsapp/AllShopsWhatsAppHealth";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useTabCacheLayout } from "@/contexts/TabCacheLayoutContext";
+import { useSharedAppShell } from "@/contexts/SharedAppShellContext";
+import { onWheelScrollContainer } from "@/lib/scrollWheel";
+import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { 
   MessageSquare, 
@@ -88,6 +90,13 @@ const getWappConnectLogDetails = (providerResponse?: Record<string, unknown> | n
   return { endpoint, requestUrl };
 };
 
+// Same grid as the Sale Order Dashboard: dark header, thin column + row lines, columns as wide as their content.
+const WA_TH =
+  "h-9 border-r border-slate-600 px-2.5 py-0 text-[13px] font-bold uppercase tracking-wide text-white whitespace-nowrap last:border-r-0";
+const WA_TD =
+  "border-b border-r border-slate-200 px-2.5 py-1 align-middle text-[15px] last:border-r-0";
+const FILTER_TRIGGER = "h-9 text-[14px] border-slate-300 bg-white hover:bg-slate-50";
+
 type LogRange = "1" | "yesterday" | "7" | "30" | "date" | "range";
 const LOG_FETCH_LIMIT = 1000;
 
@@ -119,6 +128,9 @@ const WhatsAppLogs = () => {
   const [pickedDate, setPickedDate] = useState(todayStr);
   const [rangeFrom, setRangeFrom] = useState(format(subDays(new Date(), 6), 'yyyy-MM-dd'));
   const [rangeTo, setRangeTo] = useState(todayStr);
+  const [pageView, setPageView] = useState<"logs" | "all-shops">("logs");
+  const inTabCache = useTabCacheLayout();
+  const sharedShell = useSharedAppShell();
 
   // "All shops health" tab: only for Admin / Manager of a health-viewer shop (DEMO), checked by the database.
   const { data: canViewAllShops = false } = useQuery({
@@ -215,19 +227,19 @@ const WhatsAppLogs = () => {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'sent':
-        return <Badge className="min-w-[80px] justify-center bg-blue-500 hover:bg-blue-600 text-white">Sent</Badge>;
+        return <Badge className="min-w-[84px] justify-center rounded-full border font-semibold bg-blue-100 text-blue-800 border-blue-300 hover:bg-blue-100">Sent</Badge>;
       case 'delivered':
-        return <Badge className="min-w-[80px] justify-center bg-green-500 hover:bg-green-600 text-white">Delivered</Badge>;
+        return <Badge className="min-w-[84px] justify-center rounded-full border font-semibold bg-green-100 text-green-800 border-green-300 hover:bg-green-100">Delivered</Badge>;
       case 'read':
-        return <Badge className="min-w-[80px] justify-center bg-teal-500 hover:bg-teal-600 text-white">Read</Badge>;
+        return <Badge className="min-w-[84px] justify-center rounded-full border font-semibold bg-teal-100 text-teal-800 border-teal-300 hover:bg-teal-100">Read</Badge>;
       case 'failed':
-        return <Badge className="min-w-[80px] justify-center bg-red-500 hover:bg-red-600 text-white">Failed</Badge>;
+        return <Badge className="min-w-[84px] justify-center rounded-full border font-semibold bg-red-100 text-red-800 border-red-300 hover:bg-red-100">Failed</Badge>;
       case 'pending':
-        return <Badge className="min-w-[80px] justify-center bg-pink-400 hover:bg-pink-500 text-white">Pending</Badge>;
+        return <Badge className="min-w-[84px] justify-center rounded-full border font-semibold bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-100">Pending</Badge>;
       case 'retried':
-        return <Badge className="min-w-[80px] justify-center bg-amber-500 hover:bg-amber-600 text-white">Retried</Badge>;
+        return <Badge className="min-w-[84px] justify-center rounded-full border font-semibold bg-orange-100 text-orange-800 border-orange-300 hover:bg-orange-100">Retried</Badge>;
       default:
-        return <Badge className="min-w-[80px] justify-center bg-gray-400 text-white">{status}</Badge>;
+        return <Badge className="min-w-[84px] justify-center rounded-full border font-semibold bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-100">{status}</Badge>;
     }
   };
 
@@ -281,321 +293,7 @@ const WhatsAppLogs = () => {
     toast.success("Logs exported successfully");
   };
 
-  const logsView = (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-            <h1 className="text-2xl font-bold flex items-center gap-2">
-              <MessageSquare className="h-6 w-6 text-green-600" />
-              WhatsApp Message Logs
-            </h1>
-            <p className="text-muted-foreground">
-              Track WhatsApp messages — Meta/BSP and WappConnect sends
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <WhatsAppPhoneAppButton />
-            <Button variant="outline" onClick={() => void handleReload()} disabled={isFetching}>
-              {isFetching ? (
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-              ) : (
-                <RefreshCw className="h-4 w-4 mr-2" />
-              )}
-              Reload
-            </Button>
-            <Button variant="outline" onClick={handleExport}>
-              <Download className="h-4 w-4 mr-2" />
-              Export
-            </Button>
-          </div>
-        </div>
-
-        <WhatsAppMessageBalance />
-
-        {/* Stats Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
-          <Card>
-            <CardContent className="pt-4">
-              <div className="text-center">
-                <div className="text-3xl font-bold">{stats?.total || 0}</div>
-                <div className="text-sm text-muted-foreground">Total</div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-4">
-              <div className="text-center">
-                <div className="text-3xl font-bold text-blue-600">{stats?.sent || 0}</div>
-                <div className="text-sm text-muted-foreground flex items-center justify-center gap-1">
-                  <Send className="h-3 w-3" /> Sent
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-4">
-              <div className="text-center">
-                <div className="text-3xl font-bold text-green-600">{stats?.delivered || 0}</div>
-                <div className="text-sm text-muted-foreground flex items-center justify-center gap-1">
-                  <CheckCircle className="h-3 w-3" /> Delivered
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-4">
-              <div className="text-center">
-                <div className="text-3xl font-bold text-emerald-600">{stats?.read || 0}</div>
-                <div className="text-sm text-muted-foreground flex items-center justify-center gap-1">
-                  <Eye className="h-3 w-3" /> Read
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-4">
-              <div className="text-center">
-                <div className="text-3xl font-bold text-yellow-600">{stats?.pending || 0}</div>
-                <div className="text-sm text-muted-foreground flex items-center justify-center gap-1">
-                  <Clock className="h-3 w-3" /> Pending
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-4">
-              <div className="text-center">
-                <div className="text-3xl font-bold text-red-600">{stats?.failed || 0}</div>
-                <div className="text-sm text-muted-foreground flex items-center justify-center gap-1">
-                  <XCircle className="h-3 w-3" /> Failed
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Filters */}
-        <Card>
-          <CardContent className="pt-4">
-            <div className="flex flex-wrap gap-4">
-              <div className="flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-muted-foreground" />
-                <Select value={logRange} onValueChange={(v) => setLogRange(v as LogRange)}>
-                  <SelectTrigger className="w-[160px]">
-                    <SelectValue placeholder="Date range" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="1">Today only</SelectItem>
-                    <SelectItem value="yesterday">Yesterday</SelectItem>
-                    <SelectItem value="7">Last 7 days</SelectItem>
-                    <SelectItem value="30">Last 30 days</SelectItem>
-                    <SelectItem value="date">Select date</SelectItem>
-                    <SelectItem value="range">From – To</SelectItem>
-                  </SelectContent>
-                </Select>
-                {logRange === 'date' && (
-                  <Input
-                    type="date"
-                    value={pickedDate}
-                    max={todayStr}
-                    onChange={(e) => setPickedDate(e.target.value)}
-                    className="w-[160px]"
-                    aria-label="Message date"
-                  />
-                )}
-                {logRange === 'range' && (
-                  <>
-                    <Input
-                      type="date"
-                      value={rangeFrom}
-                      max={todayStr}
-                      onChange={(e) => setRangeFrom(e.target.value)}
-                      className="w-[150px]"
-                      aria-label="From date"
-                    />
-                    <span className="text-sm text-muted-foreground">to</span>
-                    <Input
-                      type="date"
-                      value={rangeTo}
-                      max={todayStr}
-                      onChange={(e) => setRangeTo(e.target.value)}
-                      className="w-[150px]"
-                      aria-label="To date"
-                    />
-                  </>
-                )}
-              </div>
-              {multiShop && (
-                <Select value={shopScope} onValueChange={setShopScope}>
-                  <SelectTrigger className="w-[190px]" aria-label="Shops" data-testid="whatsapp-logs-shops">
-                    <SelectValue placeholder="Shops" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="this">This shop</SelectItem>
-                    <SelectItem value="all">All my shops ({groupShops.length})</SelectItem>
-                    {groupShops
-                      .filter((s) => s.id !== orgId)
-                      .map((s) => (
-                        <SelectItem key={s.id} value={s.id}>
-                          {s.name}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
-              )}
-              <div className="flex-1 min-w-[200px]">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Search by phone, message..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-9"
-                  />
-                </div>
-              </div>
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-[150px]">
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Status</SelectItem>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="sent">Sent</SelectItem>
-                  <SelectItem value="delivered">Delivered</SelectItem>
-                  <SelectItem value="read">Read</SelectItem>
-                  <SelectItem value="failed">Failed</SelectItem>
-                </SelectContent>
-              </Select>
-              <Select value={typeFilter} onValueChange={setTypeFilter}>
-                <SelectTrigger className="w-[180px]">
-                  <SelectValue placeholder="Message Type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Types</SelectItem>
-                  <SelectItem value="sales_invoice">Sales Invoice</SelectItem>
-                  <SelectItem value="quotation">Quotation</SelectItem>
-                  <SelectItem value="sale_order">Sale Order</SelectItem>
-                  <SelectItem value="payment_reminder">Payment Reminder</SelectItem>
-                  <SelectItem value="test">Test</SelectItem>
-                </SelectContent>
-              </Select>
-              <Select value={providerFilter} onValueChange={setProviderFilter}>
-                <SelectTrigger className="w-[160px]">
-                  <SelectValue placeholder="Provider" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Providers</SelectItem>
-                  <SelectItem value="wappconnect">WappConnect</SelectItem>
-                  <SelectItem value="builtin">Ezzy ERP WhatsApp</SelectItem>
-                  <SelectItem value="existing">Meta/BSP</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Logs Table */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">
-              Message History
-              <span className="ml-2 text-sm font-normal text-muted-foreground">
-                {format(new Date(dateStart), 'dd/MM/yyyy')}
-                {format(new Date(dateStart), 'yyyy-MM-dd') !== format(new Date(dateEnd), 'yyyy-MM-dd') &&
-                  ` – ${format(new Date(dateEnd), 'dd/MM/yyyy')}`}
-              </span>
-            </CardTitle>
-            {logs && logs.length >= LOG_FETCH_LIMIT && (
-              <p className="text-xs text-amber-700">
-                Showing the latest {LOG_FETCH_LIMIT} messages for this period. Pick a single date to see the rest.
-              </p>
-            )}
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <ListTableSkeleton rows={8} columns={6} />
-            ) : filteredLogs.length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground">
-                <MessageSquare className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                <p>No messages found</p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      {showShopCol && <TableHead>Shop</TableHead>}
-                      <TableHead>Date/Time</TableHead>
-                      <TableHead>Phone</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Provider</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Message</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredLogs.map((log) => {
-                      const effectiveStatus = getEffectiveWhatsAppLogStatus(log);
-                      const errorHint = getFriendlyErrorHint(log.error_message, log.provider_response, log.provider);
-                      return (
-                      <TableRow key={log.id} data-testid="whatsapp-log-row">
-                        {showShopCol && (
-                          <TableCell className="whitespace-nowrap font-semibold" data-testid="whatsapp-log-shop">
-                            {shopName(log.organization_id)}
-                          </TableCell>
-                        )}
-                        <TableCell className="whitespace-nowrap">
-                          {format(new Date(log.created_at), 'dd/MM/yyyy HH:mm')}
-                        </TableCell>
-                        <TableCell className="font-mono">{log.phone_number}</TableCell>
-                        <TableCell>{getTypeBadge(log.template_type)}</TableCell>
-                        <TableCell>{getProviderBadge(log.provider)}</TableCell>
-                        <TableCell>{getStatusBadge(effectiveStatus)}</TableCell>
-                        <TableCell className="max-w-[200px] truncate">
-                          {effectiveStatus === 'failed' && errorHint ? (
-                            <span className="text-red-600 text-xs flex items-center gap-1" title={errorHint.reason}>
-                              <Info className="h-3 w-3 shrink-0" />
-                              {errorHint.title}
-                            </span>
-                          ) : (
-                            <>{log.message?.substring(0, 50)}...</>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => setSelectedLog(log)}
-                            >
-                              <Eye className="h-4 w-4" />
-                            </Button>
-                            {/* Retry sends from this shop's WhatsApp: only for this shop's messages. */}
-                            {effectiveStatus === 'failed' && log.organization_id === orgId && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleRetry(log.id)}
-                                disabled={isRetrying}
-                              >
-                                <RefreshCw className={`h-4 w-4 ${isRetrying ? 'animate-spin' : ''}`} />
-                              </Button>
-                            )}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    );})}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Message Detail Dialog */}
+  const messageDialog = (
         <Dialog open={!!selectedLog} onOpenChange={() => setSelectedLog(null)}>
           <DialogContent className="max-w-2xl">
             <DialogHeader>
@@ -734,22 +432,364 @@ const WhatsAppLogs = () => {
             );})()}
           </DialogContent>
       </Dialog>
+  );
+
+  const statusTiles: {
+    key: string;
+    label: string;
+    value: number;
+    icon: typeof Send;
+    chip: string;
+    active: string;
+  }[] = [
+    { key: "all", label: "Total", value: stats?.total || 0, icon: MessageSquare, chip: "bg-slate-100 text-slate-700", active: "border-slate-500 ring-1 ring-slate-400" },
+    { key: "sent", label: "Sent", value: stats?.sent || 0, icon: Send, chip: "bg-blue-100 text-blue-700", active: "border-blue-500 ring-1 ring-blue-300" },
+    { key: "delivered", label: "Delivered", value: stats?.delivered || 0, icon: CheckCircle, chip: "bg-green-100 text-green-700", active: "border-green-500 ring-1 ring-green-300" },
+    { key: "read", label: "Read", value: stats?.read || 0, icon: Eye, chip: "bg-teal-100 text-teal-700", active: "border-teal-500 ring-1 ring-teal-300" },
+    { key: "pending", label: "Pending", value: stats?.pending || 0, icon: Clock, chip: "bg-amber-100 text-amber-700", active: "border-amber-500 ring-1 ring-amber-300" },
+    { key: "failed", label: "Failed", value: stats?.failed || 0, icon: XCircle, chip: "bg-rose-100 text-rose-700", active: "border-rose-500 ring-1 ring-rose-300" },
+  ];
+
+  const periodLabel =
+    format(new Date(dateStart), 'dd/MM/yyyy') +
+    (format(new Date(dateStart), 'yyyy-MM-dd') !== format(new Date(dateEnd), 'yyyy-MM-dd')
+      ? ` – ${format(new Date(dateEnd), 'dd/MM/yyyy')}`
+      : '');
+
+  const showAllShops = canViewAllShops && !!orgId && pageView === "all-shops";
+
+  const viewSwitch = canViewAllShops && !!orgId && (
+    <div className="flex h-9 items-center rounded-md border border-slate-300 bg-white p-0.5" role="tablist">
+      {([
+        ["logs", "This shop's logs"],
+        ["all-shops", "All shops health"],
+      ] as const).map(([value, label]) => (
+        <button
+          key={value}
+          type="button"
+          role="tab"
+          aria-selected={pageView === value}
+          onClick={() => setPageView(value)}
+          className={cn(
+            "h-full whitespace-nowrap rounded px-3 text-[14px] font-semibold transition-colors",
+            pageView === value ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-100",
+          )}
+        >
+          {label}
+        </button>
+      ))}
     </div>
   );
 
-  if (!canViewAllShops || !orgId) return logsView;
-
   return (
-    <Tabs defaultValue="logs" className="space-y-4">
-      <TabsList>
-        <TabsTrigger value="logs">This shop's logs</TabsTrigger>
-        <TabsTrigger value="all-shops">All shops health</TabsTrigger>
-      </TabsList>
-      <TabsContent value="logs">{logsView}</TabsContent>
-      <TabsContent value="all-shops">
-        <AllShopsWhatsAppHealth viewerOrganizationId={orgId} />
-      </TabsContent>
-    </Tabs>
+    <div
+      className={cn(
+        "whatsapp-logs-page relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 pl-[18px] pr-[8px] py-[6px]",
+        !inTabCache && !sharedShell && "h-[calc(100vh-3.5rem)]",
+      )}
+    >
+      <div className="erp-dashboard-readable flex min-h-0 w-full min-w-0 flex-1 flex-col gap-[6px]">
+        {/* Header: title, balance chip, actions — one row */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <MessageSquare className="h-5 w-5 shrink-0 text-green-600" />
+            <h1 className="text-[20px] font-bold leading-7 tracking-tight text-slate-900 whitespace-nowrap">
+              WhatsApp Message Logs
+            </h1>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {viewSwitch}
+            {!showAllShops && <WhatsAppMessageBalance compact />}
+            <WhatsAppPhoneAppButton size="sm" className="h-9 px-3 text-[14px] font-semibold border-slate-300" />
+            {!showAllShops && (
+              <>
+                <Button
+                  variant="outline"
+                  className="h-9 gap-1.5 px-3 text-[14px] font-semibold border-slate-300"
+                  onClick={() => void handleReload()}
+                  disabled={isFetching}
+                >
+                  {isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                  Reload
+                </Button>
+                <Button
+                  className="h-9 gap-1.5 px-3.5 text-[14px] font-semibold bg-green-600 hover:bg-green-700 text-white shadow-sm"
+                  onClick={handleExport}
+                >
+                  <Download className="h-4 w-4" />
+                  Export
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {showAllShops ? (
+          <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-slate-300 bg-white p-3">
+            <AllShopsWhatsAppHealth viewerOrganizationId={orgId!} />
+          </div>
+        ) : (
+          <>
+            {/* Status tiles — click to filter the list */}
+            <div className="grid shrink-0 grid-cols-3 gap-[6px] lg:grid-cols-6 w-full">
+              {statusTiles.map((tile) => {
+                const Icon = tile.icon;
+                const active = statusFilter === tile.key;
+                return (
+                  <button
+                    key={tile.key}
+                    type="button"
+                    aria-pressed={active}
+                    data-testid={`whatsapp-logs-tile-${tile.key}`}
+                    title={tile.key === "all" ? "Show all messages" : `Show only ${tile.label.toLowerCase()} messages`}
+                    onClick={() => setStatusFilter(tile.key === statusFilter && tile.key !== "all" ? "all" : tile.key)}
+                    className={cn(
+                      "flex min-w-0 items-center gap-[9px] rounded-lg border bg-white px-[9px] py-[6px] shadow-[0_1px_2px_rgba(15,23,42,0.06)] cursor-pointer transition-colors hover:border-slate-400",
+                      active ? tile.active : "border-slate-200",
+                    )}
+                  >
+                    <span className={cn("flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-md", tile.chip)}>
+                      <Icon className="h-[18px] w-[18px]" />
+                    </span>
+                    <span className="min-w-0 flex-1 text-left">
+                      <span className="block truncate text-[13px] font-semibold leading-4 text-slate-600">{tile.label}</span>
+                      <span className="block truncate text-[22px] font-bold leading-7 text-slate-900 tabular-nums">
+                        {isLoading ? "…" : tile.value.toLocaleString("en-IN")}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Filters + list in one panel; the list scrolls inside it */}
+            <Card className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-300 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] p-0">
+              <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-[8px] py-[6px]">
+                <div className="relative flex-1 min-w-[200px] max-w-full sm:max-w-md md:max-w-lg">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    placeholder="Search by phone, message, type..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-9 h-9 text-[14px] border-slate-300 bg-white no-uppercase"
+                  />
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Calendar className="h-4 w-4 text-slate-500" />
+                  <Select value={logRange} onValueChange={(v) => setLogRange(v as LogRange)}>
+                    <SelectTrigger className={FILTER_TRIGGER + " w-[150px]"}>
+                      <SelectValue placeholder="Date range" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="1">Today only</SelectItem>
+                      <SelectItem value="yesterday">Yesterday</SelectItem>
+                      <SelectItem value="7">Last 7 days</SelectItem>
+                      <SelectItem value="30">Last 30 days</SelectItem>
+                      <SelectItem value="date">Select date</SelectItem>
+                      <SelectItem value="range">From – To</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {logRange === 'date' && (
+                    <Input
+                      type="date"
+                      value={pickedDate}
+                      max={todayStr}
+                      onChange={(e) => setPickedDate(e.target.value)}
+                      className="h-9 w-[150px] text-[14px] border-slate-300"
+                      aria-label="Message date"
+                    />
+                  )}
+                  {logRange === 'range' && (
+                    <>
+                      <Input
+                        type="date"
+                        value={rangeFrom}
+                        max={todayStr}
+                        onChange={(e) => setRangeFrom(e.target.value)}
+                        className="h-9 w-[145px] text-[14px] border-slate-300"
+                        aria-label="From date"
+                      />
+                      <span className="text-[14px] text-slate-500">to</span>
+                      <Input
+                        type="date"
+                        value={rangeTo}
+                        max={todayStr}
+                        onChange={(e) => setRangeTo(e.target.value)}
+                        className="h-9 w-[145px] text-[14px] border-slate-300"
+                        aria-label="To date"
+                      />
+                    </>
+                  )}
+                </div>
+                {multiShop && (
+                  <Select value={shopScope} onValueChange={setShopScope}>
+                    <SelectTrigger className={FILTER_TRIGGER + " w-[180px]"} aria-label="Shops" data-testid="whatsapp-logs-shops">
+                      <SelectValue placeholder="Shops" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="this">This shop</SelectItem>
+                      <SelectItem value="all">All my shops ({groupShops.length})</SelectItem>
+                      {groupShops
+                        .filter((s) => s.id !== orgId)
+                        .map((s) => (
+                          <SelectItem key={s.id} value={s.id}>
+                            {s.name}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                )}
+                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                  <SelectTrigger className={FILTER_TRIGGER + " w-[140px]"}>
+                    <SelectValue placeholder="Status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Status</SelectItem>
+                    <SelectItem value="pending">Pending</SelectItem>
+                    <SelectItem value="sent">Sent</SelectItem>
+                    <SelectItem value="delivered">Delivered</SelectItem>
+                    <SelectItem value="read">Read</SelectItem>
+                    <SelectItem value="failed">Failed</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select value={typeFilter} onValueChange={setTypeFilter}>
+                  <SelectTrigger className={FILTER_TRIGGER + " w-[170px]"}>
+                    <SelectValue placeholder="Message Type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Types</SelectItem>
+                    <SelectItem value="sales_invoice">Sales Invoice</SelectItem>
+                    <SelectItem value="quotation">Quotation</SelectItem>
+                    <SelectItem value="sale_order">Sale Order</SelectItem>
+                    <SelectItem value="payment_reminder">Payment Reminder</SelectItem>
+                    <SelectItem value="test">Test</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select value={providerFilter} onValueChange={setProviderFilter}>
+                  <SelectTrigger className={FILTER_TRIGGER + " w-[170px]"}>
+                    <SelectValue placeholder="Provider" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Providers</SelectItem>
+                    <SelectItem value="wappconnect">WappConnect</SelectItem>
+                    <SelectItem value="builtin">Ezzy ERP WhatsApp</SelectItem>
+                    <SelectItem value="existing">Meta/BSP</SelectItem>
+                  </SelectContent>
+                </Select>
+                <span className="ml-auto whitespace-nowrap text-[14px] text-slate-600 tabular-nums">
+                  {periodLabel} · <b className="text-slate-900">{filteredLogs.length.toLocaleString("en-IN")}</b> messages
+                </span>
+              </div>
+              {logs && logs.length >= LOG_FETCH_LIMIT && (
+                <p className="shrink-0 border-b border-amber-200 bg-amber-50 px-2 py-1 text-[13px] text-amber-800">
+                  Showing the latest {LOG_FETCH_LIMIT} messages for this period. Pick a single date to see the rest.
+                </p>
+              )}
+
+              <div className="flex min-h-0 flex-1 flex-col">
+                {isLoading ? (
+                  <ListTableSkeleton rows={10} columns={7} className="py-1" />
+                ) : filteredLogs.length === 0 ? (
+                  <div className="flex flex-1 flex-col items-center justify-center py-10 text-muted-foreground">
+                    <MessageSquare className="h-12 w-12 mb-3 opacity-40" />
+                    <p className="text-[15px]">No messages found</p>
+                  </div>
+                ) : (
+                  <div
+                    className="whatsapp-logs-table-panel flex-1 min-h-0 overflow-y-auto overflow-x-auto tab-scroll-stable overscroll-y-contain"
+                    onWheel={onWheelScrollContainer}
+                  >
+                    <Table className="border-separate border-spacing-0">
+                      <TableHeader className="sticky top-0 z-10 bg-slate-800">
+                        <TableRow className="bg-slate-800 hover:bg-slate-800 even:bg-slate-800">
+                          <TableHead className={cn(WA_TH, "w-px text-center")}>#</TableHead>
+                          {showShopCol && <TableHead className={cn(WA_TH, "w-px")}>Shop</TableHead>}
+                          <TableHead className={cn(WA_TH, "w-px")}>Date / Time</TableHead>
+                          <TableHead className={cn(WA_TH, "w-px")}>Phone</TableHead>
+                          <TableHead className={cn(WA_TH, "w-px")}>Type</TableHead>
+                          <TableHead className={cn(WA_TH, "w-px")}>Provider</TableHead>
+                          <TableHead className={cn(WA_TH, "w-px text-center")}>Status</TableHead>
+                          <TableHead className={WA_TH}>Message</TableHead>
+                          <TableHead className={cn(WA_TH, "w-px text-center")}>Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {filteredLogs.map((log, index) => {
+                          const effectiveStatus = getEffectiveWhatsAppLogStatus(log);
+                          const errorHint = getFriendlyErrorHint(log.error_message, log.provider_response, log.provider);
+                          return (
+                            <TableRow
+                              key={log.id}
+                              data-testid="whatsapp-log-row"
+                              className="even:bg-slate-50 hover:bg-sky-50 cursor-pointer"
+                              onDoubleClick={() => setSelectedLog(log)}
+                            >
+                              <TableCell className={cn(WA_TD, "text-center text-slate-500 tabular-nums")}>{index + 1}</TableCell>
+                              {showShopCol && (
+                                <TableCell className={cn(WA_TD, "whitespace-nowrap font-semibold")} data-testid="whatsapp-log-shop">
+                                  {shopName(log.organization_id)}
+                                </TableCell>
+                              )}
+                              <TableCell className={cn(WA_TD, "whitespace-nowrap tabular-nums")}>
+                                {format(new Date(log.created_at), 'dd/MM/yyyy')}
+                                <span className="ml-1.5 text-slate-500">{format(new Date(log.created_at), 'HH:mm')}</span>
+                              </TableCell>
+                              <TableCell className={cn(WA_TD, "whitespace-nowrap font-mono")}>{log.phone_number}</TableCell>
+                              <TableCell className={cn(WA_TD, "whitespace-nowrap")}>{getTypeBadge(log.template_type)}</TableCell>
+                              <TableCell className={cn(WA_TD, "whitespace-nowrap")}>{getProviderBadge(log.provider)}</TableCell>
+                              <TableCell className={cn(WA_TD, "whitespace-nowrap text-center")}>{getStatusBadge(effectiveStatus)}</TableCell>
+                              <TableCell className={cn(WA_TD, "max-w-0 w-full")}>
+                                {effectiveStatus === 'failed' && errorHint ? (
+                                  <span className="flex items-center gap-1 truncate text-red-600" title={errorHint.reason}>
+                                    <Info className="h-4 w-4 shrink-0" />
+                                    <span className="truncate">{errorHint.title}</span>
+                                  </span>
+                                ) : (
+                                  <span className="block truncate text-slate-700" title={log.message ?? ''}>
+                                    {log.message?.replace(/\s+/g, ' ') || '-'}
+                                  </span>
+                                )}
+                              </TableCell>
+                              <TableCell className={cn(WA_TD, "whitespace-nowrap text-center")}>
+                                <div className="flex items-center justify-center gap-1">
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-7 w-7 p-0"
+                                    title="View message"
+                                    onClick={() => setSelectedLog(log)}
+                                  >
+                                    <Eye className="h-4 w-4" />
+                                  </Button>
+                                  {/* Retry sends from this shop's WhatsApp: only for this shop's messages. */}
+                                  {effectiveStatus === 'failed' && log.organization_id === orgId && (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="h-7 w-7 p-0"
+                                      title="Send again"
+                                      onClick={() => handleRetry(log.id)}
+                                      disabled={isRetrying}
+                                    >
+                                      <RefreshCw className={`h-4 w-4 ${isRetrying ? 'animate-spin' : ''}`} />
+                                    </Button>
+                                  )}
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </div>
+            </Card>
+          </>
+        )}
+      </div>
+      {messageDialog}
+    </div>
   );
 };
 
