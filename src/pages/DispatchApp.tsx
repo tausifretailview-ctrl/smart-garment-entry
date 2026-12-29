@@ -47,7 +47,6 @@ import { writeDispatchBootBrand } from "@/lib/dispatchBootBrand";
 import { useDispatchAppShops } from "@/hooks/useDispatchAppShops";
 import { useDispatchNewOrders } from "@/components/dispatch/useDispatchNewOrders";
 import {
-  addDispatchLineBrandStock,
   dispatchAppSave,
   dispatchSalesmanLabel,
   groupDispatchLines,
@@ -56,6 +55,8 @@ import {
   type DispatchAppAction,
   type DispatchLine,
 } from "@/lib/dispatchApp";
+import { addDispatchLineStock } from "@/lib/data/dispatchLineStock";
+import { getSizeGroups } from "@/lib/data/sizeGroups";
 import {
   dispatchStepOf,
   fetchDispatchOrdersByStatus,
@@ -409,7 +410,7 @@ export default function DispatchApp() {
       const raw = (openRow!.kind === "bill"
         ? await fetchSaleBillLines(supabase, openRow!.id)
         : await fetchSaleOrderLineItems(openRow!.id)) as Array<Record<string, unknown>>;
-      return sortDispatchLines(await addDispatchLineBrandStock(supabase, toDispatchLines(raw)));
+      return sortDispatchLines(await addDispatchLineStock(db, dataOrg!, toDispatchLines(raw), () => getSizeGroups(queryClient, dataOrg!)));
     },
   });
   const packed = useQuery({
@@ -615,9 +616,10 @@ export default function DispatchApp() {
   const openPrimary = openRow ? primaryFor(openRow) : null;
   const openChecked = openRow ? checked[openRow.id] ?? [] : [];
   const totalPcs = (lines.data ?? []).reduce((s, l) => s + l.qty, 0);
-  // Same article, colour and size in one row, across MRPs.
+  // Same article, size group, colour and size in one row, across MRPs.
   const openGroups = groupDispatchLines(lines.data ?? []);
-  const openSizeRows = openGroups.flatMap((g) => g.rows);
+  const openSizeRows = openGroups.flatMap((g) => g.sections.flatMap((s) => s.rows));
+  const openUnbilled = !!openRow && !billNos[openRow.id] && isUnbilledDispatchOrder(openRow);
   const openRowCount = openSizeRows.length;
   const openRowsChecked = openSizeRows.filter((r) => r.ids.every((id) => openChecked.includes(id))).length;
 
@@ -893,7 +895,7 @@ export default function DispatchApp() {
                   {openRow.order_number}
                   {openRow.kind !== "bill" && billNos[openRow.id] ? ` · Bill ${billNos[openRow.id]}` : ""} · {day(openRow.order_date)}
                 </SheetDescription>
-                {!billNos[openRow.id] && isUnbilledDispatchOrder(openRow) && (
+                {openUnbilled && (
                   <p className="mt-1.5 inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
                     Bill not made yet · you can pick and pack
                   </p>
@@ -975,50 +977,69 @@ export default function DispatchApp() {
                         <div key={g.key} className="overflow-hidden rounded-2xl border border-slate-200">
                           <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5">
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-bold text-slate-900">{g.name}</span>
-                              {g.brand && <span className="block truncate text-[11px] font-semibold uppercase tracking-wide text-emerald-700">{g.brand}</span>}
+                              <span className="block break-words text-sm font-bold leading-snug text-slate-900">{g.name}</span>
+                              {(g.brand || (g.sections.length === 1 && g.sections[0].sizeGroup)) && (
+                                <span className="block break-words text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
+                                  {[g.brand, g.sections.length === 1 ? g.sections[0].sizeGroup : ""].filter(Boolean).join(" · ")}
+                                </span>
+                              )}
                             </span>
                             <span className="shrink-0 text-xs font-semibold text-slate-500">{g.qty} pcs</span>
                           </div>
-                          <ul className="divide-y divide-slate-100">
-                            {g.rows.map((l) => {
-                              const on = l.ids.every((id) => openChecked.includes(id));
-                              const short = l.stock != null && l.stock < l.qty;
-                              return (
-                                <li key={l.key}>
-                                  <button
-                                    type="button"
-                                    role="checkbox"
-                                    aria-checked={on}
-                                    onClick={() =>
-                                      setChecked((c) => {
-                                        const cur = c[openRow.id] ?? [];
-                                        const rest = cur.filter((x) => !l.ids.includes(x));
-                                        return { ...c, [openRow.id]: on ? rest : [...rest, ...l.ids] };
-                                      })
-                                    }
-                                    className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-left", on ? "bg-emerald-50" : "bg-white active:bg-slate-50")}
-                                  >
-                                    <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2", on ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300")}>
-                                      {on && <Check className="h-4 w-4" />}
-                                    </span>
-                                    <span className={cn("min-w-0 flex-1 truncate text-sm font-semibold", on ? "text-emerald-900" : "text-slate-800")}>
-                                      {[l.color, l.size ? `Size ${l.size}` : ""].filter(Boolean).join(" · ") || g.name}
-                                    </span>
-                                    {l.stock != null && (
-                                      <span
-                                        className={cn("shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums", short ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800")}
-                                        data-testid="dispatch-app-item-stock"
+                          {g.sections.map((s) => (
+                            <div key={s.key}>
+                              {g.sections.length > 1 && (
+                                <div className="border-t border-slate-100 bg-emerald-50/70 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-emerald-800" data-testid="dispatch-app-size-group">
+                                  {s.sizeGroup || "No size group"}
+                                </div>
+                              )}
+                              <ul className="divide-y divide-slate-100">
+                                {s.rows.map((r) => {
+                                  const on = r.ids.every((id) => openChecked.includes(id));
+                                  // After the bill the sold pieces have already left the stock.
+                                  const short = openUnbilled && r.stock != null && r.stock < r.qty;
+                                  return (
+                                    <li key={r.key}>
+                                      <button
+                                        type="button"
+                                        role="checkbox"
+                                        aria-checked={on}
+                                        onClick={() =>
+                                          setChecked((c) => {
+                                            const rest = (c[openRow.id] ?? []).filter((x) => !r.ids.includes(x));
+                                            return { ...c, [openRow.id]: on ? rest : [...rest, ...r.ids] };
+                                          })
+                                        }
+                                        className={cn("flex w-full items-center gap-2.5 px-3 py-1.5 text-left", on ? "bg-emerald-50" : "bg-white active:bg-slate-50")}
                                       >
-                                        Stock {l.stock}
-                                      </span>
-                                    )}
-                                    <span className="shrink-0 rounded-lg bg-slate-100 px-2 py-0.5 text-sm font-bold tabular-nums text-slate-900">{l.qty}</span>
-                                  </button>
-                                </li>
-                              );
-                            })}
-                          </ul>
+                                        <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2", on ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300")}>
+                                          {on && <Check className="h-4 w-4" />}
+                                        </span>
+                                        {/* Size on its own line, never cut off by a long colour (DEEJAY, 29 Dec 2026). */}
+                                        <span className="min-w-0 flex-1">
+                                          {r.size && (
+                                            <span className={cn("block text-[15px] font-bold leading-tight", on ? "text-emerald-900" : "text-slate-900")} data-testid="dispatch-app-item-size">
+                                              Size {r.size}
+                                            </span>
+                                          )}
+                                          {(r.color || !r.size) && <span className="block break-words text-xs font-medium leading-snug text-slate-600">{r.color || g.name}</span>}
+                                        </span>
+                                        {r.stock != null && (
+                                          <span
+                                            className={cn("shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums", short ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800")}
+                                            data-testid="dispatch-app-item-stock"
+                                          >
+                                            Stock {r.stock}
+                                          </span>
+                                        )}
+                                        <span className="shrink-0 rounded-lg bg-slate-100 px-2 py-0.5 text-sm font-bold tabular-nums text-slate-900">{r.qty}</span>
+                                      </button>
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            </div>
+                          ))}
                         </div>
                       ))}
                     </div>

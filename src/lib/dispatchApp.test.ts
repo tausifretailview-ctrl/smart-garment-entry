@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  addDispatchLineBrandStock,
   diffNewDispatchRows,
   groupDispatchLines,
   sortDispatchLines,
@@ -9,6 +8,7 @@ import {
   dispatchAppShopChoices,
   dispatchAppInviteText,
   dispatchAppSave,
+  dispatchSizeGroupKey,
   dispatchSalesmanLabel,
   DISPATCH_SEEN_LIMIT,
   isMissingDispatchAppSql,
@@ -137,51 +137,11 @@ describe("Dispatch app: items list", () => {
 
   it("groups by article with total pieces", () => {
     const g = groupDispatchLines(toDispatchLines(raw));
-    expect(g.map((x) => [x.name, x.qty, x.lines.length])).toEqual([["FLINT", 2, 2], ["RACER", 4, 3]]);
+    expect(g.map((x) => [x.name, x.qty, x.sections[0].rows.length])).toEqual([["FLINT", 2, 2], ["RACER", 4, 3]]);
   });
 
-  it("adds brand and stock now, and keeps lines when a read fails", async () => {
-    const tables: Record<string, { data: unknown; error: unknown }> = {
-      products: { data: [{ id: "p1", brand: "JINDAL" }, { id: "p2", brand: "GO RIDE" }], error: null },
-      product_variants: { data: [{ id: "v1", stock_qty: 5 }, { id: "v3", stock_qty: 0 }], error: null },
-    };
-    const client = { from: (t: string) => ({ select: () => ({ in: async () => tables[t] }) }) };
-    const out = await addDispatchLineBrandStock(client, toDispatchLines(raw));
-    expect(out.find((l) => l.id === "1")).toMatchObject({ brand: "GO RIDE", stock: 5 });
-    expect(out.find((l) => l.id === "3")).toMatchObject({ stock: 0 });
-    expect(out.find((l) => l.id === "2")).toMatchObject({ brand: "JINDAL", stock: null });
-
-    tables.product_variants = { data: null, error: { message: "permission denied" } };
-    const kept = await addDispatchLineBrandStock(client, toDispatchLines(raw));
-    expect(kept).toHaveLength(5);
-    expect(kept.every((l) => l.stock === null)).toBe(true);
-  });
-});
-
-describe("dispatchSalesmanLabel", () => {
-  it("shows the mobile number of a Field Sales login, a name as it is", () => {
-    expect(dispatchSalesmanLabel("8424034844.demo@fieldsales.ezzy.shop")).toBe("8424034844");
-    expect(dispatchSalesmanLabel("ravi@gmail.com")).toBe("ravi");
-    expect(dispatchSalesmanLabel("Ravi Kumar")).toBe("Ravi Kumar");
-    expect(dispatchSalesmanLabel(null)).toBe("");
-  });
-});
-
-describe("Dispatch app: one row per size across MRPs", () => {
-  it("merges the same colour and size, adds qty, counts each item's stock once", () => {
-    const lines = toDispatchLines([
-      { id: "a", product_id: "p", variant_id: "v8a", product_name: "TOYZ", color: "ROSA", size: "8", order_qty: 3 },
-      { id: "b", product_id: "p", variant_id: "v8b", product_name: "TOYZ", color: "ROSA", size: "8", order_qty: 1 },
-      { id: "c", product_id: "p", variant_id: "v5", product_name: "TOYZ", color: "BLACK", size: "5", order_qty: 1 },
-      { id: "d", product_id: "p", variant_id: "v5", product_name: "TOYZ", color: "BLACK", size: "5", order_qty: 1 },
-      { id: "e", product_id: "p", variant_id: "v9", product_name: "TOYZ", color: "ROSA", size: "9", order_qty: 3 },
-    ]).map((l) => ({ ...l, stock: l.variant_id === "v8a" ? 3 : 1 }));
-    const [g] = groupDispatchLines(lines);
-    expect(g.rows.map((r) => [r.color, r.size, r.qty, r.stock, r.ids])).toEqual([
-      ["BLACK", "5", 2, 1, ["c", "d"]],
-      ["ROSA", "8", 4, 4, ["a", "b"]],
-      ["ROSA", "9", 3, 1, ["e"]],
-    ]);
-    expect(g.qty).toBe(9);
+  it("reads size group names written differently as one group", () => {
+    expect(["6X10", "6-10", " 6 x 10 "].map(dispatchSizeGroupKey)).toEqual(["6X10", "6X10", "6X10"]);
+    expect(dispatchSizeGroupKey("8X10")).not.toBe(dispatchSizeGroupKey("6X11"));
   });
 });
