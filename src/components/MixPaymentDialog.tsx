@@ -186,99 +186,131 @@ export function MixPaymentDialog({
     }).format(amount);
   };
 
+  const billShown = isRefundMode ? refundRequired : billAmount + creditApplied + advanceApplied;
+
+  // Tender boxes left to right. Enter moves to the next box; Enter on the last saves.
+  const tenderFields: Array<{
+    id: string;
+    label: string;
+    icon: typeof Banknote;
+    value: number;
+    others: number;
+    set: (n: number) => void;
+    tone: string;
+  }> = [
+    { id: "cash", label: "Cash", icon: Banknote, value: cashAmount, others: totalPaid - cashAmount, set: setClampedCash, tone: "text-emerald-600" },
+    { id: "card", label: "Card", icon: CreditCard, value: cardAmount, others: totalPaid - cardAmount, set: setClampedCard, tone: "text-sky-600" },
+    { id: "upi", label: "UPI", icon: Smartphone, value: upiAmount, others: totalPaid - upiAmount, set: setClampedUpi, tone: "text-violet-600" },
+    { id: "finance", label: "Finance", icon: Building2, value: financeAmount, others: totalPaid - financeAmount, set: setClampedFinance, tone: "text-slate-600" },
+  ];
+
+  const focusTender = (index: number) => {
+    const next = tenderFields[index];
+    if (!next) return;
+    const el = document.getElementById(`mix-${next.id}`) as HTMLInputElement | null;
+    el?.focus();
+    el?.select();
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className={isRefundMode ? "text-orange-600" : ""}>
+      <DialogContent className="sm:max-w-3xl p-0 gap-0 overflow-hidden">
+        <DialogHeader className="px-5 pt-4 pb-3 border-b bg-muted/40">
+          <DialogTitle className={cn("text-lg font-bold", isRefundMode && "text-orange-600")}>
             {isRefundMode ? "Refund Mode - Customer Refund Required" : "Mix Payment"}
           </DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4 py-4">
-          {/* Bill Amount */}
-          <div className={`flex items-center justify-between p-3 rounded-lg ${isRefundMode ? 'bg-orange-100 dark:bg-orange-900' : 'bg-muted'}`}>
-            <span className="text-sm font-medium">{isRefundMode ? "Refund Due:" : "Bill Amount:"}</span>
-            <span className={`text-lg font-bold ${isRefundMode ? 'text-orange-600 dark:text-orange-400' : ''}`}>
-              {formatCurrency(
-                isRefundMode
-                  ? refundRequired
-                  : billAmount + creditApplied + advanceApplied,
-              )}
-            </span>
+        <div className="px-5 py-4 space-y-4">
+          {/* Summary strip: one row of totals */}
+          <div className={cn("grid gap-3", isRefundMode ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-3")}>
+            <div className={cn("rounded-lg border px-3 py-2", isRefundMode ? "bg-orange-50 border-orange-200 dark:bg-orange-950/40" : "bg-muted/60")}>
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {isRefundMode ? "Refund Due" : "Bill Amount"}
+              </div>
+              <div className={cn("text-xl font-extrabold tabular-nums", isRefundMode && "text-orange-600")}>
+                {formatCurrency(billShown)}
+              </div>
+            </div>
+            {isRefundMode ? (
+              <div className="rounded-lg border border-red-200 bg-red-50 dark:bg-red-950/40 px-3 py-2">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-red-700 dark:text-red-300">Refund to Customer</div>
+                <div className="text-xl font-extrabold tabular-nums text-red-700 dark:text-red-300">{formatCurrency(refundRequired)}</div>
+              </div>
+            ) : (
+              <>
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Total Paid</div>
+                  <div className="text-xl font-extrabold tabular-nums text-emerald-700 dark:text-emerald-300">{formatCurrency(totalPaid)}</div>
+                </div>
+                <div
+                  className={cn(
+                    "rounded-lg border px-3 py-2",
+                    creditBalance > 0
+                      ? "border-amber-300 bg-amber-50 dark:bg-amber-950/40"
+                      : "border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40",
+                  )}
+                >
+                  <div className={cn("text-[11px] font-semibold uppercase tracking-wide", creditBalance > 0 ? "text-amber-700 dark:text-amber-300" : "text-emerald-700 dark:text-emerald-300")}>
+                    {creditBalance > 0 ? "Credit (Pay Later)" : "Balance"}
+                  </div>
+                  <div className={cn("text-xl font-extrabold tabular-nums", creditBalance > 0 ? "text-amber-700 dark:text-amber-300" : "text-emerald-700 dark:text-emerald-300")}>
+                    {formatCurrency(balanceAmount)}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
 
-          {/* Credit Applied */}
-          {creditApplied > 0 && (
-            <div className="flex items-center justify-between p-3 bg-purple-100 dark:bg-purple-900 rounded-lg border border-purple-300 dark:border-purple-700">
-              <span className="text-sm font-medium text-purple-700 dark:text-purple-300">Credit Applied:</span>
-              <span className="text-lg font-bold text-purple-700 dark:text-purple-300">-{formatCurrency(creditApplied)}</span>
-            </div>
-          )}
-
-          {advanceApplied > 0 && !isRefundMode && (
-            <div className="flex items-center justify-between p-3 bg-orange-100 dark:bg-orange-900 rounded-lg border border-orange-300 dark:border-orange-700">
-              <span className="text-sm font-medium text-orange-700 dark:text-orange-300">Advance Applied:</span>
-              <span className="text-lg font-bold text-orange-700 dark:text-orange-300">-{formatCurrency(advanceApplied)}</span>
-            </div>
-          )}
-
-          {/* Net Payable after credit / advance */}
-          {(creditApplied > 0 || advanceApplied > 0) && !isRefundMode && (
-            <div className="flex items-center justify-between p-3 bg-green-100 dark:bg-green-900 rounded-lg border border-green-300 dark:border-green-700">
-              <span className="text-sm font-medium text-green-700 dark:text-green-300">Net Payable:</span>
-              <span className="text-lg font-bold text-green-700 dark:text-green-300">{formatCurrency(billAmount)}</span>
-            </div>
-          )}
-
-          {isRefundMode && exchangeBreakdown && exchangeBreakdown.returnTotal > 0.01 && (
-            <div className="space-y-1 p-3 rounded-lg border border-orange-300 dark:border-orange-700 bg-orange-50 dark:bg-orange-950/40 text-sm">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Return</span>
-                <span className="font-semibold tabular-nums">{formatCurrency(exchangeBreakdown.returnTotal)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Applied to bill</span>
-                <span className="font-semibold tabular-nums">{formatCurrency(exchangeBreakdown.applied)}</span>
-              </div>
-              <div className="flex justify-between text-orange-700 dark:text-orange-300">
-                <span className="font-medium">Refund due</span>
-                <span className="font-bold tabular-nums">{formatCurrency(exchangeBreakdown.refundDue)}</span>
-              </div>
-            </div>
-          )}
-
-          {isRefundMode && (
-            <div className="flex items-center justify-between p-3 bg-red-100 dark:bg-red-900 rounded-lg border border-red-300 dark:border-red-700">
-              <span className="text-sm font-medium text-red-700 dark:text-red-300">Refund to Customer:</span>
-              <span className="text-lg font-bold text-red-700 dark:text-red-300">{formatCurrency(refundRequired)}</span>
+          {/* Credit / advance taken off the bill */}
+          {!isRefundMode && (creditApplied > 0 || advanceApplied > 0) && (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              {creditApplied > 0 && (
+                <span className="rounded-md border border-purple-300 bg-purple-50 dark:bg-purple-950/40 px-2 py-1 font-semibold text-purple-700 dark:text-purple-300">
+                  Credit Applied −{formatCurrency(creditApplied)}
+                </span>
+              )}
+              {advanceApplied > 0 && (
+                <span className="rounded-md border border-orange-300 bg-orange-50 dark:bg-orange-950/40 px-2 py-1 font-semibold text-orange-700 dark:text-orange-300">
+                  Advance Applied −{formatCurrency(advanceApplied)}
+                </span>
+              )}
+              <span className="rounded-md border border-green-300 bg-green-50 dark:bg-green-950/40 px-2 py-1 font-bold text-green-700 dark:text-green-300">
+                Net Payable {formatCurrency(billAmount)}
+              </span>
             </div>
           )}
 
           {isRefundMode ? (
-            /* Refund Mode Selector + Amount */
-            <>
-              <div className="space-y-2">
-                <Label>Refund Mode</Label>
-                <div className="flex gap-2">
-                  {(['cash', 'upi', 'bank_transfer'] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => setRefundMode(mode)}
-                      className={cn(
-                        "flex-1 py-2 rounded-lg border-2 text-sm font-medium capitalize transition-all",
-                        refundMode === mode
-                          ? "border-primary bg-primary/10 text-primary"
-                          : "border-border text-muted-foreground hover:border-primary/40"
-                      )}
-                    >
-                      {mode === 'bank_transfer' ? 'Bank' : mode.toUpperCase()}
-                    </button>
-                  ))}
+            <div className="grid gap-4 sm:grid-cols-2">
+              {exchangeBreakdown && exchangeBreakdown.returnTotal > 0.01 ? (
+                <div className="space-y-1 p-3 rounded-lg border border-orange-300 dark:border-orange-700 bg-orange-50 dark:bg-orange-950/40 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Return</span>
+                    <span className="font-semibold tabular-nums">{formatCurrency(exchangeBreakdown.returnTotal)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Applied to bill</span>
+                    <span className="font-semibold tabular-nums">{formatCurrency(exchangeBreakdown.applied)}</span>
+                  </div>
+                  <div className="flex justify-between text-orange-700 dark:text-orange-300">
+                    <span className="font-medium">Refund due</span>
+                    <span className="font-bold tabular-nums">{formatCurrency(exchangeBreakdown.refundDue)}</span>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="space-y-2">
+                  <Label>Refund Mode</Label>
+                  <RefundModeButtons refundMode={refundMode} setRefundMode={setRefundMode} />
+                </div>
+              )}
               <div className="space-y-2">
+                {exchangeBreakdown && exchangeBreakdown.returnTotal > 0.01 && (
+                  <>
+                    <Label>Refund Mode</Label>
+                    <RefundModeButtons refundMode={refundMode} setRefundMode={setRefundMode} />
+                  </>
+                )}
                 <Label htmlFor="refund" className="flex items-center gap-2">
                   <Banknote className="h-4 w-4" />
                   Refund Amount ({refundMode === 'bank_transfer' ? 'Bank Transfer' : refundMode.toUpperCase()})
@@ -291,132 +323,73 @@ export function MixPaymentDialog({
                   value={refundAmount || ""}
                   onChange={(e) => setRefundAmount(Math.abs(Number(e.target.value) || 0))}
                   placeholder="₹ 0.00"
-                  className="text-right"
+                  className="text-right h-11 text-lg font-bold tabular-nums"
                 />
               </div>
-            </>
+            </div>
           ) : (
-            <>
-              {/* Cash Amount */}
-              <div className="space-y-2">
-                <Label htmlFor="cash" className="flex items-center gap-2">
-                  <Banknote className="h-4 w-4" />
-                  Cash Amount
-                </Label>
-                <Input
-                  id="cash"
-                  type="number"
-                  min="0"
-                  max={payableBill}
-                  step="0.01"
-                  value={cashAmount || ""}
-                  onChange={(e) => setClampedCash(Number(e.target.value) || 0)}
-                  placeholder="₹ 0.00"
-                  className="text-right"
-                />
-              </div>
-
-              {/* Card Amount */}
-              <div className="space-y-2">
-                <Label htmlFor="card" className="flex items-center gap-2">
-                  <CreditCard className="h-4 w-4" />
-                  Card Amount
-                </Label>
-                <Input
-                  id="card"
-                  type="number"
-                  min="0"
-                  max={payableBill}
-                  step="0.01"
-                  value={cardAmount || ""}
-                  onChange={(e) => setClampedCard(Number(e.target.value) || 0)}
-                  placeholder="₹ 0.00"
-                  className="text-right"
-                />
-              </div>
-
-              {/* UPI Amount */}
-              <div className="space-y-2">
-                <Label htmlFor="upi" className="flex items-center gap-2">
-                  <Smartphone className="h-4 w-4" />
-                  UPI Amount
-                </Label>
-                <Input
-                  id="upi"
-                  type="number"
-                  min="0"
-                  max={payableBill}
-                  step="0.01"
-                  value={upiAmount || ""}
-                  onChange={(e) => setClampedUpi(Number(e.target.value) || 0)}
-                  placeholder="₹ 0.00"
-                  className="text-right"
-                />
-              </div>
-
-              {/* Finance Amount */}
-              <div className="space-y-2">
-                <Label htmlFor="finance" className="flex items-center gap-2">
-                  <Building2 className="h-4 w-4" />
-                  Finance
-                </Label>
-                <Input
-                  id="finance"
-                  type="number"
-                  min="0"
-                  max={payableBill}
-                  step="0.01"
-                  value={financeAmount || ""}
-                  onChange={(e) => setClampedFinance(Number(e.target.value) || 0)}
-                  placeholder="₹ 0.00 — financer amount"
-                  className="text-right"
-                />
-              </div>
-
-              {/* Credit (Balance) */}
-              {creditBalance > 0 && (
-                <div className="flex items-center justify-between p-3 bg-amber-50 dark:bg-amber-900/30 rounded-lg border border-amber-200 dark:border-amber-700">
-                  <span className="text-sm font-medium flex items-center gap-2">
-                    <CreditCard className="h-4 w-4 text-amber-600" />
-                    Credit (Pay Later)
-                  </span>
-                  <span className="text-lg font-bold text-amber-700 dark:text-amber-400">
-                    {formatCurrency(creditBalance)}
-                  </span>
-                </div>
-              )}
-
-              {/* Totals */}
-              <div className="space-y-2 pt-2 border-t">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium">Total Paid:</span>
-                  <span className="text-lg font-bold text-green-600">
-                    {formatCurrency(totalPaid)}
-                  </span>
-                </div>
-                {creditBalance > 0 && (
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium">Credit:</span>
-                    <span className="text-lg font-bold text-amber-600">
-                      {formatCurrency(creditBalance)}
-                    </span>
+            /* Tender boxes in one row */
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {tenderFields.map((f, index) => {
+                const Icon = f.icon;
+                const rest = Math.max(0, Math.round((payableBill - f.others) * 100) / 100);
+                const canFillRest = rest > 0.005 && Math.abs(rest - f.value) > 0.005;
+                return (
+                  <div
+                    key={f.id}
+                    className={cn(
+                      "rounded-lg border p-2.5 space-y-1.5 transition-colors",
+                      f.value > 0 ? "border-primary/50 bg-primary/5" : "bg-background",
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <Label htmlFor={`mix-${f.id}`} className="flex items-center gap-1.5 text-sm font-semibold">
+                        <Icon className={cn("h-4 w-4", f.tone)} />
+                        {f.label}
+                      </Label>
+                      {canFillRest && (
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          onClick={() => f.set(rest)}
+                          className="text-[11px] font-semibold text-primary hover:underline"
+                          title={`Put the remaining ${formatCurrency(rest)} in ${f.label}`}
+                        >
+                          Rest {formatCurrency(rest)}
+                        </button>
+                      )}
+                    </div>
+                    <Input
+                      id={`mix-${f.id}`}
+                      type="number"
+                      min="0"
+                      max={payableBill}
+                      step="0.01"
+                      autoFocus={index === 0}
+                      value={f.value || ""}
+                      onChange={(e) => f.set(Number(e.target.value) || 0)}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Enter") return;
+                        e.preventDefault();
+                        if (index < tenderFields.length - 1) focusTender(index + 1);
+                        else handleSave(false);
+                      }}
+                      placeholder={f.id === "finance" ? "Financer" : "₹ 0"}
+                      className="text-right h-11 text-lg font-bold tabular-nums"
+                    />
                   </div>
-                )}
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium">Balance:</span>
-                  <span className={`text-lg font-bold ${balanceAmount > 0 ? 'text-red-600' : 'text-green-600'}`}>
-                    {formatCurrency(balanceAmount)}
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Payment total cannot exceed bill amount ({formatCurrency(payableBill)}).
-                </p>
-              </div>
-            </>
+                );
+              })}
+            </div>
           )}
         </div>
 
-        <DialogFooter className="flex-col sm:flex-row gap-2">
+        <DialogFooter className="px-5 py-3 border-t bg-muted/40 flex-col sm:flex-row sm:items-center gap-2">
+          {!isRefundMode && (
+            <p className="text-xs text-muted-foreground sm:mr-auto">
+              Enter = next box. Total cannot be more than {formatCurrency(payableBill)}; the rest stays as credit.
+            </p>
+          )}
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
@@ -444,6 +417,7 @@ export function MixPaymentDialog({
             <Button
               onClick={() => handleSave(false)}
               disabled={totalPaid <= 0 || exceedsBill}
+              className="min-w-[130px]"
             >
               Save & Print
             </Button>
@@ -451,5 +425,33 @@ export function MixPaymentDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function RefundModeButtons({
+  refundMode,
+  setRefundMode,
+}: {
+  refundMode: 'cash' | 'upi' | 'bank_transfer';
+  setRefundMode: (m: 'cash' | 'upi' | 'bank_transfer') => void;
+}) {
+  return (
+    <div className="flex gap-2">
+      {(['cash', 'upi', 'bank_transfer'] as const).map((mode) => (
+        <button
+          key={mode}
+          type="button"
+          onClick={() => setRefundMode(mode)}
+          className={cn(
+            "flex-1 py-2 rounded-lg border-2 text-sm font-medium capitalize transition-all",
+            refundMode === mode
+              ? "border-primary bg-primary/10 text-primary"
+              : "border-border text-muted-foreground hover:border-primary/40"
+          )}
+        >
+          {mode === 'bank_transfer' ? 'Bank' : mode.toUpperCase()}
+        </button>
+      ))}
+    </div>
   );
 }
