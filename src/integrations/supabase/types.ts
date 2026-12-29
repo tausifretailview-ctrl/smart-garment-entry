@@ -1630,7 +1630,9 @@ export type Database = {
       }
       bulk_whatsapp_recipients: {
         Row: {
+          attempts: number
           campaign_id: string
+          claimed_at: string | null
           delivered_at: string | null
           error: string | null
           id: string
@@ -1645,7 +1647,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          attempts?: number
           campaign_id: string
+          claimed_at?: string | null
           delivered_at?: string | null
           error?: string | null
           id?: string
@@ -1659,7 +1663,9 @@ export type Database = {
           wa_message_id?: string | null
         }
         Update: {
+          attempts?: number
           campaign_id?: string
+          claimed_at?: string | null
           delivered_at?: string | null
           error?: string | null
           id?: string
@@ -3877,6 +3883,10 @@ export type Database = {
           field_sales_all_customers: boolean
           id: string
           joining_date: string | null
+          leads_app_access: boolean
+          leads_app_max_discount: number | null
+          leads_app_only: boolean
+          leads_app_see_all: boolean
           mfg_app_access: boolean
           mfg_processes: NonNullable<Json>
           organization_id: string
@@ -3901,6 +3911,10 @@ export type Database = {
           field_sales_all_customers?: boolean
           id?: string
           joining_date?: string | null
+          leads_app_access?: boolean
+          leads_app_max_discount?: number | null
+          leads_app_only?: boolean
+          leads_app_see_all?: boolean
           mfg_app_access?: boolean
           mfg_processes?: NonNullable<Json>
           organization_id: string
@@ -3924,6 +3938,10 @@ export type Database = {
           field_sales_all_customers?: boolean
           id?: string
           joining_date?: string | null
+          leads_app_access?: boolean
+          leads_app_max_discount?: number | null
+          leads_app_only?: boolean
+          leads_app_see_all?: boolean
           mfg_app_access?: boolean
           mfg_processes?: NonNullable<Json>
           organization_id?: string
@@ -5334,16 +5352,56 @@ export type Database = {
         }
         Relationships: []
       }
+      lead_app_settings: {
+        Row: {
+          messages: NonNullable<Json>
+          organization_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          messages?: NonNullable<Json>
+          organization_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          messages?: NonNullable<Json>
+          organization_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_app_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_app_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+        ]
+      }
       lead_followups: {
         Row: {
           created_at: string
           created_by: string | null
           created_by_name: string | null
           id: string
+          kind: string
           lead_id: string
           next_follow_up_date: string | null
           note: string
           organization_id: string
+          outcome: string | null
+          quotation_id: string | null
           status: string | null
         }
         ComputedFields: never
@@ -5352,10 +5410,13 @@ export type Database = {
           created_by?: string | null
           created_by_name?: string | null
           id?: string
+          kind?: string
           lead_id: string
           next_follow_up_date?: string | null
           note: string
           organization_id: string
+          outcome?: string | null
+          quotation_id?: string | null
           status?: string | null
         }
         Update: {
@@ -5363,10 +5424,13 @@ export type Database = {
           created_by?: string | null
           created_by_name?: string | null
           id?: string
+          kind?: string
           lead_id?: string
           next_follow_up_date?: string | null
           note?: string
           organization_id?: string
+          outcome?: string | null
+          quotation_id?: string | null
           status?: string | null
         }
         Relationships: [
@@ -5391,6 +5455,13 @@ export type Database = {
             referencedRelation: "v_dashboard_counts"
             referencedColumns: ["organization_id"]
           },
+          {
+            foreignKeyName: "lead_followups_quotation_id_fkey"
+            columns: ["quotation_id"]
+            isOneToOne: false
+            referencedRelation: "quotations"
+            referencedColumns: ["id"]
+          },
         ]
       }
       leads: {
@@ -5414,8 +5485,10 @@ export type Database = {
           organization_id: string
           requirement: string | null
           source: string | null
+          stage: string
           status: string
           status_reason: string | null
+          temperature: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -5439,8 +5512,10 @@ export type Database = {
           organization_id: string
           requirement?: string | null
           source?: string | null
+          stage?: string
           status?: string
           status_reason?: string | null
+          temperature?: string | null
           updated_at?: string
         }
         Update: {
@@ -5463,8 +5538,10 @@ export type Database = {
           organization_id?: string
           requirement?: string | null
           source?: string | null
+          stage?: string
           status?: string
           status_reason?: string | null
+          temperature?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -7943,6 +8020,98 @@ export type Database = {
           },
         ]
       }
+      pdc_cheques: {
+        Row: {
+          amount: number
+          bank_name: string | null
+          bounce_reason: string | null
+          bounced_at: string | null
+          cheque_date: string
+          cheque_number: string
+          cleared_at: string | null
+          cleared_voucher_number: string | null
+          created_at: string
+          created_by: string | null
+          customer_id: string
+          deposited_at: string | null
+          id: string
+          notes: string | null
+          organization_id: string
+          received_by_name: string | null
+          received_date: string
+          source: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          bank_name?: string | null
+          bounce_reason?: string | null
+          bounced_at?: string | null
+          cheque_date: string
+          cheque_number: string
+          cleared_at?: string | null
+          cleared_voucher_number?: string | null
+          created_at?: string
+          created_by?: string | null
+          customer_id: string
+          deposited_at?: string | null
+          id?: string
+          notes?: string | null
+          organization_id: string
+          received_by_name?: string | null
+          received_date?: string
+          source?: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          bank_name?: string | null
+          bounce_reason?: string | null
+          bounced_at?: string | null
+          cheque_date?: string
+          cheque_number?: string
+          cleared_at?: string | null
+          cleared_voucher_number?: string | null
+          created_at?: string
+          created_by?: string | null
+          customer_id?: string
+          deposited_at?: string | null
+          id?: string
+          notes?: string | null
+          organization_id?: string
+          received_by_name?: string | null
+          received_date?: string
+          source?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pdc_cheques_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pdc_cheques_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pdc_cheques_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+        ]
+      }
       pine_labs_secrets: {
         Row: {
           organization_id: string
@@ -10085,6 +10254,7 @@ export type Database = {
           gross_amount: number
           gst_amount: number
           id: string
+          lead_id: string | null
           lost_reason: string | null
           net_amount: number
           notes: string | null
@@ -10119,6 +10289,7 @@ export type Database = {
           gross_amount?: number
           gst_amount?: number
           id?: string
+          lead_id?: string | null
           lost_reason?: string | null
           net_amount?: number
           notes?: string | null
@@ -10152,6 +10323,7 @@ export type Database = {
           gross_amount?: number
           gst_amount?: number
           id?: string
+          lead_id?: string | null
           lost_reason?: string | null
           net_amount?: number
           notes?: string | null
@@ -10174,6 +10346,13 @@ export type Database = {
             columns: ["customer_id"]
             isOneToOne: false
             referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quotations_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
             referencedColumns: ["id"]
           },
           {
@@ -13577,39 +13756,32 @@ export type Database = {
         Row: {
           brand: string
           created_at: string | null
-          supplier_id: string
           discount_percent: number
           id: string
           organization_id: string
+          supplier_id: string
           updated_at: string | null
         }
         ComputedFields: never
         Insert: {
           brand: string
           created_at?: string | null
-          supplier_id: string
           discount_percent?: number
           id?: string
           organization_id: string
+          supplier_id: string
           updated_at?: string | null
         }
         Update: {
           brand?: string
           created_at?: string | null
-          supplier_id?: string
           discount_percent?: number
           id?: string
           organization_id?: string
+          supplier_id?: string
           updated_at?: string | null
         }
         Relationships: [
-          {
-            foreignKeyName: "supplier_brand_discounts_supplier_id_fkey"
-            columns: ["supplier_id"]
-            isOneToOne: false
-            referencedRelation: "suppliers"
-            referencedColumns: ["id"]
-          },
           {
             foreignKeyName: "supplier_brand_discounts_organization_id_fkey"
             columns: ["organization_id"]
@@ -13623,6 +13795,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "v_dashboard_counts"
             referencedColumns: ["organization_id"]
+          },
+          {
+            foreignKeyName: "supplier_brand_discounts_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -15634,6 +15813,193 @@ export type Database = {
           },
         ]
       }
+      whatsapp_official_accounts: {
+        Row: {
+          business_id: string | null
+          checked_at: string | null
+          connected_at: string
+          connected_by: string | null
+          display_phone_number: string | null
+          first_delivered_at: string | null
+          messaging_limit: string | null
+          on_business_app: boolean
+          organization_id: string
+          phone_number_id: string
+          quality_rating: string | null
+          status: string
+          status_note: string | null
+          template_media: NonNullable<Json>
+          token_expires_at: string | null
+          updated_at: string
+          verified_name: string | null
+          waba_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          business_id?: string | null
+          checked_at?: string | null
+          connected_at?: string
+          connected_by?: string | null
+          display_phone_number?: string | null
+          first_delivered_at?: string | null
+          messaging_limit?: string | null
+          on_business_app?: boolean
+          organization_id: string
+          phone_number_id: string
+          quality_rating?: string | null
+          status?: string
+          status_note?: string | null
+          template_media?: NonNullable<Json>
+          token_expires_at?: string | null
+          updated_at?: string
+          verified_name?: string | null
+          waba_id: string
+        }
+        Update: {
+          business_id?: string | null
+          checked_at?: string | null
+          connected_at?: string
+          connected_by?: string | null
+          display_phone_number?: string | null
+          first_delivered_at?: string | null
+          messaging_limit?: string | null
+          on_business_app?: boolean
+          organization_id?: string
+          phone_number_id?: string
+          quality_rating?: string | null
+          status?: string
+          status_note?: string | null
+          template_media?: NonNullable<Json>
+          token_expires_at?: string | null
+          updated_at?: string
+          verified_name?: string | null
+          waba_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_official_accounts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_official_accounts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+        ]
+      }
+      whatsapp_official_campaigns: {
+        Row: {
+          campaign_id: string
+          counts_dirty: boolean
+          created_at: string
+          lease_until: string | null
+          next_run_at: string | null
+          organization_id: string
+          params: NonNullable<Json>
+          template: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          campaign_id: string
+          counts_dirty?: boolean
+          created_at?: string
+          lease_until?: string | null
+          next_run_at?: string | null
+          organization_id: string
+          params?: NonNullable<Json>
+          template: NonNullable<Json>
+        }
+        Update: {
+          campaign_id?: string
+          counts_dirty?: boolean
+          created_at?: string
+          lease_until?: string | null
+          next_run_at?: string | null
+          organization_id?: string
+          params?: NonNullable<Json>
+          template?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_official_campaigns_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: true
+            referencedRelation: "bulk_whatsapp_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_official_campaigns_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_official_campaigns_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+        ]
+      }
+      whatsapp_official_secrets: {
+        Row: {
+          access_token: string | null
+          organization_id: string
+          pending_at: string | null
+          pending_business_id: string | null
+          pending_expires_at: string | null
+          pending_token: string | null
+          pending_waba_id: string | null
+          pin: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          access_token?: string | null
+          organization_id: string
+          pending_at?: string | null
+          pending_business_id?: string | null
+          pending_expires_at?: string | null
+          pending_token?: string | null
+          pending_waba_id?: string | null
+          pin?: string | null
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string | null
+          organization_id?: string
+          pending_at?: string | null
+          pending_business_id?: string | null
+          pending_expires_at?: string | null
+          pending_token?: string | null
+          pending_waba_id?: string | null
+          pin?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_official_secrets_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_official_secrets_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+        ]
+      }
       whatsapp_templates: {
         Row: {
           created_at: string | null
@@ -16265,6 +16631,10 @@ export type Database = {
       }
       _is_settlement_memo_receipt: {
         Args: { p_description: string; p_payment_method: string }
+        Returns: boolean
+      }
+      _leads_app_can_see: {
+        Args: { p_lead: string; p_org: string }
         Returns: boolean
       }
       _mfg_is_roll_size: { Args: { p_size: string }; Returns: boolean }
@@ -16899,6 +17269,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      dispatch_official_bulk: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       dispatch_owner_alerts: {
         Args: Record<PropertyKey, never>
         Returns: number
@@ -16935,6 +17309,15 @@ export type Database = {
           details: Json
           fixed_count: number
         }[]
+      }
+      format_sale_order_number: {
+        Args: {
+          p_no: number
+          p_pad: number
+          p_prefix: string
+          p_suffix: string
+        }
+        Returns: string
       }
       generate_advance_number: {
         Args: { p_organization_id: string }
@@ -18527,6 +18910,33 @@ export type Database = {
         Returns: boolean
       }
       is_valid_gtin_or_imei: { Args: { p_code: string }; Returns: boolean }
+      leads_app_allowed: { Args: { p_org: string }; Returns: boolean }
+      leads_app_make_order: {
+        Args: { p_customer?: string; p_org: string; p_quotation: string }
+        Returns: Json
+      }
+      leads_app_mobile_taken: {
+        Args: { p_mobile: string; p_org: string }
+        Returns: Json
+      }
+      leads_app_quotation_sent: {
+        Args: { p_note: string; p_org: string; p_quotation: string }
+        Returns: undefined
+      }
+      leads_app_save_quotation: {
+        Args: {
+          p_header: Json
+          p_items: Json
+          p_lead: string
+          p_org: string
+          p_quotation?: string
+        }
+        Returns: Json
+      }
+      leads_own_only_orgs: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
       link_pine_labs_payment: {
         Args: {
           p_organization_id: string
@@ -18680,6 +19090,10 @@ export type Database = {
         Args: { p_note: string; p_packing_id: string; p_status: string }
         Returns: undefined
       }
+      my_leads_employee_ids: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
       net_sold_qty_for_variant: {
         Args: { p_variant_id: string }
         Returns: number
@@ -18694,6 +19108,39 @@ export type Database = {
         Returns: string
       }
       normalize_product_name_key: { Args: { p_name: string }; Returns: string }
+      official_bulk_apply_statuses: {
+        Args: { p_statuses: Json }
+        Returns: {
+          campaign_id: string
+          organization_id: string
+          phone: string
+          recipient_id: string
+        }[]
+      }
+      official_bulk_claim_campaign: {
+        Args: { p_campaign_id: string; p_lease_seconds?: number }
+        Returns: boolean
+      }
+      official_bulk_claim_recipients: {
+        Args: { p_campaign_id: string; p_limit: number }
+        Returns: {
+          attempts: number
+          id: string
+          name: string
+          phone: string
+        }[]
+      }
+      official_bulk_day_usage: {
+        Args: { p_organization_id: string }
+        Returns: {
+          frees_at: string
+          used: number
+        }[]
+      }
+      official_bulk_save_results: {
+        Args: { p_campaign_id: string; p_results: Json }
+        Returns: undefined
+      }
       order_lines_change_text: {
         Args: { p_new: Json; p_old: Json }
         Returns: Json
@@ -19153,6 +19600,14 @@ export type Database = {
       sale_order_links_apply: {
         Args: { p_back: boolean; p_sale_id: string }
         Returns: undefined
+      }
+      sale_order_number_live_max: {
+        Args: { p_organization_id: string; p_prefix: string; p_suffix: string }
+        Returns: number
+      }
+      sale_order_number_parts: {
+        Args: { p_organization_id: string }
+        Returns: Record<string, unknown>
       }
       sale_settlement_tolerance: {
         Args: Record<PropertyKey, never>
