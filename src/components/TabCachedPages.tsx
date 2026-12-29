@@ -94,6 +94,7 @@ const EXPLICIT_PROTECTED_TAB_PATHS = new Set([
   "stock-settlement",
   "bulk-product-update",
   "price-change",
+  "pdc-cheques",
   "accounts",
   "payments-dashboard",
   "chart-of-accounts",

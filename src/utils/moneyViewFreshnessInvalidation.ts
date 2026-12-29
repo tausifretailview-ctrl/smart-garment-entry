@@ -78,6 +78,8 @@ function runMoneyViewFreshness(
  */
 export const LIVE_MONEY_QUERY_HEADS = [
   "voucher-entries",
+  // PDC Cheques page / ledger strip (SQL 237).
+  "pdc-cheques",
   "journal-vouchers",
   "customer-receipt-vouchers",
   "customer-invoices",

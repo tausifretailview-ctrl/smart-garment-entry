@@ -158,6 +158,7 @@ import {
   StockReconciliationReport,
   BulkProductUpdate,
   PriceChange,
+  PdcCheques,
   DeliveryChallanEntry,
   DeliveryChallanDashboard,
   DebitNoteDashboard,
@@ -337,6 +338,7 @@ export function AppRoutes() {
       <Route path="/payments-dashboard" element={<NonOrgRedirect path="payments-dashboard" />} />
       <Route path="/accounts" element={<NonOrgRedirect path="accounts" />} />
       <Route path="/accounts-payments" element={<NonOrgRedirect path="accounts-payments" />} />
+      <Route path="/pdc-cheques" element={<NonOrgRedirect path="pdc-cheques" />} />
       <Route path="/sale-returns" element={<NonOrgRedirect path="sale-returns" />} />
       <Route path="/sale-return-entry/*" element={<NonOrgRedirectWithTail pathPrefix="sale-return-entry" />} />
       <Route path="/sale-return-dashboard" element={<NonOrgLegacySaleReturnDashboardRedirect />} />
@@ -1706,6 +1708,18 @@ export function AppRoutes() {
               <Layout>
                 <CustomerOutstandingReport />
               </Layout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="pdc-cheques"
+          element={
+            <ProtectedRoute>
+              <RoleProtectedRoute allowedRoles={["admin", "manager"]}>
+                <Layout>
+                  <PdcCheques />
+                </Layout>
+              </RoleProtectedRoute>
             </ProtectedRoute>
           }
         />

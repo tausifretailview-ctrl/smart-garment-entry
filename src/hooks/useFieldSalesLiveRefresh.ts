@@ -29,6 +29,8 @@ export const FIELD_SALES_QUERY_HEADS = [
   // Customers given to him (or taken away) in Customer Master, and his tasks for today.
   "field-sales-customer-scope",
   "fs-my-tasks-due",
+  // Customer's post-dated cheques (PDC tab on the customer account, SQL 237).
+  "pdc-cheques",
 ] as const;
 
 const HEADS: ReadonlySet<unknown> = new Set(FIELD_SALES_QUERY_HEADS);

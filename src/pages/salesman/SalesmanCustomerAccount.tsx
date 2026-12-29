@@ -32,6 +32,7 @@ import { format } from "date-fns";
 import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
 import { customerInScope, useFieldSalesCustomerScope } from "@/lib/fieldSalesCustomerScope";
 import { cn } from "@/lib/utils";
+import { FieldPdcCheques } from "@/components/pdc/FieldPdcCheques";
 import { fetchAllRows, fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { fetchSaleReceiptSplitsForInvoices } from "@/utils/customerBalanceUtils";
 import { fetchItemsGrossBySaleId } from "@/utils/fetchItemsGrossBySaleId";
@@ -733,7 +734,20 @@ const SalesmanCustomerAccount = () => {
             <TabsTrigger value="pending" className="flex-1 data-[state=active]:text-orange-600">
               Outstanding ({pendingInvoices.length})
             </TabsTrigger>
+            <TabsTrigger value="pdc" className="flex-1 data-[state=active]:text-orange-600" data-testid="fs-pdc-tab">
+              PDC Cheques
+            </TabsTrigger>
           </TabsList>
+
+          <TabsContent value="pdc" className="mt-4">
+            {currentOrganization?.id && (
+              <FieldPdcCheques
+                organizationId={currentOrganization.id}
+                customerId={customer.id}
+                customerName={customer.customer_name}
+              />
+            )}
+          </TabsContent>
           
           <TabsContent value="transactions" className="mt-4 space-y-2">
             {transactions.map((txn) => (

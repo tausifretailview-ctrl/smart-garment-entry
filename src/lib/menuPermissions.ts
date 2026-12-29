@@ -66,6 +66,8 @@ const MENU_PERMISSION_BY_PATH: Record<string, string> = {
   "hourly-sales-analysis": "hourly_sales_analysis",
   "payments-dashboard": "payments_dashboard",
   "accounts-payments": "accounts_payments",
+  // PDC cheques: clearing one records a customer payment.
+  "pdc-cheques": "accounts_payments",
   accounts: "accounts_dashboard",
   "customer-party-balances": "customer_party_balances",
   "customer-ledger-report": "customer_ledger",
