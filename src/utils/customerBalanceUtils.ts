@@ -286,7 +286,29 @@ export type SaleReceiptVoucherSplit = {
    * otherwise equals `cash` (preserves prior behavior for callers that don't opt in).
    */
   cashSameDay?: number;
+  /**
+   * Part of `cash` from the app's own "Counter payment received for sale …" receipts
+   * (ensureAtSaleTenderReceipt). That receipt IS the counter tender written as a voucher, so the
+   * tender columns must not be counted again next to it (VELVET POS/26-27/2370: ₹500 counter +
+   * ₹1,060 later read as ₹2,060 paid).
+   */
+  counter?: number;
 };
+
+const COUNTER_TENDER_RECEIPT_PREFIX = "counter payment received for sale";
+
+/** Receipt the app made from a bill's counter tender (same money, not a new payment). */
+export function isCounterTenderReceipt(description: string | null | undefined): boolean {
+  return String(description || "").trim().toLowerCase().startsWith(COUNTER_TENDER_RECEIPT_PREFIX);
+}
+
+/** Counter tender still on the bill's cash/card/UPI columns and not already a counter receipt. */
+function atSaleTenderNotInReceipts(
+  sale: { cash_amount?: number | null; card_amount?: number | null; upi_amount?: number | null },
+  split: SaleReceiptVoucherSplit,
+): number {
+  return Math.max(0, salePaidAtSaleTender(sale) - Math.max(0, Number(split.counter) || 0));
+}
 
 /**
  * Bucket sale-linked receipt voucher rows by payment method / description
@@ -841,6 +863,7 @@ export function splitSaleLinkedReceiptRows(
       else {
         cur.cash += cashAmt;
         cur.discount += discAmt;
+        if (isCounterTenderReceipt(r.description)) cur.counter = (cur.counter || 0) + cashAmt;
         const saleDate = saleDatesById?.get(r.reference_id);
         const sameDay = !saleDatesById || isSaleDayReceipt(r.voucher_date, saleDate);
         if (sameDay) cur.cashSameDay = (cur.cashSameDay || 0) + cashAmt;
@@ -1140,7 +1163,7 @@ export function reconcileSaleInvoiceWithSplit(
   // Include the receipt discount: `paid_amount` already carries it, and it is added back once in
   // reconcileSaleInvoiceDisplay. Leaving it out turned the discount into phantom "at-sale" payment.
   const voucherBucketSum = s.cash + s.adv + s.cn + s.discount;
-  const atSaleTender = salePaidAtSaleTender(sale);
+  const atSaleTender = atSaleTenderNotInReceipts(sale, s);
   const storedPaid = Number(sale.paid_amount || 0);
   const paidForReconcile = Math.max(atSaleTender, Math.max(0, storedPaid - voucherBucketSum));
   return reconcileSaleInvoiceDisplay({
@@ -1179,7 +1202,7 @@ export function maxSupportedPaid(
   const net = Math.max(0, Number(sale.net_amount || 0));
   const sra = Math.max(0, Number(sale.sale_return_adjust || 0));
   const cnAboveSra = Math.max(0, s.cn - sra);
-  const supported = s.cash + s.adv + cnAboveSra + s.discount + salePaidAtSaleTender(sale);
+  const supported = s.cash + s.adv + cnAboveSra + s.discount + atSaleTenderNotInReceipts(sale, s);
   return Math.min(net, supported);
 }
 
