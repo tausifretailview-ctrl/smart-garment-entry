@@ -277,6 +277,7 @@ export default function PriceChange() {
               onSelect={(p) => void loadProduct(p.product_id, p.variant_id)}
               placeholder="Scan barcode, or type name and pick"
               className="h-10"
+              exactShortBarcode
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
