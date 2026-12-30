@@ -310,7 +310,10 @@ export function PurchaseToolbarSearchDropdown<T extends PurchaseSearchRow & { pr
   header,
   nameOnly = false,
   hideCategoryStyleBrand = false,
+  className,
 }: {
+  /** Extra classes for the box (Add New Product "Copy from" places it in a fixed layer). */
+  className?: string;
   /** Wholesale: each row shows the product name (and MRP) only; details come after the pick. */
   nameOnly?: boolean;
   /** Wholesale: no category / style / brand chips. */
@@ -321,11 +324,11 @@ export function PurchaseToolbarSearchDropdown<T extends PurchaseSearchRow & { pr
   selectedIndex: number;
   onHoverIndex: (index: number) => void;
   onSelect: (result: T) => void;
-  /** "+ All variants": add every size of this product (each qty 1). */
-  onAddAllVariants: (result: T) => void;
+  /** "+ All variants": add every size of this product (each qty 1). Left out: no button. */
+  onAddAllVariants?: (result: T) => void;
 }) {
   return (
-    <div className="purchase-search-dropdown absolute left-0 top-full mt-1 w-full min-w-[560px] bg-popover border border-border rounded-md shadow-lg z-[100] max-h-[420px] overflow-auto">
+    <div className={cn("purchase-search-dropdown absolute left-0 top-full mt-1 w-full min-w-[560px] bg-popover border border-border rounded-md shadow-lg z-[100] max-h-[420px] overflow-auto", className)}>
       {header ? <div className="p-2 border-b border-border">{header}</div> : null}
       {results.map((result, idx) => {
         const selected = idx === selectedIndex;
@@ -399,6 +402,7 @@ export function PurchaseToolbarSearchDropdown<T extends PurchaseSearchRow & { pr
                 </div>
               </div>
             </button>
+            {onAddAllVariants && (
             <button
               type="button"
               title="Add all variants of this product (each qty 1)"
@@ -414,6 +418,7 @@ export function PurchaseToolbarSearchDropdown<T extends PurchaseSearchRow & { pr
             >
               + All variants
             </button>
+            )}
           </div>
         );
       })}
