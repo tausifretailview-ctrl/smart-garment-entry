@@ -159,10 +159,10 @@ export async function startBillDispatch(
   staff: { name: string; employeeId?: string | null },
   now = new Date(),
 ): Promise<void> {
+  // Complete (30 Dec 2026): the staff name is optional.
   const name = staff.name.trim();
-  if (!name) throw new Error("Pick or type the staff name");
   await updateBill(client, orgId, saleId, "in_process", {
-    dispatch_staff: name,
+    dispatch_staff: name || null,
     dispatch_staff_id: staff.employeeId || null,
     dispatch_started_at: now.toISOString(),
     delivered_at: null,

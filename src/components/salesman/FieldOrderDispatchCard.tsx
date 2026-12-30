@@ -14,12 +14,13 @@ import { fieldInvoicePending, fieldOrderStage, type FieldOrderStageRow } from "@
  * 29 Dec 2026 (Tausif): the salesman follows four steps once the shop accepts the order:
  * Accepted → Pending in dispatch → Packing done → Dispatched (Dispatch is the last step; an old
  * Delivered reads Dispatched), with "Invoice pending" until the Sale Bill is made.
+ * 30 Dec 2026: the last step reads "Completed" (packing can be skipped).
  */
 const STEPS = [
   ["accepted", "Accepted"],
   ["waiting", "Pending in dispatch"],
   ["packed", "Packing done"],
-  ["dispatched", "Dispatched"],
+  ["dispatched", "Completed"],
 ] as const;
 const RANK = { waiting: 2, packed: 3, dispatched: 4, delivered: 4 } as const;
 

@@ -51,7 +51,7 @@ test("Dispatch: three tabs; accepted orders, invoice pending, Pack, Dispatch wit
   await expect(page.getByRole("heading", { name: "Dispatch" }).filter({ visible: true })).toBeVisible({ timeout: 60_000 });
 
   // Three tabs only.
-  await expect(page.getByRole("tab").filter({ visible: true })).toHaveText([/Pending/, /Packing done/, /Dispatched/]);
+  await expect(page.getByRole("tab").filter({ visible: true })).toHaveText([/Pending/, /Packing done/, /Completed/]);
 
   // Pending tab: the accepted order with its quantity and bill number.
   const row = page.getByTestId("dispatch-row").filter({ visible: true }).filter({ hasText: "SO/26-27/31" });
@@ -69,7 +69,13 @@ test("Dispatch: three tabs; accepted orders, invoice pending, Pack, Dispatch wit
   // The accepted order with no bill yet shows too, marked Invoice pending.
   const unbilled = page.getByTestId("dispatch-row").filter({ visible: true }).filter({ hasText: "SO/26-27/32" });
   await expect(unbilled.getByTestId("dispatch-invoice-pending")).toHaveText("Invoice pending");
-  await expect(row.getByRole("button", { name: "Dispatch SO/26-27/31" })).toHaveCount(0);
+  // Complete is offered on Pending too (packing can be skipped); not without the bill.
+  await unbilled.getByRole("button", { name: "Complete SO/26-27/32" }).click();
+  await expect(page.getByRole("dialog", { name: "Complete" })).toHaveCount(0);
+  const toast = page.getByRole("alertdialog", { name: "Invoice pending" });
+  await expect(toast).toBeVisible();
+  await toast.getByRole("button", { name: "OK" }).click();
+  await expect(toast).toHaveCount(0);
 
   // Pack: cartons and bundles (no boxes / packed by any more), then it moves to the Packing tab.
   await row.getByRole("button", { name: "Pack SO/26-27/31" }).click();
@@ -89,11 +95,11 @@ test("Dispatch: three tabs; accepted orders, invoice pending, Pack, Dispatch wit
   await page.getByTestId("dispatch-tab-packing").filter({ visible: true }).click();
   await expect(row.getByTestId("dispatch-status")).toHaveText("Packing done");
 
-  // Dispatch, pick the staff.
-  await row.getByRole("button", { name: "Dispatch SO/26-27/31" }).click();
-  const dialog = page.getByRole("dialog", { name: "Dispatch" });
-  await dialog.getByLabel("Dispatch staff").fill("ramesh");
-  await dialog.getByRole("button", { name: "Dispatch", exact: true }).click();
+  // Complete, pick the staff.
+  await row.getByRole("button", { name: "Complete SO/26-27/31" }).click();
+  const dialog = page.getByRole("dialog", { name: "Complete" });
+  await dialog.getByLabel("Staff (if needed)").fill("ramesh");
+  await dialog.getByRole("button", { name: "Complete", exact: true }).click();
   await expect.poll(() => orderUpdates().length).toBe(packCalls + 1);
   const start = orderUpdates().at(-1)!.body as Record<string, unknown>;
   expect(start).toMatchObject({ dispatch_status: "in_process", dispatch_staff: "RAMESH", dispatch_staff_id: "emp-1" });
@@ -101,9 +107,10 @@ test("Dispatch: three tabs; accepted orders, invoice pending, Pack, Dispatch wit
 
   // Dispatched tab: the last step, no Delivered button; Download opens the sale order print / PDF.
   await page.getByTestId("dispatch-tab-dispatched").filter({ visible: true }).click();
+  await expect(page.getByTestId("dispatch-tab-dispatched").filter({ visible: true })).toContainText("Completed");
   const row2 = page.getByTestId("dispatch-row").filter({ visible: true }).filter({ hasText: "SO/26-27/30" });
   await expect(row2.getByTestId("dispatch-staff")).toContainText("SURESH");
-  await expect(row2.getByTestId("dispatch-status")).toHaveText("Dispatched");
+  await expect(row2.getByTestId("dispatch-status")).toHaveText("Completed");
   await expect(row2.getByRole("button", { name: /delivered/i })).toHaveCount(0);
   await row2.getByRole("button", { name: "Download SO/26-27/30" }).click();
   await expect(page.getByRole("alertdialog").filter({ hasText: /Download PDF|Print/ }).first()).toBeVisible({ timeout: 15_000 });

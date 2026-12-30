@@ -17,13 +17,15 @@ export type DispatchStep = DispatchStatus | "packing";
  * Pending (accepted, waiting to be packed) → Packing done → Dispatched. An order shows on Pending
  * as soon as it is accepted, with "Invoice pending" until its Sale Bill is made. Rows marked
  * Delivered before this change sit on Dispatched.
+ * 30 Dec 2026 (Tausif): "Complete" finishes an order, packed or not, and the last tab and the
+ * status read "Completed" (database status in_process, as Dispatch wrote it).
  */
 export type DispatchTab = "pending" | "packing" | "dispatched";
 
 export const DISPATCH_TABS: ReadonlyArray<{ value: DispatchTab; label: string }> = [
   { value: "pending", label: "Pending" },
   { value: "packing", label: "Packing done" },
-  { value: "dispatched", label: "Dispatched" },
+  { value: "dispatched", label: "Completed" },
 ];
 
 /** Which of the three tabs a row is on (Dispatching and old Delivered rows are Dispatched). */
@@ -47,7 +49,7 @@ export function isUnbilledDispatchOrder(row: Pick<DispatchOrderRow, "kind" | "st
 }
 
 export function dispatchStatusLabel(s: string | null | undefined): string {
-  return s === "in_process" || s === "delivered" || s === "dispatched" ? "Dispatched" : s === "packing" ? "Packing done" : "Pending";
+  return s === "in_process" || s === "delivered" || s === "dispatched" ? "Completed" : s === "packing" ? "Packing done" : "Pending";
 }
 
 /** Which tab a row is on. */
@@ -234,11 +236,11 @@ export async function startDispatch(
   staff: { name: string; employeeId?: string | null },
   now = new Date(),
 ): Promise<void> {
+  // Complete (30 Dec 2026): the staff name is optional.
   const name = staff.name.trim();
-  if (!name) throw new Error("Pick or type the staff name");
   await update(db, orgId, orderId, {
     dispatch_status: "in_process",
-    dispatch_staff: name,
+    dispatch_staff: name || null,
     dispatch_staff_id: staff.employeeId || null,
     dispatch_started_at: now.toISOString(),
     delivered_at: null,
