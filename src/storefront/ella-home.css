@@ -307,7 +307,7 @@
   display: flex; align-items: center; justify-content: space-between;
   gap: 14px; flex-wrap: wrap; padding: 14px 0 clamp(18px, 2.4vw, 28px);
 }
-.en-chips { display: flex; gap: 10px; overflow-x: auto; padding: 4px 0; scrollbar-width: none; }
+.en-chips { display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden; padding: 4px 0; scrollbar-width: none; }
 .en-chips::-webkit-scrollbar { display: none; }
 .en-chip {
   flex: 0 0 auto; min-height: 44px; padding: 11px 18px; border-radius: 2px; cursor: pointer;
@@ -735,7 +735,7 @@
 .en-lookbook-hint { font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--en-muted); }
 .en-lookbook-rail {
   display: grid; grid-auto-flow: column; grid-auto-columns: min(68vw, 320px);
-  gap: clamp(12px, 1.6vw, 20px); overflow-x: auto; overscroll-behavior-x: contain;
+  gap: clamp(12px, 1.6vw, 20px); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory; scroll-padding-inline: var(--en-pad);
   padding: 4px var(--en-pad) 8px; scrollbar-width: none;
 }
