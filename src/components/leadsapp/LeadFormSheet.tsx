@@ -88,7 +88,8 @@ export function LeadFormSheet({ lead }: { lead?: Lead }) {
         closeSheet();
         say("Saved");
       } else {
-        putLead({ ...row, id, organization_id: orgId, closed_at: null, created_at: new Date().toISOString(), created_by: userId });
+        const now = new Date().toISOString();
+        putLead({ ...row, id, organization_id: orgId, closed_at: null, created_at: now, updated_at: now, created_by: userId });
         goAfterSheet(`lead/${id}`);
         say("Lead saved. Phone rings on the follow-up time.");
         if (hello && digits) setTimeout(() => openSheet({ kind: "wa", leadId: id, message: "hello" }), 220);

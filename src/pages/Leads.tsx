@@ -346,7 +346,7 @@ export default function Leads() {
             <TableHead className={INSIGHTS_NEUTRAL_TH}>Date</TableHead>
             <TableHead className={INSIGHTS_NEUTRAL_TH}>Customer</TableHead>
             <TableHead className={INSIGHTS_NEUTRAL_TH}>Requirement</TableHead>
-            <TableHead className={INSIGHTS_NEUTRAL_TH}>Source</TableHead>
+            <TableHead className={INSIGHTS_NEUTRAL_TH}>Mobile</TableHead>
             <TableHead className={cn(INSIGHTS_NEUTRAL_TH, "text-right")}>Value</TableHead>
             <TableHead className={INSIGHTS_NEUTRAL_TH}>Next follow-up</TableHead>
             <TableHead className={INSIGHTS_NEUTRAL_TH}>Staff</TableHead>
@@ -384,13 +384,15 @@ export default function Leads() {
                         ) : null}
                       </span>
                       <span className="block text-xs text-slate-500">
-                        {[l.mobile, l.email, l.city].filter(Boolean).join(" · ") || "No contact details"}
+                        {[l.email, l.city].filter(Boolean).join(" · ")}
                       </span>
                     </TableCell>
                     <TableCell className={cn(INSIGHTS_BODY_CELL, "max-w-[16rem] whitespace-normal text-sm leading-snug text-slate-700")}>
                       {l.requirement || <span className="text-slate-300">—</span>}
                     </TableCell>
-                    <TableCell className={cn(INSIGHTS_BODY_CELL, "whitespace-nowrap text-sm")}>{leadSourceLabel(l.source)}</TableCell>
+                    <TableCell className={cn(INSIGHTS_BODY_CELL, "whitespace-nowrap text-sm tabular-nums")} data-testid="lead-mobile">
+                      {l.mobile || <span className="text-slate-300">—</span>}
+                    </TableCell>
                     <TableCell className={INSIGHTS_BODY_CELL_NUM}>{money(l.expected_value)}</TableCell>
                     <TableCell className={cn(INSIGHTS_BODY_CELL, "whitespace-nowrap text-sm")} data-testid="lead-follow-up">
                       {isLeadActive(l.status) && l.follow_up_date ? (
