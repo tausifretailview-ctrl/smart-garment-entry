@@ -751,6 +751,8 @@ export default function SaleOrderDashboard() {
       String(a.order_number ?? "").localeCompare(String(b.order_number ?? ""), undefined, { numeric: true }),
   );
   const [confirmMergeOrders, setConfirmMergeOrders] = useState(false);
+  // Asked first: staff pressed "Merge into one Sale Bill" when they wanted one Sale Order (JINDAL, 30 Dec 2026).
+  const [confirmMergeBill, setConfirmMergeBill] = useState(false);
   const [mergingOrders, setMergingOrders] = useState(false);
   const handleMergeIntoOneOrder = async () => {
     if (!currentOrganization?.id) return;
@@ -1278,7 +1280,7 @@ export default function SaleOrderDashboard() {
                 size="sm"
                 data-testid="sale-order-merge-convert"
                 disabled={mergeIds.size < 2 || !!mergePickedProblem || conversionLoading}
-                onClick={() => void handleOpenConversion(mergeOrdersPicked)}
+                onClick={() => setConfirmMergeBill(true)}
               >
                 <ArrowRight className="h-4 w-4 mr-2" />
                 Merge into one Sale Bill
@@ -1634,6 +1636,49 @@ export default function SaleOrderDashboard() {
         orderId={historyOrderId}
         organizationId={currentOrganization?.id}
       />
+
+      <AlertDialog open={confirmMergeBill} onOpenChange={setConfirmMergeBill}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Make ONE Sale Bill for {mergePickedOldestFirst.length} orders?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2">
+                <p>
+                  {mergePickedOldestFirst.map((o) => o.order_number).join(" + ")} will be billed together on one Sale Bill
+                  {mergePickedOldestFirst[0]?.customer_name ? ` for ${mergePickedOldestFirst[0].customer_name}` : ""}. Both orders will show as billed after you save.
+                </p>
+                <p className="font-semibold text-slate-800">
+                  Only want to join the orders into one Sale Order (no bill now)? Press "Merge into one Sale Order" instead.
+                </p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="gap-2">
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <Button
+              variant="outline"
+              data-testid="sale-order-merge-bill-use-order"
+              onClick={() => {
+                setConfirmMergeBill(false);
+                setConfirmMergeOrders(true);
+              }}
+            >
+              <ClipboardList className="h-4 w-4 mr-2" />
+              Merge into one Sale Order
+            </Button>
+            <AlertDialogAction
+              data-testid="sale-order-merge-bill-confirm"
+              onClick={() => {
+                setConfirmMergeBill(false);
+                void handleOpenConversion(mergeOrdersPicked);
+              }}
+            >
+              <ArrowRight className="h-4 w-4 mr-2" />
+              Open one Sale Bill
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={confirmMergeOrders} onOpenChange={(open) => { if (!mergingOrders) setConfirmMergeOrders(open); }}>
         <AlertDialogContent>
