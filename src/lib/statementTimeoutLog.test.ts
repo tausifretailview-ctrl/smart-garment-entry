@@ -2,9 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/errorLogger", () => ({ logError: vi.fn() }));
 
+import { logError } from "@/lib/errorLogger";
+
 import {
   createTimeoutLogThrottle,
   describeQueryKey,
+  isPermissionDenied,
+  logIfPermissionDenied,
   MAX_TIMEOUT_LOGS_PER_HOUR,
   takeTimeoutLogSlot,
   TIMEOUT_LOG_GAP_MS,
@@ -37,5 +41,30 @@ describe("describeQueryKey", () => {
     expect(d.organizationId).toBe(org);
     expect(d.keyText).toContain("customer-ledger");
     expect(describeQueryKey(undefined).data).toBe("unknown");
+  });
+});
+
+describe("permission denied logging", () => {
+  it("knows a refused routine call", () => {
+    expect(isPermissionDenied({ code: "42501", message: "x" })).toBe(true);
+    expect(isPermissionDenied({ message: "permission denied for function get_customer_segment_counts" })).toBe(true);
+    expect(isPermissionDenied({ message: "Not authorized for this organization" })).toBe(true);
+    expect(isPermissionDenied({ code: "57014", message: "canceling statement due to statement timeout" })).toBe(false);
+    expect(isPermissionDenied(null)).toBe(false);
+  });
+
+  it("writes the routine and shop once a minute, skips other errors", () => {
+    const spy = vi.mocked(logError);
+    spy.mockClear();
+    logIfPermissionDenied("get_customer_segment_counts", "org-1", { code: "PGRST116", message: "no rows" });
+    expect(spy).not.toHaveBeenCalled();
+    logIfPermissionDenied("get_customer_segment_counts", "org-1", { code: "42501", message: "Not authorized" });
+    logIfPermissionDenied("get_customer_segment_counts", "org-1", { code: "42501", message: "Not authorized" });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0]).toMatchObject({
+      operation: "rpc_permission_denied",
+      organizationId: "org-1",
+      additionalContext: { data: "get_customer_segment_counts" },
+    });
   });
 });

@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { PurchaseDashboardSummary } from "@/utils/purchaseDashboardSummary";
+import { logIfPermissionDenied } from "@/lib/statementTimeoutLog";
 import {
   fetchPurchaseBillIdsMatchingLineItems,
   purchaseBillDisplaySupplierName,
@@ -304,6 +305,7 @@ async function fetchPurchaseBillsDashboardPageViaRpc(
     if (isPurchaseBillsPageRpcNotFoundError(error)) {
       markPurchaseBillsPageRpcUnavailable();
     }
+    logIfPermissionDenied("get_purchase_bills_dashboard_page", params.organizationId, error);
     throw error;
   }
 

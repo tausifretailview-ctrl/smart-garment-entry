@@ -82,3 +82,32 @@ export function logIfStatementTimeout(data: string, organizationId: string | nul
   if (!isStatementTimeout(error)) return;
   logStatementTimeout("read", [data, organizationId ?? null], error, { caught: true });
 }
+
+/** Postgres 42501: missing grant, or a shop guard refusing a login that isn't a member. */
+export function isPermissionDenied(error: unknown): boolean {
+  const e = (error ?? {}) as { code?: unknown; message?: unknown };
+  if (e.code === "42501") return true;
+  const msg = typeof e.message === "string" ? e.message : "";
+  return /permission denied|not authorized for this organization/i.test(msg);
+}
+
+const deniedThrottle = createTimeoutLogThrottle();
+
+/**
+ * "Permission denied" from a database routine was never written down, so we could not tell which
+ * login and shop it was (Lovable flagged get_purchase_bills_dashboard_page and
+ * get_customer_segment_counts, 30 Dec 2026; both are granted, so it is the shop guard).
+ * Logged as `rpc_permission_denied` with the routine and shop id, same throttle as timeouts.
+ */
+export function logIfPermissionDenied(rpc: string, organizationId: string | null | undefined, error: unknown): void {
+  if (!isPermissionDenied(error)) return;
+  if (!takeTimeoutLogSlot(deniedThrottle, rpc, Date.now())) return;
+  void logError(
+    {
+      operation: "rpc_permission_denied",
+      organizationId: organizationId ?? undefined,
+      additionalContext: { data: rpc },
+    },
+    error,
+  );
+}
