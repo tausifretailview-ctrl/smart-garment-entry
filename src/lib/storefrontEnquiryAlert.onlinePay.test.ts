@@ -29,3 +29,15 @@ describe("unpaid online order in the Enquiries tab", () => {
     expect(isUnpaidWebsiteOrder({ kind: "order", status: "new" })).toBe(false);
   });
 });
+
+import { onlinePayOrderUpdateAlert } from "./storefrontEnquiryAlert";
+
+describe("online-pay order update alert", () => {
+  const msg = "STORE ORDER · A x1 · Total ₹3,500 · Pay ₹3,500 online";
+  it("tells the shop when paid, or when the payment page failed and it became Booked", () => {
+    expect(onlinePayOrderUpdateAlert({ id: "1", message: msg, online_paid_amount: 3500, status: "new" })).toBe("paid");
+    expect(onlinePayOrderUpdateAlert({ id: "1", message: msg, online_paid_amount: null, status: "new" })).toBe("booked");
+    expect(onlinePayOrderUpdateAlert({ id: "1", message: msg, online_paid_amount: null, status: "awaiting_payment" })).toBe(null);
+    expect(onlinePayOrderUpdateAlert({ id: "1", message: "STORE ORDER · A x1 · UPI ref 1", status: "new" })).toBe(null);
+  });
+});

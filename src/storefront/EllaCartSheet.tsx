@@ -473,13 +473,13 @@ export function EllaCartSheet({
         setLinkFailed(!url);
         if (!url) {
           // No payment page at all: the shop gets it as Booked and the shopper pays by QR.
-          if (result.awaitingPayment) {
-            await markStorefrontOrderUnpaid({
-              slug,
-              customerPhone: checked.value.customerPhone,
-              message: checked.value.message ?? message,
-            });
-          }
+          // Always tell the server, also for an order already saved as Booked: that update is what
+          // pops the "New website order" alert in the ERP (the INSERT alert waits for payment).
+          await markStorefrontOrderUnpaid({
+            slug,
+            customerPhone: checked.value.customerPhone,
+            message: checked.value.message ?? message,
+          });
           onCartChange([]);
         }
         setStep("done");

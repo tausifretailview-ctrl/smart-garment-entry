@@ -32,8 +32,7 @@ import {
   type SupplierBalanceMapForOrg,
 } from "@/utils/supplierBalanceUtils";
 import { fetchSupplierDirectory } from "@/utils/fetchAllRows";
-import { everyRow } from "@/lib/data/everyRow";
-import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
+import { fetchAllRows, fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import {
   hasUnexplainedBillPaymentDrift,
   type BillPaymentDriftRow,
@@ -369,15 +368,15 @@ export function SupplierLedger({
   const { data: supplierBillPaymentDrift } = useQuery({
     queryKey: ["supplier-bill-payment-voucher-drift", organizationId],
     queryFn: async () => {
-      const { data, error } = await everyRow(
+      // The view has no "id" column, so everyRow (which adds .order("id")) failed on every call
+      // and the warning never showed. Page by bill_id instead: one row per bill, so it is unique.
+      const drifts = (await fetchAllRows(() =>
         supabase
           .from("supplier_bill_payment_voucher_drift" as any)
           .select("bill_id, drift_amount")
           .eq("organization_id", organizationId)
-          .order("bill_id"),
-      );
-      if (error) throw error;
-      const drifts = (data ?? []) as unknown as BillPaymentDriftRow[];
+          .order("bill_id") as any,
+      )) as unknown as BillPaymentDriftRow[];
       if (drifts.length === 0) return false;
       // A bill paid part by CN, part by cash is right: the CN has no payment voucher.
       const returns = await fetchInIdBatches<PurchaseReturnLinkedRow>(drifts.map((d) => d.bill_id), (ids) =>
