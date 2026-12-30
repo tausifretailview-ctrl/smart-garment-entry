@@ -432,8 +432,7 @@
   transform: translateX(-130%);
 }
 .street-store.zari-store .st-flag {
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  /* no backdrop blur: the flag is 92% white anyway, and blurs inside sideways rows make iPhone scrolling heavy */
   background: rgba(255, 255, 255, 0.92);
   border-radius: 999px;
   font-weight: 600;

@@ -2219,3 +2219,13 @@ body.ella-root.street-root { overflow-x: clip; }
   .street-store .st-footer-link { font-size: 16px; }
   .street-store .st-footer-base { font-size: 14px; }
 }
+
+/* Phones and tablets: rows glide freely, no snapping to a card. With snapping, a thumb swipe up that
+   drifts a few pixels sideways starts a snap that keeps the row moving, and iPhone gives the next
+   swipe to that still-moving row, so the page seems stuck on the cards. (Product photos on the
+   product page keep their snap.) */
+@media (hover: none) and (pointer: coarse) {
+  .street-store .st-rail,
+  .street-store .st-cats-rail,
+  .street-store .st-reel-rail { scroll-snap-type: none; }
+}
