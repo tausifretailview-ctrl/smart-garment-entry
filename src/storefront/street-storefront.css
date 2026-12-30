@@ -438,6 +438,11 @@ body.ella-root.street-root { overflow-x: clip; }
   opacity: 0.85;
 }
 
+/* Sideways rows (products, categories, videos, photos): "overflow-y: hidden" on each one.
+   "overflow-x: auto" alone makes the row a scroll box both ways; on iPhone (Safari and the
+   Instagram/WhatsApp in-app browsers) a row whose height ends in a fraction of a pixel then counts
+   as 1px scrollable up and down, so an up/down swipe that starts on the cards moves the row, not
+   the page, and the page feels stuck. Hidden keeps up/down swipes for the page. */
 .street-store .st-rail {
   display: grid;
   gap: 10px;
@@ -445,6 +450,8 @@ body.ella-root.street-root { overflow-x: clip; }
   grid-auto-flow: column;
   margin: 0 calc(var(--st-gutter) * -1);
   overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
   padding: 0 var(--st-gutter) 6px;
   scroll-snap-type: x proximity;
   scrollbar-width: none;
@@ -644,6 +651,7 @@ body.ella-root.street-root { overflow-x: clip; }
   grid-auto-columns: 100%;
   grid-auto-flow: column;
   overflow-x: auto;
+  overflow-y: hidden;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
 }
@@ -1202,6 +1210,8 @@ body.ella-root.street-root { overflow-x: clip; }
   grid-auto-flow: column;
   margin: 0 calc(var(--st-gutter) * -1);
   overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
   padding: 0 var(--st-gutter) 6px;
   scroll-padding-left: var(--st-gutter);
   scroll-snap-type: x mandatory;
@@ -1514,6 +1524,7 @@ body.ella-root.street-root { overflow-x: clip; }
   gap: 8px;
   margin-bottom: 18px;
   overflow-x: auto;
+  overflow-y: hidden;
   padding-bottom: 4px;
   scrollbar-width: none;
 }
@@ -1870,6 +1881,8 @@ body.ella-root.street-root { overflow-x: clip; }
   grid-auto-columns: 62%;
   grid-auto-flow: column;
   overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
   padding: 0 var(--st-gutter) 6px;
   margin: 0 calc(var(--st-gutter) * -1);
   scroll-padding: 0 var(--st-gutter);
