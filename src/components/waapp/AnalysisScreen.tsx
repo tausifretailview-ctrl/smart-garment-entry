@@ -7,6 +7,8 @@ import { CAMPAIGN_LIST_LIMIT, useBulkCampaigns, type BulkCampaign } from "@/comp
 import { countByGroup, FAILED_SAMPLE, fetchDayStats, fetchFailed } from "@/lib/data/waApp";
 import { changeText, countReasons, dayColumns, dayText, num, percent, periodDays, sumStats, whyNotSent, type DayStat, type Period, type Totals } from "@/lib/waApp";
 import { useWaApp } from "./WaAppContext";
+import { ScopePill } from "./ScopeSheet";
+import { readShops, scopeKey } from "@/lib/waAppScope";
 import { Bubbles, Loading, Retry, ShareRow } from "./bits";
 import { MessageColumns } from "./charts";
 import { campaignWhen } from "./bulkParts";
@@ -70,10 +72,10 @@ function HowFar({ t }: { t: Totals }) {
   );
 }
 
-function ShopsTable({ rows }: { rows: { id: string; name: string; t: Totals }[] }) {
+function ShopsTable({ rows, every }: { every: boolean; rows: { id: string; name: string; t: Totals }[] }) {
   return (
     <section className="la-panel" data-testid="wa-shops-table">
-      <h2 style={{ marginBottom: 10 }}>My shops</h2>
+      <h2 style={{ marginBottom: 10 }}>{every ? "Every shop" : "My shops"}</h2>
       <table className="la-table">
         <thead>
           <tr>
@@ -98,12 +100,15 @@ function ShopsTable({ rows }: { rows: { id: string; name: string; t: Totals }[] 
   );
 }
 
-const ofShop = (rows: DayStat[] | undefined, id: string, from: string, to: string) => (rows ?? []).filter((d) => d.organization_id === id && d.stat_date >= from && d.stat_date <= to);
+const ofShops = (rows: DayStat[] | undefined, ids: ReadonlySet<string>, from: string, to: string) => (rows ?? []).filter((d) => ids.has(d.organization_id) && d.stat_date >= from && d.stat_date <= to);
 
 function BillsAnalysis({ days }: { days: Period }) {
-  const { orgId, today, groupShops, go } = useWaApp();
+  const { scope, today, go } = useWaApp();
   const p = periodDays(today, days);
-  const shopIds = useMemo(() => (groupShops.length > 1 ? groupShops.map((s) => s.id) : [orgId]), [groupShops, orgId]);
+  const all = scope.may.logs;
+  const shopIds = useMemo(() => all.map((s) => s.id), [all]);
+  const ids = readShops(scope, "logs");
+  const key = scopeKey(ids);
   const stats = useQuery({
     queryKey: ["wa-app", "analysis", shopIds.join(","), p.prevFrom, p.to],
     queryFn: () => fetchDayStats(shopIds, p.prevFrom, p.to),
@@ -111,19 +116,21 @@ function BillsAnalysis({ days }: { days: Period }) {
   });
   const from = new Date(`${p.from}T00:00:00`).toISOString();
   const to = new Date(`${p.to}T23:59:59.999`).toISOString();
-  const mine = useMemo(() => ofShop(stats.data, orgId, p.from, p.to), [stats.data, orgId, p.from, p.to]);
+  const shown = useMemo(() => new Set(scope.logs.map((s) => s.id)), [scope.logs]);
+  const mine = useMemo(() => ofShops(stats.data, shown, p.from, p.to), [stats.data, shown, p.from, p.to]);
   const now = useMemo(() => sumStats(mine), [mine]);
-  const before = useMemo(() => sumStats(ofShop(stats.data, orgId, p.prevFrom, p.prevTo)), [stats.data, orgId, p.prevFrom, p.prevTo]);
+  const before = useMemo(() => sumStats(ofShops(stats.data, shown, p.prevFrom, p.prevTo)), [stats.data, shown, p.prevFrom, p.prevTo]);
   const columns = useMemo(() => dayColumns(mine, p.from, p.to, days === 90 ? 7 : 1), [mine, p.from, p.to, days]);
   const kinds = useQuery({
-    queryKey: ["wa-app", "kinds", orgId, from, to],
-    queryFn: () => countByGroup(orgId, from, to),
-    enabled: now.out > 0,
+    queryKey: ["wa-app", "kinds", key, from, to],
+    queryFn: () => countByGroup(ids ?? [], from, to),
+    // Counted in the logs: too much to count for every shop on Ezzy ERP.
+    enabled: now.out > 0 && ids !== null,
     staleTime: 5 * 60_000,
   });
   const failed = useQuery({
-    queryKey: ["wa-app", "failed", orgId, from, to],
-    queryFn: () => fetchFailed(orgId, from, to),
+    queryKey: ["wa-app", "failed", key, from, to],
+    queryFn: () => fetchFailed(ids, from, to),
     enabled: now.failed > 0,
     staleTime: 60_000,
   });
@@ -131,12 +138,15 @@ function BillsAnalysis({ days }: { days: Period }) {
 
   if (stats.isPending) return <Loading />;
   if (stats.isError && !stats.data) return <Retry text="Could not load the numbers. Check the internet." onRetry={() => void stats.refetch()} />;
-  const shops = groupShops.length > 1 ? groupShops.map((s) => ({ id: s.id, name: s.name, t: sumStats(ofShop(stats.data, s.id, p.from, p.to)) })).sort((a, b) => b.t.out - a.t.out) : [];
+  const shops =
+    all.length > 1 && !(scope.every && !scope.all)
+      ? all.map((s) => ({ id: s.id, name: s.name, t: sumStats(ofShops(stats.data, new Set([s.id]), p.from, p.to)) })).sort((a, b) => b.t.out - a.t.out).filter((s) => !scope.every || s.t.all > 0)
+      : [];
   if (now.all === 0) {
     return (
       <>
         <Empty title="No messages in these days" text="Pick a longer time, or send a bill on WhatsApp to see it here." />
-        {shops.some((s) => s.t.all > 0) && <ShopsTable rows={shops} />}
+        {shops.some((s) => s.t.all > 0) && <ShopsTable rows={shops} every={scope.every} />}
       </>
     );
   }
@@ -193,7 +203,7 @@ function BillsAnalysis({ days }: { days: Period }) {
           </button>
         </section>
       )}
-      {shops.length > 1 && <ShopsTable rows={shops} />}
+      {shops.length > 1 && <ShopsTable rows={shops} every={scope.every} />}
     </>
   );
 }
@@ -260,9 +270,11 @@ function BulkAnalysis({ days }: { days: Period }) {
 
 /** How the messages did: 7, 30 or 90 days, bills or bulk. */
 export function AnalysisScreen() {
-  const { access } = useWaApp();
+  const { scope, access } = useWaApp();
   const [params, setParams] = useSearchParams();
-  const days: Period = params.get("days") === "7" ? 7 : params.get("days") === "90" ? 90 : 30;
+  // Every shop on Ezzy ERP: 90 days (and the 90 before) are too many rows for a phone.
+  const periods = scope.every && scope.all ? PERIODS.filter((x) => x.id !== 90) : PERIODS;
+  const days: Period = periods.find((x) => String(x.id) === params.get("days"))?.id ?? 30;
   const both = access.logs && access.bulk;
   const bulk = !access.logs || (both && params.get("of") === "bulk");
   const set = (key: string, value: string) => {
@@ -274,7 +286,10 @@ export function AnalysisScreen() {
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }} data-testid="wa-analysis">
       <header style={{ flexShrink: 0, padding: "calc(env(safe-area-inset-top, 0px) + 16px) 16px 0" }}>
-        <h1 className="la-h1">Analysis</h1>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 40 }}>
+          <h1 className="la-h1">Analysis</h1>
+          <ScopePill />
+        </div>
         {both && (
           <div className="la-seg wa-seg-text" style={{ marginTop: 12 }} role="group" aria-label="Which messages">
             <button type="button" aria-pressed={!bulk} onClick={() => set("of", "")}>
@@ -285,8 +300,8 @@ export function AnalysisScreen() {
             </button>
           </div>
         )}
-        <div className="la-grid-3" style={{ marginTop: 10 }} role="group" aria-label="Days">
-          {PERIODS.map((x) => (
+        <div className="la-grid-3" style={{ marginTop: 10, gridTemplateColumns: `repeat(${periods.length}, minmax(0, 1fr))` }} role="group" aria-label="Days">
+          {periods.map((x) => (
             <button key={x.id} type="button" className="la-chip" aria-pressed={days === x.id} onClick={() => set("days", x.id === 30 ? "" : String(x.id))}>
               {x.label}
             </button>

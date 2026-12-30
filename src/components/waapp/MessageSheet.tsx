@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCheck, Clock3, FileText, Link2, MessageCircle, RotateCw } from "lucide-react";
+import { Check, CheckCheck, Clock3, FileText, Link2, MessageCircle, RotateCw, Store } from "lucide-react";
 import { WaIcon } from "@/components/leadsapp/bits";
 import { rupees } from "@/lib/leadsApp";
 import { fetchMessage, markSentAgain, savedBill, type MessageAbout, type MessageRow } from "@/lib/data/waApp";
@@ -9,6 +9,7 @@ import { chatPath } from "@/lib/waInbox";
 import { overlaysClosed } from "@/lib/overlayBack";
 import { sendWaitingBill } from "@/lib/whatsappWaitingBills";
 import { useWaApp } from "./WaAppContext";
+import { chatAddress } from "@/lib/waAppScope";
 import { Loading, Ticks, WaSheet, WaText } from "./bits";
 
 function Step({ icon, label, at, on, today }: { icon: React.ReactNode; label: string; at: string | null; on: boolean; today: string }) {
@@ -26,7 +27,7 @@ function Step({ icon, label, at, on, today }: { icon: React.ReactNode; label: st
 
 /** One message as the customer got it, how far it went, and why it did not go. */
 export function MessageSheet({ row, about, onClose }: { row: MessageRow; about?: MessageAbout; onClose: () => void }) {
-  const { orgId, access, today, go, say, sendAgain, shopNumber, shopLink } = useWaApp();
+  const { scope, orgId, access, today, go, say, sendAgain, shopNumber, shopLink } = useWaApp();
   const queryClient = useQueryClient();
   const [sending, setSending] = useState(false);
   const detail = useQuery({ queryKey: ["wa-app", "message", row.id], queryFn: () => fetchMessage(row.id), staleTime: 15_000 });
@@ -43,6 +44,10 @@ export function MessageSheet({ row, about, onClose }: { row: MessageRow; about?:
   const loggedOut = shopNumber.kind === "own" && shopLink.loggedOut;
   // Only what the database itself has as failed can be sent again (the computer's rule).
   const canSend = access.manage && failed && row.status === "failed";
+  // With all shops on the screen, sending again and linking are done in the shop itself.
+  const shop = scope.all ? scope.choices.find((s) => s.id === row.organization_id) : undefined;
+  const hasInbox = scope.inbox.some((s) => s.id === row.organization_id);
+  const openShop = !!shop && failed && !scope.every;
 
   const done = () => {
     for (const key of [["wa-app", "messages"], ["wa-app", "latest"], ["wa-app", "days"], ["whatsapp-waiting-bills", orgId]]) void queryClient.invalidateQueries({ queryKey: key });
@@ -74,16 +79,22 @@ export function MessageSheet({ row, about, onClose }: { row: MessageRow; about?:
       testId="wa-message-sheet"
       footer={
         <>
-          {access.inbox ? (
-            <button type="button" className="la-cta-2" style={canSend ? undefined : { flex: 1 }} onClick={() => (onClose(), void overlaysClosed().then(() => go(chatPath(chatNumber(row.phone_number)))))}>
+          {hasInbox ? (
+            <button type="button" className="la-cta-2" style={canSend || openShop ? undefined : { flex: 1 }} onClick={() => (onClose(), void overlaysClosed().then(() => go(chatAddress(scope, chatPath(chatNumber(row.phone_number)), row.organization_id))))}>
               <MessageCircle size={20} />
               Open chat
             </button>
           ) : (
-            <a className="la-cta-2" style={canSend ? undefined : { flex: 1 }} href={`https://wa.me/${chatNumber(row.phone_number)}`} target="_blank" rel="noreferrer">
+            <a className="la-cta-2" style={canSend || openShop ? undefined : { flex: 1 }} href={`https://wa.me/${chatNumber(row.phone_number)}`} target="_blank" rel="noreferrer">
               <WaIcon size={20} />
               Open chat
             </a>
+          )}
+          {openShop && (
+            <button type="button" className="la-cta la-grow" onClick={() => (onClose(), void overlaysClosed().then(() => scope.choose(shop.id, "messages?show=failed")))}>
+              <Store size={20} />
+              <span className="la-one">Open {shop.name}</span>
+            </button>
           )}
           {canSend &&
             (loggedOut ? (
@@ -103,6 +114,12 @@ export function MessageSheet({ row, about, onClose }: { row: MessageRow; about?:
       <div className="la-muted" style={{ marginTop: -4, fontSize: 15.5 }}>
         {[about?.name ? phone : null, [kind, about?.number].filter(Boolean).join(" "), about?.amount ? rupees(about.amount) : null].filter(Boolean).join(" · ")}
       </div>
+      {shop && (
+        <div className="wa-shop-line" style={{ fontSize: 15 }}>
+          <Store size={16} aria-hidden="true" />
+          <span className="la-one">{shop.name}</span>
+        </div>
+      )}
 
       {failed && reason ? (
         <div className="wa-tone-bad" style={{ display: "flex", gap: 12, marginTop: 14, padding: 14, borderRadius: 18, background: "#FDEAE7" }} data-testid="wa-why">

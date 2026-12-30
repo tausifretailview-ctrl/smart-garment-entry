@@ -10,6 +10,8 @@ import { isMenuPermissionGranted } from "@/lib/menuPermissions";
 
 export const WA_APP_NAME = "Ezzy Messages";
 export const waAppHomePath = (slug: string) => `/${String(slug ?? "").trim()}/whatsapp-app`;
+/** In place of a shop: the software owner's view of every shop, /platform-admin/whatsapp-app. */
+export const WA_OWNER_SLUG = "platform-admin";
 export const waAppLoginPath = (slug: string) => `/${String(slug ?? "").trim()}/whatsapp-app-login`;
 
 // ── Who may use what ───────────────────────────────────────────────────────────────────────

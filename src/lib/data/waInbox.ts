@@ -1,8 +1,9 @@
 import { supabase } from "@/integrations/supabase/client";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
+import { ofShops } from "@/lib/data/waApp";
 import { chatNumber } from "@/lib/waApp";
-import { shopInboxItems, tenDigits, chatPath, cleanChatName, type InboxItem, type ShopChatRow, type ShopMessage, type ShopReplyRow, type ShopSentRow } from "@/lib/waInbox";
+import { shopInboxItems, nameKey, tenDigits, chatPath, cleanChatName, type InboxItem, type ShopChatRow, type ShopMessage, type ShopReplyRow, type ShopSentRow } from "@/lib/waInbox";
 import { getEdgeFunctionErrorMessage } from "@/utils/edgeFunctionError";
 import { fetchUnreadCountByConversation, WHATSAPP_INBOUND_REPLY_TYPES } from "@/utils/whatsappInboxUnread";
 
@@ -13,43 +14,42 @@ import { fetchUnreadCountByConversation, WHATSAPP_INBOUND_REPLY_TYPES } from "@/
 
 export const INBOX_REPLIES = 300;
 
-const orgChats = "id, customer_phone, customer_name, last_message_at";
+const orgChats = "id, organization_id, customer_phone, customer_name, last_message_at";
 
-/** The shop's own names for these numbers (Customer Master). */
-async function fetchNames(orgId: string, phones: readonly string[]): Promise<Map<string, string>> {
+/** The shops' own names for these numbers (Customer Master), by `nameKey`. */
+async function fetchNames(shops: readonly string[], phones: readonly string[]): Promise<Map<string, string>> {
   const forms = phones.flatMap((p) => {
     const ten = tenDigits(p);
     return ten.length === 10 ? [ten, `91${ten}`, `+91${ten}`] : [];
   });
-  const rows = await fetchInIdBatches<{ id: string; customer_name: string | null; phone: string | null }>(forms, (batch) =>
-    supabase.from("customers").select("id, customer_name, phone").eq("organization_id", orgId).is("deleted_at", null).in("phone", batch).order("id"),
+  const rows = await fetchInIdBatches<{ id: string; organization_id: string; customer_name: string | null; phone: string | null }>(forms, (batch) =>
+    ofShops(supabase.from("customers").select("id, organization_id, customer_name, phone"), shops).is("deleted_at", null).in("phone", batch).order("id"),
   ).catch(() => []);
   const names = new Map<string, string>();
   for (const r of rows) {
     const name = cleanChatName(r.customer_name, r.phone ?? "");
-    if (name && !names.has(tenDigits(r.phone))) names.set(tenDigits(r.phone), name);
+    const key = nameKey(r.organization_id, r.phone);
+    if (name && !names.has(key)) names.set(key, name);
   }
   return names;
 }
 
-/** Customers who wrote to the shop's number, from its latest `limit` replies. */
-export async function fetchShopInbox(orgId: string, limit = INBOX_REPLIES): Promise<{ items: InboxItem[]; more: boolean }> {
-  const [{ data, error }, unread] = await Promise.all([
-    supabase
-      .from("whatsapp_messages")
-      .select("conversation_id, message_type, message_text, sent_at")
-      .eq("organization_id", orgId)
+/** Customers who wrote to the number of these shops, from the latest `limit` replies of all together. */
+export async function fetchShopInbox(shops: readonly string[], limit = INBOX_REPLIES): Promise<{ items: InboxItem[]; more: boolean }> {
+  const [{ data, error }, ...counts] = await Promise.all([
+    ofShops(supabase.from("whatsapp_messages").select("conversation_id, message_type, message_text, sent_at"), shops)
       .eq("direction", "inbound")
       .in("message_type", [...WHATSAPP_INBOUND_REPLY_TYPES])
       .order("sent_at", { ascending: false })
       .limit(limit),
-    fetchUnreadCountByConversation(orgId),
+    ...shops.map(fetchUnreadCountByConversation),
   ]);
   if (error) throw error;
+  const unread: Record<string, number> = Object.assign({}, ...counts);
   const replies = (data ?? []) as ShopReplyRow[];
   const ids = [...new Set(replies.map((r) => r.conversation_id))];
   if (ids.length === 0) return { items: [], more: false };
-  const chats = await fetchInIdBatches<ShopChatRow>(ids, (batch) => supabase.from("whatsapp_conversations").select(orgChats).eq("organization_id", orgId).in("id", batch).order("id"));
+  const chats = await fetchInIdBatches<ShopChatRow>(ids, (batch) => ofShops(supabase.from("whatsapp_conversations").select(orgChats), shops).in("id", batch).order("id"));
 
   // The shop's own later message is read only for chats where one was sent.
   const lastReply = new Map<string, string>();
@@ -66,7 +66,7 @@ export async function fetchShopInbox(orgId: string, limit = INBOX_REPLIES): Prom
         .in("conversation_id", batch)
         .order("id"),
     ),
-    fetchNames(orgId, chats.map((c) => c.customer_phone)),
+    fetchNames(shops, chats.map((c) => c.customer_phone)),
   ]);
   return { items: shopInboxItems({ chats, replies, sent, unread, names }), more: replies.length >= limit };
 }
@@ -112,8 +112,8 @@ export async function findPeople(orgId: string, typed: string, rows = 40): Promi
 }
 
 /** People found by a search as lines of the Inbox, for customers who have not written yet. */
-export const peopleItems = (people: readonly Person[]): InboxItem[] =>
-  people.map((p) => ({ key: `person-${p.key}`, source: "shop", to: chatPath(p.phone), phone: p.phone, name: p.name, preview: "", mine: null, at: "", unread: 0, tags: [], silent: true }));
+export const peopleItems = (people: readonly Person[], shop: string): InboxItem[] =>
+  people.map((p) => ({ key: `person-${p.key}`, shop, source: "shop", to: chatPath(p.phone), phone: p.phone, name: p.name, preview: "", mine: null, at: "", unread: 0, tags: [], silent: true }));
 
 // ── One chat ───────────────────────────────────────────────────────────────────────────────
 
@@ -127,12 +127,12 @@ export async function fetchShopChat(orgId: string, phone: string, limit = CHAT_P
   const forms = [...new Set([digits, chatNumber(digits), tenDigits(digits)])].filter(Boolean);
   const [{ data: chats, error }, names] = await Promise.all([
     supabase.from("whatsapp_conversations").select(orgChats).eq("organization_id", orgId).in("customer_phone", forms).order("last_message_at", { ascending: false }).limit(5),
-    fetchNames(orgId, [digits]),
+    fetchNames([orgId], [digits]),
   ]);
   if (error) throw error;
   const rows = (chats ?? []) as ShopChatRow[];
   const ids = rows.map((c) => c.id);
-  const name = names.get(tenDigits(digits)) ?? rows.map((c) => cleanChatName(c.customer_name, digits)).find(Boolean) ?? null;
+  const name = names.get(nameKey(orgId, digits)) ?? rows.map((c) => cleanChatName(c.customer_name, digits)).find(Boolean) ?? null;
   if (ids.length === 0) return { ids, phone: chatNumber(digits), name, messages: [], more: false };
   const { data, error: failed } = await supabase
     .from("whatsapp_messages")

@@ -9,11 +9,11 @@ import { WaSheet } from "./bits";
  * message, or (Home, Messages) a choice between them. Not shown for what this login may not send.
  */
 export function NewMessageButton({ kind, alone }: { kind: "all" | "chat" | "bulk"; alone?: boolean }) {
-  const { access, go } = useWaApp();
+  const { scope, access, go } = useWaApp();
   const [ask, setAsk] = useState(false);
   const chat = access.inbox && kind !== "bulk";
   const bulk = access.bulk && kind !== "chat";
-  if (!chat && !bulk) return null;
+  if (scope.every || (!chat && !bulk)) return null;
   const open = (sub: string) => {
     setAsk(false);
     void overlaysClosed().then(() => go(sub));

@@ -99,6 +99,8 @@ async function whatsAppServer(page: Page, backend: MockBackend, start: { shop?: 
       if (action === "logout") server[key] = { status: "logged_out" };
       return server[key];
     };
+    // The software owner's list of shops whose link is down.
+    if (body.action === "platform-link-alerts") return route.fulfill({ json: { alerts: [{ organizationId: OTHER_SHOP, integrationOn: true }] } });
     if (fn === "whatsapp-gateway-proxy") return route.fulfill({ json: link("shop", String(body.action)) });
     if (fn === "send-whatsapp" && body.inboxReply) {
       if (server.refuse) {
@@ -109,11 +111,12 @@ async function whatsAppServer(page: Page, backend: MockBackend, start: { shop?: 
       // As the real server: the chat and the message are saved there.
       const phone = String(body.phone).replace(/\D/g, "");
       const chats = (backend.tables.whatsapp_conversations ??= []);
-      let chat = chats.find((c) => c.customer_phone === phone);
-      if (!chat) chats.push((chat = conversation(`v-${phone}`, phone, null, at(0, "16:30"))));
+      const from = { organization_id: body.organizationId };
+      let chat = chats.find((c) => c.customer_phone === phone && c.organization_id === body.organizationId);
+      if (!chat) chats.push((chat = { ...conversation(`v-${phone}`, phone, null, at(0, "16:30")), ...from }));
       chat.last_message_at = at(0, "16:30");
       const wamid = `sent-${server.calls.length}`;
-      (backend.tables.whatsapp_messages ??= []).unshift(chatMessage(wamid, String(chat.id), "outbound", at(0, "16:30"), String(body.message), { wamid }));
+      (backend.tables.whatsapp_messages ??= []).unshift(chatMessage(wamid, String(chat.id), "outbound", at(0, "16:30"), String(body.message), { wamid, ...from }));
       return route.fulfill({ json: { success: true, messageId: wamid } });
     }
     if (fn === "send-whatsapp") return route.fulfill({ json: { success: true } });
@@ -210,9 +213,9 @@ function shop(backend: MockBackend, opts: { bulk?: boolean; role?: string } = {}
   backend.onRpc("get_org_public_info", () => ({ id: E2E_ORG_ID, name: "Demo Fashion", slug: E2E_ORG_SLUG, settings: {}, business_name: "Demo Fashion", bill_barcode_settings: {} }));
 }
 
-const open = async (page: Page, path = "", time = "16:30") => {
+const open = async (page: Page, path = "", time = "16:30", home = HOME) => {
   await page.clock.setFixedTime(new Date(`${istToday()}T${time}:00+05:30`));
-  await page.goto(`${HOME}${path}`);
+  await page.goto(`${home}${path}`);
 };
 
 test("owner: Home shows today, Messages finds a failed one with its reason, Analysis explains the month", async ({ page, backend }) => {
@@ -588,24 +591,242 @@ test("login: asks for the shop's login in the app's own look, and goes back into
   await shot(page, "25_settings");
 });
 
-test("group owner: each shop's messages today, and a shop that is logged out", async ({ page, backend }) => {
-  shop(backend);
-  await whatsAppServer(page, backend);
-  const second = { ...backend.tables.organizations[0], id: OTHER_SHOP, name: "Demo Kids Wear", slug: "demo-kids", organization_number: 2 };
+/** A second shop of the same login, with its own messages and chats. */
+function secondShop(backend: MockBackend, opts: { role?: string; linked?: boolean } = {}) {
+  const second: Row = { ...backend.tables.organizations[0], id: OTHER_SHOP, name: "Demo Kids Wear", slug: "demo-kids", organization_number: 2 };
+  const of = { organization_id: OTHER_SHOP };
   backend.tables.organizations.push(second);
-  backend.tables.organization_members.push({ id: "m2", organization_id: OTHER_SHOP, user_id: E2E_USER_ID, role: "admin", organizations: second });
-  backend.addRows("whatsapp_message_stats", [-2, -1, 0].map((d) => stat(OTHER_SHOP, d, 2, 6, 10, 0)));
-  backend.addRows("whatsapp_api_settings", [{ id: "was2", organization_id: OTHER_SHOP, is_active: true, send_provider: "builtin", builtin_status: "logged_out", builtin_connected_number: "919876500033" }]);
-  backend.onRpc("get_sibling_shops", () => [{ id: OTHER_SHOP, organization_id: OTHER_SHOP, name: "Demo Kids Wear", slug: "demo-kids" }]);
+  backend.tables.organization_members.push({ id: "m2", organization_id: OTHER_SHOP, user_id: E2E_USER_ID, role: opts.role ?? "admin", organizations: second });
+  const publicInfo = backend.rpcHandlers.get_org_public_info;
+  backend.onRpc("get_org_public_info", (args) => (args.p_slug === "demo-kids" ? { id: OTHER_SHOP, name: second.name, slug: second.slug, settings: {}, business_name: second.name, bill_barcode_settings: {} } : publicInfo(args)));
+  const why = "This number is not on WhatsApp";
+  backend.tables.whatsapp_logs.unshift(
+    { ...log("k1", "919812300001", "read", at(0, "16:20")), ...of },
+    { ...log("k2", "919845000077", "failed", at(0, "15:58"), { error_message: why }), ...of },
+  );
+  return backend
+    .honourInFilters("whatsapp_api_settings", "settings", "customers", "whatsapp_conversations", "whatsapp_messages", "user_permissions")
+    .addRows("settings", [{ ...backend.tables.settings[0], ...of, business_name: "Demo Kids Wear", sale_settings: {} }])
+    .addRows("whatsapp_message_stats", [-2, -1, 0].map((d) => stat(OTHER_SHOP, d, 2, 6, 10, d === 0 ? 1 : 0)))
+    .addRows("whatsapp_api_settings", [
+      { id: "was2", ...of, is_active: true, send_provider: "builtin", builtin_status: opts.linked === false ? "logged_out" : "connected", builtin_connected_number: "919876500033" },
+    ])
+    // The same customer buys in both shops: two chats, each under that shop's own name.
+    .addRows("customers", [{ id: "km1", ...of, customer_name: "Meena (Kids)", phone: "9812300001", deleted_at: null, created_at: "2026-12-02T00:00:00Z" }])
+    .addRows("whatsapp_conversations", [{ ...conversation("k-v1", "919812300001", "Meena (Kids)", at(0, "16:22")), ...of }])
+    .addRows("whatsapp_messages", [
+      { ...chatMessage("k-g1", "k-v1", "inbound", at(0, "16:22"), "Do you have the frock in size 6?"), ...of },
+      { ...chatMessage("k-g2", "k-v1", "outbound", at(0, "16:20"), "Dear *Meena*, your bill is ready."), ...of },
+    ]);
+}
+const tab = (page: Page, name: RegExp | string) => page.getByRole("navigation", { name: "Main" }).getByRole("button", { name });
+
+test("second shop: change from any screen, and all shops together with the shop on every line", async ({ page, backend }) => {
+  bulkShop(backend);
+  inboxShop(backend);
+  secondShop(backend);
+  const server = await whatsAppServer(page, backend);
+  await open(page, "/inbox");
+  const chats = page.getByTestId("wa-chat");
+  await expect(chats).toHaveCount(4, { timeout: 60_000 });
+  await expect(page.getByTestId("wa-scope")).toHaveText("Demo Fashion");
+
+  // The Inbox of the other shop, not its Home.
+  await page.getByTestId("wa-scope").click();
+  const sheet = page.getByTestId("wa-shops");
+  await expect(sheet.getByRole("button", { name: /Demo Kids Wear/ })).toContainText("1 customer wrote");
+  await shot(page, "40_choose_shop");
+  await sheet.getByRole("button", { name: /Demo Kids Wear/ }).click();
+  await expect(page).toHaveURL(/\/demo-kids\/whatsapp-app\/inbox$/);
+  await expect(chats).toHaveCount(1, { timeout: 60_000 });
+  await expect(chats.first()).toContainText("Do you have the frock in size 6?");
+  await expect(chats.first().locator(".wa-shop-line")).toHaveCount(0);
+  await expect(sheet).toHaveCount(0);
+
+  // Both together, newest first; the same customer of two shops stays two chats.
+  await page.getByTestId("wa-scope").click();
+  await page.getByTestId("wa-all-shops").click();
+  await expect(chats).toHaveCount(5, { timeout: 60_000 });
+  await expect(page.getByTestId("wa-scope")).toHaveText("All shops");
+  await expect(chats.nth(0)).toContainText("Meena (Kids)");
+  await expect(chats.nth(0).locator(".wa-shop-line")).toHaveText("Demo Kids Wear");
+  await expect(chats.nth(1)).toContainText("Meena Patil");
+  await expect(chats.nth(1).locator(".wa-shop-line")).toHaveText("Demo Fashion");
+  // The bulk number of the shop that has one, while the other shop is open.
+  await expect(chats.nth(2)).toContainText("Gauri Kulkarni");
+  await expect(chats.nth(2).locator(".wa-shop-line")).toHaveText("Demo Fashion");
+  await shot(page, "41_inbox_all");
+  // What belongs to one shop is done in that shop.
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("button")).toHaveCount(4);
+  await expect(tab(page, /Link|Bulk/)).toHaveCount(0);
+
+  // An answer goes from the shop the customer wrote to, not from the shop opened last.
+  await chats.nth(1).click();
+  await expect(page).toHaveURL(/inbox\/919812300001\?shop=demo$/);
+  const chat = page.getByTestId("wa-shop-chat");
+  await expect(chat).toContainText("Can I change it for a smaller size tomorrow?");
+  await expect(chat).toContainText("Demo Fashion");
+  await expect(chat).not.toContainText("frock");
+  await page.getByLabel("Your message").fill("Yes, bring it tomorrow");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(chat.getByTestId("wa-out").last()).toContainText("Yes, bring it tomorrow");
+  await expect.poll(() => server.of("send-whatsapp")).toMatchObject([{ organizationId: E2E_ORG_ID, phone: "+919812300001", message: "Yes, bring it tomorrow" }]);
+  await shot(page, "42_chat_all");
+  await page.goBack();
+  await expect(chats.nth(0)).toContainText("Meena Patil");
+
+  // A new message asks which shop writes.
+  await page.getByRole("button", { name: "New message" }).click();
+  await page.getByLabel("Write from").selectOption({ label: "Demo Kids Wear" });
+  await expect(page.getByTestId("wa-person")).toHaveCount(1);
+  await shot(page, "43_new_from");
+  await page.getByTestId("wa-person").click();
+  await expect(page).toHaveURL(/inbox\/919812300001\?shop=demo-kids$/);
+  await expect(chat).toContainText("Do you have the frock in size 6?");
+
+  // Messages of both; a failed one is put right in its own shop.
+  await page.goto("/demo-kids/whatsapp-app/messages");
+  const lines = page.getByTestId("wa-messages");
+  await expect(lines.getByText("Demo Kids Wear").first()).toBeVisible({ timeout: 60_000 });
+  await expect(lines.getByText("Demo Fashion").first()).toBeVisible();
+  await shot(page, "44_messages_all");
+  await lines.getByRole("button", { name: /98450 00077/ }).click();
+  await expect(page.getByTestId("wa-message-sheet")).toContainText("Demo Kids Wear");
+  await shot(page, "45_failed_all");
+  await page.getByTestId("wa-message-sheet").getByRole("button", { name: "Open Demo Kids Wear" }).click();
+  await expect(page).toHaveURL(/\/demo-kids\/whatsapp-app\/messages\?show=failed$/);
+  await expect(page.getByTestId("wa-scope")).toHaveText("Demo Kids Wear");
+});
+
+test("group owner: each shop's messages today, all shops added up, and a shop that is logged out", async ({ page, backend }) => {
+  shop(backend);
+  inboxShop(backend);
+  secondShop(backend, { linked: false });
+  await whatsAppServer(page, backend);
   await open(page);
   const shops = page.getByTestId("wa-my-shops");
   await expect(shops.getByRole("button", { name: /Demo Kids Wear/ })).toContainText("Logged out", { timeout: 60_000 });
   await expect(shops.getByRole("button", { name: /Demo Kids Wear/ })).toContainText("18");
   await shops.scrollIntoViewIfNeeded();
   await shot(page, "26_my_shops");
+
+  await page.getByRole("button", { name: "Demo Fashion, change shop" }).click();
+  await expect(page.getByTestId("wa-shops").getByRole("button", { name: /Demo Kids Wear/ })).toContainText("WhatsApp is logged out");
+  await page.getByTestId("wa-all-shops").click();
+  const home = page.getByTestId("wa-home");
+  await expect(home.getByRole("heading", { level: 1 })).toHaveText(/60\s*messages sent today/);
+  await expect(home).toContainText("2 shops");
+  await expect(page.getByTestId("wa-link-card")).toHaveCount(0);
+  await shot(page, "27_home_all");
+  // The app opens again with all shops.
+  await page.reload();
+  await expect(home.getByRole("heading", { level: 1 })).toHaveText(/60\s*messages sent today/, { timeout: 60_000 });
+  await tab(page, "Analysis").click();
+  await expect(page.getByTestId("wa-scope")).toHaveText("All shops");
+  await shot(page, "46_analysis_all");
+
+  // A chat of the shop that is logged out: nothing can be sent, and linking opens that shop.
+  await open(page, "/inbox/919812300001?shop=demo-kids");
+  await expect(page.getByTestId("wa-chat-unlinked")).toContainText("Demo Kids Wear", { timeout: 60_000 });
+  await open(page, "", "16:30", "/demo/whatsapp-app");
   await shops.getByRole("button", { name: /Demo Kids Wear/ }).click();
-  await expect(page.getByTestId("wa-shops")).toContainText("Demo Kids Wear");
-  await shot(page, "27_change_shop");
+  await expect(page).toHaveURL(/\/demo-kids\/whatsapp-app$/);
+  await expect(home.getByRole("heading", { level: 1 })).toHaveText(/18\s*messages sent today/, { timeout: 60_000 });
+});
+
+test("staff in two shops: a shop where User Rights give nothing stays out of all shops", async ({ page, backend }) => {
+  shop(backend, { role: "user" });
+  inboxShop(backend);
+  secondShop(backend, { role: "user" });
+  await whatsAppServer(page, backend);
+  const rights = (org: string, menu: Row): Row => ({ id: `up-${org.slice(0, 2)}`, user_id: E2E_USER_ID, organization_id: org, permissions: { menu } });
+  backend.addRows("user_permissions", [rights(E2E_ORG_ID, { whatsapp_logs: true, whatsapp_inbox: true }), rights(OTHER_SHOP, { sales_dashboard: true })]);
+  await page.addInitScript((id) => localStorage.setItem("ezzy:whatsapp-app-all-shops", id), E2E_USER_ID);
+  await open(page, "/inbox");
+  await expect(page.getByTestId("wa-chat")).toHaveCount(3, { timeout: 60_000 });
+  await expect(page.getByText("frock")).toHaveCount(0);
+  await page.getByTestId("wa-scope").click();
+  await expect(page.getByTestId("wa-shops").getByRole("button", { name: /Demo Kids Wear/ })).toHaveText("DKDemo Kids Wear");
+  await expect(page.getByTestId("wa-all-shops")).toHaveCount(0);
+  await expect(page.getByTestId("wa-every-shop")).toHaveCount(0);
+  // Nothing of the other shop was asked for, and the software owner's view is closed.
+  expect(backend.reads.filter((r) => /^whatsapp_(logs|messages|message_stats|conversations)$/.test(r.table) && r.query.includes(OTHER_SHOP))).toEqual([]);
+  await page.goto("/platform-admin/whatsapp-app/inbox");
+  await expect(page).not.toHaveURL(/platform-admin/, { timeout: 60_000 });
+  expect(backend.rpcCalls("platform_whatsapp_inbox")).toEqual([]);
+});
+
+test("software owner: messages and replies of every shop in one place, to read only", async ({ page, backend }) => {
+  shop(backend);
+  inboxShop(backend);
+  secondShop(backend);
+  await whatsAppServer(page, backend);
+  // Tausif's own login: platform admin, member of no shop.
+  backend.tables.organization_members.length = 0;
+  backend.tables.user_roles.length = 0;
+  backend.addRows("user_roles", [{ user_id: E2E_USER_ID, role: "platform_admin", organization_id: null }]);
+  backend.honourInFilters("user_roles");
+  const reply = (org: string, id: string, phone: string, name: string | null, when: string, text: string, unread: number, answer?: string): Row => ({
+    organization_id: org, conversation_id: id, customer_phone: phone, customer_name: name, reply_at: when, reply_type: "text", reply_text: text,
+    answer_at: answer ? when : null, answer_type: answer ? "text" : null, answer_text: answer ?? null, answer_status: answer ? "read" : null, unread_count: unread, more: false,
+  });
+  const replies = [
+    reply(OTHER_SHOP, "k-v1", "919812300001", "Meena (Kids)", at(0, "16:22"), "Do you have the frock in size 6?", 1),
+    reply(E2E_ORG_ID, "v1", "919812300001", "Meena Patil", at(0, "16:12"), "Can I change it for a smaller size tomorrow?", 2),
+    reply(E2E_ORG_ID, "v2", "919812300002", "Rohit Mehta", at(0, "13:02"), "When will my parcel come?", 0, "Yes, the parcel goes out today."),
+  ];
+  await open(page, "", "16:30", "/platform-admin/whatsapp-app");
+  const home = page.getByTestId("wa-home");
+  await expect(home.getByRole("heading", { level: 1 })).toHaveText(/60\s*messages sent today/, { timeout: 60_000 });
+  await expect(home).toContainText("Every shop");
+  await shot(page, "50_owner_home");
+  await tab(page, "Messages").click();
+  await expect(page.getByTestId("wa-messages").getByText("Demo Kids Wear").first()).toBeVisible();
+  await shot(page, "51_owner_messages");
+
+  // Before SQL 240 the Inbox says what is missing.
+  const noSql = "**/rest/v1/rpc/platform_whatsapp_inbox";
+  await page.route(noSql, (route) => route.fulfill({ status: 404, json: { code: "PGRST202", message: "Could not find the function in the schema cache" } }));
+  await tab(page, /Inbox/).click();
+  await expect(page.getByTestId("wa-inbox")).toContainText("Run SQL 240", { timeout: 20_000 });
+  await page.unroute(noSql);
+  backend.onRpc("platform_whatsapp_inbox", ({ p_organization_id: org }) => replies.filter((r) => !org || r.organization_id === org));
+  backend.onRpc("platform_whatsapp_chat", ({ p_organization_id: org, p_phone: phone }) =>
+    backend.tables.whatsapp_messages
+      .filter((m) => m.organization_id === org && backend.tables.whatsapp_conversations.some((c) => c.id === m.conversation_id && c.customer_phone === phone))
+      .map((m) => ({ ...m, customer_name: "Meena Patil" })),
+  );
+  await page.getByText("Could not load all replies").click();
+  const chats = page.getByTestId("wa-chat");
+  await expect(chats).toHaveCount(3);
+  await expect(chats.nth(0).locator(".wa-shop-line")).toHaveText("Demo Kids Wear");
+  await shot(page, "52_owner_inbox");
+  await expect(page.getByRole("button", { name: "New message" })).toHaveCount(0);
+  await chats.nth(1).click();
+  await expect(page.getByTestId("wa-in")).toHaveCount(2);
+  await expect(page.getByTestId("wa-chat-read-only")).toContainText("Demo Fashion answers it");
+  await expect(page.getByLabel("Your message")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open in WhatsApp" })).toHaveCount(0);
+  await shot(page, "53_owner_chat");
+  await page.goBack();
+  await tab(page, "Analysis").click();
+  await expect(page.getByRole("group", { name: "Days" }).getByRole("button")).toHaveText(["7 days", "30 days"]);
+  await shot(page, "55_owner_analysis");
+  await tab(page, /Inbox/).click();
+  await expect(chats).toHaveCount(3);
+
+  // One shop picked from the list; its replies stay not read for the shop.
+  await page.getByTestId("wa-scope").click();
+  await expect(page.getByTestId("wa-shops").getByRole("button", { name: /Demo Kids Wear/ })).toContainText("WhatsApp is logged out");
+  await shot(page, "54_owner_shops");
+  await page.getByTestId("wa-shops").getByRole("button", { name: /Demo Fashion/ }).click();
+  await expect(page.getByTestId("wa-scope")).toHaveText("Demo Fashion");
+  await expect(chats).toHaveCount(2);
+  await tab(page, "Analysis").click();
+  await expect(page.getByTestId("wa-scope")).toHaveText("Demo Fashion");
+  await tab(page, "Home").click();
+  await expect(home.getByRole("heading", { level: 1 })).toHaveText(/42\s*messages sent today/);
+  expect(backend.calls.filter((c) => c.kind !== "rpc" && c.kind !== "function")).toEqual([]);
 });
 
 test("the way in: a QR code on the computer, and the owner app's Menu, with Back to the Menu", async ({ page, backend }) => {

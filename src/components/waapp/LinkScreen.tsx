@@ -313,7 +313,7 @@ const LetterBox = ({ c, dash }: { c: string; dash: boolean }) => (
 
 /** Nothing to link here: another shop or another service sends this shop's messages. */
 function SentElsewhere() {
-  const { shopNumber, groupShops, setShopsOpen } = useWaApp();
+  const { shopNumber, scope, setShopsOpen } = useWaApp();
   if (shopNumber.kind === "main") {
     return (
       <Panel>
@@ -321,7 +321,7 @@ function SentElsewhere() {
         <div className="la-muted">
           {shopNumber.connected ? `Its WhatsApp is linked${shopNumber.number ? ` (${formatLinkedNumber(shopNumber.number)})` : ""}. There is nothing to link here.` : `Its WhatsApp is logged out, so bills of this shop wait too. Open ${shopNumber.name} in this app and link its number.`}
         </div>
-        {groupShops.length > 1 && (
+        {scope.choices.length > 1 && (
           <button type="button" className={shopNumber.connected ? "la-cta-2" : "la-cta"} style={{ width: "100%", marginTop: 16 }} onClick={() => setShopsOpen(true)}>
             Change shop
           </button>

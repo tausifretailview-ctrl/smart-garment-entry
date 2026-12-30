@@ -19,6 +19,7 @@ import { MEDIA_WORD } from "@/lib/waInbox";
 import { buildChatTimeline, inboxTagList, type TimelineCampaign, type TimelineItem } from "@/utils/bulkWhatsAppInbox";
 import { ChatBox } from "./ChatBox";
 import { useWaApp } from "./WaAppContext";
+import { useChatShop } from "./useChatShop";
 import { ConfirmSheet, Loading, MediaPart, Retry, Ticks, WaSheet, WaText } from "./bits";
 
 function Bubble({ item }: { item: TimelineItem }) {
@@ -48,8 +49,8 @@ function Bubble({ item }: { item: TimelineItem }) {
   );
 }
 
-function Chat({ chat, tags }: { chat: InboxChat; tags: string[] }) {
-  const { orgId, userId, today, back, say } = useWaApp();
+function Chat({ chat, tags, orgId }: { chat: InboxChat; tags: string[]; orgId: string }) {
+  const { userId, today, back, say } = useWaApp();
   const queryClient = useQueryClient();
   const [more, setMore] = useState(false);
   const [ask, setAsk] = useState(false);
@@ -237,16 +238,17 @@ function Chat({ chat, tags }: { chat: InboxChat; tags: string[] }) {
 /** One chat of a login's own bulk number (the chats of the shop's number: InboxScreens.tsx). */
 export function ChatScreen() {
   const { id = "" } = useParams<{ id: string }>();
-  const { orgId, back } = useWaApp();
-  const query = useInboxChats(orgId, true);
+  const { back } = useWaApp();
+  const orgId = useChatShop("bulk")?.id ?? "";
+  const query = useInboxChats(orgId, true, !!orgId);
   const chats = useMemo(() => query.data ?? [], [query.data]);
   const tags = useMemo(() => inboxTagList(chats), [chats]);
   const chat = chats.find((c) => c.id === id);
-  if (chat) return <Chat key={chat.id} chat={chat} tags={tags} />;
+  if (chat) return <Chat key={chat.id} chat={chat} tags={tags} orgId={orgId} />;
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
       <BackBar title="Reply" onBack={() => back("inbox")} />
-      {query.isPending ? <Loading /> : <Retry text="This chat was not found." onRetry={() => void query.refetch()} />}
+      {orgId && query.isPending ? <Loading /> : <Retry text="This chat was not found." onRetry={() => void query.refetch()} />}
     </div>
   );
 }

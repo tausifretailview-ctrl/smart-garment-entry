@@ -9,6 +9,8 @@ import { useWaApp } from "./WaAppContext";
 import { Loading, Retry } from "./bits";
 import { MessageLine } from "./MessageLine";
 import { MessageSheet } from "./MessageSheet";
+import { ScopePill } from "./ScopeSheet";
+import { readShops, scopeKey } from "@/lib/waAppScope";
 
 const STATUSES: ReadonlyArray<{ id: MessageFilter["status"]; label: string }> = [
   { id: "all", label: "All" },
@@ -36,9 +38,12 @@ export function rangeDays(value: string | null, today: string): { id: string; fr
   return { id: "7", from: shiftDay(today, -6), to: today };
 }
 
-/** Every message of the shop, the latest first: whom, what, and whether it was read. */
+/** Every message of the shop (or of all shops), the latest first: whom, what, and whether it was read. */
 export function MessagesScreen() {
-  const { orgId, today } = useWaApp();
+  const { scope, today } = useWaApp();
+  const ids = readShops(scope, "logs");
+  const shops = scopeKey(ids);
+  const nameOf = useMemo(() => new Map(scope.all ? scope.choices.map((s) => [s.id, s.name]) : []), [scope]);
   const [params, setParams] = useSearchParams();
   const wanted = params.get("show") as MessageFilter["status"] | null;
   const status = STATUSES.some((s) => s.id === wanted) ? wanted! : "all";
@@ -68,8 +73,8 @@ export function MessagesScreen() {
     search,
   };
   const pages = useInfiniteQuery({
-    queryKey: ["wa-app", "messages", orgId, filter.from, filter.to, status, kind, search],
-    queryFn: ({ pageParam }) => fetchMessages(orgId, filter, pageParam),
+    queryKey: ["wa-app", "messages", shops, filter.from, filter.to, status, kind, search],
+    queryFn: ({ pageParam }) => fetchMessages(ids, filter, pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (last, _all, before) => {
       const end = last.length === MESSAGE_PAGE ? last[last.length - 1].created_at : undefined;
@@ -82,8 +87,8 @@ export function MessagesScreen() {
   const list = useMemo(() => pages.data?.pages ?? [], [pages.data]);
   const abouts = useQueries({
     queries: list.map((rows, i) => ({
-      queryKey: ["wa-app", "about", orgId, i, rows[0]?.id ?? "", rows.length],
-      queryFn: () => fetchMessageAbout(orgId, rows),
+      queryKey: ["wa-app", "about", shops, i, rows[0]?.id ?? "", rows.length],
+      queryFn: () => fetchMessageAbout(ids, rows),
       enabled: rows.length > 0,
       staleTime: 5 * 60_000,
     })),
@@ -105,8 +110,8 @@ export function MessagesScreen() {
 
   // Counts on the chips come from the day totals: only for the whole list of the days.
   const stats = useQuery({
-    queryKey: ["wa-app", "days", orgId, range.from, range.to],
-    queryFn: () => fetchDayStats([orgId], range.from, range.to),
+    queryKey: ["wa-app", "days", shops, range.from, range.to],
+    queryFn: () => fetchDayStats(scope.logs.map((s) => s.id), range.from, range.to),
     staleTime: 20_000,
     refetchInterval: 60_000,
   });
@@ -135,9 +140,10 @@ export function MessagesScreen() {
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }} data-testid="wa-messages">
       <header style={{ flexShrink: 0, padding: "calc(env(safe-area-inset-top, 0px) + 16px) 16px 0" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <h1 className="la-h1" style={{ flex: 1 }}>
+          <h1 className="la-h1" style={{ flex: scope.choices.length > 1 ? undefined : 1 }}>
             Messages
           </h1>
+          <ScopePill />
           <button type="button" className="la-mini" aria-label="Load again" onClick={() => (void pages.refetch(), void stats.refetch())}>
             <RotateCw size={21} className={pages.isRefetching ? "la-spin" : undefined} />
           </button>
@@ -230,7 +236,7 @@ export function MessagesScreen() {
               </h2>
               <div className="wa-list">
                 {d.rows.map((r) => (
-                  <MessageLine key={r.id} row={r} about={r.reference_id ? about[r.reference_id] : undefined} today={today} onOpen={() => setOpen(r)} />
+                  <MessageLine key={r.id} row={r} about={r.reference_id ? about[r.reference_id] : undefined} shop={nameOf.get(r.organization_id)} today={today} onOpen={() => setOpen(r)} />
                 ))}
               </div>
             </section>

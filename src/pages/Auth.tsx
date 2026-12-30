@@ -13,6 +13,7 @@ import { hideAppBootSplash } from "@/lib/appBootSplash";
 import { resolveStartupOrgSlug } from "@/lib/bundledOrg";
 import { isPlatformAdminLoginIntent, resolveOrgLoginPath } from "@/lib/orgLoginRedirect";
 import { isStandalonePwa } from "@/lib/orgPwaManifest";
+import { isWaAppMode, WA_OWNER_HOME } from "@/lib/waAppMode";
 import { useLocation } from "react-router-dom";
 
 const MAX_LOGIN_ATTEMPTS = 5;
@@ -164,7 +165,7 @@ const Auth = () => {
       title: "Success",
       description: "Signed in as Platform Admin!",
     });
-    navigate("/");
+    navigate(isWaAppMode() ? WA_OWNER_HOME : "/");
   };
 
   return (

@@ -3,14 +3,29 @@ import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { getEdgeFunctionErrorMessage } from "@/utils/edgeFunctionError";
 import { getEffectiveWhatsAppLogStatus } from "@/utils/whatsappLogStatus";
 import type { WhatsAppCredits } from "@/utils/whatsappCredits";
+import { isBulkWhatsAppEnabled } from "@/utils/whatsappFeatureSwitches";
 import type { WaitingBill } from "@/lib/whatsappWaitingBills";
-import { MESSAGE_GROUPS, NAMED_TYPES, searchFilter, type DayStat, type LinkState, type MessageGroup } from "@/lib/waApp";
+import { MESSAGE_GROUPS, NAMED_TYPES, searchFilter, waAppAccess, type DayStat, type LinkState, type MessageGroup, type WaAppAccess } from "@/lib/waApp";
+import { fetchOrgGroupWhatsApp, type OrgGroupWhatsAppDb } from "@/lib/data/orgGroupWhatsApp";
 
 /**
  * Reads of the WhatsApp phone app. Totals come from the per-day table (whatsapp_message_stats,
  * kept by the database), never from downloading the logs; the list reads light rows a page at a
  * time, and the text and the server's answer only for the message that is opened.
  */
+
+/**
+ * Whose rows a read is for: one shop, several shops of the login, or null = every shop on Ezzy ERP
+ * (the software owner's login only; the database gives those rows to nobody else).
+ */
+export type ShopIds = readonly string[] | null;
+
+/** Keeps a read to these shops. A login has a handful of shops, so the list is short. */
+export function ofShops<Q>(query: Q, shops: ShopIds): Q {
+  if (shops === null) return query;
+  const q = query as unknown as { eq: (column: string, value: string) => unknown; in: (column: string, values: readonly string[]) => unknown };
+  return (shops.length === 1 ? q.eq("organization_id", shops[0]) : q.in("organization_id", shops)) as Q;
+}
 
 const DAY_COLUMNS = "organization_id, stat_date, total_count, sent_count, delivered_count, read_count, failed_count, pending_count";
 
@@ -31,12 +46,13 @@ export function fetchDayStats(orgIds: readonly string[], from: string, to: strin
 
 /** The parts of the server's answer that decide the status, without the rest of it. */
 const LIST_COLUMNS =
-  "id, phone_number, status, template_type, provider, created_at, delivered_at, read_at, error_message, reference_id, reference_type, " +
+  "id, organization_id, phone_number, status, template_type, provider, created_at, delivered_at, read_at, error_message, reference_id, reference_type, " +
   "answer_status:provider_response->status, answer_code:provider_response->statusCode, answer_ok:provider_response->success, " +
   "answer_error:provider_response->error, answer_text:provider_response->message, answer_data:provider_response->data->connStatus";
 
 type RawRow = {
   id: string;
+  organization_id: string;
   phone_number: string;
   status: string;
   template_type: string;
@@ -86,12 +102,9 @@ export type MessageFilter = {
 
 export const MESSAGE_PAGE = 40;
 
-/** One page of a shop's messages, the latest first. `before` = the last row already shown. */
-export async function fetchMessages(orgId: string, f: MessageFilter, before: string | null, rows = MESSAGE_PAGE): Promise<MessageRow[]> {
-  let q = supabase
-    .from("whatsapp_logs")
-    .select(LIST_COLUMNS)
-    .eq("organization_id", orgId)
+/** One page of the shops' messages, the latest first. `before` = the last row already shown. */
+export async function fetchMessages(shops: ShopIds, f: MessageFilter, before: string | null, rows = MESSAGE_PAGE): Promise<MessageRow[]> {
+  let q = ofShops(supabase.from("whatsapp_logs").select(LIST_COLUMNS), shops)
     .gte("created_at", f.from)
     // Up to and with the last shown moment: rows of the same moment are not lost (doubles are dropped).
     .lte("created_at", before ?? f.to);
@@ -110,13 +123,10 @@ export async function fetchMessages(orgId: string, f: MessageFilter, before: str
 }
 
 /** How many messages of each kind went to WhatsApp in the period. */
-export async function countByGroup(orgId: string, from: string, to: string): Promise<{ id: MessageGroup; label: string; count: number }[]> {
+export async function countByGroup(shops: readonly string[], from: string, to: string): Promise<{ id: MessageGroup; label: string; count: number }[]> {
   const counts = await Promise.all(
     MESSAGE_GROUPS.map(async (g) => {
-      const base = supabase
-        .from("whatsapp_logs")
-        .select("id", { count: "exact", head: true })
-        .eq("organization_id", orgId)
+      const base = ofShops(supabase.from("whatsapp_logs").select("id", { count: "exact", head: true }), shops)
         .gte("created_at", from)
         .lte("created_at", to)
         .in("status", ["sent", "delivered", "read"]);
@@ -133,11 +143,8 @@ export async function countByGroup(orgId: string, from: string, to: string): Pro
 export const FAILED_SAMPLE = 500;
 
 /** The period's latest messages that did not go (at most FAILED_SAMPLE), for the reasons. */
-export async function fetchFailed(orgId: string, from: string, to: string): Promise<MessageRow[]> {
-  const { data, error } = await supabase
-    .from("whatsapp_logs")
-    .select(LIST_COLUMNS)
-    .eq("organization_id", orgId)
+export async function fetchFailed(shops: ShopIds, from: string, to: string): Promise<MessageRow[]> {
+  const { data, error } = await ofShops(supabase.from("whatsapp_logs").select(LIST_COLUMNS), shops)
     .eq("status", "failed")
     .gte("created_at", from)
     .lte("created_at", to)
@@ -216,8 +223,12 @@ const kindOf = (r: Pick<MessageRow, "reference_type" | "template_type">): "sales
   return null;
 };
 
-/** Customer, number and amount of the bill / order each message was sent for, by reference id. */
-export async function fetchMessageAbout(orgId: string, rows: readonly MessageRow[]): Promise<Record<string, MessageAbout>> {
+/**
+ * Customer, number and amount of the bill / order each message was sent for, by reference id.
+ * Nothing for the software owner (`shops` null): bills are open to the shop alone.
+ */
+export async function fetchMessageAbout(shops: ShopIds, rows: readonly MessageRow[]): Promise<Record<string, MessageAbout>> {
+  if (shops === null) return {};
   const ids: Record<string, string[]> = { sales: [], sale_orders: [], quotations: [], customers: [] };
   for (const r of rows) {
     const kind = r.reference_id ? kindOf(r) : null;
@@ -227,16 +238,16 @@ export async function fetchMessageAbout(orgId: string, rows: readonly MessageRow
   const none = () => [] as never[];
   const [sales, orders, quotes, customers] = await Promise.all([
     fetchInIdBatches<{ id: string; sale_number: string; customer_name: string; net_amount: number }>(ids.sales, (batch) =>
-      supabase.from("sales").select("id, sale_number, customer_name, net_amount").eq("organization_id", orgId).in("id", batch).order("id"),
+      supabase.from("sales").select("id, sale_number, customer_name, net_amount").in("organization_id", shops).in("id", batch).order("id"),
     ).catch(none),
     fetchInIdBatches<{ id: string; order_number: string; customer_name: string; net_amount: number }>(ids.sale_orders, (batch) =>
-      supabase.from("sale_orders").select("id, order_number, customer_name, net_amount").eq("organization_id", orgId).in("id", batch).order("id"),
+      supabase.from("sale_orders").select("id, order_number, customer_name, net_amount").in("organization_id", shops).in("id", batch).order("id"),
     ).catch(none),
     fetchInIdBatches<{ id: string; quotation_number: string; customer_name: string; net_amount: number }>(ids.quotations, (batch) =>
-      supabase.from("quotations").select("id, quotation_number, customer_name, net_amount").eq("organization_id", orgId).in("id", batch).order("id"),
+      supabase.from("quotations").select("id, quotation_number, customer_name, net_amount").in("organization_id", shops).in("id", batch).order("id"),
     ).catch(none),
     fetchInIdBatches<{ id: string; customer_name: string }>(ids.customers, (batch) =>
-      supabase.from("customers").select("id, customer_name").eq("organization_id", orgId).in("id", batch).order("id"),
+      supabase.from("customers").select("id, customer_name").in("organization_id", shops).in("id", batch).order("id"),
     ).catch(none),
   ]);
   for (const s of sales) out[s.id] = { name: cleanName(s.customer_name), number: s.sale_number, amount: Number(s.net_amount) || null };
@@ -287,6 +298,54 @@ export function fetchSavedLinks(orgIds: readonly string[]): Promise<SavedLink[]>
       .in("organization_id", batch)
       .order("organization_id"),
   );
+}
+
+/** Is each shop's bill number linked: true / false, or null when it is not known or not linked here. */
+export async function fetchLinkedShops(orgIds: readonly string[]): Promise<Record<string, boolean | null>> {
+  const rows = await fetchSavedLinks(orgIds);
+  const out: Record<string, boolean | null> = {};
+  await Promise.all(
+    rows.map(async (l) => {
+      if (l.send_provider !== "builtin") return void (out[l.organization_id] = null);
+      if (l.builtin_status === "connected") return void (out[l.organization_id] = true);
+      // Common WhatsApp (SQL 106): this shop sends through the main shop's number, its own is off.
+      const group = await fetchOrgGroupWhatsApp(supabase as unknown as OrgGroupWhatsAppDb, l.organization_id).catch(() => null);
+      out[l.organization_id] = group?.uses_main ? group.main_status === "connected" : false;
+    }),
+  );
+  return out;
+}
+
+// ── The login's other shops ────────────────────────────────────────────────────────────────
+
+/**
+ * What this login may use in each of its shops, by the same rules as inside the shop.
+ * `settingsOf`: a shop's settings row, from the shared cache (asked only where bulk could be on).
+ */
+export async function fetchShopRights(
+  userId: string,
+  shops: readonly { id: string; member_role?: string | null; organization_type?: string | null }[],
+  settingsOf: (shopId: string) => Promise<{ sale_settings?: unknown } | null>,
+): Promise<Record<string, WaAppAccess>> {
+  const rights = await fetchInIdBatches<{ organization_id: string; permissions: unknown }>(
+    shops.map((s) => s.id),
+    (batch) => supabase.from("user_permissions").select("organization_id, permissions").eq("user_id", userId).in("organization_id", batch).order("organization_id"),
+  );
+  const permissions = new Map(rights.map((r) => [r.organization_id, r.permissions]));
+  const access = await Promise.all(
+    shops.map(async (s) => {
+      const may = (bulkEnabled: boolean) =>
+        waAppAccess({
+          role: s.member_role,
+          organizationType: s.organization_type,
+          permissions: (permissions.get(s.id) ?? null) as Parameters<typeof waAppAccess>[0]["permissions"],
+          bulkEnabled,
+        });
+      const bulkOn = may(true).bulk && isBulkWhatsAppEnabled((await settingsOf(s.id).catch(() => null))?.sale_settings);
+      return [s.id, may(bulkOn)] as const;
+    }),
+  );
+  return Object.fromEntries(access);
 }
 
 /** The shop's message balance; null when the shop is not on a balance. */

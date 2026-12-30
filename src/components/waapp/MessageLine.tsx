@@ -1,4 +1,4 @@
-import { Building2 } from "lucide-react";
+import { Building2, Store } from "lucide-react";
 import type { MessageAbout, MessageRow } from "@/lib/data/waApp";
 import { clock, dayText, dayWord, initials, messageTypeWord, showPhone, whyNotSent } from "@/lib/waApp";
 import { rupees } from "@/lib/leadsApp";
@@ -10,6 +10,7 @@ export function MessageLine({
   about,
   today,
   withDay,
+  shop,
   onOpen,
 }: {
   row: MessageRow;
@@ -17,6 +18,8 @@ export function MessageLine({
   today: string;
   /** Lists that are not grouped by day say the day too. */
   withDay?: boolean;
+  /** Named on the line when messages of several shops are in the list. */
+  shop?: string;
   onOpen: () => void;
 }) {
   const phone = showPhone(row.phone_number);
@@ -46,6 +49,12 @@ export function MessageLine({
           </span>
           {about?.amount ? <span style={{ flexShrink: 0, fontSize: 15, fontWeight: 650 }}>{rupees(about.amount)}</span> : null}
         </span>
+        {shop && (
+          <span className="wa-shop-line">
+            <Store size={14} aria-hidden="true" />
+            <span className="la-one">{shop}</span>
+          </span>
+        )}
       </span>
     </button>
   );

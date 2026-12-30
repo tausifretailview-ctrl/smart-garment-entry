@@ -85,6 +85,7 @@ import {
   LeadsAppAuth,
   WhatsAppPhoneApp,
   WhatsAppPhoneAppAuth,
+  WhatsAppOwnerApp,
   ProductionAuth,
   NotFound,
   PlatformAdmin,
@@ -221,7 +222,7 @@ import {
 
 import { isDispatchAppMode } from "@/lib/dispatchAppMode";
 import { isLeadsAppMode } from "@/lib/leadsAppMode";
-import { isWaAppMode } from "@/lib/waAppMode";
+import { isWaAppMode, isWaOwnerView, WA_OWNER_HOME } from "@/lib/waAppMode";
 
 // Check if this is a Field Sales PWA launch (check URL param or sessionStorage)
 function isFieldSalesPWA(): boolean {
@@ -242,6 +243,11 @@ function isFieldSalesPWA(): boolean {
 function RootRedirect() {
   const savedOrgSlug = resolveStartupOrgSlug();
   const isFieldSales = isFieldSalesPWA();
+
+  // The WhatsApp Android app of the software owner: the view of every shop, as it was left.
+  if (isWaAppMode() && isWaOwnerView()) {
+    return <Navigate to={WA_OWNER_HOME} replace />;
+  }
 
   if (savedOrgSlug) {
     // If launched from Field Sales PWA, redirect to salesman dashboard
@@ -367,6 +373,9 @@ export function AppRoutes() {
           </ProtectedRoute>
         }
       />
+
+      {/* WhatsApp phone app of every shop, for the software owner. It checks the login itself. */}
+      <Route path="/platform-admin/whatsapp-app/*" element={<WhatsAppOwnerApp />} />
 
       {/* Organization setup - public page (also used when session expires) */}
       <Route path="/organization-setup" element={<OrganizationSetup />} />

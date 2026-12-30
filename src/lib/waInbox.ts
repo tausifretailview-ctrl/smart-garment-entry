@@ -22,6 +22,8 @@ export type InboxSource = "shop" | "bulk";
 
 export type InboxItem = {
   key: string;
+  /** Id of the shop the customer wrote to. */
+  shop: string;
   source: InboxSource;
   /** Where the chat opens. */
   to: string;
@@ -39,7 +41,7 @@ export type InboxItem = {
 
 export type ShopReplyRow = { conversation_id: string; message_type: string | null; message_text: string | null; sent_at: string };
 export type ShopSentRow = ShopReplyRow & { status: string | null };
-export type ShopChatRow = { id: string; customer_phone: string; customer_name: string | null; last_message_at: string };
+export type ShopChatRow = { id: string; organization_id: string; customer_phone: string; customer_name: string | null; last_message_at: string };
 
 /** One line of a message: its text, or "Photo". The webhook saves a Meta photo's text as "[image]". */
 export function messageLine(type: string | null, text: string | null): string {
@@ -56,6 +58,7 @@ export function shopInboxItems(input: {
   replies: readonly ShopReplyRow[];
   sent: readonly ShopSentRow[];
   unread: Readonly<Record<string, number>>;
+  /** Customer Master names by `nameKey`. */
   names: ReadonlyMap<string, string>;
 }): InboxItem[] {
   const latest = <T extends ShopReplyRow>(rows: readonly T[]) => {
@@ -73,10 +76,11 @@ export function shopInboxItems(input: {
     return [
       {
         key: `shop-${c.id}`,
+        shop: c.organization_id,
         source: "shop" as const,
         to: chatPath(c.customer_phone),
         phone: c.customer_phone,
-        name: input.names.get(tenDigits(c.customer_phone)) ?? cleanChatName(c.customer_name, c.customer_phone),
+        name: input.names.get(nameKey(c.organization_id, c.customer_phone)) ?? cleanChatName(c.customer_name, c.customer_phone),
         preview: messageLine((last ?? theirs).message_type, (last ?? theirs).message_text),
         mine: last ? last.status || "sent" : null,
         at: (last ?? theirs).sent_at,
@@ -87,9 +91,10 @@ export function shopInboxItems(input: {
   });
 }
 
-export function bulkInboxItems(chats: readonly InboxChat[]): InboxItem[] {
+export function bulkInboxItems(chats: readonly InboxChat[], shop: string): InboxItem[] {
   return chats.map((c) => ({
     key: `bulk-${c.id}`,
+    shop,
     source: "bulk" as const,
     to: `bulk/replies/${c.id}`,
     phone: c.phone,
@@ -104,6 +109,9 @@ export function bulkInboxItems(chats: readonly InboxChat[]): InboxItem[] {
 
 /** The last ten digits: how a customer is matched, whatever way the mobile was typed. */
 export const tenDigits = (phone: string | null | undefined) => String(phone ?? "").replace(/\D/g, "").slice(-10);
+
+/** A customer is known by mobile within one shop: two shops may have the same mobile under other names. */
+export const nameKey = (shop: string, phone: string | null | undefined) => `${shop} ${tenDigits(phone)}`;
 
 /** WhatsApp sometimes gives the number, "." or nothing as the name. */
 export function cleanChatName(name: string | null | undefined, phone: string): string | null {

@@ -11,7 +11,7 @@
  */
 import { EZZY_SUPPORT } from "@/components/support/supportContacts";
 
-export const LEGAL_UPDATED_ON = "29 December 2026";
+export const LEGAL_UPDATED_ON = "30 December 2026";
 export const LEGAL_APP_NAME = "EzzyERP";
 
 export type LegalDocId = "privacy" | "terms" | "delete";
@@ -48,7 +48,7 @@ const privacy: LegalDoc = {
         "Device details needed to run the app: device type, Android version, app version and a notification token if you turn on alerts.",
         "Location (Field Sales app only): the salesman's location during work hours, as described below.",
         "Phone id (Field Sales app only): the id Android gives the app on the salesman's phone, so a salesman's login works only on the salesman's own phone and the location comes from that phone. It is shown to nobody and is removed when the owner presses Reset phone.",
-        "WhatsApp messages: what the shop sends through the app, whether it was delivered and read, and the replies customers send, so the shop can read and answer them in the Inbox. Only people the shop has written to through the app count as customers. Chats with anyone else are not saved.",
+        `WhatsApp messages: what the shop sends through the app, whether it was delivered and read, and the replies customers send, so the shop can read and answer them in the Inbox. Only people the shop has written to through the app count as customers. Chats with anyone else are not saved. The owner of ${LEGAL_APP_NAME} can also see them, to check that every shop's messages go out and to help a shop.`,
         "Official WhatsApp API, only if the shop connects it: the shop's WhatsApp business account, number and the key Meta gives for sending. If that number is not used in the WhatsApp Business app, all messages customers send to it are saved, because they can be read only here.",
         "Usage records: who created or changed a bill and when, kept so the shop can check its own work.",
       ],
@@ -77,7 +77,7 @@ const privacy: LegalDoc = {
       bullets: [
         "To run the shop's billing, stock, accounts and reports.",
         "To send the messages the shop asks for, such as a bill or payment reminder to its customer on WhatsApp or SMS.",
-        "To give support when the shop asks for help, and to keep the service secure and working.",
+        "To give support when the shop asks for help, and to keep the service secure and working, such as noticing that a shop's messages stopped going out.",
       ],
       paragraphs: ["We do not sell personal information and we do not show advertisements in the apps."],
     },

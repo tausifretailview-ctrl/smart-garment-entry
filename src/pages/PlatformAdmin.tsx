@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { DASHBOARD_TAB_RETURN_QUERY_OPTIONS } from "@/lib/dashboardQueryOptions";
 import { useCreateFormDraftPersistence } from "@/hooks/useCreateFormDraftPersistence";
 import { supabase } from "@/integrations/supabase/client";
+import { WA_OWNER_HOME } from "@/lib/waAppMode";
 import { PlatformAdminLayout } from "@/components/PlatformAdminLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { Building2, Users, Plus, Shield, Edit, UserX, Link2, Settings, Database, FileText, Activity, Download, Eye, EyeOff, CheckCircle2, XCircle, Loader2, Search } from "lucide-react";
+import { Building2, Users, Plus, Shield, Edit, UserX, Link2, Settings, Database, FileText, Activity, Download, Eye, EyeOff, CheckCircle2, XCircle, Loader2, Search, Smartphone } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -1097,6 +1098,12 @@ export default function PlatformAdmin() {
               Manage all organizations and users
             </p>
           </div>
+          <Button asChild variant="outline">
+            <Link to={WA_OWNER_HOME}>
+              <Smartphone className="mr-2 h-4 w-4" />
+              WhatsApp of all shops
+            </Link>
+          </Button>
         </div>
 
         {/* Stats Cards */}

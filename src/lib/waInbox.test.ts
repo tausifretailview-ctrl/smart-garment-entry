@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { isHeldBack, runningLine } from "@/components/waapp/bulkWords";
 import type { BulkCampaign, InboxChat } from "@/components/bulk-whatsapp/bulkWhatsAppApi";
-import { bulkInboxItems, chatLines, chatPath, cleanChatName, filterInbox, messageLine, metaWindowOpen, shopInboxItems, typedNumber, waitsForLink, whyAnswerFailed, type OutMessage, type ShopMessage } from "./waInbox";
+import { bulkInboxItems, chatLines, chatPath, cleanChatName, filterInbox, messageLine, metaWindowOpen, nameKey, shopInboxItems, typedNumber, waitsForLink, whyAnswerFailed, type OutMessage, type ShopMessage } from "./waInbox";
 
 const at = (time: string) => `2026-12-29T${time}:00.000Z`;
 
 describe("Inbox list", () => {
   const chats = [
-    { id: "c1", customer_phone: "919812300001", customer_name: "meena ❤", last_message_at: at("10:30") },
-    { id: "c2", customer_phone: "919812300002", customer_name: null, last_message_at: at("09:00") },
-    { id: "c3", customer_phone: "919812300003", customer_name: "Only Billed", last_message_at: at("11:00") },
+    { id: "c1", organization_id: "shop-a", customer_phone: "919812300001", customer_name: "meena ❤", last_message_at: at("10:30") },
+    { id: "c2", organization_id: "shop-a", customer_phone: "919812300002", customer_name: null, last_message_at: at("09:00") },
+    { id: "c3", organization_id: "shop-a", customer_phone: "919812300003", customer_name: "Only Billed", last_message_at: at("11:00") },
   ];
   const replies = [
     { conversation_id: "c1", message_type: "text", message_text: "Is the red one\nin M?", sent_at: at("10:00") },
@@ -17,11 +17,11 @@ describe("Inbox list", () => {
     { conversation_id: "c2", message_type: "image", message_text: "[image]", sent_at: at("09:00") },
   ];
   const sent = [{ conversation_id: "c1", message_type: "text", message_text: "Yes, come today", sent_at: at("10:30"), status: "read" }];
-  const names = new Map([["9812300001", "Meena Patil"]]);
+  const names = new Map([[nameKey("shop-a", "+91 98123 00001"), "Meena Patil"], [nameKey("shop-b", "9812300002"), "Known in the other shop only"]]);
   const shop = shopInboxItems({ chats, replies, sent, unread: { c2: 1 }, names });
   const bulk = bulkInboxItems([
     { id: "b1", user_id: "u", phone: "919812300009", name: "Gauri", tags: ["Interested"], unread_count: 2, last_message_at: at("09:30"), last_message_preview: "Price?", last_direction: "in" } as unknown as InboxChat,
-  ]);
+  ], "shop-a");
 
   it("shows only customers who wrote, by the shop's own name, with the last message of either side", () => {
     expect(shop.map((i) => i.key)).toEqual(["shop-c1", "shop-c2"]);
