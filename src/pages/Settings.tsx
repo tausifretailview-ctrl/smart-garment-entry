@@ -4587,22 +4587,6 @@ export default function Settings() {
                       </SettingsField>
                     )}
 
-                    <SettingsToggle
-                      label="Sale Return in Sale Invoice format"
-                      description="Off: Sale Return prints the plain credit note. On: Sale Return (credit note) prints in the same Sale Invoice Template as your Sale Bill, titled CREDIT NOTE (SALE RETURN), with HSN, CGST/SGST or IGST summary and taxable amount. Thermal paper is unchanged."
-                      id="sale_return_invoice_format"
-                      checked={settings.sale_settings?.sale_return_invoice_format === true}
-                      onCheckedChange={(checked) =>
-                        setSettings({
-                          ...settings,
-                          sale_settings: {
-                            ...settings.sale_settings,
-                            sale_return_invoice_format: checked === true,
-                          },
-                        })
-                      }
-                    />
-
                     <SettingsField
                       label="Quotation Print Layout"
                       htmlFor="quotation_print_template"

@@ -31,12 +31,13 @@ const babjiiInclusive = {
 };
 
 describe("Sale Return in Sale Invoice format", () => {
-  it("only when the Settings → Sale switch is on and paper is not thermal", () => {
+  it("always on (no switch), except thermal paper", () => {
     expect(saleReturnUsesInvoiceFormat({ sale_return_invoice_format: true }, "a4")).toBe(true);
     expect(saleReturnUsesInvoiceFormat({ sale_return_invoice_format: true }, "a5")).toBe(true);
     expect(saleReturnUsesInvoiceFormat({ sale_return_invoice_format: true }, "thermal")).toBe(false);
-    expect(saleReturnUsesInvoiceFormat({}, "a4")).toBe(false);
-    expect(saleReturnUsesInvoiceFormat(null, "a4")).toBe(false);
+    expect(saleReturnUsesInvoiceFormat({}, "a4")).toBe(true);
+    expect(saleReturnUsesInvoiceFormat(null, "a4")).toBe(true);
+    expect(saleReturnUsesInvoiceFormat({ sale_return_invoice_format: false }, "a4")).toBe(true);
   });
 
   it("inclusive return: lines keep GST inside, no round off, inclusive tax type", () => {

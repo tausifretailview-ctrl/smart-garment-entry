@@ -150,15 +150,16 @@ export function saleReturnLineTaxable(lineTotal: number, gstPercent: number, inc
 export const SALE_RETURN_INVOICE_TITLE = "CREDIT NOTE (SALE RETURN)";
 
 /**
- * Settings → Sale switch: print Sale Returns in the Sale Invoice format the shop picked
- * (same template, GST summary, bank details) instead of the plain credit-note layout.
+ * Sale Returns always print in the Sale Invoice format the shop picked (same template,
+ * GST summary, bank details), old returns too. The Settings → Sale switch was removed
+ * (Tausif, 30 Dec 2026: "default set enable, no required enable setting").
  * Thermal paper keeps the receipt-style credit note.
  */
 export function saleReturnUsesInvoiceFormat(
-  saleSettings: { sale_return_invoice_format?: boolean | null } | null | undefined,
+  _saleSettings: unknown,
   paperFormat: string,
 ): boolean {
-  return saleSettings?.sale_return_invoice_format === true && paperFormat !== "thermal";
+  return paperFormat !== "thermal";
 }
 
 export interface SaleReturnInvoicePrintLine {

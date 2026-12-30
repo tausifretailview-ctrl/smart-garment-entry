@@ -523,8 +523,8 @@ export default function SaleReturnDashboard() {
     returnToPrint?.original_sale_number,
   );
   const isThermal = activePrintFormat === 'thermal';
-  // Settings → Sale switch: print the return in the shop's Sale Invoice format with the
-  // same GST summary as a Sale Bill (Tausif, 25 Dec 2026, BABJII ENTERPRISES).
+  // Returns always print in the shop's Sale Invoice format with the same GST summary as a
+  // Sale Bill (Tausif, 25 Dec 2026 BABJII; always on, no switch, 30 Dec 2026).
   const printInInvoiceFormat = saleReturnUsesInvoiceFormat(
     saleSettings as { sale_return_invoice_format?: boolean | null } | null,
     activePrintFormat,
@@ -1235,10 +1235,7 @@ export default function SaleReturnDashboard() {
       };
     }
     // Invoice format prints the customer's address and GSTIN (GSTIN also decides IGST vs CGST/SGST).
-    if (
-      (saleSettings as { sale_return_invoice_format?: boolean | null } | null)?.sale_return_invoice_format === true &&
-      returnRecord.customer_id
-    ) {
+    if (returnRecord.customer_id) {
       const { data: cust } = await supabase
         .from("customers")
         .select("address, gst_number")
