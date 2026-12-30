@@ -26,7 +26,10 @@ interface ControlResponse {
   error?: string;
 }
 
-const POLL_MS = 3000;
+/** While the QR is on screen: how soon the page notices the scan. */
+const POLL_MS = 2000;
+/** Asked for, but no QR or code yet. */
+const POLL_NO_QR_MS = 1000;
 
 const STATUS_LABELS: Record<GatewayStatus, string> = {
   connected: "Connected",
@@ -57,10 +60,16 @@ export function BuiltinWhatsAppPanel({
   const [method, setMethod] = useState<LinkMethod>("qr");
   const [number, setNumber] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Connect was clicked and its answer is not here yet. */
+  const [asking, setAsking] = useState(false);
+  /** A QR of this try was on screen: when it goes and the server is connecting, the phone scanned it. */
+  const [qrShown, setQrShown] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [polling, setPolling] = useState(false);
   const [sharedWith, setSharedWith] = useState<string[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Counts Connect / Disconnect clicks: a status asked before the click must not replace its answer. */
+  const actionSeq = useRef(0);
 
   // Common WhatsApp (SQL 106): this shop sends through its group's main shop login, so there is
   // nothing to link here. Before that SQL is run the read fails and the shop links as before.
@@ -95,6 +104,7 @@ export function BuiltinWhatsAppPanel({
   const apply = useCallback((res: ControlResponse) => {
     setStatus(res.status ?? null);
     setQr(res.qr ?? null);
+    if (res.qr) setQrShown(true);
     setPairingCode(res.pairingCode ?? null);
     setNumber(res.connectedNumber ?? null);
     setSharedWith(res.sharedWith ?? []);
@@ -122,24 +132,38 @@ export function BuiltinWhatsAppPanel({
   // Initial status
   useEffect(() => {
     if (!orgId) return;
+    const seq = actionSeq.current;
     call("status")
       .then((res) => {
+        // Connect was clicked before this came back: it would wipe the QR off the screen again.
+        if (seq !== actionSeq.current) return;
         apply(res);
         // The server saves the status it reports; reload the saved settings when they say otherwise.
         if (res.status === "connected" && lastStatusRef.current !== "connected") {
           void queryClient.invalidateQueries({ queryKey: ["whatsapp-api-settings"] });
         }
       })
-      .catch(() => setStatus("disconnected"));
+      .catch(() => {
+        if (seq === actionSeq.current) setStatus("disconnected");
+      });
   }, [orgId, call, apply, queryClient]);
 
   // Poll while waiting for the scan
   useEffect(() => {
     if (!polling || !orgId) return;
+    let stopped = false;
     const tick = async () => {
+      const seq = actionSeq.current;
+      let next = POLL_MS;
       try {
         const res = await call("status");
+        if (stopped) return;
+        if (seq !== actionSeq.current) {
+          timer.current = setTimeout(tick, next);
+          return;
+        }
         apply(res);
+        if (!res.qr) next = POLL_NO_QR_MS;
         if (res.status === "connected" || res.status === "logged_out" || res.status === "disconnected") {
           setPolling(false);
           if (res.status === "connected") {
@@ -153,16 +177,21 @@ export function BuiltinWhatsAppPanel({
       } catch {
         /* keep polling */
       }
-      timer.current = setTimeout(tick, POLL_MS);
+      if (!stopped) timer.current = setTimeout(tick, next);
     };
-    timer.current = setTimeout(tick, POLL_MS);
+    timer.current = setTimeout(tick, POLL_NO_QR_MS);
     return () => {
+      stopped = true;
       if (timer.current) clearTimeout(timer.current);
     };
   }, [polling, orgId, call, apply, onLinked]);
 
   const run = async (action: "start" | "logout", phone?: string) => {
     setBusy(true);
+    actionSeq.current += 1;
+    setAsking(action === "start");
+    setQrShown(false);
+    setError(null);
     try {
       const res = await call(action, phone);
       if (action === "logout") {
@@ -185,6 +214,7 @@ export function BuiltinWhatsAppPanel({
       toast.error(msg);
     } finally {
       setBusy(false);
+      setAsking(false);
     }
   };
 
@@ -275,7 +305,7 @@ export function BuiltinWhatsAppPanel({
         )}
       </div>
 
-      {status === "connecting" && (
+      {status === "connecting" && !(method === "qr" && polling) && (
         <p className="text-sm text-muted-foreground flex items-center gap-2">
           <Loader2 className="h-4 w-4 animate-spin" /> Connecting…
         </p>
@@ -298,13 +328,14 @@ export function BuiltinWhatsAppPanel({
 
       {connected && <BillCustomerGroupSettings />}
 
-      {!connected && status && orgId && (
+      {!connected && (status || asking) && orgId && (
         <WhatsAppLinkMethods
           method={method}
           onMethodChange={setMethod}
           qr={qr}
           pairingCode={pairingCode}
           busy={busy}
+          loadingQr={asking || polling ? (qrShown ? "Scanned. Linking your WhatsApp…" : "Making your QR code…") : undefined}
           onRequestCode={(phone) => void run("start", phone)}
           qrHint="Click Connect WhatsApp to get the QR code, or link with the shop's phone number instead."
         />

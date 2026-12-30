@@ -136,7 +136,9 @@ describe("every gateway request goes through the login lookup (source guards)", 
   });
 
   it("only an admin can unlink the group's own logins", () => {
-    const block = proxy.slice(proxy.indexOf('if (action === "group-unlink-own-logins")'), proxy.indexOf("return await handleControl(supabaseAdmin, action, organizationId, phone);"));
+    const block = proxy.slice(proxy.indexOf('if (action === "group-unlink-own-logins")'), proxy.indexOf("return await handleControl(supabaseAdmin, action, organizationId, sessionOrg, phone);"));
     expect(block).toContain('if (role !== "admin") continue;');
+    // Still behind the caller's role in this shop.
+    expect(proxy).toContain("if (roleChecks[i].data === true) {");
   });
 });
