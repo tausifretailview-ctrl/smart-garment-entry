@@ -43,7 +43,7 @@ import { DashboardStatTile, dashboardStatGridClass } from "@/components/dashboar
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ChevronDown, ChevronUp, Printer, Trash2, Plus, Search, Receipt, TrendingDown, IndianRupee, CreditCard, Banknote, ArrowLeftRight, Pencil, FileSpreadsheet, Package, Settings2, MessageCircle, Loader2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Printer, Trash2, Plus, Search, Receipt, TrendingDown, IndianRupee, CreditCard, Banknote, ArrowLeftRight, Pencil, FileSpreadsheet, Package, Settings2, MessageCircle, Loader2, Download } from "lucide-react";
 import { useContextMenu, useIsDesktop } from "@/hooks/useContextMenu";
 import { DesktopContextMenu, ContextMenuItem } from "@/components/DesktopContextMenu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -72,7 +72,10 @@ import {
   getThermalReceiptPageStyleFragment,
 } from "@/utils/thermalReceiptPrintDocument";
 import { InvoiceWrapper } from "@/components/InvoiceWrapper";
-import { waitForPrintReady } from "@/utils/printReady";
+import { waitForPrintReady, isInvoiceDomLoading } from "@/utils/printReady";
+import { captureElementToPdfBlob } from "@/utils/invoiceElementToPdf";
+import { deliverPdfBlob, shouldUseMobileDocumentDelivery } from "@/utils/mobileDocumentDelivery";
+import { useIsNativeApp } from "@/hooks/useNativeApp";
 import { useSoftDelete } from "@/hooks/useSoftDelete";
 import { AdjustCustomerCreditNoteDialog } from "@/components/AdjustCustomerCreditNoteDialog";
 import { useOpenCustomerAccount } from "@/hooks/useOpenCustomerAccount";
@@ -283,6 +286,7 @@ function fallbackRedeemBills(ret: SaleReturn): CreditNoteSrRedeemedBill[] {
 
 export default function SaleReturnDashboard() {
   const isMobile = useIsMobile();
+  const isNativeApp = useIsNativeApp();
   const { orgNavigate: navigate } = useOrgNavigation();
   const { toast } = useToast();
   const { currentOrganization } = useOrganization();
@@ -392,6 +396,13 @@ export default function SaleReturnDashboard() {
         icon: Printer,
         onClick: () => {
           void handlePrintClick(ret);
+        },
+      },
+      {
+        label: "Download PDF",
+        icon: Download,
+        onClick: () => {
+          void handleDownloadPdf(ret);
         },
       },
       { label: "", separator: true, onClick: () => {} },
@@ -523,8 +534,10 @@ export default function SaleReturnDashboard() {
     returnToPrint?.original_sale_number,
   );
   const isThermal = activePrintFormat === 'thermal';
-  // Settings → Sale switch: print the return in the shop's Sale Invoice format with the
-  // same GST summary as a Sale Bill (Tausif, 25 Dec 2026, BABJII ENTERPRISES).
+  const activePrintFormatRef = useRef<string>(activePrintFormat);
+  activePrintFormatRef.current = activePrintFormat;
+  // Returns always print in the shop's Sale Invoice format with the same GST summary as a
+  // Sale Bill (Tausif, 25 Dec 2026 BABJII; always on, no switch, 30 Dec 2026).
   const printInInvoiceFormat = saleReturnUsesInvoiceFormat(
     saleSettings as { sale_return_invoice_format?: boolean | null } | null,
     activePrintFormat,
@@ -1198,7 +1211,7 @@ export default function SaleReturnDashboard() {
     setReturnToDelete(null);
   };
 
-  const handlePrintClick = async (returnRecord: SaleReturn) => {
+  const buildReturnPrintData = async (returnRecord: SaleReturn) => {
     let printData: any = { ...returnRecord };
     if (!returnRecord.items) {
       const items = await fetchReturnItems(returnRecord.id);
@@ -1235,10 +1248,7 @@ export default function SaleReturnDashboard() {
       };
     }
     // Invoice format prints the customer's address and GSTIN (GSTIN also decides IGST vs CGST/SGST).
-    if (
-      (saleSettings as { sale_return_invoice_format?: boolean | null } | null)?.sale_return_invoice_format === true &&
-      returnRecord.customer_id
-    ) {
+    if (returnRecord.customer_id) {
       const { data: cust } = await supabase
         .from("customers")
         .select("address, gst_number")
@@ -1260,8 +1270,56 @@ export default function SaleReturnDashboard() {
         amount: Number(b.amount || 0),
       })),
     });
+    return printData;
+  };
+
+  const handlePrintClick = async (returnRecord: SaleReturn) => {
+    const printData = await buildReturnPrintData(returnRecord);
     setReturnToPrint(printData);
     setPrintRequest((n) => n + 1);
+  };
+
+  // PDF of the return in the same Sale Invoice format as the print (Tausif, 30 Dec 2026).
+  const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
+  const handleDownloadPdf = async (returnRecord: SaleReturn) => {
+    if (downloadingPdfId) return;
+    setDownloadingPdfId(returnRecord.id);
+    try {
+      const printData = await buildReturnPrintData(returnRecord);
+      setReturnToPrint(printData);
+      await new Promise((r) => setTimeout(r, 200));
+      await new Promise<void>((resolve) => waitForPrintReady(printRef, resolve, { maxWait: 10000 }));
+      const el = printRef.current;
+      if (!el || isInvoiceDomLoading(el)) throw new Error("Credit note did not render");
+      const pageFormat =
+        activePrintFormatRef.current === "thermal"
+          ? "thermal"
+          : activePrintFormatRef.current === "a5" || activePrintFormatRef.current === "a5-horizontal"
+            ? "a5"
+            : "a4";
+      const blob = await captureElementToPdfBlob(el, {
+        pageFormat,
+        thermalPaper: returnThermalPaper,
+        mobileOptimized: isNativeApp || shouldUseMobileDocumentDelivery(),
+      });
+      const no = String(returnRecord.return_number || "SaleReturn").replace(/[^A-Za-z0-9_-]+/g, "_");
+      const fileName = `CreditNote_${no}.pdf`;
+      const result = await deliverPdfBlob(blob, fileName);
+      toast({
+        title: "PDF ready",
+        description:
+          result === "shared"
+            ? "Credit note shared — choose Save to Files or a printer app"
+            : result === "opened"
+              ? "Credit note PDF opened — use Save or Print from the viewer"
+              : "PDF downloaded",
+      });
+    } catch (error) {
+      console.error("Sale return PDF failed:", error);
+      toast({ title: "Error", description: "Failed to make the PDF", variant: "destructive" });
+    } finally {
+      setDownloadingPdfId(null);
+    }
   };
 
   // Export to Excel
@@ -1376,7 +1434,8 @@ export default function SaleReturnDashboard() {
           />
         )}
 
-        <div className="credit-note-print-source" style={{ position: 'fixed', top: 0, left: 0, opacity: 0, pointerEvents: 'none', zIndex: -9999 }}>
+        {/* Off screen (not opacity 0) so the PDF capture draws it; print clones printRef only. */}
+        <div className="credit-note-print-source" style={{ position: 'fixed', top: 0, left: -10000, pointerEvents: 'none', zIndex: -9999 }}>
           {returnToPrint && businessDetails && (
             printInInvoiceFormat ? (
               (() => {
@@ -1795,6 +1854,19 @@ export default function SaleReturnDashboard() {
                       >
                         <Printer className="h-3.5 w-3.5" />
                         Print
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadPdf(ret)}
+                        disabled={downloadingPdfId === ret.id}
+                        className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-medium text-muted-foreground active:bg-muted/50 touch-manipulation"
+                      >
+                        {downloadingPdfId === ret.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" />
+                        )}
+                        PDF
                       </button>
                     </>
                   }
@@ -2286,6 +2358,20 @@ export default function SaleReturnDashboard() {
                               title="Print"
                             >
                               <Printer className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleDownloadPdf(ret)}
+                              title="Download PDF"
+                              disabled={downloadingPdfId === ret.id}
+                              data-testid="sr-download-pdf"
+                            >
+                              {downloadingPdfId === ret.id ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <Download className="h-4 w-4 text-blue-600" />
+                              )}
                             </Button>
                             {expandedRows.has(ret.id) && (
                               <Button
