@@ -8,7 +8,21 @@ export type StorefrontEnquiryRow = {
   size?: string | null;
   /** Paid on the shop's gateway (SQL 200). */
   online_paid_amount?: number | string | null;
+  /** new = Booked; awaiting_payment = "Place order & pay" not paid yet. */
+  status?: string | null;
 };
+
+/**
+ * Realtime UPDATE on website_enquiries: should the shop be told now? An online-pay order is held
+ * back at INSERT; it is told when the gateway confirms ("paid"), or when the payment page could
+ * not be made and the store turned it into a Booked order to pay by QR/UPI ("booked").
+ */
+export function onlinePayOrderUpdateAlert(row: StorefrontEnquiryRow): "paid" | "booked" | null {
+  if (!isOnlinePayStoreOrder(row.message)) return null;
+  if (Number(row.online_paid_amount) > 0) return "paid";
+  if (row.status === "new") return "booked";
+  return null;
+}
 
 /** Website order with "Pay ₹X online": the shop is told once the gateway confirms (SQL 230). */
 export function isOnlinePayStoreOrder(message: string | null | undefined): boolean {

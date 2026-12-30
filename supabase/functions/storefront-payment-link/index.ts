@@ -138,9 +138,9 @@ Deno.serve(async (req) => {
 
   // Online payment could not start at all: show the order to the shop as Booked (pay by QR).
   if (body.mode === "unpaid") {
-    if (order.status === "awaiting_payment") {
-      await db.from("website_enquiries").update({ status: "new" }).eq("id", order.id).eq("organization_id", orgId);
-    }
+    // Also for an order already Booked (status new): the update is what tells the ERP to show the
+    // "New website order" alert, which waits for payment on an online-pay order.
+    await db.from("website_enquiries").update({ status: "new" }).eq("id", order.id).eq("organization_id", orgId);
     return json(200, { ok: true });
   }
 

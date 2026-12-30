@@ -7,7 +7,12 @@ import { useOrganization } from "@/contexts/OrganizationContext";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
 import { useUserRoles } from "@/hooks/useUserRoles";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
-import { isOnlinePayStoreOrder, storefrontEnquiryAlert, type StorefrontEnquiryRow } from "@/lib/storefrontEnquiryAlert";
+import {
+  isOnlinePayStoreOrder,
+  onlinePayOrderUpdateAlert,
+  storefrontEnquiryAlert,
+  type StorefrontEnquiryRow,
+} from "@/lib/storefrontEnquiryAlert";
 
 const OPEN_MESSAGE = "ezzy-open-path";
 
@@ -113,8 +118,10 @@ export function StorefrontEnquiryNotifier() {
         },
         (payload) => {
           const row = payload.new as StorefrontEnquiryRow;
-          if (!isOnlinePayStoreOrder(row.message) || !(Number(row.online_paid_amount) > 0)) return;
-          alertFor(row, `paid:${row.id}`);
+          // Paid on the gateway, or the payment page failed and the order became Booked (pay by QR).
+          const why = onlinePayOrderUpdateAlert(row);
+          if (!why) return;
+          alertFor(row, `${why}:${row.id}`);
         },
       )
       .subscribe();

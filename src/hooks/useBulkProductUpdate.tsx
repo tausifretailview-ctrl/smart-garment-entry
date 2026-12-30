@@ -358,11 +358,13 @@ export const useBulkProductUpdate = () => {
 
     const piField = purchaseItemsFieldMap[field];
     if (piField) {
+      // purchase_items has no organization_id column (the org lives on purchase_bills), so a
+      // filter on it made the database reject the whole update. productIds are this org's
+      // products only (the preview reads products by organization_id), and RLS checks the bill.
       const { error } = await (supabase
         .from("purchase_items")
         .update({ [piField]: value } as any) as any)
-        .in("product_id", productIds)
-        .eq("organization_id", currentOrganization.id);
+        .in("product_id", productIds);
       if (error) throw error;
     }
 
@@ -429,7 +431,7 @@ export const useBulkProductUpdate = () => {
   };
 
   const batchCascade = async (field: string, value: string | number | boolean | null, ids: string[]) => {
-    const batchSize = 500;
+    const batchSize = 200; // same URL limit as batchUpdateProducts
     for (let i = 0; i < ids.length; i += batchSize) {
       const batch = ids.slice(i, i + batchSize);
       await cascadeToTransactionItems(field, value, batch);
