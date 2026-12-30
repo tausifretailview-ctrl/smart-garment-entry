@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { forgetWhatsAppSessionOrgs, friendlyGatewayError, gatewayRequest, getGatewayConfig } from "../_shared/builtinGatewaySend.ts";
+import { forgetWhatsAppSessionOrgs, friendlyGatewayError, gatewayRequest, getGatewayConfig, whatsAppSessionOrg } from "../_shared/builtinGatewaySend.ts";
 import { formatPhoneNumber } from "../_shared/whatsappPhone.ts";
 import { planWappConnectSendSteps } from "../_shared/wappConnectSend.ts";
 import { loadCreditBlockReason } from "../_shared/whatsappCredits.ts";
@@ -187,25 +187,30 @@ serve(async (req) => {
   const userId = await callerId(supabaseAdmin, req);
   if (!userId) return json({ error: "Unauthorized" }, 401);
 
-  for (const role of ["admin", "manager"]) {
-    const { data: ok } = await supabaseAdmin.rpc("has_org_role", {
-      user_id: userId,
-      org_id: organizationId,
-      required_role: role,
-    });
-    if (ok === true) {
+  // Each lookup is a round trip to the database, and the shop waits for its QR meanwhile: ask them
+  // together. Nothing reaches the gateway before the role check.
+  const roles = ["admin", "manager"];
+  const [roleChecks, sessionOrg] = await Promise.all([
+    Promise.all(
+      roles.map((role) => supabaseAdmin.rpc("has_org_role", { user_id: userId, org_id: organizationId, required_role: role })),
+    ),
+    sessionOrgOf(supabaseAdmin, organizationId),
+    whatsAppSessionOrg(organizationId), // remembered for gatewayRequest, which asks the same
+  ]);
+  for (const [i, role] of roles.entries()) {
+    if (roleChecks[i].data === true) {
       const phone = body.phone ? String(body.phone).slice(0, 20) : undefined;
       if (action === "group-unlink-own-logins") {
         if (role !== "admin") continue;
         return await unlinkGroupOwnLogins(supabaseAdmin, organizationId);
       }
-      return await handleControl(supabaseAdmin, action, organizationId, phone);
+      return await handleControl(supabaseAdmin, action, organizationId, sessionOrg, phone);
     }
   }
   // Any login of the shop may list its WhatsApp groups (Sale Order pick list → send to the staff group).
   if (action === "groups") {
     const { data: member } = await supabaseAdmin.rpc("user_belongs_to_org", { user_id: userId, org_id: organizationId });
-    if (member === true) return await handleControl(supabaseAdmin, action, organizationId);
+    if (member === true) return await handleControl(supabaseAdmin, action, organizationId, sessionOrg);
   }
   return json({ error: "Not authorized for this organization" }, 403);
 });
@@ -214,12 +219,12 @@ async function handleControl(
   supabaseAdmin: SupabaseClient,
   action: string,
   organizationId: string,
+  /** The shop whose login this shop sends from (Common WhatsApp, SQL 106); itself otherwise. */
+  sessionOrg: string,
   /** Optional: link by 8-character code typed on the phone instead of scanning the QR. */
   phone?: string,
 ): Promise<Response> {
   const base = `/sessions/${encodeURIComponent(organizationId)}`;
-  // Common WhatsApp (SQL 106): this shop sends through its group's main shop login.
-  const sessionOrg = await sessionOrgOf(supabaseAdmin, organizationId);
   const usesMain = sessionOrg !== organizationId;
   if (usesMain && (action === "start" || action === "logout")) {
     const { data: main } = await supabaseAdmin.from("organizations").select("name").eq("id", sessionOrg).maybeSingle();
@@ -264,7 +269,14 @@ async function handleControl(
     if (status === "connected" && result.data.connectedNumber) {
       update.builtin_connected_number = String(result.data.connectedNumber).replace(/\D/g, "");
     }
-    await supabaseAdmin.from("whatsapp_api_settings").update(update).eq("organization_id", organizationId);
+    const save = Promise.resolve(
+      supabaseAdmin.from("whatsapp_api_settings").update(update).eq("organization_id", organizationId),
+    ).then(() => undefined, (e) => console.warn("saving the WhatsApp link status failed:", e));
+    // The page reloads the saved settings once "connected", so that one is saved before the answer.
+    // A QR on its way to the screen does not wait for it.
+    const runtime = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+    if (status !== "connected" && runtime?.waitUntil) runtime.waitUntil(save);
+    else await save;
   }
   // The same phone linked in another shop too: allowed by WhatsApp (separate linked devices), but both
   // shops then share one number's daily limit, ban risk and customer replies, so the page says so.

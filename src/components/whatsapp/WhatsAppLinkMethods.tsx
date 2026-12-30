@@ -18,6 +18,7 @@ export function WhatsAppLinkMethods({
   qr,
   pairingCode,
   busy,
+  loadingQr,
   onRequestCode,
   qrHint,
 }: {
@@ -26,6 +27,8 @@ export function WhatsAppLinkMethods({
   qr: string | null;
   pairingCode: string | null;
   busy: boolean;
+  /** What is going on while there is no QR to show yet: the QR box shows at once with a spinner and this text. */
+  loadingQr?: string;
   onRequestCode: (phone: string) => void;
   /** Shown on the QR tab before a QR exists, e.g. "Click Link my WhatsApp to get the QR code". */
   qrHint: string;
@@ -59,10 +62,17 @@ export function WhatsAppLinkMethods({
       </div>
 
       {method === "qr" ? (
-        qr ? (
+        qr || loadingQr ? (
           <div className="flex flex-wrap items-start gap-4">
             <div className="rounded-md border bg-white p-2">
-              <img src={qr} alt="WhatsApp link QR code" className="h-52 w-52" />
+              {qr ? (
+                <img src={qr} alt="WhatsApp link QR code" className="h-52 w-52" />
+              ) : (
+                <div role="status" className="flex h-52 w-52 flex-col items-center justify-center gap-2 bg-slate-50 px-3 text-center text-sm text-slate-600">
+                  <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
+                  {loadingQr}
+                </div>
+              )}
             </div>
             <ol className="max-w-sm list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
               <li>Open WhatsApp on your phone</li>
