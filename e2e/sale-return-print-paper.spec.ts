@@ -23,9 +23,12 @@ test("sale return of an invoice prints on A4, not on the POS roll", async ({ pag
     window.print = () => {
       const css = [...document.querySelectorAll("style")].map((s) => s.textContent || "").join("\n");
       const page = /@page\s*\{[^}]*size:\s*([^;]+);/.exec(css)?.[1]?.trim() ?? null;
-      const a4Note = !!document.querySelector(".credit-note-print");
+      // Since Dec 2026 every A4/A5 return prints in the shop's Sale Invoice template (PR 2301),
+      // titled CREDIT NOTE (SALE RETURN), not the old plain .credit-note-print layout.
+      const invoiceNote = /CREDIT NOTE \(SALE RETURN\)/i.test(document.body.innerText || document.body.textContent || "");
+      const receipt = !!document.querySelector(".thermal-receipt-container, .thermal-print-80mm");
       (window.top as unknown as { __printed?: unknown[] }).__printed ??= [];
-      (window.top as unknown as { __printed: unknown[] }).__printed.push({ page, a4Note });
+      (window.top as unknown as { __printed: unknown[] }).__printed.push({ page, invoiceNote, receipt });
     };
   });
   // POS bills on an 80mm roll, invoices on A4 (wholesale size-wise template).
@@ -46,8 +49,10 @@ test("sale return of an invoice prints on A4, not on the POS roll", async ({ pag
     .toBe(1);
   const [printed] = (await page.evaluate(() => (window as unknown as { __printed: unknown[] }).__printed)) as Array<{
     page: string | null;
-    a4Note: boolean;
+    invoiceNote: boolean;
+    receipt: boolean;
   }>;
-  expect(printed.a4Note).toBe(true);
+  expect(printed.invoiceNote).toBe(true);
+  expect(printed.receipt).toBe(false);
   expect(printed.page).toBe("A4 portrait");
 });
