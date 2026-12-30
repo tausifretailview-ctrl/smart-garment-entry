@@ -8,6 +8,7 @@ import {
   ChevronRight,
   CircleAlert,
   Clock3,
+  Globe,
   Link2,
   LogOut,
   MessageCircleReply,
@@ -16,11 +17,12 @@ import {
   Settings2,
   ShieldCheck,
   Smartphone,
+  Store,
   Wallet,
 } from "lucide-react";
 import { scheduledStart, useBulkCampaigns } from "@/components/bulk-whatsapp/bulkWhatsAppApi";
 import { formatLinkedNumber } from "@/lib/data/orgGroupWhatsApp";
-import { fetchCredits, fetchDayStats, fetchMessageAbout, fetchMessages, fetchSavedLinks } from "@/lib/data/waApp";
+import { fetchCredits, fetchDayStats, fetchMessageAbout, fetchMessages } from "@/lib/data/waApp";
 import { isWaAppMode } from "@/lib/waAppMode";
 import { dayColumns, initials, num, periodDays, shiftDay, sumStats } from "@/lib/waApp";
 import { loadWaitingBills } from "@/lib/whatsappWaitingBills";
@@ -31,15 +33,17 @@ import { runningLine } from "./bulkWords";
 import { MessageColumns, Ring } from "./charts";
 import { MessageLine } from "./MessageLine";
 import { MessageSheet } from "./MessageSheet";
+import { useLinkedShops } from "./ScopeSheet";
+import { readShops, scopeKey } from "@/lib/waAppScope";
 import { useInboxUnread } from "./useWaInbox";
 import type { MessageRow } from "@/lib/data/waApp";
 
 const POLL_MS = 60_000;
 
-/** Day totals of the last 7 days, of this shop and the owner's other shops in one read. */
+/** Day totals of the last 7 days, of this shop and the login's other shops in one read. */
 export function useWeekStats() {
-  const { orgId, groupShops, today, access } = useWaApp();
-  const ids = useMemo(() => (groupShops.length > 1 ? groupShops.map((s) => s.id) : [orgId]), [groupShops, orgId]);
+  const { scope, today, access } = useWaApp();
+  const ids = useMemo(() => scope.may.logs.map((s) => s.id), [scope.may.logs]);
   const from = shiftDay(today, -6);
   return useQuery({
     queryKey: ["wa-app", "days", ids.join(","), from, today],
@@ -212,44 +216,50 @@ function BulkNotes() {
   );
 }
 
-// ── The owner's shops ──────────────────────────────────────────────────────────────────────
+// ── The login's shops ──────────────────────────────────────────────────────────────────────
+
+/** Shops shown before "Show all", in the software owner's long list. */
+const FIRST_SHOPS = 12;
 
 export function MyShops({ days, today }: { days: Awaited<ReturnType<typeof fetchDayStats>>; today: string }) {
-  const { groupShops, orgId, setShopsOpen } = useWaApp();
-  const ids = groupShops.map((s) => s.id);
-  const links = useQuery({
-    queryKey: ["wa-app", "shop-links", ids.join(",")],
-    queryFn: () => fetchSavedLinks(ids),
-    enabled: ids.length > 1,
-    staleTime: 60_000,
-  });
-  if (groupShops.length < 2) return null;
-  const linkOf = new Map((links.data ?? []).map((l) => [l.organization_id, l]));
+  const { scope, orgId } = useWaApp();
+  const [showAll, setShowAll] = useState(false);
+  const linked = useLinkedShops();
+  const rows = useMemo(() => {
+    const list = scope.may.logs.map((shop) => ({ shop, t: sumStats(days.filter((d) => d.organization_id === shop.id && d.stat_date === today)) }));
+    // Every shop on Ezzy ERP: the busy ones first. The login's own shops keep their order.
+    return scope.every ? list.sort((a, b) => b.t.all - a.t.all) : list;
+  }, [scope, days, today]);
+  if (rows.length < 2 || (scope.every && !scope.all)) return null;
+  const off = (id: string) => linked[id] === false;
+  // A shop that is logged out is always in the short list.
+  const shown = !scope.every || showAll ? rows : rows.filter((r, i) => i < FIRST_SHOPS || off(r.shop.id));
   return (
     <>
-      <h2 className="la-h2">My shops today</h2>
+      <h2 className="la-h2">{scope.every ? "Shops today" : "My shops today"}</h2>
       <div className="wa-list" data-testid="wa-my-shops">
-        {groupShops.map((s) => {
-          const t = sumStats(days.filter((d) => d.organization_id === s.id && d.stat_date === today));
-          const l = linkOf.get(s.id);
-          const own = l?.send_provider === "builtin";
-          const off = own && l?.builtin_status !== "connected";
-          return (
-            <button key={s.id} type="button" className="wa-msg" style={{ minHeight: 62 }} onClick={() => setShopsOpen(true)}>
-              <span className={`wa-dot${own ? (off ? " wa-dot-off" : " wa-dot-on") : ""}`} />
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <span className="la-one" style={{ display: "block", fontSize: 16.5, fontWeight: 650 }}>
-                  {s.name}
-                  {s.id === orgId ? <span className="la-muted" style={{ fontWeight: 500 }}> (open)</span> : null}
-                </span>
-                {off && <span style={{ display: "block", fontSize: 14, fontWeight: 600, color: "#B3261A" }}>Logged out</span>}
-                {t.failed > 0 && !off && <span style={{ display: "block", fontSize: 14, color: "#B3261A" }}>{num(t.failed)} not sent</span>}
+        {shown.map(({ shop: s, t }) => (
+          <button key={s.id} type="button" className="wa-msg" style={{ minHeight: 62 }} onClick={() => (scope.all || s.id !== orgId ? scope.choose(s.id) : undefined)}>
+            <span className={`wa-dot${off(s.id) ? " wa-dot-off" : linked[s.id] ? " wa-dot-on" : ""}`} />
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span className="la-one" style={{ display: "block", fontSize: 16.5, fontWeight: 650 }}>
+                {s.name}
+                {!scope.all && s.id === orgId ? <span className="la-muted" style={{ fontWeight: 500 }}> (open)</span> : null}
               </span>
-              <span style={{ fontSize: 18, fontWeight: 700 }}>{num(t.out)}</span>
-            </button>
-          );
-        })}
+              {off(s.id) && <span style={{ display: "block", fontSize: 14, fontWeight: 600, color: "#B3261A" }}>Logged out</span>}
+              {t.failed > 0 && !off(s.id) && <span style={{ display: "block", fontSize: 14, color: "#B3261A" }}>{num(t.failed)} not sent</span>}
+            </span>
+            <span style={{ fontSize: 18, fontWeight: 700 }}>{num(t.out)}</span>
+          </button>
+        ))}
       </div>
+      {shown.length < rows.length && (
+        <div style={{ display: "flex", justifyContent: "center", paddingTop: 14 }}>
+          <button type="button" className="la-ghost" onClick={() => setShowAll(true)}>
+            Show all {num(rows.length)} shops
+          </button>
+        </div>
+      )}
     </>
   );
 }
@@ -257,19 +267,22 @@ export function MyShops({ days, today }: { days: Awaited<ReturnType<typeof fetch
 // ── The latest messages ────────────────────────────────────────────────────────────────────
 
 function LatestMessages() {
-  const { orgId, today, go } = useWaApp();
+  const { scope, today, go } = useWaApp();
+  const ids = readShops(scope, "logs");
+  const shops = scopeKey(ids);
+  const nameOf = (id: string) => (scope.all ? scope.choices.find((s) => s.id === id)?.name : undefined);
   const [open, setOpen] = useState<MessageRow | null>(null);
   const rows = useQuery({
-    queryKey: ["wa-app", "latest", orgId, today],
+    queryKey: ["wa-app", "latest", shops, today],
     queryFn: () =>
-      fetchMessages(orgId, { from: new Date(`${shiftDay(today, -6)}T00:00:00`).toISOString(), to: new Date(Date.now() + 60_000).toISOString(), status: "all", group: "all", search: "" }, null, 5),
+      fetchMessages(ids, { from: new Date(`${shiftDay(today, -6)}T00:00:00`).toISOString(), to: new Date(Date.now() + 60_000).toISOString(), status: "all", group: "all", search: "" }, null, 5),
     staleTime: 20_000,
     refetchInterval: POLL_MS,
   });
   const list = useMemo(() => rows.data ?? [], [rows.data]);
   const about = useQuery({
-    queryKey: ["wa-app", "about", orgId, list.map((r) => r.id).join(",")],
-    queryFn: () => fetchMessageAbout(orgId, list),
+    queryKey: ["wa-app", "about", shops, list.map((r) => r.id).join(",")],
+    queryFn: () => fetchMessageAbout(ids, list),
     enabled: list.length > 0,
     staleTime: 5 * 60_000,
   });
@@ -285,7 +298,7 @@ function LatestMessages() {
       </div>
       <div className="wa-list" data-testid="wa-latest">
         {list.map((r) => (
-          <MessageLine key={r.id} row={r} about={r.reference_id ? about.data?.[r.reference_id] : undefined} today={today} withDay onOpen={() => setOpen(r)} />
+          <MessageLine key={r.id} row={r} about={r.reference_id ? about.data?.[r.reference_id] : undefined} shop={nameOf(r.organization_id)} today={today} withDay onOpen={() => setOpen(r)} />
         ))}
       </div>
       {open && <MessageSheet row={open} about={open.reference_id ? about.data?.[open.reference_id] : undefined} onClose={() => setOpen(null)} />}
@@ -309,7 +322,8 @@ function useBulkWeek(enabled: boolean) {
 }
 
 export function ShopHeader() {
-  const { shopName, shopLogo, now, go, setShopsOpen, back } = useWaApp();
+  const { scope, shopLogo, now, go, setShopsOpen, back } = useWaApp();
+  const title = scope.name;
   const [logoFailed, setLogoFailed] = useState(false);
   useEffect(() => setLogoFailed(false), [shopLogo]);
   // Opened from the owner app or the computer page: the way back is on the screen too.
@@ -321,16 +335,18 @@ export function ShopHeader() {
           <ArrowLeft size={22} />
         </button>
       )}
-      <button type="button" className="la-plain" style={{ display: "flex", flex: 1, minWidth: 0, alignItems: "center", gap: 12 }} onClick={() => setShopsOpen(true)} aria-label={`${shopName}, change shop`}>
-        <span className="la-logo">{shopLogo && !logoFailed ? <img src={shopLogo} alt="" onError={() => setLogoFailed(true)} /> : initials(shopName) || "E"}</span>
+      <button type="button" className="la-plain" style={{ display: "flex", flex: 1, minWidth: 0, alignItems: "center", gap: 12 }} onClick={() => setShopsOpen(true)} aria-label={`${title}, change shop`}>
+        <span className="la-logo">{scope.all ? scope.every ? <Globe size={24} /> : <Store size={24} /> : shopLogo && !logoFailed ? <img src={shopLogo} alt="" onError={() => setLogoFailed(true)} /> : initials(title) || "E"}</span>
         <span style={{ flex: 1, minWidth: 0 }}>
           <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
             <span className="la-one" style={{ fontWeight: 700, fontSize: 18, lineHeight: 1.2 }}>
-              {shopName}
+              {title}
             </span>
             <ChevronDown size={18} />
           </span>
-          <span style={{ display: "block", fontSize: 14, color: "var(--wa-on-night)" }}>{format(now, "EEEE, d MMMM")}</span>
+          <span style={{ display: "block", fontSize: 14, color: "var(--wa-on-night)" }}>
+            {scope.all ? `${num(scope.logs.length)} shops, ${format(now, "EEE d MMM")}` : format(now, "EEEE, d MMMM")}
+          </span>
         </span>
       </button>
       <button type="button" className="la-hbtn" aria-label="Settings" onClick={() => go("settings")}>
@@ -341,13 +357,16 @@ export function ShopHeader() {
 }
 
 export function HomeScreen() {
-  const { orgId, access, today, go, groupShops, shopNumber, shopLink } = useWaApp();
+  const { scope, access, today, go, shopNumber, shopLink } = useWaApp();
   const week = useWeekStats();
   const bulkWeek = useBulkWeek(!access.logs);
   const waiting = useWaitingBills().data ?? [];
   // The "logged out" card already says how many bills wait.
   const cardSaysWaiting = shopNumber.kind === "own" && shopLink.loggedOut;
-  const mine = useMemo(() => (week.data ?? []).filter((d) => d.organization_id === orgId), [week.data, orgId]);
+  const mine = useMemo(() => {
+    const shown = new Set(scope.logs.map((s) => s.id));
+    return (week.data ?? []).filter((d) => shown.has(d.organization_id));
+  }, [week.data, scope.logs]);
   const now = bulkWeek ?? sumStats(mine.filter((d) => d.stat_date === today));
   const yesterday = sumStats(mine.filter((d) => d.stat_date === shiftDay(today, -1)));
   const { from } = periodDays(today, 7);
@@ -432,7 +451,7 @@ export function HomeScreen() {
           </div>
         </div>
       )}
-      {access.logs && groupShops.length > 1 && <MyShops days={week.data ?? []} today={today} />}
+      {access.logs && <MyShops days={week.data ?? []} today={today} />}
       {access.logs && <LatestMessages />}
     </main>
   );

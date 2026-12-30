@@ -5,8 +5,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { LegalLinks } from "@/components/LegalLinks";
 import { useShopAppLogin } from "@/hooks/useShopAppLogin";
 import { useWaAppManifest } from "@/hooks/useWaAppManifest";
-import { initials, WA_APP_NAME, waAppHomePath } from "@/lib/waApp";
-import { leaveWaAppMode } from "@/lib/waAppMode";
+import { isSoftwareOwner } from "@/lib/data/waOwner";
+import { initials, WA_APP_NAME, WA_OWNER_SLUG, waAppHomePath } from "@/lib/waApp";
+import { isWaOwnerView, leaveWaAppMode, rememberWaOwnerView } from "@/lib/waAppMode";
 import { writeWaAppBootBrand } from "@/lib/waAppBootBrand";
 import { Bubbles, MessagesMark } from "@/components/waapp/bits";
 import { WaAppBootSplash } from "@/components/waapp/WaAppBootSplash";
@@ -14,11 +15,23 @@ import { WaInstallCard } from "@/components/waapp/WaInstallCard";
 import "@/components/leadsapp/leadsApp.css";
 import "@/components/waapp/waApp.css";
 
-/** Any login of the shop; what it may see inside follows User Rights (src/lib/waApp.ts waAppAccess). */
+/**
+ * Any login of the shop; what it may see inside follows User Rights (src/lib/waApp.ts waAppAccess).
+ * The software owner's login needs no shop: it opens the view of every shop.
+ */
 async function belongsToShop(shopId: string, userId: string): Promise<string | null> {
   const { data, error } = await supabase.from("organization_members").select("role").eq("user_id", userId).eq("organization_id", shopId).maybeSingle();
-  return error || !data ? "This login does not belong to this shop." : null;
+  if (!error && data) {
+    rememberWaOwnerView(false);
+    return null;
+  }
+  if (!error && (await isSoftwareOwner(userId).catch(() => false))) {
+    rememberWaOwnerView(true);
+    return null;
+  }
+  return "This login does not belong to this shop.";
 }
+const homeAfterLogin = (slug: string) => waAppHomePath(isWaOwnerView() ? WA_OWNER_SLUG : slug);
 
 /** Login of the WhatsApp phone app (/{shop}/whatsapp-app-login): same login as Ezzy ERP. */
 export default function WhatsAppPhoneAppAuth() {
@@ -27,7 +40,7 @@ export default function WhatsAppPhoneAppAuth() {
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const { shop, shopLoading, shopLoadFailed, tryShopAgain, loading, error, signIn } = useShopAppLogin({ slug: orgSlug, mayUse: belongsToShop, home: waAppHomePath });
+  const { shop, shopLoading, shopLoadFailed, tryShopAgain, loading, error, signIn } = useShopAppLogin({ slug: orgSlug, mayUse: belongsToShop, home: homeAfterLogin });
 
   // "Install" on this page adds the shop's green app.
   useWaAppManifest(shop?.slug, shop?.name);

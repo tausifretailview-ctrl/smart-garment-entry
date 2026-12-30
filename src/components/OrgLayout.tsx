@@ -8,7 +8,7 @@ import { useDispatchOnlyLogin } from "@/hooks/useDispatchAppAccess";
 import { isDispatchAppMode } from "@/lib/dispatchAppMode";
 import { useLeadsOnlyLogin } from "@/hooks/useLeadsAppAccess";
 import { isLeadsAppMode } from "@/lib/leadsAppMode";
-import { isWaAppMode } from "@/lib/waAppMode";
+import { isWaAppMode, isWaOwnerView, WA_OWNER_HOME } from "@/lib/waAppMode";
 import { MANUFACTURER_ERP_FEATURE } from "@/utils/manufacturing";
 import { Capacitor } from "@capacitor/core";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -989,6 +989,11 @@ export const OrgLayout = () => {
   // Check if user belongs to this organization
   const userBelongsToOrg = organizations.some(org => org.slug === orgSlug);
   
+  // The software owner's login in the WhatsApp phone app: every shop, not this one (it checks the role).
+  if (!userBelongsToOrg && isWaAppRoute && isWaOwnerView()) {
+    return <Navigate to={WA_OWNER_HOME} replace />;
+  }
+
   if (!userBelongsToOrg && organizations.length > 0) {
     // Security: do NOT redirect to another org automatically.
     // Keep user on requested org URL login so cross-org access cannot occur.

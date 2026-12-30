@@ -29,6 +29,28 @@ export function leaveWaAppMode(): void {
   }
 }
 
+/** The software owner's view of every shop (src/pages/WhatsAppOwnerApp.tsx), outside any shop. */
+export const WA_OWNER_HOME = "/platform-admin/whatsapp-app";
+const OWNER_KEY = "ezzy:whatsapp-app-every-shop";
+
+/** The software owner had the view of every shop open last: the app opens there again. */
+export function isWaOwnerView(): boolean {
+  try {
+    return window.localStorage.getItem(OWNER_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function rememberWaOwnerView(on: boolean): void {
+  try {
+    if (on) window.localStorage.setItem(OWNER_KEY, "1");
+    else window.localStorage.removeItem(OWNER_KEY);
+  } catch {
+    /* the app opens at the shop */
+  }
+}
+
 /** True for the Android app by its app id, or by its start link. */
 export function isWaNativeApp(appId: string | undefined, search: string): boolean {
   if (appId && appId.endsWith(".whatsapp")) return true;

@@ -3,12 +3,12 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { useGroupShops } from "@/hooks/useGroupShops";
 import { useWhatsAppAPI, type WhatsAppSettings } from "@/hooks/useWhatsAppAPI";
 import { fetchOrgGroupWhatsApp } from "@/lib/data/orgGroupWhatsApp";
-import { dayText, waAppHomePath, type WaAppAccess } from "@/lib/waApp";
+import { dayText, WA_OWNER_SLUG, waAppHomePath, type WaAppAccess } from "@/lib/waApp";
 import { emptyDraft, type BulkDraft } from "./bulkDraft";
 import { useWaLink, type WaLink } from "./useWaLink";
+import type { WaScope } from "@/lib/waAppScope";
 
 /** Where this shop's bills and messages go from. */
 export type ShopNumber =
@@ -22,6 +22,9 @@ export type ShopNumber =
   | { kind: "meta" };
 
 export type WaAppValue = {
+  /** One shop, or all shops of the login together. */
+  scope: WaScope;
+  /** The open shop; with all shops on the screens, the one opened last. "" in the software owner's view of all. */
   orgId: string;
   slug: string;
   shopName: string;
@@ -40,8 +43,6 @@ export type WaAppValue = {
   /** Turns the shop's automatic sending on (Settings → WhatsApp → Enable). */
   turnOnSending: () => void;
   turningOn: boolean;
-  /** This shop and the owner's other shops (admin in each); one or none = no switch between them. */
-  groupShops: { id: string; name: string; slug: string }[];
   /** The number the shop's bills go from. */
   shopLink: WaLink;
   /** This login's own number, for bulk messages. */
@@ -66,26 +67,7 @@ export function useWaApp(): WaAppValue {
   return v;
 }
 
-export function WaAppProvider({
-  org,
-  shopName,
-  shopLogo,
-  userId,
-  access,
-  role,
-  whatsappOnlyShop,
-  children,
-}: {
-  org: { id: string; slug: string };
-  shopName: string;
-  shopLogo: string | null;
-  userId: string;
-  access: WaAppAccess;
-  role: string | null;
-  whatsappOnlyShop: boolean;
-  children: ReactNode;
-}) {
-  const navigate = useNavigate();
+function useNow(): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const tick = () => setNow(new Date());
@@ -96,31 +78,11 @@ export function WaAppProvider({
       document.removeEventListener("visibilitychange", tick);
     };
   }, []);
+  return now;
+}
 
-  const { savedSettings, settingsLoading, retryMessage, updateSettings, isUpdating } = useWhatsAppAPI();
-  const settings = savedSettings ?? null;
-  // Before SQL 106 the read fails and the shop links its own number, as on the computer.
-  const common = useQuery({
-    queryKey: ["org-group-whatsapp", org.id],
-    enabled: access.manage,
-    staleTime: 30_000,
-    retry: false,
-    queryFn: () => fetchOrgGroupWhatsApp(supabase as never, org.id).catch(() => null),
-  });
-  const shopNumber = useMemo<ShopNumber>(() => {
-    if (!access.manage || settingsLoading || common.isPending) return { kind: "loading" };
-    if (common.data?.uses_main) {
-      return { kind: "main", name: common.data.main_name, connected: common.data.main_status === "connected", number: common.data.main_number };
-    }
-    // Set up and in use with another service; otherwise the shop links its own number.
-    if (settings?.is_active && settings.send_provider === "wappconnect") return { kind: "wappconnect", number: settings.wappconnect_connected_number };
-    if (settings?.is_active && settings.send_provider === "existing") return { kind: "meta" };
-    return { kind: "own" };
-  }, [access.manage, settingsLoading, common.isPending, common.data, settings]);
-  const turnOnSending = useCallback(() => updateSettings({ is_active: true }), [updateSettings]);
-  const groupShops = useGroupShops(role === "admin" && access.logs);
-
-  // ── Messages at the bottom ────────────────────────────────────────────────────────────
+/** Short messages at the bottom: `say` shows one, `line` draws it. */
+function useSay(): { say: (text: string) => void; line: ReactNode } {
   const [toast, setToast] = useState("");
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const say = useCallback((text: string) => {
@@ -148,15 +110,25 @@ export function WaAppProvider({
       document.removeEventListener("pointerdown", tapped, true);
     };
   }, [toast]);
+  return {
+    say,
+    line: toast
+      ? createPortal(
+          <div className="leads-app wa-app la-toast-wrap" style={{ bottom: toastUp }}>
+            <div role="status" className="la-toast">
+              {toast}
+            </div>
+          </div>,
+          document.body,
+        )
+      : null,
+  };
+}
 
-  const shopLink = useWaLink("shop", org.id, shopNumber.kind === "own", () => say("WhatsApp is linked"));
-  const bulkLink = useWaLink("bulk", org.id, access.bulk, () => say("Your bulk number is linked"));
-
-  const [draft, setDraft] = useState<BulkDraft>(() => emptyDraft(org.id));
-  const [shopsOpen, setShopsOpen] = useState(false);
-
-  // ── Moving between screens ────────────────────────────────────────────────────────────
-  const path = useCallback((sub: string) => `${waAppHomePath(org.slug)}${sub ? `/${sub}` : ""}`, [org.slug]);
+/** Moving between the app's screens. `slug`: the shop's, or the software owner's view. */
+function useMoves(slug: string) {
+  const navigate = useNavigate();
+  const path = useCallback((sub: string) => `${waAppHomePath(slug)}${sub ? `/${sub}` : ""}`, [slug]);
   const go = useCallback((sub: string, opts?: { replace?: boolean }) => navigate(path(sub), { replace: opts?.replace === true }), [navigate, path]);
   const back = useCallback(
     (fallback: string) => {
@@ -166,9 +138,65 @@ export function WaAppProvider({
     },
     [navigate, path],
   );
+  return { path, go, back };
+}
+
+export function WaAppProvider({
+  org,
+  scope,
+  shopName,
+  shopLogo,
+  userId,
+  access,
+  role,
+  whatsappOnlyShop,
+  children,
+}: {
+  org: { id: string; slug: string };
+  scope: WaScope;
+  shopName: string;
+  shopLogo: string | null;
+  userId: string;
+  access: WaAppAccess;
+  role: string | null;
+  whatsappOnlyShop: boolean;
+  children: ReactNode;
+}) {
+  const now = useNow();
+  const { savedSettings, settingsLoading, retryMessage, updateSettings, isUpdating } = useWhatsAppAPI();
+  const settings = savedSettings ?? null;
+  // Before SQL 106 the read fails and the shop links its own number, as on the computer.
+  const common = useQuery({
+    queryKey: ["org-group-whatsapp", org.id],
+    enabled: access.manage,
+    staleTime: 30_000,
+    retry: false,
+    queryFn: () => fetchOrgGroupWhatsApp(supabase as never, org.id).catch(() => null),
+  });
+  const shopNumber = useMemo<ShopNumber>(() => {
+    if (!access.manage || settingsLoading || common.isPending) return { kind: "loading" };
+    if (common.data?.uses_main) {
+      return { kind: "main", name: common.data.main_name, connected: common.data.main_status === "connected", number: common.data.main_number };
+    }
+    // Set up and in use with another service; otherwise the shop links its own number.
+    if (settings?.is_active && settings.send_provider === "wappconnect") return { kind: "wappconnect", number: settings.wappconnect_connected_number };
+    if (settings?.is_active && settings.send_provider === "existing") return { kind: "meta" };
+    return { kind: "own" };
+  }, [access.manage, settingsLoading, common.isPending, common.data, settings]);
+  const turnOnSending = useCallback(() => updateSettings({ is_active: true }), [updateSettings]);
+  const { say, line } = useSay();
+
+  const shopLink = useWaLink("shop", org.id, shopNumber.kind === "own", () => say("WhatsApp is linked"));
+  const bulkLink = useWaLink("bulk", org.id, access.bulk, () => say("Your bulk number is linked"));
+
+  const [draft, setDraft] = useState<BulkDraft>(() => emptyDraft(org.id));
+  const [shopsOpen, setShopsOpen] = useState(false);
+
+  const { path, go, back } = useMoves(org.slug);
 
   const value = useMemo<WaAppValue>(
     () => ({
+      scope,
       orgId: org.id,
       slug: org.slug,
       shopName,
@@ -183,7 +211,6 @@ export function WaAppProvider({
       shopNumber,
       turnOnSending,
       turningOn: isUpdating,
-      groupShops,
       shopLink,
       bulkLink,
       draft,
@@ -196,21 +223,64 @@ export function WaAppProvider({
       say,
       sendAgain: retryMessage,
     }),
-    [org.id, org.slug, shopName, shopLogo, userId, access, role, whatsappOnlyShop, now, settings, shopNumber, turnOnSending, isUpdating, groupShops, shopLink, bulkLink, draft, shopsOpen, path, go, back, say, retryMessage],
+    [scope, org.id, org.slug, shopName, shopLogo, userId, access, role, whatsappOnlyShop, now, settings, shopNumber, turnOnSending, isUpdating, shopLink, bulkLink, draft, shopsOpen, path, go, back, say, retryMessage],
   );
 
   return (
     <Ctx.Provider value={value}>
       {children}
-      {toast &&
-        createPortal(
-          <div className="leads-app wa-app la-toast-wrap" style={{ bottom: toastUp }}>
-            <div role="status" className="la-toast">
-              {toast}
-            </div>
-          </div>,
-          document.body,
-        )}
+      {line}
+    </Ctx.Provider>
+  );
+}
+
+const OWNER_ACCESS: WaAppAccess = { manage: false, logs: true, bulk: false, inbox: true };
+const nothing = () => undefined;
+
+/** The software owner's view of every shop: the same screens, to read only. No shop is open in it. */
+export function WaOwnerProvider({ scope, userId, children }: { scope: WaScope; userId: string; children: ReactNode }) {
+  const now = useNow();
+  const { say, line } = useSay();
+  const { path, go, back } = useMoves(WA_OWNER_SLUG);
+  const [shopsOpen, setShopsOpen] = useState(false);
+  const orgId = scope.all ? "" : (scope.logs[0]?.id ?? "");
+  const noLink = useWaLink("shop", orgId, false);
+  const draft = useMemo(() => emptyDraft(orgId), [orgId]);
+  const value = useMemo<WaAppValue>(
+    () => ({
+      scope,
+      orgId,
+      slug: WA_OWNER_SLUG,
+      shopName: scope.name,
+      shopLogo: null,
+      userId,
+      access: OWNER_ACCESS,
+      isAdmin: false,
+      whatsappOnlyShop: false,
+      today: dayText(now),
+      now,
+      settings: null,
+      shopNumber: { kind: "loading" },
+      turnOnSending: nothing,
+      turningOn: false,
+      shopLink: noLink,
+      bulkLink: noLink,
+      draft,
+      setDraft: nothing,
+      shopsOpen,
+      setShopsOpen,
+      path,
+      go,
+      back,
+      say,
+      sendAgain: nothing,
+    }),
+    [scope, orgId, userId, now, noLink, draft, shopsOpen, path, go, back, say],
+  );
+  return (
+    <Ctx.Provider value={value}>
+      {children}
+      {line}
     </Ctx.Provider>
   );
 }

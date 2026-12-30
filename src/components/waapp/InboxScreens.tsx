@@ -1,16 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocation, useParams } from "react-router-dom";
-import { FileText, Link2, Megaphone, MessageCircleReply, Phone, RotateCw, Search, Settings2, UserRound } from "lucide-react";
+import { Navigate, useLocation, useParams } from "react-router-dom";
+import { ChevronDown, Eye, FileText, Link2, Megaphone, MessageCircleReply, Phone, RotateCw, Search, Settings2, Store, UserRound } from "lucide-react";
 import { BackBar, Chip, Empty, WaIcon } from "@/components/leadsapp/bits";
-import { useInboxChats } from "@/components/bulk-whatsapp/bulkWhatsAppApi";
 import { CHAT_PAGE, fetchShopChat, findPeople, INBOX_REPLIES, peopleItems, sendShopMessage, type Person, type ShopChat } from "@/lib/data/waInbox";
 import { chatNumber, clock, dayText, dayWord, initials, num, showPhone } from "@/lib/waApp";
 import { bulkInboxItems, chatLines, chatPath, filterInbox, itemTitle, metaWindowOpen, tenDigits, typedNumber, waitsForLink, whyAnswerFailed, type ChatLine, type InboxItem, type OutMessage } from "@/lib/waInbox";
 import { isCustomerReplyMessage, markConversationAsRead } from "@/utils/whatsappInboxUnread";
 import { ChatBox } from "./ChatBox";
+import { fetchOwnerChat } from "@/lib/data/waOwner";
 import { useWaApp } from "./WaAppContext";
-import { shopChatKey, shopInboxKey, shopUnreadKey, useShopInbox } from "./useWaInbox";
+import { ScopePill } from "./ScopeSheet";
+import { chatAddress } from "@/lib/waAppScope";
+import { useChatShop } from "./useChatShop";
+import { useShopLink } from "./useShopLink";
+import type { AppShop } from "@/lib/waAppScope";
+import { INBOX_KEY, shopChatKey, shopUnreadKey, useBulkInbox, useShopInbox } from "./useWaInbox";
 import { Loading, Note, Retry, Ticks, WaText } from "./bits";
 
 /**
@@ -42,7 +47,8 @@ function Avatar({ item }: { item: Pick<InboxItem, "name" | "phone"> & { source?:
   );
 }
 
-function ChatRow({ item, today, onOpen }: { item: InboxItem; today: string; onOpen: () => void }) {
+/** `shop`: named on the line when chats of several shops are in the list. */
+function ChatRow({ item, shop, today, onOpen }: { item: InboxItem; shop?: string; today: string; onOpen: () => void }) {
   const day = item.at ? dayText(new Date(item.at)) : "";
   return (
     <button type="button" className="wa-msg" onClick={onOpen} data-testid={item.silent ? "wa-person" : "wa-chat"}>
@@ -65,6 +71,12 @@ function ChatRow({ item, today, onOpen }: { item: InboxItem; today: string; onOp
           </span>
           {item.unread > 0 && <span className="wa-count">{num(item.unread)}</span>}
         </span>
+        {shop && (
+          <span className="wa-shop-line">
+            <Store size={14} aria-hidden="true" />
+            <span className="la-one">{shop}</span>
+          </span>
+        )}
         {item.tags.length > 0 && (
           <span className="la-one" style={{ display: "block", marginTop: 3, fontSize: 13.5, fontWeight: 650, color: "var(--la-violet-ink)" }}>
             {item.tags.join(", ")}
@@ -77,42 +89,49 @@ function ChatRow({ item, today, onOpen }: { item: InboxItem; today: string; onOp
 
 /** `only`: this login has nothing but the Inbox, so its Settings (log out) are opened from here. */
 export function InboxScreen({ only = false }: { only?: boolean }) {
-  const { orgId, access, today, go } = useWaApp();
+  const { orgId, scope, today, go } = useWaApp();
   const { search: query } = useLocation();
   const [limit, setLimit] = useState(INBOX_REPLIES);
   const shop = useShopInbox(limit);
-  const bulk = useInboxChats(orgId, true, access.bulk);
+  const bulk = useBulkInbox(true);
+  const hasShop = scope.inbox.length > 0;
+  const hasBulk = scope.bulk.length > 0;
+  const nameOf = useMemo(() => new Map(scope.all ? scope.choices.map((s) => [s.id, s.name]) : []), [scope]);
   // In the address, so Back from a chat shows the same chats again.
   const show = new URLSearchParams(query).get("show") || "all";
   const setShow = (next: string) => go(next === "all" ? "inbox" : `inbox?show=${encodeURIComponent(next)}`, { replace: true });
   const [search, setSearch] = useState("");
   const typed = useSettled(search.trim());
 
-  const items = useMemo(() => [...(shop.data?.items ?? []), ...bulkInboxItems(bulk.data ?? [])], [shop.data, bulk.data]);
+  const items = useMemo(() => [...(shop.data?.items ?? []), ...bulk.chats.flatMap((c) => bulkInboxItems([c.chat], c.shop))], [shop.data, bulk.chats]);
   const shown = useMemo(() => filterInbox(items, show, search), [items, show, search]);
   const tags = useMemo(() => [...new Map(items.flatMap((i) => i.tags).map((t) => [t.toLowerCase(), t])).values()], [items]);
   const unread = items.filter((i) => i.unread > 0).length;
-  // Customers who have not written yet: a search finds them too, to write to them first.
+  // Customers who have not written yet: a search finds them too, to write to them first (one shop on the screen).
+  const canWrite = hasShop && !scope.all && !scope.every;
   const people = useQuery({
     queryKey: ["wa-app", "people", orgId, typed],
     queryFn: () => findPeople(orgId, typed, 15),
-    enabled: access.inbox && typed.length >= 2,
+    enabled: canWrite && typed.length >= 2,
     staleTime: 60_000,
   });
   const others = useMemo(() => {
-    if (typed.length < 2) return [];
+    if (!canWrite || typed.length < 2) return [];
     const have = new Set(shown.filter((i) => i.source === "shop").map((i) => tenDigits(i.phone)));
-    return peopleItems(people.data ?? []).filter((p) => !have.has(tenDigits(p.phone)));
-  }, [people.data, shown, typed]);
+    return peopleItems(people.data ?? [], orgId).filter((p) => !have.has(tenDigits(p.phone)));
+  }, [people.data, shown, typed, canWrite, orgId]);
 
-  const loading = (access.inbox && shop.isPending) || (access.bulk && bulk.isPending);
-  const failed = (access.inbox && shop.isError && !shop.data) || (access.bulk && bulk.isError && !bulk.data);
+  const loading = (hasShop && shop.isPending) || (hasBulk && bulk.pending);
+  const failed = (hasShop && shop.isError && !shop.data) || (hasBulk && bulk.failed);
+  // Not in the database yet, or not for this login: say it, "check the internet" would not help.
+  const why = shop.error instanceof Error && /SQL 240|software owner/.test(shop.error.message) ? shop.error.message : null;
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }} data-testid="wa-inbox">
       <header style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 10, padding: "calc(env(safe-area-inset-top, 0px) + 16px) 16px 0" }}>
-        <h1 className="la-h1" style={{ flex: 1 }}>
+        <h1 className="la-h1" style={{ flex: scope.choices.length > 1 ? undefined : 1 }}>
           Inbox
         </h1>
+        <ScopePill />
         {only && (
           <button type="button" className="la-mini" style={{ width: 44, height: 44 }} aria-label="Settings" onClick={() => go("settings")}>
             <Settings2 size={22} />
@@ -122,7 +141,7 @@ export function InboxScreen({ only = false }: { only?: boolean }) {
       <div style={{ flexShrink: 0, padding: "12px 16px 0" }}>
         <label className="la-search">
           <Search size={20} />
-          <input type="search" className="no-uppercase" aria-label="Search the inbox" placeholder={access.inbox ? "Customer, mobile or words" : "Name, mobile or words"} value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input type="search" className="no-uppercase" aria-label="Search the inbox" placeholder={hasShop ? "Customer, mobile or words" : "Name, mobile or words"} value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
         <div className="la-side-scroll" style={{ margin: "10px -16px 0", padding: "0 16px 10px" }}>
           <Chip on={show === "all"} onClick={() => setShow("all")}>
@@ -131,7 +150,7 @@ export function InboxScreen({ only = false }: { only?: boolean }) {
           <Chip on={show === "unread"} onClick={() => setShow("unread")}>
             Not read {unread > 0 && num(unread)}
           </Chip>
-          {access.inbox && access.bulk && (
+          {hasShop && hasBulk && (
             <>
               <Chip on={show === "shop"} onClick={() => setShow("shop")}>
                 Shop number
@@ -152,13 +171,13 @@ export function InboxScreen({ only = false }: { only?: boolean }) {
       <main className="la-scroll" style={{ paddingBottom: 96 }}>
         {failed && (
           <div style={{ padding: "0 16px 12px" }}>
-            <Note icon={<RotateCw size={21} />} tone="warn" title="Could not load all replies" sub="Check the internet and tap to try again" onClick={() => (void shop.refetch(), void bulk.refetch())} />
+            <Note icon={<RotateCw size={21} />} tone="warn" title="Could not load all replies" sub={why ?? "Check the internet and tap to try again"} onClick={() => (void shop.refetch(), bulk.again())} />
           </div>
         )}
         {shown.length > 0 && (
           <div className="wa-list">
             {shown.map((i) => (
-              <ChatRow key={i.key} item={i} today={today} onOpen={() => go(i.to)} />
+              <ChatRow key={i.key} item={i} shop={nameOf.get(i.shop)} today={today} onOpen={() => go(chatAddress(scope, i.to, i.shop))} />
             ))}
           </div>
         )}
@@ -190,11 +209,12 @@ export function InboxScreen({ only = false }: { only?: boolean }) {
 }
 
 function InboxEmpty({ all, show }: { all: boolean; show: string }) {
-  const { access, go } = useWaApp();
-  if (!all) return <Empty text={show === "unread" ? "Nothing new. You have read every reply." : "No chat here. Change the search or the filter."} />;
+  const { scope, go } = useWaApp();
+  const hasShop = scope.inbox.length > 0;
+  if (!all) return <Empty text={show === "unread" ? (scope.every ? "Nothing new. The shops have read every reply." : "Nothing new. You have read every reply.") : "No chat here. Change the search or the filter."} />;
   return (
-    <Empty title="No replies yet" text={access.inbox ? "When a customer answers your bill, reminder or message, the chat shows here." : "When customers answer your bulk messages, their chats show here."}>
-      {access.inbox && (
+    <Empty title="No replies yet" text={scope.every ? "When a customer answers a shop’s bill, reminder or message, the chat shows here." : hasShop ? "When a customer answers your bill, reminder or message, the chat shows here." : "When customers answer your bulk messages, their chats show here."}>
+      {hasShop && !scope.every && (
         <button type="button" className="la-cta" style={{ width: "100%", marginTop: 16 }} onClick={() => go("inbox/new")}>
           <MessageCircleReply size={20} />
           Message a customer
@@ -208,19 +228,39 @@ function InboxEmpty({ all, show }: { all: boolean; show: string }) {
 
 /** Any customer of the shop, or a typed mobile number. */
 export function NewChatScreen() {
-  const { orgId, back, go } = useWaApp();
+  const { scope, orgId: opened, back, go } = useWaApp();
+  // With all shops on the screen, the shop to write from is picked here.
+  const [from, setFrom] = useState(() => (scope.inbox.find((s) => s.id === opened) ?? scope.inbox[0])?.id ?? "");
+  const shop = scope.inbox.find((s) => s.id === from) ?? scope.inbox[0];
+  const orgId = shop?.id ?? "";
   const [search, setSearch] = useState("");
   const typed = useSettled(search.trim());
   const number = typedNumber(search);
-  const people = useQuery({ queryKey: ["wa-app", "people", orgId, typed, "new"], queryFn: () => findPeople(orgId, typed), staleTime: 60_000, placeholderData: (old) => old });
+  const people = useQuery({ queryKey: ["wa-app", "people", orgId, typed, "new"], queryFn: () => findPeople(orgId, typed), enabled: !!orgId, staleTime: 60_000, placeholderData: (old, q) => (q?.queryKey[2] === orgId ? old : undefined) });
   const list = (people.data ?? []).filter((p) => !number || p.phone !== number);
   // The chat takes this page's place: one Back leads to the Inbox.
-  const open = (p: Pick<Person, "phone">) => go(chatPath(p.phone), { replace: true });
+  const open = (p: Pick<Person, "phone">) => go(chatAddress(scope, chatPath(p.phone), orgId), { replace: true });
   const known = number ? (people.data ?? []).find((p) => p.phone === number) : undefined;
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }} data-testid="wa-new-chat">
       <BackBar title="New message" sub="From the shop’s number" onBack={() => back("inbox")} />
       <div style={{ flexShrink: 0, padding: "12px 16px 10px" }}>
+        {scope.all && (
+          <label className="la-pick" style={{ display: "flex", maxWidth: "none", marginBottom: 10 }}>
+            <Store size={17} />
+            <span className="la-one" style={{ flex: 1 }}>
+              From {shop?.name}
+            </span>
+            <ChevronDown size={16} />
+            <select aria-label="Write from" value={orgId} onChange={(e) => setFrom(e.target.value)}>
+              {scope.inbox.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="la-search">
           <Search size={20} />
           <input type="search" className="no-uppercase" aria-label="Customer or mobile number" placeholder="Customer name or mobile number" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -303,8 +343,10 @@ function Bubble({ line, onAgain }: { line: ChatLine; onAgain: (o: OutMessage) =>
   );
 }
 
-function Chat({ chat, onOlder, loadingOlder }: { chat: ShopChat; onOlder: () => void; loadingOlder: boolean }) {
-  const { orgId, access, today, now, back, go, shopNumber, shopLink } = useWaApp();
+function Chat({ chat, shop, onOlder, loadingOlder }: { chat: ShopChat; shop: AppShop; onOlder: () => void; loadingOlder: boolean }) {
+  const { scope, access, today, now, back, go } = useWaApp();
+  const orgId = shop.id;
+  const link = useShopLink(shop.id);
   const queryClient = useQueryClient();
   const [out, setOut] = useState<OutMessage[]>([]);
   const list = useRef<HTMLElement>(null);
@@ -313,18 +355,19 @@ function Chat({ chat, onOlder, loadingOlder }: { chat: ShopChat; onOlder: () => 
   // Seen on the screen: read, here and in the computer's Inbox.
   const marked = useRef("");
   useEffect(() => {
+    if (scope.every) return; // the software owner looked, the shop did not
     const unread = chat.messages.filter((m) => !m.read_at && isCustomerReplyMessage(m.direction, m.message_type));
     const key = unread.map((m) => m.id).join(",");
     if (!key || key === marked.current || document.visibilityState !== "visible") return;
     marked.current = key;
     void Promise.all([...new Set(unread.map((m) => m.conversation_id))].map((id) => markConversationAsRead(orgId, id)))
       .then(() => {
-        void queryClient.invalidateQueries({ queryKey: shopInboxKey(orgId) });
+        void queryClient.invalidateQueries({ queryKey: INBOX_KEY });
         void queryClient.invalidateQueries({ queryKey: shopUnreadKey(orgId) });
       })
       .catch(() => undefined);
     // `now` moves when the app comes back to the screen.
-  }, [chat.messages, orgId, queryClient, now]);
+  }, [chat.messages, orgId, queryClient, now, scope.every]);
 
   // The newest message is in view; older ones loaded on top do not move the screen down.
   const lastKey = lines[lines.length - 1]?.key;
@@ -339,7 +382,7 @@ function Chat({ chat, onOlder, loadingOlder }: { chat: ShopChat; onOlder: () => 
       await queryClient.invalidateQueries({ queryKey: shopChatKey(orgId) });
       // The server's own line has it now (also when WhatsApp gave no id).
       setOut((all) => all.filter((o) => o.key !== m.key));
-      void queryClient.invalidateQueries({ queryKey: shopInboxKey(orgId) });
+      void queryClient.invalidateQueries({ queryKey: INBOX_KEY });
       void queryClient.invalidateQueries({ queryKey: ["wa-app", "latest"] });
       void queryClient.invalidateQueries({ queryKey: ["wa-app", "messages"] });
     } catch (e) {
@@ -360,19 +403,23 @@ function Chat({ chat, onOlder, loadingOlder }: { chat: ShopChat; onOlder: () => 
   };
 
   const title = chat.name || showPhone(chat.phone);
-  const loggedOut = shopNumber.kind === "own" && shopLink.loggedOut;
-  const closed = shopNumber.kind === "meta" && !metaWindowOpen(chat.messages, now.getTime());
+  const closed = link.meta && !metaWindowOpen(chat.messages, now.getTime());
   const chatLink = `https://wa.me/${chatNumber(chat.phone)}`;
   let last = "";
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }} data-testid="wa-shop-chat">
-      <BackBar title={title} sub={chat.name ? showPhone(chat.phone) : undefined} onBack={() => back("inbox")}>
-        <a className="la-backbtn" href={`tel:+${chatNumber(chat.phone)}`} aria-label="Call">
-          <Phone size={20} />
-        </a>
-        <a className="la-backbtn" href={chatLink} target="_blank" rel="noreferrer" aria-label="Open in WhatsApp">
-          <WaIcon size={21} />
-        </a>
+      <BackBar title={title} sub={[chat.name ? showPhone(chat.phone) : null, scope.all ? shop.name : null].filter(Boolean).join(" · ") || undefined} onBack={() => back("inbox")}>
+        {/* The software owner only reads: the shop calls and writes. */}
+        {!scope.every && (
+          <>
+            <a className="la-backbtn" href={`tel:+${chatNumber(chat.phone)}`} aria-label="Call">
+              <Phone size={20} />
+            </a>
+            <a className="la-backbtn" href={chatLink} target="_blank" rel="noreferrer" aria-label="Open in WhatsApp">
+              <WaIcon size={21} />
+            </a>
+          </>
+        )}
       </BackBar>
       <main ref={list} className="la-scroll wa-chatbg" style={{ padding: "8px 14px 12px" }}>
         {chat.more && (
@@ -384,7 +431,7 @@ function Chat({ chat, onOlder, loadingOlder }: { chat: ShopChat; onOlder: () => 
           </div>
         )}
         {lines.length === 0 && (
-          <div className="wa-chat-day" style={{ width: "auto", maxWidth: 300, padding: "10px 14px", marginTop: 24, fontSize: 14.5, textAlign: "center" }}>No messages with this number yet. Write the first one below.</div>
+          <div className="wa-chat-day" style={{ width: "auto", maxWidth: 300, padding: "10px 14px", marginTop: 24, fontSize: 14.5, textAlign: "center" }}>{scope.every ? "No messages with this number yet." : "No messages with this number yet. Write the first one below."}</div>
         )}
         {lines.map((line) => {
           const day = dayText(new Date(line.at));
@@ -398,11 +445,16 @@ function Chat({ chat, onOlder, loadingOlder }: { chat: ShopChat; onOlder: () => 
           );
         })}
       </main>
-      {loggedOut ? (
+      {scope.every ? (
+        <div className="wa-reply la-muted" style={{ alignItems: "center", gap: 10, fontSize: 15, lineHeight: 1.3 }} data-testid="wa-chat-read-only">
+          <Eye size={20} style={{ flexShrink: 0 }} />
+          <span style={{ flex: 1 }}>You see this chat as the software owner. {shop.name} answers it.</span>
+        </div>
+      ) : link.loggedOut ? (
         <div className="wa-reply" style={{ alignItems: "center" }} data-testid="wa-chat-unlinked">
-          <span style={{ flex: 1, fontSize: 15, lineHeight: 1.3 }}>WhatsApp is not linked, so nothing can be sent.</span>
-          {access.manage && (
-            <button type="button" className="la-cta" style={{ height: 46, flexShrink: 0, padding: "0 18px" }} onClick={() => go("link")}>
+          <span style={{ flex: 1, fontSize: 15, lineHeight: 1.3 }}>{scope.all ? `WhatsApp of ${shop.name} is not linked` : "WhatsApp is not linked"}, so nothing can be sent.</span>
+          {(access.manage || scope.all) && (
+            <button type="button" className="la-cta" style={{ height: 46, flexShrink: 0, padding: "0 18px" }} onClick={() => (scope.all ? scope.choose(shop.id, "link") : go("link"))}>
               <Link2 size={19} />
               Link
             </button>
@@ -427,23 +479,27 @@ function Chat({ chat, onOlder, loadingOlder }: { chat: ShopChat; onOlder: () => 
 export function ShopChatScreen() {
   const { phone = "" } = useParams<{ phone: string }>();
   const digits = phone.replace(/\D/g, "");
-  // `key`: another customer starts empty, never with the last one's messages or typed text.
-  return <ShopChatOf key={digits} digits={digits} />;
+  const { path } = useWaApp();
+  const shop = useChatShop("inbox");
+  if (!shop) return <Navigate to={path("inbox")} replace />;
+  // `key`: another customer or shop starts empty, never with the last one's messages or typed text.
+  return <ShopChatOf key={`${shop.id} ${digits}`} shop={shop} digits={digits} />;
 }
 
-function ShopChatOf({ digits }: { digits: string }) {
-  const { orgId, back } = useWaApp();
+function ShopChatOf({ shop, digits }: { shop: AppShop; digits: string }) {
+  const { scope, back } = useWaApp();
+  const orgId = shop.id;
   const [limit, setLimit] = useState(CHAT_PAGE);
   const usable = digits.length >= 8;
   const chat = useQuery({
     queryKey: [...shopChatKey(orgId), digits, limit],
-    queryFn: () => fetchShopChat(orgId, digits, limit),
+    queryFn: () => (scope.every ? fetchOwnerChat(orgId, digits, limit) : fetchShopChat(orgId, digits, limit)),
     enabled: usable,
     refetchInterval: 20_000,
     refetchOnWindowFocus: true,
     placeholderData: (old) => old,
   });
-  if (chat.data) return <Chat chat={chat.data} onOlder={() => setLimit((n) => n + CHAT_PAGE * 2)} loadingOlder={chat.isPlaceholderData} />;
+  if (chat.data) return <Chat chat={chat.data} shop={shop} onOlder={() => setLimit((n) => n + CHAT_PAGE * 2)} loadingOlder={chat.isPlaceholderData} />;
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
       <BackBar title={showPhone(digits) || "Chat"} onBack={() => back("inbox")} />
