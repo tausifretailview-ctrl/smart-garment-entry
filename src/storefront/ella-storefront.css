@@ -1643,6 +1643,7 @@ body.ella-root {
   display: flex;
   gap: 8px;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
 }
 
@@ -2462,6 +2463,7 @@ body.ella-root {
   gap: 8px;
   margin-top: 12px;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
 }
 
@@ -2584,6 +2586,7 @@ body.ella-root {
     flex-wrap: nowrap;
     justify-content: flex-start;
     overflow-x: auto;
+    overflow-y: hidden;
     scrollbar-width: none;
   }
 
