@@ -79,6 +79,8 @@ export type Lead = {
   customer_id: string | null;
   closed_at: string | null;
   created_at: string;
+  /** Last change to the lead, a follow-up included (the follow-up updates the lead row). */
+  updated_at: string;
   created_by: string | null;
   /** SQL 233; null = not marked (and always before that SQL). */
   temperature: LeadTemperature | null;
@@ -86,7 +88,7 @@ export type Lead = {
 };
 
 /** `temperature` / `stage` left out = not touched (and never sent before SQL 233). */
-export type LeadInput = Omit<Lead, "id" | "organization_id" | "closed_at" | "created_at" | "created_by" | "temperature" | "stage"> & {
+export type LeadInput = Omit<Lead, "id" | "organization_id" | "closed_at" | "created_at" | "updated_at" | "created_by" | "temperature" | "stage"> & {
   temperature?: LeadTemperature | null;
   stage?: LeadStage;
 };
@@ -102,7 +104,7 @@ export type LeadFollowUp = {
 };
 
 const LEAD_COLS =
-  "id, organization_id, lead_date, name, mobile, email, address, city, source, requirement, expected_value, status, status_reason, follow_up_date, follow_up_time, assigned_employee_id, customer_id, closed_at, created_at, created_by";
+  "id, organization_id, lead_date, name, mobile, email, address, city, source, requirement, expected_value, status, status_reason, follow_up_date, follow_up_time, assigned_employee_id, customer_id, closed_at, created_at, updated_at, created_by";
 const LEAD_APP_COLS = `${LEAD_COLS}, temperature, stage`;
 
 type DbError = { message?: string; code?: string } | null | undefined;
@@ -148,6 +150,7 @@ function toLead(r: Record<string, unknown>): Lead {
     customer_id: (r.customer_id as string | null) ?? null,
     closed_at: (r.closed_at as string | null) ?? null,
     created_at: String(r.created_at ?? ""),
+    updated_at: String(r.updated_at ?? r.created_at ?? ""),
     created_by: (r.created_by as string | null) ?? null,
     temperature: (r.temperature as LeadTemperature | null) ?? null,
     stage: (r.stage as LeadStage | null) ?? "new",
@@ -356,7 +359,8 @@ export function filterLeads(
     .sort((a, b) =>
       opts.view === "due"
         ? (a.follow_up_date ?? "").localeCompare(b.follow_up_date ?? "") || a.name.localeCompare(b.name)
-        : b.lead_date.localeCompare(a.lead_date) || b.created_at.localeCompare(a.created_at),
+        : // Latest first: a new lead, or one just followed up or edited, comes on top.
+          (b.updated_at || b.created_at).localeCompare(a.updated_at || a.created_at) || b.created_at.localeCompare(a.created_at),
     );
 }
 

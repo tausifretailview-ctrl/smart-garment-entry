@@ -39,9 +39,20 @@ const lead = (id: string, extra: Partial<Lead> = {}): Lead => ({
   id, organization_id: "o", lead_date: "2026-11-20", name: `Lead ${id}`, mobile: null, email: null, address: null, city: null,
   source: "walk_in", requirement: null, expected_value: null, status: "open", status_reason: null, follow_up_date: null,
   follow_up_time: null, assigned_employee_id: null, customer_id: null, closed_at: null, created_at: "2026-11-20T10:00:00Z",
-  created_by: null, temperature: null, stage: "new", ...extra,
+  updated_at: "2026-11-20T10:00:00Z", created_by: null, temperature: null, stage: "new", ...extra,
 });
 const TODAY = "2026-11-30";
+
+describe("leads list order", () => {
+  it("puts the latest new or followed-up lead on top", () => {
+    const list = [
+      lead("old-new", { lead_date: "2026-11-01", created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-01T09:00:00Z" }),
+      lead("followed", { lead_date: "2026-10-01", created_at: "2026-10-01T09:00:00Z", updated_at: "2026-11-29T15:00:00Z" }),
+      lead("fresh", { lead_date: "2026-11-28", created_at: "2026-11-28T09:00:00Z", updated_at: "2026-11-28T09:00:00Z" }),
+    ];
+    expect(filterLeads(list, { view: "all", search: "", employeeId: null, today: TODAY }).map((l) => l.id)).toEqual(["followed", "fresh", "old-new"]);
+  });
+});
 
 describe("Leads", () => {
   beforeEach(() => {
