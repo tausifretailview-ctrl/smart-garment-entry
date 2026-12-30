@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { logIfPermissionDenied } from "@/lib/statementTimeoutLog";
 import { fetchAllRows, type RangeQuery } from "@/lib/data/fetchInIdBatches";
 
 /** Same rules as main dashboard (Index.tsx) and get_customer_segment_* RPCs. */
@@ -410,7 +411,10 @@ export async function fetchCustomerSegmentCounts(
   const { data, error } = await supabase.rpc("get_customer_segment_counts", {
     p_org_id: organizationId,
   });
-  if (error) throw error;
+  if (error) {
+    logIfPermissionDenied("get_customer_segment_counts", organizationId, error);
+    throw error;
+  }
 
   const row = (Array.isArray(data) ? data[0] : data) as
     | {
