@@ -487,6 +487,11 @@ export const WhatsAppAPISettings = () => {
       if (!settings || !("website_only" in settings)) {
         delete (payload as { website_only?: boolean }).website_only;
       }
+      // Ezzy ERP WhatsApp / WappConnect shops fill their links in "Links on WhatsApp bills" (saved by
+      // the page's Save Settings into social_links too). This card's copy is stale there: never write it.
+      if (isBuiltinSend || isWappConnect) {
+        delete (payload as { social_links?: unknown }).social_links;
+      }
       const businessId = payload.business_id?.trim();
       const wabaId = payload.waba_id?.trim();
       if (businessId && !wabaId) payload.waba_id = businessId;
@@ -977,14 +982,29 @@ export const WhatsAppAPISettings = () => {
             </>
           )}
 
-          <div className="space-y-2">
-            <Label htmlFor="business_name">Business Name</Label>
-            <Input
-              id="business_name"
-              placeholder="Your Business Name"
-              value={formData.business_name}
-              onChange={(e) => handleInputChange("business_name", e.target.value)}
-            />
+          {/* Business name and the main on/off switch side by side, lined up at the same height. */}
+          <div className="grid gap-3 md:grid-cols-2 md:items-end">
+            <div className="space-y-2">
+              <Label htmlFor="business_name">Business Name</Label>
+              <Input
+                id="business_name"
+                placeholder="Your Business Name"
+                value={formData.business_name}
+                onChange={(e) => handleInputChange("business_name", e.target.value)}
+                style={{ height: 44 }}
+              />
+            </div>
+            <div className="box-border flex items-center justify-between gap-3 rounded-md border px-3" style={{ height: 44 }}>
+              <Label htmlFor="is_active" className="cursor-pointer">
+                Enable WhatsApp API Integration
+              </Label>
+              <Switch
+                id="is_active"
+                checked={formData.is_active}
+                onCheckedChange={(checked) => handleInputChange("is_active", checked)}
+                disabled={!isConfigured}
+              />
+            </div>
           </div>
 
           {/* Shared Number Warning */}
@@ -997,18 +1017,6 @@ export const WhatsAppAPISettings = () => {
               </AlertDescription>
             </Alert>
           )}
-
-          <div className="flex items-center justify-between pt-2">
-            <div className="flex items-center space-x-2">
-              <Switch
-                id="is_active"
-                checked={formData.is_active}
-                onCheckedChange={(checked) => handleInputChange("is_active", checked)}
-                disabled={!isConfigured}
-              />
-              <Label htmlFor="is_active">Enable WhatsApp API Integration</Label>
-            </div>
-          </div>
 
           <div className="flex items-start justify-between gap-3 rounded-md border p-3">
             <div className="space-y-1">
@@ -1838,7 +1846,9 @@ export const WhatsAppAPISettings = () => {
         </CardContent>
       </Card>
 
-      {/* Button Click Follow-up Settings */}
+      {/* Button Click Follow-up Settings: only Meta templates have buttons, so Ezzy ERP WhatsApp /
+          WappConnect shops never use it (their bill links are in Links on WhatsApp bills below). */}
+      {!isWappConnect && (
       <Card>
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
@@ -2032,6 +2042,7 @@ export const WhatsAppAPISettings = () => {
           )}
         </CardContent>
       </Card>
+      )}
 
       {/* Message Stats */}
       <Card>

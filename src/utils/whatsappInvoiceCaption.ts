@@ -314,7 +314,7 @@ async function loadBillPoints(
 }
 
 /** "@shop" or "instagram.com/shop" → a tappable https link. */
-function instagramUrl(value: string): string {
+export function instagramUrl(value: string): string {
   const v = value.trim();
   if (!v) return "";
   // Instagram addresses are case-insensitive; "HTTPS://WWW.INSTAGRAM.COM/SHOP" reads badly.
@@ -335,7 +335,7 @@ export interface ShopLinkLines {
 }
 
 /** "yourstore.com" → "https://yourstore.com"; anything that is not a web address → "". */
-function webUrl(value: string): string {
+export function webUrl(value: string): string {
   const v = value.trim();
   if (/^https?:\/\/\S+$/i.test(v)) return v;
   return /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(v) ? `https://${v}` : "";
@@ -365,9 +365,11 @@ export function appendSocialLinkLines(message: string, links: ShopLinkLines): st
 }
 
 /**
- * Instagram / Facebook / website / WhatsApp group / Google review links for WhatsApp bills. Settings > WhatsApp
- * saves them in whatsapp_api_settings.social_links; Settings > Bill & Barcode saves the
- * same links in settings.bill_barcode_settings. Use whichever the shop filled.
+ * Instagram / Facebook / website / WhatsApp group / Google review links for WhatsApp bills.
+ * Settings > WhatsApp > "Links on WhatsApp bills" saves them in settings.bill_barcode_settings (and
+ * copies them into whatsapp_api_settings.social_links on Save). The boxes the owner sees win; an older
+ * social_links value is used only where that box is empty (Dec 2026: an old link kept going out after
+ * the owner changed it on the Settings page).
  */
 export function mergeShopSocialLinks(
   socialLinks: unknown,
@@ -377,11 +379,11 @@ export function mergeShopSocialLinks(
   const bill = (billBarcodeSettings && typeof billBarcodeSettings === "object" ? billBarcodeSettings : {}) as Record<string, unknown>;
   const pick = (...values: unknown[]) => values.map((v) => String(v ?? "").trim()).find(Boolean) ?? "";
   return {
-    instagram: pick(social.instagram, bill.instagram_link),
-    website: pick(social.website, bill.website_link),
-    google_review: pick(social.google_review, social.google_review_link, bill.google_review_link),
-    facebook: pick(social.facebook, bill.facebook_link),
-    whatsapp_group: pick(social.whatsapp_group, bill.whatsapp_group_link),
+    instagram: pick(bill.instagram_link, social.instagram),
+    website: pick(bill.website_link, social.website),
+    google_review: pick(bill.google_review_link, social.google_review, social.google_review_link),
+    facebook: pick(bill.facebook_link, social.facebook),
+    whatsapp_group: pick(bill.whatsapp_group_link, social.whatsapp_group),
   };
 }
 
