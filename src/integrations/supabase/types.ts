@@ -504,6 +504,25 @@ export type Database = {
         }
         Relationships: []
       }
+      backup_deejay_colour_30dec: {
+        Row: {
+          old_color: string | null
+          saved_at: string | null
+          variant_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          old_color?: string | null
+          saved_at?: string | null
+          variant_id?: string | null
+        }
+        Update: {
+          old_color?: string | null
+          saved_at?: string | null
+          variant_id?: string | null
+        }
+        Relationships: []
+      }
       backup_deejay_product_group_26dec: {
         Row: {
           backed_up_at: string | null
@@ -19288,6 +19307,40 @@ export type Database = {
             }
             Returns: Json
           }
+      platform_whatsapp_chat: {
+        Args: { p_limit?: number; p_organization_id: string; p_phone: string }
+        Returns: {
+          conversation_id: string
+          customer_name: string
+          delivered_at: string
+          direction: string
+          id: string
+          message_text: string
+          message_type: string
+          read_at: string
+          sent_at: string
+          status: string
+          wamid: string
+        }[]
+      }
+      platform_whatsapp_inbox: {
+        Args: { p_limit?: number; p_organization_id?: string }
+        Returns: {
+          answer_at: string
+          answer_status: string
+          answer_text: string
+          answer_type: string
+          conversation_id: string
+          customer_name: string
+          customer_phone: string
+          more: boolean
+          organization_id: string
+          reply_at: string
+          reply_text: string
+          reply_type: string
+          unread_count: number
+        }[]
+      }
       platform_whatsapp_shop_activity: {
         Args: Record<PropertyKey, never>
         Returns: {
