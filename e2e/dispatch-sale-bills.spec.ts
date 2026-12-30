@@ -74,10 +74,10 @@ test("Dispatch lists a Sale Bill made without an order: items, Pack, Dispatch wi
   await pack.getByTestId("dispatch-pack-save").click();
   await page.getByTestId("dispatch-tab-packing").filter({ visible: true }).click();
   await expect(bill.getByTestId("dispatch-status")).toHaveText("Packing done");
-  await bill.getByRole("button", { name: "Dispatch INV/26-27/101" }).click();
-  const dialog = page.getByRole("dialog", { name: "Dispatch" });
-  await dialog.getByLabel("Dispatch staff").fill("ramesh");
-  await dialog.getByRole("button", { name: "Dispatch", exact: true }).click();
+  await bill.getByRole("button", { name: "Complete INV/26-27/101" }).click();
+  const dialog = page.getByRole("dialog", { name: "Complete" });
+  await dialog.getByLabel("Staff (if needed)").fill("ramesh");
+  await dialog.getByRole("button", { name: "Complete", exact: true }).click();
   const salesUpdates = () =>
     backend.calls.filter((c) => c.kind === "update" && c.name.startsWith("sales") && "delivery_status" in (c.body as object));
   const packUpdate = backend.calls.filter((c) => c.kind === "update" && c.name.startsWith("sales") && "b2b_details" in (c.body as object)).at(-1);
@@ -91,7 +91,7 @@ test("Dispatch lists a Sale Bill made without an order: items, Pack, Dispatch wi
   // Dispatched tab: the last step (no Delivered).
   await page.getByTestId("dispatch-tab-dispatched").filter({ visible: true }).click();
   const moving = rows.filter({ hasText: "INV/26-27/101" });
-  await expect(moving.getByTestId("dispatch-status")).toHaveText("Dispatched");
+  await expect(moving.getByTestId("dispatch-status")).toHaveText("Completed");
   await expect(moving.getByTestId("dispatch-staff")).toContainText("RAMESH");
   await expect(moving.getByRole("button", { name: /delivered/i })).toHaveCount(0);
 });

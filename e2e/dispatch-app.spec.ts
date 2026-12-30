@@ -92,8 +92,16 @@ test("staff login: lands on the Dispatch app, three tabs, packs, dispatches; a n
   await expect(app.getByTestId("dispatch-app-new")).toHaveCount(0); // the first look never rings
   // Three tabs only (29 Dec 2026): Dispatch is the last step, no Delivered.
   await expect(app.getByTestId("dispatch-app-tab-delivered")).toHaveCount(0);
-  await expect(app.getByTestId("dispatch-app-tab-in_process")).toContainText("Dispatched");
+  await expect(app.getByTestId("dispatch-app-tab-in_process")).toContainText("Completed");
   await shot(page, "1_pending");
+  // Pending cards offer Complete beside Pack (30 Dec 2026); without the bill it waits.
+  await expect(milan.getByTestId("dispatch-app-complete")).toHaveText("Complete");
+  await cards.filter({ hasText: "NOT BILLED" }).getByTestId("dispatch-app-complete").click();
+  const toast = page.getByRole("alertdialog", { name: "Invoice pending" });
+  await expect(toast).toBeVisible();
+  expect(backend.rpcCalls("dispatch_app_save")).toHaveLength(0);
+  await toast.getByRole("button", { name: "OK" }).click();
+  await expect(toast).toHaveCount(0);
 
   // Open the order: items to tick off.
   await milan.getByRole("button", { name: "Open SO/26-27/31" }).click();
@@ -119,19 +127,27 @@ test("staff login: lands on the Dispatch app, three tabs, packs, dispatches; a n
     p_data: { cartons: 2, rolls: 1, packing_note: "1 loose bundle" },
   });
 
-  // It moved to Packed; Start dispatch saves in the staff's own name, with no question.
+  // It moved to Packing done; Complete saves in the staff's own name, with no question.
   await expect(app.getByTestId("dispatch-app-tab-packing")).toHaveAttribute("aria-selected", "true");
   await expect(cards).toHaveCount(1);
   await expect(cards).toContainText("MILAN SHOES");
   await cards.getByTestId("dispatch-app-primary").click();
   await expect.poll(() => backend.rpcCalls("dispatch_app_save").at(-1)).toMatchObject({ p_id: "so-1", p_action: "start", p_data: { staff: "IMRAN" } });
 
-  // Dispatched: both parcels, the last step (no Mark delivered).
+  // Completed: both parcels, the last step (no Mark delivered).
   await expect(app.getByTestId("dispatch-app-tab-in_process")).toHaveAttribute("aria-selected", "true");
   await expect(cards).toHaveCount(2);
+  await expect(cards.filter({ hasText: "MILAN SHOES" })).toContainText("Completed");
   await expect(cards.filter({ hasText: "MILAN SHOES" })).toContainText("by IMRAN");
   await expect(cards.getByTestId("dispatch-app-primary")).toHaveCount(0);
   await shot(page, "4_dispatched");
+
+  // Complete straight from Pending, without packing.
+  await app.getByTestId("dispatch-app-tab-pending").click();
+  await cards.filter({ hasText: "KS FOOTWEAR" }).getByTestId("dispatch-app-complete").click();
+  await expect.poll(() => backend.rpcCalls("dispatch_app_save").at(-1)).toMatchObject({ p_id: "so-4", p_action: "start", p_data: { staff: "IMRAN" } });
+  await expect(app.getByTestId("dispatch-app-tab-in_process")).toHaveAttribute("aria-selected", "true");
+  await expect(cards).toHaveCount(3);
 
   // A new billed order arrives: the phone says so and marks it NEW until it is opened.
   backend.addRows("sale_orders", [order("so-9", "SO/26-27/40", "2026-12-20", "ELLA NOOR", [15])]);
@@ -222,8 +238,8 @@ test("owner: opens the app as owner view and is asked who takes the parcel", asy
   await expect(app).toContainText("Owner view", { timeout: 60_000 });
   await app.getByTestId("dispatch-app-tab-packing").click();
   await app.getByTestId("dispatch-app-primary").click();
-  await page.getByLabel("Dispatch staff").fill("SURESH");
-  await page.getByRole("button", { name: "Dispatch", exact: true }).last().click();
+  await page.getByLabel("Staff").fill("SURESH");
+  await page.getByRole("button", { name: "Complete", exact: true }).last().click();
   await expect.poll(() => backend.rpcCalls("dispatch_app_save").at(-1)).toMatchObject({ p_id: "so-4", p_action: "start", p_data: { staff: "SURESH" } });
 });
 

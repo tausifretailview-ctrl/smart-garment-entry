@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Camera, ChevronDown, ChevronUp, FileDown, Loader2, Package, Play, Printer, Search, Truck, Undo2, X } from "lucide-react";
+import { Camera, CheckCircle2, ChevronDown, ChevronUp, FileDown, Loader2, Package, Printer, Search, Truck, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -75,6 +75,8 @@ import {
  * 29 Dec 2026 (Tausif): three tabs only and Dispatch is the last step (no Delivered): Pending →
  * Packing done → Dispatched. Orders show as soon as they are accepted, with "Invoice pending"
  * until the Sale Bill is made; they can be packed, and Next: Dispatch waits for the bill.
+ * 30 Dec 2026 (Tausif): "Complete" on Pending (no packing needed) and Packing done finishes the
+ * order; the last tab and the status read "Completed". Staff name optional; waits for the bill.
  */
 const db = supabase as unknown as DispatchDb;
 const money = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -330,7 +332,7 @@ const DispatchDashboard = () => {
     try {
       await savePacking(supabase, orgId, detailsFor.row, detailsFor.target, details, packing);
       toast.success(
-        firstPack ? `${detailsFor.row.order_number}: packed. Next: Dispatch from the Packing done tab.` : `${detailsFor.row.order_number}: packing saved`,
+        firstPack ? `${detailsFor.row.order_number}: packed. Next: Complete from the Packing done tab.` : `${detailsFor.row.order_number}: packing saved`,
       );
       void queryClient.invalidateQueries({ queryKey: ["invoice-order-extras", orgId] });
       reload();
@@ -361,7 +363,7 @@ const DispatchDashboard = () => {
           ? startBillDispatch(supabase, orgId, order.id, staff)
           : startDispatch(db, orgId, order.id, staff);
       },
-      `${order.order_number}: dispatched by ${emp?.employee_name ?? staffName.trim()}`,
+      staffName.trim() ? `${order.order_number}: completed by ${emp?.employee_name ?? staffName.trim()}` : `${order.order_number}: completed`,
     );
   };
 
@@ -371,8 +373,8 @@ const DispatchDashboard = () => {
       title="Dispatch"
       subtitle={
         billsFrom
-          ? "Accepted sale orders and Sale Bills made without an order. Pack (cartons, bundles, photo), then Dispatch with the staff who takes it."
-          : "Sale orders show here once accepted. Pack (cartons, bundles, photo), then Dispatch with the staff who takes it (after the Sale Bill is made)."
+          ? "Accepted sale orders and Sale Bills made without an order. Pack (cartons, bundles, photo) if needed, then Complete."
+          : "Sale orders show here once accepted. Pack (cartons, bundles, photo) if needed, then Complete (after the Sale Bill is made)."
       }
       back={{ label: "Sale Orders", to: "/sale-order-dashboard" }}
       scrollBody={false}
@@ -449,7 +451,7 @@ const DispatchDashboard = () => {
               : "No accepted orders waiting to be packed. An order shows here once it is accepted."
             : tab === "packing"
               ? "Nothing packed and waiting for dispatch."
-              : "Nothing dispatched yet."}
+              : "Nothing completed yet."}
         </Card>
       ) : null}
 
@@ -584,26 +586,27 @@ const DispatchDashboard = () => {
                               <Printer className="h-4 w-4 mr-1" /> Print Invoice
                             </Button>
                           ) : null}
-                          {dispatchTabOf(r) === "packing" ? (
+                          {dispatchTabOf(r) !== "dispatched" ? (
                             <Button
                               type="button"
                               size="sm"
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white"
                               disabled={busy === r.id}
                               onClick={() => {
                                 if (!billNos[r.id] && isUnbilledDispatchOrder(r)) {
                                   toast.error("Invoice pending", {
-                                    description: `Make the Sale Bill for ${r.order_number} first, then dispatch.`,
+                                    description: `Make the Sale Bill for ${r.order_number} first, then complete.`,
                                   });
                                   return;
                                 }
                                 setStaffName("");
                                 setStartFor(r);
                               }}
-                              aria-label={`Dispatch ${r.order_number}`}
+                              aria-label={`Complete ${r.order_number}`}
                               title={!billNos[r.id] && isUnbilledDispatchOrder(r) ? "Make the Sale Bill first" : undefined}
                               data-testid="dispatch-next-btn"
                             >
-                              <Play className="h-4 w-4 mr-1" /> Dispatch
+                              <CheckCircle2 className="h-4 w-4 mr-1" /> Complete
                             </Button>
                           ) : null}
                           {dispatchTabOf(r) !== "pending" ? (
@@ -615,8 +618,8 @@ const DispatchDashboard = () => {
                               title={
                                 r.dispatch_status !== "pending"
                                   ? r.packed_at
-                                    ? "Not dispatched: back to Packing done"
-                                    : "Not dispatched: back to Pending"
+                                    ? "Not completed: back to Packing done"
+                                    : "Not completed: back to Pending"
                                   : "Back to Pending (not packed)"
                               }
                               onClick={() =>
@@ -683,13 +686,13 @@ const DispatchDashboard = () => {
       <Dialog open={!!startFor} onOpenChange={(o) => (!o ? setStartFor(null) : null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Dispatch</DialogTitle>
+            <DialogTitle>Complete</DialogTitle>
             <DialogDescription>
               {startFor ? `${startFor.order_number} · ${startFor.customer_name}` : ""}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1">
-            <Label htmlFor="dispatch-staff">Dispatch staff</Label>
+            <Label htmlFor="dispatch-staff">Staff (if needed)</Label>
             <Input
               id="dispatch-staff"
               list="dispatch-staff-list"
@@ -698,7 +701,7 @@ const DispatchDashboard = () => {
               placeholder={employees.length > 0 ? "Pick or type the staff name" : "Type the staff name"}
               autoFocus
               onKeyDown={(e) => {
-                if (e.key === "Enter" && staffName.trim()) void confirmStart();
+                if (e.key === "Enter") void confirmStart();
               }}
             />
             <datalist id="dispatch-staff-list">
@@ -713,8 +716,8 @@ const DispatchDashboard = () => {
             <Button type="button" variant="outline" onClick={() => setStartFor(null)}>
               Cancel
             </Button>
-            <Button type="button" disabled={!staffName.trim()} onClick={() => void confirmStart()}>
-              <Play className="h-4 w-4 mr-1" /> Dispatch
+            <Button type="button" onClick={() => void confirmStart()} data-testid="dispatch-complete-confirm">
+              <CheckCircle2 className="h-4 w-4 mr-1" /> Complete
             </Button>
           </DialogFooter>
         </DialogContent>

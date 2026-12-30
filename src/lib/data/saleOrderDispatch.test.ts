@@ -65,7 +65,7 @@ describe("dispatch", () => {
   });
 
   it("three tabs: Dispatching and old Delivered rows are on Dispatched", async () => {
-    expect(DISPATCH_TABS.map((t) => t.label)).toEqual(["Pending", "Packing done", "Dispatched"]);
+    expect(DISPATCH_TABS.map((t) => t.label)).toEqual(["Pending", "Packing done", "Completed"]);
     expect(dispatchTabOf({ dispatch_status: "in_process" })).toBe("dispatched");
     expect(dispatchTabOf({ dispatch_status: "delivered" })).toBe("dispatched");
     expect(dispatchTabOf({ dispatch_status: "pending", packed_at: "x" })).toBe("packing");
@@ -82,7 +82,6 @@ describe("dispatch", () => {
 
   it("start needs a staff name; delivered and undo write the right fields", async () => {
     const { db, updates } = fakeDb();
-    await expect(startDispatch(db, "o1", "so1", { name: "  " })).rejects.toThrow(/staff/);
     const now = new Date("2026-11-28T10:00:00Z");
     await startDispatch(db, "o1", "so1", { name: " RAMESH ", employeeId: "e1" }, now);
     await markDelivered(db, "o1", "so1", now);
@@ -96,9 +95,15 @@ describe("dispatch", () => {
     ]);
   });
 
+  it("Complete with no staff name saves the order without staff", async () => {
+    const { db, updates } = fakeDb();
+    await startDispatch(db, "o1", "so1", { name: "  " }, new Date("2026-12-30T10:00:00Z"));
+    expect(updates[0]).toMatchObject({ dispatch_status: "in_process", dispatch_staff: null, dispatch_staff_id: null });
+  });
+
   it("labels and employee match", () => {
-    expect(dispatchStatusLabel("in_process")).toBe("Dispatched");
-    expect(dispatchStatusLabel("delivered")).toBe("Dispatched");
+    expect(dispatchStatusLabel("in_process")).toBe("Completed");
+    expect(dispatchStatusLabel("delivered")).toBe("Completed");
     expect(dispatchStatusLabel("packing")).toBe("Packing done");
     expect(dispatchStatusLabel(null)).toBe("Pending");
     expect(matchEmployee([{ id: "e1", employee_name: "Ramesh" }], " RAMESH ")?.id).toBe("e1");

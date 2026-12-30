@@ -10,6 +10,7 @@
  * 29 Dec 2026 (Tausif): once accepted, the salesman follows the Dispatch steps, not the billing:
  * Accepted → Pending in dispatch → Packing done → Dispatched (Dispatch is the last step, an old
  * Delivered reads Dispatched). Whether the Sale Bill is made shows apart ("Invoice pending").
+ * 30 Dec 2026: the last step reads "Completed" (Complete button on Dispatch).
  */
 import { saleOrderStage, type SaleOrderStage, type SaleOrderStageRow } from "@/lib/data/saleOrderStage";
 import { readSaleOrderAcceptance } from "@/lib/data/saleOrderAcceptance";
@@ -38,7 +39,8 @@ export const FIELD_ORDER_STAGE: Record<FieldOrderStage, { label: string; chip: s
   rejected: { label: "Rejected", chip: "bg-red-100 text-red-700", emoji: "❌" },
   partial: { label: "Part billed", chip: "bg-sky-100 text-sky-700", emoji: "🧾" },
   completed: { label: "Completed", chip: "bg-teal-100 text-teal-700", emoji: "🧾" },
-  dispatching: { label: "Dispatched", chip: "bg-blue-100 text-blue-700", emoji: "📦" },
+  // 30 Dec 2026: Dispatch's last step is "Complete".
+  dispatching: { label: "Completed", chip: "bg-blue-600 text-white", emoji: "🏁" },
   delivered: { label: "Delivered", chip: "bg-emerald-600 text-white", emoji: "🚚" },
   invoiced: { label: "Invoiced", chip: "bg-green-600 text-white", emoji: "🧾" },
   cancelled: { label: "Cancelled", chip: "bg-red-500 text-white", emoji: "🚫" },

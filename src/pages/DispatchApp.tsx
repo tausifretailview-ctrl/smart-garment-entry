@@ -9,6 +9,7 @@ import {
   BellRing,
   Camera,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   ClipboardList,
@@ -91,6 +92,8 @@ import { fetchInvoicedSaleNumbers } from "@/lib/saleOrderInvoiceLink";
  * Dispatched. A new order waiting to be packed rings on the phone.
  * 29 Dec 2026 (Tausif): three tabs only and Dispatch is the last step (no delivery): Pending →
  * Packed → Dispatched. Orders marked Delivered before sit on Dispatched.
+ * 30 Dec 2026 (Tausif): a Complete button finishes the order, packed or not (Pending and
+ * Packing done); the last tab and the status read "Completed". Complete waits for the bill.
  * No amounts are shown: the staff need the items and the pieces only.
  */
 const db = supabase as unknown as DispatchDb;
@@ -106,17 +109,17 @@ const ACCEPTED = { includeUnbilled: true } as const;
 const TABS: { step: DispatchStep; label: string; icon: typeof Package }[] = [
   { step: "pending", label: "Pending", icon: ClipboardList },
   { step: "packing", label: "Packing done", icon: PackageCheck },
-  { step: "in_process", label: "Dispatched", icon: Truck },
+  { step: "in_process", label: "Completed", icon: CheckCircle2 },
 ];
 
 const STEP_WORD: Record<DispatchStep, string> = {
   pending: "To pack",
   packing: "Packing done",
-  in_process: "Dispatched",
-  delivered: "Dispatched",
+  in_process: "Completed",
+  delivered: "Completed",
 };
 
-/** The app's step: Dispatch is the last one, so an old Delivered row reads Dispatched. */
+/** The app's step: Complete is the last one, so an old Delivered row reads Completed. */
 const appStep = (row: Parameters<typeof dispatchStepOf>[0]): DispatchStep => {
   const s = dispatchStepOf(row);
   return s === "delivered" ? "in_process" : s;
@@ -166,6 +169,9 @@ const FIELD =
 /** The card's buttons: a little lower than the sheets' so more orders fit on a small phone. */
 const CARD_BTN =
   "flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-700 text-[15px] font-bold text-white shadow-md shadow-emerald-600/25 transition-transform active:scale-[0.98] disabled:opacity-60";
+/** Complete beside Pack: outlined, the same height as the card button. */
+const SECOND_BTN =
+  "flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl border-2 border-emerald-600 bg-white text-[15px] font-bold text-emerald-700 active:bg-emerald-50 disabled:opacity-60";
 const SHEET = "mx-auto flex max-h-[92dvh] w-full max-w-xl flex-col gap-0 rounded-t-[28px] border-0 p-0";
 
 /** Whole-number box with big − and + buttons (cartons, bundles). */
@@ -541,7 +547,7 @@ export default function DispatchApp() {
 
   const start = (row: DispatchOrderRow) => {
     if (staff) {
-      void save(row, "start", { staff: staff.employeeName }, `${row.order_number}: dispatch started`, "in_process").then((ok) => ok && setOpenId(null));
+      void save(row, "start", { staff: staff.employeeName }, `${row.order_number}: completed`, "in_process").then((ok) => ok && setOpenId(null));
       return;
     }
     setStaffName("");
@@ -551,7 +557,7 @@ export default function DispatchApp() {
     if (!startFor || !staffName.trim()) return;
     const row = startFor;
     setStartFor(null);
-    const ok = await save(row, "start", { staff: staffName.trim() }, `${row.order_number}: dispatched by ${staffName.trim()}`, "in_process");
+    const ok = await save(row, "start", { staff: staffName.trim() }, `${row.order_number}: completed by ${staffName.trim()}`, "in_process");
     if (ok) setOpenId(null);
   };
   const moveBack = async (row: DispatchOrderRow) => {
@@ -605,22 +611,23 @@ export default function DispatchApp() {
     );
   }
 
+  // Complete (30 Dec 2026): finishes the order, packed or not. Goods leave only with a bill.
+  const completeAction = (row: DispatchOrderRow) => ({
+    label: "Complete",
+    icon: CheckCircle2,
+    run: () =>
+      !billNos[row.id] && isUnbilledDispatchOrder(row)
+        ? toast.error("Invoice pending", { description: `Make the Sale Bill for ${row.order_number} first, then complete.` })
+        : start(row),
+  });
   const primaryFor = (row: DispatchOrderRow) => {
     const step = appStep(row);
     if (step === "pending") return { label: "Pack", icon: Package, run: () => void openPack(row) };
-    if (step === "packing") {
-      // Goods leave only with a bill: an order accepted but not billed waits here.
-      if (isUnbilledDispatchOrder(row)) {
-        return {
-          label: "Dispatch",
-          icon: Truck,
-          run: () => toast.error("Invoice pending", { description: `Make the Sale Bill for ${row.order_number} first, then dispatch.` }),
-        };
-      }
-      return { label: "Dispatch", icon: Truck, run: () => start(row) };
-    }
+    if (step === "packing") return completeAction(row);
     return null;
   };
+  /** Pending: Complete without packing, beside Pack. */
+  const secondaryFor = (row: DispatchOrderRow) => (appStep(row) === "pending" ? completeAction(row) : null);
   const loading = orders.isLoading || (!!billsFrom && bills.isLoading) || (tab === "in_process" && delivered.isLoading);
   const fetching = orders.isFetching || bills.isFetching || delivered.isFetching;
   const loadError = orders.error || bills.error || (tab === "in_process" ? delivered.error : null);
@@ -811,7 +818,7 @@ export default function DispatchApp() {
                 <PackageCheck className="h-7 w-7 text-emerald-600" />
               </div>
               <p className="mt-3 text-base font-bold text-slate-900">
-                {search ? "No order matches the search" : tab === "pending" ? "All packed" : tab === "packing" ? "Nothing waiting for dispatch" : "Nothing dispatched yet"}
+                {search ? "No order matches the search" : tab === "pending" ? "All packed" : tab === "packing" ? "Nothing waiting for dispatch" : "Nothing completed yet"}
               </p>
               {!search && tab === "pending" && (
                 <p className="mt-1 text-sm text-slate-500">A new order shows here as soon as it is accepted. This phone rings for it.</p>
@@ -821,6 +828,7 @@ export default function DispatchApp() {
             shown.map((r) => {
               const step = appStep(r);
               const primary = primaryFor(r);
+              const secondary = secondaryFor(r);
               const isNew = unreadSet.has(r.id);
               const billNo = r.kind === "bill" ? "" : billNos[r.id] ?? "";
               const salesman = dispatchSalesmanLabel(r.salesman);
@@ -865,7 +873,7 @@ export default function DispatchApp() {
                     {step === "packing" && r.packed_at && <p className="mt-2 text-xs text-slate-500">Packed {dayTime(r.packed_at)}</p>}
                     {step === "in_process" && (
                       <p className="mt-2 truncate text-xs text-slate-500">
-                        Dispatched{r.dispatch_started_at ? ` ${dayTime(r.dispatch_started_at)}` : ""}{r.dispatch_staff ? ` by ${r.dispatch_staff}` : ""}
+                        Completed{r.dispatch_started_at ? ` ${dayTime(r.dispatch_started_at)}` : ""}{r.dispatch_staff ? ` by ${r.dispatch_staff}` : ""}
                       </p>
                     )}
                   </button>
@@ -884,6 +892,12 @@ export default function DispatchApp() {
                         {busy === r.id ? <Loader2 className="h-5 w-5 animate-spin" /> : <primary.icon className="h-5 w-5" />}
                         {primary.label}
                       </button>
+                      {secondary && (
+                        <button type="button" className={SECOND_BTN} disabled={busy === r.id} onClick={secondary.run} data-testid="dispatch-app-complete">
+                          <secondary.icon className="h-5 w-5" />
+                          {secondary.label}
+                        </button>
+                      )}
                     </div>
                   )}
                 </article>
@@ -1063,10 +1077,21 @@ export default function DispatchApp() {
                     {openPrimary.label}
                   </button>
                 )}
+                {openRow && secondaryFor(openRow) && (
+                  <button
+                    type="button"
+                    className={cn(SECOND_BTN, "h-12 w-full")}
+                    disabled={busy === openRow.id}
+                    onClick={secondaryFor(openRow)!.run}
+                    data-testid="dispatch-app-order-complete"
+                  >
+                    <CheckCircle2 className="h-5 w-5" /> Complete without packing
+                  </button>
+                )}
                 {openStep !== "pending" && (
                   <button type="button" className={QUIET_BTN} disabled={busy === openRow.id} onClick={() => moveBack(openRow)} data-testid="dispatch-app-back-step">
                     <Undo2 className="h-4 w-4" />
-                    {openStep === "in_process" ? "Not dispatched: move back" : "Move back to Pending"}
+                    {openStep === "in_process" ? "Not completed: move back" : "Move back to Pending"}
                   </button>
                 )}
               </div>
@@ -1185,13 +1210,13 @@ export default function DispatchApp() {
         <SheetContent side="bottom" className={SHEET}>
           <div className="space-y-4 px-5 pt-5" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 14px)" }}>
             <div>
-              <SheetTitle className="text-xl font-bold text-slate-900">Dispatch</SheetTitle>
+              <SheetTitle className="text-xl font-bold text-slate-900">Complete</SheetTitle>
               <SheetDescription className="mt-0.5 text-sm text-slate-500">
                 {startFor ? `${startFor.order_number} · ${startFor.customer_name}` : ""}
               </SheetDescription>
             </div>
             <div>
-              <label htmlFor="dispatch-app-staff" className="block text-xs font-bold uppercase tracking-wide text-slate-500">Dispatch staff</label>
+              <label htmlFor="dispatch-app-staff" className="block text-xs font-bold uppercase tracking-wide text-slate-500">Staff</label>
               <input
                 id="dispatch-app-staff"
                 value={staffName}
@@ -1202,7 +1227,7 @@ export default function DispatchApp() {
               />
             </div>
             <button type="button" className={PRIMARY_BTN} disabled={!staffName.trim()} onClick={() => void confirmStart()}>
-              <Truck className="h-5 w-5" /> Dispatch
+              <CheckCircle2 className="h-5 w-5" /> Complete
             </button>
           </div>
         </SheetContent>

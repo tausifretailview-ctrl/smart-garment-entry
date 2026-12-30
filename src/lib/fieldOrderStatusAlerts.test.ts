@@ -34,7 +34,7 @@ describe("Field Sales order status alerts", () => {
     expect(fieldOrderStage({ ...acc, status: "invoiced", dispatch_status: "in_process" })).toBe("dispatching");
     expect(fieldOrderStage({ ...acc, status: "invoiced", dispatch_status: "delivered" })).toBe("dispatching");
     expect(FIELD_ORDER_STAGE.packed.label).toBe("Packing done");
-    expect(FIELD_ORDER_STAGE.dispatching.label).toBe("Dispatched");
+    expect(FIELD_ORDER_STAGE.dispatching.label).toBe("Completed");
     expect(fieldInvoicePending({ ...acc, status: "pending" })).toBe(true);
     expect(fieldInvoicePending({ ...acc, status: "partial" })).toBe(false);
     expect(fieldInvoicePending({ status: "pending" })).toBe(false);
