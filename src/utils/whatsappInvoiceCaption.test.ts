@@ -198,10 +198,13 @@ describe("Instagram link saved in Settings > Bill & Barcode", () => {
     expect(text).toBe("Hi TEST\nGroup: https://chat.whatsapp.com/AbC123");
   });
 
-  it("prefers the WhatsApp settings link when both are filled", () => {
+  it("prefers the link in the Settings page box when both are filled (older social_links is the fallback)", () => {
     expect(
       mergeShopSocialLinks({ instagram: "https://instagram.com/a" }, { instagram_link: "https://instagram.com/b" }).instagram,
-    ).toBe("https://instagram.com/a");
+    ).toBe("https://instagram.com/b");
+    expect(mergeShopSocialLinks({ facebook: "https://facebook.com/old" }, { facebook_link: "" }).facebook).toBe(
+      "https://facebook.com/old",
+    );
     expect(mergeShopSocialLinks(null, { google_review_link: " https://g.page/x " }).google_review).toBe("https://g.page/x");
   });
 });

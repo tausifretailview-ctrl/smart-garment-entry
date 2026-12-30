@@ -44,7 +44,7 @@ describe("Settings cleanup step 2 (Nov 2026)", () => {
     expect(pos).toContain('id="pos_margin_indicator_for_owner"');
     expect(pos).toContain("2nd billing details");
     const waTab = settingsPage.slice(settingsPage.indexOf('<TabsContent value="whatsapp"'));
-    expect(waTab.slice(0, waTab.indexOf("</TabsContent>"))).toContain('id="instagram_link"');
+    expect(waTab.slice(0, waTab.indexOf("</TabsContent>"))).toContain("<WhatsAppBillLinksSection");
   });
 });
 
@@ -122,7 +122,7 @@ describe("Settings premium layout (Nov 2026)", () => {
   });
 
   it("gives WhatsApp, Alerts and User Rights titled sections", () => {
-    expect(tab("whatsapp")).toContain('title="Links on WhatsApp bills"');
+    expect(tab("whatsapp")).toContain("<WhatsAppBillLinksSection");
     expect(tab("whatsapp")).toContain("<SettingsToggle");
     expect(tab("users")).toContain('navigate("/user-rights")');
     expect(tab("reports")).toContain("<OwnerAlertsSettings />");

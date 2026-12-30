@@ -32,7 +32,7 @@ import { istCalendarYmd } from "@/lib/localDayBounds";
 import { OptionalMenusSettings } from "@/components/settings/OptionalMenusSettings";
 import { DEFAULT_MANUFACTURER_ERP, type ManufacturerERPConfig } from "@/utils/manufacturing";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
-import { ArrowLeft, Home, Save, Eye, EyeOff, Shield, Printer, Package, Paintbrush, Copy, RefreshCw, CheckCircle2, Loader2, FileText, Smartphone, History, Settings as SettingsIcon, Factory, Truck, Building2, Landmark, Layers, ShoppingCart, Receipt, Tag, ListChecks, QrCode, Barcode, Wallet, Calculator, Gift, MessageCircle, Link2, Sparkles, Store, LayoutGrid, Hash, BookImage } from "lucide-react";
+import { ArrowLeft, Home, Save, Eye, EyeOff, Shield, Printer, Package, Paintbrush, Copy, RefreshCw, CheckCircle2, Loader2, FileText, Smartphone, History, Settings as SettingsIcon, Factory, Truck, Building2, Landmark, Layers, ShoppingCart, Receipt, Tag, ListChecks, QrCode, Barcode, Wallet, Calculator, Gift, MessageCircle, Sparkles, Store, LayoutGrid, Hash, BookImage } from "lucide-react";
 import { FormPageSkeleton } from "@/components/skeletons/FormPageSkeleton";
 import { SaleInvoiceFormatBackupDialog } from "@/components/settings/SaleInvoiceFormatBackupDialog";
 import { InvoiceTemplateSelectItems } from "@/components/settings/InvoiceTemplateSelectItems";
@@ -62,6 +62,8 @@ import {
   type InvoiceDescriptionFields,
 } from "@/utils/invoiceProductDescription";
 import { SETTINGS_TAB_LIST_CLASS, SETTINGS_TAB_TRIGGER_CLASS, SettingsField, SettingsGrid, SettingsSection, SettingsToggle } from "@/components/settings/settingsLayout";
+import { WhatsAppBillLinksSection } from "@/components/settings/WhatsAppBillLinksSection";
+import { syncBillLinksToWhatsAppSettings, type BillLinks } from "@/lib/whatsappBillLinks";
 import { OwnerAlertsSettings } from "@/components/settings/OwnerAlertsSettings";
 import { cn } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -1216,6 +1218,25 @@ export default function Settings() {
       }
       savedBaselineRef.current = JSON.parse(JSON.stringify(savedRow));
       setSettings((prev) => ({ ...prev, ...(savedRow as Partial<typeof prev>) }));
+
+      // Links on WhatsApp bills: the WhatsApp settings row gets the same links (an older link there
+      // used to keep going out after the owner changed it here).
+      try {
+        const synced = await syncBillLinksToWhatsAppSettings(
+          currentOrganization.id,
+          (settings.bill_barcode_settings || {}) as BillLinks,
+        );
+        if (synced) {
+          await queryClient.invalidateQueries({ queryKey: ["whatsapp-social-links", currentOrganization.id] });
+          await queryClient.invalidateQueries({ queryKey: ["whatsapp-api-settings", currentOrganization.id] });
+        }
+      } catch (linkErr) {
+        toast({
+          variant: "destructive",
+          title: "WhatsApp bill links not copied",
+          description: (linkErr as { message?: string })?.message || "Save again to retry.",
+        });
+      }
 
       // POS / other screens read via useSettings() — bump cache so toggles apply immediately.
       await queryClient.invalidateQueries({
@@ -7384,124 +7405,25 @@ export default function Settings() {
                   </div>
                 </SettingsSection>
               )}
-              <SettingsSection
-                title="Links on WhatsApp bills"
-                subtitle="Filled links are added at the end of every WhatsApp bill message"
-                icon={Link2}
-                tone="sky"
-              >
-                <SettingsGrid cols={3}>
-                  <SettingsField label="Instagram Link" htmlFor="instagram_link">
-                    <Input
-                      id="instagram_link"
-                      value={settings.bill_barcode_settings?.instagram_link || ""}
-                      onChange={(e) =>
-                        setSettings({
-                          ...settings,
-                          bill_barcode_settings: {
-                            ...settings.bill_barcode_settings,
-                            instagram_link: e.target.value,
-                          },
-                        })
-                      }
-                      placeholder="e.g., https://instagram.com/yourstore"
-                      className="no-uppercase"
-                    />
-                  </SettingsField>
-
-                  <SettingsField label="Facebook Link" htmlFor="facebook_link">
-                    <Input
-                      id="facebook_link"
-                      value={settings.bill_barcode_settings?.facebook_link || ""}
-                      onChange={(e) =>
-                        setSettings({
-                          ...settings,
-                          bill_barcode_settings: {
-                            ...settings.bill_barcode_settings,
-                            facebook_link: e.target.value,
-                          },
-                        })
-                      }
-                      placeholder="e.g., https://facebook.com/yourstore"
-                      className="no-uppercase"
-                    />
-                  </SettingsField>
-
-                  <SettingsField label="Website Link" htmlFor="website_link">
-                    <Input
-                      id="website_link"
-                      value={settings.bill_barcode_settings?.website_link || ""}
-                      onChange={(e) =>
-                        setSettings({
-                          ...settings,
-                          bill_barcode_settings: {
-                            ...settings.bill_barcode_settings,
-                            website_link: e.target.value,
-                          },
-                        })
-                      }
-                      placeholder="e.g., https://yourstore.com"
-                      className="no-uppercase"
-                    />
-                  </SettingsField>
-
-                  <SettingsField label="Google Review Link" htmlFor="google_review_link">
-                    <Input
-                      id="google_review_link"
-                      value={settings.bill_barcode_settings?.google_review_link || ""}
-                      onChange={(e) =>
-                        setSettings({
-                          ...settings,
-                          bill_barcode_settings: {
-                            ...settings.bill_barcode_settings,
-                            google_review_link: e.target.value,
-                          },
-                        })
-                      }
-                      placeholder="e.g., https://g.page/yourstore/review"
-                      className="no-uppercase"
-                    />
-                  </SettingsField>
-
-                  <SettingsField label="WhatsApp Group Link" span={2} htmlFor="whatsapp_group_link">
-                    <Input
-                      id="whatsapp_group_link"
-                      value={settings.bill_barcode_settings?.whatsapp_group_link || ""}
-                      onChange={(e) =>
-                        setSettings({
-                          ...settings,
-                          bill_barcode_settings: {
-                            ...settings.bill_barcode_settings,
-                            whatsapp_group_link: e.target.value,
-                          },
-                        })
-                      }
-                      onBlur={async (e) => {
-                        const orgId = currentOrganization?.id;
-                        if (!orgId) return;
-                        const { data } = await supabase
-                          .from("whatsapp_api_settings")
-                          .select("id, social_links")
-                          .eq("organization_id", orgId)
-                          .maybeSingle();
-                        if (!data) return;
-                        const { error: groupLinkError } = await supabase
-                          .from("whatsapp_api_settings")
-                          .update({
-                            social_links: { ...((data as any).social_links || {}), whatsapp_group: e.target.value.trim() },
-                          } as any)
-                          .eq("id", (data as any).id)
-                          .eq("organization_id", orgId);
-                        if (groupLinkError) {
-                          toast({ variant: "destructive", title: "WhatsApp group link not saved", description: groupLinkError.message });
-                        }
-                      }}
-                      placeholder="e.g., https://chat.whatsapp.com/xxxx"
-                      className="no-uppercase"
-                    />
-                  </SettingsField>
-                </SettingsGrid>
-              </SettingsSection>
+              <WhatsAppBillLinksSection
+                orgId={currentOrganization?.id}
+                links={settings.bill_barcode_settings || {}}
+                ready={settingsLoaded}
+                saving={loading}
+                onChange={(key, value) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    bill_barcode_settings: { ...prev.bill_barcode_settings, [key]: value },
+                  }))
+                }
+                onFillMissing={(missing) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    bill_barcode_settings: { ...prev.bill_barcode_settings, ...missing },
+                  }))
+                }
+                onSave={handleSave}
+              />
               <SettingsSection
                 title="Extra features"
                 subtitle="Click Save Settings after changing"
