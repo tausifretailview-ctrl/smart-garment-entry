@@ -20,6 +20,8 @@ import {
  */
 
 export const CREDS_FILE = "creds.json";
+/** Key type of the per-message secrets Baileys 7.2+ stores (see `keys.set` below). */
+const MESSAGE_SECRET = "message-secret";
 export const CREDS_BACKUP_FILE = "creds.backup.json";
 
 const fixFileName = (file: string) => file.replace(/\//g, "__").replace(/:/g, "-");
@@ -127,6 +129,10 @@ export async function useSafeAuthState(folder: string): Promise<{
         set: async (data) => {
           const tasks: Promise<unknown>[] = [];
           for (const category in data) {
+            // Baileys 7.2 keeps a secret of every message sent or received (for poll votes, reactions,
+            // edits), one file each and never removed. Bills don't need them, and 31 Dec 2026 they had
+            // filled the 5 GB volume (794k files), so new links failed with ENOSPC. Not saved here.
+            if (category === MESSAGE_SECRET) continue;
             const items = data[category as keyof SignalDataTypeMap] ?? {};
             for (const id in items) {
               const value = items[id];
