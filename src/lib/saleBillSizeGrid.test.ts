@@ -110,3 +110,21 @@ describe("Sale Bill simple view", () => {
     expect(saleBillLinesViewsFor("simple", "barcode").map((v) => v.id)).toEqual(["barcode", "size_grid", "simple"]);
   });
 });
+
+describe("Sale Bill rows grouped by article", () => {
+  it("puts rows of one article together, articles in first-seen order (1946, 959 picture)", () => {
+    const a = (over: Partial<SizeGridLine>) => line({ productName: "1946-RED CHIEF", productId: "r1946", color: "BLACK", ...over });
+    const b = (over: Partial<SizeGridLine>) => line({ productName: "959-RED CHIEF", productId: "r959", color: "BLACK", ...over });
+    const lines = [
+      a({ size: "10", mrp: 2620, salePrice: 2620 }),
+      b({ size: "9", mrp: 2695, salePrice: 2695 }),
+      a({ size: "8", mrp: 2945, salePrice: 2945 }),
+      b({ size: "7", mrp: 2795, salePrice: 2795 }),
+      a({ productId: "r1946tan", productName: " 1946-red  chief", color: "TAN", size: "9", mrp: 2945, salePrice: 2945 }),
+    ];
+    const simple = buildSimpleBill(lines).rows.map((r) => `${r.productName.trim()}|${r.mrp}`);
+    expect(simple).toEqual(["1946-RED CHIEF|2620", "1946-RED CHIEF|2945", "1946-red  chief|2945", "959-RED CHIEF|2695", "959-RED CHIEF|2795"]);
+    const grid = buildSizeGrid(lines).rows.map((r) => r.productId);
+    expect(grid).toEqual(["r1946", "r1946", "r1946tan", "r959", "r959"]);
+  });
+});
