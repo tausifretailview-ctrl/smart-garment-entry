@@ -57,7 +57,9 @@ export type SaleMatrixLine = { key: string; color: string; mrp: number | null };
 /**
  * Rows of a size group block. One per colour; when the group has more than one MRP, one per
  * colour + MRP (Tausif, 31 Dec 2026: "MRP wise different row to enter qty, konse rate / MRP ka
- * stock de rahe he phir samjega"), lowest MRP first.
+ * stock de rahe he phir samjega"), grouped by MRP, lowest first, with that MRP's colours under it
+ * like Stock Report → Article sizes (Tausif, 31 Dec 2026: "MRP wise colour show ... similar in
+ * report").
  */
 export function saleMatrixLines(
   variants: readonly SaleMatrixVariant[],
@@ -67,18 +69,29 @@ export function saleMatrixLines(
   const inGroup = variants.filter((v) => (v.size_group_id || null) === groupId);
   const split = saleMatrixGroupMrps(variants, groupId).length > 1;
   const lines: SaleMatrixLine[] = [];
-  for (const c of colors) {
-    const own = inGroup.filter((v) => (v.color || "") === c);
-    if (!own.length) continue;
-    if (!split) {
-      lines.push({ key: c, color: c, mrp: null });
-      continue;
+  if (!split) {
+    for (const c of colors) {
+      if (inGroup.some((v) => (v.color || "") === c)) lines.push({ key: c, color: c, mrp: null });
     }
-    for (const m of [...new Set(own.map(mrpOf))].sort((a, b) => a - b)) {
-      lines.push({ key: `${c}§${m}`, color: c, mrp: m });
+    return lines;
+  }
+  for (const m of [...new Set(inGroup.map(mrpOf))].sort((a, b) => a - b)) {
+    for (const c of colors) {
+      if (inGroup.some((v) => (v.color || "") === c && mrpOf(v) === m)) lines.push({ key: `${c}§${m}`, color: c, mrp: m });
     }
   }
   return lines;
+}
+
+/** Key of an MRP block's typed rate in the rates map (beside the size group's own key). */
+export const saleMatrixMrpRateKey = (groupId: string | null, mrp: number) => `${groupId || ""}|m:${mrp}`;
+
+/** Sale rate of an MRP block of a size group: its highest-stock size line's sale price. */
+export function saleMatrixMrpRate(variants: readonly SaleMatrixVariant[], groupId: string | null, mrp: number): number {
+  const list = variants.filter((v) => (v.size_group_id || null) === groupId && !v.missingSize && mrpOf(v) === mrp);
+  if (!list.length) return 0;
+  const best = list.reduce((a, b) => ((Number(b.stock_qty) || 0) > (Number(a.stock_qty) || 0) ? b : a), list[0]);
+  return Number(best.sale_price) || 0;
 }
 
 /** Sale rate of a row: its highest-stock line's sale price. */
@@ -151,8 +164,6 @@ export function saleMatrixGroupMrps(variants: readonly SaleMatrixVariant[], grou
 }
 
 const fmtMrp = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
-const fmtRate = (n: number) =>
-  n.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 
 /** Items for the bill: each filled box's size line, at its group's typed rate when one was typed. */
 export function buildSaleMatrixItems(args: {
@@ -177,7 +188,10 @@ export function buildSaleMatrixItems(args: {
           saleMatrixCell(args.variants, row, color, line.mrp) ??
           (args.fillMissing ? saleMatrixNewCell(args.variants, row, color, line.mrp) : undefined);
         if (!v || v.missingSize) continue;
-        const rate = num(args.groupRates[row.groupId || ""]);
+        // A size group with several MRPs has a rate box per MRP block; otherwise one per group.
+        const rate = num(
+          args.groupRates[line.mrp != null ? saleMatrixMrpRateKey(row.groupId, line.mrp) : row.groupId || ""],
+        );
         items.push({ variant: rate > 0 ? { ...v, sale_price: rate } : v, qty: q });
       }
     }
@@ -412,6 +426,7 @@ export function SaleColourSizeMatrixDialog({
                   <div key={`g:${g}`} className="overflow-hidden rounded-lg border border-slate-300" data-testid="sale-matrix-group">
                     <div className="flex flex-wrap items-center gap-3 bg-violet-50 px-3 py-1.5 text-[15px] font-bold text-violet-800">
                       {groupLabel(gid) ? <span>Size group {groupLabel(gid)}</span> : oneGroup ? <span>Sizes</span> : <span>Other sizes</span>}
+                      {mrpRows ? null : (
                       <label className="flex items-center gap-1 text-[13px] text-slate-600">
                         Rate ₹
                         <input
@@ -425,6 +440,7 @@ export function SaleColourSizeMatrixDialog({
                           data-testid="sale-matrix-rate"
                         />
                       </label>
+                      )}
                       {groupMrps.length ? (
                         <span
                           className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[14px] font-bold text-amber-800"
@@ -437,7 +453,12 @@ export function SaleColourSizeMatrixDialog({
                     <table className="w-full border-separate border-spacing-0">
                       <thead>
                         <tr>
-                          <th className="min-w-[110px] bg-slate-700 px-2 py-1.5 text-left text-[13px] font-bold text-white">COLOUR / SIZE</th>
+                          {mrpRows ? (
+                            <th className="min-w-[130px] bg-slate-700 px-2 py-1.5 text-left text-[13px] font-bold text-white">MRP / RATE</th>
+                          ) : null}
+                          <th className="min-w-[110px] bg-slate-700 px-2 py-1.5 text-left text-[13px] font-bold text-white">
+                            {mrpRows ? "COLOUR" : "COLOUR / SIZE"}
+                          </th>
                           {groupRows.map((r) => (
                             <th key={r.key} className="min-w-[84px] border-l border-slate-600 bg-slate-800 px-1 py-1.5 text-center text-[17px] font-extrabold text-white">
                               {r.size}
@@ -447,21 +468,51 @@ export function SaleColourSizeMatrixDialog({
                         </tr>
                       </thead>
                       <tbody>
-                        {groupLines.map(({ key: lineKey, color: c, mrp: lineMrp }) => (
-                          <tr key={lineKey || "-"} className="hover:bg-blue-50/40" data-testid="sale-matrix-line">
+                        {groupLines.map(({ key: lineKey, color: c, mrp: lineMrp }, li) => {
+                          const blockStart = mrpRows && lineMrp != null && groupLines[li - 1]?.mrp !== lineMrp;
+                          const block = blockStart ? groupLines.filter((l) => l.mrp === lineMrp) : [];
+                          const rateKey = lineMrp != null ? saleMatrixMrpRateKey(gid, lineMrp) : g;
+                          return (
+                          <tr
+                            key={lineKey || "-"}
+                            className={cn("hover:bg-blue-50/40", blockStart && li > 0 && "[&>td]:border-t-[3px] [&>td]:border-t-amber-400")}
+                            data-testid="sale-matrix-line"
+                          >
+                            {blockStart ? (
+                              // One block per MRP with its colours under it, like Stock Report → Article sizes.
+                              <td
+                                rowSpan={block.length}
+                                className="border-b bg-amber-50 px-2 py-1 align-middle"
+                                data-testid="sale-matrix-block"
+                              >
+                                <div className="whitespace-nowrap text-[17px] font-black text-amber-800" data-testid="sale-matrix-block-mrp">
+                                  MRP ₹{lineMrp ? fmtMrp(lineMrp) : "—"}
+                                </div>
+                                <label className="mt-1 block text-[12px] font-semibold text-slate-500">
+                                  Rate ₹
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    tabIndex={-1}
+                                    className="mt-0.5 block h-8 w-28 rounded-md border border-amber-300 bg-white px-2 text-[15px] font-bold text-slate-900"
+                                    value={groupRates[rateKey] ?? ""}
+                                    placeholder={saleMatrixMrpRate(variants, gid, lineMrp as number).toFixed(2)}
+                                    onChange={(e) => setGroupRates((p) => ({ ...p, [rateKey]: e.target.value }))}
+                                    data-testid="sale-matrix-mrp-rate"
+                                  />
+                                </label>
+                                <div className="mt-1 whitespace-nowrap text-[12px] font-semibold text-stone-500">
+                                  {block.length} colour{block.length === 1 ? "" : "s"} ·{" "}
+                                  {variants
+                                    .filter((v) => (v.size_group_id || null) === gid && !v.missingSize && mrpOf(v) === lineMrp)
+                                    .reduce((s, v) => s + Math.max(0, Number(v.stock_qty) || 0), 0)
+                                    .toLocaleString("en-IN")}{" "}
+                                  pcs
+                                </div>
+                              </td>
+                            ) : null}
                             <td className="border-b bg-slate-100 px-2 py-1 text-[15px] font-extrabold text-slate-800" data-testid="sale-matrix-color">
                               {c || "QTY"}
-                              {mrpRows ? (
-                                // MRP and rate of this row, so staff see which MRP's stock they give.
-                                <div className="mt-0.5 flex flex-wrap items-center gap-1 whitespace-nowrap text-[12px] font-bold leading-tight">
-                                  <span className="rounded border border-amber-300 bg-amber-50 px-1 text-amber-800" data-testid="sale-matrix-line-mrp">
-                                    MRP {lineMrp ? fmtMrp(lineMrp) : "—"}
-                                  </span>
-                                  <span className="text-slate-600" data-testid="sale-matrix-line-rate">
-                                    ₹{fmtRate(saleMatrixLineRate(variants, gid, { key: lineKey, color: c, mrp: lineMrp }))}
-                                  </span>
-                                </div>
-                              ) : null}
                             </td>
                             {groupRows.map((r) => {
                               const k = cellKey(r.key, lineKey);
@@ -557,7 +608,8 @@ export function SaleColourSizeMatrixDialog({
                             })}
                             <td className="border-b border-l text-center text-[16px] font-extrabold">{lineTotal(lineKey) || ""}</td>
                           </tr>
-                        ))}
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>

@@ -3,7 +3,7 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { buildMatrixLayout, cellKey } from "@/components/purchase/PurchaseColourSizeMatrixDialog";
-import { SaleColourSizeMatrixDialog, buildSaleMatrixItems, saleMatrixGroupMrps, saleMatrixGroupRate, saleMatrixLineRate, saleMatrixLines } from "./SaleColourSizeMatrixDialog";
+import { SaleColourSizeMatrixDialog, buildSaleMatrixItems, saleMatrixGroupMrps, saleMatrixGroupRate, saleMatrixLineRate, saleMatrixLines, saleMatrixMrpRate, saleMatrixMrpRateKey } from "./SaleColourSizeMatrixDialog";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
@@ -87,9 +87,16 @@ describe("Sale Bill wholesale qty window", () => {
     ));
     const chips = Array.from(document.querySelectorAll('[data-testid="sale-matrix-mrp"]')).map((n) => n.textContent);
     expect(chips).toEqual(["MRP ₹2,845, 2,945", "MRP ₹3,200"]);
-    // Only the 4-8 group has two MRPs: its rows are BLACK @2,845, BLACK @2,945, WHITE @2,845.
-    const lineMrps = Array.from(document.querySelectorAll('[data-testid="sale-matrix-line-mrp"]')).map((n) => n.textContent);
-    expect(lineMrps).toEqual(["MRP 2,845", "MRP 2,945", "MRP 2,845"]);
+    // Only the 4-8 group has two MRPs: block 2,845 (BLACK, WHITE), then block 2,945 (BLACK).
+    const blocks = Array.from(document.querySelectorAll('[data-testid="sale-matrix-block-mrp"]')).map((n) => n.textContent);
+    expect(blocks).toEqual(["MRP ₹2,845", "MRP ₹2,945"]);
+    const lineColours = Array.from(
+      document.querySelectorAll('[data-testid="sale-matrix-group"]')[0].querySelectorAll('[data-testid="sale-matrix-color"]'),
+    ).map((n) => n.textContent);
+    expect(lineColours).toEqual(["BLACK", "WHITE", "BLACK"]);
+    // A rate box per MRP block; the 4-8 group has no group rate box, 6-10 (one MRP) keeps its own.
+    expect(document.querySelectorAll('[data-testid="sale-matrix-mrp-rate"]').length).toBe(2);
+    expect(document.querySelectorAll('[data-testid="sale-matrix-rate"]').length).toBe(1);
     expect(document.querySelectorAll('[data-testid="sale-matrix-line"]').length).toBe(4);
     act(() => root.unmount());
   });
@@ -116,6 +123,16 @@ describe("Sale Bill wholesale qty window", () => {
       ["b9a", 2, 1610],
       ["b9b", 3, 1697.2],
     ]);
+    // A rate typed for the 2,945 block changes only that block's boxes.
+    const typed = buildSaleMatrixItems({
+      variants: lots,
+      rows,
+      colors,
+      qty: { [cellKey(r9.key, lines[0].key)]: "2", [cellKey(r9.key, lines[1].key)]: "3" },
+      groupRates: { [saleMatrixMrpRateKey("g", 2945)]: "1650" },
+    });
+    expect(typed.map((i) => i.variant.sale_price)).toEqual([1610, 1650]);
+    expect(saleMatrixMrpRate(lots, "g", 2945)).toBe(1697.2);
 
     const host = document.createElement("div");
     document.body.appendChild(host);
