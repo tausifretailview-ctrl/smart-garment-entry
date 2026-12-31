@@ -533,6 +533,7 @@ interface SaleSettings {
   field_sales_size_sheet_by_group?: boolean;
   /** Field Sales search: one result per product name and brand (salesmanOrderSizeGrid.ts). */
   field_sales_search_by_brand?: boolean;
+  field_sales_search_show_mrp?: boolean;
   /** Size Stock + Field Sales search: one result per article, all brands and size groups together. */
   stock_search_by_article?: boolean;
   /** Size Stock + Field Sales search: one result per article + size group, all brands together. */
@@ -5939,6 +5940,20 @@ export default function Settings() {
                           setSettings({
                             ...settings,
                             sale_settings: { ...settings.sale_settings, field_sales_search_by_brand: checked === true },
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <SettingsToggle
+                        id="field_sales_search_show_mrp"
+                        label="Field Sales search: show MRP"
+                        description="Field Sales app → New Order search: each product row shows its MRP (lowest–highest when the sizes have different MRPs). Off by default: no price in the search list."
+                        checked={settings.sale_settings?.field_sales_search_show_mrp === true}
+                        onCheckedChange={(checked) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: { ...settings.sale_settings, field_sales_search_show_mrp: checked === true },
                           })
                         }
                       />
