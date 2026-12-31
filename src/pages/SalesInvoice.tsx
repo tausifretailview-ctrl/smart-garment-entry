@@ -2693,6 +2693,8 @@ export default function SalesInvoice() {
       cartQtyByVariant,
       defaultColor: product.color || "",
       ...(groupProducts?.length ? { products: groupProducts } : {}),
+      // Wholesale window: one row per colour + MRP, so stock of each MRP is shown and billed apart.
+      ...(wholesaleSearchOn ? { splitByMrp: true } : {}),
       ...(sizeGroupOf
         ? { sizeGroupOf: (v: { product_id?: string; size: string | null }) => sizeGroupOf({ product_id: v.product_id || product.id, size: v.size }) }
         : {}),

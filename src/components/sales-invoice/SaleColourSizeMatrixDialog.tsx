@@ -30,15 +30,73 @@ const num = (s: string | undefined) => {
   return Number.isFinite(n) && n > 0 ? n : 0;
 };
 
-/** The size line of a box (colour + size + size group), when the article has one. */
+const mrpOf = (v: Pick<SaleMatrixVariant, "mrp">) => Math.round((Number(v.mrp) || 0) * 100) / 100;
+
+/**
+ * The size line of a box (colour + size + size group), when the article has one. With an MRP
+ * (a row of a size group that has several MRPs), only a line at that MRP.
+ */
 export function saleMatrixCell(
   variants: readonly SaleMatrixVariant[],
   row: Pick<MatrixRow, "size" | "groupId">,
   color: string,
+  mrp?: number | null,
 ): SaleMatrixVariant | undefined {
   return variants.find(
-    (v) => (v.color || "") === color && v.size === row.size && (v.size_group_id || null) === row.groupId,
+    (v) =>
+      (v.color || "") === color &&
+      v.size === row.size &&
+      (v.size_group_id || null) === row.groupId &&
+      (mrp == null || mrpOf(v) === mrp),
   );
+}
+
+/** One row of a size group block: a colour, or a colour at one MRP. */
+export type SaleMatrixLine = { key: string; color: string; mrp: number | null };
+
+/**
+ * Rows of a size group block. One per colour; when the group has more than one MRP, one per
+ * colour + MRP (Tausif, 31 Dec 2026: "MRP wise different row to enter qty, konse rate / MRP ka
+ * stock de rahe he phir samjega"), lowest MRP first.
+ */
+export function saleMatrixLines(
+  variants: readonly SaleMatrixVariant[],
+  groupId: string | null,
+  colors: readonly string[],
+): SaleMatrixLine[] {
+  const inGroup = variants.filter((v) => (v.size_group_id || null) === groupId);
+  const split = saleMatrixGroupMrps(variants, groupId).length > 1;
+  const lines: SaleMatrixLine[] = [];
+  for (const c of colors) {
+    const own = inGroup.filter((v) => (v.color || "") === c);
+    if (!own.length) continue;
+    if (!split) {
+      lines.push({ key: c, color: c, mrp: null });
+      continue;
+    }
+    for (const m of [...new Set(own.map(mrpOf))].sort((a, b) => a - b)) {
+      lines.push({ key: `${c}§${m}`, color: c, mrp: m });
+    }
+  }
+  return lines;
+}
+
+/** Sale rate of a row: its highest-stock line's sale price. */
+export function saleMatrixLineRate(
+  variants: readonly SaleMatrixVariant[],
+  groupId: string | null,
+  line: SaleMatrixLine,
+): number {
+  const list = variants.filter(
+    (v) =>
+      (v.size_group_id || null) === groupId &&
+      (v.color || "") === line.color &&
+      !v.missingSize &&
+      (line.mrp == null || mrpOf(v) === line.mrp),
+  );
+  if (!list.length) return 0;
+  const best = list.reduce((a, b) => ((Number(b.stock_qty) || 0) > (Number(a.stock_qty) || 0) ? b : a), list[0]);
+  return Number(best.sale_price) || 0;
 }
 
 /**
@@ -49,13 +107,17 @@ export function saleMatrixNewCell(
   variants: readonly SaleMatrixVariant[],
   row: Pick<MatrixRow, "size" | "groupId">,
   color: string,
+  mrp?: number | null,
 ): SaleMatrixVariant {
   const like =
+    (mrp != null
+      ? variants.find((v) => (v.color || "") === color && (v.size_group_id || null) === row.groupId && mrpOf(v) === mrp)
+      : undefined) ||
     variants.find((v) => (v.color || "") === color && (v.size_group_id || null) === row.groupId) ||
     variants.find((v) => (v.size_group_id || null) === row.groupId) ||
     variants[0];
   return {
-    id: `custom-${row.size}-${color}-${row.groupId || ""}`,
+    id: `custom-${row.size}-${color}-${row.groupId || ""}${mrp != null ? `-m${mrp}` : ""}`,
     size: row.size,
     color,
     size_group_id: row.groupId,
@@ -89,6 +151,8 @@ export function saleMatrixGroupMrps(variants: readonly SaleMatrixVariant[], grou
 }
 
 const fmtMrp = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+const fmtRate = (n: number) =>
+  n.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 
 /** Items for the bill: each filled box's size line, at its group's typed rate when one was typed. */
 export function buildSaleMatrixItems(args: {
@@ -101,14 +165,21 @@ export function buildSaleMatrixItems(args: {
   fillMissing?: boolean;
 }): SaleMatrixItem[] {
   const items: SaleMatrixItem[] = [];
+  const groupIds = [...new Set(args.rows.map((r) => r.groupId))];
+  const lines = new Map(groupIds.map((g) => [g, saleMatrixLines(args.variants, g, args.colors)]));
   for (const color of args.colors) {
     for (const row of args.rows) {
-      const q = num(args.qty[cellKey(row.key, color)]);
-      if (q <= 0) continue;
-      const v = saleMatrixCell(args.variants, row, color) ?? (args.fillMissing ? saleMatrixNewCell(args.variants, row, color) : undefined);
-      if (!v || v.missingSize) continue;
-      const rate = num(args.groupRates[row.groupId || ""]);
-      items.push({ variant: rate > 0 ? { ...v, sale_price: rate } : v, qty: q });
+      for (const line of lines.get(row.groupId) ?? []) {
+        if (line.color !== color) continue;
+        const q = num(args.qty[cellKey(row.key, line.key)]);
+        if (q <= 0) continue;
+        const v =
+          saleMatrixCell(args.variants, row, color, line.mrp) ??
+          (args.fillMissing ? saleMatrixNewCell(args.variants, row, color, line.mrp) : undefined);
+        if (!v || v.missingSize) continue;
+        const rate = num(args.groupRates[row.groupId || ""]);
+        items.push({ variant: rate > 0 ? { ...v, sale_price: rate } : v, qty: q });
+      }
     }
   }
   return items;
@@ -208,7 +279,6 @@ export function SaleColourSizeMatrixDialog({
   const { rows, colors } = useMemo(() => buildMatrixLayout(variants), [variants]);
   const groupIds = useMemo(() => [...new Set(rows.map((r) => r.groupId))], [rows]);
   const groupLabel = (g: string | null) => (g && sizeGroupNames?.[g]) || "";
-  const rateOf = (g: string | null) => num(groupRates[g || ""]) || saleMatrixGroupRate(variants, g);
 
   useEffect(() => {
     if (!open) return;
@@ -252,9 +322,13 @@ export function SaleColourSizeMatrixDialog({
     return () => clearTimeout(t);
   }, [open, isLoading, variants]);
 
-  const rowTotal = (r: MatrixRow) => colors.reduce((s, c) => s + num(qty[cellKey(r.key, c)]), 0);
-  const totalQty = rows.reduce((s, r) => s + rowTotal(r), 0);
-  const amount = rows.reduce((s, r) => s + rowTotal(r) * rateOf(r.groupId), 0);
+  // Qty and amount of what "Add" would add: each box at its own row's rate, or the typed group rate.
+  const pendingItems = useMemo(
+    () => buildSaleMatrixItems({ variants, rows, colors, qty, groupRates, fillMissing: allowAddSizeColour }),
+    [variants, rows, colors, qty, groupRates, allowAddSizeColour],
+  );
+  const totalQty = pendingItems.reduce((s, i) => s + i.qty, 0);
+  const amount = pendingItems.reduce((s, i) => s + i.qty * (Number(i.variant.sale_price) || 0), 0);
 
   const confirm = () => {
     const items = buildSaleMatrixItems({ variants, rows, colors, qty, groupRates, fillMissing: allowAddSizeColour });
@@ -277,12 +351,9 @@ export function SaleColourSizeMatrixDialog({
       const i = inputs.indexOf(el as HTMLInputElement);
       next = inputs[dir === "right" ? i + 1 : i - 1];
     } else {
-      const { g, c, s: size } = el.dataset;
-      const ci = colors.indexOf(c ?? "");
-      const step = dir === "down" ? 1 : -1;
-      for (let k = ci + step; k >= 0 && k < colors.length && !next; k += step) {
-        next = inputs.find((i) => i.dataset.g === g && i.dataset.s === size && i.dataset.c === colors[k]);
-      }
+      const { g, s: size } = el.dataset;
+      const column = inputs.filter((i) => i.dataset.g === g && i.dataset.s === size);
+      next = column[column.indexOf(el as HTMLInputElement) + (dir === "down" ? 1 : -1)];
     }
     if (next) {
       next.focus();
@@ -331,9 +402,12 @@ export function SaleColourSizeMatrixDialog({
               {groupIds.map((gid) => {
                 const g = gid || "";
                 const groupRows = rows.filter((r) => r.groupId === gid);
-                const groupColors = colors.filter((c) => groupRows.some((r) => saleMatrixCell(variants, r, c)));
+                const groupLines = saleMatrixLines(variants, gid, colors).filter((l) =>
+                  groupRows.some((r) => saleMatrixCell(variants, r, l.color, l.mrp)),
+                );
                 const groupMrps = saleMatrixGroupMrps(variants, gid);
-                const colorGroupTotal = (c: string) => groupRows.reduce((s, r) => s + num(qty[cellKey(r.key, c)]), 0);
+                const mrpRows = groupMrps.length > 1;
+                const lineTotal = (key: string) => groupRows.reduce((s, r) => s + num(qty[cellKey(r.key, key)]), 0);
                 return (
                   <div key={`g:${g}`} className="overflow-hidden rounded-lg border border-slate-300" data-testid="sale-matrix-group">
                     <div className="flex flex-wrap items-center gap-3 bg-violet-50 px-3 py-1.5 text-[15px] font-bold text-violet-800">
@@ -373,15 +447,27 @@ export function SaleColourSizeMatrixDialog({
                         </tr>
                       </thead>
                       <tbody>
-                        {groupColors.map((c) => (
-                          <tr key={c || "-"} className="hover:bg-blue-50/40">
+                        {groupLines.map(({ key: lineKey, color: c, mrp: lineMrp }) => (
+                          <tr key={lineKey || "-"} className="hover:bg-blue-50/40" data-testid="sale-matrix-line">
                             <td className="border-b bg-slate-100 px-2 py-1 text-[15px] font-extrabold text-slate-800" data-testid="sale-matrix-color">
                               {c || "QTY"}
+                              {mrpRows ? (
+                                // MRP and rate of this row, so staff see which MRP's stock they give.
+                                <div className="mt-0.5 flex flex-wrap items-center gap-1 whitespace-nowrap text-[12px] font-bold leading-tight">
+                                  <span className="rounded border border-amber-300 bg-amber-50 px-1 text-amber-800" data-testid="sale-matrix-line-mrp">
+                                    MRP {lineMrp ? fmtMrp(lineMrp) : "—"}
+                                  </span>
+                                  <span className="text-slate-600" data-testid="sale-matrix-line-rate">
+                                    ₹{fmtRate(saleMatrixLineRate(variants, gid, { key: lineKey, color: c, mrp: lineMrp }))}
+                                  </span>
+                                </div>
+                              ) : null}
                             </td>
                             {groupRows.map((r) => {
-                              const k = cellKey(r.key, c);
+                              const k = cellKey(r.key, lineKey);
                               const cell =
-                                saleMatrixCell(variants, r, c) ?? (allowAddSizeColour ? saleMatrixNewCell(variants, r, c) : undefined);
+                                saleMatrixCell(variants, r, c, lineMrp) ??
+                                (allowAddSizeColour ? saleMatrixNewCell(variants, r, c, lineMrp) : undefined);
                               if (!cell) return <td key={k} className="border-b border-l bg-slate-50 text-center text-slate-300">—</td>;
                               if (cell.missingSize) {
                                 return (
@@ -410,9 +496,9 @@ export function SaleColourSizeMatrixDialog({
                                     data-matrix-qty="1"
                                     data-testid={cell.isCustomSize ? "sale-matrix-new-qty" : undefined}
                                     data-g={g}
-                                    data-c={c}
+                                    data-c={lineKey}
                                     data-s={r.size}
-                                    aria-label={`${c || "—"} size ${r.size} qty`}
+                                    aria-label={`${c || "—"}${lineMrp != null ? ` MRP ${lineMrp}` : ""} size ${r.size} qty`}
                                     className={cn(
                                       "mx-auto block h-10 w-14 rounded-md border-[1.5px] text-center text-[18px] font-extrabold outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200",
                                       over
@@ -466,15 +552,10 @@ export function SaleColourSizeMatrixDialog({
                                       </span>
                                     ) : null}
                                   </div>
-                                  {groupMrps.length > 1 && Number(cell.mrp) > 0 ? (
-                                    <div className="mt-1 text-[13px] font-bold leading-none text-amber-700" data-testid="sale-matrix-cell-mrp">
-                                      M {fmtMrp(Number(cell.mrp))}
-                                    </div>
-                                  ) : null}
                                 </td>
                               );
                             })}
-                            <td className="border-b border-l text-center text-[16px] font-extrabold">{colorGroupTotal(c) || ""}</td>
+                            <td className="border-b border-l text-center text-[16px] font-extrabold">{lineTotal(lineKey) || ""}</td>
                           </tr>
                         ))}
                       </tbody>

@@ -73,4 +73,14 @@ describe("mergeSizeColorVariantsForGrid across products", () => {
     });
     expect(merged.find((v) => v.size === "7")?.stock_qty).toBe(0);
   });
+
+  it("keeps each MRP apart with splitByMrp (same size + colour at two MRPs = two boxes)", () => {
+    const rows = [
+      { id: "x1", size: "9", color: "BLACK", sale_price: 1610, mrp: 2845, stock_qty: 4 },
+      { id: "x2", size: "9", color: "BLACK", sale_price: 1697, mrp: 2945, stock_qty: 11 },
+    ];
+    expect(mergeSizeColorVariantsForGrid(rows)).toHaveLength(1);
+    const split = mergeSizeColorVariantsForGrid(rows, { splitByMrp: true });
+    expect(split.map((v) => [v.id, v.mrp, v.stock_qty])).toEqual([["x1", 2845, 4], ["x2", 2945, 11]]);
+  });
 });
