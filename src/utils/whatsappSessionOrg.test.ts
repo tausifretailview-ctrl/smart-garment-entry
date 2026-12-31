@@ -132,7 +132,11 @@ describe("every gateway request goes through the login lookup (source guards)", 
 
   it("ticks and resends reach the bills of every shop on the login", () => {
     expect(proxy).toContain('.in("organization_id", tickOrgs)');
-    expect([...proxy.matchAll(/\.in\("organization_id", await sessionMemberOrgs\(supabaseAdmin, organizationId\)\)/g)].length).toBe(2);
+    expect([...proxy.matchAll(/\.in\("organization_id", await sessionMemberOrgs\(supabaseAdmin, organizationId\)\)/g)].length).toBe(1);
+    // Resends moved to _shared/builtinResend.ts (PR 2319): the proxy hands it the login's shops.
+    expect(proxy).toContain("resendFailedBills(supabaseAdmin, organizationId, await sessionMemberOrgs(supabaseAdmin, organizationId))");
+    const resend = readFileSync("supabase/functions/_shared/builtinResend.ts", "utf8");
+    expect([...resend.matchAll(/\.in\("organization_id", orgIds\)/g)].length).toBe(2);
   });
 
   it("only an admin can unlink the group's own logins", () => {
