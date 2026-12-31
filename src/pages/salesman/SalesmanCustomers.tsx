@@ -3,7 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { orgLedgerCustomersQueryKey } from "@/hooks/useOrgLedgerReferenceData";
-import { Search, Phone, ShoppingCart, ChevronRight, RefreshCw, Users } from "lucide-react";
+import { Search, Phone, ShoppingCart, ChevronRight, RefreshCw, Users, UserPlus } from "lucide-react";
+import { FieldSheet } from "@/components/fieldSales/FieldSheet";
+import { FieldSalesNewCustomerForm } from "@/components/fieldSales/FieldSalesNewCustomerForm";
 import { cn } from "@/lib/utils";
 import { STALE_FREQUENT } from "@/lib/queryStaleTimes";
 import { ORGANIZATION_RECEIVABLES_QUERY_KEY } from "@/utils/organizationReceivables";
@@ -34,6 +36,7 @@ const SalesmanCustomers = () => {
   const queryClient = useQueryClient();
   const orgId = currentOrganization?.id;
   const [searchTerm, setSearchTerm] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
 
   const {
     data: customers = [],
@@ -129,6 +132,15 @@ const SalesmanCustomers = () => {
           >
             <RefreshCw className={cn("h-4 w-4", isFetching && "animate-spin")} />
           </button>
+          <button
+            type="button"
+            onClick={() => setAddOpen(true)}
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-orange-500 text-white shadow-sm active:bg-orange-600"
+            aria-label="New customer"
+            data-testid="fs-customers-add"
+          >
+            <UserPlus className="h-5 w-5" />
+          </button>
         </div>
         <p className="mt-2 px-1 text-xs font-medium text-slate-500">
           {filteredCustomers.length} customer{filteredCustomers.length !== 1 ? "s" : ""}
@@ -164,6 +176,18 @@ const SalesmanCustomers = () => {
           </div>
         )}
       </div>
+      <FieldSheet open={addOpen} onOpenChange={setAddOpen} title="New customer" testId="fs-customers-add-sheet">
+        {addOpen && (
+          <FieldSalesNewCustomerForm
+            initialText={searchTerm}
+            onCancel={() => setAddOpen(false)}
+            onCreated={() => {
+              setAddOpen(false);
+              void refetch();
+            }}
+          />
+        )}
+      </FieldSheet>
     </div>
   );
 };

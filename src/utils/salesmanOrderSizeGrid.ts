@@ -209,6 +209,26 @@ export function readFieldSalesSearchByBrand(saleSettings: Record<string, unknown
   return saleSettings?.[FIELD_SALES_SEARCH_BY_BRAND_SETTING] === true;
 }
 
+/**
+ * Settings → Field Sales: show the MRP (or lowest–highest MRP) on each New Order search result.
+ * Off by default: the search list shows no price.
+ */
+export const FIELD_SALES_SEARCH_SHOW_MRP_SETTING = "field_sales_search_show_mrp" as const;
+
+export function readFieldSalesSearchShowMrp(saleSettings: Record<string, unknown> | null | undefined): boolean {
+  return saleSettings?.[FIELD_SALES_SEARCH_SHOW_MRP_SETTING] === true;
+}
+
+/** "MRP ₹1,299" or "MRP ₹999–1,299" for a search result's sizes; null when none has an MRP. */
+export function fieldSalesMrpLabel(variants: ReadonlyArray<{ mrp?: number | null }>): string | null {
+  const mrps = variants.map((v) => Number(v.mrp) || 0).filter((m) => m > 0);
+  if (mrps.length === 0) return null;
+  const fmt = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  const lo = Math.min(...mrps);
+  const hi = Math.max(...mrps);
+  return lo === hi ? `MRP ₹${fmt(lo)}` : `MRP ₹${fmt(lo)}–${fmt(hi)}`;
+}
+
 export function readFieldSalesSizeSheetByGroup(saleSettings: Record<string, unknown> | null | undefined): boolean {
   return saleSettings?.[FIELD_SALES_SIZE_SHEET_BY_GROUP_SETTING] === true;
 }

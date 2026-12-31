@@ -32,6 +32,7 @@ import {
   Loader2,
   PauseCircle,
   PlayCircle,
+  Plus,
 } from "lucide-react";
 import { useWhatsAppSend } from "@/hooks/useWhatsAppSend";
 import { cn } from "@/lib/utils";
@@ -44,6 +45,8 @@ import { SalesmanSizeGridDialog } from "@/components/SalesmanSizeGridDialog";
 import {
   missingSizeCells,
   readFieldSalesSearchByBrand,
+  readFieldSalesSearchShowMrp,
+  fieldSalesMrpLabel,
   readFieldSalesSizeSheetByGroup,
   variantsForSalesmanSizeGrid,
   salesmanSizeBoxCount,
@@ -68,6 +71,7 @@ import {
 import { useFreshSizeGroupData } from "@/hooks/useFreshSizeGroupData";
 import { fetchInIdBatches } from "@/lib/data/fetchInIdBatches";
 import { FieldSheet } from "@/components/fieldSales/FieldSheet";
+import { FieldSalesNewCustomerForm } from "@/components/fieldSales/FieldSalesNewCustomerForm";
 import { FIELD_SALES_SAFE_BOTTOM, FIELD_SALES_SAFE_TOP } from "@/hooks/useFieldSalesShell";
 import { useDraftSave } from "@/hooks/useDraftSave";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
@@ -267,6 +271,10 @@ const SalesmanOrderEntry = () => {
   searchByBrandRef.current = readFieldSalesSearchByBrand(
     (settingsData as { sale_settings?: Record<string, unknown> } | null)?.sale_settings,
   );
+  // Settings → Field Sales "search: show MRP" (off: no price in the search list).
+  const searchShowMrp = readFieldSalesSearchShowMrp(
+    (settingsData as { sale_settings?: Record<string, unknown> } | null)?.sale_settings,
+  );
   // Field Sales search: one result per article, all brands, size groups and MRPs together; the size
   // sheet shows each size group and MRP as its own section (Dec 2026).
   const { data: fsSizeGroups } = useSizeGroups();
@@ -303,6 +311,8 @@ const SalesmanOrderEntry = () => {
   const [customerSearch, setCustomerSearch] = useState("");
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [showCustomerSearch, setShowCustomerSearch] = useState(false);
+  // "+ New customer" inside the customer picker: the sheet shows the add form instead of the list.
+  const [addingCustomer, setAddingCustomer] = useState(false);
 
   const [productSearch, setProductSearch] = useState("");
   const [products, setProducts] = useState<{ product: Product; variants: Variant[] }[]>([]);
@@ -1729,11 +1739,18 @@ const SalesmanOrderEntry = () => {
                             ]
                         ).filter(Boolean).join(" · ")}
                       </span>
-                      <span className={cn("mt-0.5 block text-xs font-semibold leading-tight", stock > 0 ? "text-emerald-600" : "text-red-500")}>
-                        {stock > 0 ? `${stock} in stock` : "No stock"}
+                      <span className="mt-0.5 flex items-center gap-2 text-xs font-semibold leading-tight">
+                        <span className={stock > 0 ? "text-emerald-600" : "text-red-500"}>
+                          {stock > 0 ? `${stock} in stock` : "No stock"}
+                        </span>
+                        {searchShowMrp && fieldSalesMrpLabel(variants) && (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700" data-testid="fs-product-mrp">
+                            {fieldSalesMrpLabel(variants)}
+                          </span>
+                        )}
                       </span>
                     </span>
-                    {/* No price in the search list: the salesman sees prices on the size sheet and order lines. */}
+                    {/* No price in the search list unless Settings → "Field Sales search: show MRP" is on. */}
                     <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
                   </button>
                 );
@@ -1919,7 +1936,29 @@ const SalesmanOrderEntry = () => {
       {/* Customer picker */}
       <ProductPhotoViewer url={photo?.url} name={photo?.name} onClose={() => setPhoto(null)} />
 
-      <FieldSheet open={showCustomerSearch} onOpenChange={setShowCustomerSearch} title="Select customer" testId="fs-customer-sheet">
+      <FieldSheet
+        open={showCustomerSearch}
+        onOpenChange={(open) => {
+          setShowCustomerSearch(open);
+          if (!open) setAddingCustomer(false);
+        }}
+        title={addingCustomer ? "New customer" : "Select customer"}
+        testId="fs-customer-sheet"
+      >
+        {addingCustomer ? (
+          <FieldSalesNewCustomerForm
+            initialText={customerSearch}
+            onCancel={() => setAddingCustomer(false)}
+            onCreated={(customer) => {
+              pickCustomer({ ...customer, balance: 0 } as Customer);
+              setAddingCustomer(false);
+              setShowCustomerSearch(false);
+              setCustomerSearch("");
+              setCustomers([]);
+            }}
+          />
+        ) : (
+        <>
         <div className="shrink-0 px-4 pb-3">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
@@ -1937,6 +1976,15 @@ const SalesmanOrderEntry = () => {
               className="h-12 w-full rounded-2xl border border-slate-200 bg-slate-50 pl-11 pr-3 text-base text-slate-900 outline-none placeholder:text-slate-400 focus:border-orange-400 focus:bg-white focus:ring-2 focus:ring-orange-200"
             />
           </div>
+          <button
+            type="button"
+            onClick={() => setAddingCustomer(true)}
+            className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-orange-300 bg-orange-50 text-sm font-semibold text-orange-700 active:bg-orange-100"
+            data-testid="fs-add-customer"
+          >
+            <Plus className="h-4 w-4" />
+            New customer
+          </button>
         </div>
         <div className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto overscroll-contain px-2">
           {customers.length === 0 ? (
@@ -1980,6 +2028,8 @@ const SalesmanOrderEntry = () => {
             ))
           )}
         </div>
+        </>
+        )}
       </FieldSheet>
 
       {/* Size-wise quantity */}
