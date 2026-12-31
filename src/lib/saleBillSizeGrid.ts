@@ -144,9 +144,29 @@ export function buildSizeGrid(lines: readonly SizeGridLine[]): SizeGrid {
   const order = labels.has(NO_SIZE) ? [...sized, NO_SIZE] : sized;
   return {
     columns: order.map((key) => ({ key, label: labels.get(key) ?? key })),
-    rows: [...rows.values()],
+    rows: groupRowsByArticle([...rows.values()]),
     totals,
   };
+}
+
+/** Article of a row: its product name (two product rows of one article name, e.g. per colour, are one article). */
+const articleKeyOf = (row: { productId: string; productName: string }) =>
+  row.productName.trim().replace(/\s+/g, " ").toLowerCase() || row.productId;
+
+/**
+ * Tausif, 31 Dec 2026: rows of one article sit together (1946, 1946, 1946, then 959, 959), so a
+ * bill is easy to check. Articles keep the order they first come in (newest first), and rows of
+ * one article keep their own order. Only the view changes; the bill's lines are not reordered.
+ */
+export function groupRowsByArticle<T extends { productId: string; productName: string }>(rows: readonly T[]): T[] {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const k = articleKeyOf(row);
+    const g = groups.get(k);
+    if (g) g.push(row);
+    else groups.set(k, [row]);
+  }
+  return [...groups.values()].flat();
 }
 
 /** Columns that can be dragged in the size wise view (# and Product stay first, the remove button last). */
