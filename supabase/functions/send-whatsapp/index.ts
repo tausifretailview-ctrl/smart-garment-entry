@@ -10,6 +10,7 @@ import { buildPublicInvoiceViewUrl, WHATSAPP_FALLBACK_HEADER_IMAGE_URL } from ".
 import { formatPhoneNumber, isWhatsAppGroupId } from "../_shared/whatsappPhone.ts";
 import { getGatewayConfig, sendViaBuiltinGateway } from "../_shared/builtinGatewaySend.ts";
 import { groupInviteLine, joinBillCustomer, runInBackground } from "../_shared/builtinCustomerJoin.ts";
+import { isRetryableBuiltinError, resendFailedBillsAfterSend } from "../_shared/builtinResend.ts";
 import { loadCreditBlockReason } from "../_shared/whatsappCredits.ts";
 import { isBspSendAccepted } from "../_shared/whatsappStatusWebhook.ts";
 import {
@@ -939,9 +940,11 @@ serve(async (req) => {
             wamid: wappConnectResult.messageId || null,
             sent_at: new Date().toISOString(),
             error_message: wappConnectResult.error || null,
-            // Ezzy ERP WhatsApp not linked: keep what to send so the bill goes out by itself after the
-            // shop links again (whatsapp-gateway-proxy resends these one by one on the "connected" event).
-            provider_response: isBuiltin && !wappConnectResult.success && /not connected/i.test(wappConnectResult.error ?? '')
+            // Ezzy ERP WhatsApp not linked or failing: keep what to send so the bill goes out by itself
+            // (one by one with a gap) after the shop links again or its next bill is sent.
+            // 31 Dec 2026: also a server-side failure (disk full, server restarting, timeout): resent by itself
+            // after the shop's next bill goes out or the number reconnects (_shared/builtinResend.ts).
+            provider_response: isBuiltin && !wappConnectResult.success && !toGroup && isRetryableBuiltinError(wappConnectResult.error)
               ? {
                   ...redactedResponse,
                   retry: {
@@ -968,6 +971,9 @@ serve(async (req) => {
           { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
         );
       }
+
+      // The server works again: earlier bills that failed go out now, one by one with a gap.
+      if (isBuiltin) runInBackground(resendFailedBillsAfterSend(supabase, organizationId));
 
       // Bill customers: save as contact (Settings > WhatsApp, off by default).
       if (isBuiltin && referenceType === 'sale') {
