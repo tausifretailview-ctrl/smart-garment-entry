@@ -154,6 +154,11 @@ export function mergeSizeColorVariantsForGrid<T extends SizeGridVariantSource>(
      */
     splitByPrice?: boolean;
     /**
+     * Keep each MRP apart: the same size + colour bought at two MRPs is two boxes, so the bill
+     * takes stock from the MRP the shop picks (Tausif, 31 Dec 2026: "MRP wise different row").
+     */
+    splitByMrp?: boolean;
+    /**
      * Size group of each row (Sale Order): the same size + colour in two size groups (kids 8 in
      * 8X10, adult 8 in 6X11) is two boxes, each carrying its own group.
      */
@@ -178,7 +183,8 @@ export function mergeSizeColorVariantsForGrid<T extends SizeGridVariantSource>(
     const baseKey = options?.splitByPrice
       ? sizeLotQtyKey(v.size, effectiveColor(v), v.sale_price)
       : sizeColorKey(v.size, effectiveColor(v));
-    const key = options?.sizeGroupOf ? `${baseKey}|sg:${options.sizeGroupOf(v) ?? ""}` : baseKey;
+    const mrpKey = options?.splitByMrp ? `${baseKey}|m:${priceLotKey(v.mrp)}` : baseKey;
+    const key = options?.sizeGroupOf ? `${mrpKey}|sg:${options.sizeGroupOf(v) ?? ""}` : mrpKey;
     const list = groups.get(key) || [];
     list.push(v);
     groups.set(key, list);
