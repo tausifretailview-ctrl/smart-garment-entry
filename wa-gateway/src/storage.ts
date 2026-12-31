@@ -28,6 +28,12 @@ const TC_TOKEN_MIN_DAYS = 29;
 /** WhatsApp user part of an address or file id ("919876543210.0.json", "1234_1.0.json", "123@lid.json"). */
 const userOf = (id: string) => id.replace(/\.json$/, "").split(/[._@:-]/)[0];
 
+/**
+ * One file per message sent or received (Baileys 7.2+, for poll votes / reactions / edits). Never needed
+ * for bills, no longer saved (authState.ts), so every one left on the volume is removed.
+ */
+const MESSAGE_SECRET_RE = /^message-secret-/;
+
 /** Half-written key files left by a restart in the middle of a save (see authState.ts). */
 const TMP_FILE_RE = /\.tmp-\d+-\d+$/;
 
@@ -84,7 +90,7 @@ function mtime(file: string): number | null {
  * sender keys (WhatsApp sets them up again on the next message), the identity key and LID mapping of a
  * customer whose session is gone, device lists and expired privacy tokens. Account keys, pre-keys, app-state keys and LID mappings are never touched, nor
  * the files of the number's own phone and other linked devices (`ownUsers`: its phone number and LID),
- * which carry the link itself.
+ * which carry the link itself. Message secrets go whatever their age.
  */
 export function pruneSessionDir(sessionDir: string, maxAgeDays: number, now = Date.now(), ownUsers: string[] = []): number {
   const cutoff = now - maxAgeDays * DAY_MS;
@@ -93,6 +99,11 @@ export function pruneSessionDir(sessionDir: string, maxAgeDays: number, now = Da
   const isOwn = (address: string) => ownUsers.some((u) => address.startsWith(`${u}.`) || address.startsWith(`${u}_`));
   let removed = 0;
   for (const name of names) {
+    if (MESSAGE_SECRET_RE.test(name)) {
+      fs.rmSync(path.join(sessionDir, name), { force: true });
+      removed++;
+      continue;
+    }
     if (TMP_FILE_RE.test(name)) {
       const at = mtime(path.join(sessionDir, name));
       if (at !== null && at < now - 60 * 60 * 1000) {
@@ -185,7 +196,7 @@ export function fileKinds(authDir: string): string {
   const counts = new Map<string, number>();
   for (const id of list(authDir)) {
     for (const name of list(path.join(authDir, id))) {
-      const kind = /^(app-state-sync-(key|version)|sender-key-memory|sender-key|identity-key|lid-mapping|device-list|pre-key|session|tctoken)-/.exec(name)?.[1] ?? "other";
+      const kind = /^(app-state-sync-(key|version)|message-secret|sender-key-memory|sender-key|identity-key|lid-mapping|device-list|pre-key|session|tctoken)-/.exec(name)?.[1] ?? "other";
       counts.set(kind, (counts.get(kind) ?? 0) + 1);
     }
   }
