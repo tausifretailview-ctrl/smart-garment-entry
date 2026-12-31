@@ -19,6 +19,7 @@ import {
 import {
   dismissOwnerAlertsPrompt,
   enableOwnerAlertsOnThisPhone,
+  isOwnerAlertsApp,
   isOwnerPushSupported,
   listenForOwnerAlertTaps,
   ownerAlertErrorText,
@@ -56,8 +57,16 @@ export function OwnerPushBridge() {
 
   useEffect(() => {
     if (!orgId || !userId || organizationRole !== "admin" || !shouldOfferOwnerAlertsPrompt()) return;
-    const timer = window.setTimeout(() => setPromptOpen(true), PROMPT_DELAY_MS);
-    return () => window.clearTimeout(timer);
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void isOwnerAlertsApp().then((ok) => {
+        if (ok && !cancelled) setPromptOpen(true);
+      });
+    }, PROMPT_DELAY_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [orgId, userId, organizationRole]);
 
   useEffect(() => {
@@ -110,6 +119,8 @@ export function OwnerPushBridge() {
   const turnOn = async () => {
     if (!orgId || !userId) return;
     setBusy(true);
+    // Answered: kept before Android is asked, so an app that closes midway does not ask again.
+    dismissOwnerAlertsPrompt();
     try {
       await enableOwnerAlertsOnThisPhone(orgId, userId);
       toast.success("This phone will get owner alerts", {

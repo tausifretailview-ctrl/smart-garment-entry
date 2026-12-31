@@ -4,10 +4,13 @@
  * edge function then sends cashier reports, low-stock, bill and day-end alerts.
  * Everything here is a no-op on web / Electron.
  */
+import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { isDispatchAppMode, isDispatchNativeApp } from "@/lib/dispatchAppMode";
+import { isLeadsAppMode, isLeadsNativeApp } from "@/lib/leadsAppMode";
 import { alertTapOrgId, chatTapUserId, ownerAlertTapPath } from "@/lib/ownerAlertTap";
 import {
   ownerPushBelongsTo,
@@ -15,6 +18,7 @@ import {
   rememberOwnerPushPhone,
   resumeOwnerAlertsAfterLogin,
 } from "@/lib/ownerPushLogout";
+import { isWaAppMode, isWaNativeApp } from "@/lib/waAppMode";
 
 /**
  * owner_* tables come from migration 20261231170000, applied by hand. Lovable regenerates
@@ -32,6 +36,23 @@ export function isOwnerPushSupported(): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Owner alerts (business report, stock, big bills) belong to the EzzyERP app. Ezzy Messages, Leads
+ * and Dispatch load the same site but have no screens for them and no Firebase: there
+ * `Push.register()` does not reject, it closes the whole app.
+ */
+export async function isOwnerAlertsApp(): Promise<boolean> {
+  if (!isOwnerPushSupported()) return false;
+  let appId: string | undefined;
+  try {
+    appId = (await App.getInfo()).id;
+  } catch {
+    /* no app info: decide by the app's start link */
+  }
+  if (!appId) return !isWaAppMode() && !isLeadsAppMode() && !isDispatchAppMode();
+  return !isWaNativeApp(appId, "") && !isLeadsNativeApp(appId, "") && !isDispatchNativeApp(appId, "");
 }
 
 function storedToken(): string | null {
@@ -132,7 +153,7 @@ export async function enableOwnerAlertsOnThisPhone(
   userId: string,
   onStep?: (step: OwnerPushStep) => void,
 ): Promise<void> {
-  if (!isOwnerPushSupported()) throw new Error("Open EzzyERP in the Android app to turn on phone alerts.");
+  if (!(await isOwnerAlertsApp())) throw new Error("Open the EzzyERP Android app to turn on phone alerts.");
   onStep?.("permission");
   let perm = await withTimeout(
     Push.checkPermissions(),
