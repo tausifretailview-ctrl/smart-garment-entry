@@ -1,9 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { forgetWhatsAppSessionOrgs, friendlyGatewayError, gatewayRequest, getGatewayConfig, whatsAppSessionOrg } from "../_shared/builtinGatewaySend.ts";
-import { formatPhoneNumber } from "../_shared/whatsappPhone.ts";
-import { planWappConnectSendSteps } from "../_shared/wappConnectSend.ts";
-import { loadCreditBlockReason } from "../_shared/whatsappCredits.ts";
+import { RESEND_MARK, RESEND_WINDOW_MS, resendFailedBills, whatsAppSessionMemberOrgs } from "../_shared/builtinResend.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -18,16 +16,6 @@ const json = (body: unknown, status = 200) =>
   });
 
 const VALID_STATUS = new Set(["connected", "connecting", "qr", "disconnected", "logged_out"]);
-/** error_message of a failed bill handed to the gateway to resend after a relink (status pending meanwhile). */
-const RESEND_MARK = "Resending after WhatsApp linked again";
-/** Bills that failed with "not connected" within this window are resent after the next link. */
-const RESEND_WINDOW_MS = 24 * 60 * 60 * 1000;
-/**
- * A bill handed to the gateway stays with it this long before the next "connected" event may hand it
- * over again. Baileys reconnects several times a day, and every reconnect fires that event; without
- * this gate a bill still in the gateway's queue (or sent, with its result report lost) went out twice.
- */
-const RESEND_RETRY_AFTER_MS = 30 * 60 * 1000;
 
 /**
  * Browser -> gateway control plane for "Ezzy ERP WhatsApp" (start/QR, status, logout, groups), authorized
@@ -131,7 +119,7 @@ serve(async (req) => {
     let resent = 0;
     if (status === "connected") {
       try {
-        resent = await resendAfterRelink(supabaseAdmin, organizationId);
+        resent = await resendFailedBills(supabaseAdmin, organizationId, await sessionMemberOrgs(supabaseAdmin, organizationId));
       } catch (e) {
         console.error("[whatsapp-gateway-proxy] resend after relink failed", e);
       }
@@ -306,11 +294,7 @@ async function sessionOrgOf(supabaseAdmin: SupabaseClient, organizationId: strin
 }
 
 /** Every shop that sends through this shop's login: itself, and its group's other shops on Common WhatsApp. */
-async function sessionMemberOrgs(supabaseAdmin: SupabaseClient, organizationId: string): Promise<string[]> {
-  const { data, error } = await supabaseAdmin.rpc("whatsapp_session_member_orgs", { p_organization_id: organizationId });
-  const ids = !error && Array.isArray(data) ? (data as unknown[]).map((v) => String(v)).filter(Boolean) : [];
-  return ids.includes(organizationId) ? ids : [organizationId, ...ids];
-}
+const sessionMemberOrgs = whatsAppSessionMemberOrgs;
 
 /**
  * Common WhatsApp was switched on: unlink the other shops' own logins on the WhatsApp server, so the
@@ -339,137 +323,6 @@ async function callerId(supabaseAdmin: SupabaseClient, req: Request): Promise<st
   return error ? null : data?.user?.id ?? null;
 }
 
-interface FailedBill {
-  id: string;
-  phone_number: string;
-  reference_id: string | null;
-  message: string | null;
-  status: string;
-  error_message: string | null;
-  created_at: string;
-  provider_response: {
-    retry?: { message?: string | null; fileUrl?: string | null; filename?: string | null; singleMessage?: boolean };
-    /** When this bill was last handed to the gateway for a resend (ISO). */
-    resend_handed_at?: string | null;
-  } | null;
-}
-
-/** A pending bill handed to the gateway recently is still its job: leave it alone. */
-function resendHandedRecently(row: Pick<FailedBill, "status" | "provider_response">, now = Date.now()): boolean {
-  if (row.status !== "pending") return false;
-  const at = Date.parse(String(row.provider_response?.resend_handed_at ?? ""));
-  return Number.isFinite(at) && now - at < RESEND_RETRY_AFTER_MS;
-}
-
-/**
- * The shop's number is linked again: hand the bills that failed with "not connected" in the last 24 hours
- * to the gateway, which sends them one by one with a gap and reports each result (gateway-resend-result).
- * A bill already sent again by hand, or an older failed try of the same bill, is not sent twice.
- */
-async function resendAfterRelink(supabaseAdmin: SupabaseClient, organizationId: string): Promise<number> {
-  const since = new Date(Date.now() - RESEND_WINDOW_MS).toISOString();
-  const { data, error } = await supabaseAdmin
-    .from("whatsapp_logs")
-    .select("id, phone_number, reference_id, message, status, error_message, created_at, provider_response")
-    // Common WhatsApp: the failed bills of every shop that sends through this login.
-    .in("organization_id", await sessionMemberOrgs(supabaseAdmin, organizationId))
-    .eq("provider", "builtin")
-    .in("status", ["failed", "pending"])
-    .gte("created_at", since)
-    .not("provider_response->retry", "is", null)
-    .order("created_at", { ascending: true })
-    .limit(300);
-  if (error) throw error;
-  const candidates = ((data ?? []) as FailedBill[]).filter((row) =>
-    row.status === "failed"
-      ? /not connected/i.test(row.error_message ?? "")
-      : row.error_message === RESEND_MARK && !resendHandedRecently(row)
-  );
-  if (!candidates.length) return 0;
-
-  if (await loadCreditBlockReason(supabaseAdmin, organizationId)) return 0;
-
-  const billKey = (row: { phone_number: string; reference_id: string | null; message?: string | null }) =>
-    `${row.phone_number}|${row.reference_id ?? row.message ?? ""}`;
-  // Sent later (by hand or a newer bill send) for the same customer and bill: skip.
-  const { data: sentRows } = await supabaseAdmin
-    .from("whatsapp_logs")
-    .select("phone_number, reference_id, message, created_at")
-    .eq("organization_id", organizationId)
-    .in("status", ["sent", "delivered", "read"])
-    .gte("created_at", since)
-    .in("phone_number", [...new Set(candidates.map((r) => r.phone_number))]);
-  const lastSent = new Map<string, string>();
-  for (const row of (sentRows ?? []) as { phone_number: string; reference_id: string | null; message: string | null; created_at: string }[]) {
-    const key = billKey(row);
-    if (!lastSent.has(key) || lastSent.get(key)! < row.created_at) lastSent.set(key, row.created_at);
-  }
-  const newest = new Map<string, FailedBill>();
-  const skipped: string[] = [];
-  for (const row of candidates) {
-    const key = billKey(row);
-    const sentAt = lastSent.get(key);
-    if (sentAt && sentAt > row.created_at) {
-      skipped.push(row.id);
-      continue;
-    }
-    const prev = newest.get(key);
-    if (prev) skipped.push(prev.id);
-    newest.set(key, row);
-  }
-  if (skipped.length) {
-    await supabaseAdmin
-      .from("whatsapp_logs")
-      .update({ status: "failed", error_message: "Not resent after relink: this bill was sent again later" })
-      .in("id", skipped);
-  }
-
-  const jobs = [...newest.values()].flatMap((row) => {
-    const retry = row.provider_response?.retry ?? {};
-    const phone = formatPhoneNumber(row.phone_number);
-    const fileUrl = String(retry.fileUrl ?? "").trim();
-    const steps = planWappConnectSendSteps({
-      hasFile: Boolean(fileUrl),
-      message: String(retry.message ?? ""),
-      singleMessage: retry.singleMessage !== false,
-    }).map((step) => ({ kind: step.role === "file" ? "file" : "text", message: step.message }));
-    if (!phone || !steps.length) return [];
-    return [{ logId: row.id, phone, fileUrl: fileUrl || undefined, filename: retry.filename || "Invoice.pdf", steps }];
-  });
-  if (!jobs.length) return 0;
-
-  const ids = jobs.map((j) => j.logId);
-  const handedAt = new Date().toISOString();
-  const byId = new Map([...newest.values()].map((r) => [r.id, r]));
-  await Promise.all(
-    ids.map((id) =>
-      supabaseAdmin
-        .from("whatsapp_logs")
-        .update({
-          status: "pending",
-          error_message: RESEND_MARK,
-          provider_response: { ...(byId.get(id)?.provider_response ?? {}), resend_handed_at: handedAt },
-        })
-        .eq("id", id)
-    ),
-  );
-  const result = await gatewayRequest(`/sessions/${encodeURIComponent(organizationId)}/resend`, {
-    method: "POST",
-    body: { jobs },
-  });
-  if (!result.ok || result.data.success === false) {
-    // Left failed, so the next link tries again.
-    await supabaseAdmin
-      .from("whatsapp_logs")
-      .update({ status: "failed", error_message: friendlyGatewayError("WhatsApp session is not connected") })
-      .in("id", ids)
-      .eq("error_message", RESEND_MARK);
-    return 0;
-  }
-  return jobs.length;
-}
-
-/** Shops on Ezzy ERP WhatsApp whose link is not up right now, with the gateway's reason and bills waiting. */
 async function platformLinkAlerts(supabaseAdmin: SupabaseClient) {
   type BuiltinSettingsRow = {
     organization_id: string;
