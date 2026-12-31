@@ -6,7 +6,7 @@ import {
   SALES_HEADER_SEARCH_ID_CAP,
   saleIdsOrFilter,
 } from "./salesHeaderSearch";
-import { applyResolvedInvoiceSearch, type InvoiceSearchResolution } from "./invoiceDashboardData";
+import { applyResolvedInvoiceSearch, invoiceSearchIdList, type InvoiceSearchResolution } from "./invoiceDashboardData";
 
 const ORG = "11111111-1111-1111-1111-111111111111";
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -52,6 +52,14 @@ describe("fetchSalesHeaderMatchIds", () => {
     const rows = Array.from({ length: SALES_HEADER_SEARCH_ID_CAP + 1 }, (_, i) => ({ sale_id: id(i) }));
     const { client } = clientAnswering({ data: rows });
     expect(await fetchSalesHeaderMatchIds(client, opts("INV"))).toBeNull();
+  });
+
+  it("a caller with a bigger cap and no minimum length (Sales Invoice with SQL 242) gets them", async () => {
+    const rows = Array.from({ length: 400 }, (_, i) => ({ sale_id: id(i) }));
+    const { client, rpc } = clientAnswering({ data: rows });
+    const out = await fetchSalesHeaderMatchIds(client, { ...opts("a"), idCap: 3000, minChars: 1 });
+    expect(out).toHaveLength(400);
+    expect(rpc).toHaveBeenCalledWith("search_sales_header_ids", expect.objectContaining({ p_search: "a", p_limit: 3001 }));
   });
 
   it("a database without the function is asked once, then left alone", async () => {
@@ -108,6 +116,29 @@ describe("applyResolvedInvoiceSearch", () => {
   it("no search: the query is left alone", () => {
     const q = { or: vi.fn() };
     expect(applyResolvedInvoiceSearch(q, null)).toBe(q);
+    expect(q.or).not.toHaveBeenCalled();
+  });
+});
+
+describe("invoiceSearchIdList", () => {
+  const ids = (n: number, from = 0) => Array.from({ length: n }, (_, i) => id(from + i));
+  it("only when the matches are known, too many for an address and at most 3,000", () => {
+    expect(invoiceSearchIdList(null, ids(500))).toBeNull();
+    expect(invoiceSearchIdList(ids(150), ids(50, 150))).toBeNull(); // 200 still fits an address
+    expect(invoiceSearchIdList(ids(150), ids(51, 150))).toHaveLength(201);
+    expect(invoiceSearchIdList(ids(300), ids(100))).toHaveLength(300); // line matches already listed
+    expect(invoiceSearchIdList(ids(3000), ids(1, 3000))).toBeNull();
+  });
+
+  it("a search read through the id list gets no extra filter", () => {
+    const q = { or: vi.fn() };
+    const resolution: InvoiceSearchResolution = {
+      saleTextFilter: "sale_number.ilike.%a%",
+      lineItemSaleIds: [],
+      headerSaleIds: ids(500),
+      idList: ids(500),
+    };
+    expect(applyResolvedInvoiceSearch(q, resolution)).toBe(q);
     expect(q.or).not.toHaveBeenCalled();
   });
 });

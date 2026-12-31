@@ -53,3 +53,27 @@ test("search keeps the text filter when the database has no search function", as
   for (const q of salesSearchReads(backend)) expect(q).toContain(`customer_name.ilike."%KIRAN%"`);
   await expect(page.getByText("INV/26-27/41").first()).toBeVisible();
 });
+
+test("a search with more matches than fit in an address lists them through sales_in_id_list", async ({ page, backend }) => {
+  backend.addRows("sales", [sale]);
+  const many = [SALE_ID, ...Array.from({ length: 249 }, (_, i) => `bbbbbbbb-0000-4000-8000-${String(i).padStart(12, "0")}`)];
+  backend.onRpc("search_sales_header_ids", () => many.map((id) => ({ sale_id: id })));
+  backend.onRpc("sales_in_id_list", (args) => {
+    const ids = (args.p_ids as string[]) ?? [];
+    return ids.includes(SALE_ID) ? [sale] : [];
+  });
+
+  await page.goto(`/${E2E_ORG_SLUG}/sales-invoice-dashboard`);
+  const search = page.getByPlaceholder(/Search (by invoice, customer|invoice no, customer)/).filter({ visible: true });
+  await expect(search).toBeVisible({ timeout: 60_000 });
+  await search.fill("ki");
+
+  // Two letters now go to the database search too, which may keep up to 3,000 ids.
+  await expect.poll(() => backend.rpcCalls("search_sales_header_ids").length, { timeout: 15_000 }).toBeGreaterThan(0);
+  expect(backend.rpcCalls("search_sales_header_ids")[0]).toMatchObject({ p_search: "KI", p_limit: 3001 });
+  await expect
+    .poll(() => backend.rpcCalls("sales_in_id_list").filter((b) => (b.p_ids as string[]).length === 250).length, { timeout: 15_000 })
+    .toBeGreaterThan(0);
+  expect(salesSearchReads(backend).filter((q) => q.includes("ilike"))).toEqual([]);
+  await expect(page.getByText("INV/26-27/41").first()).toBeVisible();
+});

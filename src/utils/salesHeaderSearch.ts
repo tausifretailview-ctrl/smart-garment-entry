@@ -41,6 +41,10 @@ export type SalesHeaderSearchOptions = {
   dateTo?: string | null;
   /** false = bill number, customer name and phone only. */
   withSalesman?: boolean;
+  /** Most ids to accept (default {@link SALES_HEADER_SEARCH_ID_CAP}); more = null. */
+  idCap?: number;
+  /** Shortest text to search (default {@link SALES_HEADER_SEARCH_MIN_CHARS}). */
+  minChars?: number;
 };
 
 /**
@@ -54,7 +58,9 @@ export async function fetchSalesHeaderMatchIds(
   opts: SalesHeaderSearchOptions,
 ): Promise<string[] | null> {
   const term = opts.search.trim();
-  if (headerSearchRpcMissing || !opts.organizationId || term.length < SALES_HEADER_SEARCH_MIN_CHARS) return null;
+  const cap = Math.max(1, opts.idCap ?? SALES_HEADER_SEARCH_ID_CAP);
+  const minChars = Math.max(1, opts.minChars ?? SALES_HEADER_SEARCH_MIN_CHARS);
+  if (headerSearchRpcMissing || !opts.organizationId || term.length < minChars) return null;
   try {
     const { data, error } = await client.rpc(SEARCH_SALES_HEADER_IDS_RPC, {
       p_org_id: opts.organizationId,
@@ -62,7 +68,7 @@ export async function fetchSalesHeaderMatchIds(
       p_sale_types: [...opts.saleTypes],
       p_date_from: opts.dateFrom ?? null,
       p_date_to: opts.dateTo ?? null,
-      p_limit: SALES_HEADER_SEARCH_ID_CAP + 1,
+      p_limit: cap + 1,
       p_with_salesman: opts.withSalesman !== false,
     });
     if (error) {
@@ -78,7 +84,7 @@ export async function fetchSalesHeaderMatchIds(
           .filter((id): id is string => typeof id === "string" && id.length > 0),
       ),
     ];
-    return ids.length > SALES_HEADER_SEARCH_ID_CAP ? null : ids;
+    return ids.length > cap ? null : ids;
   } catch {
     return null;
   }
