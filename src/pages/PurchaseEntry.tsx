@@ -1104,8 +1104,20 @@ const PurchaseEntry = () => {
     if (sawPaste) return false;
     if (charCount < 5) return false;
     if (gaps.length < 2) return false;
-    return gaps.every((g) => g < 50);
+    // One slow gap is allowed: a busy PC or a remote-desktop session can delay a single key.
+    return gaps.filter((g) => g >= 50).length <= 1;
   }, []);
+
+  /**
+   * Enter on a barcode that is not in the master: open Add New Product with it filled in.
+   * A confirmed scanner read, or an all-digit 8-14 code (EAN/UPC, e.g. Jockey 8901326...):
+   * nobody types that as a name search, so a miss means a new product.
+   */
+  const shouldAutoOpenAddOnMiss = useCallback(
+    (term: string) =>
+      isConfirmedHardwareScan() || /^\d{8,14}$/.test(normalizeProductSearchTerm(term)),
+    [isConfirmedHardwareScan],
+  );
 
   const handlePurchaseSearchChange = useCallback(
     (e: ChangeEvent<HTMLInputElement>) => {
@@ -10069,7 +10081,7 @@ const PurchaseEntry = () => {
                           barcodeScanResolveTimerRef.current = null;
                         }
                         void resolvePurchaseBarcodeScan(searchQuery, {
-                          autoOpenIfMissing: isConfirmedHardwareScan(),
+                          autoOpenIfMissing: shouldAutoOpenAddOnMiss(searchQuery),
                         });
                         return;
                       }
@@ -10378,7 +10390,7 @@ const PurchaseEntry = () => {
                             barcodeScanResolveTimerRef.current = null;
                           }
                           void resolvePurchaseBarcodeScan(searchQuery, {
-                            autoOpenIfMissing: isConfirmedHardwareScan(),
+                            autoOpenIfMissing: shouldAutoOpenAddOnMiss(searchQuery),
                           });
                           return;
                         }
