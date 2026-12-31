@@ -13,6 +13,12 @@ import {
   fetchLineItemMatchingSaleIds,
 } from "@/utils/lineItemSaleSearch";
 import { fetchSalesHeaderMatchIds, saleIdsOrFilter } from "@/utils/salesHeaderSearch";
+import {
+  SALES_ID_LIST_MAX,
+  salesByIdList,
+  salesIdListAvailable,
+  salesIdListKnownMissing,
+} from "@/utils/salesIdListSource";
 
 import {
   fetchSaleReceiptSplitsForInvoices,
@@ -216,6 +222,12 @@ export type InvoiceSearchResolution = {
    * database search. null = not available or too many: filter the table by text instead.
    */
   headerSaleIds: string[] | null;
+  /**
+   * Every matching bill (header and line-item matches) when there are too many for an
+   * `id=in.(…)` address but at most {@link SALES_ID_LIST_MAX}: the list then reads them through
+   * `sales_in_id_list` (SQL 242) instead of an ILIKE over every bill of the shop.
+   */
+  idList?: string[] | null;
   searchMeta?: InvoiceDashboardSearchMeta;
 };
 
@@ -279,6 +291,12 @@ async function resolveInvoiceSearchUncached(
     `customer_phone.ilike.${pgFilterValue(`%${searchStr}%`)},` +
     `salesman.ilike.${pgFilterValue(`%${searchStr}%`)}`;
 
+  // With sales_in_id_list (SQL 242) a long id list fits in a request body, so the header search
+  // keeps up to SALES_ID_LIST_MAX ids and also runs for one or two letters (it reads the shop's
+  // bills without Row Level Security, which the plain ILIKE cannot).
+  const canUseIdList =
+    !salesIdListKnownMissing() && (await salesIdListAvailable(client, filters.organizationId));
+
   // Runs beside the line-item search; never throws (null = use the text filter).
   const headerIdsPromise = fetchSalesHeaderMatchIds(client, {
     organizationId: filters.organizationId,
@@ -286,6 +304,7 @@ async function resolveInvoiceSearchUncached(
     saleTypes: INVOICE_LINE_ITEM_SALE_TYPES,
     dateFrom: filters.saleDateFilter.start,
     dateTo: filters.saleDateFilter.end,
+    ...(canUseIdList ? { idCap: SALES_ID_LIST_MAX, minChars: 1 } : {}),
   });
 
   let lineItemSaleIds: string[] = [];
@@ -305,7 +324,40 @@ async function resolveInvoiceSearchUncached(
     searchMeta = result.meta;
   }
 
-  return { saleTextFilter, lineItemSaleIds, headerSaleIds: await headerIdsPromise, searchMeta };
+  const headerSaleIds = await headerIdsPromise;
+  return {
+    saleTextFilter,
+    lineItemSaleIds,
+    headerSaleIds,
+    idList: canUseIdList ? invoiceSearchIdList(headerSaleIds, lineItemSaleIds) : null,
+    searchMeta,
+  };
+}
+
+/** Exported for tests: the id list a search reads through sales_in_id_list, or null. */
+export function invoiceSearchIdList(
+  headerSaleIds: string[] | null,
+  lineItemSaleIds: string[],
+): string[] | null {
+  if (!headerSaleIds) return null;
+  const all = [...new Set([...headerSaleIds, ...lineItemSaleIds])];
+  if (all.length <= INVOICE_SEARCH_ID_FILTER_MAX || all.length > SALES_ID_LIST_MAX) return null;
+  return all;
+}
+
+/**
+ * Where a list read starts: the sales table, or (for a search resolved to a long id list) the
+ * same rows through sales_in_id_list. Filters, order and range go on top either way.
+ */
+function invoiceSalesSource(
+  client: SupabaseClient,
+  filters: InvoiceDashboardFilters,
+  select: string,
+  resolution: InvoiceSearchResolution | null,
+) {
+  const cols = salesSelectForDcView(select, filters);
+  if (resolution?.idList) return salesByIdList(client, filters.organizationId, resolution.idList, cols);
+  return client.from("sales").select(cols);
 }
 
 
@@ -316,6 +368,8 @@ export function applyResolvedInvoiceSearch(
   resolution: InvoiceSearchResolution | null,
 ): any {
   if (!resolution) return query;
+  // Read through sales_in_id_list: the rows are already exactly the matches.
+  if (resolution.idList) return query;
   // Header matches are known in full: list those bills (plus line-item matches) by id. Under
   // Row Level Security the text filter cannot use its indexes and reads every bill of the shop.
   if (
@@ -371,9 +425,10 @@ function buildFilteredSalesQuery(
   client: SupabaseClient,
   filters: InvoiceDashboardFilters,
   select: string,
+  resolution: InvoiceSearchResolution | null = null,
 ) {
   return applyInvoiceDashboardFilters(
-    client.from("sales").select(salesSelectForDcView(select, filters)),
+    invoiceSalesSource(client, filters, select, resolution),
     filters,
   ).order(
     "created_at",
@@ -386,14 +441,20 @@ async function countFilteredInvoiceSales(
   filters: InvoiceDashboardFilters,
   searchResolution: InvoiceSearchResolution | null = null,
 ): Promise<number> {
-  // Phase 4: estimated = exact on small sets, planner on large (avoids
-  // pgrst_source_count doubling every search page). UI still shows a number.
-  let query: any = applyInvoiceDashboardFilters(
-    client.from("sales").select(salesSelectForDcView("id", filters), { count: "estimated", head: true }),
-    filters,
-  );
   const resolution =
     searchResolution ?? (await resolveInvoiceSearch(client, filters));
+  // Phase 4: estimated = exact on small sets, planner on large (avoids
+  // pgrst_source_count doubling every search page). UI still shows a number.
+  // A long id list is counted exactly (at most SALES_ID_LIST_MAX bills); the ids go in the
+  // request body, so it cannot be a HEAD request.
+  let query: any = applyInvoiceDashboardFilters(
+    resolution?.idList
+      ? salesByIdList(client, filters.organizationId, resolution.idList, salesSelectForDcView("id", filters), {
+          count: true,
+        }).range(0, 0)
+      : client.from("sales").select(salesSelectForDcView("id", filters), { count: "estimated", head: true }),
+    filters,
+  );
   query = applyResolvedInvoiceSearch(query, resolution);
   const { count, error } = await query;
   if (error) throw error;
@@ -468,6 +529,7 @@ async function fetchInvoiceDashboardStatsClient(
         client,
         filters,
         INVOICE_DASHBOARD_STATS_SELECT,
+        searchResolution,
       ).range(offset, offset + PAGE_SIZE - 1);
       query = applyResolvedInvoiceSearch(query, searchResolution);
       const { data, error } = await query;
@@ -580,6 +642,7 @@ export async function fetchInvoiceDashboardReconciledPendingAmount(
       client,
       filters,
       INVOICE_DASHBOARD_LIST_SELECT,
+      searchResolution,
     ).range(offset, offset + PAGE_SIZE - 1);
     query = applyResolvedInvoiceSearch(query, searchResolution);
     const { data, error } = await query;
@@ -1113,7 +1176,7 @@ export async function fetchInvoiceDashboardPage(
 
   // Match export/unified fetch: range before search filters (not range after .or()).
   const fetchPageRows = async () => {
-    let query: any = buildFilteredSalesQuery(client, filters, select).range(from, to);
+    let query: any = buildFilteredSalesQuery(client, filters, select, searchResolution).range(from, to);
     query = applyResolvedInvoiceSearch(query, searchResolution);
     return query;
   };
@@ -1181,7 +1244,7 @@ export async function fetchInvoiceDashboardExportRows(
 
   for (;;) {
     let query: any = applyInvoiceDashboardFilters(
-      client.from("sales").select(salesSelectForDcView(INVOICE_DASHBOARD_LIST_SELECT, filters)),
+      invoiceSalesSource(client, filters, INVOICE_DASHBOARD_LIST_SELECT, searchResolution),
       filters,
     )
       .order("created_at", { ascending: false })
@@ -1462,6 +1525,7 @@ export async function fetchInvoiceDashboardUnified(
       client,
       filters,
       INVOICE_DASHBOARD_SALES_SELECT,
+      searchResolution,
     ).range(offset, offset + PAGE_SIZE - 1);
     query = applyResolvedInvoiceSearch(query, searchResolution);
     const { data, error } = await query;
