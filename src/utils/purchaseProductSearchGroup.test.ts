@@ -171,7 +171,7 @@ describe("groupPurchaseSearchByProductMaster", () => {
     expect(grouped[0].salePricesDiffer).toBe(true);
   });
 
-  it("still gives MRP/Buy/Sale labels when sizes in one MRP tier have different rates", () => {
+  it("gives one row per Buy rate inside one MRP tier (Tausif, 31 Dec 2026)", () => {
     const grouped = groupPurchaseSearchByProductMaster(
       [
         shirt({ id: "a", size: "3", mrp: 279.5, pur_price: 160, sale_price: 185 }),
@@ -180,14 +180,24 @@ describe("groupPurchaseSearchByProductMaster", () => {
       ],
       { showMrp: true },
     );
+    expect(grouped).toHaveLength(3);
+    const tiers = grouped.filter((g) => g.mrp === 279.5);
+    expect(tiers).toHaveLength(2);
+    expect(tiers.map((t) => purchaseSearchRateLabels(t).buy).sort()).toEqual(["₹160.00", "₹169.57"]);
+    expect(tiers.every((t) => t.groupedRateTierCount === 2 && t.rateTier)).toBe(true);
+  });
+
+  it("PFG07: same sizes bought at Buy 303 and 333 are two rows, each opening only its sizes", async () => {
+    const { filterVariantsToTier, purchaseGroupTierFilter } = await import("./purchaseProductSearchGroup");
+    const rows = [
+      shirt({ id: "a6", size: "6", pur_price: 303, sale_price: 350, mrp: 499.5, size_group_id: "g" }),
+      shirt({ id: "a7", size: "7", pur_price: 303, sale_price: 350, mrp: 499.5, size_group_id: "g" }),
+      shirt({ id: "b8", size: "8", pur_price: 333, sale_price: 350, mrp: 499.5, size_group_id: "g" }),
+    ];
+    const grouped = groupPurchaseSearchByProductMaster(rows, { showMrp: true });
     expect(grouped).toHaveLength(2);
-    const tier = grouped.find((g) => g.mrp === 279.5)!;
-    expect(tier.salePricesDiffer).toBe(true);
-    expect(purchaseSearchRateLabels(tier)).toEqual({
-      mrp: "₹279.50",
-      buy: "₹160.00 – ₹169.57",
-      sale: "₹185.00 – ₹195.65",
-    });
+    const r333 = grouped.find((g) => g.pur_price === 333)!;
+    expect(filterVariantsToTier(rows, purchaseGroupTierFilter(r333)).map((r) => r.id)).toEqual(["b8"]);
   });
 
   it("gives single-value labels when all rates match", () => {

@@ -36,6 +36,11 @@ export type PurchaseSearchVariantLike = {
   rateTier?: { pur: number; sale: number };
   /** How many rate tiers this name+brand+style (and MRP tier) has (rows shown for it). */
   groupedRateTierCount?: number;
+  /**
+   * Buy rate of a "product name only" line (one line per name + brand + MRP + Buy rate). Picking
+   * the line opens only the sizes bought at this rate.
+   */
+  purTier?: number;
   /** When the size row was made / last bought (newest rate first). */
   created_at?: string | null;
   last_purchase_date?: string | null;
@@ -258,8 +263,10 @@ const rateBucket = (v: { pur_price?: number | null; sale_price?: number | null }
   `${moneyBucket(v.pur_price ?? 0)}|${moneyBucket(v.sale_price ?? 0)}`;
 
 /**
- * Split one row's sizes by rate (Buy + Sale) — only when some size (and colour) is there at more
- * than one rate. Sizes priced differently by size alone stay one row. Newest rate first.
+ * Split one row's sizes by rate (Buy + Sale) when the Buy rates differ in one size group (Tausif, 31 Dec 2026:
+ * "if purchase price is different then show different row, no need merge in 1 row") or when some
+ * size (and colour) is there at more than one rate. Same Buy rate with Sale differing only by
+ * size stays one row. Newest rate first.
  */
 function splitByRateWhenSizesRepeat<T extends PurchaseSearchVariantLike>(group: T[]): T[][] {
   const ratesBySize = new Map<string, Set<string>>();
@@ -271,7 +278,17 @@ function splitByRateWhenSizesRepeat<T extends PurchaseSearchVariantLike>(group: 
     set.add(rateBucket(v));
     ratesBySize.set(key, set);
   }
-  if (![...ratesBySize.values()].some((s) => s.size > 1)) return [group];
+  // Buy rates are compared inside one size group: kids 2-5 and 1-13 of one article are bought at
+  // their own rates and stay one row (divided by group in the size window, Tausif 17 Dec 2026).
+  const purByGroup = new Map<string, Set<string>>();
+  for (const v of group) {
+    const g = v.size_group_id || "";
+    const set = purByGroup.get(g) ?? new Set<string>();
+    set.add(moneyBucket(v.pur_price ?? 0));
+    purByGroup.set(g, set);
+  }
+  const purDiffers = [...purByGroup.values()].some((s) => s.size > 1);
+  if (!purDiffers && ![...ratesBySize.values()].some((s) => s.size > 1)) return [group];
   const byRate = new Map<string, T[]>();
   for (const v of group) {
     const k = rateBucket(v);
@@ -286,14 +303,19 @@ function splitByRateWhenSizesRepeat<T extends PurchaseSearchVariantLike>(group: 
 }
 
 /** Which sizes a picked row stands for: its MRP tier and / or rate tier (undefined: all). */
-export type PurchaseTierFilter = { mrp?: number; rate?: { pur: number; sale: number } };
+export type PurchaseTierFilter = { mrp?: number; rate?: { pur: number; sale: number }; pur?: number };
 
 export function purchaseGroupTierFilter(
-  v: Pick<PurchaseSearchVariantLike, "mrp" | "groupedMrpTierCount" | "rateTier">,
+  v: Pick<PurchaseSearchVariantLike, "mrp" | "groupedMrpTierCount" | "rateTier" | "purTier">,
 ): PurchaseTierFilter | undefined {
   const mrp = purchaseGroupMrpFilter(v);
-  if (mrp == null && !v.rateTier) return undefined;
-  return { ...(mrp != null ? { mrp } : {}), ...(v.rateTier ? { rate: v.rateTier } : {}) };
+  const pur = !v.rateTier && v.purTier != null ? v.purTier : undefined;
+  if (mrp == null && !v.rateTier && pur == null) return undefined;
+  return {
+    ...(mrp != null ? { mrp } : {}),
+    ...(v.rateTier ? { rate: v.rateTier } : {}),
+    ...(pur != null ? { pur } : {}),
+  };
 }
 
 /** The sizes of one tier; all of them when the filter matches none (prices changed since). */
@@ -305,6 +327,7 @@ export function filterVariantsToTier<T extends { mrp?: number | null; pur_price?
   const matching = rows.filter(
     (v) =>
       (filter.mrp == null || mrpBucket(v.mrp ?? 0) === mrpBucket(filter.mrp)) &&
+      (filter.pur == null || moneyBucket(v.pur_price ?? 0) === moneyBucket(filter.pur)) &&
       (!filter.rate || rateBucket(v) === rateBucket({ pur_price: filter.rate.pur, sale_price: filter.rate.sale })),
   );
   return matching.length > 0 ? matching : [...rows];
@@ -365,6 +388,8 @@ export function purchaseSearchRateLabels(
  * MRPs is put under its lowest. Order: names keep the place of their first row, MRPs lowest first.
  * Brand is part of the key (Tausif, 29 Dec 2026: JINDAL "4011" of two brands showed as plain
  * "4011" lines; the search row now shows the brand, so one brand's line opens only its products).
+ * Buy rate is part of the key too (Tausif, 31 Dec 2026: a different purchase rate is its own line);
+ * picking such a line opens only the sizes bought at that rate. Rates: newest row's first.
  */
 export function mergePurchaseSearchByName<T extends PurchaseSearchVariantLike>(rows: readonly T[]): T[] {
   const byName = new Map<string, Map<string, T>>();
@@ -376,7 +401,8 @@ export function mergePurchaseSearchByName<T extends PurchaseSearchVariantLike>(r
     const rowMrps = [r.mrpMin ?? r.mrp, r.mrpMax ?? r.mrp].map((n) => Number(n) || 0);
     const mrp = Math.min(...rowMrps.filter((n) => n > 0), Infinity);
     const mrpValue = Number.isFinite(mrp) ? mrp : 0;
-    const mrpKey = mrpBucket(mrpValue);
+    const pur = Number(r.purPriceMin ?? r.pur_price) || 0;
+    const mrpKey = `${mrpBucket(mrpValue)}|${moneyBucket(pur)}`;
     let tiers = byName.get(k);
     if (!tiers) {
       tiers = new Map<string, T>();
@@ -391,6 +417,10 @@ export function mergePurchaseSearchByName<T extends PurchaseSearchVariantLike>(r
         groupedMrpTierCount: undefined,
         groupedRateTierCount: undefined,
         rateTier: undefined,
+        purTier: pur,
+        pur_price: pur,
+        purPriceMin: pur,
+        purPriceMax: Number(r.purPriceMax ?? r.pur_price) || pur,
         // Several sizes / colours: always open the size window.
         groupedVariantCount: Math.max(2, r.groupedVariantCount ?? 1),
         mrpMin: mrpValue,
@@ -400,16 +430,33 @@ export function mergePurchaseSearchByName<T extends PurchaseSearchVariantLike>(r
     }
     tiers.set(mrpKey, {
       ...prev,
+      salePriceMin: Math.min(prev.salePriceMin ?? prev.sale_price, r.salePriceMin ?? r.sale_price),
+      salePriceMax: Math.max(prev.salePriceMax ?? prev.sale_price, r.salePriceMax ?? r.sale_price),
       groupedProductIds: [...new Set([...(prev.groupedProductIds ?? []), ...ids])],
       groupedVariantCount: (prev.groupedVariantCount ?? 1) + (r.groupedVariantCount ?? 1),
     });
   }
   const out: T[] = [];
   for (const tiers of byName.values()) {
-    const list = [...tiers.values()].sort((a, b) => (Number(a.mrp) || 0) - (Number(b.mrp) || 0));
-    for (const row of list) {
-      // Two or more MRPs: the line stands for its MRP only (size window filters to it).
-      out.push(list.length > 1 ? { ...row, groupedMrpTierCount: list.length } : row);
+    // Insertion order keeps the newest rate first within one MRP (rows come newest rate first).
+    const list = [...tiers.values()];
+    const sorted = list
+      .map((row, i) => ({ row, i }))
+      .sort((a, b) => (Number(a.row.mrp) || 0) - (Number(b.row.mrp) || 0) || a.i - b.i)
+      .map((x) => x.row);
+    const mrpCount = new Set(sorted.map((r) => mrpBucket(r.mrp))).size;
+    const ratesPerMrp = new Map<string, number>();
+    for (const row of sorted) ratesPerMrp.set(mrpBucket(row.mrp), (ratesPerMrp.get(mrpBucket(row.mrp)) || 0) + 1);
+    for (const row of sorted) {
+      const rates = ratesPerMrp.get(mrpBucket(row.mrp)) || 1;
+      out.push({
+        ...row,
+        // Two or more MRPs: the line stands for its MRP only (size window filters to it).
+        groupedMrpTierCount: mrpCount > 1 ? mrpCount : undefined,
+        // One Buy rate: the line opens every size of its MRP, as before.
+        purTier: rates > 1 ? row.purTier : undefined,
+        groupedRateTierCount: rates > 1 ? rates : undefined,
+      });
     }
   }
   return out;

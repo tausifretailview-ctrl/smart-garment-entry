@@ -150,6 +150,18 @@ describe("search shows product name only", () => {
     expect(purchaseGroupTierFilter(merged[2])).toBeUndefined();
   });
 
+  it("gives one line per Buy rate of the same name and MRP, each opening only that rate", () => {
+    const merged = mergePurchaseSearchByName([
+      { ...base, id: "1", product_id: "p1", product_name: "PFG07", pur_price: 303, mrp: 499.5 },
+      { ...base, id: "2", product_id: "p2", product_name: "PFG07", pur_price: 333, mrp: 499.5 },
+      { ...base, id: "3", product_id: "p3", product_name: "PFG07", pur_price: 303, mrp: 499.5 },
+    ]);
+    expect(merged.map((r) => r.pur_price)).toEqual([303, 333]);
+    expect(merged[0].groupedProductIds).toEqual(["p1", "p3"]);
+    expect(merged[0].groupedRateTierCount).toBe(2);
+    expect(purchaseGroupTierFilter(merged[1])).toEqual({ pur: 333 });
+  });
+
   it("keeps one line per brand of the same name and MRP (JINDAL 4011)", () => {
     const merged = mergePurchaseSearchByName([
       { ...base, id: "1", product_id: "p1", product_name: "4011", brand: "LAKHANI", pur_price: 1, mrp: 2545 },
