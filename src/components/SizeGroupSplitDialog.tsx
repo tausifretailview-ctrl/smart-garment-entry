@@ -11,7 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { supabase } from "@/integrations/supabase/client";
+import { updateSizeGroup } from "@/lib/data/sizeGroups";
 import { cn } from "@/lib/utils";
 import {
   buildSizeGroupParts,
@@ -86,11 +86,7 @@ export function SizeGroupSplitDialog({ organizationId, group, onClose, onSaved }
     if (!organizationId || !group) return;
     setSaving(true);
     try {
-      const { error } = await supabase
-        .from("size_groups")
-        .update({ parts: parts && parts.length ? parts : null })
-        .eq("organization_id", organizationId)
-        .eq("id", group.id);
+      const { error } = await updateSizeGroup(organizationId, group.id, { parts: parts && parts.length ? parts : null });
       if (error) {
         const missing = /parts/i.test(error.message || "") && /column|schema/i.test(error.message || "");
         throw new Error(missing ? "Run SQL 246 in Supabase first (adds the parts column to size groups)." : error.message);

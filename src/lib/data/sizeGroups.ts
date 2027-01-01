@@ -58,13 +58,13 @@ export async function insertSizeGroup(orgId: string, groupName: string, sizes: s
 }
 
 /**
- * Rename a group or change its sizes (Settings edit, Merge size groups). Resolves to the
+ * Rename a group or change its sizes (Settings edit, Merge size groups) or its parts (Split, SQL 246). Resolves to the
  * `{ error }` result so callers can wrap it in `withJwtRetry`. Refresh the cache after.
  */
 export function updateSizeGroup(
   orgId: string,
   groupId: string,
-  patch: { group_name?: string; sizes?: string[] },
+  patch: { group_name?: string; sizes?: string[]; parts?: { name: string; sizes: string[] }[] | null },
 ) {
   return supabase.from("size_groups").update(patch).eq("organization_id", orgId).eq("id", groupId);
 }
