@@ -222,11 +222,11 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
           >
             <td className={cn(PIN_IDX, "border-b border-slate-100 bg-inherit px-2 py-2 text-center text-[14px] text-slate-400")}>{i + 1}</td>
             <td className={cn(PIN_PRODUCT, "border-b border-slate-100 bg-inherit px-3 py-2")}>
-              <div className="text-[14px] font-semibold leading-tight text-slate-900">{row.productName}</div>
+              <div className="sale-grid-name text-[14px] font-semibold leading-tight text-slate-900">{row.productName}</div>
             </td>
             <td className="border-b border-l border-slate-100 px-2 py-2" data-testid="sale-size-grid-colour">
               {row.color ? (
-                <span className="inline-block max-w-full break-words rounded-md bg-violet-50 px-2 py-0.5 text-[13px] font-bold uppercase leading-tight text-violet-800 ring-1 ring-violet-200">
+                <span className="sale-grid-colour inline-block max-w-full break-words rounded-md bg-violet-50 px-2 py-0.5 text-[13px] font-bold uppercase leading-tight text-violet-800 ring-1 ring-violet-200">
                   {row.color}
                 </span>
               ) : (
@@ -307,7 +307,7 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
               {order?.rows[row.key] ? (
                 <span
                   className={cn(
-                    "inline-block min-w-[2.5rem] rounded-full px-2 py-0.5 text-[13px] font-black tabular-nums text-white",
+                    "sale-grid-pill inline-block min-w-[2.5rem] rounded-full px-2 py-0.5 text-[13px] font-black tabular-nums text-white",
                     TONE_PILL[order.rows[row.key].tone],
                   )}
                   title={`Billed ${plain(row.totalQty)} · ordered ${plain(order.rows[row.key].required)}`}
@@ -316,7 +316,7 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
                   {plain(row.totalQty)}/{plain(order.rows[row.key].required)}
                 </span>
               ) : (
-                <span className="inline-block min-w-[2.5rem] rounded-full bg-blue-600 px-2 py-0.5 text-[14px] font-black tabular-nums text-white" data-testid="sale-size-grid-row-qty">
+                <span className="sale-grid-pill inline-block min-w-[2.5rem] rounded-full bg-blue-600 px-2 py-0.5 text-[14px] font-black tabular-nums text-white" data-testid="sale-size-grid-row-qty">
                   {plain(row.totalQty)}
                 </span>
               )}

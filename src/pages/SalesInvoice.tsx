@@ -8050,7 +8050,7 @@ Thank you for choosing us!`;
                   const heads: Record<SaleBillMovableCol, ReactNode> = {
                     stock: showCol.stock ? <th className={`text-center ${th} px-1 w-[150px]`} title="Live stock of the barcode (screen only, not printed). The clock icon: older stock of the same item.">STOCK</th> : null,
                     size: showCol.size ? <th className={`text-center ${th} px-1 w-[84px]`}>SIZE</th> : null,
-                    color: showCol.color ? <th className={`text-center ${th} px-2 w-[120px]`}>{colorColLabel}</th> : null,
+                    color: showCol.color ? <th className={`text-center ${th} px-2 w-[120px] min-[1700px]:w-[136px]`}>{colorColLabel}</th> : null,
                     barcode: showCol.barcode ? <th className={`text-center ${th} px-2 w-[116px]`}>BARCODE</th> : null,
                     hsn: showCol.hsn ? <th className={`text-center ${th} px-1 w-[96px]`}>{hsnColLabel}</th> : null,
                     qty: <th className={`text-center ${th} px-2 sale-col-qty`}>QTY</th>,
@@ -8066,9 +8066,9 @@ Thank you for choosing us!`;
                     mrp: showCol.mrp ? <th className={`text-right ${th} px-2 sale-col-mrp`}>MRP</th> : null,
                     price: <th className={`text-right ${th} px-2 sale-col-price`}>PRICE</th>,
                     markdown: showMarkdownCol ? <th className={`text-right ${th} px-2 w-[96px]`} title="Markdown % off the price, before Disc %">MKDN%</th> : null,
-                    disc_percent: showCol.disc_percent ? <th className={`text-right ${th} px-2 w-[100px]`}>DISC%</th> : null,
+                    disc_percent: showCol.disc_percent ? <th className={`text-right ${th} px-2 w-[100px] min-[1700px]:w-[124px]`}>DISC%</th> : null,
                     disc_amount: showCol.disc_amount ? <th className={`text-right ${th} px-2 w-[112px]`}>DISC ₹</th> : null,
-                    gst: showCol.gst ? <th className={`text-center ${th} px-2 w-[88px]`}>GST%</th> : null,
+                    gst: showCol.gst ? <th className={`text-center ${th} px-2 w-[88px] min-[1700px]:w-[116px]`}>GST%</th> : null,
                     total: <th className={`text-right ${th} px-2 sale-col-total bg-blue-700`}>TOTAL</th>,
                     mrp_margin: showCol.mrp_margin ? (
                       <th

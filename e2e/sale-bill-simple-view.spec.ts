@@ -1,4 +1,5 @@
 import { test, expect } from "./support/test";
+import type { Page } from "@playwright/test";
 import { E2E_ORG_ID, E2E_ORG_SLUG, e2eOrganization } from "./support/mockBackend";
 
 /**
@@ -121,6 +122,43 @@ for (const width of [1366, 1600, 1820]) {
   });
 }
 
+/** Cells and boxes whose text does not fit (shown cut off). */
+const cutOff = (page: Page) =>
+  page.locator("table:visible th, table:visible td, table:visible input, .sale-bill-details-section input, [data-testid='sale-bill-footer'] input").evaluateAll((els) =>
+    els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => `${el.tagName} ${(el as HTMLInputElement).value ?? el.textContent} ${el.scrollWidth}>${el.clientWidth}`),
+  );
+
+test("bigger text at 1820px (zoomed out shop screen): nothing cut off, big amounts too", async ({ page, backend }) => {
+  Object.assign(backend.tables.settings[0], { sale_settings: { sale_bill_lines_view: "simple" } });
+  const big = { ...products[0], id: "p9", product_name: "1033111Y15-RED CHIEF" };
+  const bigVariant = { ...variants[0], id: "v9", product_id: "p9", barcode: "790009", color: "N.NAVY/RED", size: "10", mrp: 12995, sale_price: 10642.95, products: big };
+  const bigItem = { ...items[0], id: "si-9", product_id: "p9", variant_id: "v9", product_name: big.product_name, barcode: "790009", color: "N.NAVY/RED", size: "10", mrp: 12995, unit_price: 10642.95, quantity: 24, gst_percent: 18, discount_percent: 12.55, line_total: 223373.8 };
+  backend.addRows("customers", [customer]).addRows("products", [...products, big]).addRows("product_variants", [...variants, bigVariant]).addRows("sales", [{ ...sale, sale_items: [...items, bigItem] }]);
+  await page.setViewportSize({ width: 1820, height: 825 });
+  await page.goto(`/${E2E_ORG_SLUG}/sales-invoice-dashboard`);
+  await page.waitForLoadState("networkidle");
+  await page.evaluate((url) => {
+    window.history.pushState({ usr: { editInvoiceId: "sale-1" }, key: "e2e", idx: 1 }, "", url);
+    window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+  }, `/${E2E_ORG_SLUG}/sales-invoice`);
+  const table = page.getByTestId("sale-simple-lines");
+  await expect(table.getByTestId("sale-simple-row")).toHaveCount(4, { timeout: 60_000 });
+  for (const cell of ["sale-simple-row-amount", "sale-simple-row-mrp-diff"]) {
+    await expect(table.getByTestId(cell).first()).toHaveCSS("font-size", "19px");
+  }
+  await expect(table.getByLabel("Rate 1033111Y15-RED CHIEF")).toHaveCSS("font-size", "19px");
+  expect.soft(await cutOff(page)).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath("big-simple.png") });
+  const save = (await page.getByTestId("sale-bill-footer").getByRole("button", { name: /Save/ }).boundingBox())!;
+  expect.soft(save.x + save.width).toBeLessThanOrEqual(1820);
+  // The toolbar stays one row.
+  expect.soft((await page.locator(".sale-bill-toolbar").filter({ visible: true }).boundingBox())!.height).toBeLessThan(80);
+  await page.getByTestId("sale-lines-view").filter({ visible: true }).getByRole("radio", { name: "Barcode wise" }).click();
+  await expect(page.locator('tr[data-line-barcode="790009"]')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("big-barcode.png") });
+  expect.soft(await cutOff(page)).toEqual([]);
+});
+
 test("size wise view: shaded line follows the arrow keys", async ({ page, backend }) => {
   Object.assign(backend.tables.settings[0], { sale_settings: { sale_bill_lines_view: "size_grid" } });
   backend.addRows("customers", [customer]).addRows("products", products).addRows("product_variants", variants).addRows("sales", [sale]);
@@ -139,7 +177,11 @@ test("size wise view: shaded line follows the arrow keys", async ({ page, backen
   await page.keyboard.press("ArrowUp");
   await page.mouse.move(5, 400);
   await page.screenshot({ path: test.info().outputPath(`size-wise.png`) });
-
+  // Bigger text on the zoomed out shop screen: nothing cut off.
+  await page.setViewportSize({ width: 1820, height: 825 });
+  await expect(gridRow.locator("td").nth(1)).toHaveCSS("font-size", "19px");
+  await page.screenshot({ path: test.info().outputPath(`size-wise-1820.png`) });
+  expect(await cutOff(page)).toEqual([]);
 });
 
 test("new bill: a long company name leaves the page name, NEW and the buttons readable", async ({ page, backend }) => {
