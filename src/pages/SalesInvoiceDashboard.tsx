@@ -142,6 +142,7 @@ import {
   saleReturnAdjustAmount,
   recordInvoiceFullCashPayment,
 } from "@/utils/recordInvoiceDashboardCashPayment";
+import { CANCEL_INVOICE_DASHBOARD_RIGHT } from "@/lib/cancelInvoiceRight";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
 import { useEntryOwnership } from "@/hooks/useEntryOwnership";
 import { formatDistanceToNow } from "date-fns";
@@ -617,7 +618,8 @@ export default function SalesInvoiceDashboard() {
     const ownership = canModifyEntry((invoice as any).created_by, invoiceCreatorLabel((invoice as any).created_by));
     const canModify = (hasSpecialPermission('modify_records') || !isLocked) && ownership.allowed;
     const canDelete = hasSpecialPermission('delete_records') && ownership.allowed;
-    const canCancelInvoice = hasSpecialPermission('cancel_invoice');
+    // Hidden unless User Rights → Cancel Invoice is on (off by default, owners too; Jan 2027).
+    const canCancelInvoice = hasSpecialPermission(CANCEL_INVOICE_DASHBOARD_RIGHT);
     
     return [
       {
@@ -707,17 +709,21 @@ export default function SalesInvoiceDashboard() {
           ]
         : []),
       { label: "", separator: true, onClick: () => {} },
-      {
-        label: "Cancel Invoice",
-        icon: Ban,
-        onClick: () => {
-          if (isSaleInvoiceCancelled(invoice)) return;
-          setCancelReason('');
-          setInvoiceToCancel(invoice);
-        },
-        disabled: !canCancelInvoice || cancelled,
-        destructive: true,
-      },
+      ...(canCancelInvoice
+        ? [
+            {
+              label: "Cancel Invoice",
+              icon: Ban,
+              onClick: () => {
+                if (isSaleInvoiceCancelled(invoice)) return;
+                setCancelReason('');
+                setInvoiceToCancel(invoice);
+              },
+              disabled: cancelled,
+              destructive: true,
+            },
+          ]
+        : []),
       {
         label: "Permanently Delete",
         icon: Trash2,
@@ -4186,7 +4192,7 @@ export default function SalesInvoiceDashboard() {
               <Plus className="h-4 w-4" />
               New Invoice
             </Button>
-            {selectedInvoices.size > 0 && hasSpecialPermission('cancel_invoice') && (
+            {selectedInvoices.size > 0 && hasSpecialPermission(CANCEL_INVOICE_DASHBOARD_RIGHT) && (
               <div className="flex gap-2">
                 <Button
                   onClick={() => { setBulkCancelReason(''); setShowBulkCancelDialog(true); }}

@@ -84,6 +84,7 @@ import {
   getEffectivePaidAmountForPurchaseBill,
   getPurchaseBillPendingAmount,
 } from "@/utils/purchaseBillSettlement";
+import { CANCEL_INVOICE_DASHBOARD_RIGHT } from "@/lib/cancelInvoiceRight";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
 import { useEntryOwnership } from "@/hooks/useEntryOwnership";
 import { useNavPerfPage, useNavPerfQueryWatch } from "@/hooks/useNavigationPerf";
@@ -666,17 +667,21 @@ const PurchaseBillDashboard = () => {
           }
         },
       },
-      { label: "", separator: true, onClick: () => {} },
-      {
-        label: "Cancel Bill",
-        icon: Ban,
-        onClick: () => {
-          setCancelReason('');
-          setBillToCancel(bill);
-        },
-        disabled: !canCancel || bill.is_cancelled,
-        destructive: true,
-      },
+      ...(canCancel
+        ? [
+            { label: "", separator: true, onClick: () => {} },
+            {
+              label: "Cancel Bill",
+              icon: Ban,
+              onClick: () => {
+                setCancelReason('');
+                setBillToCancel(bill);
+              },
+              disabled: bill.is_cancelled,
+              destructive: true,
+            },
+          ]
+        : []),
     ];
   };
 
@@ -1099,7 +1104,8 @@ const PurchaseBillDashboard = () => {
     loading: permissionsLoading,
   } = useUserPermissions();
   const canDelete = hasSpecialPermission('delete_records');
-  const canCancel = hasSpecialPermission('cancel_invoice');
+  // Hidden unless User Rights → Cancel Invoice is on (off by default, owners too; Jan 2027).
+  const canCancel = hasSpecialPermission(CANCEL_INVOICE_DASHBOARD_RIGHT);
   const canViewSupplierBalance =
     !permissionsLoading && (permissions === null || hasMenuAccess("supplier_party_balances"));
   const { canModify: canModifyEntry } = useEntryOwnership();

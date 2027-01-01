@@ -42,3 +42,12 @@ describe("isOptInMenuShown", () => {
     expect(isOptInMenuShown("delivery", null, settings, "u1")).toBe(false);
   });
 });
+
+describe("owner Cancel Invoice switch in shop settings", () => {
+  it("is kept beside the owner's menu ticks without touching them", () => {
+    const settings = withOptInMenu({ opt_in_menus_by_user: { u1: { dispatch: true } } }, "u1", "cancel_invoice_dashboard", true);
+    expect(optInMenusForUser(settings, "u1")).toEqual({ dispatch: true, cancel_invoice_dashboard: true });
+    expect(isOptInMenuOn("dispatch", null, settings, "u1")).toBe(true);
+    expect(optInMenusForUser(settings, "u2")).toEqual({});
+  });
+});

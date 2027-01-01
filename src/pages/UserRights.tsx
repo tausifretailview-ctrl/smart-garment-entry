@@ -26,6 +26,7 @@ import {
   type OptInMainMenu,
 } from "@/lib/optInMenus";
 import type { Json } from "@/integrations/supabase/types";
+import { CANCEL_INVOICE_DASHBOARD_RIGHT } from "@/lib/cancelInvoiceRight";
 
 // Define menu structure with main menus and submenus
 const menuStructure = [
@@ -189,7 +190,8 @@ const menuStructure = [
 const specialRights = [
   { id: "modify_records", name: "Modify Records", description: "Allow editing existing records" },
   { id: "delete_records", name: "Delete Records", description: "Allow deleting records" },
-  { id: "cancel_invoice", name: "Cancel Invoice", description: "Allow cancelling sales/purchase invoices (reverses stock)" },
+  { id: CANCEL_INVOICE_DASHBOARD_RIGHT, name: "Cancel Invoice", description: "Show Cancel Invoice / Cancel Selected on the Sale, Purchase and POS dashboards (reverses stock; hidden by default, owners too)" },
+  { id: "cancel_invoice", name: "Save duplicate Purchase Bill", description: "Save a Purchase Bill anyway when one with the same supplier, date and amount was saved before (Cancel Invoice also needs this; it is switched on with it)" },
   { id: "edit_paid_invoices", name: "Edit Paid Invoices", description: "Allow editing and deleting fully paid invoices" },
   { id: "pos_edit_unit_price", name: "Edit POS unit price", description: "Allow editing Unit Price on the POS cart (also requires Sale setting Allow POS edit unit price)" },
   { id: "whatsapp_send", name: "WhatsApp Messaging", description: "Send messages via WhatsApp" },
@@ -512,8 +514,8 @@ const UserRights = () => {
   const ownerOptInMode =
     organizationRole === "admin" && selectedUserRole === "admin" && !permissionsLoading && !userPermissions?.permissions;
   const ownerOptIn = optInMenusForUser(currentOrganization?.settings, selectedUserId);
-  const [ownerOptInSaving, setOwnerOptInSaving] = useState<OptInMainMenu | null>(null);
-  const saveOwnerOptIn = async (id: OptInMainMenu, on: boolean) => {
+  const [ownerOptInSaving, setOwnerOptInSaving] = useState<OptInMainMenu | typeof CANCEL_INVOICE_DASHBOARD_RIGHT | null>(null);
+  const saveOwnerOptIn = async (id: OptInMainMenu | typeof CANCEL_INVOICE_DASHBOARD_RIGHT, on: boolean) => {
     const orgId = currentOrganization?.id;
     if (!orgId || !selectedUserId) return;
     setOwnerOptInSaving(id);
@@ -529,7 +531,11 @@ const UserRights = () => {
       const { error } = await supabase.from("organizations").update({ settings: next as Json }).eq("id", orgId);
       if (error) throw error;
       await refetchOrganizations();
-      toast.success(`${OPT_IN_MENU_LABELS[id].label} ${on ? "shown" : "hidden"} in this admin's menu`);
+      toast.success(
+        id === CANCEL_INVOICE_DASHBOARD_RIGHT
+          ? `Cancel Invoice ${on ? "shown" : "hidden"} on this admin's dashboards`
+          : `${OPT_IN_MENU_LABELS[id].label} ${on ? "shown" : "hidden"} in this admin's menu`,
+      );
     } catch (err) {
       toast.error("Could not save", { description: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -646,7 +652,14 @@ const UserRights = () => {
   };
 
   const toggleSpecialPermission = (id: string) => {
-    setSpecialPermissions((prev) => ({ ...prev, [id]: !prev[id] }));
+    setSpecialPermissions((prev) => {
+      const next = { ...prev, [id]: !prev[id] };
+      // The database checks cancel_invoice when a bill is cancelled, so Cancel Invoice brings it
+      // along; switching cancel_invoice off also takes the dashboard button away.
+      if (id === CANCEL_INVOICE_DASHBOARD_RIGHT && next[id]) next.cancel_invoice = true;
+      if (id === "cancel_invoice" && !next[id]) next[CANCEL_INVOICE_DASHBOARD_RIGHT] = false;
+      return next;
+    });
   };
 
   const toggleColumnVisibility = (moduleId: string, columnId: string) => {
@@ -730,8 +743,8 @@ const UserRights = () => {
           {/* Owner / admin with full access (no rights saved): only the off-by-default menus. */}
           {ownerOptInMode ? (
             <RightsSection
-              title="Extra main menus for this admin"
-              hint="This admin has full access. Dispatch and Delivery Status are hidden by default, even for admins: switch on to show them in this login's main menu. Delivery Status is not shown to a login that has Dispatch. Each switch saves at once."
+              title="Extra menus and buttons for this admin"
+              hint="This admin has full access. Dispatch, Delivery Status and Cancel Invoice are hidden by default, even for admins: switch on to show them for this login. Delivery Status is not shown to a login that has Dispatch. Each switch saves at once."
               testId="user-rights-owner-opt-in"
             >
               <div className="grid grid-cols-1 divide-y md:grid-cols-2 md:divide-y-0">
@@ -746,6 +759,14 @@ const UserRights = () => {
                     onChange={(v) => void saveOwnerOptIn(id, v)}
                   />
                 ))}
+                <ToggleRow
+                  id="owner-opt-in-cancel-invoice"
+                  label="Cancel Invoice"
+                  help="Cancel Invoice / Cancel Selected on the Sale, Purchase and POS dashboards (reverses stock)"
+                  checked={(ownerOptIn as Record<string, boolean>)[CANCEL_INVOICE_DASHBOARD_RIGHT] === true}
+                  disabled={ownerOptInSaving !== null}
+                  onChange={(v) => void saveOwnerOptIn(CANCEL_INVOICE_DASHBOARD_RIGHT, v)}
+                />
               </div>
             </RightsSection>
           ) : null}
