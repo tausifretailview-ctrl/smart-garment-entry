@@ -61,7 +61,9 @@ describe("Sale Bill simple view with a sale order", () => {
     expect(q("sale-simple-size-6")?.getAttribute("data-order-tone")).toBe("short");
     expect(q("sale-simple-order-only-7")?.textContent).toBe("7/0of 1");
     expect(q("sale-simple-row-qty")?.textContent).toBe("1/3");
-    expect(q("sale-simple-total-qty")?.textContent).toBe("Billed 1 of 3 ordered");
+    // Nothing under the last line: no colour legend, no "not on the bill yet" list.
+    expect(q("sale-simple-lines")?.querySelectorAll("tbody tr").length).toBe(1);
+    expect(q("sale-simple-lines")?.textContent).not.toMatch(/As ordered|not on the bill/i);
     expect(q("sale-simple-total")).toBeNull();
   });
 });
