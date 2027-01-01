@@ -110,16 +110,8 @@ for (const width of [1366, 1600, 1820]) {
     await expect(row.getByTestId("sale-simple-row-qty")).toHaveText("5");
 
     const views = page.getByTestId("sale-lines-view").filter({ visible: true });
-    await views.getByRole("radio", { name: "Size wise" }).click();
-    const gridRow = page.getByTestId("sale-size-grid-row").filter({ hasText: "WOODLAND" });
-    await gridRow.locator("td").nth(1).click();
-    await expect(gridRow).toHaveCSS("background-color", PINK);
-    await page.keyboard.press("ArrowDown");
-    await expect(page.getByTestId("sale-size-grid-row").nth(2)).toHaveAttribute("data-row-selected", "true");
-    await page.keyboard.press("ArrowUp");
-    await page.mouse.move(5, 400);
-    await page.screenshot({ path: test.info().outputPath(`size-wise-${width}.png`) });
-
+    // Simple chosen in Settings: no Size wise button (Tausif, 1 Jan 2027).
+    await expect(views.getByRole("radio")).toHaveText(["Barcode wise", "Simple"]);
     await views.getByRole("radio", { name: "Barcode wise" }).click();
     const line = page.locator("tr[data-line-barcode]").filter({ hasText: "WOODLAND" }).first();
     await line.locator("td").first().click();
@@ -128,6 +120,27 @@ for (const width of [1366, 1600, 1820]) {
     await page.screenshot({ path: test.info().outputPath(`barcode-${width}.png`) });
   });
 }
+
+test("size wise view: shaded line follows the arrow keys", async ({ page, backend }) => {
+  Object.assign(backend.tables.settings[0], { sale_settings: { sale_bill_lines_view: "size_grid" } });
+  backend.addRows("customers", [customer]).addRows("products", products).addRows("product_variants", variants).addRows("sales", [sale]);
+  await page.setViewportSize({ width: 1600, height: 768 });
+  await page.goto(`/${E2E_ORG_SLUG}/sales-invoice-dashboard`);
+  await page.waitForLoadState("networkidle");
+  await page.evaluate((url) => {
+    window.history.pushState({ usr: { editInvoiceId: "sale-1" }, key: "e2e", idx: 1 }, "", url);
+    window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+  }, `/${E2E_ORG_SLUG}/sales-invoice`);
+  const gridRow = page.getByTestId("sale-size-grid-row").filter({ hasText: "WOODLAND" });
+  await gridRow.locator("td").nth(1).click();
+  await expect(gridRow).toHaveCSS("background-color", PINK);
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByTestId("sale-size-grid-row").nth(2)).toHaveAttribute("data-row-selected", "true");
+  await page.keyboard.press("ArrowUp");
+  await page.mouse.move(5, 400);
+  await page.screenshot({ path: test.info().outputPath(`size-wise.png`) });
+
+});
 
 test("new bill: a long company name leaves the page name, NEW and the buttons readable", async ({ page, backend }) => {
   const name = "SHREE VENKATESHWARA SHOES TRADING CO";
