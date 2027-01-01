@@ -110,7 +110,7 @@ test("Qty window without the size switch: no Size box (price → description as 
 
 test("Settings → Sale: 'Ask size in the Qty window' shows under 'Ask quantity…' when that is on", async ({ page, backend }) => {
   backend.tables.settings[0].sale_settings = { sale_goods_ask_qty_dialog: true };
-  await page.goto(`/${E2E_ORG_SLUG}/settings`);
+  await page.goto(`/${E2E_ORG_SLUG}/sale-settings`);
   await page.getByRole("tab", { name: /^Sale$/ }).first().click();
   await expect(page.getByText("Ask size in the Qty window")).toBeVisible({ timeout: 30_000 });
 });

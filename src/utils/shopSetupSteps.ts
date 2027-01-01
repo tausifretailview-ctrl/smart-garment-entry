@@ -38,7 +38,7 @@ export function buildShopSetupSteps(f: ShopSetupFacts): ShopSetupStep[] {
       title: "Choose bill format",
       hint: "Thermal 80mm, A5 or A4",
       action: "Choose bill format",
-      path: "/settings",
+      path: "/sale-settings",
       state: { settingsTab: "pos" },
       done: f.hasBillFormat,
     },

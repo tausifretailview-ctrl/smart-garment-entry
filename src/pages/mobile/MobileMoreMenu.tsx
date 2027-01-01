@@ -178,6 +178,7 @@ export default function MobileMoreMenu() {
           ? [{ icon: Store, label: "Website", path: "/website", color: "text-sky-500", managerOnly: true } satisfies MenuItem]
           : []),
         { icon: Database, label: "Backup", path: "/backup", color: "text-emerald-500", managerOnly: true },
+        { icon: Settings, label: "Sale Settings", path: "/sale-settings", color: "text-blue-500", managerOnly: true },
         { icon: User, label: "Profile", path: "/profile", color: "text-blue-500" },
         { icon: HelpCircle, label: "Help & Support", action: () => setSupportOpen(true), color: "text-teal-500" },
         { icon: ShieldCheck, label: "Privacy Policy", action: () => navigate(LEGAL_PATHS.privacy), color: "text-slate-500" },

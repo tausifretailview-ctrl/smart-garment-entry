@@ -8,6 +8,8 @@ import {
   Palette,
   Printer,
   Receipt,
+  ClipboardList,
+  FileText,
   ShoppingCart,
   Store,
   Users,
@@ -20,6 +22,8 @@ export type SettingsTabId =
   | "purchase"
   | "sale"
   | "pos"
+  | "sale_order"
+  | "quotation"
   | "bill"
   | "payment"
   | "reports"
@@ -33,12 +37,18 @@ export type SettingsTabItem = {
   icon: LucideIcon;
 };
 
+/**
+ * Two pages share one settings form:
+ * - Settings (/settings): shop-wide tabs.
+ * - Sale Settings (/sale-settings, menu item after Backup): Sale, POS, Sale Order, Quotation
+ *   (Tausif, 1 Jan 2027: the Settings page had too many options).
+ */
+export type SettingsPageVariant = "general" | "sale";
+
 export const SETTINGS_TAB_ITEMS: SettingsTabItem[] = [
   { id: "company", label: "Company", icon: Building2 },
   { id: "product", label: "Product", icon: Package },
   { id: "purchase", label: "Purchase", icon: ShoppingCart },
-  { id: "sale", label: "Sale", icon: Receipt },
-  { id: "pos", label: "POS", icon: Store },
   { id: "bill", label: "Bill & Barcode", icon: Printer },
   { id: "payment", label: "Payment", icon: CreditCard },
   { id: "reports", label: "Alerts", icon: Bell },
@@ -47,9 +57,24 @@ export const SETTINGS_TAB_ITEMS: SettingsTabItem[] = [
   { id: "branding", label: "Branding", icon: Palette },
 ];
 
+export const SALE_SETTINGS_TAB_ITEMS: SettingsTabItem[] = [
+  { id: "sale", label: "Sale", icon: Receipt },
+  { id: "pos", label: "POS", icon: Store },
+  { id: "sale_order", label: "Sale Order", icon: ClipboardList },
+  { id: "quotation", label: "Quotation", icon: FileText },
+];
+
+export function settingsTabItems(variant: SettingsPageVariant): SettingsTabItem[] {
+  return variant === "sale" ? SALE_SETTINGS_TAB_ITEMS : SETTINGS_TAB_ITEMS;
+}
+
 export const SETTINGS_TAB_IDS: SettingsTabId[] = SETTINGS_TAB_ITEMS.map((tab) => tab.id);
+export const SALE_SETTINGS_TAB_IDS: SettingsTabId[] = SALE_SETTINGS_TAB_ITEMS.map((tab) => tab.id);
 
 export const SETTINGS_TAB_SUBTITLE = SETTINGS_TAB_ITEMS.map((tab) => tab.label).join(" · ");
+export const SALE_SETTINGS_TAB_SUBTITLE = SALE_SETTINGS_TAB_ITEMS.map((tab) => tab.label).join(" · ");
+
+export const SALE_SETTINGS_PATH = "/sale-settings";
 
 /** SMS is covered by WhatsApp. Backup is a main-menu page after Website. */
 export const HIDDEN_SETTINGS_TABS = ["sms", "backup"] as const;
@@ -76,11 +101,22 @@ export const POS_TAB_SETTING_FIELD_IDS = [
   "pos_invoice_template",
 ] as const;
 
+/** A tab on either settings page. */
 export function isVisibleSettingsTab(id: string): id is SettingsTabId {
-  return (SETTINGS_TAB_IDS as string[]).includes(id);
+  return (SETTINGS_TAB_IDS as string[]).includes(id) || (SALE_SETTINGS_TAB_IDS as string[]).includes(id);
 }
 
-export function coerceSettingsTab(id: string | null | undefined): SettingsTabId {
-  if (id && isVisibleSettingsTab(id)) return id;
-  return "company";
+/** Which page holds this tab (Sale, POS, Sale Order, Quotation → Sale Settings). */
+export function settingsPageForTab(id: string): SettingsPageVariant {
+  return (SALE_SETTINGS_TAB_IDS as string[]).includes(id) ? "sale" : "general";
+}
+
+/** A tab of this page; anything else opens the page's first tab (Company / Sale). */
+export function coerceSettingsTab(
+  id: string | null | undefined,
+  variant: SettingsPageVariant = "general",
+): SettingsTabId {
+  const ids = variant === "sale" ? SALE_SETTINGS_TAB_IDS : SETTINGS_TAB_IDS;
+  if (id && (ids as string[]).includes(id)) return id as SettingsTabId;
+  return ids[0];
 }

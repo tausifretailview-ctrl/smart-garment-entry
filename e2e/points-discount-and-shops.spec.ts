@@ -34,7 +34,7 @@ test("Settings: the discount option and its 'below MRP' choice are saved", async
   backend.keepInserts("settings");
   backend.tables.settings[0].sale_settings = { ...scheme };
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`/${E2E_ORG_SLUG}/settings`);
+  await page.goto(`/${E2E_ORG_SLUG}/sale-settings`);
   await page.getByRole("tab", { name: /^Sale$/ }).filter({ visible: true }).first().click({ timeout: 60_000 });
   const option = page.locator("#no_points_on_discount").filter({ visible: true });
   await option.scrollIntoViewIfNeeded();
@@ -170,7 +170,7 @@ test("Settings → Sale: a shop that gives no points can give points again there
   backend.keepInserts("settings");
   backend.tables.settings[0].sale_settings = { ...scheme, shop_earns_no_points: true };
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`/${E2E_ORG_SLUG}/settings`);
+  await page.goto(`/${E2E_ORG_SLUG}/sale-settings`);
   await page.getByRole("tab", { name: /^Sale$/ }).filter({ visible: true }).first().click({ timeout: 60_000 });
   const note = page.getByTestId("shop-earns-no-points-note").filter({ visible: true });
   await note.scrollIntoViewIfNeeded();

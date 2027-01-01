@@ -23,9 +23,9 @@ test("switching an Optional menu does not reload Settings; it stays on User Righ
   await expect(section).toBeVisible();
 });
 
-test("Settings reopens on the last tab used; switched off it opens on Company", async ({ page, backend }) => {
+test("Sale Settings reopens on the last tab used; switched off it opens on Sale", async ({ page, backend }) => {
   void backend; // the fake shop backend (signed in)
-  await page.goto(`/${E2E_ORG_SLUG}/settings`);
+  await page.goto(`/${E2E_ORG_SLUG}/sale-settings`);
   const tab = (name: RegExp) => page.getByRole("tab", { name }).filter({ visible: true });
   await tab(/^POS$/).click({ timeout: 60_000 });
   await page.reload();
@@ -34,7 +34,36 @@ test("Settings reopens on the last tab used; switched off it opens on Company", 
 
   await page.getByTestId("settings-remember-tab").filter({ visible: true }).click();
   await page.reload();
-  await expect(tab(/^Company$/)).toHaveAttribute("data-state", "active", { timeout: 60_000 });
+  await expect(tab(/^Sale$/)).toHaveAttribute("data-state", "active", { timeout: 60_000 });
+});
+
+test("Sale Settings page: Sale, POS, Sale Order, Quotation tabs; Settings keeps the rest", async ({ page, backend }) => {
+  void backend;
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(`/${E2E_ORG_SLUG}/sale-settings`);
+  const tab = (name: RegExp) => page.getByRole("tab", { name }).filter({ visible: true });
+  await expect(tab(/^Sale$/)).toHaveAttribute("data-state", "active", { timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "Sale Settings" }).filter({ visible: true })).toBeVisible();
+  await expect(tab(/^Company$/)).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("sale-settings-sale.png") });
+
+  await tab(/^Sale Order$/).click();
+  await expect(page.locator("#sale_order_ask_qty_dialog").filter({ visible: true })).toBeVisible();
+  await expect(page.locator("#dispatch_sale_bills").filter({ visible: true })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("sale-settings-sale-order.png") });
+
+  await tab(/^Quotation$/).click();
+  await expect(page.locator("#quotation_print_template").filter({ visible: true })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("sale-settings-quotation.png") });
+
+  await tab(/^POS$/).click();
+  await page.screenshot({ path: test.info().outputPath("sale-settings-pos.png") });
+
+  await page.goto(`/${E2E_ORG_SLUG}/settings`);
+  await expect(tab(/^Company$/)).toBeVisible({ timeout: 60_000 });
+  await expect(tab(/^Sale$/)).toHaveCount(0);
+  await expect(tab(/^POS$/)).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("settings-general.png") });
 });
 
 test("Website opens for a shop admin whose User Rights do not list it", async ({ page, backend }) => {

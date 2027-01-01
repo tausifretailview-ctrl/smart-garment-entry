@@ -8,8 +8,11 @@ import {
   SETTINGS_TAB_IDS,
   SETTINGS_TAB_ITEMS,
   SETTINGS_TAB_SUBTITLE,
+  SALE_SETTINGS_TAB_IDS,
+  SALE_SETTINGS_TAB_SUBTITLE,
   coerceSettingsTab,
   isVisibleSettingsTab,
+  settingsPageForTab,
 } from "@/components/settings/settingsChrome";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -17,19 +20,23 @@ const settingsPage = readFileSync(resolve(here, "../../pages/Settings.tsx"), "ut
 const posForm = readFileSync(resolve(here, "./PosSettingsForm.tsx"), "utf8");
 
 describe("settingsChrome", () => {
-  it("exposes POS and hides SMS", () => {
-    expect(SETTINGS_TAB_IDS).toContain("pos");
-    expect(SETTINGS_TAB_IDS).toContain("sale");
+  it("Sale Settings page has Sale, POS, Sale Order, Quotation; Settings hides SMS", () => {
+    expect(SALE_SETTINGS_TAB_IDS).toEqual(["sale", "pos", "sale_order", "quotation"]);
+    expect(SETTINGS_TAB_IDS).not.toContain("pos");
+    expect(SETTINGS_TAB_IDS).not.toContain("sale");
+    expect(SETTINGS_TAB_IDS).toContain("company");
     expect(SETTINGS_TAB_IDS).not.toContain("sms");
     expect(HIDDEN_SETTINGS_TABS).toEqual(["sms", "backup"]);
     expect(SETTINGS_TAB_ITEMS.some((tab) => tab.label === "SMS")).toBe(false);
     expect(SETTINGS_TAB_ITEMS.some((tab) => tab.id === "backup")).toBe(false);
-    expect(SETTINGS_TAB_ITEMS.some((tab) => tab.id === "pos" && tab.label === "POS")).toBe(true);
+    expect(settingsPageForTab("pos")).toBe("sale");
+    expect(settingsPageForTab("quotation")).toBe("sale");
+    expect(settingsPageForTab("whatsapp")).toBe("general");
   });
 
   it("builds a subtitle without SMS", () => {
-    expect(SETTINGS_TAB_SUBTITLE).toContain("POS");
-    expect(SETTINGS_TAB_SUBTITLE).toContain("Sale");
+    expect(SALE_SETTINGS_TAB_SUBTITLE).toBe("Sale · POS · Sale Order · Quotation");
+    expect(SETTINGS_TAB_SUBTITLE).toContain("Company");
     expect(SETTINGS_TAB_SUBTITLE).not.toMatch(/SMS/i);
     expect(SETTINGS_TAB_SUBTITLE).not.toMatch(/Backup/i);
   });
@@ -41,8 +48,11 @@ describe("settingsChrome", () => {
     expect(coerceSettingsTab("sms")).toBe("company");
     expect(coerceSettingsTab("backup")).toBe("company");
     expect(coerceSettingsTab("unknown")).toBe("company");
-    expect(coerceSettingsTab("pos")).toBe("pos");
+    expect(coerceSettingsTab("pos")).toBe("company");
+    expect(coerceSettingsTab("pos", "sale")).toBe("pos");
+    expect(coerceSettingsTab("company", "sale")).toBe("sale");
     expect(coerceSettingsTab(undefined)).toBe("company");
+    expect(coerceSettingsTab(undefined, "sale")).toBe("sale");
   });
 
   it("lists every POS-tab control that left Sale", () => {
@@ -87,6 +97,28 @@ describe("settingsChrome", () => {
       }
       const inPosForm = posForm.includes(`id="${id}"`) || posForm.includes(`htmlFor="${id}"`);
       expect(inPosForm, `${id} should be wired in PosSettingsForm`).toBe(true);
+    }
+  });
+
+  it("puts Sale Order and Quotation controls on their own Sale Settings tabs", () => {
+    const tab = (id: string) => {
+      const start = settingsPage.indexOf(`<TabsContent value="${id}"`);
+      expect(start, `${id} tab`).toBeGreaterThan(-1);
+      return settingsPage.slice(start, settingsPage.indexOf("</TabsContent>", start));
+    };
+    const saleOrder = tab("sale_order");
+    const quotation = tab("quotation");
+    const sale = tab("sale");
+    for (const id of ["sale_order_ask_qty_dialog", "sale_order_mrp_rows", "dispatch_sale_bills"]) {
+      expect(saleOrder).toContain(`id="${id}"`);
+      expect(sale).not.toContain(`id="${id}"`);
+    }
+    expect(saleOrder).toContain("<SaleOrderNumberSettings");
+    expect(saleOrder).toContain("Default Entry Mode");
+    expect(sale).not.toContain("<SaleOrderNumberSettings");
+    for (const id of ["quotation_print_template", "merge_sale_terms_on_quotation"]) {
+      expect(quotation).toContain(`id="${id}"`);
+      expect(sale).not.toContain(`id="${id}"`);
     }
   });
 });

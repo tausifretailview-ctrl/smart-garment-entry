@@ -5,10 +5,11 @@
  * reloaded, the app was reopened). With "Open on last tab" on (the default), Settings reopens on
  * the tab last used in that shop; with it off, it always opens on Company.
  */
-import { coerceSettingsTab, type SettingsTabId } from "@/components/settings/settingsChrome";
+import { coerceSettingsTab, type SettingsPageVariant, type SettingsTabId } from "@/components/settings/settingsChrome";
 
 const REMEMBER_KEY = "ezzy-settings-remember-tab";
-const lastTabKey = (orgId: string) => `ezzy-settings-last-tab:${orgId}`;
+const lastTabKey = (orgId: string, variant: SettingsPageVariant = "general") =>
+  variant === "sale" ? `ezzy-sale-settings-last-tab:${orgId}` : `ezzy-settings-last-tab:${orgId}`;
 
 function read(key: string): string | null {
   try {
@@ -36,13 +37,20 @@ export function saveRememberSettingsTab(on: boolean): void {
   write(REMEMBER_KEY, on ? "1" : "0");
 }
 
-/** The tab Settings opens on for this shop: the last one used, or Company. */
-export function initialSettingsTab(orgId: string | null | undefined): SettingsTabId {
-  if (!orgId || !readRememberSettingsTab()) return "company";
-  return coerceSettingsTab(read(lastTabKey(orgId)));
+/** The tab the page opens on for this shop: the last one used, or the first (Company / Sale). */
+export function initialSettingsTab(
+  orgId: string | null | undefined,
+  variant: SettingsPageVariant = "general",
+): SettingsTabId {
+  if (!orgId || !readRememberSettingsTab()) return coerceSettingsTab(null, variant);
+  return coerceSettingsTab(read(lastTabKey(orgId, variant)), variant);
 }
 
-export function saveLastSettingsTab(orgId: string | null | undefined, tab: string): void {
+export function saveLastSettingsTab(
+  orgId: string | null | undefined,
+  tab: string,
+  variant: SettingsPageVariant = "general",
+): void {
   if (!orgId || !readRememberSettingsTab()) return;
-  write(lastTabKey(orgId), coerceSettingsTab(tab));
+  write(lastTabKey(orgId, variant), coerceSettingsTab(tab, variant));
 }

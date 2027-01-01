@@ -237,5 +237,6 @@ export const PublicStorefront = lazyWithRetry(() => import("@/pages/PublicStoref
 export const WebsiteSettings = lazyWithRetry(() => import("@/pages/WebsiteSettings"));
 export const AmazonSync = lazyWithRetry(() => import("@/pages/AmazonSync"));
 export const BackupSettingsPage = lazyWithRetry(() => import("@/pages/BackupSettingsPage"));
+export const SaleSettingsPage = lazyWithRetry(() => import("@/pages/SaleSettingsPage"));
 export const SalesmanCommission = lazyWithRetry(() => import("@/pages/SalesmanCommission"));
 export const AdminHealth = lazyWithRetry(() => import("@/pages/AdminHealth"));

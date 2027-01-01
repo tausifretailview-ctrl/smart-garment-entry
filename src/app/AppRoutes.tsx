@@ -216,6 +216,7 @@ import {
   WebsiteSettings,
   AmazonSync,
   BackupSettingsPage,
+  SaleSettingsPage,
   SalesmanCommission,
   AdminHealth,
 } from "@/app/lazyPages";
@@ -903,6 +904,18 @@ export function AppRoutes() {
               <RoleProtectedRoute allowedRoles={["admin", "manager"]}>
                 <Layout>
                   <BackupSettingsPage />
+                </Layout>
+              </RoleProtectedRoute>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="sale-settings"
+          element={
+            <ProtectedRoute>
+              <RoleProtectedRoute allowedRoles={["admin", "manager"]}>
+                <Layout>
+                  <SaleSettingsPage />
                 </Layout>
               </RoleProtectedRoute>
             </ProtectedRoute>

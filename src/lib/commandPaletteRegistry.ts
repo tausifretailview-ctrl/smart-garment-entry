@@ -316,6 +316,16 @@ export const COMMAND_PALETTE_REGISTRY: CommandPaletteRegistryItem[] = [
     permission: "settings_view",
     keywords: ["backup", "restore", "cloud", "export"],
   },
+  {
+    id: "nav-sale-settings",
+    group: "Go to",
+    label: "Sale Settings",
+    subtitle: "Sale, POS, Sale Order and Quotation settings",
+    icon: Settings,
+    path: "/sale-settings",
+    permission: "settings_view",
+    keywords: ["sale", "pos", "sale order", "quotation", "invoice", "settings"],
+  },
 ];
 
 export function scoreRegistryMatch(query: string, item: CommandPaletteRegistryItem): number {

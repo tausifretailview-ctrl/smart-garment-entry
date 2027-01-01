@@ -114,7 +114,7 @@ test("setting off (default): no free-number button", async ({ page, backend }) =
 test("Settings → Sale: the switch is saved", async ({ page, backend }) => {
   backend.keepInserts("settings");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`/${E2E_ORG_SLUG}/settings`);
+  await page.goto(`/${E2E_ORG_SLUG}/sale-settings`);
   await page.getByRole("tab", { name: /^Sale$/ }).filter({ visible: true }).first().click({ timeout: 60_000 });
   const box = page.locator("#reuse_invoice_numbers").filter({ visible: true });
   await box.scrollIntoViewIfNeeded();
