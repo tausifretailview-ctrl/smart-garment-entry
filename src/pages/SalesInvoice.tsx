@@ -1,3 +1,4 @@
+import { sizeGroupPartsById } from "@/lib/sizeGroupParts";
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { codMobileMissing, isCashOnDeliveryEnabled } from "@/utils/cashOnDelivery";
 import { checkBillPointsAvailable, notEnoughPointsMessage, type BillPointsDb } from "@/lib/data/customerPoints";
@@ -1465,6 +1466,8 @@ export default function SalesInvoice() {
     }
     return names;
   }, [sizeGroupsData]);
+  // Size groups split into parts (Settings → Product → Size Groups → Split): a table per part.
+  const sizeGroupParts = useMemo(() => sizeGroupPartsById(sizeGroupsData as { id: string; parts?: unknown }[] | undefined), [sizeGroupsData]);
 
   // Brand fallback for invoice line items (targeted: only product_ids added to this invoice).
   // Used by the brand-discount effect when a line item's own brand is empty.
@@ -7059,7 +7062,7 @@ Thank you for choosing us!`;
         {saleExcelImportDialogs}
         {printConfirmDialog}
         {wholesaleSearchOn ? (
-          <SaleColourSizeMatrixDialog open={showSizeGrid} onClose={() => { setShowSizeGrid(false); setSizeGridLoading(false); }} product={sizeGridProduct} variants={sizeGridVariants} onConfirm={(items) => void handleSizeGridConfirm(items)} sizeGroupNames={sizeGroupNames} validateStock={!allowNegativeStock} isLoading={sizeGridLoading} />
+          <SaleColourSizeMatrixDialog open={showSizeGrid} onClose={() => { setShowSizeGrid(false); setSizeGridLoading(false); }} product={sizeGridProduct} variants={sizeGridVariants} onConfirm={(items) => void handleSizeGridConfirm(items)} sizeGroupNames={sizeGroupNames} sizeGroupParts={sizeGroupParts} validateStock={!allowNegativeStock} isLoading={sizeGridLoading} />
         ) : (
           <SizeGridDialog open={showSizeGrid} onClose={() => { setShowSizeGrid(false); setSizeGridLoading(false); }} product={sizeGridProduct} variants={sizeGridVariants} onConfirm={handleSizeGridConfirm} showStock validateStock={!allowNegativeStock} title="Enter Size-wise Qty" isLoading={sizeGridLoading} allowMultiColor={noBarcodeMode} />
         )}
@@ -8769,6 +8772,7 @@ Thank you for choosing us!`;
           variants={sizeGridVariants}
           onConfirm={(items) => void handleSizeGridConfirm(items)}
           sizeGroupNames={sizeGroupNames}
+          sizeGroupParts={sizeGroupParts}
           validateStock={!allowNegativeStock}
           isLoading={sizeGridLoading}
         />

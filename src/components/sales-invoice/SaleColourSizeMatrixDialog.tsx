@@ -11,6 +11,7 @@ import {
   type MatrixRow,
   type MatrixVariant,
 } from "@/components/purchase/PurchaseColourSizeMatrixDialog";
+import { partIndexOfSize, splitRowsByParts, type SizeGroupPart } from "@/lib/sizeGroupParts";
 
 /**
  * Sale Bill "Wholesale search" qty window (Tausif, 21 Dec 2026: "size box compact with bigger
@@ -145,9 +146,19 @@ export function saleMatrixNewCell(
   } as SaleMatrixVariant;
 }
 
-/** Rate of a size group: the highest-stock line's sale price, as the search row shows it. */
-export function saleMatrixGroupRate(variants: readonly SaleMatrixVariant[], groupId: string | null): number {
-  const list = variants.filter((v) => (v.size_group_id || null) === groupId);
+/**
+ * Rate of a size group: the highest-stock line's sale price, as the search row shows it. With
+ * `sizes` (a part of a split size group), only lines of those sizes.
+ */
+export function saleMatrixGroupRate(
+  variants: readonly SaleMatrixVariant[],
+  groupId: string | null,
+  sizes?: readonly string[],
+): number {
+  const only = sizes ? new Set(sizes.map((s) => s.trim().toLowerCase())) : null;
+  const list = variants.filter(
+    (v) => (v.size_group_id || null) === groupId && (!only || only.has(String(v.size || "").trim().toLowerCase())),
+  );
   if (!list.length) return 0;
   const best = list.reduce((a, b) => ((Number(b.stock_qty) || 0) > (Number(a.stock_qty) || 0) ? b : a), list[0]);
   return Number(best.sale_price) || 0;
@@ -168,6 +179,21 @@ export function saleMatrixGroupMrps(variants: readonly SaleMatrixVariant[], grou
 /** The one block of the window when MRP wise rows are off (all size groups in one table). */
 const MERGED_BLOCK = "__all__";
 
+/**
+ * Key of a block's typed rate: the size group, or the part of a split size group the size is in
+ * (Settings → Product → Size Groups → Split; "Other sizes" = after the last part).
+ */
+export function saleMatrixBlockKey(
+  groupId: string | null,
+  size: string,
+  sizeGroupParts?: Record<string, SizeGroupPart[]>,
+): string {
+  const parts = groupId ? sizeGroupParts?.[groupId] : undefined;
+  if (!parts || parts.length < 2) return groupId || "";
+  const i = partIndexOfSize(parts, size);
+  return `${groupId}|p:${i >= 0 ? i : parts.length}`;
+}
+
 const fmtMrp = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 
 /** Items for the bill: each filled box's size line, at its group's typed rate when one was typed. */
@@ -181,6 +207,8 @@ export function buildSaleMatrixItems(args: {
   fillMissing?: boolean;
   /** false: one row per colour even when the group has several MRPs. */
   splitByMrp?: boolean;
+  /** Split size groups: each part has its own rate box. */
+  sizeGroupParts?: Record<string, SizeGroupPart[]>;
 }): SaleMatrixItem[] {
   const items: SaleMatrixItem[] = [];
   const groupIds = [...new Set(args.rows.map((r) => r.groupId))];
@@ -197,7 +225,11 @@ export function buildSaleMatrixItems(args: {
         if (!v || v.missingSize) continue;
         // A size group with several MRPs has a rate box per MRP block; otherwise one per group.
         const rate = num(
-          args.groupRates[line.mrp != null ? saleMatrixMrpRateKey(row.groupId, line.mrp) : row.groupId || ""],
+          args.groupRates[
+            line.mrp != null
+              ? saleMatrixMrpRateKey(row.groupId, line.mrp)
+              : saleMatrixBlockKey(row.groupId, row.size, args.sizeGroupParts)
+          ],
         );
         items.push({ variant: rate > 0 ? { ...v, sale_price: rate } : v, qty: q });
       }
@@ -230,7 +262,15 @@ type Props = {
    * Settings → Sale: one row per colour and one rate per size group, as before 31 Dec 2026.
    */
   splitByMrp?: boolean;
+  /**
+   * Size groups split into parts (Settings → Product → Size Groups → Split; Tausif, 1 Jan 2027,
+   * KS FOOTWEAR): each part is its own block with its own rate box, instead of one long row.
+   */
+  sizeGroupParts?: Record<string, SizeGroupPart[]>;
 };
+
+/** One table of the window: a size group, a part of one, or (MRP wise rows off) many groups. */
+type MatrixBlock = { id: string; gid: string | null; merged: boolean; rows: MatrixRow[]; partLabel: string | null };
 
 /** 0-stock boxes for a size typed in the window: one per colour, in the given size group. */
 export function newSizeBoxes(
@@ -293,6 +333,7 @@ export function SaleColourSizeMatrixDialog({
   confirmLabel = "Add to bill",
   allowAddSizeColour = false,
   splitByMrp = true,
+  sizeGroupParts,
 }: Props) {
   const { toast } = useToast();
   const [qty, setQty] = useState<Record<string, string>>({});
@@ -306,6 +347,31 @@ export function SaleColourSizeMatrixDialog({
   const { rows, colors } = useMemo(() => buildMatrixLayout(variants), [variants]);
   const groupIds = useMemo(() => [...new Set(rows.map((r) => r.groupId))], [rows]);
   const groupLabel = (g: string | null) => (g && sizeGroupNames?.[g]) || "";
+
+  // Tables of the window. A split size group gives one table per part (in its place); with MRP
+  // wise rows off, the groups that are not split stay together in one table, as before.
+  const blocks = useMemo((): MatrixBlock[] => {
+    const out: MatrixBlock[] = [];
+    let rest: MatrixBlock | null = null;
+    for (const gid of groupIds) {
+      const groupRows = rows.filter((r) => r.groupId === gid);
+      const parts = gid ? sizeGroupParts?.[gid] : undefined;
+      if (parts && parts.length >= 2) {
+        for (const b of splitRowsByParts(groupRows, parts)) {
+          out.push({ id: `${gid}|p:${b.part}`, gid, merged: !splitByMrp, rows: b.rows, partLabel: b.label });
+        }
+      } else if (!splitByMrp) {
+        if (!rest) {
+          rest = { id: MERGED_BLOCK, gid: null, merged: true, rows: [], partLabel: null };
+          out.push(rest);
+        }
+        rest.rows.push(...groupRows);
+      } else {
+        out.push({ id: gid || "", gid, merged: false, rows: groupRows, partLabel: null });
+      }
+    }
+    return out;
+  }, [groupIds, rows, sizeGroupParts, splitByMrp]);
 
   useEffect(() => {
     if (!open) return;
@@ -351,14 +417,24 @@ export function SaleColourSizeMatrixDialog({
 
   // Qty and amount of what "Add" would add: each box at its own row's rate, or the typed group rate.
   const pendingItems = useMemo(
-    () => buildSaleMatrixItems({ variants, rows, colors, qty, groupRates, fillMissing: allowAddSizeColour, splitByMrp }),
-    [variants, rows, colors, qty, groupRates, allowAddSizeColour, splitByMrp],
+    () =>
+      buildSaleMatrixItems({ variants, rows, colors, qty, groupRates, fillMissing: allowAddSizeColour, splitByMrp, sizeGroupParts }),
+    [variants, rows, colors, qty, groupRates, allowAddSizeColour, splitByMrp, sizeGroupParts],
   );
   const totalQty = pendingItems.reduce((s, i) => s + i.qty, 0);
   const amount = pendingItems.reduce((s, i) => s + i.qty * (Number(i.variant.sale_price) || 0), 0);
 
   const confirm = () => {
-    const items = buildSaleMatrixItems({ variants, rows, colors, qty, groupRates, fillMissing: allowAddSizeColour, splitByMrp });
+    const items = buildSaleMatrixItems({
+      variants,
+      rows,
+      colors,
+      qty,
+      groupRates,
+      fillMissing: allowAddSizeColour,
+      splitByMrp,
+      sizeGroupParts,
+    });
     if (items.length === 0) {
       toast({ title: "No qty", description: "Type a qty in at least one box.", variant: "destructive" });
       return;
@@ -426,25 +502,38 @@ export function SaleColourSizeMatrixDialog({
         ) : (
           <>
             <div ref={tableRef} className="max-h-[66vh] space-y-3 overflow-auto p-3" data-testid="sale-matrix-table">
-              {(splitByMrp ? groupIds : [MERGED_BLOCK]).map((blockId) => {
+              {blocks.map((block) => {
                 // MRP wise rows off (Sale Order setting): every size group and product in one table,
                 // one row per colour, no rate box (Tausif, 1 Jan 2027: "remove sale price & merge product").
-                const merged = blockId === MERGED_BLOCK;
-                const gid = merged ? null : blockId;
-                const g = merged ? MERGED_BLOCK : gid || "";
-                const groupRows = merged ? rows : rows.filter((r) => r.groupId === gid);
+                const { merged, gid, partLabel } = block;
+                const g = block.id;
+                const groupRows = block.rows;
                 const groupLines = (
                   merged
                     ? colors.map((c): SaleMatrixLine => ({ key: c, color: c, mrp: null }))
                     : saleMatrixLines(variants, gid, colors, splitByMrp)
                 ).filter((l) => groupRows.some((r) => saleMatrixCell(variants, r, l.color, l.mrp)));
+                if (partLabel && !groupLines.length) return null;
                 const groupMrps = merged ? [] : saleMatrixGroupMrps(variants, gid);
                 const mrpRows = splitByMrp && groupMrps.length > 1;
                 const lineTotal = (key: string) => groupRows.reduce((s, r) => s + num(qty[cellKey(r.key, key)]), 0);
                 return (
                   <div key={`g:${g}`} className="overflow-hidden rounded-lg border border-slate-300" data-testid="sale-matrix-group">
                     <div className="flex flex-wrap items-center gap-3 bg-violet-50 px-3 py-1.5 text-[15px] font-bold text-violet-800">
-                      {merged ? <span>Sizes</span> : groupLabel(gid) ? <span>Size group {groupLabel(gid)}</span> : oneGroup ? <span>Sizes</span> : <span>Other sizes</span>}
+                      {partLabel ? (
+                        <span data-testid="sale-matrix-part">
+                          {groupLabel(gid) ? `${groupLabel(gid)} · ` : ""}
+                          {partLabel}
+                        </span>
+                      ) : merged ? (
+                        <span>Sizes</span>
+                      ) : groupLabel(gid) ? (
+                        <span>Size group {groupLabel(gid)}</span>
+                      ) : oneGroup ? (
+                        <span>Sizes</span>
+                      ) : (
+                        <span>Other sizes</span>
+                      )}
                       {mrpRows || merged ? null : (
                       <label className="flex items-center gap-1 text-[13px] text-slate-600">
                         Rate ₹
@@ -454,7 +543,11 @@ export function SaleColourSizeMatrixDialog({
                           tabIndex={-1}
                           className="h-8 w-24 rounded-md border border-violet-300 bg-white px-2 text-[15px] font-bold text-slate-900"
                           value={groupRates[g] ?? ""}
-                          placeholder={saleMatrixGroupRate(variants, gid).toFixed(2)}
+                          placeholder={saleMatrixGroupRate(
+                            variants,
+                            gid,
+                            partLabel ? groupRows.map((r) => r.size) : undefined,
+                          ).toFixed(2)}
                           onChange={(e) => setGroupRates((p) => ({ ...p, [g]: e.target.value }))}
                           data-testid="sale-matrix-rate"
                         />

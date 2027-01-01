@@ -12177,6 +12177,7 @@ export type Database = {
           group_name: string
           id: string
           organization_id: string
+          parts: Json | null
           sizes: NonNullable<Json>
           updated_at: string | null
         }
@@ -12186,6 +12187,7 @@ export type Database = {
           group_name: string
           id?: string
           organization_id: string
+          parts?: Json | null
           sizes?: NonNullable<Json>
           updated_at?: string | null
         }
@@ -12194,6 +12196,7 @@ export type Database = {
           group_name?: string
           id?: string
           organization_id?: string
+          parts?: Json | null
           sizes?: NonNullable<Json>
           updated_at?: string | null
         }

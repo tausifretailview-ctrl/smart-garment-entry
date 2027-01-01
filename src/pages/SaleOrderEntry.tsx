@@ -1,3 +1,4 @@
+import { sizeGroupPartsById } from "@/lib/sizeGroupParts";
 import { NO_BARCODE_SOURCE, isAutoBarcodeMode, readBarcodeMode } from "@/lib/noBarcodeMode";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { reportIfFails } from "@/lib/reportIfFails";
@@ -221,6 +222,8 @@ export default function SaleOrderEntry() {
     for (const g of shopSizeGroups) if (g.group_name) names[g.id] = String(g.group_name);
     return names;
   }, [shopSizeGroups]);
+  // Size groups split into parts (Settings → Product → Size Groups → Split): a table per part.
+  const sizeGroupParts = useMemo(() => sizeGroupPartsById(sizeGroupRows as { id: string; parts?: unknown }[] | undefined), [sizeGroupRows]);
 
   // Size grid entry mode — Sale Order always supports grid/inline toggle (not gated by Sales Invoice setting).
   const [entryMode, setEntryMode] = useState<"grid" | "inline">("grid");
@@ -2364,6 +2367,7 @@ export default function SaleOrderEntry() {
         confirmLabel="Add to order"
         allowAddSizeColour
         splitByMrp={mrpRowsOn}
+        sizeGroupParts={sizeGroupParts}
         isLoading={sizeGridLoading}
       />
 
