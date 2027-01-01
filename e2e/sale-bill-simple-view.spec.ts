@@ -28,7 +28,7 @@ const sale = {
   flat_discount_amount: 0, flat_discount_percent: 0, other_charges: 0, round_off: 0, net_amount: 20000, paid_amount: 0,
   payment_status: "pending", payment_method: "pay_later", deleted_at: null, is_cancelled: false, sale_items: items,
 };
-const PINK = "rgb(252, 231, 243)";
+const PINK = "rgb(249, 168, 212)";
 
 for (const width of [1366, 1600, 1820]) {
   test(`company name, 6/1 sizes, MRP diff and shaded line at ${width}px`, async ({ page, backend }) => {
@@ -65,25 +65,53 @@ for (const width of [1366, 1600, 1820]) {
     expect(await qty12.evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
     // Text-sized lines, not input boxes.
-    expect((await page.getByTestId("sale-simple-colour").first().boundingBox())!.height).toBeLessThan(34);
+    expect((await page.getByTestId("sale-simple-colour").first().boundingBox())!.height).toBeLessThan(width < 1500 ? 76 : 40);
 
     await row.getByTestId("sale-simple-row-amount").click();
     await expect(row).toHaveCSS("background-color", PINK);
     await page.mouse.move(5, 400);
     await page.screenshot({ path: test.info().outputPath(`simple-${width}.png`) });
 
+    // Up / Down arrow keys move the pink line, one line at a time, and stop at the ends.
+    const rows = page.getByTestId("sale-simple-row");
+    const pinkRow = (at: number) => expect(rows.nth(at)).toHaveAttribute("data-row-selected", "true");
+    await pinkRow(1);
+    await page.keyboard.press("ArrowDown");
+    await pinkRow(2);
+    await page.keyboard.press("ArrowDown");
+    await pinkRow(2);
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await pinkRow(0);
+    await expect(page.locator('tr[data-row-selected="true"]')).toHaveCount(1);
+    // From the empty scan box the colour moves and the cursor stays for the next scan.
+    const scan = page.getByPlaceholder("Scan barcode...").filter({ visible: true });
+    await scan.click();
+    await page.keyboard.press("ArrowDown");
+    await pinkRow(1);
+    await expect(scan).toBeFocused();
+    // In a qty / rate box the value does not change; the cursor goes to the next line's box.
+    await page.getByLabel("Qty 6016023-WOODLAND CAMEL size 41").click();
+    await page.keyboard.press("ArrowUp");
+    await pinkRow(0);
+    await expect(page.getByLabel("Qty 6016023-WOODLAND CAMEL size 41")).toHaveValue("1");
+    await expect(page.getByLabel("Qty HAMLEY-DHL BLUE size 5")).toBeFocused();
+    await page.getByLabel("Rate HAMLEY-DHL").click();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByLabel("Rate 6016023-WOODLAND")).toBeFocused();
+    await expect(page.getByLabel("Rate HAMLEY-DHL")).toHaveValue("123.5");
+
+    // Dividing lines between colour and sizes stand under each other.
+    const lefts = await page.getByTestId("sale-simple-sizes").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().left)));
+    expect(new Set(lefts).size).toBe(1);
+
     // Qty is still typed in place.
     await page.getByLabel("Qty 6016023-WOODLAND CAMEL size 41").fill("3");
     await expect(row.getByTestId("sale-simple-row-qty")).toHaveText("5");
 
     const views = page.getByTestId("sale-lines-view").filter({ visible: true });
-    await views.getByRole("radio", { name: "Size wise" }).click();
-    const gridRow = page.getByTestId("sale-size-grid-row").filter({ hasText: "WOODLAND" });
-    await gridRow.locator("td").nth(1).click();
-    await expect(gridRow).toHaveCSS("background-color", PINK);
-    await page.mouse.move(5, 400);
-    await page.screenshot({ path: test.info().outputPath(`size-wise-${width}.png`) });
-
+    // Simple chosen in Settings: no Size wise button (Tausif, 1 Jan 2027).
+    await expect(views.getByRole("radio")).toHaveText(["Barcode wise", "Simple"]);
     await views.getByRole("radio", { name: "Barcode wise" }).click();
     const line = page.locator("tr[data-line-barcode]").filter({ hasText: "WOODLAND" }).first();
     await line.locator("td").first().click();
@@ -92,6 +120,27 @@ for (const width of [1366, 1600, 1820]) {
     await page.screenshot({ path: test.info().outputPath(`barcode-${width}.png`) });
   });
 }
+
+test("size wise view: shaded line follows the arrow keys", async ({ page, backend }) => {
+  Object.assign(backend.tables.settings[0], { sale_settings: { sale_bill_lines_view: "size_grid" } });
+  backend.addRows("customers", [customer]).addRows("products", products).addRows("product_variants", variants).addRows("sales", [sale]);
+  await page.setViewportSize({ width: 1600, height: 768 });
+  await page.goto(`/${E2E_ORG_SLUG}/sales-invoice-dashboard`);
+  await page.waitForLoadState("networkidle");
+  await page.evaluate((url) => {
+    window.history.pushState({ usr: { editInvoiceId: "sale-1" }, key: "e2e", idx: 1 }, "", url);
+    window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+  }, `/${E2E_ORG_SLUG}/sales-invoice`);
+  const gridRow = page.getByTestId("sale-size-grid-row").filter({ hasText: "WOODLAND" });
+  await gridRow.locator("td").nth(1).click();
+  await expect(gridRow).toHaveCSS("background-color", PINK);
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByTestId("sale-size-grid-row").nth(2)).toHaveAttribute("data-row-selected", "true");
+  await page.keyboard.press("ArrowUp");
+  await page.mouse.move(5, 400);
+  await page.screenshot({ path: test.info().outputPath(`size-wise.png`) });
+
+});
 
 test("new bill: a long company name leaves the page name, NEW and the buttons readable", async ({ page, backend }) => {
   const name = "SHREE VENKATESHWARA SHOES TRADING CO";

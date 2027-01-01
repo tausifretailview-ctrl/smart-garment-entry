@@ -133,10 +133,12 @@ describe("Sale Bill simple view", () => {
     expect(b.rows[1].amount).toBe(1872.6);
   });
 
-  it("Simple is offered on the bill only when Settings picks it", () => {
+  it("Simple is offered on the bill only when Settings picks it, and then replaces Size wise", () => {
     expect(readSaleBillLinesView({ sale_bill_lines_view: "simple" })).toBe("simple");
     expect(saleBillLinesViewsFor("barcode", "barcode").map((v) => v.id)).toEqual(["barcode", "size_grid"]);
-    expect(saleBillLinesViewsFor("simple", "barcode").map((v) => v.id)).toEqual(["barcode", "size_grid", "simple"]);
+    expect(saleBillLinesViewsFor("size_grid", "size_grid").map((v) => v.id)).toEqual(["barcode", "size_grid"]);
+    expect(saleBillLinesViewsFor("simple", "simple").map((v) => v.id)).toEqual(["barcode", "simple"]);
+    expect(saleBillLinesViewsFor("simple", "barcode").map((v) => v.id)).toEqual(["barcode", "simple"]);
   });
 });
 

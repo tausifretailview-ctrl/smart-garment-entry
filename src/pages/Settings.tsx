@@ -3915,7 +3915,7 @@ export default function Settings({ variant = "general" }: { variant?: SettingsPa
                     <SettingsField
                       label="Sale Bill lines view"
                       htmlFor="sale_bill_lines_view"
-                      help="How the Sale Bill opens: one line per barcode, one row per article with a qty column per size, or Simple (like old wholesale billing software: one row per item, its colours and sizes with qty in the row). The bill can switch between them any time; Simple shows on the bill only when chosen here."
+                      help="How the Sale Bill opens: one line per barcode, one row per article with a qty column per size, or Simple (like old wholesale billing software: one row per item, its colours and sizes with qty in the row). The bill can switch between Barcode wise and Size wise any time; when Simple is chosen here, the bill shows Barcode wise and Simple, without Size wise."
                     >
                       <Select
                         value={["size_grid", "simple"].includes((settings.sale_settings as any)?.sale_bill_lines_view) ? (settings.sale_settings as any).sale_bill_lines_view : "barcode"}
