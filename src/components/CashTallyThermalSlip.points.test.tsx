@@ -17,12 +17,12 @@ describe("thermal slip: Account Tally points check", () => {
     expect(html).toContain("POINTS REDEEMED");
     expect(html).toContain("1100");
   });
-  it("prints points issued and used on the day's bills", () => {
+  it("prints points used but not points issued on the day's bills", () => {
     const html = renderToStaticMarkup(
       <CashTallyThermalSlip data={{ ...base, dayPoints: { issued: 250, issuedBills: 3, redeemed: 1100, redeemedBills: 2 } }} />,
     );
-    expect(html).toContain("POINTS ISSUED (3)");
-    expect(html).toContain("250 pts");
+    expect(html).not.toContain("ISSUED");
+    expect(html).not.toContain("250 pts");
     expect(html).toContain("POINTS USED (2)");
     expect(html).toContain("1100 pts");
   });
@@ -61,7 +61,7 @@ describe("thermal slip: zero lines left off", () => {
       expect(html).not.toContain(`data-slip-line="${id}"`);
     }
     expect(html).toContain('data-slip-line="cash"');
-    expect(html).toContain("POINTS ISSUED (4)");
+    expect(html).not.toContain("POINTS");
     expect(html).toContain("5500.00");
     expect(html).not.toContain("100 x");
     expect(html).toContain('data-slip-line="net-sale"');
