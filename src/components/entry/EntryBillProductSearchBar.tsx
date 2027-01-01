@@ -15,7 +15,7 @@ import {
 import { cn, buildProductDisplayName } from "@/lib/utils";
 import { entryPageSectionX } from "@/lib/entryPageLayout";
 import { SEARCH_CHIP, SEARCH_COMMAND_PRICE, SEARCH_COMMAND_ROW, searchStockChip } from "@/lib/searchRowStyles";
-import { formatSearchMrpList } from "@/utils/saleBillWholesaleSearch";
+import { formatSearchMrpShort } from "@/utils/saleBillWholesaleSearch";
 import { CameraScanButton } from "@/components/CameraBarcodeScannerDialog";
 import {
   buildSaleOrderProductGroupKey,
@@ -76,6 +76,8 @@ export interface EntryBillProductSearchBarProps {
   onNewestFirstChange?: (newestFirst: boolean) => void;
   /** MRP shops: the search list shows MRP as the main price, sale price small beside it. */
   showMrp?: boolean;
+  /** Sale Order with Settings → Sale "MRP wise rows" off: MRP as lowest–highest only, never each MRP. */
+  mrpRangeOnly?: boolean;
 }
 
 export function EntryBillProductSearchBar({
@@ -107,6 +109,7 @@ export function EntryBillProductSearchBar({
   newestFirst = true,
   onNewestFirstChange,
   showMrp = false,
+  mrpRangeOnly = false,
 }: EntryBillProductSearchBarProps) {
   const visibleGroups = productSearchGroups.slice(0, displayLimit);
   const visibleResults = popoverSearchResults.slice(0, displayLimit);
@@ -255,8 +258,8 @@ export function EntryBillProductSearchBar({
                         >
                           <div className="flex w-full flex-col gap-1">
                             <div className="flex items-center justify-between gap-2">
-                              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                                <span className="truncate text-[16px] font-bold">
+                              <div className="flex min-w-[45%] flex-1 flex-wrap items-center gap-1.5">
+                                <span className="break-words text-[16px] font-bold">
                                   {buildProductDisplayName({
                                     product_name: group.productName,
                                     brand: group.brand,
@@ -264,19 +267,19 @@ export function EntryBillProductSearchBar({
                                     category: group.category,
                                   })}
                                 </span>
-                                {group.size_range && <span className={SEARCH_CHIP.size}>{group.size_range}</span>}
-                                <span className={SEARCH_CHIP.size}>{group.sizeCount} sizes</span>
+                                {group.size_range && <span className={cn(SEARCH_CHIP.size, "whitespace-nowrap")}>{group.size_range}</span>}
+                                <span className={cn(SEARCH_CHIP.size, "whitespace-nowrap")}>{group.sizeCount} sizes</span>
                               </div>
                               {/* MRP shops (Settings → Sale → MRP column on) price by MRP, so it is the big price
                                   (Tausif, 26 Dec 2026); the sale price only shows small when it differs. */}
-                              <div className="flex shrink-0 flex-col items-end leading-tight">
+                              <div className="flex max-w-[55%] shrink-0 flex-col items-end text-right leading-tight">
                                 {mainMrp ? (
                                   <>
                                     <span
                                       className="text-xl font-black tabular-nums text-orange-800 dark:text-orange-300 group-data-[selected=true]:text-yellow-300"
                                       data-testid="entry-search-group-mrp"
                                     >
-                                      {formatSearchMrpList(mrps)}
+                                      {formatSearchMrpShort(mrps, mrpRangeOnly)}
                                     </span>
                                     {salePrice > 0 && !mrps.some((m) => Math.abs(m - salePrice) < 0.005) && (
                                       <span className="text-[13px] font-semibold tabular-nums text-green-800 dark:text-green-300 group-data-[selected=true]:text-green-300">

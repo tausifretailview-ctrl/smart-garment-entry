@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatSearchMrpList, formatSearchPriceRange, groupSaleBillSearchRows, isSaleWholesaleSearchOn } from "./saleBillWholesaleSearch";
+import { formatSearchMrpList, formatSearchMrpShort, formatSearchPriceRange, groupSaleBillSearchRows, isSaleWholesaleSearchOn } from "./saleBillWholesaleSearch";
 
 const row = (id: string, productId: string, name: string, color: string, size: string, price: number, stock: number, range: string, sg: string) => ({
   product: { id: productId, product_name: name, brand: "WELCOME", category: "KIDS CROCS", product_type: "goods", size_group_id: sg, size_range: range },
@@ -64,5 +64,9 @@ describe("Sale Bill wholesale search", () => {
     expect(formatSearchMrpList(g.mrps)).toBe("MRP 2845, 2945");
     expect(formatSearchMrpList([1299.5])).toBe("MRP 1299.50");
     expect(formatSearchMrpList([])).toBe("");
+    expect(formatSearchMrpShort([499.5, 549.5])).toBe("MRP 499.50, 549.50");
+    expect(formatSearchMrpShort([419.5, 449.5, 499.5, 549.5, 584.5, 599.5])).toBe("MRP 419.50–599.50 · 6 MRPs");
+    expect(formatSearchMrpShort([499.5, 549.5], true)).toBe("MRP 499.50–549.50");
+    expect(formatSearchMrpShort([499.5], true)).toBe("MRP 499.50");
   });
 });
