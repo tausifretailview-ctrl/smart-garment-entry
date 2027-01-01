@@ -2908,7 +2908,9 @@ export type Database = {
           created_at: string | null
           credit_days: number | null
           credit_limit: number | null
+          country: string | null
           customer_name: string
+          customer_group: string | null
           deleted_at: string | null
           deleted_by: string | null
           discount_percent: number | null
@@ -2919,6 +2921,7 @@ export type Database = {
           opening_balance: number | null
           organization_id: string
           pan_number: string | null
+          pincode: string | null
           phone: string | null
           points_balance: number | null
           points_redeemed: number | null
@@ -2935,6 +2938,7 @@ export type Database = {
           print_state: string | null
           salesman_employee_id: string | null
           shipping_addresses: NonNullable<Json>
+          state: string | null
           total_points_earned: number | null
           transport_details: string | null
           transporter_id: string | null
@@ -2949,7 +2953,9 @@ export type Database = {
           created_at?: string | null
           credit_days?: number | null
           credit_limit?: number | null
+          country?: string | null
           customer_name: string
+          customer_group?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
           discount_percent?: number | null
@@ -2960,6 +2966,7 @@ export type Database = {
           opening_balance?: number | null
           organization_id: string
           pan_number?: string | null
+          pincode?: string | null
           phone?: string | null
           points_balance?: number | null
           points_redeemed?: number | null
@@ -2976,6 +2983,7 @@ export type Database = {
           print_state?: string | null
           salesman_employee_id?: string | null
           shipping_addresses?: NonNullable<Json>
+          state?: string | null
           total_points_earned?: number | null
           transport_details?: string | null
           transporter_id?: string | null
@@ -2989,7 +2997,9 @@ export type Database = {
           created_at?: string | null
           credit_days?: number | null
           credit_limit?: number | null
+          country?: string | null
           customer_name?: string
+          customer_group?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
           discount_percent?: number | null
@@ -3000,6 +3010,7 @@ export type Database = {
           opening_balance?: number | null
           organization_id?: string
           pan_number?: string | null
+          pincode?: string | null
           phone?: string | null
           points_balance?: number | null
           points_redeemed?: number | null
@@ -3016,6 +3027,7 @@ export type Database = {
           print_state?: string | null
           salesman_employee_id?: string | null
           shipping_addresses?: NonNullable<Json>
+          state?: string | null
           total_points_earned?: number | null
           transport_details?: string | null
           transporter_id?: string | null

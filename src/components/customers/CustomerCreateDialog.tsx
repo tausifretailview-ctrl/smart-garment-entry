@@ -18,6 +18,15 @@ import { Plus, X } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CustomerPhoneLookupInput, type CustomerPhoneLookupRow } from "@/components/CustomerPhoneLookupInput";
 import { CustomerPrintDetailsFields } from "@/components/customers/CustomerPrintDetailsFields";
+import { CustomerAddressGroupFields } from "@/components/customers/CustomerAddressGroupFields";
+import {
+  CUSTOMER_GROUP_MAP_QUERY_KEY,
+  EMPTY_ADDRESS_GROUP,
+  customerAddressGroupPatch,
+  isMissingAddressGroupColumn,
+  stateFromGstin,
+  type CustomerAddressGroup,
+} from "@/lib/customerAddressGroup";
 import { CustomerShippingAddressesEditor } from "@/components/CustomerShippingAddressesEditor";
 import {
   CustomerCreditTermsFields,
@@ -148,6 +157,7 @@ export function CustomerCreateDialog({
 
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [printDetails, setPrintDetails] = useState<CustomerPrintDetails>(EMPTY_PRINT_DETAILS);
+  const [addressGroup, setAddressGroup] = useState<CustomerAddressGroup>(EMPTY_ADDRESS_GROUP);
   const [shippingAddresses, setShippingAddresses] = useState<CustomerShippingAddress[]>([]);
   const [creditTermsForm, setCreditTermsForm] = useState<CustomerCreditTermsForm>(EMPTY_CREDIT_TERMS_FORM);
   const [salesmanId, setSalesmanId] = useState("");
@@ -175,6 +185,7 @@ export function CustomerCreateDialog({
   const reset = () => {
     setFormData(EMPTY_FORM);
     setPrintDetails(EMPTY_PRINT_DETAILS);
+    setAddressGroup(EMPTY_ADDRESS_GROUP);
     setShippingAddresses([]);
     setCreditTermsForm(EMPTY_CREDIT_TERMS_FORM);
     setSalesmanId("");
@@ -226,6 +237,22 @@ export function CustomerCreateDialog({
         });
       } else {
         void queryClient.invalidateQueries({ queryKey: ["customer-special-days"] });
+      }
+    }
+
+    const partsPatch = customerAddressGroupPatch(addressGroup);
+    if (Object.keys(partsPatch).length > 0) {
+      const { error } = await supabase.from("customers").update(partsPatch).eq("id", customerId).eq("organization_id", orgId);
+      if (error) {
+        toast({
+          title: "State / Pin / Country / Group not saved",
+          description: isMissingAddressGroupColumn(error)
+            ? "Run SQL 245 first. The rest of the customer was saved."
+            : error.message,
+          variant: "destructive",
+        });
+      } else if (partsPatch.customer_group) {
+        void queryClient.invalidateQueries({ queryKey: [CUSTOMER_GROUP_MAP_QUERY_KEY] });
       }
     }
 
@@ -382,7 +409,12 @@ export function CustomerCreateDialog({
             {shown("gst_number") && (
               <div>
                 <FieldLabel onHide={() => setFieldHidden("gst_number", true)} htmlFor="cc-gst_number">GST Number</FieldLabel>
-                <Input id="cc-gst_number" value={formData.gst_number} onChange={(e) => set("gst_number", e.target.value)} placeholder="Enter GST number" className="h-9" />
+                <Input id="cc-gst_number" value={formData.gst_number} onChange={(e) => {
+                  const gst = e.target.value;
+                  set("gst_number", gst);
+                  const st = stateFromGstin(gst.trim());
+                  if (st) setAddressGroup((prev) => (prev.state.trim() ? prev : { ...prev, state: st }));
+                }} placeholder="Enter GST number" className="h-9" />
               </div>
             )}
             {shown("address") && (
@@ -458,6 +490,11 @@ export function CustomerCreateDialog({
             )}
           </div>
 
+          {shown("address_parts") && (
+            <HideableSection onHide={() => setFieldHidden("address_parts", true)}>
+              <CustomerAddressGroupFields value={addressGroup} onChange={setAddressGroup} orgId={orgId} idPrefix="cc-cag" compact />
+            </HideableSection>
+          )}
           {shown("print_details") && (
             <HideableSection onHide={() => setFieldHidden("print_details", true)}>
               <CustomerPrintDetailsFields

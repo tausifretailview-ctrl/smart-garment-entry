@@ -1,5 +1,16 @@
 import { pgFilterValue } from "@/lib/postgrestFilterValue";
 import { CustomerPrintDetailsFields } from "@/components/customers/CustomerPrintDetailsFields";
+import { CustomerAddressGroupFields } from "@/components/customers/CustomerAddressGroupFields";
+import {
+  CUSTOMER_ADDRESS_GROUP_COLUMNS,
+  CUSTOMER_GROUP_MAP_QUERY_KEY,
+  EMPTY_ADDRESS_GROUP,
+  customerAddressGroupPatch,
+  isMissingAddressGroupColumn,
+  readCustomerAddressGroup,
+  stateFromGstin,
+  type CustomerAddressGroup,
+} from "@/lib/customerAddressGroup";
 import {
   CUSTOMER_PRINT_COLUMNS,
   EMPTY_PRINT_DETAILS,
@@ -300,6 +311,14 @@ const CustomerMaster = () => {
   /** "Print on bill" name and address (separate state: its columns may not exist before the SQL). */
   const [printDetails, setPrintDetails] = useState<CustomerPrintDetails>(EMPTY_PRINT_DETAILS);
   const editingPrintDetailsRef = useRef<CustomerPrintDetails>(EMPTY_PRINT_DETAILS);
+  const [addressGroup, setAddressGroup] = useState<CustomerAddressGroup>(EMPTY_ADDRESS_GROUP);
+  const editingAddressGroupRef = useRef<CustomerAddressGroup>(EMPTY_ADDRESS_GROUP);
+  /** Typing a GST number fills a blank State from its first two digits. */
+  const changeGstNumber = (gst: string) => {
+    setFormData((prev) => ({ ...prev, gst_number: gst }));
+    const st = stateFromGstin(gst.trim());
+    if (st) setAddressGroup((prev) => (prev.state.trim() ? prev : { ...prev, state: st }));
+  };
   const [shippingAddresses, setShippingAddresses] = useState<CustomerShippingAddress[]>([]);
   const editingShippingAddressesRef = useRef<CustomerShippingAddress[]>([]);
   const [showLegacyImport, setShowLegacyImport] = useState(false);
@@ -784,6 +803,7 @@ const CustomerMaster = () => {
         ...customerTransporterPatch(data.transporter_id),
         ...(ownCustomersRule ? customerSalesmanPatch(salesmanId) : {}),
         ...customerPrintDetailsPatch(printDetails),
+        ...customerAddressGroupPatch(addressGroup),
       };
       if (enablePointsSystem) {
         customerData.points_balance = pointsBalance;
@@ -793,7 +813,10 @@ const CustomerMaster = () => {
         .insert([customerData])
         .select("id")
         .single();
-      if (error) throw error;
+      if (error) {
+        if (isMissingAddressGroupColumn(error)) throw new Error("State / Pin Code / Country / Group need SQL 245 run first. Clear those boxes to save now.");
+        throw error;
+      }
       if (inserted?.id) {
         await saveCustomerSpecialDays(inserted.id, data, { birthday: "", anniversary: "" });
         await saveShippingAddresses(inserted.id, shippingAddresses);
@@ -818,6 +841,7 @@ const CustomerMaster = () => {
       queryClient.invalidateQueries({ queryKey: ["customers-count"] });
       queryClient.invalidateQueries({ queryKey: ["customer-segment-counts"] });
       invalidateCustomers(currentOrganization?.id);
+      queryClient.invalidateQueries({ queryKey: [CUSTOMER_GROUP_MAP_QUERY_KEY] });
       if (allowManualPoints && parseCustomerPointsInput(variables.points_balance) > 0) {
         invalidateCustomerPointsRelatedQueries(queryClient, {
           organizationId: currentOrganization?.id,
@@ -869,6 +893,7 @@ const CustomerMaster = () => {
         ...customerTransporterPatch(data.transporter_id, editingTransporterRef.current),
         ...(ownCustomersRule ? customerSalesmanPatch(salesmanId, editingSalesmanRef.current) : {}),
         ...customerPrintDetailsPatch(printDetails, editingPrintDetailsRef.current),
+        ...customerAddressGroupPatch(addressGroup, editingAddressGroupRef.current),
       };
       if (allowManualPoints) {
         customerData.points_balance = nextPoints;
@@ -878,7 +903,10 @@ const CustomerMaster = () => {
         .update(customerData)
         .eq("id", id)
         .eq("organization_id", currentOrganization.id);
-      if (error) throw error;
+      if (error) {
+        if (isMissingAddressGroupColumn(error)) throw new Error("State / Pin Code / Country / Group need SQL 245 run first. Clear those boxes to save now.");
+        throw error;
+      }
       await saveCustomerSpecialDays(id, data, editingSpecialDaysRef.current);
       await saveShippingAddresses(id, shippingAddresses);
       await saveCustomerCreditTerms(id, creditTerms);
@@ -906,6 +934,7 @@ const CustomerMaster = () => {
         organizationId: currentOrganization?.id,
         customerId: variables.id,
       });
+      queryClient.invalidateQueries({ queryKey: [CUSTOMER_GROUP_MAP_QUERY_KEY] });
       toast({ title: "Customer updated successfully" });
       resetForm();
       setIsDialogOpen(false);
@@ -976,6 +1005,8 @@ const CustomerMaster = () => {
     editingShippingAddressesRef.current = [];
     setPrintDetails(EMPTY_PRINT_DETAILS);
     editingPrintDetailsRef.current = EMPTY_PRINT_DETAILS;
+    setAddressGroup(EMPTY_ADDRESS_GROUP);
+    editingAddressGroupRef.current = EMPTY_ADDRESS_GROUP;
     setCreditTermsForm(EMPTY_CREDIT_TERMS_FORM);
     setSalesmanId("");
     editingSalesmanRef.current = "";
@@ -1032,6 +1063,8 @@ const CustomerMaster = () => {
     setSalesmanId("");
     editingPrintDetailsRef.current = EMPTY_PRINT_DETAILS;
     setPrintDetails(EMPTY_PRINT_DETAILS);
+    editingAddressGroupRef.current = EMPTY_ADDRESS_GROUP;
+    setAddressGroup(EMPTY_ADDRESS_GROUP);
     setShippingAddresses([]);
     editingShippingAddressesRef.current = [];
     setIsDialogOpen(true);
@@ -1077,6 +1110,19 @@ const CustomerMaster = () => {
           const loaded = readCustomerPrintDetails(data);
           editingPrintDetailsRef.current = loaded;
           setPrintDetails(loaded);
+        });
+      // State / pin / country / group loaded on their own too (works before SQL 245 is run).
+      void supabase
+        .from("customers")
+        .select(CUSTOMER_ADDRESS_GROUP_COLUMNS as any)
+        .eq("id", customer.id)
+        .eq("organization_id", currentOrganization.id)
+        .maybeSingle()
+        .then(({ data, error }) => {
+          if (error || !data) return;
+          const loaded = readCustomerAddressGroup(data);
+          editingAddressGroupRef.current = loaded;
+          setAddressGroup(loaded);
         });
       if (ownCustomersRule) {
         void supabase
@@ -2000,9 +2046,10 @@ const CustomerMaster = () => {
               <DialogTitle>{editingCustomer ? "Edit Customer" : "Add New Customer"}</DialogTitle>
             </DialogHeader>
             <form onSubmit={handleSubmit} onKeyDown={handleEnterToNextField} className="space-y-4">
-              <div><Label htmlFor="m-phone">Mobile Number</Label><Input id="m-phone" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} autoFocus placeholder="Mobile (optional) · foreign: +country code" /></div>
-              <div><Label htmlFor="m-name">Customer Name</Label><Input id="m-name" value={formData.customer_name} onChange={(e) => setFormData({ ...formData, customer_name: e.target.value })} placeholder="Enter customer name" /></div>
-              <div><Label htmlFor="m-address">Address</Label><Textarea id="m-address" value={formData.address} onChange={(e) => setFormData({ ...formData, address: e.target.value })} /></div>
+              <div><Label htmlFor="m-name">Customer Name</Label><Input id="m-name" value={formData.customer_name} onChange={(e) => setFormData({ ...formData, customer_name: e.target.value })} autoFocus placeholder="Enter customer name" /></div>
+              <div><Label htmlFor="m-phone">Mobile Number</Label><Input id="m-phone" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} placeholder="Mobile (optional) · foreign: +country code" /></div>
+              <div><Label htmlFor="m-address">Address</Label><Textarea id="m-address" value={formData.address} onChange={(e) => setFormData({ ...formData, address: e.target.value })} placeholder="Building, street, area, city" /></div>
+              <CustomerAddressGroupFields value={addressGroup} onChange={setAddressGroup} orgId={currentOrganization?.id} idPrefix="m-cag" />
               <CustomerPrintDetailsFields
                 key={editingCustomer?.id ?? "new"}
                 idPrefix="m-print"
@@ -2012,7 +2059,7 @@ const CustomerMaster = () => {
                 customerAddress={formData.address}
               />
               <CustomerShippingAddressesEditor value={shippingAddresses} onChange={setShippingAddresses} />
-              <div><Label htmlFor="m-gst">GST Number</Label><Input id="m-gst" value={formData.gst_number} onChange={(e) => setFormData({ ...formData, gst_number: e.target.value })} /></div>
+              <div><Label htmlFor="m-gst">GST Number</Label><Input id="m-gst" value={formData.gst_number} onChange={(e) => changeGstNumber(e.target.value)} /></div>
               <div>
                 <Label htmlFor="m-transporter">Transporter</Label>
                 <TransporterSelect
@@ -2265,14 +2312,14 @@ const CustomerMaster = () => {
                     <DialogTitle>{editingCustomer ? "Edit Customer" : "Add New Customer"}</DialogTitle>
                   </DialogHeader>
                   <form onSubmit={handleSubmit} onKeyDown={handleEnterToNextField} className="space-y-3">
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      <div>
-                        <Label htmlFor="phone" className="text-xs">Mobile Number</Label>
-                        <Input id="phone" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} autoFocus placeholder="Optional · foreign: +971 50 123 4567" className="h-9" />
+                    <div className="grid grid-cols-2 sm:grid-cols-[2fr_1fr_1fr_1fr] gap-3">
+                      <div className="col-span-2 sm:col-span-1">
+                        <Label htmlFor="customer_name" className="text-xs">Customer Name</Label>
+                        <Input id="customer_name" value={formData.customer_name} onChange={(e) => setFormData({ ...formData, customer_name: e.target.value })} autoFocus placeholder="Customer / firm name" className="h-9" />
                       </div>
                       <div>
-                        <Label htmlFor="customer_name" className="text-xs">Customer Name</Label>
-                        <Input id="customer_name" value={formData.customer_name} onChange={(e) => setFormData({ ...formData, customer_name: e.target.value })} placeholder="Optional" className="h-9" />
+                        <Label htmlFor="phone" className="text-xs">Mobile Number</Label>
+                        <Input id="phone" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} placeholder="Optional · foreign: +971…" className="h-9" />
                       </div>
                       <div>
                         <Label htmlFor="email" className="text-xs">Email</Label>
@@ -2280,13 +2327,14 @@ const CustomerMaster = () => {
                       </div>
                       <div>
                         <Label htmlFor="gst_number" className="text-xs">GST Number</Label>
-                        <Input id="gst_number" value={formData.gst_number} onChange={(e) => setFormData({ ...formData, gst_number: e.target.value })} className="h-9" />
+                        <Input id="gst_number" value={formData.gst_number} onChange={(e) => changeGstNumber(e.target.value)} className="h-9" />
                       </div>
                     </div>
                     <div>
                       <Label htmlFor="address" className="text-xs">Address</Label>
-                      <Textarea id="address" value={formData.address} onChange={(e) => setFormData({ ...formData, address: e.target.value })} className="min-h-[60px]" />
+                      <Textarea id="address" value={formData.address} onChange={(e) => setFormData({ ...formData, address: e.target.value })} placeholder="Building, street, area, city" className="min-h-[60px]" />
                     </div>
+                    <CustomerAddressGroupFields value={addressGroup} onChange={setAddressGroup} orgId={currentOrganization?.id} idPrefix="cag" compact />
                     <CustomerPrintDetailsFields
                       key={editingCustomer?.id ?? "new"}
                       value={printDetails}
