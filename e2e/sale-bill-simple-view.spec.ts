@@ -46,7 +46,7 @@ for (const width of [1366, 1600, 1820]) {
 
     // Company name sits just before Home, and the top bar still fits the screen.
     const company = page.getByTestId("sale-shortcut-company").filter({ visible: true });
-    await expect(company).toHaveText(e2eOrganization.name);
+    await expect(company).toHaveText(String(e2eOrganization.name));
     const home = (await page.getByTestId("sale-shortcut-home").filter({ visible: true }).boundingBox())!;
     const companyBox = (await company.boundingBox())!;
     expect(companyBox.x + companyBox.width).toBeLessThanOrEqual(home.x);
