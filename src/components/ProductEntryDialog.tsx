@@ -877,6 +877,8 @@ export const ProductEntryDialog = ({
   const [disabledSizes, setDisabledSizes] = useState<Set<string>>(new Set());
   const [customSizes, setCustomSizes] = useState<string[]>([]);
   const [customSizeInput, setCustomSizeInput] = useState("");
+  /** Purchase Add New Product: more size groups picked after the first one (their sizes live in customSizes). */
+  const [extraSizeGroupIds, setExtraSizeGroupIds] = useState<string[]>([]);
   const autoBarcodePending = useRef(false);
   const prevPurchaseQtyTotalRef = useRef(0);
   const restoredVariantLockRef = useRef<{
@@ -2400,7 +2402,19 @@ export const ProductEntryDialog = ({
         sizes: sizesArray,
       };
       setSizeGroups(prev => [...prev, newGroup]);
-      setFormData(prev => ({ ...prev, size_group_id: data.id }));
+      const currentPrimary = resolveSizeGroup(formData.size_group_id);
+      if (hideOpeningQty && currentPrimary && currentPrimary.id !== NO_SIZE_GROUP) {
+        // Purchase form: a group made while one is already picked is added beside it.
+        const have = new Set([...(currentPrimary.sizes ?? []), ...customSizes]);
+        const added = sizesArray.filter((sz) => !have.has(sz));
+        setExtraSizeGroupIds((prev) => [...prev, data.id]);
+        if (added.length > 0) {
+          setCustomSizes((prev) => [...prev, ...added]);
+          setSelectedSizes((prev) => [...prev, ...added.filter((sz) => !prev.includes(sz))]);
+        }
+      } else {
+        setFormData(prev => ({ ...prev, size_group_id: data.id }));
+      }
       
       setNewSizeGroup({ group_name: "", sizes: "" });
       setShowCreateSizeGroup(false);
@@ -3319,6 +3333,88 @@ export const ProductEntryDialog = ({
         variant: "destructive",
       });
     }
+  };
+
+  /** Extra size groups still in use: every size of the group is on the product (primary group or custom sizes). */
+  const activeExtraSizeGroups = (): SizeGroup[] => {
+    const primary = resolveSizeGroup(formData.size_group_id);
+    if (!primary || primary.id === NO_SIZE_GROUP) return [];
+    const have = new Set([...(primary.sizes ?? []), ...customSizes]);
+    return extraSizeGroupIds
+      .filter((id) => id !== primary.id)
+      .map((id) => sizeGroups.find((g) => g.id === id))
+      .filter((g): g is SizeGroup => !!g && (g.sizes ?? []).length > 0 && g.sizes.every((s) => have.has(s)));
+  };
+
+  /** Pick a size group on the purchase Add New Product form. First pick = main group; later picks add their sizes. */
+  const handlePurchaseSizeGroupPick = (value: string) => {
+    const primary = resolveSizeGroup(formData.size_group_id);
+    const startFresh = () => {
+      setExtraSizeGroupIds([]);
+      setCustomSizes([]);
+      setFormData((prev) => ({ ...prev, size_group_id: value }));
+      const group = resolveSizeGroup(value);
+      setSelectedSizes(group ? [...group.sizes] : []);
+      if (hideOpeningQty) {
+        setVariants([]);
+        setShowVariants(false);
+      }
+    };
+    if (!primary || value === NO_SIZE_GROUP || primary.id === NO_SIZE_GROUP) {
+      startFresh();
+      return;
+    }
+    if (value === primary.id || activeExtraSizeGroups().some((g) => g.id === value)) return;
+    const group = sizeGroups.find((g) => g.id === value);
+    if (!group) return;
+    const have = new Set([...(primary.sizes ?? []), ...customSizes]);
+    const added = (group.sizes ?? []).filter((s) => !have.has(s));
+    setExtraSizeGroupIds((prev) => [...prev.filter((id) => id !== value), value]);
+    if (added.length > 0) {
+      setCustomSizes((prev) => [...prev, ...added]);
+      setSelectedSizes((prev) => [...prev, ...added.filter((s) => !prev.includes(s))]);
+    }
+  };
+
+  /** Remove a picked size group chip. Removing the main group makes the next picked group the main one. */
+  const handlePurchaseSizeGroupRemove = (groupId: string) => {
+    const primary = resolveSizeGroup(formData.size_group_id);
+    if (!primary) return;
+    const extras = activeExtraSizeGroups();
+    if (groupId === primary.id) {
+      if (extras.length === 0) {
+        setFormData((prev) => ({ ...prev, size_group_id: "" }));
+        setSelectedSizes([]);
+        setCustomSizes([]);
+        setExtraSizeGroupIds([]);
+        if (hideOpeningQty) {
+          setVariants([]);
+          setShowVariants(false);
+        }
+        return;
+      }
+      const [next, ...rest] = extras;
+      const keep = new Set([...next.sizes, ...rest.flatMap((g) => g.sizes)]);
+      const handTyped = customSizes.filter((s) => !primary.sizes.includes(s) && !keep.has(s));
+      const extraGroupSizes = rest.flatMap((g) => g.sizes).filter((s) => !next.sizes.includes(s));
+      setCustomSizes([...new Set([...extraGroupSizes, ...handTyped])]);
+      setExtraSizeGroupIds(rest.map((g) => g.id));
+      setFormData((prev) => ({ ...prev, size_group_id: next.id }));
+      setSelectedSizes((prev) => prev.filter((s) => !primary.sizes.includes(s) || keep.has(s)));
+      return;
+    }
+    const removed = extras.find((g) => g.id === groupId);
+    setExtraSizeGroupIds((prev) => prev.filter((id) => id !== groupId));
+    if (!removed) return;
+    const stillUsed = new Set([...primary.sizes, ...extras.filter((g) => g.id !== groupId).flatMap((g) => g.sizes)]);
+    const drop = new Set(removed.sizes.filter((s) => !stillUsed.has(s)));
+    setCustomSizes((prev) => prev.filter((s) => !drop.has(s)));
+    setSelectedSizes((prev) => prev.filter((s) => !drop.has(s)));
+    setDisabledSizes((prev) => {
+      const next = new Set(prev);
+      drop.forEach((s) => next.delete(s));
+      return next;
+    });
   };
 
   const handleAddColor = (raw: string = colorInput) => {
@@ -4537,27 +4633,32 @@ export const ProductEntryDialog = ({
                         <Label className={purchaseTypography.fieldLabel}>Size Group</Label>
                         <div className="flex gap-1.5 items-center">
                           <Select
-                            value={formData.size_group_id}
-                            onValueChange={(value) => {
-                              setFormData((prev) => ({ ...prev, size_group_id: value }));
-                              const group = resolveSizeGroup(value);
-                              setSelectedSizes(group ? [...group.sizes] : []);
-                              if (hideOpeningQty) {
-                                setVariants([]);
-                                setShowVariants(false);
-                              }
-                            }}
+                            value={formData.size_group_id && formData.size_group_id !== NO_SIZE_GROUP ? "" : formData.size_group_id}
+                            onValueChange={handlePurchaseSizeGroupPick}
                           >
                             <SelectTrigger id="size_group_id" className="flex-1 h-10 text-[16px] font-semibold" onKeyDown={handleSelectEnterAsTab}>
-                              <SelectValue placeholder="Select size group" />
+                              <SelectValue
+                                placeholder={
+                                  formData.size_group_id && formData.size_group_id !== NO_SIZE_GROUP
+                                    ? "Add more size group…"
+                                    : "Select size group"
+                                }
+                              />
                             </SelectTrigger>
                             <SelectContent className={purchaseTypography.selectContent}>
-                              <SelectItem value={NO_SIZE_GROUP}>None (no sizes)</SelectItem>
-                              {sizeGroups.map((group) => (
-                                <SelectItem key={group.id} value={group.id}>
-                                  {group.group_name} ({group.sizes.join(", ")})
-                                </SelectItem>
-                              ))}
+                              {!(formData.size_group_id && formData.size_group_id !== NO_SIZE_GROUP) && (
+                                <SelectItem value={NO_SIZE_GROUP}>None (no sizes)</SelectItem>
+                              )}
+                              {(() => {
+                                const picked = new Set([formData.size_group_id, ...activeExtraSizeGroups().map((g) => g.id)]);
+                                return sizeGroups
+                                  .filter((group) => !picked.has(group.id))
+                                  .map((group) => (
+                                    <SelectItem key={group.id} value={group.id}>
+                                      {group.group_name} ({group.sizes.join(", ")})
+                                    </SelectItem>
+                                  ));
+                              })()}
                             </SelectContent>
                           </Select>
                           <Button type="button" variant="outline" onClick={() => setShowCreateSizeGroup(true)} className="h-10 text-[15px] px-2.5 shrink-0">
@@ -4576,7 +4677,29 @@ export const ProductEntryDialog = ({
                             </button>
                           </p>
                         )}
-                        <div className="pe-spacer min-h-[1.75rem]" aria-hidden />
+                        <div className="purchase-size-group-chips min-h-[1.75rem] flex flex-wrap gap-1 pt-0.5">
+                          {(() => {
+                            const primary = formData.size_group_id ? resolveSizeGroup(formData.size_group_id) : undefined;
+                            if (!primary) return null;
+                            return [primary, ...activeExtraSizeGroups()].map((group) => (
+                              <span
+                                key={group.id}
+                                title={group.sizes.join(", ")}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary/10 text-primary text-[13px] font-semibold border border-primary/20"
+                              >
+                                {group.id === NO_SIZE_GROUP ? "None (no sizes)" : `${group.group_name} (${group.sizes.join(", ")})`}
+                                <button
+                                  type="button"
+                                  onClick={() => handlePurchaseSizeGroupRemove(group.id)}
+                                  className="hover:text-destructive"
+                                  aria-label={`Remove size group ${group.group_name}`}
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </span>
+                            ));
+                          })()}
+                        </div>
                       </div>
                     </div>
                   )}
