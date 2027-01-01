@@ -97,6 +97,8 @@ interface Employee {
   leads_app_see_all?: boolean;
   /** Highest discount % on a quotation from the app; null = no limit. */
   leads_app_max_discount?: number | null;
+  /** SQL 243: devices that may use this Field Sales login (1 = his own phone only). */
+  field_sales_max_devices?: number | null;
 }
 
 /** Leads app options of the employee being edited (discount as typed). */
@@ -134,6 +136,9 @@ const EmployeeMaster = () => {
     (shopSettings as { sale_settings?: unknown } | null | undefined)?.sale_settings,
   );
   const [allCustomers, setAllCustomers] = useState(false);
+  // Field Sales "Phones allowed" (SQL 243). Kept out of formData and sent only when it is, or
+  // was, more than 1, so shops without SQL 243 can still save.
+  const [maxDevices, setMaxDevices] = useState(1);
   // Production app (manufacturing staff page): shown only while Manufacturer ERP is on. Kept
   // out of formData so shops without SQL 179 never send these columns.
   const mfgOn = useManufacturerERP().enabled;
@@ -313,6 +318,9 @@ const EmployeeMaster = () => {
     joining_date: data.joining_date || null,
     user_id: data.user_id || null,
     ...(ownCustomersRule ? { field_sales_all_customers: data.field_sales_access && allCustomers } : {}),
+    ...(maxDevices > 1 || (editingEmployee?.field_sales_max_devices ?? 1) > 1
+      ? { field_sales_max_devices: data.field_sales_access ? maxDevices : 1 }
+      : {}),
     // Sent only when there is something to save (turned on, or turned off after it was on),
     // so a shop that has not run SQL 179 can still save its employees.
     ...(mfgOn && (mfgAccess || editingEmployee?.mfg_app_access === true)
@@ -334,7 +342,9 @@ const EmployeeMaster = () => {
   });
   /** SQL 179 / 201 / 233 not run yet: say so instead of the raw "column does not exist". */
   const saveError = (error: { message?: string; code?: string }) =>
-    isMissingLeadsAppSql(error) ? new Error(SQL233_HINT) : isMissingMfgAccessColumn(error) ? new Error(SQL179_HINT) : isMissingDispatchAppSql(error) ? new Error(SQL201_HINT) : error;
+    /field_sales_max_devices/i.test(String(error?.message ?? ""))
+      ? new Error("Run SQL 243 (Field Sales on more devices) in the database to allow more than 1 phone.")
+      : isMissingLeadsAppSql(error) ? new Error(SQL233_HINT) : isMissingMfgAccessColumn(error) ? new Error(SQL179_HINT) : isMissingDispatchAppSql(error) ? new Error(SQL201_HINT) : error;
 
   const createEmployee = useMutation({
     mutationFn: async (data: typeof formData) => {
@@ -500,6 +510,7 @@ const EmployeeMaster = () => {
     setLoginPassword("");
     setFormData({ employee_name: "", phone: "", email: "", address: "", designation: "", joining_date: "", status: "active", field_sales_access: false, user_id: "", commission_percent: 1 });
     setAllCustomers(false);
+    setMaxDevices(1);
     setMfgAccess(false);
     setMfgProc(NO_MFG_PROCESS_ACCESS);
     setDispatchAccess(false);
@@ -565,6 +576,7 @@ const EmployeeMaster = () => {
       commission_percent: employee.commission_percent ?? 1,
     });
     setAllCustomers(employee.field_sales_all_customers === true);
+    setMaxDevices(Math.min(5, Math.max(1, Number(employee.field_sales_max_devices) || 1)));
     setMfgAccess(employee.mfg_app_access === true);
     setMfgProc(employee.mfg_app_access === true ? parseMfgProcessAccess(employee.mfg_processes) : NO_MFG_PROCESS_ACCESS);
     setDispatchAccess(employee.dispatch_app_access === true);
@@ -1208,6 +1220,34 @@ const EmployeeMaster = () => {
                         <p className="text-sm text-muted-foreground mt-1">
                           Pick an existing login, or create one with the mobile number below
                         </p>
+                      </div>
+                    )}
+                    {formData.field_sales_access && (
+                      <div
+                        className="flex items-center justify-between gap-3 p-3 border rounded-lg bg-muted/50 sm:col-span-2"
+                        data-testid="employee-field-sales-devices"
+                      >
+                        <div className="space-y-0.5">
+                          <Label htmlFor="field_sales_max_devices" className="text-base font-medium">
+                            Phones allowed
+                          </Label>
+                          <p className="text-sm text-muted-foreground">
+                            Field Sales app on his phone plus an iPad or extra mobile with the same login. Live location
+                            comes only from his first (main) phone.
+                          </p>
+                        </div>
+                        <Select value={String(maxDevices)} onValueChange={(v) => setMaxDevices(Number(v) || 1)}>
+                          <SelectTrigger id="field_sales_max_devices" className="w-20 shrink-0">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {[1, 2, 3, 4, 5].map((n) => (
+                              <SelectItem key={n} value={String(n)}>
+                                {n}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       </div>
                     )}
                     {formData.field_sales_access && ownCustomersRule && (

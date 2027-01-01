@@ -134,8 +134,16 @@ export function fieldSalesDeviceLabel(userAgent: string, isNativeApp: boolean): 
 }
 
 export type FieldSalesDeviceClaim =
-  | { status: "ok" }
-  | { status: "other_device"; deviceLabel: string | null; boundAt: string | null; lastSeenAt: string | null }
+  /** `extra`: an extra device of the login (SQL 243, Employee Master "Phones allowed"): orders yes, location no. */
+  | { status: "ok"; extra?: boolean }
+  | {
+      status: "other_device";
+      deviceLabel: string | null;
+      boundAt: string | null;
+      lastSeenAt: string | null;
+      /** SQL 243: how many devices the login may use (1 = main phone only). */
+      maxDevices?: number | null;
+    }
   /** Not a field sales login, or SQL 116 not run yet: nothing to check. */
   | { status: "not_checked" };
 
@@ -170,14 +178,22 @@ export async function claimFieldSalesDevice(
 }
 
 function parseClaim(data: unknown): FieldSalesDeviceClaim {
-  const row = (data ?? {}) as { status?: string; device_label?: string | null; bound_at?: string | null; last_seen_at?: string | null };
-  if (row.status === "ok") return { status: "ok" };
+  const row = (data ?? {}) as {
+    status?: string;
+    extra?: boolean;
+    device_label?: string | null;
+    bound_at?: string | null;
+    last_seen_at?: string | null;
+    max_devices?: number | null;
+  };
+  if (row.status === "ok") return row.extra === true ? { status: "ok", extra: true } : { status: "ok" };
   if (row.status === "other_device") {
     return {
       status: "other_device",
       deviceLabel: row.device_label ?? null,
       boundAt: row.bound_at ?? null,
       lastSeenAt: row.last_seen_at ?? null,
+      ...(typeof row.max_devices === "number" ? { maxDevices: row.max_devices } : {}),
     };
   }
   return { status: "not_checked" };

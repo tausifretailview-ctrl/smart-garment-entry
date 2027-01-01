@@ -64,6 +64,19 @@ describe("claimFieldSalesDevice", () => {
     });
   });
 
+  it("extra device (SQL 243): ok, marked extra", async () => {
+    await expect(call({ data: { status: "ok", extra: true }, error: null }).run()).resolves.toEqual({ status: "ok", extra: true });
+    await expect(call({ data: { status: "ok" }, error: null }).run()).resolves.toEqual({ status: "ok" });
+  });
+
+  it("another phone, all devices used (SQL 243): says how many are allowed", async () => {
+    const { run } = call({
+      data: { status: "other_device", device_label: "iPad · browser", bound_at: null, last_seen_at: null, max_devices: 2 },
+      error: null,
+    });
+    await expect(run()).resolves.toMatchObject({ status: "other_device", maxDevices: 2 });
+  });
+
   it("not a field sales login, or no answer: nothing to check", async () => {
     await expect(call({ data: { status: "not_field_sales" }, error: null }).run()).resolves.toEqual({ status: "not_checked" });
     await expect(call({ data: null, error: null }).run()).resolves.toEqual({ status: "not_checked" });

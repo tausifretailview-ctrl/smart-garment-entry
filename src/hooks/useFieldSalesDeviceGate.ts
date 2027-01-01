@@ -73,8 +73,12 @@ export function useFieldSalesDeviceGate(opts: { organizationId?: string | null; 
   else if (query.isError) state = readLastDeviceClaim(organizationId, userId) ?? "not_checked";
   else state = readLastDeviceClaim(organizationId, userId) === "other_device" ? "other_device" : "checking";
 
+  // SQL 243: an extra device (iPad, second mobile) takes orders but sends no location.
+  const extra = state === "ok" && query.data?.claim.status === "ok" && query.data.claim.extra === true;
+
   return {
     state,
+    extra,
     claim: query.data?.claim ?? null,
     // The id location points are sent with: the one the server accepted (offline: this phone's id).
     deviceId: query.data?.deviceId ?? ids?.id ?? null,
