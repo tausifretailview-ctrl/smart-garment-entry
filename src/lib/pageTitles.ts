@@ -130,6 +130,7 @@ export const PAGE_TITLE_CONFIG: Record<string, { label: string; icon: string }> 
   website: { label: "Website", icon: "Store" },
   "amazon-sync": { label: "Amazon Sync", icon: "Store" },
   backup: { label: "Backup", icon: "Database" },
+  "sale-settings": { label: "Sale Settings", icon: "Settings" },
   profile: { label: "Profile", icon: "UserCheck" },
   "audit-log": { label: "Activity Log", icon: "History" },
   "user-rights": { label: "User Rights", icon: "UserCheck" },
