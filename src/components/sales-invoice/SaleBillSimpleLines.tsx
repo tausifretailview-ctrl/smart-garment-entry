@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useMemo, useState } from "react";
 import { ListOrdered, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -22,14 +22,8 @@ type Props = {
   orderLines?: readonly SaleOrderLineQty[] | null;
 };
 
-/** Order match colours (same as the Size wise view): green = as ordered, red = short / extra. */
-const TONE_SIZE: Record<OrderTone, string> = {
-  match: "border-emerald-500 ring-1 ring-emerald-400",
-  short: "border-red-500 ring-1 ring-red-400",
-  extra: "border-red-500 ring-1 ring-red-400",
-};
-const TONE_QTY: Record<OrderTone, string> = { match: "bg-emerald-50 text-emerald-800", short: "bg-red-50 text-red-700", extra: "bg-red-50 text-red-700" };
-const TONE_TEXT: Record<OrderTone, string> = { match: "text-emerald-700", short: "text-red-600", extra: "text-red-600" };
+/** Order match colours: green = as ordered, red = short / extra. */
+const QTY_TONE: Record<OrderTone, string> = { match: "text-emerald-700", short: "text-red-700", extra: "text-red-700" };
 const TONE_PILL: Record<OrderTone, string> = { match: "bg-emerald-600", short: "bg-red-600", extra: "bg-red-600" };
 
 const money = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -50,11 +44,13 @@ const NUM_BOX =
 /**
  * Sale Bill → Simple view (Dec 2026): the look of the offline Windows wholesale software some
  * shops are used to. One row per article (product at one rate); each colour on its own line in
- * the row with size | qty boxes. Qty, rate and Disc % change the bill's lines through the same
+ * the row with its sizes as "6/1, 7/2" text. Qty, rate and Disc % change the bill's lines through the same
  * handlers as the other views. Turned on per shop in Settings → Sale → "Sale Bill lines view".
  */
 export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, showMrp, showDiscPercent, showGst, actions, orderLines }: Props) {
   const bill = useMemo(() => buildSimpleBill(lines), [lines]);
+  // Row the user clicked or is typing in: the whole row is shaded (Tausif, 1 Jan 2027).
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   // Simple rows' colour lines are the size wise rows, so the size wise order match is reused.
   const order = useMemo(() => (orderLines ? buildSizeGridOrderView(buildSizeGrid(lines), lines, orderLines) : null), [lines, orderLines]);
   const notOnBill =
@@ -66,7 +62,7 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
           .join(" · ")}
       </p>
     ) : null;
-  const colCount = 2 + (showMrp ? 1 : 0) + 3 + (showGst ? 1 : 0) + (showDiscPercent ? 1 : 0) + 2;
+  const colCount = 2 + (showMrp ? 2 : 0) + 3 + (showGst ? 1 : 0) + (showDiscPercent ? 1 : 0) + 2;
 
   if (bill.rows.length === 0) {
     return (
@@ -91,6 +87,7 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
         <col />
         <col style={{ width: 76 }} />
         <col style={{ width: 108 }} />
+        {showMrp ? <col style={{ width: 96 }} /> : null}
         {showGst ? <col style={{ width: 80 }} /> : null}
         {showDiscPercent ? <col style={{ width: 80 }} /> : null}
         <col style={{ width: 128 }} />
@@ -104,6 +101,11 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
           <th className={cn(TH, "text-left")}>Colour &amp; size / qty</th>
           <th className={cn(TH, "text-center")}>Qty</th>
           <th className={cn(TH, "text-right")}>Rate</th>
+          {showMrp ? (
+            <th className={cn(TH, "text-right")} title="Markdown to customer: how much % the Rate is below MRP">
+              MRP Diff
+            </th>
+          ) : null}
           {showGst ? <th className={cn(TH, "text-center")}>GST</th> : null}
           {showDiscPercent ? <th className={cn(TH, "text-right")}>Disc %</th> : null}
           <th className={cn(TH, "bg-blue-700 text-right")}>Amount</th>
@@ -115,7 +117,10 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
           <tr
             key={row.reactKey}
             data-testid="sale-simple-row"
-            className={cn("group transition-colors hover:bg-blue-50 focus-within:bg-blue-100/70", i % 2 === 0 ? "bg-white" : "bg-slate-50")}
+            data-row-selected={selectedKey === row.reactKey ? "true" : undefined}
+            onPointerDown={() => setSelectedKey(row.reactKey)}
+            onFocusCapture={() => setSelectedKey(row.reactKey)}
+            className={cn("group transition-colors hover:bg-blue-50", i % 2 === 0 ? "bg-white" : "bg-slate-50")}
           >
             <td className={cn(TD, "text-center text-[14px] font-semibold text-slate-500")}>{i + 1}</td>
             <td className={cn(TD, "text-[14px] font-bold leading-tight text-slate-900")}>{row.productName}</td>
@@ -128,25 +133,30 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
                   // Sizes the order has for this colour that are not on the bill yet.
                   const orderOnly = oc ? Object.entries(oc).filter(([, v]) => v.orderOnly) : [];
                   return (
-                  <div key={c.key} className="flex flex-wrap items-center gap-1" data-testid="sale-simple-colour">
-                    <span className="min-w-[4.5rem] rounded border border-violet-300 bg-violet-50 px-1.5 py-1 text-[13px] font-extrabold uppercase leading-none text-violet-800">
-                      {c.color || "—"}
+                  <div key={c.key} className="flex flex-wrap items-baseline gap-y-0.5" data-testid="sale-simple-colour">
+                    <span className="mr-2 text-[14px] font-extrabold uppercase leading-6 text-violet-800">
+                      {c.color || "—"}-
                     </span>
-                    {c.sizes.map((s) => {
+                    {c.sizes.map((s, si) => {
                       const one = s.cell.lineIds.length === 1;
                       const o = oc?.[s.key];
+                      const qtyText = s.cell.qty ? plain(s.cell.qty) : "";
+                      // Old Windows software look (Tausif, 1 Jan 2027): plain "6/1, 7/2" text,
+                      // no boxes. The qty after "/" is still typed into; order match = text colour.
+                      const qtyTone = o ? QTY_TONE[o.tone] : "text-blue-700";
                       return (
                         <span
                           key={s.key}
                           className={cn(
-                            "inline-flex items-stretch overflow-hidden rounded border text-[14px] leading-none",
-                            o ? TONE_SIZE[o.tone] : "border-slate-300",
+                            "inline-flex items-baseline whitespace-nowrap text-[15px] leading-6",
+                            o && o.tone !== "match" && "rounded-sm bg-red-50 px-0.5",
                           )}
                           title={o ? orderCellNote(o) : undefined}
                           data-order-tone={o?.tone}
                           data-testid={`sale-simple-size-${s.key}`}
                         >
-                          <span className="flex items-center bg-slate-200 px-1.5 font-bold text-slate-800">{s.label}</span>
+                          <span className="font-bold text-slate-800">{s.label}</span>
+                          <span className="px-px font-bold text-slate-400">/</span>
                           {one ? (
                             <input
                               type="number"
@@ -157,41 +167,42 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
                               onChange={(e) => actions.handleQtyInputChange(s.cell.lineIds[0], e.target.value)}
                               onBlur={() => actions.handleQtyInputBlur(s.cell.lineIds[0])}
                               onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                              style={{ width: `calc(${Math.max(1, qtyText.length)}ch + 2px)` }}
                               className={cn(
-                                "h-[26px] w-9 px-1 text-center text-[15px] font-black outline-none focus:bg-amber-50 focus:ring-1 focus:ring-inset focus:ring-amber-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
-                                o ? TONE_QTY[o.tone] : "bg-white text-blue-700",
+                                "sale-simple-qty h-6 rounded-sm border-0 border-b border-dashed border-transparent bg-transparent px-0 text-left text-[15px] font-black outline-none hover:border-slate-400 focus:border-amber-500 focus:bg-amber-50 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
+                                qtyTone,
                               )}
                             />
                           ) : (
                             <span
-                              className={cn("flex items-center px-1.5 text-[15px] font-black", o ? TONE_QTY[o.tone] : "bg-white text-blue-700")}
+                              className={cn("font-black", qtyTone)}
                               title={`${s.cell.lineIds.length} lines of this size — change them in the Barcode wise view`}
                             >
                               {plain(s.cell.qty)}
                             </span>
                           )}
-                          {o ? (
-                            <span
-                              className={cn("flex items-center border-l border-slate-200 bg-white px-1 text-[12px] font-bold", TONE_TEXT[o.tone])}
-                              data-testid="sale-simple-order-note"
-                            >
+                          {o && o.tone !== "match" ? (
+                            <span className="ml-0.5 text-[11px] font-bold text-red-600" data-testid="sale-simple-order-note">
                               {o.notInOrder ? "no order" : `of ${plain(o.required)}`}
                             </span>
                           ) : null}
+                          {si < c.sizes.length - 1 || orderOnly.length > 0 ? <span className="pr-1.5 font-bold text-slate-400">,</span> : null}
                         </span>
                       );
                     })}
-                    {orderOnly.map(([key, o]) => (
+                    {orderOnly.map(([key, o], oi) => (
                       <span
                         key={`order-${key}`}
-                        className="inline-flex items-stretch overflow-hidden rounded border border-dashed border-red-500 text-[14px] leading-none"
+                        className="inline-flex items-baseline whitespace-nowrap rounded-sm border border-dashed border-red-400 bg-red-50 px-0.5 text-[15px] leading-6"
                         title={orderCellNote(o)}
                         data-order-tone={o.tone}
                         data-testid={`sale-simple-order-only-${key}`}
                       >
-                        <span className="flex items-center bg-slate-200 px-1.5 font-bold text-slate-800">{orderSizeLabel(key, orderLines)}</span>
-                        <span className="flex items-center bg-red-50 px-1.5 text-[15px] font-black text-red-700">0</span>
-                        <span className="flex items-center border-l border-slate-200 bg-white px-1 text-[12px] font-bold text-red-600">of {plain(o.required)}</span>
+                        <span className="font-bold text-slate-800">{orderSizeLabel(key, orderLines)}</span>
+                        <span className="px-px font-bold text-slate-400">/</span>
+                        <span className="font-black text-red-700">0</span>
+                        <span className="ml-0.5 text-[11px] font-bold text-red-600">of {plain(o.required)}</span>
+                        {oi < orderOnly.length - 1 ? <span className="pr-1 font-bold text-slate-400">,</span> : null}
                       </span>
                     ))}
                   </div>
@@ -237,6 +248,23 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
                 className={NUM_BOX}
               />
             </td>
+            {showMrp ? (
+              <td className={cn(TD, "text-right")} data-testid="sale-simple-row-mrp-diff">
+                {(() => {
+                  if (!row.mrp || !row.salePrice) return <span className="text-slate-300">—</span>;
+                  const diff = Math.round((row.mrp - row.salePrice) * 100) / 100;
+                  const pct = Math.round((diff / row.mrp) * 1000) / 10;
+                  return (
+                    <span
+                      className={cn("text-[15px] font-extrabold", diff < 0 ? "text-red-600" : "text-fuchsia-700")}
+                      title={`MRP ${fixed2(row.mrp)} − Rate ${fixed2(row.salePrice)} = ${fixed2(diff)} per pc`}
+                    >
+                      {pct}%
+                    </span>
+                  );
+                })()}
+              </td>
+            ) : null}
             {showGst ? (
               <td className={cn(TD, "text-center text-[15px] font-bold text-slate-800")}>
                 {row.gstPercent === null ? "mixed" : `GST ${row.gstPercent}%`}
@@ -285,12 +313,12 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
             <td colSpan={colCount} className="border-b border-slate-200 px-3 py-2">
               <div className="inline-flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] font-semibold text-slate-600">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-3.5 w-3.5 rounded-sm border-2 border-emerald-500 bg-emerald-50" /> As ordered
+                  <span className="font-black text-emerald-700">6/2</span> As ordered
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-3.5 w-3.5 rounded-sm border-2 border-red-500 bg-red-50" /> Not matching the order (short / extra)
+                  <span className="rounded-sm bg-red-50 px-0.5 font-black text-red-700">6/1</span> Not matching the order (short / extra)
                 </span>
-                <span>“of N” = quantity in the sale order</span>
+                <span>“of N” = sale order qty (shown when the bill does not match)</span>
                 <span
                   className={cn("font-bold", order.totals.tone === "match" ? "text-emerald-700" : "text-red-700")}
                   data-testid="sale-simple-total-qty"

@@ -6252,3 +6252,21 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
   .stock-summary-page table > tbody > tr > td { font-size: 16.5px !important; }
   .stock-summary-page table > tbody > tr > td.text-xs { font-size: 15px !important; }
 }
+
+/* Sale Bill: the row being worked on is shaded end to end (Tausif, 1 Jan 2027). Beats the
+   striped rows and the global tr:hover colour, in all three line views. */
+table tbody tr[data-row-selected="true"],
+table tbody tr[data-row-selected="true"]:hover {
+  background: #fce7f3 !important; /* pink-100 */
+}
+/* Cells with their own tint (Total) take the row colour too. */
+table tbody tr[data-row-selected="true"] > td {
+  background-color: inherit;
+}
+table tbody tr[data-row-selected="true"] > td:first-child {
+  box-shadow: inset 4px 0 0 #db2777; /* pink-600 bar on the left */
+}
+/* Simple view: the qty in "6/1" is text-sized, not the 2.5rem box other Sale Bill inputs get. */
+.sale-bill-readable input.sale-simple-qty {
+  min-height: 1.5rem !important;
+}
