@@ -65,9 +65,11 @@ export function saleMatrixLines(
   variants: readonly SaleMatrixVariant[],
   groupId: string | null,
   colors: readonly string[],
+  /** false: never split by MRP, one row per colour (Settings → Sale, Sale Order only). */
+  splitByMrp = true,
 ): SaleMatrixLine[] {
   const inGroup = variants.filter((v) => (v.size_group_id || null) === groupId);
-  const split = saleMatrixGroupMrps(variants, groupId).length > 1;
+  const split = splitByMrp && saleMatrixGroupMrps(variants, groupId).length > 1;
   const lines: SaleMatrixLine[] = [];
   if (!split) {
     for (const c of colors) {
@@ -174,10 +176,12 @@ export function buildSaleMatrixItems(args: {
   groupRates: Record<string, string>;
   /** Sale Order: boxes with no size line become new 0-stock sizes. */
   fillMissing?: boolean;
+  /** false: one row per colour even when the group has several MRPs. */
+  splitByMrp?: boolean;
 }): SaleMatrixItem[] {
   const items: SaleMatrixItem[] = [];
   const groupIds = [...new Set(args.rows.map((r) => r.groupId))];
-  const lines = new Map(groupIds.map((g) => [g, saleMatrixLines(args.variants, g, args.colors)]));
+  const lines = new Map(groupIds.map((g) => [g, saleMatrixLines(args.variants, g, args.colors, args.splitByMrp ?? true)]));
   for (const color of args.colors) {
     for (const row of args.rows) {
       for (const line of lines.get(row.groupId) ?? []) {
@@ -218,6 +222,11 @@ type Props = {
    * (id "custom-…", isCustomSize) that the page creates as size lines on add.
    */
   allowAddSizeColour?: boolean;
+  /**
+   * Block per MRP when a size group has several MRPs (default). Sale Order can turn it off in
+   * Settings → Sale: one row per colour and one rate per size group, as before 31 Dec 2026.
+   */
+  splitByMrp?: boolean;
 };
 
 /** 0-stock boxes for a size typed in the window: one per colour, in the given size group. */
@@ -280,6 +289,7 @@ export function SaleColourSizeMatrixDialog({
   reservedByVariant,
   confirmLabel = "Add to bill",
   allowAddSizeColour = false,
+  splitByMrp = true,
 }: Props) {
   const { toast } = useToast();
   const [qty, setQty] = useState<Record<string, string>>({});
@@ -338,14 +348,14 @@ export function SaleColourSizeMatrixDialog({
 
   // Qty and amount of what "Add" would add: each box at its own row's rate, or the typed group rate.
   const pendingItems = useMemo(
-    () => buildSaleMatrixItems({ variants, rows, colors, qty, groupRates, fillMissing: allowAddSizeColour }),
-    [variants, rows, colors, qty, groupRates, allowAddSizeColour],
+    () => buildSaleMatrixItems({ variants, rows, colors, qty, groupRates, fillMissing: allowAddSizeColour, splitByMrp }),
+    [variants, rows, colors, qty, groupRates, allowAddSizeColour, splitByMrp],
   );
   const totalQty = pendingItems.reduce((s, i) => s + i.qty, 0);
   const amount = pendingItems.reduce((s, i) => s + i.qty * (Number(i.variant.sale_price) || 0), 0);
 
   const confirm = () => {
-    const items = buildSaleMatrixItems({ variants, rows, colors, qty, groupRates, fillMissing: allowAddSizeColour });
+    const items = buildSaleMatrixItems({ variants, rows, colors, qty, groupRates, fillMissing: allowAddSizeColour, splitByMrp });
     if (items.length === 0) {
       toast({ title: "No qty", description: "Type a qty in at least one box.", variant: "destructive" });
       return;
@@ -416,11 +426,11 @@ export function SaleColourSizeMatrixDialog({
               {groupIds.map((gid) => {
                 const g = gid || "";
                 const groupRows = rows.filter((r) => r.groupId === gid);
-                const groupLines = saleMatrixLines(variants, gid, colors).filter((l) =>
+                const groupLines = saleMatrixLines(variants, gid, colors, splitByMrp).filter((l) =>
                   groupRows.some((r) => saleMatrixCell(variants, r, l.color, l.mrp)),
                 );
                 const groupMrps = saleMatrixGroupMrps(variants, gid);
-                const mrpRows = groupMrps.length > 1;
+                const mrpRows = splitByMrp && groupMrps.length > 1;
                 const lineTotal = (key: string) => groupRows.reduce((s, r) => s + num(qty[cellKey(r.key, key)]), 0);
                 return (
                   <div key={`g:${g}`} className="overflow-hidden rounded-lg border border-slate-300" data-testid="sale-matrix-group">

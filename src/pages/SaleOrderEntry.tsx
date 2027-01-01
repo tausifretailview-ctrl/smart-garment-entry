@@ -74,7 +74,7 @@ import { fetchCustomerProductPrice } from "@/hooks/useCustomerProductPrice";
 import { pickLastPurchaseScanPrice, resolveSaleScanPriceSource } from "@/utils/saleScanPricePreference";
 import { ProductHistoryDialog } from "@/components/ProductHistoryDialog";
 import { QuickServiceProductDialog } from "@/components/QuickServiceProductDialog";
-import { isSaleOrderAskQtyDialogEnabled, resolveGoodsQtyDialogDefaultPrice, saleGoodsQtyDialogOverride } from "@/utils/posGoodsAskQtyDialog";
+import { isSaleOrderAskQtyDialogEnabled, isSaleOrderMrpRowsEnabled, resolveGoodsQtyDialogDefaultPrice, saleGoodsQtyDialogOverride } from "@/utils/posGoodsAskQtyDialog";
 import { isDecimalUOM } from "@/constants/uom";
 import { mergeSizeColorVariantsForGrid } from "@/utils/mergeSizeColorVariantsForGrid";
 import { useSizeGroups } from "@/lib/data/sizeGroups";
@@ -356,6 +356,9 @@ export default function SaleOrderEntry() {
   const askQtyOnRef = useRef(false);
   askQtyOnRef.current = isSaleOrderAskQtyDialogEnabled(
     settings?.sale_settings as { sale_order_ask_qty_dialog?: boolean } | null | undefined,
+  );
+  const mrpRowsOn = isSaleOrderMrpRowsEnabled(
+    settings?.sale_settings as { sale_order_mrp_rows?: boolean } | null | undefined,
   );
   const productFieldSettings = useProductFieldSettings();
   const showHsnCol = productFieldSettings.hsn_code?.enabled !== false;
@@ -2358,6 +2361,7 @@ export default function SaleOrderEntry() {
         sizeGroupNames={sizeGroupNames}
         confirmLabel="Add to order"
         allowAddSizeColour
+        splitByMrp={mrpRowsOn}
         isLoading={sizeGridLoading}
       />
 
