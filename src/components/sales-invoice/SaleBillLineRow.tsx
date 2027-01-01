@@ -375,7 +375,7 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
               className="w-full h-9 text-center text-[15px] bg-white border-0 shadow-none focus-visible:ring-0 mx-auto rounded-none"
             />
           ) : (
-            <span className="block w-14 mx-auto h-10 leading-10 text-center text-[15px]">
+            <span className="block w-full h-10 leading-10 text-center text-[15px]">
               {item.box || "—"}
             </span>
           )}

@@ -6282,3 +6282,55 @@ tr[data-row-selected="true"] :is(.text-slate-400, .text-slate-500) { color: #334
   min-height: 1.75rem !important;
   font-size: 18px !important;
 }
+
+/* Sale Bill: bigger text on the whole page (Tausif, 1 Jan 2027: "font size increase on the sale
+   bill page"). The shops run the browser zoomed out (about 1820px wide on a 1366 screen), so the
+   big step starts at 1700px, where the columns are wider too. */
+@media (min-width: 1024px) {
+  .sale-bill-workspace.bill-text-premium .sale-simple-table tbody td,
+  .sale-bill-workspace.bill-text-premium .sale-simple-table tbody td input:not(.sale-simple-qty) {
+    font-size: 16px !important;
+    font-weight: 700 !important;
+  }
+}
+@media (min-width: 1700px) {
+  /* Simple view */
+  .sale-bill-workspace.bill-text-premium .sale-simple-table thead th { font-size: 16px !important; letter-spacing: 0.03em; }
+  .sale-bill-workspace.bill-text-premium .sale-simple-table tbody td,
+  .sale-bill-workspace.bill-text-premium .sale-simple-table tbody td input:not(.sale-simple-qty) { font-size: 19px !important; }
+  .sale-bill-workspace.bill-text-premium .sale-simple-table .text-fuchsia-700 { font-size: 19px !important; }
+  .sale-bill-workspace.bill-text-premium .sale-simple-table .sale-simple-colour-name { font-size: 20px !important; }
+  .sale-bill-workspace.bill-text-premium .sale-simple-table .sale-simple-size,
+  .sale-bill-workspace.bill-text-premium .sale-simple-table input.sale-simple-qty { font-size: 21px !important; }
+  .sale-bill-workspace.bill-text-premium .sale-simple-table .sale-simple-of { font-size: 15px !important; }
+  .sale-bill-workspace.bill-text-premium .sale-simple-table .sale-simple-pill { font-size: 18px !important; }
+  /* Barcode wise and Size wise views */
+  .sale-bill-workspace.bill-text-premium .erp-entry-lines-table thead th { font-size: 15px !important; letter-spacing: 0.04em !important; }
+  .sale-bill-workspace.bill-text-premium .erp-entry-lines-table tbody td { font-size: 19px !important; }
+  .sale-bill-workspace.bill-text-premium .erp-entry-lines-table tbody input,
+  .sale-bill-workspace.bill-text-premium .erp-entry-lines-table tbody button[role="combobox"] { font-size: 20px !important; }
+  .sale-bill-workspace.bill-text-premium .erp-entry-lines-table .col-product button,
+  .sale-bill-workspace.bill-text-premium .erp-entry-lines-table .col-product .truncate { font-size: 19px !important; }
+  .sale-bill-workspace.bill-text-premium .erp-entry-lines-table tbody .font-mono { font-size: 17px !important; }
+  .sale-bill-workspace.bill-text-premium .erp-entry-lines-table .sale-col-mrp { width: 100px; min-width: 100px; max-width: 100px; }
+  .sale-bill-workspace.bill-text-premium .erp-entry-lines-table .sale-col-total { width: 144px; min-width: 144px; max-width: 144px; }
+  .sale-bill-workspace.bill-text-premium .erp-entry-lines-table .sale-grid-name { font-size: 18px !important; font-weight: 700; }
+  .sale-bill-workspace.bill-text-premium .erp-entry-lines-table :is(.sale-grid-colour, .sale-grid-pill) { font-size: 17px !important; }
+  /* Top boxes */
+  .sale-bill-workspace.bill-text-premium .sale-bill-details-section .entry-vasy-key-fields > div > label:first-child {
+    font-size: 15px !important;
+    height: 18px;
+    line-height: 18px !important;
+    letter-spacing: 0.03em !important;
+  }
+  .sale-bill-workspace.bill-text-premium .entry-vasy-key-fields .entry-key-field input,
+  .sale-bill-workspace.bill-text-premium .entry-vasy-key-fields .entry-key-field button[role="combobox"],
+  .sale-bill-workspace.bill-text-premium .entry-vasy-key-fields .entry-key-field--date button,
+  .sale-bill-workspace.bill-text-premium .sale-bill-details-section button[role="combobox"] { font-size: 20px !important; }
+  /* Toolbar */
+  .sale-bill-workspace.bill-text-premium .sale-bill-toolbar input:not([data-sale-scan-box]) { font-size: 17px !important; }
+  .sale-bill-workspace.bill-text-premium .sale-bill-toolbar button { font-size: 16px !important; }
+  /* Footer: one row with almost no spare room, so only the small names grow. */
+  .sale-bill-workspace.bill-text-premium .sale-bill-footer-one-row .sale-footer-label { font-size: 12px; letter-spacing: 0; }
+  .sale-bill-workspace.bill-text-premium .sale-bill-footer-one-row .sale-footer-mini { font-size: 13px; }
+}
