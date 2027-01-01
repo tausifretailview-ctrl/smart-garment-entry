@@ -17,12 +17,18 @@ export function isBarcodeCollisionError(
   );
 }
 
-/** Next integer in the org series, keeping the same zero-padding when possible. */
+/**
+ * Next code in the org series, keeping the same zero-padding when possible. A letter series code
+ * (SQL 244, e.g. J25744) keeps its letters: J25744 -> J25745.
+ */
 export function nextGeneratedBarcodeCandidate(barcode: string): string {
   const raw = String(barcode || "").trim();
-  if (!/^\d+$/.test(raw)) return "";
-  const next = (BigInt(raw) + 1n).toString();
-  return next.length < raw.length ? next.padStart(raw.length, "0") : next;
+  const m = /^([A-Za-z][A-Za-z0-9]{0,3}?)?(\d+)$/.exec(raw);
+  if (!m) return "";
+  const letters = m[1] ?? "";
+  const digits = m[2];
+  const next = (BigInt(digits) + 1n).toString();
+  return letters + (next.length < digits.length ? next.padStart(digits.length, "0") : next);
 }
 
 async function allocateGeneratedBarcode(organizationId: string): Promise<string> {

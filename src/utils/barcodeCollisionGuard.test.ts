@@ -56,6 +56,9 @@ describe("nextGeneratedBarcodeCandidate", () => {
   it("keeps series padding", () => {
     expect(nextGeneratedBarcodeCandidate("420001730")).toBe("420001731");
     expect(nextGeneratedBarcodeCandidate("0999")).toBe("1000");
+    expect(nextGeneratedBarcodeCandidate("J25744")).toBe("J25745");
+    expect(nextGeneratedBarcodeCandidate("J99999")).toBe("J100000");
+    expect(nextGeneratedBarcodeCandidate("J-12")).toBe("");
   });
 });
 

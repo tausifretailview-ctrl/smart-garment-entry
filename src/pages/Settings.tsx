@@ -158,6 +158,7 @@ function preloadWhatsAppTab() {
   preloadCustomerPagePanel();
 }
 import { CompanyProfileBankAccounts } from "@/components/settings/CompanyProfileBankAccounts";
+import { BarcodeLetterSeriesField } from "@/components/settings/BarcodeLetterSeriesField";
 import { CentralisedSettingsCard } from "@/components/settings/CentralisedSettingsCard";
 import { ShopShortNamesCard } from "@/components/settings/ShopShortNamesCard";
 import { CopySettingsToShopsCard } from "@/components/settings/CopySettingsToShopsCard";
@@ -7155,6 +7156,9 @@ export default function Settings() {
                     />
                   </div>
                 </SettingsGrid>
+                {currentOrganization?.id ? (
+                  <BarcodeLetterSeriesField organizationId={currentOrganization.id} />
+                ) : null}
               </SettingsSection>
 
               <div className="grid gap-3 xl:grid-cols-2">
