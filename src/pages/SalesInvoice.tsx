@@ -5306,7 +5306,9 @@ Thank you for choosing us!`;
           // the parts add up to the bill's figures (billDiscountShares.ts).
           const discountShare = savedFlatParts[index];
           const roundOffShare = savedRoundOffParts[index];
-          const netAfterDiscount = itemGross - discountShare + roundOffShare;
+          // Exclusive: the line total holds GST but the bill discount share is before GST,
+          // so take the GST on that share off too (1,050 line, 100 bill discount → 945, not 950).
+          const netAfterDiscount = itemGross - billDiscountShareWithGst(discountShare, item.gstPercent) + roundOffShare;
           return {
             sale_id: editingInvoiceId,
             product_id: item.productId,
@@ -5613,7 +5615,9 @@ Thank you for choosing us!`;
           // the parts add up to the bill's figures (billDiscountShares.ts).
           const discountShare = savedFlatParts[index];
           const roundOffShare = savedRoundOffParts[index];
-          const netAfterDiscount = itemGross - discountShare + roundOffShare;
+          // Exclusive: the line total holds GST but the bill discount share is before GST,
+          // so take the GST on that share off too (1,050 line, 100 bill discount → 945, not 950).
+          const netAfterDiscount = itemGross - billDiscountShareWithGst(discountShare, item.gstPercent) + roundOffShare;
           return {
             sale_id: saleId,
             product_id: item.productId,
@@ -6251,6 +6255,9 @@ Thank you for choosing us!`;
   // bill-discount parts all split the bill discount over these (billDiscountShares.ts).
   const lineValueAfterLineDiscount = (item: LineItem) =>
     item.salePrice * getMtrMultiplier(item) - item.discountAmount - (item.markdownAmount || 0);
+  // An exclusive line's total holds GST; its bill-discount share is before GST.
+  const billDiscountShareWithGst = (share: number, gstPercent: number) =>
+    taxType === "exclusive" ? share * (1 + (Number(gstPercent) || 0) / 100) : share;
   const lineValuesForBillDiscount = lineItems.map(lineValueAfterLineDiscount);
   const billDiscountRatio = billDiscountRatioFor(flatDiscountAmount, lineValuesForBillDiscount);
   billDiscountRatioRef.current = billDiscountRatio;
@@ -6317,11 +6324,18 @@ Thank you for choosing us!`;
   // Auto-calculate round-off to make final amount a whole number
   const calculatedRoundOff = Math.round(netBeforeRoundOff) - netBeforeRoundOff;
   
-  // Auto-update roundOff when line items change (new invoices only — preserve saved round on edit)
+  // Auto-update roundOff when line items change. A saved bill opened for edit keeps its
+  // saved round off while it still makes a whole-rupee total; once a change (items, discount,
+  // Inclusive ↔ Exclusive) breaks that, it is worked out again, so Round + lines = Net on
+  // screen, in the saved bill and on the print (999 inclusive → exclusive 1,048.95: round 0.05).
   useEffect(() => {
-    if (editingInvoiceId || isInitializingEditRef.current) return;
+    if (isInitializingEditRef.current) return;
     // User typed a manual round-off — leave it untouched until the form is reset.
     if (isManualRoundOff) return;
+    if (editingInvoiceId) {
+      const withSavedRound = netBeforeRoundOff + roundOff;
+      if (Math.abs(withSavedRound - Math.round(withSavedRound)) <= 0.01) return;
+    }
     if (lineItems.filter(i => i.productId).length > 0) {
       const newRoundOff = parseFloat(calculatedRoundOff.toFixed(2));
       if (Math.abs(newRoundOff - roundOff) > 0.001) {
@@ -7717,6 +7731,7 @@ Thank you for choosing us!`;
                 <Scan className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   ref={barcodeInputRef}
+                  data-sale-scan-box
                   placeholder="Scan barcode..."
                   value={searchInput}
                   onChange={handleBarcodeInputChange}
@@ -8288,7 +8303,7 @@ Thank you for choosing us!`;
 
       {/* Footer — sibling of <main>, locked above the global StatusBar.
           One row (Tausif, 22 Dec 2026): box names sit above the boxes; Cash/UPI/Mix, Import/Excel/PDF
-          and Notes moved up from the old second row; Excel/PDF/Import/Notes show icons only under 2048px (29 Dec 2026: at 1800-2000px the names, F-keys and Gross pushed Save off the screen). */}
+          and Notes moved up from the old second row; Excel/PDF/Import/Notes show icons only under 2320px (29 Dec 2026, 1 Jan 2027 with the GST panel: at 1800-2130px the names, F-keys and Gross pushed Save off the screen). */}
       <footer className="entry-page-footer sale-bill-footer-one-row shrink-0 relative z-40 shadow-[0_-10px_30px_rgba(0,0,0,0.4)]" data-testid="sale-bill-footer">
         <div className="bg-gradient-to-r from-slate-800 to-slate-900 text-white border-t-2 border-blue-600 w-full">
           <div className="flex flex-wrap lg:flex-nowrap items-center px-3 2xl:px-4 py-1.5 gap-x-2.5 gap-y-1.5 w-full min-w-0">
@@ -8473,7 +8488,7 @@ Thank you for choosing us!`;
               title="Cash payment (F1)"
             >
               <Banknote className="hidden min-[1600px]:block h-4 w-4" />
-              Cash <kbd className="hidden min-[2048px]:inline ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F1</kbd>
+              Cash <kbd className="hidden min-[2320px]:inline ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F1</kbd>
             </Button>
             <Button
               variant="ghost"
@@ -8489,7 +8504,7 @@ Thank you for choosing us!`;
               title="UPI payment (F2)"
             >
               <Smartphone className="hidden min-[1600px]:block h-4 w-4" />
-              UPI <kbd className="hidden min-[2048px]:inline ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F2</kbd>
+              UPI <kbd className="hidden min-[2320px]:inline ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F2</kbd>
             </Button>
             <Button
               variant="ghost"
@@ -8505,7 +8520,7 @@ Thank you for choosing us!`;
               title="Mix payment (F3)"
             >
               <Wallet className="hidden min-[1600px]:block h-4 w-4" />
-              Mix <kbd className="hidden min-[2048px]:inline ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F3</kbd>
+              Mix <kbd className="hidden min-[2320px]:inline ml-0.5 px-1 py-px rounded bg-black/20 text-[11px] font-mono">F3</kbd>
             </Button>
             {paymentOverride && (
               <Button
@@ -8526,11 +8541,11 @@ Thank you for choosing us!`;
               onClick={() => setShowSaleExcelImport(true)}
               disabled={isSaving}
               aria-label="Import"
-              className="h-9 px-2 min-[2048px]:px-3 text-[13.5px] font-bold text-sky-300 hover:bg-sky-900/40 hover:text-sky-200 gap-1.5"
+              className="h-9 px-2 min-[2320px]:px-3 text-[13.5px] font-bold text-sky-300 hover:bg-sky-900/40 hover:text-sky-200 gap-1.5"
               title="Add many items at once from an Excel order sheet (Barcode or Item Name + Size, Qty, Rate)"
             >
               <Upload className="h-4 w-4" />
-              <span className="hidden min-[2048px]:inline">Import</span>
+              <span className="hidden min-[2320px]:inline">Import</span>
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -8539,11 +8554,11 @@ Thank you for choosing us!`;
                   size="sm"
                   disabled={!canExportInvoice || !!exportingAs || isSaving}
                   aria-label="Excel"
-                  className="h-9 px-2 min-[2048px]:px-3 text-[13.5px] font-bold text-emerald-300 hover:bg-emerald-900/40 hover:text-emerald-200 gap-1.5"
+                  className="h-9 px-2 min-[2320px]:px-3 text-[13.5px] font-bold text-emerald-300 hover:bg-emerald-900/40 hover:text-emerald-200 gap-1.5"
                   title={hasSavedPrintData ? "Export this invoice to Excel" : "Export this bill to Excel (not saved yet: marked DRAFT)"}
                 >
                   {exportingAs === "excel" || exportingAs === "purchase" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
-                  <span className="hidden min-[2048px]:inline">Excel</span>
+                  <span className="hidden min-[2320px]:inline">Excel</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent side="top" align="start" className="w-72">
@@ -8563,11 +8578,11 @@ Thank you for choosing us!`;
               onClick={() => void handleExportPdf()}
               disabled={!canExportInvoice || !!exportingAs || isSaving}
               aria-label="PDF"
-              className="h-9 px-2 min-[2048px]:px-3 text-[13.5px] font-bold text-rose-300 hover:bg-rose-900/40 hover:text-rose-200 gap-1.5"
+              className="h-9 px-2 min-[2320px]:px-3 text-[13.5px] font-bold text-rose-300 hover:bg-rose-900/40 hover:text-rose-200 gap-1.5"
               title={hasSavedPrintData ? "Export this invoice as PDF (same layout as Print)" : "Export this bill as PDF (not saved yet: marked DRAFT)"}
             >
               {exportingAs === "pdf" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-              <span className="hidden min-[2048px]:inline">PDF</span>
+              <span className="hidden min-[2320px]:inline">PDF</span>
             </Button>
             <Button
               variant="ghost"
@@ -8575,16 +8590,16 @@ Thank you for choosing us!`;
               onClick={() => setShowNotesSection(prev => !prev)}
               aria-label="Notes"
               title="Notes"
-              className="h-9 px-2 min-[2048px]:px-3 text-[13.5px] font-bold text-slate-200 hover:bg-slate-800 hover:text-white gap-1.5"
+              className="h-9 px-2 min-[2320px]:px-3 text-[13.5px] font-bold text-slate-200 hover:bg-slate-800 hover:text-white gap-1.5"
             >
               <FileText className="h-4 w-4" />
-              <span className="hidden min-[2048px]:inline">Notes</span>
+              <span className="hidden min-[2320px]:inline">Notes</span>
             </Button>
             </div>
 
             {/* Gross / Discount (wide screens), Subtotal + GST (Exclusive GST bills), Net Payable */}
             <div className="flex items-center gap-3 shrink-0">
-              <div className={`${taxType === 'exclusive' && totalDiscount <= 0 ? 'hidden' : 'hidden min-[2048px]:flex'} flex-col gap-0.5 pl-3 border-l border-slate-600`} title={`Subtotal ₹${grossAmount.toFixed(0)} − Disc ₹${(lineItemDiscount + flatDiscountAmount).toFixed(0)} + GST ₹${taxType === 'exclusive' ? totalGST.toFixed(0) : '0'} = Net ₹${netAmount.toLocaleString('en-IN')}`}>
+              <div className={`${taxType === 'exclusive' && totalDiscount <= 0 ? 'hidden' : 'hidden min-[2320px]:flex'} flex-col gap-0.5 pl-3 border-l border-slate-600`} title={`Subtotal ₹${grossAmount.toFixed(0)} − Disc ₹${(lineItemDiscount + flatDiscountAmount).toFixed(0)} + GST ₹${taxType === 'exclusive' ? totalGST.toFixed(0) : '0'} = Net ₹${netAmount.toLocaleString('en-IN')}`}>
                 <div className="flex items-center justify-between gap-3 min-w-[120px]">
                   <span className="sale-footer-mini text-slate-300">Gross</span>
                   <span className="sale-footer-mini-value text-slate-100">₹{grossAmount.toFixed(0)}</span>
@@ -8597,10 +8612,10 @@ Thank you for choosing us!`;
               {/* Exclusive GST (Tausif, 1 Jan 2027): the rate is before GST, so show the amount
                   before GST and the GST added on it next to Net Payable (Subtotal + GST = Net). */}
               {taxType === 'exclusive' && (
-                <div className="hidden min-[1800px]:flex flex-col gap-0.5 pl-3 border-l border-slate-600" data-testid="sale-footer-gst-panel" title={`Subtotal ₹${(grossAmount - totalDiscount).toFixed(2)} + GST ₹${totalGST.toFixed(2)}`}>
+                <div className="hidden min-[1800px]:flex flex-col gap-0.5 pl-3 border-l border-slate-600" data-testid="sale-footer-gst-panel" title={`Subtotal ₹${amountAfterDiscount.toFixed(2)} + GST ₹${totalGST.toFixed(2)}`}>
                   <div className="flex items-center justify-between gap-3 min-w-[128px]">
                     <span className="sale-footer-mini text-slate-300">Subtotal</span>
-                    <span className="sale-footer-mini-value text-slate-100">₹{Math.round(grossAmount - totalDiscount).toLocaleString('en-IN')}</span>
+                    <span className="sale-footer-mini-value text-slate-100">₹{Math.round(amountAfterDiscount).toLocaleString('en-IN')}</span>
                   </div>
                   <div className="flex items-center justify-between gap-3 min-w-[128px]">
                     <span className="sale-footer-mini text-amber-300">GST</span>
@@ -8617,7 +8632,7 @@ Thank you for choosing us!`;
                 {/* Narrow screens: no room for the Subtotal / GST panel, so one small line under Net. */}
                 {taxType === 'exclusive' && (
                   <span data-testid="sale-footer-gst-line" className="min-[1800px]:hidden mt-0.5 text-[11.5px] font-extrabold tabular-nums whitespace-nowrap text-slate-300">
-                    ₹{Math.round(grossAmount - totalDiscount).toLocaleString('en-IN')} <span className="text-amber-300">+ GST ₹{Math.round(totalGST).toLocaleString('en-IN')}</span>
+                    ₹{Math.round(amountAfterDiscount).toLocaleString('en-IN')} <span className="text-amber-300">+ GST ₹{Math.round(totalGST).toLocaleString('en-IN')}</span>
                   </span>
                 )}
               </div>
@@ -8656,7 +8671,7 @@ Thank you for choosing us!`;
               {isSaving ? (
                 <><Loader2 className="h-4 w-4 animate-spin" /> Saving...</>
               ) : (
-                <><Check className="h-4 w-4" /> <span className="kbd-hint">Save Invoice <kbd className="hidden min-[2048px]:inline">Ctrl+S</kbd></span></>
+                <><Check className="h-4 w-4" /> <span className="kbd-hint">Save Invoice <kbd className="hidden min-[2320px]:inline">Ctrl+S</kbd></span></>
               )}
             </Button>
             </div>

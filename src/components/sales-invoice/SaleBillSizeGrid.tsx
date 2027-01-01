@@ -1,7 +1,8 @@
-import { memo, useMemo, useState, type ReactNode } from "react";
+import { memo, useMemo, type ReactNode } from "react";
 import { Grid3x3, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { useSaleLineRowSelect } from "@/hooks/useSaleLineRowSelect";
 import { buildSizeGrid, SIZE_GRID_MOVABLE_COLS, type SizeGridLine, type SizeGridMovableCol } from "@/lib/saleBillSizeGrid";
 import { buildSizeGridOrderView, orderCellNote, type OrderTone, type SizeGridOrderCell } from "@/lib/saleBillSizeGridOrder";
 import type { SaleOrderLineQty } from "@/lib/saleOrderInvoiceLink";
@@ -90,8 +91,8 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
   colDragProps,
 }: Props) {
   const grid = useMemo(() => buildSizeGrid(lines), [lines]);
-  // Row the user clicked or is typing in: whole row shaded (Tausif, 1 Jan 2027).
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  // Selected line: the whole row is shaded; click, typing or Up / Down arrow keys.
+  const { tableRef, rowProps } = useSaleLineRowSelect(grid.rows.map((r) => r.reactKey));
   const order = useMemo(() => (orderLines ? buildSizeGridOrderView(grid, lines, orderLines) : null), [grid, lines, orderLines]);
   // Sizes the order needs that no bill line has yet get their own columns (in size order).
   const sizeCols = useMemo(() => {
@@ -147,6 +148,7 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
 
   return (
     <table
+      ref={tableRef}
       className="table-fixed border-separate border-spacing-0 erp-desktop-table erp-entry-lines-table"
       style={{ width: "100%", minWidth: `${minWidthRem}rem` }}
       aria-label="Invoice lines by size"
@@ -214,9 +216,8 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
           <tr
             key={row.reactKey}
             data-testid="sale-size-grid-row"
-            data-row-selected={selectedKey === row.reactKey ? "true" : undefined}
-            onPointerDown={() => setSelectedKey(row.reactKey)}
-            onFocusCapture={() => setSelectedKey(row.reactKey)}
+            data-row-line
+            {...rowProps(row.reactKey)}
             className={cn("group transition-colors hover:bg-blue-50", i % 2 === 0 ? "bg-white" : "bg-slate-50")}
           >
             <td className={cn(PIN_IDX, "border-b border-slate-100 bg-inherit px-2 py-2 text-center text-[14px] text-slate-400")}>{i + 1}</td>
@@ -274,6 +275,7 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
                     <Input
                       type="number"
                       inputMode="decimal"
+                      data-row-field={`qty-${c.key}`}
                       min="0"
                       aria-label={`Qty ${row.productName}${row.color ? ` ${row.color}` : ""} size ${c.label}`}
                       value={cell.qty || ""}
@@ -326,6 +328,7 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
               <Input
                 type="number"
                 min="0"
+                data-row-field="rate"
                 aria-label={`Rate ${row.productName}${row.color ? ` ${row.color}` : ""}`}
                 title="Rate for every size in this row"
                 value={row.salePrice || ""}
@@ -344,6 +347,7 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
                   type="number"
                   min="0"
                   max="100"
+                  data-row-field="disc"
                   aria-label={`Disc % ${row.productName}${row.color ? ` ${row.color}` : ""}`}
                   title={row.discountPercent === null ? "Sizes have different Disc %: typing sets one for all" : "Disc % for every size in this row"}
                   placeholder={row.discountPercent === null ? "mixed" : "0"}

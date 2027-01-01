@@ -24,11 +24,14 @@ export function readSaleBillLinesView(saleSettings: unknown): SaleBillLinesView 
 
 /**
  * The views the bill's switch offers. "Simple" (Dec 2026, wholesale shops used to an offline
- * Windows billing software) shows only for shops that chose it in Settings → Sale.
+ * Windows billing software) shows only for shops that chose it in Settings → Sale, and there it
+ * takes the place of "Size wise" (Tausif, 1 Jan 2027). The view on screen always has its button.
  */
 export function saleBillLinesViewsFor(defaultView: SaleBillLinesView, current: SaleBillLinesView) {
   const simpleOn = defaultView === "simple" || current === "simple";
-  return SALE_BILL_LINES_VIEWS.filter((v) => v.id !== "simple" || simpleOn);
+  return SALE_BILL_LINES_VIEWS.filter(
+    (v) => v.id === "barcode" || v.id === current || v.id === (simpleOn ? "simple" : "size_grid"),
+  );
 }
 
 export type SizeGridLine = {
