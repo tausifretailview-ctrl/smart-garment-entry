@@ -79,7 +79,7 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
         {showMrp ? <col className="w-[92px] min-[1700px]:w-[118px]" /> : null}
         <col />
         <col className="w-[76px] min-[1700px]:w-[96px]" />
-        <col className="w-[108px] min-[1700px]:w-[128px]" />
+        <col className="w-[108px] min-[1700px]:w-[138px]" />
         {showMrp ? <col className="w-[96px] min-[1700px]:w-[118px]" /> : null}
         {showGst ? <col className="w-[92px] min-[1700px]:w-[118px]" /> : null}
         {showDiscPercent ? <col className="w-[80px] min-[1700px]:w-[100px]" /> : null}

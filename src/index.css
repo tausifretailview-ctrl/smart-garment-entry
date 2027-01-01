@@ -6313,6 +6313,7 @@ tr[data-row-selected="true"] :is(.text-slate-400, .text-slate-500) { color: #334
   .sale-bill-workspace.bill-text-premium .erp-entry-lines-table .col-product .truncate { font-size: 19px !important; }
   .sale-bill-workspace.bill-text-premium .erp-entry-lines-table tbody .font-mono { font-size: 17px !important; }
   .sale-bill-workspace.bill-text-premium .erp-entry-lines-table .sale-col-mrp { width: 100px; min-width: 100px; max-width: 100px; }
+  .sale-bill-workspace.bill-text-premium .erp-entry-lines-table .sale-col-price { width: 136px; min-width: 136px; max-width: 136px; }
   .sale-bill-workspace.bill-text-premium .erp-entry-lines-table .sale-col-total { width: 144px; min-width: 144px; max-width: 144px; }
   .sale-bill-workspace.bill-text-premium .erp-entry-lines-table .sale-grid-name { font-size: 18px !important; font-weight: 700; }
   .sale-bill-workspace.bill-text-premium .erp-entry-lines-table :is(.sale-grid-colour, .sale-grid-pill) { font-size: 17px !important; }
