@@ -101,6 +101,29 @@ describe("Sale Bill wholesale qty window", () => {
     act(() => root.unmount());
   });
 
+  it("MRP rows off (Sale Order setting): one row per colour, one rate per size group", () => {
+    const merged = [
+      { id: "blk9", size: "9", color: "BLACK", size_group_id: "g", sale_price: 900, mrp: 999, stock_qty: 5 },
+      { id: "brn9", size: "9", color: "BROWN", size_group_id: "g", sale_price: 1000, mrp: 1099, stock_qty: 3 },
+    ];
+    expect(saleMatrixLines(merged, "g", ["BLACK", "BROWN"]).map((l) => l.mrp)).toEqual([999, 1099]);
+    const lines = saleMatrixLines(merged, "g", ["BLACK", "BROWN"], false);
+    expect(lines.map((l) => [l.key, l.mrp])).toEqual([["BLACK", null], ["BROWN", null]]);
+    const { rows, colors } = buildMatrixLayout(merged);
+    const items = buildSaleMatrixItems({
+      variants: merged,
+      rows,
+      colors,
+      qty: { [cellKey(rows[0].key, "BLACK")]: "2", [cellKey(rows[0].key, "BROWN")]: "1" },
+      groupRates: { g: "950" },
+      splitByMrp: false,
+    });
+    expect(items.map((i) => [i.variant.id, i.qty, i.variant.sale_price])).toEqual([
+      ["blk9", 2, 950],
+      ["brn9", 1, 950],
+    ]);
+  });
+
   it("one row per colour + MRP: same size at two MRPs is two boxes, billed on its own MRP line", () => {
     const lots = [
       { id: "b9a", size: "9", color: "BLACK", size_group_id: "g", sale_price: 1610, mrp: 2845, stock_qty: 4 },

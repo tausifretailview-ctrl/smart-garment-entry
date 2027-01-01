@@ -103,3 +103,14 @@ export function isSaleOrderAskQtyDialogEnabled(
 ): boolean {
   return saleSettings?.sale_order_ask_qty_dialog === true;
 }
+
+/**
+ * Settings → Sale → "Sale Order size window: MRP wise rows": one block per MRP in the Sale Order
+ * size window when an article's colours have different MRPs. Default on; off = one row per colour
+ * (Tausif, 1 Jan 2027: "some user not want MRP wise size want to give disable option").
+ */
+export function isSaleOrderMrpRowsEnabled(
+  saleSettings?: { sale_order_mrp_rows?: boolean | null } | null,
+): boolean {
+  return saleSettings?.sale_order_mrp_rows !== false;
+}
