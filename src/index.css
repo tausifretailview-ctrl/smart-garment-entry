@@ -6257,16 +6257,28 @@ body.pos-web-desktop .pos-cart-grid .pos-sales-cart-header {
    striped rows and the global tr:hover colour, in all three line views. */
 table tbody tr[data-row-selected="true"],
 table tbody tr[data-row-selected="true"]:hover {
-  background: #fce7f3 !important; /* pink-100 */
+  background: #f9a8d4 !important; /* pink-300: darker, Tausif asked */
 }
 /* Cells with their own tint (Total) take the row colour too. */
 table tbody tr[data-row-selected="true"] > td {
   background-color: inherit;
 }
 table tbody tr[data-row-selected="true"] > td:first-child {
-  box-shadow: inset 4px 0 0 #db2777; /* pink-600 bar on the left */
+  box-shadow: inset 5px 0 0 #9d174d; /* pink-800 bar on the left */
 }
+/* Up / Down keys: the line is not left under the sticky headings or the total row. */
+table tbody tr[data-row-key] {
+  scroll-margin-top: 5.5rem;
+  scroll-margin-bottom: 3rem;
+}
+/* Coloured text stays easy to read on the darker pink. */
+tr[data-row-selected="true"] .text-emerald-700 { color: #064e3b; }
+tr[data-row-selected="true"] .text-blue-700 { color: #1e3a8a; }
+tr[data-row-selected="true"] .text-fuchsia-700 { color: #701a75; }
+tr[data-row-selected="true"] .text-violet-800 { color: #4c1d95; }
+tr[data-row-selected="true"] :is(.text-slate-400, .text-slate-500) { color: #334155; }
 /* Simple view: the qty in "6/1" is text-sized, not the 2.5rem box other Sale Bill inputs get. */
 .sale-bill-readable input.sale-simple-qty {
-  min-height: 1.5rem !important;
+  min-height: 1.75rem !important;
+  font-size: 18px !important;
 }
