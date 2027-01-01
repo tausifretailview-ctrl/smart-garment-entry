@@ -841,7 +841,7 @@ const CustomerMaster = () => {
       queryClient.invalidateQueries({ queryKey: ["customers-count"] });
       queryClient.invalidateQueries({ queryKey: ["customer-segment-counts"] });
       invalidateCustomers(currentOrganization?.id);
-      queryClient.invalidateQueries({ queryKey: [CUSTOMER_GROUP_MAP_QUERY_KEY] });
+      void queryClient.invalidateQueries({ queryKey: [CUSTOMER_GROUP_MAP_QUERY_KEY] });
       if (allowManualPoints && parseCustomerPointsInput(variables.points_balance) > 0) {
         invalidateCustomerPointsRelatedQueries(queryClient, {
           organizationId: currentOrganization?.id,
@@ -934,7 +934,7 @@ const CustomerMaster = () => {
         organizationId: currentOrganization?.id,
         customerId: variables.id,
       });
-      queryClient.invalidateQueries({ queryKey: [CUSTOMER_GROUP_MAP_QUERY_KEY] });
+      void queryClient.invalidateQueries({ queryKey: [CUSTOMER_GROUP_MAP_QUERY_KEY] });
       toast({ title: "Customer updated successfully" });
       resetForm();
       setIsDialogOpen(false);
