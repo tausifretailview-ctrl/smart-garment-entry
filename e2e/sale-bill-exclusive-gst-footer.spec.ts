@@ -29,7 +29,7 @@ const sale = {
   ],
 };
 
-for (const width of [1366, 1600, 1820, 1920, 2100]) {
+for (const width of [1366, 1600, 1820, 1920, 2100, 2320]) {
   test(`exclusive GST footer subtotal + GST at ${width}px`, async ({ page, backend }) => {
     backend.addRows("customers", [customer]).addRows("products", [product]).addRows("product_variants", [variant]).addRows("sales", [sale]);
     await page.setViewportSize({ width, height: 860 });

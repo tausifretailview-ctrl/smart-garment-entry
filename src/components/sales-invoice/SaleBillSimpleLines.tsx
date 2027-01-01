@@ -53,24 +53,14 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
   // Selected line: the whole row is shaded; click, typing or Up / Down arrow keys.
   const { tableRef, rowProps } = useSaleLineRowSelect(bill.rows.map((r) => r.reactKey));
   // Simple rows' colour lines are the size wise rows, so the size wise order match is reused.
+  // The match shows in the rows only; no legend / "not on the bill yet" strip under them (Tausif, 1 Jan 2027).
   const order = useMemo(() => (orderLines ? buildSizeGridOrderView(buildSizeGrid(lines), lines, orderLines) : null), [lines, orderLines]);
-  const notOnBill =
-    order && order.notOnBill.length > 0 ? (
-      <p className="text-[13px] font-semibold text-red-700" data-testid="sale-simple-order-missing">
-        Ordered, not on the bill yet:{" "}
-        {order.notOnBill
-          .map((g) => `${g.name}${g.color ? ` ${g.color}` : ""} (${g.sizes.map((x) => `${x.size || "—"}×${plain(x.required)}`).join(", ")})`)
-          .join(" · ")}
-      </p>
-    ) : null;
-  const colCount = 2 + (showMrp ? 2 : 0) + 3 + (showGst ? 1 : 0) + (showDiscPercent ? 1 : 0) + 2;
 
   if (bill.rows.length === 0) {
     return (
       <div className="flex h-full min-h-[240px] flex-col items-center justify-center gap-2 text-slate-400" data-testid="sale-simple-empty">
         <ListOrdered className="h-8 w-8" />
         <p className="text-sm font-medium">Type an item name or code to start the bill.</p>
-        {notOnBill}
       </div>
     );
   }
@@ -315,28 +305,6 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
             </td>
           </tr>
         ))}
-        {order ? (
-          <tr className={notOnBill ? "bg-red-50" : "bg-slate-50"} data-testid="sale-simple-order-legend">
-            <td colSpan={colCount} className="border-b border-slate-200 px-3 py-2">
-              <div className="inline-flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] font-semibold text-slate-600">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="font-black text-emerald-700">6/2</span> As ordered
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="rounded-sm bg-red-50 px-0.5 font-black text-red-700">6/1</span> Not matching the order (short / extra)
-                </span>
-                <span>“of N” = sale order qty (shown when the bill does not match)</span>
-                <span
-                  className={cn("font-bold", order.totals.tone === "match" ? "text-emerald-700" : "text-red-700")}
-                  data-testid="sale-simple-total-qty"
-                >
-                  Billed {plain(bill.totals.qty)} of {plain(order.totals.required)} ordered
-                </span>
-                {notOnBill}
-              </div>
-            </td>
-          </tr>
-        ) : null}
       </tbody>
     </table>
   );
