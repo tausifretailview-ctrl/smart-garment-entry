@@ -77,7 +77,7 @@ export function isOptInMenuShown(
 export function withOptInMenu(
   orgSettings: Record<string, unknown>,
   userId: string,
-  menuId: OptInMainMenu,
+  menuId: OptInMainMenu | "cancel_invoice_dashboard",
   on: boolean,
 ): Record<string, unknown> {
   const byUser =
