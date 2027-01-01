@@ -26,7 +26,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Plus, Pencil, Trash2, Search, Smartphone, Link2, MessageCircle, Factory, Target, Truck } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, Smartphone, Link2, MessageCircle, Factory, Target, Truck, KeyRound } from "lucide-react";
+import { EmployeeAppLoginsDialog } from "@/components/EmployeeAppLoginsDialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useManufacturerERP } from "@/hooks/useManufacturerERP";
 import { useMfgStages } from "@/components/manufacturing/mfgData";
@@ -113,6 +114,7 @@ interface OrgUser {
 const EmployeeMaster = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [loginsOpen, setLoginsOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [formData, setFormData] = useState({
     employee_name: "",
@@ -902,7 +904,34 @@ const EmployeeMaster = () => {
 
             <div id="erp-toolbar-portal-employee" className="flex items-center gap-1.5" />
 
-            <div className="ml-auto shrink-0">
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 gap-1.5 px-3.5 text-[14px] font-semibold"
+                title="All employee app logins (Field Sales, Dispatch, Leads, Production) and new passwords"
+                onClick={() => setLoginsOpen(true)}
+              >
+                <KeyRound className="h-4 w-4" />
+                App Logins
+              </Button>
+              <EmployeeAppLoginsDialog
+                open={loginsOpen}
+                onOpenChange={setLoginsOpen}
+                employees={employees}
+                users={orgUsers}
+                usersLoading={isLoadingUsers}
+                includeProduction={mfgOn}
+                organizationId={currentOrganization?.id}
+                orgSlug={currentOrganization?.slug}
+                shopName={currentOrganization?.name}
+                links={currentOrganization?.slug ? {
+                  field_sales: fieldSalesInstallLink(currentOrganization.slug),
+                  dispatch: dispatchLink(),
+                  leads: leadsLink(),
+                  production: productionLink(),
+                } : {}}
+              />
               <Dialog
                 open={isDialogOpen}
                 onOpenChange={(open) => {
