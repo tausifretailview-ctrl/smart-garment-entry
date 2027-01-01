@@ -94,14 +94,43 @@ describe("Sale Bill simple view", () => {
     expect(b.totals.qty).toBe(5);
   });
 
-  it("a different rate of the same item is its own row; mixed Disc % shows as null", () => {
+  it("a different rate or Disc % of the same item is its own row; mixed Disc % inside one colour shows as null", () => {
     const b = buildSimpleBill([
       line({ color: "BLUE", size: "M", discountPercent: 0 }),
       line({ color: "RED", size: "M", discountPercent: 10 }),
       line({ color: "BLUE", size: "L", salePrice: 2000 }),
     ]);
-    expect(b.rows).toHaveLength(2);
-    expect(b.rows[0].discountPercent).toBeNull();
+    expect(b.rows).toHaveLength(3);
+    const mixed = buildSimpleBill([line({ size: "M", discountPercent: 0 }), line({ size: "L", discountPercent: 5 })]);
+    expect(mixed.rows).toHaveLength(1);
+    expect(mixed.rows[0].discountPercent).toBeNull();
+  });
+
+  it("colours saved as separate products of one article join one row (M CLASSIC picture, 1 Jan 2027)", () => {
+    const m = (over: Partial<SizeGridLine>) =>
+      line({ productName: "M CLASSIC-WELCOME", mrp: 749, salePrice: 468.15, gstPercent: 5, lineTotal: 468.15, ...over });
+    const o = (over: Partial<SizeGridLine>) =>
+      line({ productName: "ORTHO H-DHL", color: "BLUE", mrp: 440, salePrice: 286, gstPercent: 5, lineTotal: 286, ...over });
+    const b = buildSimpleBill([
+      o({ productId: "oh1", size: "8" }),
+      o({ productId: "oh1", size: "6" }),
+      o({ productId: "oh2", size: "7" }),
+      m({ productId: "mk", color: "KHAKI", size: "6" }),
+      m({ productId: "mk", color: "KHAKI", size: "7" }),
+      m({ productId: "mb", color: "BLACK", size: "6" }),
+      m({ productId: "mn", color: "NAVY", size: "9" }),
+      m({ productId: "mx", color: "NAVY", size: "9", mrp: 799 }),
+    ]);
+    expect(b.rows.map((r) => `${r.productName}|${r.mrp}|${r.totalQty}`)).toEqual([
+      "ORTHO H-DHL|440|3",
+      "M CLASSIC-WELCOME|749|4",
+      "M CLASSIC-WELCOME|799|1",
+    ]);
+    expect(b.rows[0].colours).toHaveLength(1);
+    expect(b.rows[0].colours[0].sizes.map((s) => s.label)).toEqual(["6", "7", "8"]);
+    expect(b.rows[0].colours[0].gridKeys).toHaveLength(2);
+    expect(b.rows[1].colours.map((c) => c.color)).toEqual(["KHAKI", "BLACK", "NAVY"]);
+    expect(b.rows[1].amount).toBe(1872.6);
   });
 
   it("Simple is offered on the bill only when Settings picks it", () => {
@@ -123,7 +152,7 @@ describe("Sale Bill rows grouped by article", () => {
       a({ productId: "r1946tan", productName: " 1946-red  chief", color: "TAN", size: "9", mrp: 2945, salePrice: 2945 }),
     ];
     const simple = buildSimpleBill(lines).rows.map((r) => `${r.productName.trim()}|${r.mrp}`);
-    expect(simple).toEqual(["1946-RED CHIEF|2620", "1946-RED CHIEF|2945", "1946-red  chief|2945", "959-RED CHIEF|2695", "959-RED CHIEF|2795"]);
+    expect(simple).toEqual(["1946-RED CHIEF|2620", "1946-RED CHIEF|2945", "959-RED CHIEF|2695", "959-RED CHIEF|2795"]);
     const grid = buildSizeGrid(lines).rows.map((r) => r.productId);
     expect(grid).toEqual(["r1946", "r1946", "r1946tan", "r959", "r959"]);
   });
