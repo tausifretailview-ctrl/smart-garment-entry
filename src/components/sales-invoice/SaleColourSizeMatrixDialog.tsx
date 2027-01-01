@@ -451,7 +451,8 @@ export function SaleColourSizeMatrixDialog({
                         />
                       </label>
                       )}
-                      {groupMrps.length ? (
+                      {/* MRP wise rows off (Sale Order setting): no MRP in the window at all (Tausif, 1 Jan 2027). */}
+                      {splitByMrp && groupMrps.length ? (
                         <span
                           className="rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[14px] font-bold text-amber-800"
                           data-testid="sale-matrix-mrp"

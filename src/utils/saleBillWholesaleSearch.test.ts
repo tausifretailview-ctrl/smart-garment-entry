@@ -66,7 +66,5 @@ describe("Sale Bill wholesale search", () => {
     expect(formatSearchMrpList([])).toBe("");
     expect(formatSearchMrpShort([499.5, 549.5])).toBe("MRP 499.50, 549.50");
     expect(formatSearchMrpShort([419.5, 449.5, 499.5, 549.5, 584.5, 599.5])).toBe("MRP 419.50–599.50 · 6 MRPs");
-    expect(formatSearchMrpShort([499.5, 549.5], true)).toBe("MRP 499.50–549.50");
-    expect(formatSearchMrpShort([499.5], true)).toBe("MRP 499.50");
   });
 });

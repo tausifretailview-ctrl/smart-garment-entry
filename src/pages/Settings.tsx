@@ -4090,7 +4090,7 @@ export default function Settings() {
 
                     <SettingsToggle
                       label="Sale Order size window: MRP wise rows"
-                      description="On: when an article's colours have different MRPs, the Sale Order size window shows one block per MRP with its colours and rate. Off: one row per colour with one rate per size group, MRP shown on top only. Sale Bill is not changed."
+                      description="On: when an article's colours have different MRPs, the Sale Order size window shows one block per MRP with its colours and rate. Off: one row per colour with one rate per size group, and no MRP in the Sale Order product search or size window (order lines and print keep MRP). Sale Bill is not changed."
                       id="sale_order_mrp_rows"
                       checked={(settings.sale_settings as { sale_order_mrp_rows?: boolean } | undefined)?.sale_order_mrp_rows !== false}
                       onCheckedChange={(checked) =>
