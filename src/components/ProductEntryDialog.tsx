@@ -640,10 +640,12 @@ function ColorSuggestInput({
     // and moves to the next field, instead of adding whatever is highlighted now.
     navigatedRef.current = false;
     onAdd(`${head}${picked}`);
-    suppressOpenRef.current = true;
+    // Refocusing after a mouse pick must not reopen the list (onFocus skips once).
+    if (document.activeElement !== inputRef.current) suppressOpenRef.current = true;
     inputRef.current?.focus();
-    // Keep the list open so several colours can be picked one after another.
-    setOpen(true);
+    // Close the list after a pick so the chosen colour chip below the box is visible.
+    // Click, type or Arrow Down in the box opens the list again for the next colour.
+    setOpen(false);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -680,7 +682,10 @@ function ColorSuggestInput({
         e.preventDefault();
         e.stopPropagation();
         if (action.kind === "pick") pick(action.value);
-        else onAdd(value);
+        else {
+          onAdd(value);
+          setOpen(false);
+        }
         return;
       }
       setOpen(false);
@@ -3465,7 +3470,7 @@ export const ProductEntryDialog = ({
           className={cn(
             "p-0 font-outfit !flex !flex-col gap-0 overflow-hidden",
             isPurchaseBillForm
-              ? "max-w-7xl w-[min(96vw,80rem)] h-[min(96vh,100dvh)] max-h-[min(96vh,100dvh)]"
+              ? "max-w-7xl w-[min(96vw,80rem)] h-auto max-h-[min(96vh,100dvh)]"
               : "max-w-6xl max-h-[92vh]",
             purchaseTypography.dialog,
             isPurchaseBillForm && "product-entry-premium"
