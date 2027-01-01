@@ -184,6 +184,7 @@ export const SalesmanOrders = lazyWithRetry(() => import("@/pages/salesman/Sales
 export const SalesmanOutstanding = lazyWithRetry(() => import("@/pages/salesman/SalesmanOutstanding"));
 export const SalesmanCatalogue = lazyWithRetry(() => import("@/pages/salesman/SalesmanCatalogue"));
 export const SalesmanPhotos = lazyWithRetry(() => import("@/pages/salesman/SalesmanPhotos"));
+export const SalesmanPurchase = lazyWithRetry(() => import("@/pages/salesman/SalesmanPurchase"));
 export const SalesmanTasks = lazyWithRetry(() => import("@/pages/salesman/SalesmanTasks"));
 export const WhatsAppLogs = lazyWithRetry(() => import("@/pages/WhatsAppLogs"));
 export const WhatsAppInbox = lazyWithRetry(() => import("@/pages/WhatsAppInbox"));
@@ -192,7 +193,7 @@ export const MobileMoreMenu = lazyWithRetry(() => import("@/pages/mobile/MobileM
 export const MobileReportsHub = lazyWithRetry(() => import("@/pages/mobile/MobileReportsHub"));
 export const MobileSalesHub = lazyWithRetry(() => import("@/pages/mobile/MobileSalesHub"));
 export const MobilePosBilling = lazyWithRetry(() => import("@/pages/mobile/MobilePosBilling"));
-export const MobilePurchaseEntry = lazyWithRetry(() => import("@/pages/mobile/MobilePurchaseEntry"));
+export const MobilePurchase = lazyWithRetry(() => import("@/pages/mobile/MobilePurchase"));
 export const MobileDashboardPage = lazyWithRetry(() => import("@/pages/mobile/MobileDashboardPage"));
 export const MobileAccountsPage = lazyWithRetry(() => import("@/pages/mobile/MobileAccountsPage"));
 export const OwnerSalesScreen = lazyWithRetry(() =>

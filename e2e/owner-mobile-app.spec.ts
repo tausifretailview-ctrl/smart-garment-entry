@@ -125,15 +125,24 @@ test("POS: full-screen entry, add a product, change quantity on the line, pay bu
   await expect(nav.locator('[aria-current="page"]')).toHaveText("Sales");
 });
 
-test("purchase entry: Save bill is on screen, not under a bottom bar", async ({ page }) => {
-  await page.goto(`/${E2E_ORG_SLUG}/mobile-purchase-entry`);
-  await expect(page.getByText("Purchase entry")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(0);
+// Before SQL 247 (phone purchase entry) is run the owner app keeps its old purchase screen.
+for (const sqlRun of [true, false]) {
+  test(`purchase entry: Save bill is on screen, not under a bottom bar (SQL 247 ${sqlRun ? "run" : "not run"})`, async ({ page, backend }) => {
+    if (sqlRun) backend.onRpc("can_add_phone_purchase", () => true);
+    else {
+      await page.route("**/rest/v1/rpc/can_add_phone_purchase", (route) =>
+        route.fulfill({ status: 404, json: { code: "PGRST202", message: "Could not find the function public.can_add_phone_purchase", details: null, hint: null } }),
+      );
+    }
+    await page.goto(`/${E2E_ORG_SLUG}/mobile-purchase-entry`);
+    await expect(page.getByText(sqlRun ? "New purchase bill" : "Purchase entry")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(0);
 
-  const save = page.getByRole("button", { name: "Save bill" });
-  await expect(save).toBeVisible();
-  const box = (await save.boundingBox())!;
-  expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
-  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
-  expect(await rootFont(page)).toBe("16px");
-});
+    const save = page.getByRole("button", { name: "Save bill" });
+    await expect(save).toBeVisible();
+    const box = (await save.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+    expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+    expect(await rootFont(page)).toBe("16px");
+  });
+}
