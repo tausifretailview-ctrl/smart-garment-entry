@@ -8579,9 +8579,9 @@ Thank you for choosing us!`;
             </Button>
             </div>
 
-            {/* Gross / Discount (wide screens) + Net Payable */}
+            {/* Gross / Discount (wide screens), Subtotal + GST (Exclusive GST bills), Net Payable */}
             <div className="flex items-center gap-3 shrink-0">
-              <div className="hidden min-[2048px]:flex flex-col gap-0.5 pl-3 border-l border-slate-600" title={`Subtotal ₹${grossAmount.toFixed(0)} − Disc ₹${(lineItemDiscount + flatDiscountAmount).toFixed(0)} + GST ₹${taxType === 'exclusive' ? totalGST.toFixed(0) : '0'} = Net ₹${netAmount.toLocaleString('en-IN')}`}>
+              <div className={`${taxType === 'exclusive' && totalDiscount <= 0 ? 'hidden' : 'hidden min-[2048px]:flex'} flex-col gap-0.5 pl-3 border-l border-slate-600`} title={`Subtotal ₹${grossAmount.toFixed(0)} − Disc ₹${(lineItemDiscount + flatDiscountAmount).toFixed(0)} + GST ₹${taxType === 'exclusive' ? totalGST.toFixed(0) : '0'} = Net ₹${netAmount.toLocaleString('en-IN')}`}>
                 <div className="flex items-center justify-between gap-3 min-w-[120px]">
                   <span className="sale-footer-mini text-slate-300">Gross</span>
                   <span className="sale-footer-mini-value text-slate-100">₹{grossAmount.toFixed(0)}</span>
@@ -8591,12 +8591,32 @@ Thank you for choosing us!`;
                   <span className="sale-footer-mini-value text-rose-400">-₹{(lineItemDiscount + flatDiscountAmount).toFixed(0)}</span>
                 </div>
               </div>
+              {/* Exclusive GST (Tausif, 1 Jan 2027): the rate is before GST, so show the amount
+                  before GST and the GST added on it next to Net Payable (Subtotal + GST = Net). */}
+              {taxType === 'exclusive' && (
+                <div className="hidden min-[1800px]:flex flex-col gap-0.5 pl-3 border-l border-slate-600" data-testid="sale-footer-gst-panel" title={`Subtotal ₹${(grossAmount - totalDiscount).toFixed(2)} + GST ₹${totalGST.toFixed(2)}`}>
+                  <div className="flex items-center justify-between gap-3 min-w-[128px]">
+                    <span className="sale-footer-mini text-slate-300">Subtotal</span>
+                    <span className="sale-footer-mini-value text-slate-100">₹{Math.round(grossAmount - totalDiscount).toLocaleString('en-IN')}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 min-w-[128px]">
+                    <span className="sale-footer-mini text-amber-300">GST</span>
+                    <span className="sale-footer-mini-value text-amber-300">+₹{Math.round(totalGST).toLocaleString('en-IN')}</span>
+                  </div>
+                </div>
+              )}
               <div
                 className="pl-3 border-l-2 border-blue-600/60 flex flex-col items-end shrink-0"
                 title={`Subtotal ₹${grossAmount.toFixed(0)} − Disc ₹${(lineItemDiscount + flatDiscountAmount).toFixed(0)} + GST ₹${taxType === 'exclusive' ? totalGST.toFixed(0) : '0'} = Net ₹${netAmount.toLocaleString('en-IN')}`}
               >
                 <span className="sale-footer-label text-yellow-400 underline decoration-yellow-400/40 underline-offset-2">Net Payable</span>
                 <span className="sale-footer-net font-black font-mono tabular-nums leading-none text-green-400 tracking-tighter">₹{netAmount.toLocaleString('en-IN')}</span>
+                {/* Narrow screens: no room for the Subtotal / GST panel, so one small line under Net. */}
+                {taxType === 'exclusive' && (
+                  <span data-testid="sale-footer-gst-line" className="min-[1800px]:hidden mt-0.5 text-[11.5px] font-extrabold tabular-nums whitespace-nowrap text-slate-300">
+                    ₹{Math.round(grossAmount - totalDiscount).toLocaleString('en-IN')} <span className="text-amber-300">+ GST ₹{Math.round(totalGST).toLocaleString('en-IN')}</span>
+                  </span>
+                )}
               </div>
             </div>
 
