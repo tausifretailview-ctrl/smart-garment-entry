@@ -101,6 +101,34 @@ describe("Sale Bill wholesale qty window", () => {
     act(() => root.unmount());
   });
 
+  it("MRP wise rows off (Sale Order): no MRP anywhere in the window", () => {
+    const withMrp = [
+      { ...variants[0], mrp: 2845 },
+      { ...variants[1], mrp: 2945 },
+      { ...variants[2], mrp: 3200 },
+      { ...variants[3], mrp: 2845 },
+    ];
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => root.render(
+      <SaleColourSizeMatrixDialog
+        open
+        onClose={() => {}}
+        product={{ product_name: "SHOES", gst_per: 5 }}
+        variants={withMrp}
+        onConfirm={() => {}}
+        sizeGroupNames={{ g48: "4-8", g610: "6-10" }}
+        splitByMrp={false}
+      />,
+    ));
+    expect(document.querySelectorAll('[data-testid="sale-matrix-mrp"]').length).toBe(0);
+    expect(document.querySelectorAll('[data-testid="sale-matrix-block-mrp"]').length).toBe(0);
+    expect(document.querySelectorAll('[data-testid="sale-matrix-rate"]').length).toBe(2);
+    expect(document.querySelector('[data-testid="sale-matrix-dialog"]')?.textContent).not.toContain("MRP");
+    act(() => root.unmount());
+  });
+
   it("MRP rows off (Sale Order setting): one row per colour, one rate per size group", () => {
     const merged = [
       { id: "blk9", size: "9", color: "BLACK", size_group_id: "g", sale_price: 900, mrp: 999, stock_qty: 5 },

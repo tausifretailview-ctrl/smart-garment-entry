@@ -172,14 +172,12 @@ export function formatSearchMrpList(mrps: readonly number[]): string {
 /**
  * Short MRP text for the Sale Order / Quotation / Challan search row: up to 3 MRPs listed, more as
  * a range with the count ("MRP 419.50–599.50 · 6 MRPs"), so a long list never squeezes the product
- * name (Tausif, 1 Jan 2027, KS FOOTWEAR FL2020 with 6 MRPs showed only "F…"). rangeOnly (Sale
- * Order with Settings → Sale "MRP wise rows" off): never each MRP, only lowest–highest.
+ * name (Tausif, 1 Jan 2027, KS FOOTWEAR FL2020 with 6 MRPs showed only "F…").
  */
-export function formatSearchMrpShort(mrps: readonly number[], rangeOnly = false): string {
-  if (mrps.length <= 1 || (!rangeOnly && mrps.length <= 3)) return formatSearchMrpList(mrps);
+export function formatSearchMrpShort(mrps: readonly number[]): string {
+  if (mrps.length <= 3) return formatSearchMrpList(mrps);
   const f = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
-  const range = `MRP ${f(mrps[0])}–${f(mrps[mrps.length - 1])}`;
-  return rangeOnly ? range : `${range} · ${mrps.length} MRPs`;
+  return `MRP ${f(mrps[0])}–${f(mrps[mrps.length - 1])} · ${mrps.length} MRPs`;
 }
 
 /** "₹436.90" or "₹405.65–₹436.90". */
