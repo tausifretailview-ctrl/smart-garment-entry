@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Plus, Trash2, Edit, Check, X, Merge } from "lucide-react";
+import { Plus, Trash2, Edit, Check, X, Merge, Scissors } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,6 +18,8 @@ import {
 } from "@/components/ui/table";
 import { SizeGroupDeleteDialog } from "@/components/SizeGroupDeleteDialog";
 import { SizeGroupMergeDialog } from "@/components/SizeGroupMergeDialog";
+import { SizeGroupSplitDialog } from "@/components/SizeGroupSplitDialog";
+import { readSizeGroupParts, sizeGroupPartLabel, type SizeGroupPart } from "@/lib/sizeGroupParts";
 import {
   findDuplicateSizeGroup,
   friendlySizeGroupError,
@@ -30,6 +32,8 @@ interface SizeGroup {
   id: string;
   group_name: string;
   sizes: string[];
+  /** Split into parts for the qty windows (SQL 246), [] when not split. */
+  parts: SizeGroupPart[];
 }
 
 export function SizeGroupManagement() {
@@ -41,6 +45,7 @@ export function SizeGroupManagement() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingGroup, setDeletingGroup] = useState<SizeGroup | null>(null);
   const [merging, setMerging] = useState(false);
+  const [splitting, setSplitting] = useState<SizeGroup | null>(null);
   const [newGroup, setNewGroup] = useState({ group_name: "", sizes: "" });
   const [editGroup, setEditGroup] = useState({ group_name: "", sizes: "" });
 
@@ -59,7 +64,8 @@ export function SizeGroupManagement() {
       const typedData = (data || []).map(group => ({
         id: group.id,
         group_name: group.group_name,
-        sizes: Array.isArray(group.sizes) ? group.sizes.map(s => String(s)) : []
+        sizes: Array.isArray(group.sizes) ? group.sizes.map(s => String(s)) : [],
+        parts: readSizeGroupParts((group as { parts?: unknown }).parts),
       }));
       
       // Check if "Free Size" group exists, if not create it
@@ -72,7 +78,8 @@ export function SizeGroupManagement() {
           typedData.push({
             id: newGroup.id,
             group_name: newGroup.group_name,
-            sizes: Array.isArray(newGroup.sizes) ? newGroup.sizes.map(s => String(s)) : []
+            sizes: Array.isArray(newGroup.sizes) ? newGroup.sizes.map(s => String(s)) : [],
+            parts: [],
           });
         }
       }
@@ -335,6 +342,11 @@ export function SizeGroupManagement() {
                                 {size}
                               </span>
                             ))}
+                            {group.parts.length ? (
+                              <div className="w-full text-xs font-semibold text-violet-700" data-testid="size-group-parts">
+                                Split: {group.parts.map((p, i) => sizeGroupPartLabel(p, i)).join(" | ")}
+                              </div>
+                            ) : null}
                           </div>
                         )}
                       </TableCell>
@@ -369,6 +381,16 @@ export function SizeGroupManagement() {
                             <Button
                               size="sm"
                               variant="ghost"
+                              onClick={() => setSplitting(group)}
+                              disabled={group.sizes.length < 2}
+                              title="Split into 2-3 parts (each part its own table in the size window)"
+                              data-testid="size-group-split-button"
+                            >
+                              <Scissors className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
                               onClick={() => setDeletingGroup(group)}
                             >
                               <Trash2 className="h-4 w-4" />
@@ -392,6 +414,16 @@ export function SizeGroupManagement() {
         allGroups={sizeGroups}
         onClose={() => setDeletingGroup(null)}
         onDeleted={() => fetchSizeGroups()}
+      />
+
+      <SizeGroupSplitDialog
+        organizationId={currentOrganization?.id}
+        group={splitting}
+        onClose={() => setSplitting(null)}
+        onSaved={async () => {
+          await refreshSizeGroupsCache(queryClient, currentOrganization?.id);
+          fetchSizeGroups();
+        }}
       />
 
       <SizeGroupMergeDialog

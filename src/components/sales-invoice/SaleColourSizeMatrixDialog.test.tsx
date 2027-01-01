@@ -201,3 +201,63 @@ describe("Sale Bill wholesale qty window", () => {
     act(() => root.unmount());
   });
 });
+
+describe("split size group (Settings → Product → Size Groups → Split)", () => {
+  // KS FOOTWEAR kids group: small "S" sizes, then 11-13, then 1-2.
+  const kids = ["8S", "9S", "10S", "11", "12", "1", "2"].map((s, i) => v(`k${i}`, s, "BK", "gk", 300, 5));
+  const parts = { gk: [
+    { name: "Small", sizes: ["8S", "9S", "10S"] },
+    { name: "", sizes: ["11", "12"] },
+    { name: "", sizes: ["1"] },
+  ] };
+  const render = (splitByMrp: boolean) => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => root.render(
+      <SaleColourSizeMatrixDialog
+        open
+        onClose={() => {}}
+        product={{ product_name: "PSB01", gst_per: 5 }}
+        variants={kids}
+        onConfirm={() => {}}
+        sizeGroupNames={{ gk: "7S-5S" }}
+        sizeGroupParts={parts}
+        splitByMrp={splitByMrp}
+      />,
+    ));
+    const groups = Array.from(document.querySelectorAll('[data-testid="sale-matrix-group"]'));
+    return { root, groups };
+  };
+
+  it("one table per part, then Other sizes for sizes no part has (MRP rows on and off)", () => {
+    for (const mode of [true, false]) {
+      const { root, groups } = render(mode);
+      expect(groups.length).toBe(4);
+      expect(groups[0].textContent).toContain("7S-5S · Small");
+      expect(groups[1].textContent).toContain("11–12");
+      expect(groups[2].textContent).toContain("7S-5S · 1");
+      expect(groups[3].textContent).toContain("Other sizes");
+      expect(groups[0].querySelectorAll('input[data-matrix-qty="1"]').length).toBe(3);
+      expect(groups[3].querySelectorAll('input[data-matrix-qty="1"]').length).toBe(1);
+      act(() => root.unmount());
+    }
+  });
+
+  it("a rate typed on one part applies only to that part", () => {
+    const { rows, colors } = buildMatrixLayout(kids);
+    const r = (s: string) => rows.find((x) => x.size === s)!;
+    const items = buildSaleMatrixItems({
+      variants: kids,
+      rows,
+      colors,
+      qty: { [cellKey(r("9S").key, "BK")]: "2", [cellKey(r("12").key, "BK")]: "3" },
+      groupRates: { "gk|p:0": "250" },
+      sizeGroupParts: parts,
+    });
+    expect(items.map((i) => [i.variant.size, i.qty, i.variant.sale_price])).toEqual([
+      ["9S", 2, 250],
+      ["12", 3, 300],
+    ]);
+  });
+});
