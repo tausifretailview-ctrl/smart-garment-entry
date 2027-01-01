@@ -123,7 +123,8 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
             <td className={TD}>
               <div className="flex flex-col gap-1 py-0.5">
                 {row.colours.map((c) => {
-                  const oc = order?.cells[c.key];
+                  // Order cells of every size wise row joined into this colour line (first one wins per size).
+                  const oc = order ? Object.assign({}, ...[...c.gridKeys].reverse().map((k) => order.cells[k] ?? {})) as (typeof order.cells)[string] : undefined;
                   // Sizes the order has for this colour that are not on the bill yet.
                   const orderOnly = oc ? Object.entries(oc).filter(([, v]) => v.orderOnly) : [];
                   return (
@@ -200,7 +201,7 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
             </td>
             <td className={cn(TD, "text-center")}>
               {(() => {
-                const parts = order ? row.colours.map((c) => order.rows[c.key]).filter(Boolean) : [];
+                const parts = order ? row.colours.flatMap((c) => c.gridKeys.map((k) => order.rows[k])).filter(Boolean) : [];
                 if (parts.length === 0) {
                   return (
                     <span className="inline-block min-w-[2.25rem] rounded-full bg-blue-600 px-2 py-0.5 text-[14px] font-black text-white" data-testid="sale-simple-row-qty">

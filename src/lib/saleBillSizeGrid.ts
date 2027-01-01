@@ -180,6 +180,8 @@ export const SIZE_GRID_MOVABLE_COLS: readonly SizeGridMovableCol[] = ["hsn", "si
  */
 export type SimpleBillColour = {
   key: string;
+  /** Size wise row keys joined into this colour line (two product rows of one article and colour). */
+  gridKeys: string[];
   color: string;
   /** Sizes this colour has, in size order. */
   sizes: Array<{ key: string; label: string; cell: SizeGridCell }>;
@@ -203,9 +205,12 @@ export type SimpleBillRow = {
 
 export function buildSimpleBill(lines: readonly SizeGridLine[]): { rows: SimpleBillRow[]; totals: SizeGrid["totals"] } {
   const grid = buildSizeGrid(lines);
+  const sizeOrder = new Map(grid.columns.map((c, i) => [c.key, i]));
   const rows = new Map<string, SimpleBillRow>();
   for (const g of grid.rows) {
-    const key = [g.productId, round2(g.salePrice), round2(g.mrp)].join("|");
+    // Tausif, 1 Jan 2027: one row per article (by name, so colours saved as separate products
+    // join too), like the old software — a different MRP, rate, GST or Disc % still gets its own row.
+    const key = [articleKeyOf(g), round2(g.salePrice), round2(g.mrp), g.gstPercent ?? "mix", g.discountPercent ?? "mix"].join("|");
     let row = rows.get(key);
     if (!row) {
       row = {
@@ -224,16 +229,24 @@ export function buildSimpleBill(lines: readonly SizeGridLine[]): { rows: SimpleB
         lineIds: [],
       };
       rows.set(key, row);
-    } else {
-      if (row.discountPercent !== g.discountPercent) row.discountPercent = null;
-      if (row.gstPercent !== g.gstPercent) row.gstPercent = null;
-      if (!row.hsnCode && g.hsnCode) row.hsnCode = g.hsnCode;
+    } else if (!row.hsnCode && g.hsnCode) {
+      row.hsnCode = g.hsnCode;
     }
-    row.colours.push({
-      key: g.key,
-      color: g.color,
-      sizes: grid.columns.filter((c) => g.cells[c.key]).map((c) => ({ key: c.key, label: c.label, cell: g.cells[c.key] })),
-    });
+    const colourKey = g.color.trim().toLowerCase();
+    let colour = row.colours.find((c) => c.color.trim().toLowerCase() === colourKey);
+    if (!colour) {
+      colour = { key: g.key, gridKeys: [], color: g.color, sizes: [] };
+      row.colours.push(colour);
+    }
+    colour.gridKeys.push(g.key);
+    for (const c of grid.columns) {
+      const cell = g.cells[c.key];
+      if (!cell) continue;
+      const have = colour.sizes.find((s) => s.key === c.key);
+      if (have) have.cell = { qty: round2(have.cell.qty + cell.qty), lineIds: [...have.cell.lineIds, ...cell.lineIds] };
+      else colour.sizes.push({ key: c.key, label: c.label, cell });
+    }
+    colour.sizes.sort((a, b) => (sizeOrder.get(a.key) ?? 0) - (sizeOrder.get(b.key) ?? 0));
     row.totalQty = round2(row.totalQty + g.totalQty);
     row.amount = round2(row.amount + g.amount);
     row.lineIds.push(...g.lineIds);
