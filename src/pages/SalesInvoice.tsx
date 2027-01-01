@@ -5306,7 +5306,9 @@ Thank you for choosing us!`;
           // the parts add up to the bill's figures (billDiscountShares.ts).
           const discountShare = savedFlatParts[index];
           const roundOffShare = savedRoundOffParts[index];
-          const netAfterDiscount = itemGross - discountShare + roundOffShare;
+          // Exclusive: the line total holds GST but the bill discount share is before GST,
+          // so take the GST on that share off too (1,050 line, 100 bill discount → 945, not 950).
+          const netAfterDiscount = itemGross - billDiscountShareWithGst(discountShare, item.gstPercent) + roundOffShare;
           return {
             sale_id: editingInvoiceId,
             product_id: item.productId,
@@ -5613,7 +5615,9 @@ Thank you for choosing us!`;
           // the parts add up to the bill's figures (billDiscountShares.ts).
           const discountShare = savedFlatParts[index];
           const roundOffShare = savedRoundOffParts[index];
-          const netAfterDiscount = itemGross - discountShare + roundOffShare;
+          // Exclusive: the line total holds GST but the bill discount share is before GST,
+          // so take the GST on that share off too (1,050 line, 100 bill discount → 945, not 950).
+          const netAfterDiscount = itemGross - billDiscountShareWithGst(discountShare, item.gstPercent) + roundOffShare;
           return {
             sale_id: saleId,
             product_id: item.productId,
@@ -6251,6 +6255,9 @@ Thank you for choosing us!`;
   // bill-discount parts all split the bill discount over these (billDiscountShares.ts).
   const lineValueAfterLineDiscount = (item: LineItem) =>
     item.salePrice * getMtrMultiplier(item) - item.discountAmount - (item.markdownAmount || 0);
+  // An exclusive line's total holds GST; its bill-discount share is before GST.
+  const billDiscountShareWithGst = (share: number, gstPercent: number) =>
+    taxType === "exclusive" ? share * (1 + (Number(gstPercent) || 0) / 100) : share;
   const lineValuesForBillDiscount = lineItems.map(lineValueAfterLineDiscount);
   const billDiscountRatio = billDiscountRatioFor(flatDiscountAmount, lineValuesForBillDiscount);
   billDiscountRatioRef.current = billDiscountRatio;
@@ -6317,11 +6324,18 @@ Thank you for choosing us!`;
   // Auto-calculate round-off to make final amount a whole number
   const calculatedRoundOff = Math.round(netBeforeRoundOff) - netBeforeRoundOff;
   
-  // Auto-update roundOff when line items change (new invoices only — preserve saved round on edit)
+  // Auto-update roundOff when line items change. A saved bill opened for edit keeps its
+  // saved round off while it still makes a whole-rupee total; once a change (items, discount,
+  // Inclusive ↔ Exclusive) breaks that, it is worked out again, so Round + lines = Net on
+  // screen, in the saved bill and on the print (999 inclusive → exclusive 1,048.95: round 0.05).
   useEffect(() => {
-    if (editingInvoiceId || isInitializingEditRef.current) return;
+    if (isInitializingEditRef.current) return;
     // User typed a manual round-off — leave it untouched until the form is reset.
     if (isManualRoundOff) return;
+    if (editingInvoiceId) {
+      const withSavedRound = netBeforeRoundOff + roundOff;
+      if (Math.abs(withSavedRound - Math.round(withSavedRound)) <= 0.01) return;
+    }
     if (lineItems.filter(i => i.productId).length > 0) {
       const newRoundOff = parseFloat(calculatedRoundOff.toFixed(2));
       if (Math.abs(newRoundOff - roundOff) > 0.001) {
@@ -8597,10 +8611,10 @@ Thank you for choosing us!`;
               {/* Exclusive GST (Tausif, 1 Jan 2027): the rate is before GST, so show the amount
                   before GST and the GST added on it next to Net Payable (Subtotal + GST = Net). */}
               {taxType === 'exclusive' && (
-                <div className="hidden min-[1800px]:flex flex-col gap-0.5 pl-3 border-l border-slate-600" data-testid="sale-footer-gst-panel" title={`Subtotal ₹${(grossAmount - totalDiscount).toFixed(2)} + GST ₹${totalGST.toFixed(2)}`}>
+                <div className="hidden min-[1800px]:flex flex-col gap-0.5 pl-3 border-l border-slate-600" data-testid="sale-footer-gst-panel" title={`Subtotal ₹${amountAfterDiscount.toFixed(2)} + GST ₹${totalGST.toFixed(2)}`}>
                   <div className="flex items-center justify-between gap-3 min-w-[128px]">
                     <span className="sale-footer-mini text-slate-300">Subtotal</span>
-                    <span className="sale-footer-mini-value text-slate-100">₹{Math.round(grossAmount - totalDiscount).toLocaleString('en-IN')}</span>
+                    <span className="sale-footer-mini-value text-slate-100">₹{Math.round(amountAfterDiscount).toLocaleString('en-IN')}</span>
                   </div>
                   <div className="flex items-center justify-between gap-3 min-w-[128px]">
                     <span className="sale-footer-mini text-amber-300">GST</span>
@@ -8617,7 +8631,7 @@ Thank you for choosing us!`;
                 {/* Narrow screens: no room for the Subtotal / GST panel, so one small line under Net. */}
                 {taxType === 'exclusive' && (
                   <span data-testid="sale-footer-gst-line" className="min-[1800px]:hidden mt-0.5 text-[11.5px] font-extrabold tabular-nums whitespace-nowrap text-slate-300">
-                    ₹{Math.round(grossAmount - totalDiscount).toLocaleString('en-IN')} <span className="text-amber-300">+ GST ₹{Math.round(totalGST).toLocaleString('en-IN')}</span>
+                    ₹{Math.round(amountAfterDiscount).toLocaleString('en-IN')} <span className="text-amber-300">+ GST ₹{Math.round(totalGST).toLocaleString('en-IN')}</span>
                   </span>
                 )}
               </div>
