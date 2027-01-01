@@ -76,8 +76,8 @@ export interface EntryBillProductSearchBarProps {
   onNewestFirstChange?: (newestFirst: boolean) => void;
   /** MRP shops: the search list shows MRP as the main price, sale price small beside it. */
   showMrp?: boolean;
-  /** Sale Order with Settings → Sale "MRP wise rows" off: MRP as lowest–highest only, never each MRP. */
-  mrpRangeOnly?: boolean;
+  /** Sale Order with Settings → Sale "MRP wise rows" off: no MRP at all in the list, sale rate is the price. */
+  hideMrp?: boolean;
 }
 
 export function EntryBillProductSearchBar({
@@ -109,7 +109,7 @@ export function EntryBillProductSearchBar({
   newestFirst = true,
   onNewestFirstChange,
   showMrp = false,
-  mrpRangeOnly = false,
+  hideMrp = false,
 }: EntryBillProductSearchBarProps) {
   const visibleGroups = productSearchGroups.slice(0, displayLimit);
   const visibleResults = popoverSearchResults.slice(0, displayLimit);
@@ -242,7 +242,7 @@ export function EntryBillProductSearchBar({
                     ? visibleGroups.map((group) => {
                         const mrps = distinctSearchMrps(group.variants);
                         const salePrice = Number(group.representative.sale_price) || 0;
-                        const mainMrp = showMrp && mrps.length > 0;
+                        const mainMrp = !hideMrp && showMrp && mrps.length > 0;
                         const colours = group.colors.filter((c) => c && c.trim() && c.trim() !== "-");
                         const shownColours = colours.slice(0, MAX_COLOUR_CHIPS);
                         return (
@@ -279,7 +279,7 @@ export function EntryBillProductSearchBar({
                                       className="text-xl font-black tabular-nums text-orange-800 dark:text-orange-300 group-data-[selected=true]:text-yellow-300"
                                       data-testid="entry-search-group-mrp"
                                     >
-                                      {formatSearchMrpShort(mrps, mrpRangeOnly)}
+                                      {formatSearchMrpShort(mrps)}
                                     </span>
                                     {salePrice > 0 && !mrps.some((m) => Math.abs(m - salePrice) < 0.005) && (
                                       <span className="text-[13px] font-semibold tabular-nums text-green-800 dark:text-green-300 group-data-[selected=true]:text-green-300">
@@ -320,7 +320,7 @@ export function EntryBillProductSearchBar({
                     : visibleResults.map((result) => {
                         const mrp = Number(result.mrp) || 0;
                         const sale = Number(result.sale_price) || 0;
-                        const mainMrp = showMrp && mrp > 0;
+                        const mainMrp = !hideMrp && showMrp && mrp > 0;
                         const colour = result.color && result.color.trim() !== "-" ? result.color : "";
                         return (
                           <CommandItem
@@ -368,7 +368,7 @@ export function EntryBillProductSearchBar({
                                           Sale ₹{sale.toFixed(2)}
                                         </span>
                                       )
-                                    : mrp > 0 && Math.abs(mrp - sale) >= 0.005 && (
+                                    : !hideMrp && mrp > 0 && Math.abs(mrp - sale) >= 0.005 && (
                                         <span className="tabular-nums text-orange-800 dark:text-orange-300 group-data-[selected=true]:text-yellow-300">
                                           MRP ₹{formatRupees(mrp)}
                                         </span>
