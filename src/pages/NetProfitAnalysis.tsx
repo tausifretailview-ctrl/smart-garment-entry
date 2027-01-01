@@ -119,7 +119,7 @@ const FYPresets = ({
           key={key}
           variant={currentSelection === key ? "default" : "outline"}
           size="sm"
-          className="h-11 shrink-0 text-base font-semibold"
+          className="h-9 shrink-0 px-3 text-base font-semibold"
           onClick={() => onSelect(from, to, key)}
         >
           {key === "currentFY" && <Calendar className="mr-1 h-4 w-4" />}
@@ -129,6 +129,8 @@ const FYPresets = ({
     </>
   );
 };
+
+const CUSTOM_RANGE_KEY = "custom";
 
 type ColumnDef = {
   key: string;
@@ -153,11 +155,13 @@ function ProfitBreakdownTable({
   emptyLabel: string;
   loading: boolean;
 }) {
-  const tableHeadClass = "h-12 px-4 text-sm font-bold uppercase tracking-wide text-white";
-  const tableRowClass = "h-12 hover:bg-teal-50/80 dark:hover:bg-teal-950/20";
-  const tableCellClass = "text-base font-medium tabular-nums";
-  const tableMoneyClass = "text-right font-mono text-base font-semibold tabular-nums";
-  const marginBadgeClass = "px-2.5 py-1 text-sm font-bold tabular-nums";
+  const tableHeadClass = "h-10 text-sm font-bold uppercase tracking-wide text-white";
+  const tableRowClass = "h-10 hover:bg-teal-50/80 dark:hover:bg-teal-950/20";
+  const tableCellClass = "text-base font-medium tabular-nums text-slate-900 dark:text-slate-100";
+  const tableMoneyClass = "text-right text-base font-semibold tabular-nums text-slate-900 dark:text-slate-100";
+  const marginBadgeClass = "px-2 py-0.5 text-sm font-bold tabular-nums";
+  // Every column but the first shrinks to its content; the first (name) column takes the rest.
+  const fitCol = (idx: number) => (idx > 0 ? "w-px print:w-auto" : undefined);
 
   if (loading) {
     return (
@@ -218,14 +222,15 @@ function ProfitBreakdownTable({
 
   return (
     <div className="net-profit-table-scroll min-h-0 flex-1 overflow-y-auto overflow-x-auto tab-scroll-stable bg-white">
-      <Table className="[&_td]:px-4 [&_th]:px-4">
+      <Table className="border-collapse [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap [&_td]:border [&_td]:border-slate-300 [&_td]:px-3 [&_td]:py-1.5 [&_th]:border [&_th]:border-slate-600 [&_th]:px-3 [&_th]:py-1.5 dark:[&_td]:border-slate-700">
         <TableHeader className="sticky top-0 z-10">
           <TableRow className="border-none bg-slate-800 hover:bg-slate-800">
-            {columns.map((col) => (
+            {columns.map((col, colIdx) => (
               <TableHead
                 key={col.key}
                 className={cn(
                   tableHeadClass,
+                  fitCol(colIdx),
                   col.align === "right" && "text-right net-profit-print-num",
                   col.accent === "orange" && "text-orange-300",
                   col.accent === "red" && "text-red-200",
@@ -282,7 +287,7 @@ function ProfitBreakdownTable({
                       className={cn(
                         tableCellClass,
                         col.align === "right" && "text-right",
-                        col.key === "label" && "font-semibold",
+                        col.key === "label" && "font-semibold !whitespace-normal",
                         (col.key === "items" || col.key === "qty" || col.key === "returnedQty" || col.key === "bills") &&
                           "net-profit-print-num",
                         col.accent === "red" && "text-red-600 dark:text-red-400",
@@ -298,8 +303,8 @@ function ProfitBreakdownTable({
           )}
         </TableBody>
         {rows.length > 0 && (
-          <TableFooter className="sticky bottom-0 z-10 border-t-2 bg-slate-100 font-bold">
-            <TableRow className="h-12">
+          <TableFooter className="sticky bottom-0 z-10 border-t-2 border-slate-400 bg-slate-100 font-bold">
+            <TableRow className="h-10">
               {columns.map((col, idx) => {
                 if (idx === 0) {
                   return (
@@ -450,6 +455,9 @@ export default function NetProfitAnalysis() {
 
   const activeTotals = useMemo(() => sumAggregates(filteredRows), [filteredRows]);
   const showReturnColumns = useMemo(() => rowsHaveReturns(filteredRows), [filteredRows]);
+
+  // Empty preset = dates came from the link, so show them as a custom range.
+  const isCustomRange = fyPreset === CUSTOM_RANGE_KEY || fyPreset === "";
 
   const handleFYPresetSelect = (from: string, to: string, key: string) => {
     setFromDate(from);
@@ -986,27 +994,27 @@ export default function NetProfitAnalysis() {
             <Button
               variant="outline"
               size="sm"
-              className="h-10 shrink-0 px-3 text-base"
+              className="h-9 shrink-0 px-3 text-base"
               onClick={() => orgNavigate("/reports")}
             >
               <ArrowLeft className="mr-1 h-4 w-4" />
               Reports
             </Button>
             <div className="min-w-0">
-              <h1 className="flex items-center gap-2 text-2xl font-bold leading-none tracking-tight text-blue-700">
-                <TrendingUp className="h-6 w-6 shrink-0" />
+              <h1 className="flex items-center gap-2 text-xl font-bold leading-none tracking-tight text-blue-700">
+                <TrendingUp className="h-5 w-5 shrink-0" />
                 Net Profit Analysis
+                <span className="truncate text-sm font-medium tracking-normal text-slate-500">
+                  · {currentOrganization?.name || "Organization"}
+                </span>
               </h1>
-              <p className="mt-1.5 truncate text-base text-muted-foreground">
-                {currentOrganization?.name || "Organization"} · Multi-dimension Profit Breakdown
-              </p>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <Button
               variant="outline"
               size="sm"
-              className="h-10 gap-1.5 border-slate-300 text-base"
+              className="h-9 gap-1.5 border-slate-300 text-base"
               onClick={() => window.print()}
             >
               <Printer className="h-4 w-4" />
@@ -1015,7 +1023,7 @@ export default function NetProfitAnalysis() {
             <Button
               variant="outline"
               size="sm"
-              className="h-10 gap-1.5 border-slate-300 text-base"
+              className="h-9 gap-1.5 border-slate-300 text-base"
               onClick={handleExportExcel}
             >
               <Download className="h-4 w-4" />
@@ -1024,7 +1032,7 @@ export default function NetProfitAnalysis() {
             <Button
               variant="outline"
               size="sm"
-              className="h-10 gap-1.5 border-slate-300 text-base"
+              className="h-9 gap-1.5 border-slate-300 text-base"
               onClick={() => void handleExportPdf()}
             >
               <FileText className="h-4 w-4" />
@@ -1062,52 +1070,53 @@ export default function NetProfitAnalysis() {
         )}
 
         <Card className="shrink-0 rounded-lg border border-slate-200 shadow-sm print:hidden">
-          <CardContent className="space-y-2 p-2.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <div className="space-y-1">
-                <Label className="text-sm font-semibold uppercase tracking-wide text-slate-600">
-                  From
-                </Label>
-                <Input
-                  type="date"
-                  value={fromDate}
-                  onChange={(e) => {
-                    setFromDate(e.target.value);
-                    setFyPreset("");
-                  }}
-                  className="h-11 w-40 border-slate-200 bg-slate-50 text-base"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-sm font-semibold uppercase tracking-wide text-slate-600">
-                  To
-                </Label>
-                <Input
-                  type="date"
-                  value={toDate}
-                  onChange={(e) => {
-                    setToDate(e.target.value);
-                    setFyPreset("");
-                  }}
-                  className="h-11 w-40 border-slate-200 bg-slate-50 text-base"
-                />
-              </div>
+          <CardContent className="p-1.5">
+            <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto">
+              <FYPresets onSelect={handleFYPresetSelect} currentSelection={fyPreset} />
+              <Button
+                variant={isCustomRange ? "default" : "outline"}
+                size="sm"
+                className="h-9 shrink-0 px-3 text-base font-semibold"
+                onClick={() => setFyPreset(CUSTOM_RANGE_KEY)}
+              >
+                <Calendar className="mr-1 h-4 w-4" />
+                Custom Range
+              </Button>
+              {isCustomRange && (
+                <>
+                  <Label className="shrink-0 text-sm font-semibold uppercase text-slate-600">From</Label>
+                  <Input
+                    type="date"
+                    value={fromDate}
+                    onChange={(e) => setFromDate(e.target.value)}
+                    className="h-9 w-[10.5rem] shrink-0 border-slate-300 bg-slate-50 px-2 text-base"
+                  />
+                  <Label className="shrink-0 text-sm font-semibold uppercase text-slate-600">To</Label>
+                  <Input
+                    type="date"
+                    value={toDate}
+                    onChange={(e) => setToDate(e.target.value)}
+                    className="h-9 w-[10.5rem] shrink-0 border-slate-300 bg-slate-50 px-2 text-base"
+                  />
+                </>
+              )}
               <Button
                 onClick={() => void refetch()}
                 disabled={isFetching}
                 size="sm"
-                className="h-11 px-5 text-base font-semibold"
+                variant="outline"
+                className="h-9 shrink-0 px-3 text-base font-semibold"
+                title="Refresh"
               >
                 {isFetching ? (
-                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                  <Loader2 className="mr-1 h-4 w-4 animate-spin" />
                 ) : (
-                  <RefreshCw className="mr-1.5 h-4 w-4" />
+                  <RefreshCw className="mr-1 h-4 w-4" />
                 )}
                 Refresh
               </Button>
-              <FYPresets onSelect={handleFYPresetSelect} currentSelection={fyPreset} />
               <div
-                className="flex h-11 shrink-0 items-center rounded-md border border-slate-300 bg-slate-50 p-1"
+                className="flex h-9 shrink-0 items-center rounded-md border border-slate-300 bg-slate-50 p-0.5"
                 role="group"
                 aria-label="Profit view"
               >
@@ -1115,7 +1124,7 @@ export default function NetProfitAnalysis() {
                   type="button"
                   size="sm"
                   variant={srAdjusted ? "ghost" : "default"}
-                  className="h-9 whitespace-nowrap px-2.5 text-sm font-semibold sm:px-3 sm:text-base"
+                  className="h-7 whitespace-nowrap px-2.5 text-sm font-semibold sm:text-base"
                   onClick={() => setSrAdjusted(false)}
                   title="Profit on sales only. Returns are shown but not deducted."
                 >
@@ -1125,18 +1134,19 @@ export default function NetProfitAnalysis() {
                   type="button"
                   size="sm"
                   variant={srAdjusted ? "default" : "ghost"}
-                  className="h-9 whitespace-nowrap px-2.5 text-sm font-semibold sm:px-3 sm:text-base"
+                  className="h-7 whitespace-nowrap px-2.5 text-sm font-semibold sm:text-base"
                   onClick={() => setSrAdjusted(true)}
                   title="Sale returns in this period are deducted from sales, and their cost is added back."
                 >
                   S/R Adjusted
                 </Button>
               </div>
+              {!isCustomRange && (
+                <span className="ml-auto shrink-0 whitespace-nowrap pl-2 text-sm font-medium text-slate-600">
+                  {format(new Date(fromDate), "dd MMM yyyy")} – {format(new Date(toDate), "dd MMM yyyy")}
+                </span>
+              )}
             </div>
-            <p className="text-base text-muted-foreground">
-              Period: {format(new Date(fromDate), "dd MMM yyyy")} –{" "}
-              {format(new Date(toDate), "dd MMM yyyy")}
-            </p>
           </CardContent>
         </Card>
 
@@ -1164,13 +1174,13 @@ export default function NetProfitAnalysis() {
 
         <Card className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border-2 border-teal-600/70 p-0 shadow-md ring-2 ring-teal-500/20">
           <div className="flex h-full min-h-0 flex-col">
-            <div className="flex shrink-0 items-center gap-2 border-b border-teal-700/30 bg-gradient-to-r from-teal-700 to-teal-600 px-3 py-2 print:hidden">
+            <div className="flex shrink-0 items-center gap-2 border-b border-teal-700/30 bg-gradient-to-r from-teal-700 to-teal-600 px-3 py-1 print:hidden">
               <TrendingUp className="h-4 w-4 shrink-0 text-white" />
               <h2 className="text-sm font-bold uppercase tracking-wide text-white sm:text-base">
                 Net Profit Calculations
               </h2>
             </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-100 bg-white px-3 py-2.5 print:hidden">
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-slate-200 bg-white px-2 py-1.5 print:hidden">
               <Tabs
                 value={activeTab}
                 onValueChange={(v) => {
@@ -1178,7 +1188,7 @@ export default function NetProfitAnalysis() {
                   setSearch("");
                 }}
               >
-                <TabsList className="flex h-auto max-w-full flex-wrap justify-start gap-2 bg-transparent p-0">
+                <TabsList className="flex h-auto max-w-full flex-wrap justify-start gap-1.5 bg-transparent p-0">
                   {tabs.map((tab) => {
                     const Icon = tab.icon;
                     return (
@@ -1186,7 +1196,7 @@ export default function NetProfitAnalysis() {
                         key={tab.value}
                         value={tab.value}
                         className={cn(
-                          "inline-flex h-10 items-center gap-1.5 rounded-[6px] border border-input bg-background px-3 text-base font-semibold text-foreground shadow-sm",
+                          "inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-input bg-background px-2.5 text-base font-semibold text-foreground shadow-sm",
                           "transition-[background-color,border-color,color,box-shadow] duration-150",
                           "hover:!bg-primary hover:!border-primary hover:!text-primary-foreground hover:shadow-md hover:[&_svg]:!text-primary-foreground",
                           "data-[state=active]:!bg-primary data-[state=active]:!border-primary data-[state=active]:!text-primary-foreground data-[state=active]:shadow-md data-[state=active]:[&_svg]:!text-primary-foreground",
@@ -1206,7 +1216,7 @@ export default function NetProfitAnalysis() {
                     value={fieldDimension}
                     onValueChange={(v) => setFieldDimension(v as NetProfitFieldDimension)}
                   >
-                    <SelectTrigger className="h-10 w-44 text-base">
+                    <SelectTrigger className="h-9 w-44 text-base">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1225,7 +1235,7 @@ export default function NetProfitAnalysis() {
                   placeholder={searchPlaceholder}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="h-10 border-slate-200 bg-slate-50 pl-10 text-base uppercase placeholder:normal-case"
+                  className="h-9 border-slate-300 bg-slate-50 pl-10 text-base uppercase placeholder:normal-case"
                 />
               </div>
               <span className="ml-auto shrink-0 text-base font-medium tabular-nums text-muted-foreground">
