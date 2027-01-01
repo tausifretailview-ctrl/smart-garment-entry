@@ -2356,7 +2356,8 @@ export default function SaleOrderEntry() {
         }}
         product={sizeGridProduct}
         variants={sizeGridVariants}
-        reservedByVariant={sizeGridReserved}
+        // MRP wise rows off: no "R N" (pairs on other open orders) either (Tausif, 1 Jan 2027).
+        reservedByVariant={mrpRowsOn ? sizeGridReserved : undefined}
         onConfirm={(items) => void handleSizeGridConfirm(items)}
         validateStock={false}
         sizeGroupNames={sizeGroupNames}

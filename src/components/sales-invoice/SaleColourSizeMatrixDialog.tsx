@@ -396,7 +396,7 @@ export function SaleColourSizeMatrixDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         className={cn(
-          "max-h-[92vh] w-max min-w-[min(96vw,560px)] max-w-[min(96vw,1200px)] gap-0 overflow-hidden p-0",
+          "max-h-[92vh] w-max min-w-[min(96vw,560px)] max-w-[min(98vw,1400px)] gap-0 overflow-hidden p-0",
           // Close × on the dark header: white and clear (Tausif, 29 Dec 2026: "window close sign not show").
           "[&>button:last-child]:right-2 [&>button:last-child]:top-2 [&>button:last-child]:rounded-md [&>button:last-child]:p-1 [&>button:last-child]:!bg-white/15 [&>button:last-child]:!text-white [&>button:last-child]:opacity-100 [&>button:last-child:hover]:!bg-red-500 [&>button:last-child>svg]:h-5 [&>button:last-child>svg]:w-5",
         )}
@@ -480,7 +480,14 @@ export function SaleColourSizeMatrixDialog({
                             {mrpRows ? "COLOUR" : "COLOUR / SIZE"}
                           </th>
                           {groupRows.map((r) => (
-                            <th key={r.key} className="min-w-[84px] border-l border-slate-600 bg-slate-800 px-1 py-1.5 text-center text-[17px] font-extrabold text-white">
+                            <th
+                              key={r.key}
+                              className={cn(
+                                "border-l border-slate-600 bg-slate-800 px-1 py-1.5 text-center font-extrabold text-white",
+                                // One table of every size (MRP wise rows off): narrower so ~17 sizes fit a 1366 screen.
+                                merged ? "min-w-[60px] text-[15px]" : "min-w-[84px] text-[17px]",
+                              )}
+                            >
                               {r.size}
                             </th>
                           ))}
@@ -571,7 +578,8 @@ export function SaleColourSizeMatrixDialog({
                                     data-s={r.size}
                                     aria-label={`${c || "—"}${lineMrp != null ? ` MRP ${lineMrp}` : ""} size ${r.size} qty`}
                                     className={cn(
-                                      "mx-auto block h-10 w-14 rounded-md border-[1.5px] text-center text-[18px] font-extrabold outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200",
+                                      "mx-auto block h-10 rounded-md border-[1.5px] text-center text-[18px] font-extrabold outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200",
+                                      merged ? "w-12" : "w-14",
                                       over
                                         ? "border-red-500 bg-red-50 text-red-700"
                                         : num(val) > 0
