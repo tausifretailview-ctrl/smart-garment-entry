@@ -6,7 +6,7 @@
  * barcode series, and 2-3 users saving at the same time.
  *
  * Nothing is written while the bill is typed. One database function, save_phone_purchase
- * (SQL 246), saves new products, new sizes, their barcodes and the bill together or not at all;
+ * (SQL 247), saves new products, new sizes, their barcodes and the bill together or not at all;
  * it also decides which sizes keep their barcode (Settings → Purchase). This file holds the
  * bill's shape, the size grid, the totals (same maths as the computer's Purchase Bill) and the
  * calls.

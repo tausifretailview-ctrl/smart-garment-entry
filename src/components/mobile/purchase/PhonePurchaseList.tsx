@@ -1,7 +1,7 @@
 /**
  * Field Sales → Purchase: the purchase bills this login added on the phone, newest first, and one
  * bill with the barcode each size got. Read through phone_purchase_bills / phone_purchase_bill
- * (SQL 246): a salesman sees only his own bills, never the shop's purchase list.
+ * (SQL 247): a salesman sees only his own bills, never the shop's purchase list.
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";

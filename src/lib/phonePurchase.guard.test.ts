@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { MONEY_WRITE_RPCS, STOCK_WRITE_RPCS } from "./liveStockRefresh";
 
-/** SQL 246: 2-3 phones and a computer save purchase bills at the same moment. */
-const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/20280128120000_phone_purchase_entry.sql"), "utf8");
+/** SQL 247: 2-3 phones and a computer save purchase bills at the same moment. */
+const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/20280129120000_phone_purchase_entry.sql"), "utf8");
 const body = (name: string) => {
   const from = sql.indexOf(`FUNCTION public.${name}(`);
   return sql.slice(from, sql.indexOf("$$;", from));

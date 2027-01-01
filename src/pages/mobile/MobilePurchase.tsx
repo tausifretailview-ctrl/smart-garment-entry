@@ -8,7 +8,7 @@ import { FIELD_SALES_SAFE_TOP } from "@/hooks/useFieldSalesShell";
 import { usePhonePurchaseRight } from "@/hooks/usePhonePurchaseRight";
 import { lazyWithRetry } from "@/lib/chunkLoadRetry";
 
-/** The screen used until SQL 246 is run: existing products only, one variant at a time. */
+/** The screen used until SQL 247 is run: existing products only, one variant at a time. */
 const OldPurchaseEntry = lazyWithRetry(() => import("@/pages/mobile/MobilePurchaseEntry"));
 
 const Spinner = () => (

@@ -42,7 +42,7 @@ export function FieldPurchaseSalesmen() {
   const note = (text: string) => <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{text}</p>;
   if (isLoading) return <Loader2 className="mt-3 h-5 w-5 animate-spin text-slate-500" />;
   if (error) return note("The list of salesmen did not load. Open this page again.");
-  if (data === "not_ready") return note("Run SQL 246 once. Then the salesmen show here to tick.");
+  if (data === "not_ready") return note("Run SQL 247 once. Then the salesmen show here to tick.");
   const rows = data ?? [];
   if (rows.length === 0) return note("No Field Sales salesman yet. Add one in Employee Master with Field Sales App Access.");
 

@@ -2,7 +2,7 @@
  * One product of a phone purchase bill: its rates and a size-wise qty grid with the stock of
  * every size. Opens for a product picked from the search (or a scanned barcode), for a new
  * product, and again to change a product already on the bill. Nothing is saved here: the bill's
- * Save makes new products, sizes and barcodes (src/lib/phonePurchase.ts, SQL 246).
+ * Save makes new products, sizes and barcodes (src/lib/phonePurchase.ts, SQL 247).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";

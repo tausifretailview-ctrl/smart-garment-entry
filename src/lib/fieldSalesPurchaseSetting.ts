@@ -1,7 +1,7 @@
 /**
  * Who may add purchase bills in the Field Sales app (Tausif, 1 Jan 2027): the shop's switch in
  * Settings → Sale plus a tick per salesman, so purchase rates are not open to every salesman.
- * The database checks both again at Save (can_add_phone_purchase, SQL 246).
+ * The database checks both again at Save (can_add_phone_purchase, SQL 247).
  */
 import { supabase } from "@/integrations/supabase/client";
 import { rpcClient } from "@/lib/data/supabaseRpcClient";
@@ -12,7 +12,7 @@ export function isFieldSalesPurchaseOn(saleSettings: Record<string, unknown> | n
   return saleSettings?.field_sales_purchase_entry === true;
 }
 
-/** "not_ready" = SQL 246 is not run yet. */
+/** "not_ready" = SQL 247 is not run yet. */
 export type PurchaseRight = "yes" | "no" | "not_ready";
 
 export async function fetchPurchaseRight(organizationId: string): Promise<PurchaseRight> {
@@ -29,7 +29,7 @@ export type PurchaseSalesman = { id: string; name: string; allowed: boolean };
 const isMissingColumn = (e: { code?: string; message?: string } | null) =>
   !!e && (e.code === "42703" || e.code === "PGRST204" || /field_purchase_access/.test(e.message || ""));
 
-/** Salesmen of the Field Sales app with their purchase tick; "not_ready" = SQL 246 is not run yet. */
+/** Salesmen of the Field Sales app with their purchase tick; "not_ready" = SQL 247 is not run yet. */
 export async function fetchPurchaseSalesmen(organizationId: string): Promise<PurchaseSalesman[] | "not_ready"> {
   const { data, error } = await supabase
     .from("employees")
@@ -55,6 +55,6 @@ export async function setPurchaseSalesman(organizationId: string, employeeId: st
     .eq("organization_id", organizationId)
     .eq("id", employeeId)
     .select("id");
-  if (error) throw new Error(isMissingColumn(error) ? "Run SQL 246 first." : error.message);
+  if (error) throw new Error(isMissingColumn(error) ? "Run SQL 247 first." : error.message);
   if (!data?.length) throw new Error("This login may not change employees.");
 }

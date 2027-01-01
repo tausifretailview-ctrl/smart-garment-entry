@@ -532,7 +532,7 @@ interface SaleSettings {
   sale_order_series_start?: string;
   /** Field Sales app: salesmen may take / pick product photos (Product photos screen). */
   field_sales_photo_upload?: boolean;
-  /** Field Sales app: ticked salesmen may add purchase bills (fieldSalesPurchaseSetting.ts, SQL 246). */
+  /** Field Sales app: ticked salesmen may add purchase bills (fieldSalesPurchaseSetting.ts, SQL 247). */
   field_sales_purchase_entry?: boolean;
   /** Field Sales: a salesman sees only his own customers' balance and ledger (SQL 168). */
   field_sales_own_customers_only?: boolean;
@@ -6393,7 +6393,7 @@ export default function Settings({ variant = "general" }: { variant?: SettingsPa
                     <SettingsToggle
                       id="field_sales_purchase_entry"
                       label="Salesmen can add purchase bills"
-                      description="Field Sales app → Purchase: pick the supplier, search or scan a product (or add a new one), type the qty of each size and save. Barcodes follow your Settings → Purchase; print them on the computer from Purchase Bills → Print Barcodes. Only the salesmen switched on below get it. Run SQL 246 first. Off by default."
+                      description="Field Sales app → Purchase: pick the supplier, search or scan a product (or add a new one), type the qty of each size and save. Barcodes follow your Settings → Purchase; print them on the computer from Purchase Bills → Print Barcodes. Only the salesmen switched on below get it. Run SQL 247 first. Off by default."
                       checked={settings.sale_settings?.field_sales_purchase_entry === true}
                       onCheckedChange={(checked) =>
                         setSettings({

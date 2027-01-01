@@ -4,7 +4,7 @@
  * Sales app (salesmen with the right) and the owner app.
  *
  * The bill is kept on the phone while it is typed. Save is one call (save_phone_purchase,
- * SQL 246): new products, sizes, barcodes and the bill are saved together, and 2-3 users can save
+ * SQL 247): new products, sizes, barcodes and the bill are saved together, and 2-3 users can save
  * at the same moment. See src/lib/phonePurchase.ts.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";

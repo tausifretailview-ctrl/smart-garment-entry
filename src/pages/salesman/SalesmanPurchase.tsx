@@ -57,7 +57,7 @@ export default function SalesmanPurchase() {
             {failed
               ? "Check the internet and try again."
               : right === "not_ready"
-                ? "The shop has to run SQL 246 once."
+                ? "The shop has to run SQL 247 once."
                 : "Ask the owner to turn it on in Settings → Sale Settings → Sale Order → Field Sales purchase entry, and to switch on your name."}
           </p>
           <button type="button" onClick={retry} className={`mt-5 h-11 rounded-xl px-6 text-[15px] font-bold ${PURCHASE_ACCENTS.orange.solid}`}>

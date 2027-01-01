@@ -1,11 +1,11 @@
--- SQL 246 (1 Jan 2027): Purchase entry on the phone (Field Sales app and owner app).
+-- SQL 247 (1 Jan 2027): Purchase entry on the phone (Field Sales app and owner app).
 --
 -- Tausif, 1 Jan 2027: give salesmen the right to add purchase entry in the Field Sales app, from
 -- Settings -> Sale; proper barcode series; 2-3 users adding purchases at the same time must save
 -- properly.
 --
--- * employees.field_purchase_access: this salesman may add purchases (ticked in Settings -> Sale ->
---   Field Sales purchase entry, or Employee Master). Works only while the shop's switch is on
+-- * employees.field_purchase_access: this salesman may add purchases (ticked in Settings -> Sale
+--   Settings -> Sale Order -> Field Sales purchase entry). Works only while the shop's switch is on
 --   (sale_settings.field_sales_purchase_entry). Off for everyone until the owner ticks.
 -- * can_add_phone_purchase(shop): has this login the right. Admin / manager always.
 -- * save_phone_purchase(shop, bill, products, items): new products, new sizes, their barcodes and
@@ -18,8 +18,8 @@
 --     company barcode  kept; a new sale price / MRP is a second price under the same barcode;
 --     same barcode     kept in the same way for the shop's own barcodes (same_barcode_series);
 --     otherwise        a size bought again gets a new barcode, the old stock keeps its price.
--- * phone_purchase_bills / phone_purchase_bill_items: the user's own purchases (admin / manager see
---   all phone users' bills on the computer as before).
+-- * phone_purchase_bills / phone_purchase_bill: the user's own purchases (admin / manager see all
+--   bills on the computer as before).
 --
 -- Nothing of today's purchase save is changed: the bill itself is saved by
 -- save_purchase_bill_with_items_atomic. Safe to run more than once.
@@ -28,7 +28,7 @@
 ALTER TABLE public.employees
   ADD COLUMN IF NOT EXISTS field_purchase_access boolean NOT NULL DEFAULT false;
 COMMENT ON COLUMN public.employees.field_purchase_access IS
-  'May add purchase bills in the Field Sales app while sale_settings.field_sales_purchase_entry is on (SQL 246).';
+  'May add purchase bills in the Field Sales app while sale_settings.field_sales_purchase_entry is on (SQL 247).';
 
 -- 1. The right --------------------------------------------------------------------------------------
 
@@ -697,7 +697,7 @@ BEGIN
 END;
 $$;
 COMMENT ON FUNCTION public.save_phone_purchase(uuid, jsonb, jsonb, jsonb) IS
-  'Phone purchase entry (SQL 246): new products, sizes, barcodes and the bill in one transaction. Needs can_add_phone_purchase. Saved once per user + bill_entry_at.';
+  'Phone purchase entry (SQL 247): new products, sizes, barcodes and the bill in one transaction. Needs can_add_phone_purchase. Saved once per user + bill_entry_at.';
 REVOKE ALL ON FUNCTION public.save_phone_purchase(uuid, jsonb, jsonb, jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.save_phone_purchase(uuid, jsonb, jsonb, jsonb) TO authenticated;
 

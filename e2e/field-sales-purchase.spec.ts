@@ -5,7 +5,7 @@ import type { Page } from "@playwright/test";
 /**
  * Field Sales → Purchase (Tausif, 1 Jan 2027): a salesman with the right adds a purchase bill on
  * the phone: supplier from the drop-down, product search, qty of each size, a new product, Save.
- * Save is one call (save_phone_purchase, SQL 246); the barcodes come back from the database.
+ * Save is one call (save_phone_purchase, SQL 247); the barcodes come back from the database.
  */
 const product = {
   id: "p1", organization_id: E2E_ORG_ID, product_name: "TENIS 401", brand: "RELAXO", category: "SHOES", style: "SPORTS", color: null,

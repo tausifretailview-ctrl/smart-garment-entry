@@ -125,9 +125,9 @@ test("POS: full-screen entry, add a product, change quantity on the line, pay bu
   await expect(nav.locator('[aria-current="page"]')).toHaveText("Sales");
 });
 
-// Before SQL 246 (phone purchase entry) is run the owner app keeps its old purchase screen.
+// Before SQL 247 (phone purchase entry) is run the owner app keeps its old purchase screen.
 for (const sqlRun of [true, false]) {
-  test(`purchase entry: Save bill is on screen, not under a bottom bar (SQL 246 ${sqlRun ? "run" : "not run"})`, async ({ page, backend }) => {
+  test(`purchase entry: Save bill is on screen, not under a bottom bar (SQL 247 ${sqlRun ? "run" : "not run"})`, async ({ page, backend }) => {
     if (sqlRun) backend.onRpc("can_add_phone_purchase", () => true);
     else {
       await page.route("**/rest/v1/rpc/can_add_phone_purchase", (route) =>
