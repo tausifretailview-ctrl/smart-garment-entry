@@ -8,6 +8,7 @@ export type CustomerFormOptionalField =
   | "email"
   | "gst_number"
   | "address"
+  | "address_parts"
   | "birthday"
   | "anniversary"
   | "opening_balance"
@@ -24,6 +25,7 @@ export const CUSTOMER_FORM_OPTIONAL_FIELDS: ReadonlyArray<{ key: CustomerFormOpt
   { key: "email", label: "Email" },
   { key: "gst_number", label: "GST Number" },
   { key: "address", label: "Address" },
+  { key: "address_parts", label: "State / Pin / Country / Group" },
   { key: "birthday", label: "Birthday" },
   { key: "anniversary", label: "Anniversary" },
   { key: "opening_balance", label: "Opening Balance" },

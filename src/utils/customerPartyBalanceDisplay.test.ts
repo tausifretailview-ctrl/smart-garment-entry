@@ -263,7 +263,7 @@ describe("Customer Balances Outstanding column tone", () => {
     const src = readFileSync(resolve(here, "../pages/CustomerPartyBalancesPage.tsx"), "utf8");
     expect(src).toContain("partyCreditNoteAmount");
     expect(src).toMatch(/>\s*CN\s*</);
-    expect(src).toContain("[\"Sr No\", \"Party Name\", \"Phone\", \"Outstanding\", \"Advance\", \"CN\", \"Net\", \"Dr/Cr\"]");
+    expect(src).toContain("[\"Sr No\", \"Party Name\", \"Phone\", \"Group\", \"Outstanding\", \"Advance\", \"CN\", \"Net\", \"Dr/Cr\"]");
     const cards = src.slice(src.indexOf("{/* Org totals"), src.indexOf("{/* Party list"));
     expect(cards).toMatch(/from-red-500 to-red-600[\s\S]*Total Outstanding \(Dr\)/);
     expect(cards).toMatch(/from-emerald-500 to-emerald-600[\s\S]*Total Credit \(Cr\)/);

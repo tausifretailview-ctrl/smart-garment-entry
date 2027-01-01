@@ -36,6 +36,12 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  CUSTOMER_GROUP_MAP_QUERY_KEY,
+  customerGroupsFromMap,
+  fetchCustomerGroupMap,
+} from "@/lib/customerAddressGroup";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ReportSkeleton } from "@/components/ui/skeletons";
 import { ListPageSkeleton } from "@/components/skeletons/ListPageSkeleton";
@@ -77,6 +83,10 @@ import { getMoneyViewVisibilityQueryKeys } from "@/utils/moneyViewFreshnessInval
 
 export type CustomerPartyBalanceRow = CustomerPartyBalanceAlignedRow;
 
+/** Group filter values besides a group name. */
+const ALL_GROUPS = "__all__";
+const NO_GROUP = "__none__";
+
 const inr = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function fmtAmt(n: number) {
@@ -99,6 +109,8 @@ export default function CustomerPartyBalancesPage() {
   const serverSearch = debouncedSearch.length >= 2 ? debouncedSearch : null;
   const [showSettled, setShowSettled] = useState(false);
   const [directionFilter, setDirectionFilter] = useState<PartyDirectionFilter>("all");
+  /** Customer Group filter (SQL 245, like Tally groups): ALL_GROUPS, NO_GROUP or a group name. */
+  const [groupFilter, setGroupFilter] = useState<string>(ALL_GROUPS);
   const [page, setPage] = useState(1);
   const [ledgerCustomerId, setLedgerCustomerId] = useState<string | null>(null);
   const [ledgerCustomerName, setLedgerCustomerName] = useState("");
@@ -156,7 +168,27 @@ export default function CustomerPartyBalancesPage() {
     refetchOnWindowFocus: false,
   });
 
-  const rows = partyPayload?.rows ?? [];
+  const { data: groupMap } = useQuery({
+    queryKey: [CUSTOMER_GROUP_MAP_QUERY_KEY, orgId],
+    queryFn: () => fetchCustomerGroupMap(orgId!),
+    enabled: !!orgId,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+  const groupOptions = useMemo(() => customerGroupsFromMap(groupMap), [groupMap]);
+  /** Hidden until the shop has at least one customer in a group (and SQL 245 is run). */
+  const groupFilterAvailable = groupOptions.length > 0;
+  const activeGroup = groupFilterAvailable ? groupFilter : ALL_GROUPS;
+  const groupLabel =
+    activeGroup === ALL_GROUPS ? "" : activeGroup === NO_GROUP ? "No group" : activeGroup;
+
+  const allRows = partyPayload?.rows ?? [];
+  /** Rows of the picked group; every other filter and the cards work on these. */
+  const rows = useMemo(() => {
+    if (activeGroup === ALL_GROUPS || !groupMap) return allRows;
+    if (activeGroup === NO_GROUP) return allRows.filter((r) => !groupMap.has(r.customer_id));
+    return allRows.filter((r) => groupMap.get(r.customer_id) === activeGroup);
+  }, [allRows, activeGroup, groupMap]);
   const partyBalancesComplete = partyPayload?.partyBalancesComplete !== false;
 
   const { summary: orgReceivablesSummary } = useOrganizationReceivablesSummary(orgId, {
@@ -165,6 +197,15 @@ export default function CustomerPartyBalancesPage() {
 
   /** Outstanding (unnetted) / Credit pool / Net — same facets as Customer Ledger. */
   const orgTotals = useMemo(() => {
+    // A group picked: the cards add up that group's parties (Tally group outstanding).
+    if (activeGroup !== ALL_GROUPS) {
+      const t = summarizeAccountFacets(rows.map((r) => partyBalanceRowFacets(r)));
+      return {
+        totalOutstandingDr: t.totalOutstandingDr,
+        totalCreditPoolCr: t.totalCreditPoolCr,
+        netReceivable: t.netReceivable,
+      };
+    }
     if (!partyBalancesComplete || serverSearch) {
       if (serverSearch && orgWindowTotals) {
         return {
@@ -186,7 +227,7 @@ export default function CustomerPartyBalancesPage() {
       totalCreditPoolCr: t.totalCreditPoolCr,
       netReceivable: t.netReceivable,
     };
-  }, [rows, partyBalancesComplete, orgReceivablesSummary, serverSearch, orgWindowTotals]);
+  }, [rows, activeGroup, partyBalancesComplete, orgReceivablesSummary, serverSearch, orgWindowTotals]);
 
   const filteredRows = useMemo(
     () =>
@@ -202,7 +243,7 @@ export default function CustomerPartyBalancesPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [search, showSettled, directionFilter]);
+  }, [search, showSettled, directionFilter, activeGroup]);
 
   const filteredRowKey = useMemo(
     () => filteredRows.map((r) => r.customer_id).join(","),
@@ -328,13 +369,13 @@ export default function CustomerPartyBalancesPage() {
       ["Customer Balances"],
       [orgName],
       [`Exported: ${exportedAt}`],
-      [`Filter: ${filterLabel}${showSettled ? "" : " · settled hidden"}`],
+      [`Filter: ${filterLabel}${groupLabel ? ` · Group: ${groupLabel}` : ""}${showSettled ? "" : " · settled hidden"}`],
       [],
       ["Total Outstanding (Dr)", fmtAmt(orgTotals.totalOutstandingDr)],
       ["Total Credit / Advances (Cr)", fmtAmt(orgTotals.totalCreditPoolCr)],
       ["Net Receivable", fmtAmt(orgTotals.netReceivable)],
       [],
-      ["Sr No", "Party Name", "Phone", "Outstanding", "Advance", "CN", "Net", "Dr/Cr"],
+      ["Sr No", "Party Name", "Phone", "Group", "Outstanding", "Advance", "CN", "Net", "Dr/Cr"],
       ...exportRows.map((row, index) => {
         const f = partyBalanceExportRowAmounts(
           partyBalanceMoneyFacetsFromAccount(partyBalanceRowFacets(row)),
@@ -343,6 +384,7 @@ export default function CustomerPartyBalancesPage() {
           index + 1,
           row.customer_name,
           row.phone || "",
+          groupMap?.get(row.customer_id) ?? "",
           f.outstanding,
           f.unusedAdvance,
           f.cnAvailable,
@@ -354,7 +396,7 @@ export default function CustomerPartyBalancesPage() {
 
     const XLSX = await loadXlsx();
     const ws = XLSX.utils.aoa_to_sheet(sheetRows);
-    ws["!cols"] = [{ wch: 8 }, { wch: 36 }, { wch: 16 }, { wch: 14 }, { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 8 }];
+    ws["!cols"] = [{ wch: 8 }, { wch: 36 }, { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 8 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Customer Balances");
     XLSX.writeFile(wb, `Customer_Balances_${format(new Date(), "yyyy-MM-dd")}.xlsx`);
@@ -366,7 +408,7 @@ export default function CustomerPartyBalancesPage() {
     } finally {
       setIsExporting(false);
     }
-  }, [filteredRows, currentOrganization?.name, directionFilter, showSettled, search, orgTotals, orgId, isExporting, toast]);
+  }, [filteredRows, currentOrganization?.name, directionFilter, showSettled, search, orgTotals, orgId, isExporting, toast, groupLabel, groupMap]);
 
   const exportToPdf = useCallback(async () => {
     if (filteredRows.length === 0) {
@@ -412,7 +454,7 @@ export default function CustomerPartyBalancesPage() {
       const filterLabel =
         directionFilter === "all" ? "All" : directionFilter === "Dr" ? "Debit only" : "Credit only";
       doc.text(
-        `Filter: ${filterLabel}${showSettled ? "" : " · settled hidden"} · ${exportRows.length.toLocaleString("en-IN")} parties`,
+        `Filter: ${filterLabel}${groupLabel ? ` · Group: ${groupLabel}` : ""}${showSettled ? "" : " · settled hidden"} · ${exportRows.length.toLocaleString("en-IN")} parties`,
         margin,
         y,
       );
@@ -485,7 +527,7 @@ export default function CustomerPartyBalancesPage() {
     } finally {
       setIsExporting(false);
     }
-  }, [filteredRows, currentOrganization?.name, directionFilter, showSettled, search, orgTotals, orgId, isExporting, toast]);
+  }, [filteredRows, currentOrganization?.name, directionFilter, showSettled, search, orgTotals, orgId, isExporting, toast, groupLabel, groupMap]);
 
   const directionFilterOptions: { value: PartyDirectionFilter; label: string }[] = [
     { value: "all", label: "All" },
@@ -609,11 +651,13 @@ export default function CustomerPartyBalancesPage() {
                   queryKey={["customer-party-balances", orgId]}
                   idle={
                     <>
-                      {rows.length.toLocaleString("en-IN")} parties loaded
+                      {rows.length.toLocaleString("en-IN")} parties {groupLabel ? `in ${groupLabel}` : "loaded"}
                       {searchIncludesSettled
                         ? " · search includes settled"
                         : !showSettled
-                          ? " · list hides settled · cards are all parties"
+                          ? groupLabel
+                            ? " · list hides settled"
+                            : " · list hides settled · cards are all parties"
                           : ""}
                     </>
                   }
@@ -671,7 +715,9 @@ export default function CustomerPartyBalancesPage() {
             <p className="text-base sm:text-lg font-black text-white tabular-nums leading-tight mt-1 truncate">
               {formatNetFacetLabel(orgTotals.netReceivable)}
             </p>
-            <p className="text-[10px] text-white/70 mt-0.5 truncate">All parties, including settled</p>
+            <p className="text-[10px] text-white/70 mt-0.5 truncate">
+              {groupLabel ? `All parties in ${groupLabel}, including settled` : "All parties, including settled"}
+            </p>
           </div>
         </div>
 
@@ -716,6 +762,29 @@ export default function CustomerPartyBalancesPage() {
                 </Button>
               ))}
             </div>
+            {groupFilterAvailable && (
+              <Select value={activeGroup} onValueChange={setGroupFilter}>
+                <SelectTrigger
+                  className={cn(
+                    "h-9 w-[190px] text-sm border-slate-200",
+                    activeGroup !== ALL_GROUPS && "border-teal-500 bg-teal-50 font-semibold text-teal-800",
+                  )}
+                  aria-label="Customer group"
+                  data-testid="party-balance-group-filter"
+                >
+                  <SelectValue placeholder="All groups" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL_GROUPS}>All groups</SelectItem>
+                  {groupOptions.map((g) => (
+                    <SelectItem key={g.name} value={g.name}>
+                      {g.name} ({g.count})
+                    </SelectItem>
+                  ))}
+                  <SelectItem value={NO_GROUP}>No group</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
             <div className="flex flex-wrap items-center gap-1.5 ml-auto shrink-0">
               <Button
                 variant="outline"
@@ -791,7 +860,7 @@ export default function CustomerPartyBalancesPage() {
                     {matchingCount === 0 ? (
                       <TableRow>
                         <TableCell colSpan={7} className="h-20 text-center text-base text-muted-foreground">
-                          {rows.length === 0 ? "No customers found." : "No matching customers."}
+                          {allRows.length === 0 ? "No customers found." : "No matching customers."}
                         </TableCell>
                       </TableRow>
                     ) : (
@@ -816,6 +885,11 @@ export default function CustomerPartyBalancesPage() {
                             </TableCell>
                             <TableCell className="py-2.5 text-base font-medium">
                               {row.customer_name}
+                              {activeGroup === ALL_GROUPS && groupMap?.get(row.customer_id) ? (
+                                <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 align-middle">
+                                  {groupMap.get(row.customer_id)}
+                                </span>
+                              ) : null}
                             </TableCell>
                             <TableCell
                               className={cn(
