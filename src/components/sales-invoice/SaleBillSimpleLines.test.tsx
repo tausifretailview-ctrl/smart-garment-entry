@@ -39,12 +39,12 @@ describe("Sale Bill simple view with a sale order", () => {
     expect(q("sale-simple-row-qty")?.textContent).toBe("1");
   });
 
-  it("shows sizes as 6/1 text and the MRP − Rate difference per pc", () => {
+  it("shows sizes as 6/1 text and the MRP − Rate difference as % only", () => {
     const q = render(<SaleBillSimpleLines lines={lines} showMrp showDiscPercent showGst actions={actions} />);
     const size = q("sale-simple-size-6");
     expect(size?.textContent).toBe("6/");
     expect((size?.querySelector("input") as HTMLInputElement).value).toBe("1");
-    expect(q("sale-simple-row-mrp-diff")?.textContent).toBe("42.005% off");
+    expect(q("sale-simple-row-mrp-diff")?.textContent).toBe("5%");
   });
 
   it("shades the clicked row", () => {

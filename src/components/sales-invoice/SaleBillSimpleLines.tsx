@@ -102,7 +102,7 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
           <th className={cn(TH, "text-center")}>Qty</th>
           <th className={cn(TH, "text-right")}>Rate</th>
           {showMrp ? (
-            <th className={cn(TH, "text-right")} title="Markdown to customer, per pc: MRP − Rate">
+            <th className={cn(TH, "text-right")} title="Markdown to customer: how much % the Rate is below MRP">
               MRP Diff
             </th>
           ) : null}
@@ -255,9 +255,11 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
                   const diff = Math.round((row.mrp - row.salePrice) * 100) / 100;
                   const pct = Math.round((diff / row.mrp) * 1000) / 10;
                   return (
-                    <span className="flex flex-col items-end leading-tight" title={`MRP ${fixed2(row.mrp)} − Rate ${fixed2(row.salePrice)} = ${fixed2(diff)} per pc`}>
-                      <span className={cn("text-[15px] font-extrabold", diff < 0 ? "text-red-600" : "text-fuchsia-700")}>{fixed2(diff)}</span>
-                      <span className="text-[11px] font-semibold text-slate-500">{pct}% off</span>
+                    <span
+                      className={cn("text-[15px] font-extrabold", diff < 0 ? "text-red-600" : "text-fuchsia-700")}
+                      title={`MRP ${fixed2(row.mrp)} − Rate ${fixed2(row.salePrice)} = ${fixed2(diff)} per pc`}
+                    >
+                      {pct}%
                     </span>
                   );
                 })()}

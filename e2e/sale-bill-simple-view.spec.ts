@@ -57,7 +57,7 @@ for (const width of [1366, 1600, 1820]) {
     const no = (await page.locator("header, .entry-page-header").filter({ visible: true }).getByText("INV/26-27/2052").first().boundingBox())!;
     expect(no.x + no.width).toBeLessThanOrEqual(companyBox.x);
 
-    await expect(row.getByTestId("sale-simple-row-mrp-diff")).toContainText("1,015.30");
+    await expect(row.getByTestId("sale-simple-row-mrp-diff")).toHaveText("33.9%");
 
     // A two digit qty is not cut off.
     const qty12 = page.getByLabel("Qty CAMP RIDDERR N.NAVY/RED size 8");
