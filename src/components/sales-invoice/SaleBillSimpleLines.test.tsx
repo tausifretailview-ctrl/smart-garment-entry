@@ -39,11 +39,27 @@ describe("Sale Bill simple view with a sale order", () => {
     expect(q("sale-simple-row-qty")?.textContent).toBe("1");
   });
 
+  it("shows sizes as 6/1 text and the MRP − Rate difference per pc", () => {
+    const q = render(<SaleBillSimpleLines lines={lines} showMrp showDiscPercent showGst actions={actions} />);
+    const size = q("sale-simple-size-6");
+    expect(size?.textContent).toBe("6/");
+    expect((size?.querySelector("input") as HTMLInputElement).value).toBe("1");
+    expect(q("sale-simple-row-mrp-diff")?.textContent).toBe("42.005% off");
+  });
+
+  it("shades the clicked row", () => {
+    const q = render(<SaleBillSimpleLines lines={lines} showMrp showDiscPercent showGst actions={actions} />);
+    const row = q("sale-simple-row")!;
+    expect(row.getAttribute("data-row-selected")).toBeNull();
+    act(() => { row.dispatchEvent(new Event("pointerdown", { bubbles: true })); });
+    expect(row.getAttribute("data-row-selected")).toBe("true");
+  });
+
   it("shows ordered qty per size, sizes not billed yet, and billed/ordered per row", () => {
     const q = render(<SaleBillSimpleLines lines={lines} showMrp showDiscPercent showGst actions={actions} orderLines={order} />);
     expect(q("sale-simple-order-note")?.textContent).toBe("of 2");
     expect(q("sale-simple-size-6")?.getAttribute("data-order-tone")).toBe("short");
-    expect(q("sale-simple-order-only-7")?.textContent).toBe("70of 1");
+    expect(q("sale-simple-order-only-7")?.textContent).toBe("7/0of 1");
     expect(q("sale-simple-row-qty")?.textContent).toBe("1/3");
     expect(q("sale-simple-total-qty")?.textContent).toBe("Billed 1 of 3 ordered");
     expect(q("sale-simple-total")).toBeNull();

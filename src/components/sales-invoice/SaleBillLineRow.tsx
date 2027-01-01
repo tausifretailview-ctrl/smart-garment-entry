@@ -627,10 +627,10 @@ export const SaleBillLineRow = memo(function SaleBillLineRow({
       role="row"
       className={cn(
         `group border-b border-border/40 transition-colors ${displayIndex % 2 === 0 ? 'bg-white' : 'bg-slate-50/60'} hover:bg-blue-50/50`,
-        focusCol !== null && "bg-primary/5",
         shortOfStock && "!bg-red-50 text-red-700 [&_td:first-child]:border-l-4 [&_td:first-child]:border-l-red-500",
       )}
       data-short-of-stock={shortOfStock ? "true" : undefined}
+      data-row-selected={focusCol !== null && !shortOfStock ? "true" : undefined}
       data-line-barcode={item.barcode || undefined}
       title={shortOfStock ? "Not enough stock for this line" : undefined}
     >

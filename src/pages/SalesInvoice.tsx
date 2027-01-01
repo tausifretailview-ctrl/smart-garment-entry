@@ -7130,7 +7130,7 @@ Thank you for choosing us!`;
       {/* Professional Header Bar */}
       <header className="bg-gradient-to-r from-slate-900 to-slate-800 shrink-0 flex flex-col">
         <div className={cn("entry-page-header-row h-[52px] flex items-center gap-2", entryPageSectionX)}>
-          <div className="entry-page-header-leading flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className={cn("entry-page-header-leading flex items-center gap-2 sm:gap-3 min-w-0", !editingInvoiceId && "min-[1800px]:!basis-auto min-[1800px]:!shrink-0")}>
             <Button variant="ghost" size="sm" onClick={() => navigate('/sales-invoice-dashboard', { state: { refreshSalesList: true } })}
               title="Sales Invoice list"
               className="h-8 shrink-0 text-white/70 hover:text-white hover:bg-white/10 border border-white/15 text-xs gap-1.5">
@@ -7166,14 +7166,17 @@ Thank you for choosing us!`;
           {/* PC: last invoice + Search Invoice sit in the header row (was a 34px row of its own). */}
           {!editingInvoiceId && (
             <div className="hidden lg:flex min-w-0 shrink items-center justify-end gap-2 text-[12px]" data-testid="sale-bill-header-last-invoice">
-              <div className="hidden min-[1800px]:flex items-center gap-2 min-w-0 overflow-hidden whitespace-nowrap">
+              <div
+                className="hidden min-[1800px]:flex items-center gap-2 min-w-0 overflow-hidden whitespace-nowrap"
+                title={lastInvoice ? `Last: ${lastInvoice.sale_number} · Qty ${lastInvoice.total_qty} · ₹${Math.round(lastInvoice.net_amount || 0).toLocaleString('en-IN')} · ${lastInvoice.customer_name}` : undefined}
+              >
                 {lastInvoiceInfo}
               </div>
-              {/* Below 1536px the box folds into a search button so the title and bill no. keep their room. */}
+              {/* Below 1536px, and 1800-2047px (button names + company name on the bar), the box folds into a search button so the title and bill no. keep their room. */}
               {!headerInvoiceSearchOpen && (
                 <button
                   type="button"
-                  className="2xl:hidden h-8 w-8 shrink-0 inline-flex items-center justify-center rounded-md border border-white/15 text-white/70 hover:text-white hover:bg-white/10"
+                  className="2xl:max-[1799px]:hidden min-[2048px]:hidden h-8 w-8 shrink-0 inline-flex items-center justify-center rounded-md border border-white/15 text-white/70 hover:text-white hover:bg-white/10"
                   title="Search Invoice"
                   aria-label="Search Invoice"
                   data-testid="sale-bill-search-invoice-open"
@@ -7182,7 +7185,7 @@ Thank you for choosing us!`;
                   <Search className="h-4 w-4" />
                 </button>
               )}
-              <div className={cn("relative items-center w-[170px] shrink-0", headerInvoiceSearchOpen ? "flex" : "hidden 2xl:flex")}>
+              <div className={cn("relative items-center w-[170px] shrink-0", headerInvoiceSearchOpen ? "flex" : "hidden 2xl:max-[1799px]:flex min-[2048px]:flex")}>
                 <Search className="absolute left-2 h-3.5 w-3.5 text-white/40" />
                 <input
                   autoFocus={headerInvoiceSearchOpen}

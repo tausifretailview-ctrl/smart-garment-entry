@@ -1,4 +1,4 @@
-import { memo, useMemo, type ReactNode } from "react";
+import { memo, useMemo, useState, type ReactNode } from "react";
 import { Grid3x3, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -90,6 +90,8 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
   colDragProps,
 }: Props) {
   const grid = useMemo(() => buildSizeGrid(lines), [lines]);
+  // Row the user clicked or is typing in: whole row shaded (Tausif, 1 Jan 2027).
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const order = useMemo(() => (orderLines ? buildSizeGridOrderView(grid, lines, orderLines) : null), [grid, lines, orderLines]);
   // Sizes the order needs that no bill line has yet get their own columns (in size order).
   const sizeCols = useMemo(() => {
@@ -212,6 +214,9 @@ export const SaleBillSizeGrid = memo(function SaleBillSizeGrid({
           <tr
             key={row.reactKey}
             data-testid="sale-size-grid-row"
+            data-row-selected={selectedKey === row.reactKey ? "true" : undefined}
+            onPointerDown={() => setSelectedKey(row.reactKey)}
+            onFocusCapture={() => setSelectedKey(row.reactKey)}
             className={cn("group transition-colors hover:bg-blue-50", i % 2 === 0 ? "bg-white" : "bg-slate-50")}
           >
             <td className={cn(PIN_IDX, "border-b border-slate-100 bg-inherit px-2 py-2 text-center text-[14px] text-slate-400")}>{i + 1}</td>
