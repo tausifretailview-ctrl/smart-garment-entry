@@ -288,61 +288,40 @@ export function ItemWiseClosingStockPanel({
     setIsExporting(true);
     try {
       const rows = await loadAllRowsForExport();
-      const jsPDF = await loadJsPdf();
-      const doc = new jsPDF("p", "mm", "a4");
-      const pageWidth = doc.internal.pageSize.getWidth();
-      const margin = 10;
-      let y = 15;
-
-      const addHeader = () => {
-        doc.setFontSize(14);
-        doc.text(`${groupLabel} Wise Closing Stock`, margin, y);
-        y += 6;
-        doc.setFontSize(9);
-        doc.text(`${currentOrganization?.name || ""} | ${format(new Date(), "dd-MM-yyyy hh:mm a")}`, margin, y);
-        y += 8;
-        doc.setFontSize(8);
-        doc.setFont("helvetica", "bold");
-        doc.text("Sr.", margin, y);
-        doc.text(groupLabel, margin + 12, y);
-        doc.text("Closing", pageWidth - 80, y, { align: "right" });
-        doc.text("Pur Value", pageWidth - 45, y, { align: "right" });
-        doc.text("Sale Value", pageWidth - margin, y, { align: "right" });
-        y += 1;
-        doc.line(margin, y, pageWidth - margin, y);
-        y += 4;
-        doc.setFont("helvetica", "normal");
-      };
-
-      addHeader();
-      rows.forEach((item, idx) => {
-        if (y > 275) {
-          doc.addPage();
-          y = 15;
-          addHeader();
-        }
-        doc.setFontSize(7);
-        doc.text(String(idx + 1), margin, y);
-        const nameText = item.key.length > 40 ? `${item.key.substring(0, 40)}…` : item.key;
-        doc.text(nameText, margin + 12, y);
-        doc.text(String(item.total_qty), pageWidth - 80, y, { align: "right" });
-        doc.text(item.purchase_value.toFixed(2), pageWidth - 45, y, { align: "right" });
-        doc.text(item.sale_value.toFixed(2), pageWidth - margin, y, { align: "right" });
-        y += 5;
+      const [JsPdf, { buildStockSummaryPdf }] = await Promise.all([loadJsPdf(), import("@/lib/stockSummaryPdf")]);
+      const q = (v: number) => Number(v || 0).toLocaleString("en-IN");
+      const amt = (v: number) => Math.round(Number(v) || 0).toLocaleString("en-IN");
+      const filterChips = [
+        listFilters.brandFilter && listFilters.brandFilter !== ALL_VALUE ? `Brand: ${listFilters.brandFilter}` : "",
+        listFilters.categoryFilter && listFilters.categoryFilter !== ALL_VALUE ? `Category: ${listFilters.categoryFilter}` : "",
+        listFilters.departmentFilter && listFilters.departmentFilter !== ALL_VALUE ? `Department: ${listFilters.departmentFilter}` : "",
+        listFilters.supplierFilter && listFilters.supplierFilter !== ALL_VALUE ? `Supplier: ${listFilters.supplierFilter}` : "",
+        listFilters.barcodeFilter?.trim() ? `Barcode: ${listFilters.barcodeFilter.trim()}` : "",
+        listFilters.searchQuery?.trim() ? `Search: ${listFilters.searchQuery.trim()}` : "",
+        listFilters.closingStockFilter === "in_stock" ? "In stock only" : listFilters.closingStockFilter === "zero_stock" ? "Zero stock only" : "",
+      ].filter(Boolean);
+      const doc = buildStockSummaryPdf(JsPdf, {
+        title: `${groupLabel} Wise Closing Stock`,
+        orgName: currentOrganization?.name || "",
+        generatedAt: format(new Date(), "dd-MM-yyyy hh:mm a"),
+        subtitle: `Item-wise Stock Report · ${rows.length.toLocaleString("en-IN")} ${groupLabel.toLowerCase()} rows`,
+        filters: filterChips,
+        kpis: [
+          { label: "Closing Stock", value: q(grandTotals.total_qty), fill: [13, 148, 136] },
+          { label: "Purchase Value", value: `Rs. ${amt(grandTotals.purchase_value)}`, fill: [37, 99, 235] },
+          { label: "Sale Value", value: `Rs. ${amt(grandTotals.sale_value)}`, fill: [5, 150, 105] },
+        ],
+        columns: [
+          { header: "Sr", weight: 0.5, align: "center" },
+          { header: groupLabel, weight: 5, bold: true },
+          { header: "Closing Stock", weight: 1.2, align: "right", bold: true, text: [15, 118, 110] },
+          { header: "Purchase Value", weight: 1.5, align: "right" },
+          { header: "Sale Value", weight: 1.5, align: "right", bold: true, text: [29, 78, 216] },
+        ],
+        rows: rows.map((item, idx) => [idx + 1, item.key, q(item.total_qty), amt(item.purchase_value), amt(item.sale_value)]),
+        totalRow: ["", "Grand Totals", q(grandTotals.total_qty), amt(grandTotals.purchase_value), amt(grandTotals.sale_value)],
+        orientation: "portrait",
       });
-
-      if (y > 270) {
-        doc.addPage();
-        y = 15;
-      }
-      y += 2;
-      doc.line(margin, y, pageWidth - margin, y);
-      y += 5;
-      doc.setFont("helvetica", "bold");
-      doc.text("Grand Totals:", margin + 12, y);
-      doc.text(String(grandTotals.total_qty), pageWidth - 80, y, { align: "right" });
-      doc.text(grandTotals.purchase_value.toFixed(2), pageWidth - 45, y, { align: "right" });
-      doc.text(grandTotals.sale_value.toFixed(2), pageWidth - margin, y, { align: "right" });
       doc.save(`${groupLabel.toLowerCase().replace(/\s/g, "-")}-wise-stock-${format(new Date(), "yyyy-MM-dd")}.pdf`);
     } finally {
       setIsExporting(false);

@@ -47,6 +47,10 @@ export interface StockSummaryPdfInput {
   /** Totals row; cells line up with columns (empty string = blank). */
   totalRow?: PdfCell[];
   note?: string;
+  /** Line under the title on page 1; defaults to the Stock Summary text. */
+  subtitle?: string;
+  /** Defaults to landscape. */
+  orientation?: "landscape" | "portrait";
 }
 
 const SLATE: Rgb = [30, 41, 59];
@@ -113,7 +117,7 @@ function chipLines(doc: jsPDFType, sizes: PdfSizeCell[], width: number): Array<A
 }
 
 export function buildStockSummaryPdf(JsPdf: typeof jsPDFType, input: StockSummaryPdfInput): jsPDFType {
-  const doc = new JsPdf({ orientation: "landscape", unit: "mm", format: "a4" });
+  const doc = new JsPdf({ orientation: input.orientation ?? "landscape", unit: "mm", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
   const margin = 8;
@@ -152,7 +156,7 @@ export function buildStockSummaryPdf(JsPdf: typeof jsPDFType, input: StockSummar
     if (first) {
       doc.setFontSize(7);
       doc.text(input.generatedAt, pageW - margin, 13, { align: "right" });
-      doc.text("Live stock by article, size and colour", margin, 14);
+      doc.text(input.subtitle ?? "Live stock by article, size and colour", margin, 14);
     }
     return bandH + 3;
   };

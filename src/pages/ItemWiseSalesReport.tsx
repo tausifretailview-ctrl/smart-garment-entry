@@ -19,13 +19,18 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { format, startOfDay, endOfDay, startOfMonth, endOfMonth, startOfQuarter, endOfQuarter, startOfYear, endOfYear, subMonths } from "date-fns";
-import { CalendarIcon, Search, ArrowLeft, Printer, FileSpreadsheet, Filter, X, ChevronDown, ChevronUp } from "lucide-react";
+import { CalendarIcon, Search, ArrowLeft, Printer, FileSpreadsheet, FileText, Filter, X, ChevronDown, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { QuietRefreshBar } from "@/components/QuietRefreshBar";
 import type * as XLSXType from "xlsx";
 /** Lazily loaded on export — keeps the xlsx bundle off this page's initial chunk. */
 let xlsxModulePromise: Promise<typeof XLSXType> | null = null;
 const loadXlsx = (): Promise<typeof XLSXType> => (xlsxModulePromise ??= import("xlsx"));
+import type jsPDFType from "jspdf";
+import type { PdfCell, PdfColumn } from "@/lib/stockSummaryPdf";
+/** Lazily loaded on PDF export — keeps jsPDF off this page's initial chunk. */
+let jsPdfModulePromise: Promise<typeof jsPDFType> | null = null;
+const loadJsPdf = (): Promise<typeof jsPDFType> => (jsPdfModulePromise ??= import("jspdf").then((m) => m.default));
 
 import { multiTokenMatch } from "@/utils/multiTokenSearch";
 import { useDashboardFilterPersistence } from "@/hooks/useDashboardFilterPersistence";
@@ -1147,6 +1152,186 @@ export default function ItemWiseSalesReport() {
     }
   };
 
+  // Export to PDF — same rows as the tab on screen, Grand Total at the end
+  const [isPdfExporting, setIsPdfExporting] = useState(false);
+  const exportToPdf = async () => {
+    setIsPdfExporting(true);
+    try {
+      const [JsPdf, { buildStockSummaryPdf }] = await Promise.all([loadJsPdf(), import("@/lib/stockSummaryPdf")]);
+      const n = (v: number) => Math.round(Number(v) || 0).toLocaleString("en-IN");
+      const dash = (v: string | null | undefined) => (isBlankSalesField(v) ? "-" : String(v));
+      const NUM = { align: "right" as const };
+      const AMT: Partial<PdfColumn> = { align: "right", bold: true, text: [29, 78, 216] };
+      let title = "Item-wise Sales";
+      let file = "item-wise-sales";
+      let columns: PdfColumn[] = [];
+      let rows: PdfCell[][] = [];
+      let totalRow: PdfCell[] | undefined;
+
+      if (activeTab === "customerwise") {
+        title = "Customer-wise Sales";
+        file = "customer-wise-sales";
+        columns = [
+          { header: "Sr", weight: 0.5, align: "center" },
+          { header: "Customer / Product", weight: 5, bold: true },
+          { header: "Items", weight: 0.9, align: "center" },
+          { header: "Total Qty", weight: 1, ...NUM },
+          { header: "Total Value", weight: 1.4, ...AMT },
+          { header: "Avg Item Value", weight: 1.3, ...NUM },
+        ];
+        customerWiseData.forEach((row, i) => {
+          rows.push([i + 1, row.customer_name, row.item_count, n(row.total_qty), n(row.total_amount), row.total_qty > 0 ? n(row.total_amount / row.total_qty) : "0"]);
+          row.productList.forEach((p) => rows.push(["", `    ${p.product_name}`, "", n(p.qty), n(p.amount), ""]));
+        });
+        totalRow = [
+          "",
+          "Grand Total",
+          customerWiseData.reduce((s, r) => s + r.item_count, 0),
+          n(customerWiseData.reduce((s, r) => s + r.total_qty, 0)),
+          n(customerWiseData.reduce((s, r) => s + r.total_amount, 0)),
+          "",
+        ];
+      } else if (activeTab === "saledetails") {
+        const groupLabel = { product_name: "Product Name", brand: "Brand", category: "Category", department: "Department", barcode: "Barcode" }[saleDetailsGroupBy];
+        title = `Product Wise Sale (${groupLabel})`;
+        file = `sale-details-${saleDetailsGroupBy}`;
+        const isBarcode = saleDetailsGroupBy === "barcode";
+        columns = [
+          { header: "Sr", weight: 0.5, align: "center" },
+          { header: groupLabel, weight: isBarcode ? 1.6 : 5, bold: !isBarcode },
+          ...(isBarcode ? [{ header: "Product Name", weight: 3.5, bold: true } as PdfColumn] : []),
+          ...(isBarcode && saleDetailsBarcodeCols.brand ? [{ header: fieldLabels.brand, weight: 1.4 } as PdfColumn] : []),
+          ...(isBarcode && saleDetailsBarcodeCols.color ? [{ header: fieldLabels.color, weight: 1.2 } as PdfColumn] : []),
+          ...(isBarcode && saleDetailsBarcodeCols.size ? [{ header: "Size", weight: 0.8, align: "center" } as PdfColumn] : []),
+          { header: "Total Qty", weight: 1, ...NUM },
+          { header: "Purchase Value", weight: 1.4, ...NUM },
+          { header: "Sale Value", weight: 1.4, ...AMT },
+        ];
+        rows = saleDetailsData.map((item, i) => [
+          i + 1,
+          item.key,
+          ...(isBarcode ? [item.product_name || ""] : []),
+          ...(isBarcode && saleDetailsBarcodeCols.brand ? [dash(item.brand)] : []),
+          ...(isBarcode && saleDetailsBarcodeCols.color ? [dash(item.color)] : []),
+          ...(isBarcode && saleDetailsBarcodeCols.size ? [dash(item.size)] : []),
+          n(item.total_qty),
+          n(item.purchase_value),
+          n(item.sale_value),
+        ]);
+        totalRow = ["", "Grand Total", ...Array(columns.length - 5).fill(""), n(saleDetailsTotals.total_qty), n(saleDetailsTotals.purchase_value), n(saleDetailsTotals.sale_value)];
+      } else if (activeTab === "supplierwise") {
+        title = "Supplier-wise Sales";
+        file = "supplier-wise-sales";
+        const c = supplierProductCols;
+        columns = [
+          { header: "Sr", weight: 0.5, align: "center" },
+          { header: "Supplier / Product", weight: 4.5, bold: true },
+          ...(c.barcode ? [{ header: "Barcode", weight: 1.5 } as PdfColumn] : []),
+          ...(c.brand ? [{ header: fieldLabels.brand, weight: 1.3 } as PdfColumn] : []),
+          ...(c.category ? [{ header: fieldLabels.category, weight: 1.3 } as PdfColumn] : []),
+          ...(c.style ? [{ header: fieldLabels.style, weight: 1.2 } as PdfColumn] : []),
+          ...(c.color ? [{ header: fieldLabels.color, weight: 1.1 } as PdfColumn] : []),
+          ...(c.size ? [{ header: "Size", weight: 0.8, align: "center" } as PdfColumn] : []),
+          { header: "Qty Sold", weight: 1, ...NUM },
+          { header: "Sale Value", weight: 1.4, ...AMT },
+          { header: "Share %", weight: 0.9, ...NUM },
+        ];
+        const blanks = (p?: (typeof supplierWiseData)[number]["products"][number]): PdfCell[] => [
+          ...(c.barcode ? [p ? dash(p.barcode) : ""] : []),
+          ...(c.brand ? [p ? dash(p.brand) : ""] : []),
+          ...(c.category ? [p ? dash(p.category) : ""] : []),
+          ...(c.style ? [p ? dash(p.style) : ""] : []),
+          ...(c.color ? [p ? dash(p.color) : ""] : []),
+          ...(c.size ? [p ? dash(p.size) : ""] : []),
+        ];
+        supplierWiseData.forEach((row, i) => {
+          const share = supplierTotals.total_amount > 0 ? `${((row.total_amount / supplierTotals.total_amount) * 100).toFixed(1)}%` : "0%";
+          rows.push([i + 1, row.supplier_name, ...blanks(), n(row.total_qty), n(row.total_amount), share]);
+          row.products.forEach((p) => rows.push(["", `    ${p.product_name}`, ...blanks(p), n(p.qty), n(p.amount), ""]));
+        });
+        totalRow = ["", "Grand Total", ...blanks(), n(supplierTotals.total_qty), n(supplierTotals.total_amount), supplierTotals.total_amount > 0 ? "100%" : ""];
+      } else if (activeTab === "brandwise") {
+        title = "Brand-wise Sale by Customer";
+        file = "brand-wise-sales";
+        columns = [
+          { header: "Customer Name", weight: 4, bold: true },
+          { header: "Brand", weight: 2.5 },
+          { header: "Total Qty", weight: 1, ...NUM },
+          { header: "Total Amount", weight: 1.4, ...AMT },
+        ];
+        let lastCustomer = "";
+        rows = brandWiseData.map((item) => {
+          const show = item.customer_name !== lastCustomer;
+          lastCustomer = item.customer_name;
+          return [show ? item.customer_name : "", item.brand, n(item.total_qty), n(item.total_amount)];
+        });
+        totalRow = [
+          "Grand Total",
+          "",
+          n(brandWiseData.reduce((s, r) => s + r.total_qty, 0)),
+          n(brandWiseData.reduce((s, r) => s + r.total_amount, 0)),
+        ];
+      } else {
+        const c = itemWiseCols;
+        columns = [
+          { header: "Sr", weight: 0.5, align: "center" },
+          { header: "Barcode", weight: 1.5 },
+          { header: "Product Name", weight: 4, bold: true },
+          ...(c.brand ? [{ header: fieldLabels.brand, weight: 1.4 } as PdfColumn] : []),
+          ...(c.category ? [{ header: fieldLabels.category, weight: 1.4 } as PdfColumn] : []),
+          ...(c.color ? [{ header: fieldLabels.color, weight: 1.2 } as PdfColumn] : []),
+          ...(c.size ? [{ header: "Size", weight: 0.8, align: "center" } as PdfColumn] : []),
+          { header: "Qty Sold", weight: 1, ...NUM },
+          { header: "Stock Qty", weight: 1, ...NUM },
+          { header: "Total Amount", weight: 1.4, ...AMT },
+        ];
+        const extra = (item?: SaleItemData): PdfCell[] => [
+          ...(c.brand ? [item ? dash(item.brand) : ""] : []),
+          ...(c.category ? [item ? dash(item.category) : ""] : []),
+          ...(c.color ? [item ? dash(item.color) : ""] : []),
+          ...(c.size ? [item ? dash(item.size) : ""] : []),
+        ];
+        rows = filteredData.map((item, i) => [i + 1, item.barcode || "-", item.product_name, ...extra(item), n(item.total_qty), n(item.stock_qty), n(item.total_amount)]);
+        totalRow = ["", "", "Grand Total", ...extra(), n(itemWiseTotals.total_qty), n(itemWiseTotals.stock_qty), n(itemWiseTotals.total_amount)];
+      }
+
+      if (rows.length === 0) {
+        toast.error("Nothing to export for this tab");
+        return;
+      }
+      const period = `${format(dateRange.from, "dd MMM yyyy")} – ${format(dateRange.to, "dd MMM yyyy")}`;
+      const doc = buildStockSummaryPdf(JsPdf, {
+        title,
+        orgName: currentOrganization?.name || "",
+        generatedAt: format(new Date(), "dd-MM-yyyy hh:mm a"),
+        subtitle: `Item-wise Sales Report · ${period.replace("–", "to")}`,
+        filters: [
+          selectedBrand !== "all" ? `Brand: ${selectedBrand}` : "",
+          selectedCategory !== "all" ? `Category: ${selectedCategory}` : "",
+          selectedDepartment !== "all" ? `Department: ${selectedDepartment}` : "",
+          selectedColor !== "all" ? `Colour: ${selectedColor}` : "",
+          searchQuery.trim() ? `Search: ${searchQuery.trim()}` : "",
+        ].filter(Boolean),
+        kpis: [
+          { label: "Total Qty Sold", value: n(summary.totalQty), fill: [37, 99, 235] },
+          { label: "Total Sales", value: `Rs. ${n(summary.totalAmount)}`, fill: [5, 150, 105] },
+          { label: "Unique Products", value: n(summary.uniqueProducts), fill: [124, 58, 237] },
+          { label: "Avg Sale Price", value: `Rs. ${n(summary.avgPrice)}`, fill: [217, 119, 6] },
+        ],
+        columns,
+        rows,
+        totalRow,
+        orientation: columns.length <= 6 ? "portrait" : "landscape",
+      });
+      doc.save(`${file}-${format(dateRange.from, "yyyy-MM-dd")}.pdf`);
+    } catch (err) {
+      console.error("Item-wise sales PDF export failed", err);
+      toast.error("Could not make the PDF. Please try again.");
+    } finally {
+      setIsPdfExporting(false);
+    }
+  };
+
   // Print report
   const handlePrint = () => {
     window.print();
@@ -1219,6 +1404,10 @@ export default function ItemWiseSalesReport() {
           <Button variant="outline" size="sm" className="h-9 gap-1.5 text-sm border-slate-300" onClick={exportToExcel}>
             <FileSpreadsheet className="h-4 w-4" />
             Excel
+          </Button>
+          <Button variant="outline" size="sm" className="h-9 gap-1.5 text-sm border-slate-300" onClick={() => void exportToPdf()} disabled={isPdfExporting}>
+            <FileText className="h-4 w-4" />
+            {isPdfExporting ? "PDF…" : "PDF"}
           </Button>
         </div>
       </div>
