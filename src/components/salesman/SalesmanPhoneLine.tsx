@@ -23,6 +23,8 @@ export type SalesmanDeviceRow = {
   /** SQL 188: what the phone last said about sharing (on, denied, gps-off, …). */
   tracking_status?: string | null;
   tracking_status_at?: string | null;
+  /** SQL 243: names of the extra devices using this login (iPad, second mobile), comma separated. */
+  extra_device_labels?: string | null;
 };
 
 const shortDate = (iso: string) =>
@@ -73,6 +75,12 @@ export function SalesmanPhoneLine({
           <span className="min-w-0 flex-1" data-testid="salesman-phone-label">
             Phone: <span className="font-medium text-slate-800">{device.device_label || "Phone"}</span>
             {device.bound_at ? ` · since ${shortDate(device.bound_at)}` : ""}
+            {device.extra_device_labels ? (
+              <span data-testid="salesman-phone-extra">
+                {" "}
+                · also on <span className="font-medium text-slate-800">{device.extra_device_labels}</span> (no location)
+              </span>
+            ) : null}
           </span>
         ) : (
           <span className="min-w-0 flex-1" data-testid="salesman-phone-label">No phone yet: the first phone that opens the Field Sales app becomes his phone.</span>
@@ -102,7 +110,8 @@ export function SalesmanPhoneLine({
             <AlertDialogTitle>Reset {employeeName}'s phone?</AlertDialogTitle>
             <AlertDialogDescription>
               Do this when he has a new phone or reinstalled the app. The next phone that opens the Field Sales app with his
-              login becomes his phone, and only that phone's location is kept.
+              login becomes his phone, and only that phone's location is kept. Extra devices (iPad, second mobile) are
+              freed too and must open the app again.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

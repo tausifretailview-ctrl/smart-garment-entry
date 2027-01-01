@@ -91,7 +91,9 @@ test("Overview: cards, period buttons, last-year switch and a click through to t
   await expect(screen.getByText("Needs attention")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("overview-profit")).toContainText("₹5.71 L");
   await expect(page.getByTestId("overview-profit")).toContainText("9.8%");
-  await expect(page.getByRole("button", { name: "This month" })).toHaveAttribute("aria-pressed", "true");
+  // On the 1st "This month" and "Today" are the same dates, and Today wins (matchPreset).
+  const openPeriod = new Date().getDate() === 1 ? "Today" : "This month";
+  await expect(page.getByRole("button", { name: openPeriod, exact: true })).toHaveAttribute("aria-pressed", "true");
 
   const last = () => backend.rpcCalls("get_business_overview").at(-1)!;
   expect(last()).toMatchObject({ p_org_id: E2E_ORG_ID, p_to: daysAgo(0) });

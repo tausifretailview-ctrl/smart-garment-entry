@@ -100,9 +100,10 @@ const SalesmanLayout = () => {
   const liveLocation = useSalesmanLocationTracker({
     organizationId: currentOrganization?.id,
     userId: user?.id,
-    isSalesman: hasAccess && (deviceGate.state === "ok" || deviceGate.state === "not_checked"),
+    // Extra devices of the login (SQL 243, "Phones allowed") send no location: only the main phone.
+    isSalesman: hasAccess && !deviceGate.extra && (deviceGate.state === "ok" || deviceGate.state === "not_checked"),
     window: trackingWindow,
-    deviceId: deviceGate.state === "ok" ? deviceGate.deviceId : null,
+    deviceId: deviceGate.state === "ok" && !deviceGate.extra ? deviceGate.deviceId : null,
   });
   const trackingFrom = formatHhmm(trackingHours.start || DEFAULT_TRACKING_START);
   const trackingTo = formatHhmm(trackingHours.end || DEFAULT_TRACKING_END);
@@ -375,6 +376,12 @@ const SalesmanLayout = () => {
             <p className="text-sm text-muted-foreground">
               Owner: use your own login to see orders and purchases. If the salesman has a new phone, open Salesman
               Locations and press Reset phone, then open the app on the new phone.
+            </p>
+            <p className="text-sm text-muted-foreground" data-testid="fs-other-phone-more">
+              {bound?.maxDevices && bound.maxDevices > 1
+                ? `This login may be used on ${bound.maxDevices} devices and all are in use. `
+                : ""}
+              To use this login on an iPad or a second phone too, the owner raises Phones allowed in Employee Master.
             </p>
             <p className="text-sm text-muted-foreground" data-testid="fs-other-phone-reinstall">
               Reinstalled the app on this same phone? Ask the owner to press Reset phone once. From app version 1.6
