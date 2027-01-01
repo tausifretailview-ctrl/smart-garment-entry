@@ -101,7 +101,7 @@ describe("Sale Bill wholesale qty window", () => {
     act(() => root.unmount());
   });
 
-  it("MRP wise rows off (Sale Order): no MRP anywhere in the window", () => {
+  it("MRP wise rows off (Sale Order): one table, no rate box, no MRP in the window", () => {
     const withMrp = [
       { ...variants[0], mrp: 2845 },
       { ...variants[1], mrp: 2945 },
@@ -124,7 +124,10 @@ describe("Sale Bill wholesale qty window", () => {
     ));
     expect(document.querySelectorAll('[data-testid="sale-matrix-mrp"]').length).toBe(0);
     expect(document.querySelectorAll('[data-testid="sale-matrix-block-mrp"]').length).toBe(0);
-    expect(document.querySelectorAll('[data-testid="sale-matrix-rate"]').length).toBe(2);
+    // One table for both size groups, one row per colour, no rate box.
+    expect(document.querySelectorAll('[data-testid="sale-matrix-group"]').length).toBe(1);
+    expect(document.querySelectorAll('[data-testid="sale-matrix-rate"]').length).toBe(0);
+    expect(document.querySelectorAll('input[data-matrix-qty="1"]').length).toBe(4);
     expect(document.querySelector('[data-testid="sale-matrix-dialog"]')?.textContent).not.toContain("MRP");
     act(() => root.unmount());
   });

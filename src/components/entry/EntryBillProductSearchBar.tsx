@@ -76,7 +76,7 @@ export interface EntryBillProductSearchBarProps {
   onNewestFirstChange?: (newestFirst: boolean) => void;
   /** MRP shops: the search list shows MRP as the main price, sale price small beside it. */
   showMrp?: boolean;
-  /** Sale Order with Settings → Sale "MRP wise rows" off: no MRP at all in the list, sale rate is the price. */
+  /** Sale Order with Settings → Sale "MRP wise rows" off: no MRP and no sale price in the list. */
   hideMrp?: boolean;
 }
 
@@ -272,6 +272,9 @@ export function EntryBillProductSearchBar({
                               </div>
                               {/* MRP shops (Settings → Sale → MRP column on) price by MRP, so it is the big price
                                   (Tausif, 26 Dec 2026); the sale price only shows small when it differs. */}
+                              {/* hideMrp (Sale Order, MRP wise rows off): no price at all on the row
+                                  (Tausif, 1 Jan 2027: "remove sale price"). */}
+                              {hideMrp ? null : (
                               <div className="flex max-w-[55%] shrink-0 flex-col items-end text-right leading-tight">
                                 {mainMrp ? (
                                   <>
@@ -293,6 +296,7 @@ export function EntryBillProductSearchBar({
                                   </span>
                                 )}
                               </div>
+                              )}
                             </div>
                             <div className="flex items-center justify-between gap-2 text-[13px] font-semibold">
                               <div className="flex flex-wrap gap-1">
@@ -343,6 +347,7 @@ export function EntryBillProductSearchBar({
                                     category: result.category,
                                   })}
                                 </span>
+                                {!hideMrp && (
                                 <span
                                   className={cn(
                                     "shrink-0 text-xl font-black tabular-nums",
@@ -353,6 +358,7 @@ export function EntryBillProductSearchBar({
                                 >
                                   {mainMrp ? `MRP ₹${formatRupees(mrp)}` : `₹${sale.toFixed(2)}`}
                                 </span>
+                                )}
                               </div>
                               <div className="flex items-center justify-between gap-2 text-[13px] font-semibold">
                                 <div className="flex flex-wrap gap-1">
@@ -362,13 +368,15 @@ export function EntryBillProductSearchBar({
                                   {result.barcode && <span className={cn(SEARCH_CHIP.matched, "font-mono")}>{result.barcode}</span>}
                                 </div>
                                 <div className="flex items-center gap-2">
-                                  {mainMrp
+                                  {hideMrp
+                                    ? null
+                                    : mainMrp
                                     ? sale > 0 && Math.abs(sale - mrp) >= 0.005 && (
                                         <span className="tabular-nums text-green-800 dark:text-green-300 group-data-[selected=true]:text-green-300">
                                           Sale ₹{sale.toFixed(2)}
                                         </span>
                                       )
-                                    : !hideMrp && mrp > 0 && Math.abs(mrp - sale) >= 0.005 && (
+                                    : mrp > 0 && Math.abs(mrp - sale) >= 0.005 && (
                                         <span className="tabular-nums text-orange-800 dark:text-orange-300 group-data-[selected=true]:text-yellow-300">
                                           MRP ₹{formatRupees(mrp)}
                                         </span>

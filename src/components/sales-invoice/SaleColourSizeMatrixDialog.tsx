@@ -165,6 +165,9 @@ export function saleMatrixGroupMrps(variants: readonly SaleMatrixVariant[], grou
   return [...set].sort((a, b) => a - b);
 }
 
+/** The one block of the window when MRP wise rows are off (all size groups in one table). */
+const MERGED_BLOCK = "__all__";
+
 const fmtMrp = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
 
 /** Items for the bill: each filled box's size line, at its group's typed rate when one was typed. */
@@ -423,20 +426,26 @@ export function SaleColourSizeMatrixDialog({
         ) : (
           <>
             <div ref={tableRef} className="max-h-[66vh] space-y-3 overflow-auto p-3" data-testid="sale-matrix-table">
-              {groupIds.map((gid) => {
-                const g = gid || "";
-                const groupRows = rows.filter((r) => r.groupId === gid);
-                const groupLines = saleMatrixLines(variants, gid, colors, splitByMrp).filter((l) =>
-                  groupRows.some((r) => saleMatrixCell(variants, r, l.color, l.mrp)),
-                );
-                const groupMrps = saleMatrixGroupMrps(variants, gid);
+              {(splitByMrp ? groupIds : [MERGED_BLOCK]).map((blockId) => {
+                // MRP wise rows off (Sale Order setting): every size group and product in one table,
+                // one row per colour, no rate box (Tausif, 1 Jan 2027: "remove sale price & merge product").
+                const merged = blockId === MERGED_BLOCK;
+                const gid = merged ? null : blockId;
+                const g = merged ? MERGED_BLOCK : gid || "";
+                const groupRows = merged ? rows : rows.filter((r) => r.groupId === gid);
+                const groupLines = (
+                  merged
+                    ? colors.map((c): SaleMatrixLine => ({ key: c, color: c, mrp: null }))
+                    : saleMatrixLines(variants, gid, colors, splitByMrp)
+                ).filter((l) => groupRows.some((r) => saleMatrixCell(variants, r, l.color, l.mrp)));
+                const groupMrps = merged ? [] : saleMatrixGroupMrps(variants, gid);
                 const mrpRows = splitByMrp && groupMrps.length > 1;
                 const lineTotal = (key: string) => groupRows.reduce((s, r) => s + num(qty[cellKey(r.key, key)]), 0);
                 return (
                   <div key={`g:${g}`} className="overflow-hidden rounded-lg border border-slate-300" data-testid="sale-matrix-group">
                     <div className="flex flex-wrap items-center gap-3 bg-violet-50 px-3 py-1.5 text-[15px] font-bold text-violet-800">
-                      {groupLabel(gid) ? <span>Size group {groupLabel(gid)}</span> : oneGroup ? <span>Sizes</span> : <span>Other sizes</span>}
-                      {mrpRows ? null : (
+                      {merged ? <span>Sizes</span> : groupLabel(gid) ? <span>Size group {groupLabel(gid)}</span> : oneGroup ? <span>Sizes</span> : <span>Other sizes</span>}
+                      {mrpRows || merged ? null : (
                       <label className="flex items-center gap-1 text-[13px] text-slate-600">
                         Rate ₹
                         <input
