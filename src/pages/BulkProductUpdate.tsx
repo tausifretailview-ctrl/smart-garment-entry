@@ -9,8 +9,9 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { AlertTriangle, Search, RefreshCw, Check, ArrowRight, ArrowLeft, History, Clock, Merge, Layers, Pencil } from "lucide-react";
+import { AlertTriangle, Search, RefreshCw, Check, ArrowRight, ArrowLeft, History, Clock, Merge, Layers, Pencil, Percent } from "lucide-react";
 import { ProductBrandUpdateDialog } from "@/components/ProductBrandUpdateDialog";
+import { BrandMrpDiscountDialog } from "@/components/BrandMrpDiscountDialog";
 import {
   useBulkProductUpdate,
   UpdateType,
@@ -59,6 +60,7 @@ export default function BulkProductUpdate() {
 
   const [updateHistory, setUpdateHistory] = useState<any[]>([]);
   const [productBrandOpen, setProductBrandOpen] = useState(false);
+  const [brandMrpOpen, setBrandMrpOpen] = useState(false);
   const [fixSearch, setFixSearch] = useState("");
   // Filter state
   const [filters, setFilters] = useState<FilterCriteria>({});
@@ -215,6 +217,17 @@ export default function BulkProductUpdate() {
             </Button>
             <Button
               type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 border-teal-600 px-4 text-sm font-semibold text-teal-700"
+              onClick={() => setBrandMrpOpen(true)}
+              data-testid="open-brand-mrp-discount"
+            >
+              <Percent className="mr-1.5 h-4 w-4" />
+              Brand Discount on MRP
+            </Button>
+            <Button
+              type="button"
               size="sm"
               className="h-9 bg-teal-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-teal-700"
               onClick={() => setProductBrandOpen(true)}
@@ -224,6 +237,13 @@ export default function BulkProductUpdate() {
             </Button>
           </div>
         </div>
+
+        <BrandMrpDiscountDialog
+          open={brandMrpOpen}
+          onOpenChange={setBrandMrpOpen}
+          organizationId={currentOrganization.id}
+          brands={filterOptions.brands}
+        />
 
         <ProductBrandUpdateDialog
           open={productBrandOpen}
