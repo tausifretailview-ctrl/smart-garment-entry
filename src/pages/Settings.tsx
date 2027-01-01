@@ -32,7 +32,7 @@ import { istCalendarYmd } from "@/lib/localDayBounds";
 import { OptionalMenusSettings } from "@/components/settings/OptionalMenusSettings";
 import { DEFAULT_MANUFACTURER_ERP, type ManufacturerERPConfig } from "@/utils/manufacturing";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
-import { ArrowLeft, Home, Save, Eye, EyeOff, Shield, Printer, Package, Paintbrush, Copy, RefreshCw, CheckCircle2, Loader2, FileText, Smartphone, History, Settings as SettingsIcon, Factory, Truck, Building2, Landmark, Layers, ShoppingCart, Receipt, Tag, ListChecks, QrCode, Barcode, Wallet, Calculator, Gift, MessageCircle, Sparkles, Store, LayoutGrid, Hash, BookImage } from "lucide-react";
+import { ArrowLeft, Home, Save, Eye, EyeOff, Shield, Printer, Package, Paintbrush, Copy, RefreshCw, CheckCircle2, Loader2, FileText, Smartphone, History, Settings as SettingsIcon, Factory, Truck, Building2, Landmark, Layers, ShoppingCart, Receipt, Tag, ListChecks, QrCode, Barcode, Wallet, Calculator, Gift, MessageCircle, Sparkles, Store, LayoutGrid, Hash, BookImage, PackagePlus } from "lucide-react";
 import { FormPageSkeleton } from "@/components/skeletons/FormPageSkeleton";
 import { SaleInvoiceFormatBackupDialog } from "@/components/settings/SaleInvoiceFormatBackupDialog";
 import { InvoiceTemplateSelectItems } from "@/components/settings/InvoiceTemplateSelectItems";
@@ -133,6 +133,7 @@ import {
 } from "@/utils/gstRegisterUtils";
 import { Plus, Pencil, Trash2, MapPin } from "lucide-react";
 import { SaleOrderNumberSettings } from "@/components/settings/SaleOrderNumberSettings";
+import { FieldPurchaseSalesmen } from "@/components/settings/FieldPurchaseSalesmen";
 import { mergeActivityNavigationState } from "@/lib/activityCenterNavigation";
 
 const loadUserManagementPanel = () =>
@@ -531,6 +532,8 @@ interface SaleSettings {
   sale_order_series_start?: string;
   /** Field Sales app: salesmen may take / pick product photos (Product photos screen). */
   field_sales_photo_upload?: boolean;
+  /** Field Sales app: ticked salesmen may add purchase bills (fieldSalesPurchaseSetting.ts, SQL 246). */
+  field_sales_purchase_entry?: boolean;
   /** Field Sales: a salesman sees only his own customers' balance and ledger (SQL 168). */
   field_sales_own_customers_only?: boolean;
   /** Field Sales size sheet: one section per size group, no MRP / rate (salesmanOrderSizeGrid.ts). */
@@ -6377,6 +6380,29 @@ export default function Settings({ variant = "general" }: { variant?: SettingsPa
                         })
                       }
                     />
+                  </div>
+                </SettingsSection>
+
+                <SettingsSection
+                  title="Field Sales purchase entry"
+                  subtitle="Salesmen add purchase bills and new products from the Field Sales app"
+                  icon={PackagePlus}
+                  tone="amber"
+                >
+                  <div className="p-4">
+                    <SettingsToggle
+                      id="field_sales_purchase_entry"
+                      label="Salesmen can add purchase bills"
+                      description="Field Sales app → Purchase: pick the supplier, search or scan a product (or add a new one), type the qty of each size and save. Barcodes follow your Settings → Purchase; print them on the computer from Purchase Bills → Print Barcodes. Only the salesmen switched on below get it. Run SQL 246 first. Off by default."
+                      checked={settings.sale_settings?.field_sales_purchase_entry === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: { ...settings.sale_settings, field_sales_purchase_entry: checked === true },
+                        })
+                      }
+                    />
+                    {settings.sale_settings?.field_sales_purchase_entry === true ? <FieldPurchaseSalesmen /> : null}
                   </div>
                 </SettingsSection>
 

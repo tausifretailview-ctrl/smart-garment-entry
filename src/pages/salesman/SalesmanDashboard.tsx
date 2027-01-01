@@ -16,10 +16,13 @@ import {
   BookImage,
   Camera,
   ClipboardList,
+  PackagePlus,
 } from "lucide-react";
 import { format } from "date-fns";
 import { useSettings } from "@/hooks/useSettings";
+import { usePhonePurchaseRight } from "@/hooks/usePhonePurchaseRight";
 import { isFieldSalesCatalogueOn, isFieldSalesPhotoUploadOn } from "@/lib/fieldSalesCatalogue";
+import { isFieldSalesPurchaseOn } from "@/lib/fieldSalesPurchaseSetting";
 import { fetchPendingUpTo, fsTasksDueKey, todayIso } from "@/lib/data/planner";
 import { cn } from "@/lib/utils";
 
@@ -59,6 +62,11 @@ const SalesmanDashboard = () => {
   const photosOn = isFieldSalesPhotoUploadOn(
     (settingsData as { sale_settings?: Record<string, unknown> } | null)?.sale_settings,
   );
+  // Purchase entry: on for the shop (Settings → Sale) and this salesman is ticked.
+  const purchaseOn = isFieldSalesPurchaseOn(
+    (settingsData as { sale_settings?: Record<string, unknown> } | null)?.sale_settings,
+  );
+  const { right: purchaseRight } = usePhonePurchaseRight(purchaseOn);
   // Shared cache (key head in LIVE_MONEY_QUERY_HEADS): a bill made from an order at the shop,
   // or the app coming back to the front (useFieldSalesLiveRefresh), reloads Home.
   const dayKey = format(new Date(), "yyyy-MM-dd");
@@ -112,6 +120,9 @@ const SalesmanDashboard = () => {
       : []),
     ...(photosOn
       ? [{ label: "Product photos", hint: "Camera or gallery", icon: Camera, path: "/salesman/photos", tint: "bg-amber-100 text-amber-700" }]
+      : []),
+    ...(purchaseOn && purchaseRight === "yes"
+      ? [{ label: "Purchase", hint: "Add stock bill", icon: PackagePlus, path: "/salesman/purchase", tint: "bg-orange-100 text-orange-700" }]
       : []),
   ];
   const rupees = (n: number) => `₹${(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;

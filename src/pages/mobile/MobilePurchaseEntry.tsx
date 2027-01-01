@@ -63,9 +63,6 @@ import { useMobileUiTheme } from "@/hooks/useMobileUiTheme";
 import { ShellHeader, SearchBar, SectionHead } from "@/components/mobile/premium";
 import { PosFastPicks, type FastPick } from "@/components/mobile/premium/PosFastPicks";
 import { PosKeypad, type KeypadMode } from "@/components/mobile/premium/PosKeypad";
-import { MobileNewProductSheet, type NewProductAdded } from "@/components/mobile/purchase/MobileNewProductSheet";
-import { useProductFieldSettings, useSettings } from "@/hooks/useSettings";
-import { readBarcodeMode } from "@/lib/noBarcodeMode";
 
 function formatInr(amount: number): string {
   const n = Number(amount);
@@ -163,11 +160,6 @@ export default function MobilePurchaseEntry() {
   const [mrpTierPicker, setMrpTierPicker] = useState<{ barcode: string; choices: SearchHit[] } | null>(
     null,
   );
-  // New product on the phone (Stock In plan, Phase 1): name / barcode it opens with.
-  const [newProduct, setNewProduct] = useState<{ name: string; barcode: string } | null>(null);
-  const { data: orgSettings } = useSettings();
-  const productFields = useProductFieldSettings();
-  const barcodeMode = readBarcodeMode(orgSettings as never);
 
   const saveLockRef = useRef(false);
   /** The last Save that did not finish (see entryTimeForAttempt). */
@@ -390,11 +382,7 @@ export default function MobilePurchaseEntry() {
       }
 
       if (rows.length === 0) {
-        toast.error("Not found", {
-          description: `No product for barcode ${code}`,
-          position: "top-center",
-          action: { label: "New product", onClick: () => setNewProduct({ name: "", barcode: code }) },
-        });
+        toast.error("Not found", { description: `No product for barcode ${code}` });
         return;
       }
       if (rows.length === 1) {
@@ -421,72 +409,6 @@ export default function MobilePurchaseEntry() {
     },
     [addFromHit, currentOrganization?.id],
   );
-
-  /** Sizes saved by the New product sheet go on the bill (same sizes add to their line). */
-  const addFromNewProduct = useCallback(
-    ({ sizes, form }: NewProductAdded) => {
-      const gst = isDcPurchase ? 0 : form.gstPercent;
-      setItems((prev) => {
-        const next = [...prev];
-        for (const s of sizes) {
-          const at = next.findIndex((row) => row.sku_id === s.variantId);
-          if (at >= 0) {
-            next[at] = { ...next[at], qty: next[at].qty + s.qty, pur_price: form.purPrice };
-            continue;
-          }
-          next.push({
-            temp_id:
-              typeof crypto !== "undefined" && crypto.randomUUID
-                ? crypto.randomUUID()
-                : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
-            product_id: s.productId,
-            sku_id: s.variantId,
-            product_name: s.productName,
-            size: s.size,
-            qty: s.qty,
-            pur_price: form.purPrice,
-            sale_price: form.salePrice,
-            mrp: form.mrp ?? form.salePrice,
-            gst_per: gst,
-            hsn_code: form.hsnCode || "",
-            barcode: s.barcode,
-            brand: form.brand || "",
-            category: form.category || "",
-            color: s.color || "",
-            style: form.style || "",
-            uom: form.uom || "NOS",
-          });
-        }
-        return next;
-      });
-      const pcs = sizes.reduce((n, s) => n + s.qty, 0);
-      toast.success("Added to bill", {
-        description: `${sizes[0]?.productName ?? ""} · ${pcs} pcs`,
-        position: "top-center",
-        duration: 1800,
-      });
-      setSearchInput("");
-      setDebouncedSearch("");
-    },
-    [isDcPurchase],
-  );
-
-  const lastLineGst = items.length ? Number(items[items.length - 1].gst_per) || 0 : 18;
-  const newProductSheet = currentOrganization?.id ? (
-    <MobileNewProductSheet
-      open={newProduct != null}
-      onOpenChange={(o) => {
-        if (!o) setNewProduct(null);
-      }}
-      organizationId={currentOrganization.id}
-      barcodeMode={barcodeMode}
-      defaultGst={isDcPurchase ? 18 : lastLineGst}
-      fields={productFields}
-      initialName={newProduct?.name ?? ""}
-      initialBarcode={newProduct?.barcode ?? ""}
-      onAdded={addFromNewProduct}
-    />
-  ) : null;
 
   useEffect(() => {
     if (!isDcPurchase) return;
@@ -720,7 +642,6 @@ export default function MobilePurchaseEntry() {
     return (
       <div className="ez flex h-full min-h-0 flex-col bg-[var(--ez-ground)]">
         {saveFailedModal}
-        {newProductSheet}
         {saving && (
           <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center gap-3 bg-[var(--ez-ground)]/85 backdrop-blur-sm">
             <Loader2 className="h-10 w-10 animate-spin text-[var(--ez-accent)]" />
@@ -821,17 +742,6 @@ export default function MobilePurchaseEntry() {
           disabled={saving}
           inputRef={searchInputRef}
         />
-        <div className="shrink-0 px-3 pb-1">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => setNewProduct({ name: searchInput.trim(), barcode: "" })}
-            className="ez-press flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--ez-accent)] bg-[var(--ez-tint)] text-[14px] font-semibold text-[var(--ez-accent)]"
-          >
-            <PackagePlus className="h-[18px] w-[18px]" aria-hidden />
-            New product / sizes &amp; colours
-          </button>
-        </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
           <PosFastPicks items={purchasePicks} searchTerm={debouncedSearch} loading={searchLoading} />
@@ -845,7 +755,7 @@ export default function MobilePurchaseEntry() {
                 </span>
                 <p className="mt-3 text-[14.5px] font-semibold">No lines yet</p>
                 <p className="mt-1 text-[13px] font-medium leading-[1.45] text-[var(--ez-muted)]">
-                  Scan the supplier's carton labels one after another, or tap New product for an item the shop does not have. Tap a line to change its quantity or cost.
+                  Scan the supplier's carton labels one after another. Tap a line to change its quantity or cost.
                 </p>
               </div>
             ) : (
@@ -1000,7 +910,6 @@ export default function MobilePurchaseEntry() {
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
       {saveFailedModal}
-      {newProductSheet}
       {saving && (
         <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center gap-3 bg-background/80 backdrop-blur-sm">
           <Loader2 className="h-10 w-10 animate-spin text-primary" />
@@ -1092,17 +1001,6 @@ export default function MobilePurchaseEntry() {
             aria-label="Scan barcode"
           >
             <Camera className="h-5 w-5" />
-          </Button>
-          <Button
-            type="button"
-            size="icon"
-            variant="outline"
-            className="h-11 w-11 shrink-0"
-            onClick={() => setNewProduct({ name: searchInput.trim(), barcode: "" })}
-            disabled={saving}
-            aria-label="New product"
-          >
-            <PackagePlus className="h-5 w-5" />
           </Button>
         </div>
 

@@ -178,6 +178,7 @@ import {
   SalesmanOutstanding,
   SalesmanCatalogue,
   SalesmanPhotos,
+  SalesmanPurchase,
   SalesmanTasks,
   WhatsAppLogs,
   WhatsAppInbox,
@@ -185,7 +186,7 @@ import {
   MobileMoreMenu,
   MobileSalesHub,
   MobilePosBilling,
-  MobilePurchaseEntry,
+  MobilePurchase,
   MobileDashboardPage,
   MobileAccountsPage,
   OwnerSalesScreen,
@@ -2170,7 +2171,7 @@ export function AppRoutes() {
               <RoleProtectedRoute allowedRoles={["admin", "manager"]}>
                 <FullScreenLayout>
                   <Suspense fallback={<LazyFallback />}>
-                    <MobilePurchaseEntry />
+                    <MobilePurchase />
                   </Suspense>
                 </FullScreenLayout>
               </RoleProtectedRoute>
@@ -2324,6 +2325,8 @@ export function AppRoutes() {
           <Route path="outstanding" element={<SalesmanOutstanding />} />
           <Route path="catalogue" element={<SalesmanCatalogue />} />
           <Route path="photos" element={<SalesmanPhotos />} />
+          <Route path="purchase" element={<SalesmanPurchase />} />
+          <Route path="purchase/:billId" element={<SalesmanPurchase />} />
           <Route path="tasks" element={<SalesmanTasks />} />
         </Route>
       </Route>

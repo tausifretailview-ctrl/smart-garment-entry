@@ -219,11 +219,13 @@ const SalesmanLayout = () => {
   // An order's own page is the same: back arrow on top, Print / Share at the bottom.
   // The catalogue is the same: back arrow on top, PDF / WhatsApp at the bottom.
   // Product photos too: back arrow on top, the whole screen for the photo cards.
+  // Purchase too: back arrow on top, Save bill at the bottom.
   // A customer's bill too: back arrow on top, the bill with Print / Download PDF.
   const immersive =
     location.pathname.startsWith(getOrgPath("/salesman/order/")) ||
     location.pathname.startsWith(getOrgPath("/salesman/catalogue")) ||
     location.pathname.startsWith(getOrgPath("/salesman/photos")) ||
+    location.pathname.startsWith(getOrgPath("/salesman/purchase")) ||
     location.pathname.startsWith(getOrgPath("/salesman/invoice/"));
   const isHome = location.pathname === getOrgPath("/salesman");
   const initials = (employeeName || "FS")
