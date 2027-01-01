@@ -2496,6 +2496,50 @@ main:has(.website-workspace) {
   }
 }
 
+/* Settings tabs without a preview: sections flow in columns (1 → 2 → 3 by width). */
+.settings-masonry {
+  column-count: 1;
+  column-gap: 0.75rem;
+}
+.settings-masonry > * {
+  break-inside: avoid;
+  margin-bottom: 0.75rem;
+}
+@media (min-width: 1200px) {
+  .settings-masonry { column-count: 2; }
+}
+@media (min-width: 1800px) {
+  .settings-masonry { column-count: 3; }
+}
+
+/* Sale Settings page: bigger, darker text (Tausif, 1 Jan 2027: grey help text hard to read). */
+.sale-settings-view .settings-tablist [role="tab"] {
+  font-size: 0.875rem;
+}
+.sale-settings-view .settings-section h3 {
+  font-size: 0.9375rem;
+}
+.sale-settings-view .settings-section-subtitle {
+  font-size: 0.8125rem;
+  color: rgb(71 85 105);
+}
+.sale-settings-view .settings-field-label,
+.sale-settings-view .settings-toggle-label {
+  font-size: 0.875rem;
+  color: rgb(15 23 42);
+}
+.sale-settings-view .settings-section .settings-help,
+.sale-settings-view .settings-section .text-muted-foreground,
+.sale-settings-view .settings-section .settings-check p {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: rgb(51 65 85);
+}
+.sale-settings-view .settings-section label.font-normal,
+.sale-settings-view .settings-section .text-sm {
+  color: rgb(15 23 42);
+}
+
 /* Settings — Insights-style chrome (polish only; keep scroll topology) */
 .settings-workspace .settings-tabs {
   display: flex;

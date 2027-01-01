@@ -59,6 +59,20 @@ test("Sale Settings page: Sale, POS, Sale Order, Quotation tabs; Settings keeps 
   await tab(/^POS$/).click();
   await page.screenshot({ path: test.info().outputPath("sale-settings-pos.png") });
 
+  // Full view: no top menu bar on Sale Settings (same as Settings).
+  await expect(page.getByRole("menubar")).toHaveCount(0);
+  for (const [name, shot, id] of [
+    [/^Sale Return$/, "sale-settings-sale-return.png", "#sale_return_use_original_price"],
+    [/^E-way & E-invoice$/, "sale-settings-eway-einvoice.png", null],
+    [/^CRM$/, "sale-settings-crm.png", "#credit_control_limit"],
+    [/^Discount Scheme$/, "sale-settings-discount-scheme.png", "#pos_category_tier_pricing"],
+  ] as const) {
+    await tab(name).click();
+    if (id) await expect(page.locator(id).filter({ visible: true })).toBeVisible();
+    await page.waitForTimeout(400); // tab fade-in
+    await page.screenshot({ path: test.info().outputPath(shot) });
+  }
+
   await page.goto(`/${E2E_ORG_SLUG}/settings`);
   await expect(tab(/^Company$/)).toBeVisible({ timeout: 60_000 });
   await expect(tab(/^Sale$/)).toHaveCount(0);

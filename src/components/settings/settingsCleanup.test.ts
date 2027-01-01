@@ -105,9 +105,18 @@ describe("Settings premium layout (Nov 2026)", () => {
 
   it("splits Sale into titled sections and keeps the live preview", () => {
     const sale = tab("sale");
-    for (const title of ["Sale bill defaults", "Billing options", "Print format", "Invoice design", "E-Invoice (PeriOne API)"]) {
+    for (const title of ["Sale bill defaults", "Billing options", "Print format", "Invoice design"]) {
       expect(sale).toContain(`title="${title}"`);
     }
+    // Split out to their own Sale Settings tabs (1 Jan 2027).
+    expect(sale).not.toContain('title="E-Invoice (PeriOne API)"');
+    expect(tab("eway_einvoice")).toContain('title="E-Invoice (PeriOne API)"');
+    expect(tab("eway_einvoice")).toContain("<EwayBillSettingsSection");
+    expect(tab("crm")).toContain('title="Customer points"');
+    expect(tab("crm")).toContain('htmlFor="credit_control_limit"');
+    expect(tab("sale_return")).toContain('id="sale_return_use_original_price"');
+    expect(tab("sale_return")).toContain('id="sale_return_universal_needs_own_bill"');
+    expect(tab("discount_scheme")).toContain("<CategoryTierPricingSettings");
     expect(sale).not.toContain('title="Sale details"');
     expect(sale).toContain("<SettingsInvoicePreview");
     expect(sale).toContain('id="allow_negative_stock_sale"');

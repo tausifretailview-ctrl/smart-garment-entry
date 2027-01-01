@@ -2,7 +2,6 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { isThermalPageSizedToReceipt, setThermalPageSizedToReceipt } from "@/lib/thermalPagePreference";
 import { SettingOnOffHint } from "@/components/settings/SettingOnOffHint";
 import { InvoiceTemplateSelectItems } from "@/components/settings/InvoiceTemplateSelectItems";
-import { CategoryTierPricingSettings } from "@/components/settings/CategoryTierPricingSettings";
 import { SettingsField, SettingsGrid, SettingsSection, SettingsToggle } from "@/components/settings/settingsLayout";
 import { Percent, Printer, Receipt, ScanLine } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -444,19 +443,6 @@ export function PosSettingsForm<T extends PosSettingsFormState>({
             description="Saves the bill and all its items together, so a network drop can never leave a bill without items. On by default; turn off if anything looks wrong."
             checked={sale.atomic_bill_save !== false}
             onCheckedChange={(checked) => patchSale({ atomic_bill_save: checked })}
-          />
-        </div>
-        <div className="border-t border-slate-100 px-4 py-3">
-          <CategoryTierPricingSettings
-            enabled={sale.pos_category_tier_pricing === true}
-            onEnabledChange={(checked) =>
-              patchSale({
-                pos_category_tier_pricing: checked,
-                ...(checked ? {} : { pos_scheme_auto_calculate_discount: false }),
-              })
-            }
-            autoCalculateDiscount={sale.pos_scheme_auto_calculate_discount === true}
-            onAutoCalculateDiscountChange={(checked) => patchSale({ pos_scheme_auto_calculate_discount: checked })}
           />
         </div>
       </SettingsSection>
