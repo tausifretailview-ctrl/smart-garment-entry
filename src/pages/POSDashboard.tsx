@@ -161,6 +161,7 @@ import { waitForPrintReady } from "@/utils/printReady";
 import { autoSendPaymentReceiptWhatsApp, chequeDescriptionSuffix, whatsappPaymentReceiptDiscountLines, whatsappPaymentReceiptPaymentDetailLines } from "@/utils/paymentReceiptWhatsApp";
 import { ChequeDetailsInputs } from "@/components/payments/ChequeDetailsInputs";
 import { buildPublicInvoiceViewUrl } from "@/utils/publicInvoiceLink";
+import { CANCEL_INVOICE_DASHBOARD_RIGHT } from "@/lib/cancelInvoiceRight";
 import { useUserPermissions } from "@/hooks/useUserPermissions";
 import { useEntryOwnership } from "@/hooks/useEntryOwnership";
 import { useMobileERP } from "@/hooks/useMobileERP";
@@ -1967,7 +1968,7 @@ const POSDashboard = () => {
   };
 
   const handleBulkCancel = async () => {
-    if (selectedSales.size === 0 || !hasSpecialPermission('cancel_invoice')) return;
+    if (selectedSales.size === 0 || !hasSpecialPermission(CANCEL_INVOICE_DASHBOARD_RIGHT)) return;
     setIsBulkCancelling(true);
     try {
       const ids = Array.from(selectedSales).filter((id) => {
@@ -3882,7 +3883,7 @@ const POSDashboard = () => {
                 Delete Selected ({selectedSales.size})
               </Button>
             )}
-            {selectedSales.size > 0 && hasSpecialPermission('cancel_invoice') && (
+            {selectedSales.size > 0 && hasSpecialPermission(CANCEL_INVOICE_DASHBOARD_RIGHT) && (
               <Button
                 onClick={() => setShowBulkCancelDialog(true)}
                 disabled={isBulkCancelling}

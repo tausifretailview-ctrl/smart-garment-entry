@@ -4,7 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrganization } from "@/contexts/OrganizationContext";
 import { isMenuPermissionGranted } from "@/lib/menuPermissions";
-import { isOptInMenuShown, type OptInMainMenu } from "@/lib/optInMenus";
+import { isOptInMenuShown, optInMenusForUser, type OptInMainMenu } from "@/lib/optInMenus";
+import { CANCEL_INVOICE_DASHBOARD_RIGHT } from "@/lib/cancelInvoiceRight";
 import { acquireSharedChannel } from "@/lib/sharedRealtimeChannel";
 
 interface UserPermissions {
@@ -99,6 +100,14 @@ export const useUserPermissions = () => {
 
   // Helper to check special permissions
   const hasSpecialPermission = (permissionId: string): boolean => {
+    // Cancel Invoice on the Sale / Purchase / POS dashboards: hidden for everyone, owners too,
+    // until User Rights switches it on (Tausif, 1 Jan 2027). An owner with no rights saved keeps
+    // the switch in the shop settings, like the Dispatch menu.
+    if (permissionId === CANCEL_INVOICE_DASHBOARD_RIGHT && permissions === null) {
+      return (optInMenusForUser(currentOrganization?.settings, userId) as Record<string, boolean>)[
+        CANCEL_INVOICE_DASHBOARD_RIGHT
+      ] === true;
+    }
     if (permissions === null) {
       if (OPT_IN_SPECIAL_PERMISSIONS.has(permissionId)) return false;
       return true;
