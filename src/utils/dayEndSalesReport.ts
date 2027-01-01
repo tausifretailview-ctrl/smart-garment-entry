@@ -7,8 +7,9 @@
  *  2. Payment summary per counter / cashier: Cash, Credit/Debit Card, UPI, Total, bills.
  *  3. Branch row: Cr.Note (prev / today), Ret. unadj / other, Sale-Ret cash / other, Return
  *     total, Cr/W.Sale, POS total, Net sales, Other receipt, Other payment, Prv CH refund.
- *  4. Payment type net total (sales less refunds, by mode), then loyalty points issued and
- *     redeemed (Dec 2026, PRC asked; shown only when the day's bills gave or used points).
+ *  4. Payment type net total (sales less refunds, by mode). Loyalty points redeemed (₹) are a
+ *     column after UPI here and in the payment summary, only when used (1 Jan 2027: points
+ *     issued and the separate Loyalty Points row removed on Tausif's ask).
  *  5. Category-wise: Date total, % tot, Month total, % tot, Year total, round off, gross amount,
  *     sale amount (POS).
  *  6. Foot falls and conversion ratio (the app counts no visitors: bills are used, so 100 %).
@@ -95,7 +96,8 @@ export type DayEndInput = {
   drawer: DayEndDrawer | null;
 };
 
-export type ModeTotals = { cash: number; card: number; upi: number; credit: number; srAdjust: number; total: number; bills: number };
+/** points: ₹ of loyalty points redeemed on the bills (shown after UPI; already taken off total, not added to it). */
+export type ModeTotals = { cash: number; card: number; upi: number; points: number; credit: number; srAdjust: number; total: number; bills: number };
 export type CashierRow = ModeTotals & { label: string };
 export type CategoryRow = {
   name: string;
@@ -137,7 +139,7 @@ export type DayEndReport = {
     otherPayment: number;
     prevChRefund: number;
   };
-  paymentNet: { cash: number; card: number; upi: number; total: number };
+  paymentNet: { cash: number; card: number; upi: number; points: number; total: number };
   categories: CategoryRow[];
   categoryTotal: { day: number; month: number; year: number; dayQty: number };
   roundOff: { day: number; month: number; year: number };
@@ -172,12 +174,13 @@ export function istYmd(iso: string | null | undefined): string {
 const daysBetween = (fromYmd: string, toYmd: string) =>
   Math.max(1, Math.round((Date.parse(`${toYmd}T00:00:00Z`) - Date.parse(`${fromYmd}T00:00:00Z`)) / 86_400_000) + 1);
 
-const emptyTotals = (): ModeTotals => ({ cash: 0, card: 0, upi: 0, credit: 0, srAdjust: 0, total: 0, bills: 0 });
+const emptyTotals = (): ModeTotals => ({ cash: 0, card: 0, upi: 0, points: 0, credit: 0, srAdjust: 0, total: 0, bills: 0 });
 
 function addBill(t: ModeTotals, b: DayEndBill) {
   t.cash += b.cash;
   t.card += b.card;
   t.upi += b.upi;
+  t.points += Math.max(0, b.pointsValue ?? 0);
   t.credit += b.credit;
   t.srAdjust += b.srAdjust;
   t.total += b.total;
@@ -189,6 +192,7 @@ const roundTotals = <T extends ModeTotals>(t: T): T => ({
   cash: r2(t.cash),
   card: r2(t.card),
   upi: r2(t.upi),
+  points: r2(t.points),
   credit: r2(t.credit),
   srAdjust: r2(t.srAdjust),
   total: r2(t.total),
@@ -264,6 +268,7 @@ export function buildDayEndReport(input: DayEndInput): DayEndReport {
     cash: r2(cashierTotal.cash - refunds.cash),
     card: r2(cashierTotal.card - refunds.card),
     upi: r2(cashierTotal.upi - refunds.upi),
+    points: r2(cashierTotal.points),
     total: 0,
   };
   paymentNet.total = r2(paymentNet.cash + paymentNet.card + paymentNet.upi);
@@ -462,11 +467,11 @@ export function dayEndReportHtml(report: DayEndReport, opts: { detailed: boolean
   // Payment summary per counter / cashier. Columns with only 0 in them are left out by gridTable,
   // so Credit / Cr.Note Adj show only when a bill really has them.
   const t = report.cashierTotal;
-  const payCells = (c: ModeTotals) => [n(m(c.cash)), n(m(c.card)), n(m(c.upi)), n(m(c.srAdjust)), n(m(c.credit)), n(m(c.total))];
+  const payCells = (c: ModeTotals) => [n(m(c.cash)), n(m(c.card)), n(m(c.upi)), n(m(c.points)), n(m(c.srAdjust)), n(m(c.credit)), n(m(c.total))];
   parts.push(
     gridTable(
       "blk",
-      ["Mc:Csh/Pmt", "Cash", "Credit<br>/Debit Card", "UPI<br>(QR)", "Cr.Note<br>Adj", "Credit", "Total", "Pmt.<br>Bill#"],
+      ["Mc:Csh/Pmt", "Cash", "Credit<br>/Debit Card", "UPI<br>(QR)", "Redeem<br>Points (₹)", "Cr.Note<br>Adj", "Credit", "Total", "Pmt.<br>Bill#"],
       report.cashiers.map((c) => [`<td>${esc(c.label)}</td>`, ...payCells(c), n(String(c.bills))]),
       [[`<td>*Bills= ${t.bills}</td>`, ...payCells(t), n(String(t.bills))]],
       "No bills on this day.",
@@ -492,25 +497,11 @@ export function dayEndReportHtml(report: DayEndReport, opts: { detailed: boolean
   parts.push(
     gridTable(
       "blk half",
-      ["Payment Type", "Cash", "Credit<br>/Debit Card", "UPI<br>(QR)", "Net Payments<br>Total"],
+      ["Payment Type", "Cash", "Credit<br>/Debit Card", "UPI<br>(QR)", "Redeem<br>Points (₹)", "Net Payments<br>Total"],
       [],
-      [[`<td>Net Total :</td>`, n(m(pn.cash)), n(m(pn.card)), n(m(pn.upi)), n(m(pn.total))]],
+      [[`<td>Net Total :</td>`, n(m(pn.cash)), n(m(pn.card)), n(m(pn.upi)), n(m(pn.points)), n(m(pn.total))]],
     ),
   );
-
-  // Loyalty points (only when the day's bills gave or used any).
-  const pt = report.points;
-  if (pt.issued > 0 || pt.redeemed > 0 || pt.redeemedValue > 0) {
-    const pts = (v: number) => n(Number.isInteger(v) ? String(v) : m(v));
-    parts.push(
-      gridTable(
-        "blk half",
-        ["Loyalty Points", "Points<br>Issued", "Bills", "Points<br>Redeemed", "Bills", "Redeemed<br>Value (₹)"],
-        [],
-        [[`<td>Points :</td>`, pts(pt.issued), n(String(pt.issuedBills)), pts(pt.redeemed), n(String(pt.redeemedBills)), n(m(pt.redeemedValue))]],
-      ),
-    );
-  }
 
   // Category-wise
   const ct = report.categoryTotal;
@@ -584,9 +575,9 @@ function detailedHtml(report: DayEndReport): string {
   out.push(
     gridTable(
       "d",
-      ["Bill No", "Time", "Cashier", "Customer", "Type", "Cash", "Card", "UPI", "Credit", "Cr.Note adj", "Pts<br>Issued", "Pts<br>Redeemed", "Total"],
-      bills.map((x) => [`<td>${esc(x.number)}</td>`, `<td>${esc(timeOnly(x.at))}</td>`, `<td>${esc(x.cashier)}</td>`, `<td>${esc(x.customer)}</td>`, `<td>${x.saleType === "pos" ? "POS" : "Invoice"}</td>`, n(mz(x.cash)), n(mz(x.card)), n(mz(x.upi)), n(mz(x.credit)), n(mz(x.srAdjust)), n(ptz(x.pointsIssued)), n(ptz(x.pointsRedeemed)), n(m(x.total))]),
-      [["<td>Total</td>", "<td></td>", "<td></td>", "<td></td>", "<td></td>", n(m(ct.cash)), n(m(ct.card)), n(m(ct.upi)), n(m(ct.credit)), n(m(ct.srAdjust)), n(ptz(report.points.issued)), n(ptz(report.points.redeemed)), n(m(ct.total))]],
+      ["Bill No", "Time", "Cashier", "Customer", "Type", "Cash", "Card", "UPI", "Credit", "Cr.Note adj", "Pts<br>Redeemed", "Total"],
+      bills.map((x) => [`<td>${esc(x.number)}</td>`, `<td>${esc(timeOnly(x.at))}</td>`, `<td>${esc(x.cashier)}</td>`, `<td>${esc(x.customer)}</td>`, `<td>${x.saleType === "pos" ? "POS" : "Invoice"}</td>`, n(mz(x.cash)), n(mz(x.card)), n(mz(x.upi)), n(mz(x.credit)), n(mz(x.srAdjust)), n(ptz(x.pointsRedeemed)), n(m(x.total))]),
+      [["<td>Total</td>", "<td></td>", "<td></td>", "<td></td>", "<td></td>", n(m(ct.cash)), n(m(ct.card)), n(m(ct.upi)), n(m(ct.credit)), n(m(ct.srAdjust)), n(ptz(report.points.redeemed)), n(m(ct.total))]],
       "No bills.",
     ),
   );

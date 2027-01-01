@@ -173,7 +173,7 @@ describe("buildDayEndReport", () => {
     expect(html).not.toContain("Cr.Note<br>Adj");
   });
 
-  it("shows loyalty points issued and redeemed, and hides them on a day with none", () => {
+  it("shows redeemed points (₹) as a column after UPI, no points issued, hidden on a day with none", () => {
     const withPts = input({
       bills: [
         bill({ id: "a", cash: 1030, total: 1030, pointsIssued: 100 }),
@@ -182,15 +182,22 @@ describe("buildDayEndReport", () => {
     });
     const r = buildDayEndReport(withPts);
     expect(r.points).toEqual({ issued: 150, issuedBills: 2, redeemed: 200, redeemedBills: 1, redeemedValue: 100 });
+    expect(r.cashierTotal.points).toBe(100);
+    expect(r.paymentNet.points).toBe(100);
+    // Points are already off the bill: they do not add to the totals.
+    expect(r.cashierTotal.total).toBe(1930);
+    expect(r.paymentNet.total).toBe(1930);
     const html = dayEndReportHtml(r, { detailed: false });
-    expect(html).toContain("Loyalty Points");
-    expect(html).toContain("Points<br>Issued");
-    expect(html).toContain(">150<");
-    expect(html).toContain(">200<");
-    expect(dayEndReportHtml(r, { detailed: true })).toContain("Pts<br>Redeemed");
+    expect(html).not.toContain("Loyalty Points");
+    expect(html).not.toContain("Issued");
+    expect(html).toContain("UPI<br>(QR)</th><th class=\"n\">Redeem<br>Points (₹)</th>");
+    expect(html).toContain(">100.00<");
+    const det = dayEndReportHtml(r, { detailed: true });
+    expect(det).toContain("Pts<br>Redeemed");
+    expect(det).not.toContain("Pts<br>Issued");
 
     const none = dayEndReportHtml(buildDayEndReport(input()), { detailed: true });
-    expect(none).not.toContain("Loyalty Points");
+    expect(none).not.toContain("Redeem");
     expect(none).not.toContain("Pts<br>Issued");
   });
 });

@@ -57,7 +57,7 @@ export const CashTallyThermalSlip = forwardRef<HTMLDivElement, { data: CashTally
           })()
         : null;
 
-    const showPointsIssued = !!data.dayPoints && Math.round(Number(data.dayPoints.issued) || 0) !== 0;
+    // Points issued are not printed (1 Jan 2027, Tausif): only points used / redeemed, when not 0.
     const showPointsUsed = !!data.dayPoints && Math.round(Number(data.dayPoints.redeemed) || 0) !== 0;
     const showPointsCheck = data.pointsCheck != null && nonZero(data.pointsCheck);
     const showSrCheck = data.srAdjustCheck != null && nonZero(data.srAdjustCheck);
@@ -172,14 +172,7 @@ export const CashTallyThermalSlip = forwardRef<HTMLDivElement, { data: CashTally
           </>
         )}
 
-        {showPointsIssued || showPointsUsed || showPointsCheck || showSrCheck ? <div style={rule} /> : null}
-        {showPointsIssued && data.dayPoints ? (
-          <Line
-            label={`POINTS ISSUED (${data.dayPoints.issuedBills})`}
-            value={`${Math.round(data.dayPoints.issued)} pts`}
-            testId="points-issued"
-          />
-        ) : null}
+        {showPointsUsed || showPointsCheck || showSrCheck ? <div style={rule} /> : null}
         {showPointsUsed && data.dayPoints ? (
           <Line
             label={`POINTS USED (${data.dayPoints.redeemedBills})`}
