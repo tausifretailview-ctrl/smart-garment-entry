@@ -6,7 +6,7 @@ import { E2E_ORG_SLUG } from "./support/mockBackend";
  */
 test("thermal page-size switch is per computer and off by default", async ({ page, backend }) => {
   void backend;
-  await page.goto(`/${E2E_ORG_SLUG}/settings`);
+  await page.goto(`/${E2E_ORG_SLUG}/sale-settings`);
   await page.waitForLoadState("networkidle");
   const tab = page.getByRole("tab", { name: /POS/i }).first();
   if (await tab.count()) await tab.click();

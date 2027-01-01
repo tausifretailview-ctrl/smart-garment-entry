@@ -36,6 +36,7 @@ const MENU_PATHS = [
   "/owner-catalogue",
   "/settings",
   "/backup",
+  "/sale-settings",
   "/daily-cashier-report",
   "/gst-reports",
   "/customer-ledger-report",

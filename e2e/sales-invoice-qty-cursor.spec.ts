@@ -118,7 +118,7 @@ test("Default qty 0: the added line starts empty, Enter waits for a qty; payment
 
 test("Settings → Sale: Default qty shows under Cursor to Qty; Hide payment buttons toggle", async ({ page, backend }) => {
   backend.tables.settings[0].sale_settings = { sale_focus_qty_after_add: false };
-  await page.goto(`/${E2E_ORG_SLUG}/settings`);
+  await page.goto(`/${E2E_ORG_SLUG}/sale-settings`);
   await page.getByRole("tab", { name: /^Sale/i }).first().click({ timeout: 60_000 });
   const toggle = page.locator("#sale_focus_qty_after_add");
   await expect(toggle).toBeVisible({ timeout: 60_000 });

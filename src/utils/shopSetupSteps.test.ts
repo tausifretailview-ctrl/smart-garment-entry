@@ -28,7 +28,7 @@ describe("shop setup steps", () => {
 
   it("opens Settings on the right tab", () => {
     const bill = buildShopSetupSteps(blank).find((s) => s.id === "bill");
-    expect(bill?.path).toBe("/settings");
+    expect(bill?.path).toBe("/sale-settings");
     expect(bill?.state).toEqual({ settingsTab: "pos" });
   });
 });

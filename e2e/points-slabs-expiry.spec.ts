@@ -21,7 +21,7 @@ const scheme = {
 test("Settings shows the slab scheme: maximum per bill, expiry months and worked examples", async ({ page, backend }) => {
   backend.tables.settings[0].sale_settings = { ...scheme };
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`/${E2E_ORG_SLUG}/settings`);
+  await page.goto(`/${E2E_ORG_SLUG}/sale-settings`);
   await page.getByRole("tab", { name: /^Sale$/ }).filter({ visible: true }).first().click({ timeout: 60_000 });
   const max = page.locator("#max_points_per_bill").filter({ visible: true });
   await max.scrollIntoViewIfNeeded();
@@ -73,7 +73,7 @@ test("Settings → Sale with points on says whether WhatsApp bills carry the Bil
   backend.tables.settings[0].sale_settings = { ...scheme };
   backend.addRows("customer_page_settings", [{ organization_id: E2E_ORG_ID, enabled: false }]);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`/${E2E_ORG_SLUG}/settings`);
+  await page.goto(`/${E2E_ORG_SLUG}/sale-settings`);
   await page.getByRole("tab", { name: /^Sale$/ }).filter({ visible: true }).first().click({ timeout: 60_000 });
   const status = page.getByTestId("points-app-link-status").filter({ visible: true });
   await status.scrollIntoViewIfNeeded();

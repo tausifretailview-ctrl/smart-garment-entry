@@ -78,7 +78,7 @@ test("emergency 'bill today anyway' keeps today's date, for today only", async (
 test("Settings → POS: Close day switch, today's status and the emergency option", async ({ page, backend }) => {
   setup(backend, { pos_close_day_enabled: true });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`/${E2E_ORG_SLUG}/settings`);
+  await page.goto(`/${E2E_ORG_SLUG}/sale-settings`);
   await page.getByRole("tab", { name: /POS/ }).filter({ visible: true }).first().click({ timeout: 60_000 });
   const status = page.getByTestId("pos-close-day-status").filter({ visible: true });
   await status.scrollIntoViewIfNeeded();

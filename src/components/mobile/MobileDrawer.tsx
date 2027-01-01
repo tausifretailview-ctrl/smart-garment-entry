@@ -49,6 +49,7 @@ export const MobileDrawer = ({ trigger }: MobileDrawerProps) => {
     { icon: Settings, label: "Settings", path: "/settings" },
     ...(canAccessWebsite ? [{ icon: Store, label: "Website", path: "/website" }] : []),
     { icon: Database, label: "Backup", path: "/backup" },
+    { icon: Settings, label: "Sale Settings", path: "/sale-settings" },
     { icon: HelpCircle, label: "Help & Support", path: "/settings" },
   ];
 

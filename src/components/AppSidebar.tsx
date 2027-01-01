@@ -79,6 +79,7 @@ import {
   SlidersHorizontal,
   CopyX,
   UserCheck,
+  Receipt,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { UIScaleSelector } from "@/components/UIScaleSelector";
@@ -265,7 +266,7 @@ export function AppSidebar() {
     "/ledger-opening-balances",
     "/payments-dashboard",
   ];
-  const settingsPaths = ["/profile", "/settings", "/website", "/amazon-sync", "/backup", "/organization-management", "/barcode-printing"];
+  const settingsPaths = ["/profile", "/settings", "/website", "/amazon-sync", "/backup", "/sale-settings", "/organization-management", "/barcode-printing"];
   const schoolPaths = ["/students", "/student-entry", "/teachers", "/fee-collection", "/fee-heads", "/fee-structures", "/academic-years", "/classes", "/student-reports", "/student-promotion", "/student-ledger"];
 
   const orgInitials = shopDisplayName(currentOrganization, "OR")
@@ -1835,6 +1836,16 @@ export function AppSidebar() {
                             <NavLink to="/backup" className="flex items-center gap-2 group">
                               <Database className="h-4 w-4 sidebar-icon text-primary" />
                               <span className="text-sidebar-foreground font-semibold group-hover:text-primary">Backup</span>
+                            </NavLink>
+                          </SidebarMenuSubButton>
+                        </SidebarMenuSubItem>
+                      )}
+                      {(isAdmin || isAdminPermissions || hasMenuAccess("settings_view")) && (
+                        <SidebarMenuSubItem>
+                          <SidebarMenuSubButton asChild isActive={isActive("/sale-settings")} className="text-sidebar-foreground hover:bg-sidebar-accent data-[active=true]:border-l-[3px] data-[active=true]:border-l-primary data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-bold">
+                            <NavLink to="/sale-settings" className="flex items-center gap-2 group">
+                              <Receipt className="h-4 w-4 sidebar-icon text-primary" />
+                              <span className="text-sidebar-foreground font-semibold group-hover:text-primary">Sale Settings</span>
                             </NavLink>
                           </SidebarMenuSubButton>
                         </SidebarMenuSubItem>

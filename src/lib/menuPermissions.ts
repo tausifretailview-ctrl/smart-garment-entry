@@ -89,6 +89,7 @@ const MENU_PERMISSION_BY_PATH: Record<string, string> = {
   settings: "settings_view",
   website: "website_settings",
   backup: "settings_view",
+  "sale-settings": "settings_view",
   "barcode-printing": "barcode_printing",
   "stock-adjustment": "stock_adjustment",
   // Wastage is stock work an inventory user does (admin / manager only, see AppRoutes).

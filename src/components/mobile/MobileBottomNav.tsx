@@ -41,6 +41,7 @@ const navItems: NavItem[] = [
       MOBILE_REPORTS_PATH,
       "/settings",
       "/backup",
+      "/sale-settings",
       "/stock-report",
       "/purchase-bills",
       "/owner-purchases",

@@ -97,8 +97,8 @@ test("owner app: More → Product photos, pick from the gallery", async ({ page,
 test("Settings → Sale: the Field Sales photo switch is saved", async ({ page, backend }) => {
   backend.keepInserts("settings");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`/${E2E_ORG_SLUG}/settings`);
-  await page.getByRole("tab", { name: /^Sale$/ }).filter({ visible: true }).first().click({ timeout: 60_000 });
+  await page.goto(`/${E2E_ORG_SLUG}/sale-settings`);
+  await page.getByRole("tab", { name: /^Sale Order$/ }).filter({ visible: true }).first().click({ timeout: 60_000 });
   const toggle = page.locator("#field_sales_photo_upload").filter({ visible: true });
   await toggle.scrollIntoViewIfNeeded();
   await expect(toggle).not.toBeChecked();
