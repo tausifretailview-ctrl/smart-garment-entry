@@ -1906,6 +1906,7 @@ export default function SaleOrderEntry() {
         newestFirst={linesNewestFirst}
         onNewestFirstChange={changeLinesNewestFirst}
         showMrp={showMrpCol}
+        mrpRangeOnly={!mrpRowsOn}
       />
 
       <ProductEntryDialogGate
