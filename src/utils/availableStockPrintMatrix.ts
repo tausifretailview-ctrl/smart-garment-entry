@@ -279,13 +279,18 @@ export const PICK_LIST_PAGE_BUDGET_MM = {
   first: 115 - PICK_LIST_LEGEND_MM,
   /** 198mm − slim header (14) − legend − table head (10) − "continued" (5) − safety (6). */
   next: 163 - PICK_LIST_LEGEND_MM,
-  /** The last page has no "continued" line but a totals row and the note. */
-  lastExtra: 18 + (PICK_LIST_CELL_HEIGHT_MM - 7.6),
+  /**
+   * The last page has no "continued" line (already in the budget) but the note under the table:
+   * its top margin and rule, and up to two lines of small text (7.4 mm measured in Chrome). There is no totals row any more
+   * (removed Dec 2026), so no room is kept for one: keeping ~24 mm for it sent the 6th article of a
+   * 6-row KS FOOTWEAR order to a second page with half of page 1 empty (Jan 2027).
+   */
+  lastExtra: 8,
 };
 
-/** Page room for a given cell height: the totals row is as tall as the cells. */
-export function pickListPageBudget(cellHeightMm: number): { first: number; next: number; lastExtra: number } {
-  return { ...PICK_LIST_PAGE_BUDGET_MM, lastExtra: 18 + Math.max(0, cellHeightMm - 7.6) };
+/** Page room. The cell height no longer matters: it only sized the totals row, which is gone. */
+export function pickListPageBudget(_cellHeightMm?: number): { first: number; next: number; lastExtra: number } {
+  return { ...PICK_LIST_PAGE_BUDGET_MM };
 }
 
 /**
