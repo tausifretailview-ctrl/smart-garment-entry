@@ -270,6 +270,19 @@ const TEMPLATES_WITH_OWN_TITLE = new Set([
   'retail-erp-preprinted', 'real-tast', 'retail-tax-ezzy', 'professional',
 ]);
 
+/**
+ * Own-title formats that print the Note box. On a Sale Return their credit-note
+ * reference (CN no, against invoice, CN status) goes in the Note, not in a strip
+ * above the sheet: these sheets are a full page tall, so a strip on top pushed the
+ * whole sheet to page 2 and printed a blank first page (KS FOOTWEAR, 2 Jan 2027).
+ */
+const TEMPLATES_CN_REFERENCE_IN_NOTE = new Set([
+  'classic', 'modern', 'modern-wholesale', 'ark-wholesale', 'minimal', 'tally-tax-invoice',
+  'a4-gst-classic', 'wholesale-size-a4', 'wholesale-size-a4-landscape', 'motas-a4', 'krunal-a4',
+  'soni-a4', 'rajhans-a4', 'retail', 'retail-erp', 'retail-erp-dc', 'zaika', 'gurukrupa',
+  'retail-erp-preprinted', 'real-tast', 'retail-tax-ezzy', 'professional',
+]);
+
 /** Invoice formats with a separate "Shipped To" box next to Billed To. */
 const SHIP_TO_BOX_TEMPLATES = new Set(['a4-gst-classic', 'a4-electronic', 'gift_tally', 'modern-wholesale', 'ark-wholesale', 'wholesale-size-a4', 'wholesale-size-a4-landscape', 'krunal-a4', 'soni-a4', 'rajhans-a4']);
 
@@ -748,8 +761,16 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
         : showBankDetails;
 
     // CN / S/R adjust from Sales dashboard → print as Note only (amount + adj. date when known).
+    const cnReferenceInNote =
+      isCreditNote &&
+      !isThermalReceipt &&
+      format !== 'a5-horizontal' &&
+      !!props.creditNoteReference?.trim() &&
+      TEMPLATES_CN_REFERENCE_IN_NOTE.has(template);
     const mergedNotes = mergeInvoiceNotesWithCnAdjust(
-      props.notes,
+      cnReferenceInNote
+        ? [props.creditNoteReference!.trim(), props.notes?.trim()].filter(Boolean).join(' | ')
+        : props.notes,
       formatCnAdjustBillNote({
         saleReturnAdjust: props.saleReturnAdjust,
         cnAdjustDate: props.cnAdjustDate,
@@ -1505,7 +1526,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
             {creditNoteTitle}
           </div>
         ) : null}
-        {creditNoteTitle && !isThermalReceipt && props.creditNoteReference?.trim() ? (
+        {creditNoteTitle && !isThermalReceipt && !cnReferenceInNote && props.creditNoteReference?.trim() ? (
           <div
             className="credit-note-reference-strip"
             style={{
