@@ -93,6 +93,8 @@ import {
 import {
   buildContactsVcf,
   contactSaveName,
+  BULK_DEFAULT_GAP_SEC,
+  bulkGapSeconds,
   DEFAULT_NO_NAME_PREFIX,
   estimateBulkMinutes,
   fillBulkMessage,
@@ -124,6 +126,22 @@ function readNoNamePrefix(orgId: string): string {
   } catch {
     return DEFAULT_NO_NAME_PREFIX;
   }
+}
+
+const gapKey = (orgId: string) => `bulk_whatsapp_gap_${orgId}`;
+type GapUnit = "sec" | "min";
+
+/** "Delay between messages", kept per shop in this browser. Default 1 minute. */
+function readGap(orgId: string): { value: string; unit: GapUnit } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(gapKey(orgId)) ?? "null") as { value?: unknown; unit?: unknown } | null;
+    if (saved && typeof saved.value === "string" && (saved.unit === "sec" || saved.unit === "min")) {
+      return { value: saved.value, unit: saved.unit };
+    }
+  } catch {
+    /* fall through to the default */
+  }
+  return { value: String(BULK_DEFAULT_GAP_SEC / 60), unit: "min" };
 }
 
 /** Contacts are saved on the linked WhatsApp 10 per call; the server pauses 1-2.5 s between numbers. */
@@ -207,6 +225,15 @@ export function BulkWhatsAppWorkspace({
   const [savedContacts, setSavedContacts] = useState<Set<string>>(() => new Set());
   /** Numbers without a name are saved as "<this> <last 4 digits>", kept per shop in this browser. */
   const [noNamePrefix, setNoNamePrefix] = useState(() => readNoNamePrefix(orgId));
+  const [gap, setGap] = useState(() => readGap(orgId));
+  const gapSec = bulkGapSeconds(gap.value, gap.unit);
+  useEffect(() => {
+    try {
+      localStorage.setItem(gapKey(orgId), JSON.stringify(gap));
+    } catch {
+      /* private mode: 1 minute next time */
+    }
+  }, [orgId, gap]);
   useEffect(() => {
     try {
       localStorage.setItem(noNameKey(orgId), noNamePrefix);
@@ -602,6 +629,7 @@ export function BulkWhatsAppWorkspace({
     (message.trim() !== "" || attachment !== null) &&
     scheduleOk &&
     (!slowOn || (slowWindowOk && slowPerDayOk)) &&
+    (slowOn || gapSec !== null) &&
     !sending &&
     !checking &&
     !savingContacts &&
@@ -631,6 +659,7 @@ export function BulkWhatsAppWorkspace({
             videoQuality: attachment?.type.startsWith("video/") ? videoQuality : null,
             startAt: t ? t.toISOString() : null,
             slow: plan ? { from: slowWindow.from, to: slowWindow.to, gapMs: plan.gapMs, perDay: perDayNum } : null,
+            gapMs: plan || gapSec === null ? null : gapSec * 1000,
             recipients: contacts,
           });
         } catch (e) {
@@ -1032,6 +1061,16 @@ export function BulkWhatsAppWorkspace({
                 <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={insertName}>
                   <Plus className="mr-1 h-3 w-3" /> Customer name
                 </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs"
+                  title="Attach a poster: photo, video or PDF"
+                  onClick={() => mediaRef.current?.click()}
+                >
+                  <ImagePlus className="mr-1 h-3 w-3" /> {attachment ? "Change poster" : "Attach poster"}
+                </Button>
               </div>
             </div>
             <Textarea
@@ -1058,7 +1097,6 @@ export function BulkWhatsAppWorkspace({
               </span>
             </label>
           </div>
-          <LinksEditor links={links} onChange={setLinks} />
           <div className="space-y-1.5">
             <Label className="text-xs font-medium text-slate-600">Poster (photo, video or PDF, optional)</Label>
             <input
@@ -1146,6 +1184,7 @@ export function BulkWhatsAppWorkspace({
               </button>
             )}
           </div>
+          <LinksEditor links={links} onChange={setLinks} />
         </section>
 
         {numbersStep}
@@ -1169,7 +1208,7 @@ export function BulkWhatsAppWorkspace({
                     "spread over shop hours"
                   ) : (
                     <>
-                      about <b className="tabular-nums">{estimateBulkMinutes(contacts.length)}</b> min
+                      about <b className="tabular-nums">{estimateBulkMinutes(contacts.length, gapSec ?? undefined)}</b> min
                     </>
                   )}
                 </span>
@@ -1207,6 +1246,51 @@ export function BulkWhatsAppWorkspace({
                 );
               })}
             </div>
+            {!slowOn && (
+              <div className="space-y-0.5">
+                <Label className="text-[11px] text-slate-600">Delay between messages</Label>
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    min={gap.unit === "min" ? 0.5 : 10}
+                    max={gap.unit === "min" ? 60 : 3600}
+                    step={gap.unit === "min" ? 0.5 : 5}
+                    value={gap.value}
+                    onChange={(e) => setGap({ ...gap, value: e.target.value })}
+                    className="h-9 flex-1 text-sm"
+                  />
+                  <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-slate-100 p-0.5 text-[11px] font-medium">
+                    {(["sec", "min"] as const).map((unit) => (
+                      <button
+                        key={unit}
+                        type="button"
+                        onClick={() => {
+                          if (unit === gap.unit) return;
+                          // Keep the same delay when switching: 1 min ↔ 60 sec.
+                          const sec = bulkGapSeconds(gap.value, gap.unit);
+                          const value = sec === null ? gap.value : unit === "min" ? String(Math.round((sec / 60) * 100) / 100) : String(sec);
+                          setGap({ value, unit });
+                        }}
+                        className={cn(
+                          "rounded-md px-2 py-1 transition",
+                          gap.unit === unit ? "bg-white text-emerald-700 shadow-sm" : "text-slate-500 hover:text-slate-800",
+                        )}
+                      >
+                        {unit === "sec" ? "Seconds" : "Minutes"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {gapSec === null ? (
+                  <p className="text-[11px] text-red-600">Enter 10 seconds to 60 minutes.</p>
+                ) : (
+                  <p className="text-[11px] text-slate-500">
+                    Each message waits this long after the one before (up to a quarter more, at random).
+                  </p>
+                )}
+              </div>
+            )}
             {slowOn && (
               <div className="space-y-1.5">
                 <div className="grid grid-cols-2 gap-1.5">
@@ -1354,7 +1438,7 @@ export function BulkWhatsAppWorkspace({
           <Alert className="border-amber-200 bg-amber-50">
             <ShieldAlert className="h-4 w-4 text-amber-700" />
             <AlertDescription className="text-xs text-amber-900">
-              Messages go one by one with a random 8 to 20 second gap, up to 500 per number per day (the rest continue
+              Messages go one by one with the delay you set (1 minute unless you change it), up to 500 per number per day (the rest continue
               the next day). For less risk use Slow all day, which spaces them minutes apart over shop hours. WhatsApp may block numbers that send bulk messages, especially to people who have not saved
               your number.
             </AlertDescription>
@@ -1398,7 +1482,7 @@ export function BulkWhatsAppWorkspace({
               ) : (
                 <>
                   {scheduleTimes.length ? `Starts ${fmtTimes("dd MMM yyyy, hh:mm a")}. Each send takes` : "This takes"} about{" "}
-                  {estimateBulkMinutes(contacts.length)} minutes.
+                  {estimateBulkMinutes(contacts.length, gapSec ?? undefined)} minutes.
                 </>
               )}{" "}
               It keeps sending even if you close this page or the browser. You can pause or stop it from the delivery

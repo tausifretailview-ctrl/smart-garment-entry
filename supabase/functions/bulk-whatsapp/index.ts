@@ -41,6 +41,8 @@ const json = (body: unknown, status = 200) =>
 
 const MIN_GAP_MS = 8000;
 const MAX_GAP_MS = 20000;
+const MIN_TYPED_GAP_MS = 10_000;
+const MAX_TYPED_GAP_MS = 60 * 60 * 1000;
 const CAMPAIGN_STATUSES = new Set(["running", "paused", "stopped", "completed", "failed"]);
 
 const bulkGateway = (path: string, init: { method?: string; body?: unknown } = {}) =>
@@ -362,6 +364,17 @@ async function createCampaign(
     slow = { from, to, minGapMs: Math.round(gap * 0.6), maxGapMs: Math.round(gap * 1.4), perDay };
   }
 
+  // "Delay between messages" typed on the page (10 s to 60 min). Each gap is that delay up to a quarter
+  // more, so the messages do not go at an exact beat. Without it: the old random 8-20 s gap.
+  let gap: { minGapMs: number; maxGapMs: number } | null = null;
+  if (!slow && body.gapMs != null) {
+    const ms = Math.round(Number(body.gapMs));
+    if (!Number.isFinite(ms) || ms < MIN_TYPED_GAP_MS || ms > MAX_TYPED_GAP_MS) {
+      return json({ error: "Delay between messages must be 10 seconds to 60 minutes" }, 400);
+    }
+    gap = { minGapMs: ms, maxGapMs: Math.round(ms * 1.25) };
+  }
+
   const prepared = await prepareRecipients(admin, organizationId, body.recipients, { message, mediaName, startAt });
   if ("error" in prepared) return json({ error: prepared.error }, 400);
   const { recipients } = prepared;
@@ -398,8 +411,8 @@ async function createCampaign(
       // The server posts results straight back here, whatever its own settings say.
       reportUrl: `${(Deno.env.get("SUPABASE_URL") ?? "").replace(/\/+$/, "")}/functions/v1/bulk-whatsapp`,
       message,
-      minGapMs: slow ? slow.minGapMs : MIN_GAP_MS,
-      maxGapMs: slow ? slow.maxGapMs : MAX_GAP_MS,
+      minGapMs: slow ? slow.minGapMs : gap ? gap.minGapMs : MIN_GAP_MS,
+      maxGapMs: slow ? slow.maxGapMs : gap ? gap.maxGapMs : MAX_GAP_MS,
       window: slow ? { from: slow.from, to: slow.to } : undefined,
       perDay: slow?.perDay ?? undefined,
       startAt,

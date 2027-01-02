@@ -170,9 +170,26 @@ export function fillBulkMessage(message: string, name: string | null): string {
   return message.replace(/\{\s*name\s*\}/gi, n || "Customer");
 }
 
-/** Rough send time for the confirm box: average 14 s gap plus ~3 s per message. */
-export function estimateBulkMinutes(count: number): number {
-  return Math.max(1, Math.round((count * 17) / 60));
+/** "Delay between messages" on the Bulk WhatsApp page: default 1 minute, 10 seconds to 60 minutes. */
+export const BULK_DEFAULT_GAP_SEC = 60;
+export const BULK_MIN_GAP_SEC = 10;
+export const BULK_MAX_GAP_SEC = 60 * 60;
+
+/** The typed delay in seconds (value in seconds or minutes), or null when it is outside 10 s to 60 min. */
+export function bulkGapSeconds(value: string, unit: "sec" | "min"): number | null {
+  const n = Number(value.replace(",", "."));
+  if (!value.trim() || !Number.isFinite(n) || n <= 0) return null;
+  const sec = Math.round(unit === "min" ? n * 60 : n);
+  return sec >= BULK_MIN_GAP_SEC && sec <= BULK_MAX_GAP_SEC ? sec : null;
+}
+
+/**
+ * Rough send time for the confirm box, plus ~3 s per message. Without a delay: the server's old
+ * random 8-20 s gap (average 14 s). With one: that delay up to a quarter more (the server adds some randomness).
+ */
+export function estimateBulkMinutes(count: number, gapSec?: number): number {
+  const avg = gapSec ? gapSec * 1.125 : 14;
+  return Math.max(1, Math.round((count * (avg + 3)) / 60));
 }
 
 /** Shop links added under a bulk message. QR-linked numbers cannot send real buttons, so these go as tappable links. */
