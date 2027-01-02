@@ -156,29 +156,6 @@
     display: none;
   }
 }
-/* The supplier "CN offset" column takes the place of Paid, and of Date when space is shorter still. */
-@container pay (max-width: 1499px) {
-  .pay-grid--cn .pay-col-paid {
-    display: none !important;
-  }
-  .pay-grid--cn .pay-paid-sub {
-    display: block !important;
-  }
-}
-@container pay (max-width: 1079px) {
-  .pay-grid--cn .pay-col-date {
-    display: none;
-  }
-}
-@container pay (max-width: 670px) {
-  .pay-grid--cn {
-    --pay-fs: 14px;
-  }
-  .pay-grid--cn :is(th, td) {
-    padding-left: 4px !important;
-    padding-right: 4px !important;
-  }
-}
 @container pay (max-width: 1019px) {
   .pay-grid .pay-col-no {
     display: none;
@@ -208,12 +185,6 @@
     min-width: 0;
     padding-left: 6px;
     padding-right: 6px;
-  }
-}
-/* Phone with a CN offset column: Days (5th column) makes room for Pay now. */
-@container pay (max-width: 600px) {
-  .pay-grid--cn :is(th, td):nth-child(5) {
-    display: none;
   }
 }
 /* Phone: keep the Save bar above the app's bottom menu. */

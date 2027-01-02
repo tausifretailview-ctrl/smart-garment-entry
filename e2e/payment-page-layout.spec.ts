@@ -193,7 +193,7 @@ for (const [where, path] of [["Payments", "accounts-payments"], ["Accounts Manag
   });
 }
 
-test("Supplier Payment with a return to adjust: the extra CN offset column fits too", async ({ page, backend }) => {
+test("Supplier Payment with a return to adjust: three top boxes, no CN offset column", async ({ page, backend }) => {
   backend.onRpc("generate_voucher_number", () => "PAY/26-27/412");
   backend
     .addRows("suppliers", [{ ...base, id: "sup-1", supplier_name: "GOLDEN THREADS", phone: "9876543210", email: null, opening_balance: 0 }])
@@ -220,47 +220,36 @@ test("Supplier Payment with a return to adjust: the extra CN offset column fits 
   await page.getByRole("combobox").filter({ hasText: /Select supplier/ }).click({ timeout: 60_000 });
   await page.getByRole("option", { name: /GOLDEN THREADS/ }).first().click();
   await expect(page.getByTestId("sp-bill-row").first()).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: "CN offset" })).toBeVisible();
+  // Tausif, 2 Jan 2027: the CN offset column confused users. The grid's Pending is before CN, and the
+  // top boxes say it plainly: Bills pending (= Pending column) − Credit notes = To pay after CN.
+  await expect(page.getByRole("columnheader", { name: "CN offset" })).toHaveCount(0);
+  await expect(page.getByTestId("sp-kpi-bills")).toContainText("₹1,80,279");
+  await expect(page.getByTestId("sp-kpi-cn")).toContainText("− ₹17,500");
+  await expect(page.getByTestId("sp-kpi-after-cn")).toContainText("₹1,62,779");
+  await expect(page.getByTestId("sp-kpi-net")).toContainText("₹1,62,779 Cr");
+  await expect(page.getByTestId("sp-kpi-net")).not.toContainText("not in these bills");
   await page.getByTestId("sp-bill-row").last().click();
   await expectSaveOnScreen(page);
   await shot(page, "accounts_supplier_cn_1440");
 
-  // "2 CN · details" on the oldest bill: which returns are behind its offset (8,450 = 5,000 + 3,450).
-  const ticked = await page.getByTestId("sp-bill-row").getByRole("checkbox", { checked: true }).count();
-  await page.getByRole("button", { name: "CN offset details of GT/41" }).click();
+  // The Credit notes box opens the list of the supplier's credit notes.
+  await page.getByTestId("sp-kpi-cn").click();
   const dialog = page.getByTestId("cn-offset-dialog");
-  await expect(dialog.getByTestId("cn-offset-sum")).toContainText("Bill pending8,450.00Less CN offset−8,450.00Left after CN0.00");
-  await expect(dialog.getByTestId("cn-offset-note")).toHaveText([
-    /PR\/26-27\/4.*CN\/26-27\/14.*returned from bill GT\/41.*Not adjusted yet.*02\/11\/26.*5,000\.00.*−5,000\.00/,
-    /PR\/26-27\/9.*Adjusted in outstanding.*05\/12\/26.*12,500\.00.*−3,450\.00/,
-  ]);
-  await shot(page, "accounts_supplier_cn_bill");
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  expect(await page.getByTestId("sp-bill-row").getByRole("checkbox", { checked: true }).count()).toBe(ticked); // the row was not ticked
-
-  await page.getByRole("button", { name: /CN \/ returns/ }).click();
   await expect(dialog.getByTestId("cn-offset-total")).toHaveText("17,500.00");
-  await expect(dialog.getByTestId("cn-offset-note").nth(1)).toContainText("GT/41−3,450.00GT/48−9,050.00");
+  await expect(dialog.getByTestId("cn-offset-note")).toHaveCount(2);
   await shot(page, "accounts_supplier_cn_all");
   await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
 
-  // Phone (its own layout, so the supplier is picked again): the window fits the screen.
+  // Phone (its own layout, so the supplier is picked again): Pay now is not cut.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/${E2E_ORG_SLUG}/accounts-payments?tab=supplier-payment`);
   await page.getByRole("combobox").filter({ hasText: /Select supplier/ }).click({ timeout: 20_000 });
   await page.getByText("GOLDEN THREADS").last().click();
-  await expect(page.getByRole("button", { name: "CN offset details of GT/41" })).toBeVisible();
+  await expect(page.getByTestId("sp-bill-row").first()).toBeVisible();
   const cut = await page.locator("table.pay-grid").evaluate((t) => t.scrollWidth - (t.closest(".rounded-xl") as HTMLElement).clientWidth);
-  expect(cut).toBeLessThanOrEqual(1); // Pay now is not cut
-  await page.getByRole("button", { name: "CN offset details of GT/41" }).click({ timeout: 10_000 });
-  await expect(dialog.getByTestId("cn-offset-note")).toHaveCount(2);
-  const box = await dialog.boundingBox({ timeout: 5_000 });
-  expect(box!.x).toBeGreaterThanOrEqual(0);
-  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
-  await expect(dialog.getByTestId("cn-offset-total")).toBeInViewport({ ratio: 1 }); // last column not cut
+  expect(cut).toBeLessThanOrEqual(1);
   await shot(page, "accounts_supplier_cn_phone");
-  await page.keyboard.press("Escape");
   await page.getByTestId("sp-cn-row").last().scrollIntoViewIfNeeded();
   await shot(page, "accounts_supplier_cn_phone_grid");
 });

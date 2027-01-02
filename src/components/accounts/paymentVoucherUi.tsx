@@ -277,14 +277,33 @@ export function PaySummaryBox({
 }
 
 /** Party KPI box (Bills due / Credit notes / Net balance). */
-export function PayKpi({ label, value, tone, title, onClick }: { label: string; value: string; tone?: "red" | "green"; title?: string; onClick?: () => void }) {
+export function PayKpi({
+  label,
+  value,
+  tone,
+  title,
+  onClick,
+  sub,
+  testId,
+}: {
+  label: string;
+  value: string;
+  tone?: "red" | "green" | "indigo";
+  title?: string;
+  onClick?: () => void;
+  /** Small line under the amount. */
+  sub?: string;
+  testId?: string;
+}) {
   const boxClass = cn(
     "min-w-[5.5rem] rounded-lg border px-2.5 py-1",
     tone === "red"
       ? "border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/30"
       : tone === "green"
         ? "border-emerald-200 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/30"
-        : "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900",
+        : tone === "indigo"
+          ? "border-indigo-300 bg-indigo-50 dark:border-indigo-800 dark:bg-indigo-950/30"
+          : "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900",
   );
   const body = (
     <>
@@ -297,21 +316,23 @@ export function PayKpi({ label, value, tone, title, onClick }: { label: string; 
           "text-[15px] font-extrabold tabular-nums",
           tone === "red" && "text-red-600",
           tone === "green" && "text-emerald-700",
+          tone === "indigo" && "text-indigo-800 dark:text-indigo-300",
         )}
       >
         {value}
       </div>
+      {sub && <div className="text-[11px] font-semibold leading-tight text-slate-500 dark:text-slate-400">{sub}</div>}
     </>
   );
   if (onClick) {
     return (
-      <button type="button" title={title} onClick={onClick} className={cn(boxClass, "text-left hover:border-emerald-500")}>
+      <button type="button" title={title} onClick={onClick} data-testid={testId} className={cn(boxClass, "text-left hover:border-emerald-500")}>
         {body}
       </button>
     );
   }
   return (
-    <div title={title} className={boxClass}>
+    <div title={title} className={boxClass} data-testid={testId}>
       {body}
     </div>
   );
