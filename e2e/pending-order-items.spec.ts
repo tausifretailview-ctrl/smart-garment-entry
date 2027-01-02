@@ -75,10 +75,25 @@ test("pending items by order, customer and product; tick items and open a Purcha
   await page.addInitScript(() => localStorage.setItem("sidebar_locked", "false"));
 
   await page.goto(`/${E2E_ORG_SLUG}/pending-order-items`);
-  const table = page.getByTestId("pending-order-table");
-  await expect(table).toBeVisible({ timeout: 60_000 });
-  await expect(table.locator("tbody tr")).toHaveCount(rows.length);
+  // Order wise opens bill wise: each Sale Order once, its pending items under it, total at the foot.
+  const bills = page.getByTestId("pending-order-bills");
+  await expect(bills).toBeVisible({ timeout: 60_000 });
+  const bill = bills.getByTestId("pending-order-bill");
+  await expect(bill).toHaveCount(new Set(rows.map((r) => r.order_id)).size);
+  await expect(bill.first()).toContainText("SO/26-27/21");
+  const so17 = bill.filter({ hasText: "SO/26-27/17" });
+  await expect(so17.locator("tbody tr")).toHaveCount(2);
+  await expect(so17.locator("tfoot")).toContainText("Total pending");
+  await expect(so17.locator("tfoot")).toContainText("48");
   if (shots) await page.screenshot({ path: `${shots}/1_order_wise.png` });
+
+  // Item rows: the old one-row-per-item list.
+  await page.getByTestId("pending-order-layout-lines").click();
+  const table = page.getByTestId("pending-order-table");
+  await expect(table.locator("tbody tr")).toHaveCount(rows.length);
+  if (shots) await page.screenshot({ path: `${shots}/1b_item_rows.png` });
+  await page.getByTestId("pending-order-layout-bill").click();
+  await expect(bills).toBeVisible();
 
   // Customer wise: one row per customer, the row opens its items.
   await page.getByTestId("pending-view-customer").click();

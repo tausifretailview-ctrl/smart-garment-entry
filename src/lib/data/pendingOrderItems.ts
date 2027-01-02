@@ -245,6 +245,71 @@ export function groupByCustomer(
 // Product wise
 // ---------------------------------------------------------------------------
 
+/** One open Sale Order with its pending items, shown like a bill (Order wise view). */
+export type OrderPendingGroup = {
+  orderId: string;
+  orderNumber: string;
+  orderDate: string | null;
+  customerKey: string;
+  customerName: string;
+  phone: string | null;
+  salesman: string;
+  status: "pending" | "partial" | "hold";
+  orderQty: number;
+  billedQty: number;
+  pendingQty: number;
+  shortQty: number;
+  onPoQty: number;
+  value: number;
+  lines: PendingOrderLine[];
+};
+
+/** Pending lines grouped per Sale Order, newest order first; items keep their order-line order. */
+export function groupByOrder(
+  lines: readonly PendingOrderLine[],
+  salesmanOf: (l: PendingOrderLine) => string = (l) => l.salesman ?? "",
+): OrderPendingGroup[] {
+  const map = new Map<string, OrderPendingGroup>();
+  for (const l of lines) {
+    let g = map.get(l.order_id);
+    if (!g) {
+      g = {
+        orderId: l.order_id,
+        orderNumber: l.order_number,
+        orderDate: l.order_date,
+        customerKey: customerKey(l),
+        customerName: l.customer_name,
+        phone: l.customer_phone,
+        salesman: salesmanOf(l),
+        status: lineStatus(l),
+        orderQty: 0,
+        billedQty: 0,
+        pendingQty: 0,
+        shortQty: 0,
+        onPoQty: 0,
+        value: 0,
+        lines: [],
+      };
+      map.set(l.order_id, g);
+    }
+    g.orderQty += l.order_qty;
+    g.billedQty += l.fulfilled_qty;
+    g.pendingQty += l.pending_qty;
+    g.shortQty += lineShort(l);
+    g.onPoQty += l.on_po_qty;
+    g.value += l.pending_qty * l.unit_price;
+    if (!g.phone && l.customer_phone) g.phone = l.customer_phone;
+    g.lines.push(l);
+  }
+  const list = [...map.values()];
+  for (const g of list) g.value = round2(g.value);
+  return list.sort(
+    (a, b) =>
+      (b.orderDate ?? "").localeCompare(a.orderDate ?? "") ||
+      b.orderNumber.localeCompare(a.orderNumber, undefined, { numeric: true }),
+  );
+}
+
 export type ProductPendingGroup = {
   key: string;
   productId: string | null;
