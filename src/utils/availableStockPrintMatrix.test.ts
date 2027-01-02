@@ -218,9 +218,9 @@ describe("pick-list pages sized by row height (KS FOOTWEAR SO/26-27/2017)", () =
     }
   });
 
-  it("keeps room for the totals row and note on the last page", () => {
-    // Exactly fills the first page: the totals would not fit, so the last row moves on.
-    const h = PICK_LIST_CELL_HEIGHT_MM;
+  it("keeps room for the note on the last page", () => {
+    // Nearly fills the first page: the note would not fit, so the last row moves on.
+    const h = 15;
     const n = Math.floor(PICK_LIST_PAGE_BUDGET_MM.first / h);
     const pages = paginateByHeight(Array.from({ length: n }, (_, i) => i), () => h);
     expect(pages.length).toBe(2);
@@ -230,16 +230,23 @@ describe("pick-list pages sized by row height (KS FOOTWEAR SO/26-27/2017)", () =
     expect(paginateByHeight([1, 2, 3], () => h)).toEqual([[1, 2, 3]]);
   });
 
-  it("the page room allows for the legend line and a totals row as tall as the cells", () => {
+  it("the page room allows for the legend line and the note (no totals row)", () => {
     // 6.5 mm for the "STOCK = ... ORDER = ..." line on every page.
     expect(PICK_LIST_PAGE_BUDGET_MM.first).toBeCloseTo(108.5, 1);
     expect(PICK_LIST_PAGE_BUDGET_MM.next).toBeCloseTo(156.5, 1);
-    expect(pickListPageBudget(14).lastExtra).toBeCloseTo(24.4, 1);
-    expect(pickListPageBudget(9.9).lastExtra).toBeCloseTo(20.3, 1);
+    expect(pickListPageBudget(14).lastExtra).toBe(8);
+    expect(pickListPageBudget(9.9).lastExtra).toBe(8);
     expect(pickListPageBudget(9.9).first).toBe(PICK_LIST_PAGE_BUDGET_MM.first);
     // 34 one-line articles at full size: 7 on the first page, 11 on the next ones (measured in Chrome, no page overflows).
     const pages = paginateByHeight(Array.from({ length: 34 }, (_, i) => i), () => 14, pickListPageBudget(14));
     expect(pages.map((p) => p.length)).toEqual([7, 11, 11, 5]);
+  });
+
+  it("a 6-article order at full size stays on one page (KS FOOTWEAR SO/26-27/2360, Jan 2027)", () => {
+    // 10 sizes, two-line article names: each row is the 14.06 mm cell. 6 rows used to split 5 + 1.
+    const h = 14.06;
+    expect(paginateByHeight(Array.from({ length: 6 }, (_, i) => i), () => h, pickListPageBudget(h)).map((p) => p.length)).toEqual([6]);
+    expect(paginateByHeight(Array.from({ length: 7 }, (_, i) => i), () => 14, pickListPageBudget(14)).map((p) => p.length)).toEqual([7]);
   });
 });
 
