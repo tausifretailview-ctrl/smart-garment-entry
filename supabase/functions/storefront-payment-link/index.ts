@@ -8,6 +8,7 @@ import {
   websiteRazorpayTestReady,
   markWebsiteOrderPaidOnline,
 } from "../_shared/websiteOrderPayment.ts";
+import { checkOnlinePayAmount, loadWebsiteOrderPricing } from "../_shared/websiteOrderAmount.ts";
 
 // storefront-payment-link (SQL 200, Dec 2026): a payment link for each website order, made with the
 // shop's own Razorpay / PhonePe gateway (Settings → Payments). The link opens Google Pay, PhonePe,
@@ -123,7 +124,7 @@ Deno.serve(async (req) => {
   const since = new Date(Date.now() - FRESH_MINUTES * 60_000).toISOString();
   const { data: rows } = await db
     .from("website_enquiries")
-    .select("id, kind, status, customer_name, customer_phone, message, created_at")
+    .select("id, kind, status, customer_name, customer_phone, message, order_lines, created_at")
     .eq("organization_id", orgId)
     .eq("customer_phone", phoneDigits)
     .gte("created_at", since)
@@ -144,8 +145,24 @@ Deno.serve(async (req) => {
     return json(200, { ok: true });
   }
 
-  const amount = onlinePayAmountFromOrder(order.message);
-  if (amount === null || amount > 1_000_000) return json(400, { error: "No online amount on this order" });
+  const claimedAmount = onlinePayAmountFromOrder(order.message);
+  if (claimedAmount === null || claimedAmount > 1_000_000) return json(400, { error: "No online amount on this order" });
+
+  // The order text comes from the shopper's browser: price the saved lines with the shop's own
+  // website prices (and the real offer code / points) before asking for money (audit 2 Jan 2027).
+  const pricing = await loadWebsiteOrderPricing(db, orgId, order.order_lines, order.message, phoneDigits);
+  const amountCheck = checkOnlinePayAmount({ message: order.message, ...pricing });
+  if (!amountCheck.ok) {
+    console.error(
+      `storefront-payment-link: amount check failed (${amountCheck.reason}) order ${order.id}: ` +
+        `asks ${claimedAmount}, website prices ${amountCheck.expectedTotal ?? "unknown"}`,
+    );
+    return json(409, {
+      error: "Prices in your bag have changed. Please open your bag again and place the order.",
+      reason: "amount_check",
+    });
+  }
+  const amount = amountCheck.amount;
 
   if (body.mode === "order") {
     return await createRazorpayOrder(db, {
@@ -391,21 +408,43 @@ async function verifyRazorpayPayment(
     return json(200, { paid: true, test: true });
   }
 
-  // Shops whose Razorpay account captures by hand: capture now so the money is not refunded.
+  // Only money Razorpay has CAPTURED counts (audit 2 Jan 2027). Shops whose account captures by
+  // hand: capture now so the money is not refunded. If the payment can't be read, or capture does
+  // not go through, the order is left as "Payment not completed" and the webhook (payment.captured
+  // / order.paid) finishes it; a signature alone never marks it paid.
   const auth = btoa(`${settings.razorpay_key_id}:${keySecret}`);
   const paise = Math.round(Number(link.amount) * 100);
+  let captured = false;
   try {
-    const res = await fetch(`https://api.razorpay.com/v1/payments/${paymentId}`, { headers: { Authorization: `Basic ${auth}` } });
-    const payment = res.ok ? await res.json() : null;
+    const readPayment = () =>
+      fetch(`https://api.razorpay.com/v1/payments/${paymentId}`, { headers: { Authorization: `Basic ${auth}` } });
+    let res = await readPayment();
+    if (!res.ok && res.status >= 500) res = await readPayment(); // one more try on a Razorpay hiccup
+    let payment = res.ok ? await res.json() : null;
+    if (payment && (payment.order_id !== orderId || Number(payment.amount) !== paise)) {
+      console.error(`storefront-payment-link: payment ${paymentId} is not for order ${orderId} / ${paise} paise`);
+      return json(400, { error: "Payment could not be verified" });
+    }
     if (payment?.status === "authorized") {
-      await fetch(`https://api.razorpay.com/v1/payments/${paymentId}/capture`, {
+      const cap = await fetch(`https://api.razorpay.com/v1/payments/${paymentId}/capture`, {
         method: "POST",
         headers: { Authorization: `Basic ${auth}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: payment.amount ?? paise, currency: "INR" }),
+        body: JSON.stringify({ amount: paise, currency: "INR" }),
       });
+      payment = cap.ok ? await cap.json() : payment;
+      if (!cap.ok) console.error(`storefront-payment-link: capture ${paymentId} failed ${cap.status}`, await cap.text());
     }
+    captured = payment?.status === "captured";
+    if (!res.ok) console.error(`storefront-payment-link: could not read payment ${paymentId} (${res.status})`);
   } catch (e) {
     console.error("storefront-payment-link: Razorpay payment fetch/capture failed", e);
+  }
+  if (!captured) {
+    return json(202, {
+      paid: false,
+      pending: true,
+      error: "Your payment is being confirmed by the bank. The shop will confirm your order on WhatsApp",
+    });
   }
 
   const { error, alreadyPaid } = await markWebsiteOrderPaidOnline(db, link, Number(link.amount), paymentId);
