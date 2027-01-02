@@ -9,19 +9,74 @@
  */
 import {
   type PurchaseReturnManualLine,
+  emptyManualLine as emptyPurchaseManualLine,
   isFilledManualLine,
   manualLineTotal,
+  parseManualLines as parsePurchaseManualLines,
 } from "./purchaseReturnManualLines";
 
-export type SaleReturnManualLine = PurchaseReturnManualLine;
+/**
+ * A Sale Return manual line. Jan 2027 (Tausif, KS Footwear): like the product lines it can carry
+ * an MRP, a Sale Rate (before discount) and a Disc %. `rate` stays the rate after the discount,
+ * so totals, GST, the credit note and the dashboard read the same amount as before.
+ */
+export type SaleReturnManualLine = PurchaseReturnManualLine & {
+  /** MRP typed by hand (optional, shown when the MRP column is on). */
+  mrp?: number;
+  /** Rate before the line discount. Missing on older lines: same as `rate`. */
+  sale_rate?: number;
+  /** Line Disc % (0 to 100). */
+  disc_per?: number;
+};
 
-export {
-  emptyManualLine,
-  isFilledManualLine,
-  manualLineProblem,
-  parseManualLines,
-  withManualLineTotal,
-} from "./purchaseReturnManualLines";
+export { isFilledManualLine, manualLineProblem } from "./purchaseReturnManualLines";
+
+const round2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+const clampPct = (n: unknown) => {
+  const v = Number(n);
+  if (!Number.isFinite(v) || v <= 0) return 0;
+  return Math.min(100, round2(v));
+};
+
+export function emptyManualLine(defaultGstPer = 0): SaleReturnManualLine {
+  return { ...emptyPurchaseManualLine(defaultGstPer), disc_per: 0 };
+}
+
+/** Sale Rate before the discount (older lines keep only `rate`). */
+export function manualLineSaleRate(line: SaleReturnManualLine): number {
+  return line.sale_rate != null ? Number(line.sale_rate) || 0 : Number(line.rate) || 0;
+}
+
+/** Works out the rate after Disc % and the line total. */
+export function withManualLineTotal(line: SaleReturnManualLine): SaleReturnManualLine {
+  const saleRate = round2(manualLineSaleRate(line));
+  const disc = clampPct(line.disc_per);
+  const rate = round2(saleRate * (1 - disc / 100));
+  return { ...line, sale_rate: saleRate, disc_per: disc, rate, line_total: manualLineTotal(line.qty, rate) };
+}
+
+/** Reads sale_returns.manual_lines (null, array, or a JSON string), with MRP / Sale Rate / Disc %. */
+export function parseManualLines(raw: unknown): SaleReturnManualLine[] {
+  let value: unknown = raw;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return [];
+    }
+  }
+  const base = parsePurchaseManualLines(value);
+  const rows = Array.isArray(value)
+    ? (value as unknown[]).filter((r): r is Record<string, unknown> => !!r && typeof r === "object")
+    : [];
+  return base.map((l, i) => {
+    const r = rows[i] ?? {};
+    const mrp = Number(r.mrp) > 0 ? round2(Number(r.mrp)) : undefined;
+    const disc = clampPct(r.disc_per);
+    const saleRate = Number(r.sale_rate) > 0 ? round2(Number(r.sale_rate)) : l.rate;
+    return { ...l, mrp, sale_rate: saleRate, disc_per: disc };
+  });
+}
 
 /** The jsonb saved on the return (no blank rows). */
 export function saleReturnManualLinesForSave(lines: SaleReturnManualLine[]) {
@@ -33,6 +88,9 @@ export function saleReturnManualLinesForSave(lines: SaleReturnManualLine[]) {
     rate: Number(l.rate) || 0,
     gst_per: Number(l.gst_per) || 0,
     line_total: manualLineTotal(l.qty, l.rate),
+    mrp: Number(l.mrp) > 0 ? round2(Number(l.mrp)) : null,
+    sale_rate: round2(manualLineSaleRate(l)),
+    disc_per: clampPct(l.disc_per),
   }));
 }
 
@@ -54,6 +112,9 @@ export function saleReturnManualLinesAsItems(lines: SaleReturnManualLine[]) {
     unit_price: l.rate,
     gst_percent: l.gst_per,
     line_total: manualLineTotal(l.qty, l.rate),
+    mrp: Number(l.mrp) > 0 ? Number(l.mrp) : null,
+    price_before_discount: clampPct(l.disc_per) > 0 ? manualLineSaleRate(l) : null,
+    discount_percent: clampPct(l.disc_per) > 0 ? clampPct(l.disc_per) : null,
     is_manual: true,
   }));
 }

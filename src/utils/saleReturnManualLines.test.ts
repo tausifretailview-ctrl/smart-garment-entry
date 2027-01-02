@@ -32,7 +32,35 @@ describe("sale return manual lines", () => {
 
   it("asks for a name and rate", () => {
     expect(manualLineProblem({ ...scheme, description: "" }, 0)).toMatch(/name/);
-    expect(manualLineProblem(withManualLineTotal({ ...scheme, rate: 0 }), 0)).toMatch(/rate/);
+    expect(manualLineProblem(withManualLineTotal({ ...scheme, sale_rate: 0 }), 0)).toMatch(/rate/);
     expect(manualLineProblem(scheme, 0)).toBeNull();
+  });
+});
+
+describe("sale return manual lines: MRP, Sale Rate, Disc %", () => {
+  const line = withManualLineTotal({ ...emptyManualLine(5), description: "OLD ARTICLE 1234", qty: 2, sale_rate: 500, disc_per: 10, mrp: 699 });
+
+  it("takes the discount off the sale rate", () => {
+    expect(line.rate).toBe(450);
+    expect(line.line_total).toBe(900);
+    expect(saleReturnManualLinesForTotals([line])).toEqual([{ lineTotal: 900, gstPercent: 5 }]);
+  });
+
+  it("saves and reads back MRP, sale rate and Disc %", () => {
+    const saved = saleReturnManualLinesForSave([line]);
+    expect(saved[0]).toMatchObject({ rate: 450, sale_rate: 500, disc_per: 10, mrp: 699, line_total: 900 });
+    const [back] = parseManualLines(saved);
+    expect(back).toMatchObject({ rate: 450, sale_rate: 500, disc_per: 10, mrp: 699, line_total: 900 });
+  });
+
+  it("reads an older line (no sale rate) as sale rate = rate, no discount", () => {
+    const [old] = parseManualLines([{ description: "SCHEME", qty: 1, rate: 300, gst_per: 5, line_total: 300 }]);
+    expect(old).toMatchObject({ sale_rate: 300, disc_per: 0, rate: 300 });
+    expect(old.mrp).toBeUndefined();
+  });
+
+  it("prints MRP and the discount on the credit note row", () => {
+    const [row] = saleReturnManualLinesAsItems([line]);
+    expect(row).toMatchObject({ unit_price: 450, mrp: 699, price_before_discount: 500, discount_percent: 10, line_total: 900 });
   });
 });
