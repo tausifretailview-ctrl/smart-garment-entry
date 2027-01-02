@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { addDays, format, parseISO } from "date-fns";
-import { toast } from "sonner";
+import { showAutoClosingToast } from "@/lib/autoClosingToast";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrganization } from "@/contexts/OrganizationContext";
@@ -99,12 +99,16 @@ export function FieldTaskReminders({ employeeId }: { employeeId: string | null }
       for (const e of due.slice(0, 3)) {
         const title = reminderTitle(e);
         const body = reminderBody(e);
-        toast(title, {
-          description: body || "Reminder from My tasks",
-          duration: 20_000,
-          position: "top-center",
-          action: { label: "Open", onClick: () => navigateRef.current(tasksPath) },
-        });
+        showAutoClosingToast(
+          title,
+          {
+            description: body || "Reminder from My tasks",
+            position: "top-center",
+            closeButton: true,
+            action: { label: "Open", onClick: () => navigateRef.current(tasksPath) },
+          },
+          20_000,
+        );
         // A browser tab in the background: a system notification, when allowed.
         if (!phoneBookedRef.current && typeof Notification !== "undefined" && Notification.permission === "granted" && document.hidden) {
           try {
@@ -118,7 +122,7 @@ export function FieldTaskReminders({ employeeId }: { employeeId: string | null }
           }
         }
       }
-      if (due.length > 3) toast(`+${due.length - 3} more reminders`, { position: "top-center" });
+      if (due.length > 3) showAutoClosingToast(`+${due.length - 3} more reminders`, { position: "top-center" }, 8_000);
     };
 
     const schedule = () => {
