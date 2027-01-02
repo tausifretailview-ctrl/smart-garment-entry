@@ -10,6 +10,8 @@ import { CAMPAIGN_LIST_LIMIT } from "./bulkWhatsAppApi";
 import { useCustomerPick, WIN_BACK_DAY_OPTIONS, type SentFilter } from "./useCustomerPick";
 
 const SHOWN_ROWS = 300;
+/** Quick buttons beside Select all: tick only this many more customers. */
+const QUICK_COUNTS = [10, 20, 30] as const;
 
 /**
  * Choose Customer Master customers for a bulk send; search, select all matching, add. Each customer
@@ -66,6 +68,20 @@ export function CustomerMasterPicker({
       const next = new Set(prev);
       if (allFilteredPicked) filtered.forEach((c) => next.delete(c.phone));
       else filtered.forEach((c) => next.add(c.phone));
+      return next;
+    });
+
+  /** Ticks the next 10 / 20 / 30 customers in the list not ticked yet, to send to a few at a time. */
+  const pickNext = (count: number) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      let added = 0;
+      for (const c of filtered) {
+        if (added >= count) break;
+        if (next.has(c.phone)) continue;
+        next.add(c.phone);
+        added++;
+      }
       return next;
     });
 
@@ -191,6 +207,26 @@ export function CustomerMasterPicker({
               <Cake className="mr-1 h-4 w-4" /> Birthday / anniversary today ({specialTodayPhones.size})
             </Button>
           )}
+          <div className="flex items-center gap-1" title="Tick the next customers in the list">
+            {QUICK_COUNTS.map((n) => (
+              <Button
+                key={n}
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 px-2.5 tabular-nums"
+                onClick={() => pickNext(n)}
+                disabled={allFilteredPicked || !filtered.length}
+              >
+                +{n}
+              </Button>
+            ))}
+            {picked.size > 0 && (
+              <Button type="button" variant="ghost" size="sm" className="h-9 px-2 text-slate-500" onClick={() => setPicked(new Set())}>
+                Clear
+              </Button>
+            )}
+          </div>
           <Button type="button" variant="outline" size="sm" className="h-9" onClick={toggleAllFiltered} disabled={!filtered.length}>
             {allFilteredPicked ? "Unselect" : "Select"} all {search.trim() ? "matching " : ""}({filtered.length.toLocaleString("en-IN")})
           </Button>

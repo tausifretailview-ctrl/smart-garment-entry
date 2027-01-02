@@ -9,6 +9,13 @@ import {
   markWebsiteOrderPaidOnline,
 } from "../_shared/websiteOrderPayment.ts";
 import { checkOnlinePayAmount, loadWebsiteOrderPricing } from "../_shared/websiteOrderAmount.ts";
+import { recheckOpenLink, RECHECK_MAX_AGE_MS, sweepOpenWebsitePayments } from "../_shared/websitePaymentRecheck.ts";
+import {
+  isInternalDispatch,
+  isServiceRoleRequest,
+  parseDispatchTicketFromBody,
+  parseDispatchTicketHeader,
+} from "../_shared/internalDispatch.ts";
 
 // storefront-payment-link (SQL 200, Dec 2026): a payment link for each website order, made with the
 // shop's own Razorpay / PhonePe gateway (Settings → Payments). The link opens Google Pay, PhonePe,
@@ -26,6 +33,9 @@ import { checkOnlinePayAmount, loadWebsiteOrderPricing } from "../_shared/websit
 //   { mode: "status", slug, razorpay_order_id }          → { paid }   (after a reload)
 //   { mode: "unpaid", slug, customerPhone, message }     → { ok }     (payment could not start:
 //                                                          the waiting order becomes Booked)
+// Internal (pg_cron every 10 minutes with a one-time ticket, SQL 248):
+//   { mode: "sweep", ticket }                            → { checked, paid }  asks Razorpay / PhonePe
+//                                                          about payments still open and records the paid ones
 // "create" and "order" only work for a Booked order saved in the last 30 minutes for that store +
 // mobile with exactly that text, and the amount comes from that saved order ("Pay ₹X online").
 // The Key Secret never leaves the server: the browser only gets the Key ID and the order id.
@@ -75,6 +85,12 @@ Deno.serve(async (req) => {
     return json(400, { error: "Invalid JSON" });
   }
 
+  if (body.mode === "sweep") {
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    if (!(await isCronCall(req, body, admin))) return json(401, { error: "Not authorized" });
+    return json(200, await sweepOpenWebsitePayments(admin));
+  }
+
   const slug = String(body.slug ?? "").trim().toLowerCase();
   if (!slug || slug.length > 80 || !/^[a-z0-9][a-z0-9-]*$/.test(slug)) return json(400, { error: "Invalid store" });
 
@@ -109,7 +125,7 @@ Deno.serve(async (req) => {
     return await verifyRazorpayPayment(db, orgId, body, settings!, secrets!);
   }
 
-  if (body.mode === "status") return await razorpayOrderStatus(db, orgId, body);
+  if (body.mode === "status") return await razorpayOrderStatus(db, orgId, body, settings, secrets);
 
   if (body.mode === "unpaid" ? false : body.mode === "order" ? !standardCheckout : !gateway) {
     return json(200, { error: "This store has no online payment set up", gateway: null });
@@ -457,15 +473,38 @@ async function verifyRazorpayPayment(
   return json(200, { paid: true, test: false });
 }
 
-/** Was this popup order paid (popup check or webhook)? Only says yes / no. */
-async function razorpayOrderStatus(db: Db, orgId: string, body: Record<string, unknown>): Promise<Response> {
+/** pg_cron (one-time ticket), the dispatch secret or the service role: never the public. */
+async function isCronCall(req: Request, body: unknown, admin: Db): Promise<boolean> {
+  if (isInternalDispatch(req) || isServiceRoleRequest(req)) return true;
+  const ticket = parseDispatchTicketHeader(req) ?? parseDispatchTicketFromBody(body);
+  if (!ticket) return false;
+  const { data, error } = await admin.rpc("consume_backup_dispatch_ticket", { p_id: ticket.id, p_token: ticket.token });
+  return !error && data === true;
+}
+
+/**
+ * Was this popup order paid (popup check or webhook)? Only says yes / no. A payment still open is
+ * asked about at Razorpay once more here, so a shopper who paid and reloaded sees it confirmed.
+ */
+async function razorpayOrderStatus(
+  db: Db,
+  orgId: string,
+  body: Record<string, unknown>,
+  settings: Record<string, unknown> | null,
+  secrets: Record<string, unknown> | null,
+): Promise<Response> {
   const orderId = String(body.razorpay_order_id ?? "");
   if (!/^order_[A-Za-z0-9]{1,40}$/.test(orderId)) return json(400, { error: "Invalid payment details" });
   const { data: link } = await db
     .from("payment_links")
-    .select("status")
+    .select("id, organization_id, website_order_id, gateway, gateway_link_id, amount, invoice_number, status, created_at")
     .eq("organization_id", orgId)
     .eq("gateway_link_id", orderId)
     .maybeSingle();
-  return json(200, { paid: link?.status === "paid" });
+  if (link?.status === "paid") return json(200, { paid: true });
+  const age = link ? Date.now() - new Date(link.created_at).getTime() : Infinity;
+  if (link?.status === "created" && link.gateway === "razorpay" && age > 15_000 && age < RECHECK_MAX_AGE_MS) {
+    return json(200, { paid: await recheckOpenLink(db, link, settings, secrets) });
+  }
+  return json(200, { paid: false });
 }
