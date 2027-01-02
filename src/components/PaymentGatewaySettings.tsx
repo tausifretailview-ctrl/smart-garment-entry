@@ -61,7 +61,22 @@ export function PaymentGatewaySettings() {
     }
   }, [gatewaySettings]);
 
+  // Razorpay live keys also take website payments: without the webhook secret every Razorpay
+  // webhook is refused, so a shopper who pays and closes the page leaves the order unconfirmed.
+  const razorpayLiveKey = /^rzp_live_/.test(localSettings.razorpay_key_id.trim());
+  const webhookSecretMissing =
+    localSettings.razorpay_enabled &&
+    razorpayLiveKey &&
+    !secretStatus?.has_razorpay_webhook_secret &&
+    !secretInputs.razorpayWebhookSecret.trim();
+
   const handleSave = () => {
+    if (webhookSecretMissing) {
+      toast.error(
+        "Add the Razorpay Webhook Secret before saving live keys. Without it, paid website orders can't be confirmed if the shopper closes the page.",
+      );
+      return;
+    }
     saveSettings({ ...localSettings, razorpay_key_id: localSettings.razorpay_key_id.trim() });
 
     // Only send fields the user actually typed into; blanks mean "unchanged".
@@ -315,8 +330,14 @@ export function PaymentGatewaySettings() {
                     placeholder={secretStatus?.has_razorpay_webhook_secret ? "•••••••• (leave blank to keep)" : "Secret you set when adding the webhook"}
                   />
                   <p className="text-xs text-muted-foreground">
-                    Without this, paid invoices cannot be confirmed automatically.
+                    Required with live keys. Without this, paid invoices and website orders cannot be confirmed
+                    automatically.
                   </p>
+                  {webhookSecretMissing && (
+                    <p className="text-xs font-medium text-destructive">
+                      Webhook Secret missing: a website shopper who pays and closes the page will not show as paid.
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between rounded-lg border p-3">
@@ -352,8 +373,9 @@ export function PaymentGatewaySettings() {
                     </Button>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Add this URL in Razorpay Dashboard → Settings → Webhooks, subscribe to the
-                    <strong> payment_link.paid</strong> event, and paste the same webhook secret above.
+                    Add this URL in Razorpay Dashboard → Settings → Webhooks, tick the
+                    <strong> payment_link.paid</strong>, <strong>order.paid</strong> and{" "}
+                    <strong>payment.captured</strong> events, and paste the same webhook secret above.
                   </p>
                 </div>
 
