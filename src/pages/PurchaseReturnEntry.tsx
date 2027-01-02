@@ -67,6 +67,7 @@ import { expandBarcodeScanCandidates, isDoubledNumericBarcode } from "@/utils/ba
 import { normalizeProductSearchTerm } from "@/utils/productDashboardBarcodeSearch";
 import { resolveBarcodeScanPicker } from "@/utils/barcodeMrpPicker";
 import { MrpTierSelectionDialog } from "@/components/MrpTierSelectionDialog";
+import { syncEditedReturnCreditNote } from "@/utils/purchaseReturnCnSync";
 import { isShortNumericProductCode } from "@/lib/data/orgGroupBarcodes";
 import { PRODUCT_SEARCH_LIMIT } from "@/lib/data/purchaseVariantLookups";
 import {
@@ -1601,6 +1602,20 @@ const PurchaseReturnEntry = () => {
         if (rpcRes?.error) throw rpcRes.error;
         if (rpcRes?.data && !(rpcRes.data as any).success) {
           throw new Error((rpcRes.data as any).error || 'Update failed');
+        }
+
+        // The supplier balance counts the CN voucher: keep it at the new return amount.
+        if (!isDC && currentOrganization?.id) {
+          const cnSync = await syncEditedReturnCreditNote(supabase, currentOrganization.id, editId, finalNetAmount);
+          if (cnSync.plan === "warn") {
+            toast({
+              title: "Credit note not changed",
+              description: cnSync.error
+                ? `Return saved, but its credit note could not be updated: ${cnSync.error}`
+                : `Return saved. Its credit note (₹${(cnSync.oldAmount ?? 0).toFixed(2)}) is already on a bill or refunded, so it was not changed to ₹${finalNetAmount.toFixed(2)}.`,
+              variant: "destructive",
+            });
+          }
         }
 
         const acctEditPr = await getAccountingEngineSettingsRow(currentOrganization!.id, supabase);
