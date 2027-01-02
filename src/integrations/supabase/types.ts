@@ -523,6 +523,25 @@ export type Database = {
         }
         Relationships: []
       }
+      backup_deejay_default_price_1jan: {
+        Row: {
+          default_sale_price: number | null
+          id: string | null
+          saved_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          default_sale_price?: number | null
+          id?: string | null
+          saved_at?: string | null
+        }
+        Update: {
+          default_sale_price?: number | null
+          id?: string | null
+          saved_at?: string | null
+        }
+        Relationships: []
+      }
       backup_deejay_product_group_26dec: {
         Row: {
           backed_up_at: string | null
@@ -562,6 +581,25 @@ export type Database = {
           barcode?: string | null
           id?: string | null
           mrp?: number | null
+          sale_price?: number | null
+          saved_at?: string | null
+        }
+        Relationships: []
+      }
+      backup_deejay_sale_price_1jan: {
+        Row: {
+          id: string | null
+          sale_price: number | null
+          saved_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string | null
+          sale_price?: number | null
+          saved_at?: string | null
+        }
+        Update: {
+          id?: string | null
           sale_price?: number | null
           saved_at?: string | null
         }
@@ -683,6 +721,25 @@ export type Database = {
         }
         Relationships: []
       }
+      backup_jindal_default_price_1jan: {
+        Row: {
+          default_sale_price: number | null
+          id: string | null
+          saved_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          default_sale_price?: number | null
+          id?: string | null
+          saved_at?: string | null
+        }
+        Update: {
+          default_sale_price?: number | null
+          id?: string | null
+          saved_at?: string | null
+        }
+        Relationships: []
+      }
       backup_jindal_none_sizes_25dec: {
         Row: {
           active: boolean | null
@@ -786,6 +843,25 @@ export type Database = {
           id?: string
           new_group?: string | null
           old_group?: string | null
+          saved_at?: string | null
+        }
+        Relationships: []
+      }
+      backup_jindal_sale_price_1jan: {
+        Row: {
+          id: string | null
+          sale_price: number | null
+          saved_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string | null
+          sale_price?: number | null
+          saved_at?: string | null
+        }
+        Update: {
+          id?: string | null
+          sale_price?: number | null
           saved_at?: string | null
         }
         Relationships: []
@@ -1077,6 +1153,46 @@ export type Database = {
             foreignKeyName: "barcode_label_settings_organization_id_fkey"
             columns: ["organization_id"]
             isOneToOne: false
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+        ]
+      }
+      barcode_letter_series: {
+        Row: {
+          next_number: number
+          organization_id: string
+          prefix: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          next_number?: number
+          organization_id: string
+          prefix: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          next_number?: number
+          organization_id?: string
+          prefix?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "barcode_letter_series_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "barcode_letter_series_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
             referencedRelation: "v_dashboard_counts"
             referencedColumns: ["organization_id"]
           },
@@ -2905,12 +3021,12 @@ export type Database = {
           anniversary: string | null
           birthday: string | null
           contact_person: string | null
+          country: string | null
           created_at: string | null
           credit_days: number | null
           credit_limit: number | null
-          country: string | null
-          customer_name: string
           customer_group: string | null
+          customer_name: string
           deleted_at: string | null
           deleted_by: string | null
           discount_percent: number | null
@@ -2921,8 +3037,8 @@ export type Database = {
           opening_balance: number | null
           organization_id: string
           pan_number: string | null
-          pincode: string | null
           phone: string | null
+          pincode: string | null
           points_balance: number | null
           points_redeemed: number | null
           portal_enabled: boolean | null
@@ -2950,12 +3066,12 @@ export type Database = {
           anniversary?: string | null
           birthday?: string | null
           contact_person?: string | null
+          country?: string | null
           created_at?: string | null
           credit_days?: number | null
           credit_limit?: number | null
-          country?: string | null
-          customer_name: string
           customer_group?: string | null
+          customer_name: string
           deleted_at?: string | null
           deleted_by?: string | null
           discount_percent?: number | null
@@ -2966,8 +3082,8 @@ export type Database = {
           opening_balance?: number | null
           organization_id: string
           pan_number?: string | null
-          pincode?: string | null
           phone?: string | null
+          pincode?: string | null
           points_balance?: number | null
           points_redeemed?: number | null
           portal_enabled?: boolean | null
@@ -2994,12 +3110,12 @@ export type Database = {
           anniversary?: string | null
           birthday?: string | null
           contact_person?: string | null
+          country?: string | null
           created_at?: string | null
           credit_days?: number | null
           credit_limit?: number | null
-          country?: string | null
-          customer_name?: string
           customer_group?: string | null
+          customer_name?: string
           deleted_at?: string | null
           deleted_by?: string | null
           discount_percent?: number | null
@@ -3010,8 +3126,8 @@ export type Database = {
           opening_balance?: number | null
           organization_id?: string
           pan_number?: string | null
-          pincode?: string | null
           phone?: string | null
+          pincode?: string | null
           points_balance?: number | null
           points_redeemed?: number | null
           portal_enabled?: boolean | null
@@ -3910,8 +4026,10 @@ export type Database = {
           dispatch_app_only: boolean
           email: string | null
           employee_name: string
+          field_purchase_access: boolean
           field_sales_access: boolean | null
           field_sales_all_customers: boolean
+          field_sales_max_devices: number
           id: string
           joining_date: string | null
           leads_app_access: boolean
@@ -3938,8 +4056,10 @@ export type Database = {
           dispatch_app_only?: boolean
           email?: string | null
           employee_name: string
+          field_purchase_access?: boolean
           field_sales_access?: boolean | null
           field_sales_all_customers?: boolean
+          field_sales_max_devices?: number
           id?: string
           joining_date?: string | null
           leads_app_access?: boolean
@@ -3965,8 +4085,10 @@ export type Database = {
           dispatch_app_only?: boolean
           email?: string | null
           employee_name?: string
+          field_purchase_access?: boolean
           field_sales_access?: boolean | null
           field_sales_all_customers?: boolean
+          field_sales_max_devices?: number
           id?: string
           joining_date?: string | null
           leads_app_access?: boolean
@@ -11728,6 +11850,49 @@ export type Database = {
           },
         ]
       }
+      salesman_extra_devices: {
+        Row: {
+          bound_at: string
+          device_id: string
+          device_label: string | null
+          last_seen_at: string
+          organization_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          bound_at?: string
+          device_id: string
+          device_label?: string | null
+          last_seen_at?: string
+          organization_id: string
+          user_id: string
+        }
+        Update: {
+          bound_at?: string
+          device_id?: string
+          device_label?: string | null
+          last_seen_at?: string
+          organization_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "salesman_extra_devices_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "salesman_extra_devices_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "v_dashboard_counts"
+            referencedColumns: ["organization_id"]
+          },
+        ]
+      }
       salesman_locations: {
         Row: {
           accuracy_m: number | null
@@ -16999,6 +17164,20 @@ export type Database = {
         Args: { p_decrease: number; p_variant_id: string }
         Returns: undefined
       }
+      barcode_letter_clean: { Args: { p_prefix: string }; Returns: string }
+      barcode_letter_count: {
+        Args: { p_org: string; p_prefix: string }
+        Returns: number
+      }
+      barcode_letter_highest: {
+        Args: { p_org: string; p_prefix: string }
+        Returns: number
+      }
+      barcode_letter_next: { Args: { p_org: string }; Returns: string }
+      barcode_letter_taken: {
+        Args: { p_code: string; p_org: string }
+        Returns: boolean
+      }
       bulk_update_purchase_items: {
         Args: { p_bill_id: string; p_items: Json }
         Returns: number
@@ -17039,6 +17218,10 @@ export type Database = {
           sales_12m: number
           sales_all: number
         }[]
+      }
+      can_add_phone_purchase: {
+        Args: { p_organization_id: string }
+        Returns: boolean
       }
       can_manage_user_rights: {
         Args: { p_organization_id: string; p_target_user_id: string }
@@ -17542,6 +17725,10 @@ export type Database = {
           reference_type: string
           running_balance: number
         }[]
+      }
+      get_barcode_letter_series: {
+        Args: { p_organization_id: string; p_prefix?: string }
+        Returns: Json
       }
       get_brand_performance: {
         Args: { p_end_date?: string; p_org_id: string; p_start_date?: string }
@@ -18511,6 +18698,7 @@ export type Database = {
         Returns: {
           bound_at: string
           device_label: string
+          extra_device_labels: string
           last_refused_at: string
           last_refused_label: string
           last_seen_at: string
@@ -19258,6 +19446,54 @@ export type Database = {
         Args: { p_organization_id: string }
         Returns: string
       }
+      phone_purchase_bill: {
+        Args: { p_bill_id: string; p_organization_id: string }
+        Returns: Json
+      }
+      phone_purchase_bill_json: {
+        Args: { p_already_saved: boolean; p_bill_id: string }
+        Returns: Json
+      }
+      phone_purchase_bills: {
+        Args: { p_limit?: number; p_organization_id: string }
+        Returns: Json
+      }
+      phone_purchase_is_company_code: {
+        Args: { p_code: string }
+        Returns: boolean
+      }
+      phone_purchase_never_billed: {
+        Args: { p_variant_id: string }
+        Returns: boolean
+      }
+      phone_purchase_pick_size: {
+        Args: {
+          p_color: string
+          p_keep_company: boolean
+          p_mode: string
+          p_mrp: number
+          p_name_code: string
+          p_organization_id: string
+          p_product_id: string
+          p_pur: number
+          p_sale: number
+          p_same_series: boolean
+          p_scanned: string
+          p_size: string
+          p_used: string[]
+          p_variant_id: string
+        }
+        Returns: string
+      }
+      phone_purchase_same_price: {
+        Args: {
+          p_mrp: number
+          p_new_mrp: number
+          p_new_sale: number
+          p_sale: number
+        }
+        Returns: boolean
+      }
       pine_labs_token_saved: {
         Args: { p_organization_id: string }
         Returns: boolean
@@ -19681,6 +19917,94 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      sales_in_id_list: {
+        Args: { p_ids: string[]; p_organization_id: string }
+        Returns: {
+          ack_date: string | null
+          ack_no: string | null
+          b2b_details: Json | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          cancelled_reason: string | null
+          card_amount: number | null
+          cash_amount: number | null
+          client_request_id: string | null
+          created_at: string
+          created_by: string | null
+          credit_applied: number | null
+          credit_note_amount: number | null
+          credit_note_id: string | null
+          customer_address: string | null
+          customer_email: string | null
+          customer_id: string | null
+          customer_name: string
+          customer_phone: string | null
+          debit_note_details: Json | null
+          deleted_at: string | null
+          deleted_by: string | null
+          delivered_at: string | null
+          delivery_status: string | null
+          discount_amount: number
+          dispatch_staff: string | null
+          dispatch_staff_id: string | null
+          dispatch_started_at: string | null
+          due_date: string | null
+          einvoice_error: string | null
+          einvoice_qr_code: string | null
+          einvoice_status: string | null
+          einvoice_test_mode: boolean | null
+          finance_amount: number
+          flat_discount_amount: number
+          flat_discount_percent: number
+          gross_amount: number
+          held_cart_data: Json | null
+          id: string
+          invoice_type: string | null
+          irn: string | null
+          is_cancelled: boolean
+          is_cod: boolean
+          is_dc_bill: boolean
+          journal_error: string | null
+          journal_status: string
+          legacy_paid_baseline: number
+          net_amount: number
+          notes: string | null
+          organization_id: string
+          other_charges: number | null
+          paid_amount: number | null
+          payment_date: string | null
+          payment_method: string
+          payment_status: string
+          payment_term: string | null
+          points_redeemed_amount: number | null
+          pos_counter: string | null
+          pos_shift_id: string | null
+          print_firm: string | null
+          refund_amount: number | null
+          round_off: number
+          sale_date: string
+          sale_number: string
+          sale_return_adjust: number | null
+          sale_type: string
+          salesman: string | null
+          shipping_address: string | null
+          shipping_instructions: string | null
+          shop_name: string | null
+          signed_invoice: string | null
+          signed_qr_code: string | null
+          tax_type: string
+          terms_conditions: string | null
+          total_qty: number | null
+          updated_at: string
+          upi_amount: number | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "sales"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       salesman_update_sale_order: {
         Args: { p_header: Json; p_lines: Json; p_order_id: string }
         Returns: Json
@@ -19715,6 +20039,15 @@ export type Database = {
           p_razorpay_webhook_secret?: string
         }
         Returns: undefined
+      }
+      save_phone_purchase: {
+        Args: {
+          p_bill: Json
+          p_items: Json
+          p_organization_id: string
+          p_products: Json
+        }
+        Returns: Json
       }
       save_pine_labs_token: {
         Args: { p_organization_id: string; p_security_token: string }
@@ -19886,6 +20219,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      set_barcode_letter_series: {
+        Args: { p_organization_id: string; p_prefix: string; p_start?: number }
+        Returns: Json
       }
       set_org_group_barcodes: {
         Args: {
