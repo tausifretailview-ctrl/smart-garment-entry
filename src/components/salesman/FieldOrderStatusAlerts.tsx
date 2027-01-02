@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { subDays } from "date-fns";
-import { toast } from "sonner";
+import { showAutoClosingToast } from "@/lib/autoClosingToast";
 import { useNavigate } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
@@ -180,14 +180,18 @@ export function FieldOrderStatusAlerts() {
       /* no vibration */
     }
     for (const c of changes.slice(0, 3)) {
-      toast(orderStatusAlertTitle(c), {
-        description: orderStatusAlertBody(c),
-        duration: 15_000,
-        position: "top-center",
-        action: { label: "Open", onClick: () => navigateRef.current(orderPath(c.row.id)) },
-      });
+      showAutoClosingToast(
+        orderStatusAlertTitle(c),
+        {
+          description: orderStatusAlertBody(c),
+          position: "top-center",
+          closeButton: true,
+          action: { label: "Open", onClick: () => navigateRef.current(orderPath(c.row.id)) },
+        },
+        15_000,
+      );
     }
-    if (changes.length > 3) toast(`+${changes.length - 3} more orders changed`, { position: "top-center" });
+    if (changes.length > 3) showAutoClosingToast(`+${changes.length - 3} more orders changed`, { position: "top-center" }, 8_000);
 
     const hidden = typeof document !== "undefined" && document.hidden;
     if (!hidden) return;
