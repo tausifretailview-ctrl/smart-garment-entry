@@ -6324,7 +6324,7 @@ tr[data-row-selected="true"] :is(.text-slate-400, .text-slate-500) { color: #334
 /* Simple view: the qty in "6/1" is text-sized, not the 2.5rem box other Sale Bill inputs get. */
 .sale-bill-readable input.sale-simple-qty {
   min-height: 1.75rem !important;
-  font-size: 18px !important;
+  font-size: 17px !important;
 }
 
 /* Sale Bill: bigger text on the whole page (Tausif, 1 Jan 2027: "font size increase on the sale
@@ -6343,10 +6343,10 @@ tr[data-row-selected="true"] :is(.text-slate-400, .text-slate-500) { color: #334
   .sale-bill-workspace.bill-text-premium .sale-simple-table tbody td,
   .sale-bill-workspace.bill-text-premium .sale-simple-table tbody td input:not(.sale-simple-qty) { font-size: 19px !important; }
   .sale-bill-workspace.bill-text-premium .sale-simple-table .text-fuchsia-700 { font-size: 19px !important; }
-  .sale-bill-workspace.bill-text-premium .sale-simple-table .sale-simple-colour-name { font-size: 20px !important; }
+  .sale-bill-workspace.bill-text-premium .sale-simple-table .sale-simple-colour-name { font-size: 19px !important; }
   .sale-bill-workspace.bill-text-premium .sale-simple-table .sale-simple-size,
-  .sale-bill-workspace.bill-text-premium .sale-simple-table input.sale-simple-qty { font-size: 21px !important; }
-  .sale-bill-workspace.bill-text-premium .sale-simple-table .sale-simple-of { font-size: 15px !important; }
+  .sale-bill-workspace.bill-text-premium .sale-simple-table input.sale-simple-qty { font-size: 20px !important; }
+  .sale-bill-workspace.bill-text-premium .sale-simple-table .sale-simple-of { font-size: 14px !important; }
   .sale-bill-workspace.bill-text-premium .sale-simple-table .sale-simple-pill { font-size: 18px !important; }
   /* Barcode wise and Size wise views */
   .sale-bill-workspace.bill-text-premium .erp-entry-lines-table thead th { font-size: 15px !important; letter-spacing: 0.04em !important; }

@@ -147,6 +147,9 @@ test("bigger text at 1820px (zoomed out shop screen): nothing cut off, big amoun
     await expect(table.getByTestId(cell).first()).toHaveCSS("font-size", "19px");
   }
   await expect(table.getByLabel("Rate 1033111Y15-RED CHIEF")).toHaveCSS("font-size", "19px");
+  // Colour and size / qty one step smaller than first built (Tausif, 2 Jan 2027).
+  await expect(table.locator(".sale-simple-colour-name").first()).toHaveCSS("font-size", "19px");
+  await expect(table.locator("input.sale-simple-qty").first()).toHaveCSS("font-size", "20px");
   expect.soft(await cutOff(page)).toEqual([]);
   await page.screenshot({ path: test.info().outputPath("big-simple.png") });
   const save = (await page.getByTestId("sale-bill-footer").getByRole("button", { name: /Save/ }).boundingBox())!;

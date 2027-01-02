@@ -126,7 +126,7 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
                   return (
                   <div key={c.key} className="flex items-stretch" data-row-line data-testid="sale-simple-colour">
                     {/* Same width on every line, so the dividing lines stand under each other. */}
-                    <span className="sale-simple-colour-name w-[6rem] shrink-0 break-words pr-2 text-[17px] font-extrabold uppercase leading-7 text-violet-800 min-[1500px]:w-[8.5rem] min-[1700px]:w-[9.5rem]">
+                    <span className="sale-simple-colour-name w-[6rem] shrink-0 break-words pr-2 text-[16px] font-extrabold uppercase leading-7 text-violet-800 min-[1500px]:w-[8.5rem] min-[1700px]:w-[9.5rem]">
                       {/* A long "N.NAVY/RED" goes to the next line after the slash, not inside a word. */}
                       {c.color ? c.color.replace(/\//g, "/\u200b") : "—"}
                     </span>
@@ -142,7 +142,7 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
                         <span
                           key={s.key}
                           className={cn(
-                            "inline-flex items-baseline whitespace-nowrap sale-simple-size text-[18px] leading-7",
+                            "inline-flex items-baseline whitespace-nowrap sale-simple-size text-[17px] leading-7",
                             o && o.tone !== "match" && "rounded-sm bg-red-50 px-0.5",
                           )}
                           title={o ? orderCellNote(o) : undefined}
@@ -164,7 +164,7 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
                               onWheel={(e) => (e.target as HTMLInputElement).blur()}
                               style={{ width: `calc(${Math.max(1, qtyText.length)}ch + 2px)` }}
                               className={cn(
-                                "sale-simple-qty h-7 rounded-sm border-0 border-b border-dashed border-transparent bg-transparent px-0 text-left text-[18px] font-black outline-none hover:border-slate-400 focus:border-amber-500 focus:bg-amber-50 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
+                                "sale-simple-qty h-7 rounded-sm border-0 border-b border-dashed border-transparent bg-transparent px-0 text-left text-[17px] font-black outline-none hover:border-slate-400 focus:border-amber-500 focus:bg-amber-50 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
                                 qtyTone,
                               )}
                             />
@@ -177,7 +177,7 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
                             </span>
                           )}
                           {o && o.tone !== "match" ? (
-                            <span className="sale-simple-of ml-1 text-[13px] font-bold text-red-600" data-testid="sale-simple-order-note">
+                            <span className="sale-simple-of ml-1 text-[12px] font-bold text-red-600" data-testid="sale-simple-order-note">
                               {o.notInOrder ? "no order" : `of ${plain(o.required)}`}
                             </span>
                           ) : null}
@@ -188,7 +188,7 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
                     {orderOnly.map(([key, o], oi) => (
                       <span
                         key={`order-${key}`}
-                        className="inline-flex items-baseline whitespace-nowrap rounded-sm border border-dashed border-red-400 bg-red-50 px-0.5 sale-simple-size text-[18px] leading-7"
+                        className="inline-flex items-baseline whitespace-nowrap rounded-sm border border-dashed border-red-400 bg-red-50 px-0.5 sale-simple-size text-[17px] leading-7"
                         title={orderCellNote(o)}
                         data-order-tone={o.tone}
                         data-testid={`sale-simple-order-only-${key}`}
@@ -196,7 +196,7 @@ export const SaleBillSimpleLines = memo(function SaleBillSimpleLines({ lines, sh
                         <span className="font-bold text-slate-800">{orderSizeLabel(key, orderLines)}</span>
                         <span className="px-px font-bold text-slate-400">/</span>
                         <span className="font-black text-red-700">0</span>
-                        <span className="sale-simple-of ml-1 text-[13px] font-bold text-red-600">of {plain(o.required)}</span>
+                        <span className="sale-simple-of ml-1 text-[12px] font-bold text-red-600">of {plain(o.required)}</span>
                         {oi < orderOnly.length - 1 ? <span className="pr-1 font-bold text-slate-400">,</span> : null}
                       </span>
                     ))}
