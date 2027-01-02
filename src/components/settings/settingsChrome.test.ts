@@ -20,8 +20,17 @@ const settingsPage = readFileSync(resolve(here, "../../pages/Settings.tsx"), "ut
 const posForm = readFileSync(resolve(here, "./PosSettingsForm.tsx"), "utf8");
 
 describe("settingsChrome", () => {
-  it("Sale Settings page has Sale, POS, Sale Order, Quotation; Settings hides SMS", () => {
-    expect(SALE_SETTINGS_TAB_IDS).toEqual(["sale", "pos", "sale_order", "quotation"]);
+  it("Sale Settings page tabs; Settings hides SMS", () => {
+    expect(SALE_SETTINGS_TAB_IDS).toEqual([
+      "sale",
+      "sale_return",
+      "pos",
+      "sale_order",
+      "quotation",
+      "eway_einvoice",
+      "crm",
+      "discount_scheme",
+    ]);
     expect(SETTINGS_TAB_IDS).not.toContain("pos");
     expect(SETTINGS_TAB_IDS).not.toContain("sale");
     expect(SETTINGS_TAB_IDS).toContain("company");
@@ -35,7 +44,9 @@ describe("settingsChrome", () => {
   });
 
   it("builds a subtitle without SMS", () => {
-    expect(SALE_SETTINGS_TAB_SUBTITLE).toBe("Sale · POS · Sale Order · Quotation");
+    expect(SALE_SETTINGS_TAB_SUBTITLE).toBe(
+      "Sale · Sale Return · POS · Sale Order · Quotation · E-way & E-invoice · CRM · Discount Scheme",
+    );
     expect(SETTINGS_TAB_SUBTITLE).toContain("Company");
     expect(SETTINGS_TAB_SUBTITLE).not.toMatch(/SMS/i);
     expect(SETTINGS_TAB_SUBTITLE).not.toMatch(/Backup/i);
@@ -92,7 +103,8 @@ describe("settingsChrome", () => {
     for (const id of POS_TAB_SETTING_FIELD_IDS) {
       expect(settingsPage).not.toContain(`id="${id}"`);
       if (id === "pos_category_tier_pricing" || id === "pos_scheme_auto_calculate_discount") {
-        expect(posForm).toContain("CategoryTierPricingSettings");
+        // Sale Settings → Discount Scheme tab (1 Jan 2027).
+        expect(settingsPage).toContain("<CategoryTierPricingSettings");
         continue;
       }
       const inPosForm = posForm.includes(`id="${id}"`) || posForm.includes(`htmlFor="${id}"`);

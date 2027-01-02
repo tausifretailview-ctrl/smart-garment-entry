@@ -32,12 +32,13 @@ import { istCalendarYmd } from "@/lib/localDayBounds";
 import { OptionalMenusSettings } from "@/components/settings/OptionalMenusSettings";
 import { DEFAULT_MANUFACTURER_ERP, type ManufacturerERPConfig } from "@/utils/manufacturing";
 import { useOrgNavigation } from "@/hooks/useOrgNavigation";
-import { ArrowLeft, Home, Save, Eye, EyeOff, Shield, Printer, Package, Paintbrush, Copy, RefreshCw, CheckCircle2, Loader2, FileText, Smartphone, History, Settings as SettingsIcon, Factory, Truck, Building2, Landmark, Layers, ShoppingCart, Receipt, Tag, ListChecks, QrCode, Barcode, Wallet, Calculator, Gift, MessageCircle, Sparkles, Store, LayoutGrid, Hash, BookImage, PackagePlus } from "lucide-react";
+import { ArrowLeft, Home, Save, Eye, EyeOff, Shield, Printer, Package, Paintbrush, Copy, RefreshCw, CheckCircle2, Loader2, FileText, Smartphone, History, Settings as SettingsIcon, Factory, Truck, Building2, Landmark, Layers, ShoppingCart, Receipt, Tag, ListChecks, QrCode, Barcode, Wallet, Calculator, Gift, MessageCircle, Sparkles, Store, LayoutGrid, Hash, BookImage, PackagePlus, RotateCcw, Percent } from "lucide-react";
 import { FormPageSkeleton } from "@/components/skeletons/FormPageSkeleton";
 import { SaleInvoiceFormatBackupDialog } from "@/components/settings/SaleInvoiceFormatBackupDialog";
 import { InvoiceTemplateSelectItems } from "@/components/settings/InvoiceTemplateSelectItems";
 import { suggestedAltInvoiceTemplate } from "@/utils/invoicePrintFormatChoice";
 import { PosSettingsForm } from "@/components/settings/PosSettingsForm";
+import { CategoryTierPricingSettings } from "@/components/settings/CategoryTierPricingSettings";
 import { SettingsInvoicePreview } from "@/components/settings/SettingsInvoicePreview";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1601,7 +1602,12 @@ export default function Settings({ variant = "general" }: { variant?: SettingsPa
   };
 
   return (
-    <div className="settings-workspace flex flex-col bg-slate-50 px-2 sm:px-3 py-2 min-h-0 h-full overflow-hidden w-full">
+    <div
+      className={cn(
+        "settings-workspace flex flex-col bg-slate-50 px-2 sm:px-3 py-2 min-h-0 h-full overflow-hidden w-full",
+        variant === "sale" && "sale-settings-view",
+      )}
+    >
       <div className="w-full min-w-0 flex flex-col flex-1 min-h-0 gap-2">
         <div className="no-print flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -1635,7 +1641,7 @@ export default function Settings({ variant = "general" }: { variant?: SettingsPa
               </h1>
               <p className="text-xs text-slate-500 mt-1 truncate">
                 {variant === "sale"
-                  ? "Sale, POS, Sale Order and Quotation · saved settings apply to this shop only"
+                  ? "Sale, returns, POS, orders, quotations, e-invoice, customers and schemes · saved for this shop only"
                   : "Saved settings apply to this shop only"}
               </p>
             </div>
@@ -1647,7 +1653,7 @@ export default function Settings({ variant = "general" }: { variant?: SettingsPa
                 size="sm"
                 className="h-9 px-3 text-sm shrink-0 border-slate-200 bg-white"
                 onClick={() => navigate(SALE_SETTINGS_PATH)}
-                title="Sale, POS, Sale Order and Quotation settings are on the Sale Settings page"
+                title="Sale, Sale Return, POS, Sale Order, Quotation, E-way and E-invoice, CRM and Discount Scheme settings are on the Sale Settings page"
                 data-testid="settings-open-sale-settings"
               >
                 <Receipt className="h-4 w-4 mr-1.5" />
@@ -3692,7 +3698,7 @@ export default function Settings({ variant = "general" }: { variant?: SettingsPa
           </TabsContent>
 
           <TabsContent value="sale" className="mt-0">
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-2 items-start">
+            <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3 items-start">
               <div className="space-y-3 min-w-0">
                 <SettingsSection
                   title="Sale bill defaults"
@@ -4128,47 +4134,6 @@ export default function Settings({ variant = "general" }: { variant?: SettingsPa
                     />
 
                     <SettingsField
-                      label="Customer credit limit & due days"
-                      htmlFor="credit_control_limit"
-                      help="Adds Credit limit (₹) and Credit days (due days) to Customer Master. Sale Bill then checks each credit bill: is the party's balance going over the limit, and does the party have bills unpaid longer than its credit days? Warn: a message, the user can still save. Lock: only an admin can save; others must take payment on the bill. Cash / UPI paid on the bill is not credit. Leave a customer's fields blank for no check. Default: Off"
-                    >
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {([
-                          ["limit_action", "credit_control_limit", "Over credit limit"],
-                          ["overdue_action", "credit_control_overdue", "Bills past due days"],
-                        ] as const).map(([key, id, label]) => {
-                          const cfg = readCustomerCreditControlConfig(settings.sale_settings);
-                          return (
-                            <div key={key} className="space-y-1">
-                              <Label htmlFor={id} className="text-xs text-muted-foreground">{label}</Label>
-                              <Select
-                                value={cfg[key] ?? (key === "limit_action" && settings.sale_settings?.industrial_mode?.enabled && industrialModeAvailable ? (settings.sale_settings.industrial_mode.credit_limit_action ?? "warn") : "off")}
-                                onValueChange={(value: CreditControlAction) =>
-                                  setSettings({
-                                    ...settings,
-                                    sale_settings: {
-                                      ...settings.sale_settings,
-                                      customer_credit_control: { ...cfg, [key]: value },
-                                    } as typeof settings.sale_settings,
-                                  })
-                                }
-                              >
-                                <SelectTrigger id={id} data-testid={id}>
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="off">Off</SelectItem>
-                                  <SelectItem value="warn">Warn (user can still save)</SelectItem>
-                                  <SelectItem value="block">Lock (only admin can save)</SelectItem>
-                                </SelectContent>
-                              </Select>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </SettingsField>
-
-                    <SettingsField
                       label="Margin column on Sale Bill"
                       htmlFor="sale_margin_columns"
                       help="Shows margin after TOTAL on every Sale Bill line, in ₹ and %, with a bill total. MRP − Sale Price: MRP × qty less the line total. Sale Price − Purchase Price: line total less the purchase cost with GST (only owner / users with the Sale Bill purchase cost right see it). Screen only, not printed. Each user can still hide it with the Columns button. Default: Off"
@@ -4245,37 +4210,6 @@ export default function Settings({ variant = "general" }: { variant?: SettingsPa
                       }
                     />
 
-                    <SettingsToggle
-                      label="Sale Return Price"
-                      description="Use original price (before discount) for sale returns. Default: OFF (uses actual paid price after discount)"
-                      id="sale_return_use_original_price"
-                      checked={(settings.sale_settings as any)?.sale_return_use_original_price ?? false}
-                      onCheckedChange={(checked) =>
-                        setSettings({
-                          ...settings,
-                          sale_settings: {
-                            ...settings.sale_settings,
-                            sale_return_use_original_price: checked,
-                          } as any,
-                        })
-                      }
-                    />
-
-                    <SettingsToggle
-                      label="Company barcode returns need this shop's bill"
-                      description="For branded items with the company's barcode (Jockey, Campus…: the same code is in every shop). Sale Return and POS S/R take such an item only if it is on the bill no. loaded, or was sold in this shop to the customer / mobile picked. Stops an item bought in another shop from being returned here. Shop barcodes keep the normal check. Default: OFF"
-                      id="sale_return_universal_needs_own_bill"
-                      checked={(settings.sale_settings as { sale_return_universal_needs_own_bill?: boolean } | undefined)?.sale_return_universal_needs_own_bill === true}
-                      onCheckedChange={(checked) =>
-                        setSettings({
-                          ...settings,
-                          sale_settings: {
-                            ...settings.sale_settings,
-                            sale_return_universal_needs_own_bill: checked,
-                          } as typeof settings.sale_settings,
-                        })
-                      }
-                    />
                   </div>
                 </SettingsSection>
 
@@ -5426,6 +5360,480 @@ export default function Settings({ variant = "general" }: { variant?: SettingsPa
                 )}
 
                 <SettingsSection
+                  title="Duplicate invoice"
+                  subtitle="Make a new sale bill from an earlier one in one click"
+                  icon={Copy}
+                  tone="emerald"
+                >
+                  <div className="p-4">
+                    <SettingsToggle
+                      id="duplicate_invoice"
+                      label="Show Duplicate Invoice on the Sales Invoice dashboard"
+                      description="Each invoice's ⋮ menu (and right-click) gets Duplicate Invoice: a new bill with today's date and the same customer, products and prices. Change the customer or products as needed. Lines short of stock show in red; lines with no stock are taken off when you save. Off by default."
+                      checked={settings.sale_settings?.duplicate_invoice === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: { ...settings.sale_settings, duplicate_invoice: checked === true },
+                        })
+                      }
+                    />
+                  </div>
+                </SettingsSection>
+
+              </div>
+
+              <SettingsInvoicePreview
+                settings={settings}
+                setSettings={setSettings}
+                invoicePreviewChannel={invoicePreviewChannel}
+                setInvoicePreviewChannel={setInvoicePreviewChannel}
+                sampleInvoiceData={sampleInvoiceData}
+                showChannelSwitch
+              />
+            </div>
+          </TabsContent>
+
+          <TabsContent value="sale_order" className="mt-0">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-2 items-start">
+              <div className="space-y-3 min-w-0">
+                <SettingsSection
+                  title="Sale Order entry"
+                  subtitle="How items are added on Sale Order (entry mode is used by Quotation too)"
+                  icon={ListChecks}
+                  tone="blue"
+                >
+                  <SettingsGrid cols={2}>
+                        <SettingsField
+                          label="Default Entry Mode (Sale Order / Quotation)"
+                          help="Size Grid allows entering multiple sizes at once, Inline adds one variant at a time"
+                        >
+                          <Select
+                            value={(settings.sale_settings as any)?.defaultEntryMode || "inline"}
+                            onValueChange={(value: "grid" | "inline") =>
+                              setSettings({
+                                ...settings,
+                                sale_settings: {
+                                  ...settings.sale_settings,
+                                  defaultEntryMode: value,
+                                } as any,
+                              })
+                            }
+                          >
+                            <SelectTrigger>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="grid">Size Grid (Multi-size entry)</SelectItem>
+                              <SelectItem value="inline">Inline (Single item entry)</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </SettingsField>
+                  </SettingsGrid>
+                  <div className="grid gap-2 px-4 pb-4 sm:grid-cols-2">
+                        <SettingsToggle
+                          label="Ask quantity on Sale Order"
+                          description="Sale Order entry: after a product is scanned or picked (one size at a time), the same Qty window opens with Qty and Rate before it is added. The size grid already asks quantities, so it does not open there. Off = added with Qty 1."
+                          id="sale_order_ask_qty_dialog"
+                          checked={(settings.sale_settings as { sale_order_ask_qty_dialog?: boolean } | undefined)?.sale_order_ask_qty_dialog === true}
+                          onCheckedChange={(checked) =>
+                            setSettings({
+                              ...settings,
+                              sale_settings: {
+                                ...settings.sale_settings,
+                                sale_order_ask_qty_dialog: checked,
+                              } as typeof settings.sale_settings,
+                            })
+                          }
+                        />
+    
+                        <SettingsToggle
+                          label="Sale Order size window: MRP wise rows"
+                          description="On: when an article's colours have different MRPs, the Sale Order size window shows one block per MRP with its colours and rate. Off: one table with all sizes of the article, one row per colour, no rate box, no reserved R count, and no MRP or sale price in the Sale Order product search or size window (order lines and print keep them). Sale Bill is not changed."
+                          id="sale_order_mrp_rows"
+                          checked={(settings.sale_settings as { sale_order_mrp_rows?: boolean } | undefined)?.sale_order_mrp_rows !== false}
+                          onCheckedChange={(checked) =>
+                            setSettings({
+                              ...settings,
+                              sale_settings: {
+                                ...settings.sale_settings,
+                                sale_order_mrp_rows: checked,
+                              } as typeof settings.sale_settings,
+                            })
+                          }
+                        />
+                  </div>
+                </SettingsSection>
+
+                <SaleOrderNumberSettings
+                  format={settings.sale_settings?.sale_order_numbering_format}
+                  start={settings.sale_settings?.sale_order_series_start}
+                  onChange={(patch) =>
+                    setSettings({ ...settings, sale_settings: { ...settings.sale_settings, ...patch } })
+                  }
+                />
+              </div>
+
+              <div className="space-y-3 min-w-0">
+                <SettingsSection
+                  title="Dispatch"
+                  subtitle="Sales → Dispatch lists accepted sale orders"
+                  icon={Truck}
+                  tone="amber"
+                >
+                  <div className="p-4">
+                    <SettingsToggle
+                      id="dispatch_sale_bills"
+                      label="Dispatch Sale Bills too"
+                      description={
+                        dispatchSaleBillsFrom(settings.sale_settings)
+                          ? `On since ${String(dispatchSaleBillsFrom(settings.sale_settings)).split("-").reverse().join("/")}. Sale Bills made without a sale order, dated from that day, also show on Dispatch (Start with the staff, then Delivered). POS bills do not. A bill made for a sale order stays on its order.`
+                          : "Sale Bills made without a sale order also show on Dispatch (Start with the staff, then Delivered), from the day this is switched on. POS bills do not. A bill made for a sale order stays on its order. Off by default."
+                      }
+                      checked={!!dispatchSaleBillsFrom(settings.sale_settings)}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            [DISPATCH_SALE_BILLS_FROM_KEY]:
+                              checked === true
+                                ? dispatchSaleBillsFrom(settings.sale_settings) ?? istCalendarYmd()
+                                : null,
+                          } as SaleSettings,
+                        })
+                      }
+                    />
+                  </div>
+                </SettingsSection>
+
+                <SettingsSection
+                  title="Field Sales purchase entry"
+                  subtitle="Salesmen add purchase bills and new products from the Field Sales app"
+                  icon={PackagePlus}
+                  tone="amber"
+                >
+                  <div className="p-4">
+                    <SettingsToggle
+                      id="field_sales_purchase_entry"
+                      label="Salesmen can add purchase bills"
+                      description="Field Sales app → Purchase: pick the supplier, search or scan a product (or add a new one), type the qty of each size and save. Barcodes follow your Settings → Purchase; print them on the computer from Purchase Bills → Print Barcodes. Only the salesmen switched on below get it. Run SQL 247 first. Off by default."
+                      checked={settings.sale_settings?.field_sales_purchase_entry === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: { ...settings.sale_settings, field_sales_purchase_entry: checked === true },
+                        })
+                      }
+                    />
+                    {settings.sale_settings?.field_sales_purchase_entry === true ? <FieldPurchaseSalesmen /> : null}
+                  </div>
+                </SettingsSection>
+
+                <SettingsSection
+                  title="Field Sales catalogue"
+                  subtitle="Salesmen send customers the product catalogue PDF from the Field Sales app"
+                  icon={BookImage}
+                  tone="emerald"
+                >
+                  <div className="p-4">
+                    <SettingsToggle
+                      id="field_sales_catalogue"
+                      label="Salesmen can send the catalogue"
+                      description="Field Sales app → Catalogue: pick products (brand, category, stock, with photo), then send the PDF on WhatsApp or save it. Same PDF as Reports → Product Catalogue. On by default."
+                      checked={(settings.sale_settings as any)?.field_sales_catalogue !== false}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: { ...settings.sale_settings, field_sales_catalogue: checked === true } as any,
+                        })
+                      }
+                    />
+                    <div className="mt-3">
+                      <SettingsToggle
+                        id="field_sales_photo_upload"
+                        label="Salesmen can add product photos"
+                        description="Field Sales app → Product photos: take a photo with the phone camera or pick one from the gallery. It becomes the product's photo everywhere (catalogue, apps, website), for all sizes and prices of that colour. Off by default."
+                        checked={settings.sale_settings?.field_sales_photo_upload === true}
+                        onCheckedChange={(checked) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: { ...settings.sale_settings, field_sales_photo_upload: checked === true },
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <SettingsToggle
+                        id="field_sales_own_customers_only"
+                        label="Salesmen see only their own customers"
+                        description="Field Sales app → Customers, Outstanding and a customer's ledger: a salesman sees the balance and ledger only of customers assigned to him (Customer Master → Salesman) and customers he booked an order for. Tick “Can see all customers” in Employee Master for a salesman who may see everyone. Admins and managers see all. Any customer can still be picked for a new order. Run SQL 168 first. Off by default."
+                        checked={settings.sale_settings?.field_sales_own_customers_only === true}
+                        onCheckedChange={(checked) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: { ...settings.sale_settings, field_sales_own_customers_only: checked === true },
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <SettingsToggle
+                        id="field_sales_size_sheet_by_group"
+                        label="Field Sales size sheet: size groups only, no MRP or rate"
+                        description="Field Sales app → size sheet: one section per size group (e.g. 6X10, 11X14) instead of one per MRP and rate, and a size at two MRPs is one box with the stock added up. No MRP, rate or amount is shown. Each piece still books at its own lot's rate, cheapest lot first while it has stock. Off by default."
+                        checked={settings.sale_settings?.field_sales_size_sheet_by_group === true}
+                        onCheckedChange={(checked) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: { ...settings.sale_settings, field_sales_size_sheet_by_group: checked === true },
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <SettingsToggle
+                        id="field_sales_search_by_brand"
+                        label="Field Sales search: a separate row for each brand"
+                        description="Field Sales app → New Order search: two brands with the same product name (e.g. G&D SPUNK and WELCOME SPUNK) show as two rows, and each size sheet and order card holds only that brand. Off by default: one row with every brand of the name together."
+                        checked={settings.sale_settings?.field_sales_search_by_brand === true}
+                        onCheckedChange={(checked) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: { ...settings.sale_settings, field_sales_search_by_brand: checked === true },
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <SettingsToggle
+                        id="field_sales_search_show_mrp"
+                        label="Field Sales search: show MRP"
+                        description="Field Sales app → New Order search: each product row shows its MRP (lowest–highest when the sizes have different MRPs). Off by default: no price in the search list."
+                        checked={settings.sale_settings?.field_sales_search_show_mrp === true}
+                        onCheckedChange={(checked) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: { ...settings.sale_settings, field_sales_search_show_mrp: checked === true },
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <SettingsToggle
+                        id="stock_search_by_article"
+                        label="Search by article only (all brands and size groups together)"
+                        description="Size Stock (computer): an article shows once (e.g. TENIS), with every brand and size group in it. The stock sheet shows each brand's row with all their sizes, and the Total adds up each size across the brands. When this is on, the two size group options below are not used. Off by default. The Field Sales app always shows an article once and splits its size sheet by size group and MRP."
+                        checked={settings.sale_settings?.stock_search_by_article === true}
+                        onCheckedChange={(checked) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: { ...settings.sale_settings, stock_search_by_article: checked === true },
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <SettingsToggle
+                        id="stock_search_by_size_group"
+                        label="Search by article and size group (all brands together)"
+                        description="Size Stock (computer): an article sold under several brands shows once per size group (e.g. TENIS · 6-10, TENIS · 1S-7S) instead of once per brand. The stock sheet still shows each brand's row and a Total. Off by default. The Field Sales app always shows an article once and splits its size sheet by size group and MRP."
+                        checked={settings.sale_settings?.stock_search_by_size_group === true}
+                        onCheckedChange={(checked) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: { ...settings.sale_settings, stock_search_by_size_group: checked === true },
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="mt-3">
+                      <SettingsToggle
+                        id="stock_search_split_size_groups"
+                        label="Show each size group of a product as its own search result"
+                        description="Size Stock (computer): a product with sizes from two size groups (e.g. sizes 1-6 and 7-11) shows twice, SHOES · 1-6 and SHOES · 7-11, and each shows only its own sizes. Sizes are matched to your Size Groups list. The option above already does this. Off by default. The Field Sales app always shows an article once and splits its size sheet by size group and MRP."
+                        checked={settings.sale_settings?.stock_search_split_size_groups === true}
+                        onCheckedChange={(checked) =>
+                          setSettings({
+                            ...settings,
+                            sale_settings: { ...settings.sale_settings, stock_search_split_size_groups: checked === true },
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+                </SettingsSection>
+
+                <SettingsSection
+                  title="Salesman live location"
+                  subtitle="See which area each Field Sales salesman is in, during work hours only"
+                  icon={MapPin}
+                  tone="emerald"
+                >
+                  <div className="space-y-3 p-4" data-testid="settings-salesman-tracking">
+                    <SettingsToggle
+                      id="salesman_tracking_enabled"
+                      label="Track salesman location"
+                      description="The Field Sales app shares the salesman's location between these hours (also with the phone locked, on the Android app). Each salesman sees a notice first. Kept 7 days. Admins and managers see it under Field Sales > Salesman Location."
+                      checked={(settings.sale_settings as any)?.salesman_tracking?.enabled === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            salesman_tracking: {
+                              start: "10:00",
+                              end: "20:00",
+                              ...((settings.sale_settings as any)?.salesman_tracking ?? {}),
+                              enabled: checked === true,
+                            },
+                          } as any,
+                        })
+                      }
+                    />
+                    {(settings.sale_settings as any)?.salesman_tracking?.enabled === true && (
+                      <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
+                        {(["start", "end"] as const).map((k) => (
+                          <div key={k} className="space-y-1">
+                            <Label htmlFor={`salesman_tracking_${k}`} className="text-xs font-semibold text-slate-600">
+                              {k === "start" ? "From" : "Until"}
+                            </Label>
+                            <Input
+                              id={`salesman_tracking_${k}`}
+                              type="time"
+                              value={(settings.sale_settings as any)?.salesman_tracking?.[k] ?? (k === "start" ? "10:00" : "20:00")}
+                              onChange={(e) =>
+                                setSettings({
+                                  ...settings,
+                                  sale_settings: {
+                                    ...settings.sale_settings,
+                                    salesman_tracking: {
+                                      ...((settings.sale_settings as any)?.salesman_tracking ?? {}),
+                                      [k]: e.target.value,
+                                    },
+                                  } as any,
+                                })
+                              }
+                            />
+                          </div>
+                        ))}
+                        <p className="col-span-2 text-[11px] text-muted-foreground">India time. "Until" must be after "From" (no overnight shifts).</p>
+                      </div>
+                    )}
+                  </div>
+                </SettingsSection>
+              </div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="quotation" className="mt-0">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-2 items-start">
+              <div className="space-y-3 min-w-0">
+                <SettingsSection
+                  title="Quotation print"
+                  subtitle="Layout and terms on printed quotations. Size Grid / Inline entry is on the Sale Order tab."
+                  icon={FileText}
+                  tone="violet"
+                >
+                  <SettingsGrid cols={2}>
+                        <SettingsField
+                          label="Quotation Print Layout"
+                          htmlFor="quotation_print_template"
+                          help="Also selectable on Print Quotation preview. Existing retail design stays available."
+                        >
+                          <Select
+                            value={settings.sale_settings?.quotation_print_template || "retail"}
+                            onValueChange={(value) => {
+                              persistQuotationPrintTemplate(value as "retail" | "it-company", currentOrganization?.id);
+                              setSettings({
+                                ...settings,
+                                sale_settings: {
+                                  ...settings.sale_settings,
+                                  quotation_print_template: value as "retail" | "it-company",
+                                },
+                              });
+                            }}
+                          >
+                            <SelectTrigger id="quotation_print_template">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="retail">Existing (Retail) — keeps MRP / size</SelectItem>
+                              <SelectItem value="it-company">IT Company — no MRP, Sale terms</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </SettingsField>
+    
+                        <SettingsToggle
+                          label="Merge Sale terms into quotations"
+                          description="Off (default): print only this quotation's terms. On: prepend Settings → Sale terms."
+                          id="merge_sale_terms_on_quotation"
+                          checked={settings.sale_settings?.merge_sale_terms_on_quotation === true}
+                          onCheckedChange={(checked) =>
+                            setSettings({
+                              ...settings,
+                              sale_settings: {
+                                ...settings.sale_settings,
+                                merge_sale_terms_on_quotation: checked,
+                              },
+                            })
+                          }
+                        />
+                  </SettingsGrid>
+                </SettingsSection>
+              </div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="sale_return" className="mt-0">
+            <div className="settings-masonry">
+                <SettingsSection
+                  title="Sale return"
+                  subtitle="Return price and which bills a return needs (Sale Return and POS S/R)"
+                  icon={RotateCcw}
+                  tone="rose"
+                >
+                  <div className="grid gap-2 p-4">
+                    <SettingsToggle
+                      label="Sale Return Price"
+                      description="Use original price (before discount) for sale returns. Default: OFF (uses actual paid price after discount)"
+                      id="sale_return_use_original_price"
+                      checked={(settings.sale_settings as any)?.sale_return_use_original_price ?? false}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            sale_return_use_original_price: checked,
+                          } as any,
+                        })
+                      }
+                    />
+
+                    <SettingsToggle
+                      label="Company barcode returns need this shop's bill"
+                      description="For branded items with the company's barcode (Jockey, Campus…: the same code is in every shop). Sale Return and POS S/R take such an item only if it is on the bill no. loaded, or was sold in this shop to the customer / mobile picked. Stops an item bought in another shop from being returned here. Shop barcodes keep the normal check. Default: OFF"
+                      id="sale_return_universal_needs_own_bill"
+                      checked={(settings.sale_settings as { sale_return_universal_needs_own_bill?: boolean } | undefined)?.sale_return_universal_needs_own_bill === true}
+                      onCheckedChange={(checked) =>
+                        setSettings({
+                          ...settings,
+                          sale_settings: {
+                            ...settings.sale_settings,
+                            sale_return_universal_needs_own_bill: checked,
+                          } as typeof settings.sale_settings,
+                        })
+                      }
+                    />
+                  </div>
+                </SettingsSection>
+
+            </div>
+          </TabsContent>
+
+          <TabsContent value="eway_einvoice" className="mt-0">
+            <div className="settings-masonry">
+                <SettingsSection
                   title="E-Invoice (PeriOne API)"
                   subtitle="IRN for B2B bills. Keys stay saved for this shop only."
                   icon={Shield}
@@ -5756,28 +6164,6 @@ export default function Settings({ variant = "general" }: { variant?: SettingsPa
                   </div>
                 </SettingsSection>
 
-                <SettingsSection
-                  title="Duplicate invoice"
-                  subtitle="Make a new sale bill from an earlier one in one click"
-                  icon={Copy}
-                  tone="emerald"
-                >
-                  <div className="p-4">
-                    <SettingsToggle
-                      id="duplicate_invoice"
-                      label="Show Duplicate Invoice on the Sales Invoice dashboard"
-                      description="Each invoice's ⋮ menu (and right-click) gets Duplicate Invoice: a new bill with today's date and the same customer, products and prices. Change the customer or products as needed. Lines short of stock show in red; lines with no stock are taken off when you save. Off by default."
-                      checked={settings.sale_settings?.duplicate_invoice === true}
-                      onCheckedChange={(checked) =>
-                        setSettings({
-                          ...settings,
-                          sale_settings: { ...settings.sale_settings, duplicate_invoice: checked === true },
-                        })
-                      }
-                    />
-                  </div>
-                </SettingsSection>
-
                 <SettingsSection title="E-Way Bill" icon={Truck} tone="amber">
                   <div className="p-4">
                     <EwayBillSettingsSection
@@ -5799,6 +6185,60 @@ export default function Settings({ variant = "general" }: { variant?: SettingsPa
                         })
                       }
                     />
+                  </div>
+                </SettingsSection>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="crm" className="mt-0">
+            <div className="settings-masonry">
+                <SettingsSection
+                  title="Customer credit"
+                  subtitle="Credit limit and due days checked on credit Sale Bills"
+                  icon={Wallet}
+                  tone="amber"
+                >
+                  <div className="p-4">
+                    <SettingsField
+                      label="Customer credit limit & due days"
+                      htmlFor="credit_control_limit"
+                      help="Adds Credit limit (₹) and Credit days (due days) to Customer Master. Sale Bill then checks each credit bill: is the party's balance going over the limit, and does the party have bills unpaid longer than its credit days? Warn: a message, the user can still save. Lock: only an admin can save; others must take payment on the bill. Cash / UPI paid on the bill is not credit. Leave a customer's fields blank for no check. Default: Off"
+                    >
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {([
+                          ["limit_action", "credit_control_limit", "Over credit limit"],
+                          ["overdue_action", "credit_control_overdue", "Bills past due days"],
+                        ] as const).map(([key, id, label]) => {
+                          const cfg = readCustomerCreditControlConfig(settings.sale_settings);
+                          return (
+                            <div key={key} className="space-y-1">
+                              <Label htmlFor={id} className="text-xs text-muted-foreground">{label}</Label>
+                              <Select
+                                value={cfg[key] ?? (key === "limit_action" && settings.sale_settings?.industrial_mode?.enabled && industrialModeAvailable ? (settings.sale_settings.industrial_mode.credit_limit_action ?? "warn") : "off")}
+                                onValueChange={(value: CreditControlAction) =>
+                                  setSettings({
+                                    ...settings,
+                                    sale_settings: {
+                                      ...settings.sale_settings,
+                                      customer_credit_control: { ...cfg, [key]: value },
+                                    } as typeof settings.sale_settings,
+                                  })
+                                }
+                              >
+                                <SelectTrigger id={id} data-testid={id}>
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="off">Off</SelectItem>
+                                  <SelectItem value="warn">Warn (user can still save)</SelectItem>
+                                  <SelectItem value="block">Lock (only admin can save)</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </SettingsField>
                   </div>
                 </SettingsSection>
 
@@ -6257,407 +6697,41 @@ export default function Settings({ variant = "general" }: { variant?: SettingsPa
                     )}
                   </div>
                 </SettingsSection>
-              </div>
-
-              <SettingsInvoicePreview
-                settings={settings}
-                setSettings={setSettings}
-                invoicePreviewChannel={invoicePreviewChannel}
-                setInvoicePreviewChannel={setInvoicePreviewChannel}
-                sampleInvoiceData={sampleInvoiceData}
-                showChannelSwitch
-              />
             </div>
           </TabsContent>
 
-          <TabsContent value="sale_order" className="mt-0">
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-2 items-start">
-              <div className="space-y-3 min-w-0">
+          <TabsContent value="discount_scheme" className="mt-0">
+            <div className="settings-masonry">
                 <SettingsSection
-                  title="Sale Order entry"
-                  subtitle="How items are added on Sale Order (entry mode is used by Quotation too)"
-                  icon={ListChecks}
-                  tone="blue"
-                >
-                  <SettingsGrid cols={2}>
-                        <SettingsField
-                          label="Default Entry Mode (Sale Order / Quotation)"
-                          help="Size Grid allows entering multiple sizes at once, Inline adds one variant at a time"
-                        >
-                          <Select
-                            value={(settings.sale_settings as any)?.defaultEntryMode || "inline"}
-                            onValueChange={(value: "grid" | "inline") =>
-                              setSettings({
-                                ...settings,
-                                sale_settings: {
-                                  ...settings.sale_settings,
-                                  defaultEntryMode: value,
-                                } as any,
-                              })
-                            }
-                          >
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="grid">Size Grid (Multi-size entry)</SelectItem>
-                              <SelectItem value="inline">Inline (Single item entry)</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </SettingsField>
-                  </SettingsGrid>
-                  <div className="grid gap-2 px-4 pb-4 sm:grid-cols-2">
-                        <SettingsToggle
-                          label="Ask quantity on Sale Order"
-                          description="Sale Order entry: after a product is scanned or picked (one size at a time), the same Qty window opens with Qty and Rate before it is added. The size grid already asks quantities, so it does not open there. Off = added with Qty 1."
-                          id="sale_order_ask_qty_dialog"
-                          checked={(settings.sale_settings as { sale_order_ask_qty_dialog?: boolean } | undefined)?.sale_order_ask_qty_dialog === true}
-                          onCheckedChange={(checked) =>
-                            setSettings({
-                              ...settings,
-                              sale_settings: {
-                                ...settings.sale_settings,
-                                sale_order_ask_qty_dialog: checked,
-                              } as typeof settings.sale_settings,
-                            })
-                          }
-                        />
-    
-                        <SettingsToggle
-                          label="Sale Order size window: MRP wise rows"
-                          description="On: when an article's colours have different MRPs, the Sale Order size window shows one block per MRP with its colours and rate. Off: one table with all sizes of the article, one row per colour, no rate box, no reserved R count, and no MRP or sale price in the Sale Order product search or size window (order lines and print keep them). Sale Bill is not changed."
-                          id="sale_order_mrp_rows"
-                          checked={(settings.sale_settings as { sale_order_mrp_rows?: boolean } | undefined)?.sale_order_mrp_rows !== false}
-                          onCheckedChange={(checked) =>
-                            setSettings({
-                              ...settings,
-                              sale_settings: {
-                                ...settings.sale_settings,
-                                sale_order_mrp_rows: checked,
-                              } as typeof settings.sale_settings,
-                            })
-                          }
-                        />
-                  </div>
-                </SettingsSection>
-
-                <SaleOrderNumberSettings
-                  format={settings.sale_settings?.sale_order_numbering_format}
-                  start={settings.sale_settings?.sale_order_series_start}
-                  onChange={(patch) =>
-                    setSettings({ ...settings, sale_settings: { ...settings.sale_settings, ...patch } })
-                  }
-                />
-              </div>
-
-              <div className="space-y-3 min-w-0">
-                <SettingsSection
-                  title="Dispatch"
-                  subtitle="Sales → Dispatch lists accepted sale orders"
-                  icon={Truck}
-                  tone="amber"
-                >
-                  <div className="p-4">
-                    <SettingsToggle
-                      id="dispatch_sale_bills"
-                      label="Dispatch Sale Bills too"
-                      description={
-                        dispatchSaleBillsFrom(settings.sale_settings)
-                          ? `On since ${String(dispatchSaleBillsFrom(settings.sale_settings)).split("-").reverse().join("/")}. Sale Bills made without a sale order, dated from that day, also show on Dispatch (Start with the staff, then Delivered). POS bills do not. A bill made for a sale order stays on its order.`
-                          : "Sale Bills made without a sale order also show on Dispatch (Start with the staff, then Delivered), from the day this is switched on. POS bills do not. A bill made for a sale order stays on its order. Off by default."
-                      }
-                      checked={!!dispatchSaleBillsFrom(settings.sale_settings)}
-                      onCheckedChange={(checked) =>
-                        setSettings({
-                          ...settings,
-                          sale_settings: {
-                            ...settings.sale_settings,
-                            [DISPATCH_SALE_BILLS_FROM_KEY]:
-                              checked === true
-                                ? dispatchSaleBillsFrom(settings.sale_settings) ?? istCalendarYmd()
-                                : null,
-                          } as SaleSettings,
-                        })
-                      }
-                    />
-                  </div>
-                </SettingsSection>
-
-                <SettingsSection
-                  title="Field Sales purchase entry"
-                  subtitle="Salesmen add purchase bills and new products from the Field Sales app"
-                  icon={PackagePlus}
-                  tone="amber"
-                >
-                  <div className="p-4">
-                    <SettingsToggle
-                      id="field_sales_purchase_entry"
-                      label="Salesmen can add purchase bills"
-                      description="Field Sales app → Purchase: pick the supplier, search or scan a product (or add a new one), type the qty of each size and save. Barcodes follow your Settings → Purchase; print them on the computer from Purchase Bills → Print Barcodes. Only the salesmen switched on below get it. Run SQL 247 first. Off by default."
-                      checked={settings.sale_settings?.field_sales_purchase_entry === true}
-                      onCheckedChange={(checked) =>
-                        setSettings({
-                          ...settings,
-                          sale_settings: { ...settings.sale_settings, field_sales_purchase_entry: checked === true },
-                        })
-                      }
-                    />
-                    {settings.sale_settings?.field_sales_purchase_entry === true ? <FieldPurchaseSalesmen /> : null}
-                  </div>
-                </SettingsSection>
-
-                <SettingsSection
-                  title="Field Sales catalogue"
-                  subtitle="Salesmen send customers the product catalogue PDF from the Field Sales app"
-                  icon={BookImage}
-                  tone="emerald"
-                >
-                  <div className="p-4">
-                    <SettingsToggle
-                      id="field_sales_catalogue"
-                      label="Salesmen can send the catalogue"
-                      description="Field Sales app → Catalogue: pick products (brand, category, stock, with photo), then send the PDF on WhatsApp or save it. Same PDF as Reports → Product Catalogue. On by default."
-                      checked={(settings.sale_settings as any)?.field_sales_catalogue !== false}
-                      onCheckedChange={(checked) =>
-                        setSettings({
-                          ...settings,
-                          sale_settings: { ...settings.sale_settings, field_sales_catalogue: checked === true } as any,
-                        })
-                      }
-                    />
-                    <div className="mt-3">
-                      <SettingsToggle
-                        id="field_sales_photo_upload"
-                        label="Salesmen can add product photos"
-                        description="Field Sales app → Product photos: take a photo with the phone camera or pick one from the gallery. It becomes the product's photo everywhere (catalogue, apps, website), for all sizes and prices of that colour. Off by default."
-                        checked={settings.sale_settings?.field_sales_photo_upload === true}
-                        onCheckedChange={(checked) =>
-                          setSettings({
-                            ...settings,
-                            sale_settings: { ...settings.sale_settings, field_sales_photo_upload: checked === true },
-                          })
-                        }
-                      />
-                    </div>
-                    <div className="mt-3">
-                      <SettingsToggle
-                        id="field_sales_own_customers_only"
-                        label="Salesmen see only their own customers"
-                        description="Field Sales app → Customers, Outstanding and a customer's ledger: a salesman sees the balance and ledger only of customers assigned to him (Customer Master → Salesman) and customers he booked an order for. Tick “Can see all customers” in Employee Master for a salesman who may see everyone. Admins and managers see all. Any customer can still be picked for a new order. Run SQL 168 first. Off by default."
-                        checked={settings.sale_settings?.field_sales_own_customers_only === true}
-                        onCheckedChange={(checked) =>
-                          setSettings({
-                            ...settings,
-                            sale_settings: { ...settings.sale_settings, field_sales_own_customers_only: checked === true },
-                          })
-                        }
-                      />
-                    </div>
-                    <div className="mt-3">
-                      <SettingsToggle
-                        id="field_sales_size_sheet_by_group"
-                        label="Field Sales size sheet: size groups only, no MRP or rate"
-                        description="Field Sales app → size sheet: one section per size group (e.g. 6X10, 11X14) instead of one per MRP and rate, and a size at two MRPs is one box with the stock added up. No MRP, rate or amount is shown. Each piece still books at its own lot's rate, cheapest lot first while it has stock. Off by default."
-                        checked={settings.sale_settings?.field_sales_size_sheet_by_group === true}
-                        onCheckedChange={(checked) =>
-                          setSettings({
-                            ...settings,
-                            sale_settings: { ...settings.sale_settings, field_sales_size_sheet_by_group: checked === true },
-                          })
-                        }
-                      />
-                    </div>
-                    <div className="mt-3">
-                      <SettingsToggle
-                        id="field_sales_search_by_brand"
-                        label="Field Sales search: a separate row for each brand"
-                        description="Field Sales app → New Order search: two brands with the same product name (e.g. G&D SPUNK and WELCOME SPUNK) show as two rows, and each size sheet and order card holds only that brand. Off by default: one row with every brand of the name together."
-                        checked={settings.sale_settings?.field_sales_search_by_brand === true}
-                        onCheckedChange={(checked) =>
-                          setSettings({
-                            ...settings,
-                            sale_settings: { ...settings.sale_settings, field_sales_search_by_brand: checked === true },
-                          })
-                        }
-                      />
-                    </div>
-                    <div className="mt-3">
-                      <SettingsToggle
-                        id="field_sales_search_show_mrp"
-                        label="Field Sales search: show MRP"
-                        description="Field Sales app → New Order search: each product row shows its MRP (lowest–highest when the sizes have different MRPs). Off by default: no price in the search list."
-                        checked={settings.sale_settings?.field_sales_search_show_mrp === true}
-                        onCheckedChange={(checked) =>
-                          setSettings({
-                            ...settings,
-                            sale_settings: { ...settings.sale_settings, field_sales_search_show_mrp: checked === true },
-                          })
-                        }
-                      />
-                    </div>
-                    <div className="mt-3">
-                      <SettingsToggle
-                        id="stock_search_by_article"
-                        label="Search by article only (all brands and size groups together)"
-                        description="Size Stock (computer): an article shows once (e.g. TENIS), with every brand and size group in it. The stock sheet shows each brand's row with all their sizes, and the Total adds up each size across the brands. When this is on, the two size group options below are not used. Off by default. The Field Sales app always shows an article once and splits its size sheet by size group and MRP."
-                        checked={settings.sale_settings?.stock_search_by_article === true}
-                        onCheckedChange={(checked) =>
-                          setSettings({
-                            ...settings,
-                            sale_settings: { ...settings.sale_settings, stock_search_by_article: checked === true },
-                          })
-                        }
-                      />
-                    </div>
-                    <div className="mt-3">
-                      <SettingsToggle
-                        id="stock_search_by_size_group"
-                        label="Search by article and size group (all brands together)"
-                        description="Size Stock (computer): an article sold under several brands shows once per size group (e.g. TENIS · 6-10, TENIS · 1S-7S) instead of once per brand. The stock sheet still shows each brand's row and a Total. Off by default. The Field Sales app always shows an article once and splits its size sheet by size group and MRP."
-                        checked={settings.sale_settings?.stock_search_by_size_group === true}
-                        onCheckedChange={(checked) =>
-                          setSettings({
-                            ...settings,
-                            sale_settings: { ...settings.sale_settings, stock_search_by_size_group: checked === true },
-                          })
-                        }
-                      />
-                    </div>
-                    <div className="mt-3">
-                      <SettingsToggle
-                        id="stock_search_split_size_groups"
-                        label="Show each size group of a product as its own search result"
-                        description="Size Stock (computer): a product with sizes from two size groups (e.g. sizes 1-6 and 7-11) shows twice, SHOES · 1-6 and SHOES · 7-11, and each shows only its own sizes. Sizes are matched to your Size Groups list. The option above already does this. Off by default. The Field Sales app always shows an article once and splits its size sheet by size group and MRP."
-                        checked={settings.sale_settings?.stock_search_split_size_groups === true}
-                        onCheckedChange={(checked) =>
-                          setSettings({
-                            ...settings,
-                            sale_settings: { ...settings.sale_settings, stock_search_split_size_groups: checked === true },
-                          })
-                        }
-                      />
-                    </div>
-                  </div>
-                </SettingsSection>
-
-                <SettingsSection
-                  title="Salesman live location"
-                  subtitle="See which area each Field Sales salesman is in, during work hours only"
-                  icon={MapPin}
-                  tone="emerald"
-                >
-                  <div className="space-y-3 p-4" data-testid="settings-salesman-tracking">
-                    <SettingsToggle
-                      id="salesman_tracking_enabled"
-                      label="Track salesman location"
-                      description="The Field Sales app shares the salesman's location between these hours (also with the phone locked, on the Android app). Each salesman sees a notice first. Kept 7 days. Admins and managers see it under Field Sales > Salesman Location."
-                      checked={(settings.sale_settings as any)?.salesman_tracking?.enabled === true}
-                      onCheckedChange={(checked) =>
-                        setSettings({
-                          ...settings,
-                          sale_settings: {
-                            ...settings.sale_settings,
-                            salesman_tracking: {
-                              start: "10:00",
-                              end: "20:00",
-                              ...((settings.sale_settings as any)?.salesman_tracking ?? {}),
-                              enabled: checked === true,
-                            },
-                          } as any,
-                        })
-                      }
-                    />
-                    {(settings.sale_settings as any)?.salesman_tracking?.enabled === true && (
-                      <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
-                        {(["start", "end"] as const).map((k) => (
-                          <div key={k} className="space-y-1">
-                            <Label htmlFor={`salesman_tracking_${k}`} className="text-xs font-semibold text-slate-600">
-                              {k === "start" ? "From" : "Until"}
-                            </Label>
-                            <Input
-                              id={`salesman_tracking_${k}`}
-                              type="time"
-                              value={(settings.sale_settings as any)?.salesman_tracking?.[k] ?? (k === "start" ? "10:00" : "20:00")}
-                              onChange={(e) =>
-                                setSettings({
-                                  ...settings,
-                                  sale_settings: {
-                                    ...settings.sale_settings,
-                                    salesman_tracking: {
-                                      ...((settings.sale_settings as any)?.salesman_tracking ?? {}),
-                                      [k]: e.target.value,
-                                    },
-                                  } as any,
-                                })
-                              }
-                            />
-                          </div>
-                        ))}
-                        <p className="col-span-2 text-[11px] text-muted-foreground">India time. "Until" must be after "From" (no overnight shifts).</p>
-                      </div>
-                    )}
-                  </div>
-                </SettingsSection>
-              </div>
-            </div>
-          </TabsContent>
-
-          <TabsContent value="quotation" className="mt-0">
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-2 items-start">
-              <div className="space-y-3 min-w-0">
-                <SettingsSection
-                  title="Quotation print"
-                  subtitle="Layout and terms on printed quotations. Size Grid / Inline entry is on the Sale Order tab."
-                  icon={FileText}
+                  title="Discount Scheme"
+                  subtitle="Category quantity tiers on POS; rules are made on the Discount Scheme page"
+                  icon={Percent}
                   tone="violet"
                 >
-                  <SettingsGrid cols={2}>
-                        <SettingsField
-                          label="Quotation Print Layout"
-                          htmlFor="quotation_print_template"
-                          help="Also selectable on Print Quotation preview. Existing retail design stays available."
-                        >
-                          <Select
-                            value={settings.sale_settings?.quotation_print_template || "retail"}
-                            onValueChange={(value) => {
-                              persistQuotationPrintTemplate(value as "retail" | "it-company", currentOrganization?.id);
-                              setSettings({
-                                ...settings,
-                                sale_settings: {
-                                  ...settings.sale_settings,
-                                  quotation_print_template: value as "retail" | "it-company",
-                                },
-                              });
-                            }}
-                          >
-                            <SelectTrigger id="quotation_print_template">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="retail">Existing (Retail) — keeps MRP / size</SelectItem>
-                              <SelectItem value="it-company">IT Company — no MRP, Sale terms</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </SettingsField>
-    
-                        <SettingsToggle
-                          label="Merge Sale terms into quotations"
-                          description="Off (default): print only this quotation's terms. On: prepend Settings → Sale terms."
-                          id="merge_sale_terms_on_quotation"
-                          checked={settings.sale_settings?.merge_sale_terms_on_quotation === true}
-                          onCheckedChange={(checked) =>
-                            setSettings({
-                              ...settings,
-                              sale_settings: {
-                                ...settings.sale_settings,
-                                merge_sale_terms_on_quotation: checked,
-                              },
-                            })
-                          }
-                        />
-                  </SettingsGrid>
+                  <div className="grid gap-2 p-4">
+                    <CategoryTierPricingSettings
+                      enabled={settings.sale_settings?.pos_category_tier_pricing === true}
+                      onEnabledChange={(checked) =>
+                        setSettings((prev) => ({
+                          ...prev,
+                          sale_settings: {
+                            ...prev.sale_settings,
+                            pos_category_tier_pricing: checked,
+                            ...(checked ? {} : { pos_scheme_auto_calculate_discount: false }),
+                          },
+                        }))
+                      }
+                      autoCalculateDiscount={settings.sale_settings?.pos_scheme_auto_calculate_discount === true}
+                      onAutoCalculateDiscountChange={(checked) =>
+                        setSettings((prev) => ({
+                          ...prev,
+                          sale_settings: { ...prev.sale_settings, pos_scheme_auto_calculate_discount: checked },
+                        }))
+                      }
+                    />
+                  </div>
                 </SettingsSection>
-              </div>
+
             </div>
           </TabsContent>
 

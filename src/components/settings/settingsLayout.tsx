@@ -63,7 +63,7 @@ export function SettingsSection({
         )}
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-bold text-slate-900 leading-tight">{title}</h3>
-          {subtitle ? <p className="text-xs text-slate-500 mt-0.5 leading-snug">{subtitle}</p> : null}
+          {subtitle ? <p className="settings-section-subtitle text-xs text-slate-500 mt-0.5 leading-snug">{subtitle}</p> : null}
         </div>
         {action ? <div className="shrink-0">{action}</div> : null}
       </div>
@@ -133,7 +133,7 @@ export function SettingsField({
         ) : null}
       </label>
       {children}
-      {help ? <div className="text-xs text-slate-500 leading-snug">{help}</div> : null}
+      {help ? <div className="settings-help text-xs text-slate-500 leading-snug">{help}</div> : null}
     </div>
   );
 }
@@ -170,13 +170,13 @@ export function SettingsToggle({
       )}
     >
       <div className="min-w-0 flex-1 space-y-0.5">
-        <label htmlFor={id} className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-800 cursor-pointer leading-snug">
+        <label htmlFor={id} className="settings-toggle-label flex items-center gap-1.5 text-[13px] font-semibold text-slate-800 cursor-pointer leading-snug">
           {label}
           {badge ? (
             <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-amber-800">{badge}</span>
           ) : null}
         </label>
-        {description ? <div className="text-xs text-slate-500 leading-snug">{description}</div> : null}
+        {description ? <div className="settings-help text-xs text-slate-500 leading-snug">{description}</div> : null}
         {children}
       </div>
       <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} disabled={disabled} className="mt-0.5 shrink-0" />

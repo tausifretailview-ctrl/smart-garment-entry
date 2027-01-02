@@ -10,6 +10,10 @@ import {
   Receipt,
   ClipboardList,
   FileText,
+  Percent,
+  RotateCcw,
+  Truck,
+  UserRound,
   ShoppingCart,
   Store,
   Users,
@@ -24,6 +28,10 @@ export type SettingsTabId =
   | "pos"
   | "sale_order"
   | "quotation"
+  | "sale_return"
+  | "eway_einvoice"
+  | "crm"
+  | "discount_scheme"
   | "bill"
   | "payment"
   | "reports"
@@ -40,8 +48,8 @@ export type SettingsTabItem = {
 /**
  * Two pages share one settings form:
  * - Settings (/settings): shop-wide tabs.
- * - Sale Settings (/sale-settings, menu item after Backup): Sale, POS, Sale Order, Quotation
- *   (Tausif, 1 Jan 2027: the Settings page had too many options).
+ * - Sale Settings (/sale-settings, menu item after Backup): Sale, Sale Return, POS, Sale Order,
+ *   Quotation, E-way & E-invoice, CRM, Discount Scheme (Tausif, 1 Jan 2027: Settings had too many options).
  */
 export type SettingsPageVariant = "general" | "sale";
 
@@ -59,9 +67,13 @@ export const SETTINGS_TAB_ITEMS: SettingsTabItem[] = [
 
 export const SALE_SETTINGS_TAB_ITEMS: SettingsTabItem[] = [
   { id: "sale", label: "Sale", icon: Receipt },
+  { id: "sale_return", label: "Sale Return", icon: RotateCcw },
   { id: "pos", label: "POS", icon: Store },
   { id: "sale_order", label: "Sale Order", icon: ClipboardList },
   { id: "quotation", label: "Quotation", icon: FileText },
+  { id: "eway_einvoice", label: "E-way & E-invoice", icon: Truck },
+  { id: "crm", label: "CRM", icon: UserRound },
+  { id: "discount_scheme", label: "Discount Scheme", icon: Percent },
 ];
 
 export function settingsTabItems(variant: SettingsPageVariant): SettingsTabItem[] {

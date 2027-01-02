@@ -12,7 +12,7 @@ const einvoice = { enabled: true, test_mode: false, auto_generate: false, api_em
 async function openEInvoice(page: import("@playwright/test").Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/${E2E_ORG_SLUG}/sale-settings`);
-  await page.getByRole("tab", { name: /Sale/ }).filter({ visible: true }).first().click({ timeout: 60_000 });
+  await page.getByRole("tab", { name: /E-way/ }).filter({ visible: true }).first().click({ timeout: 60_000 });
   const password = page.locator("#api_password").filter({ visible: true });
   await password.scrollIntoViewIfNeeded({ timeout: 30_000 });
   return password;
