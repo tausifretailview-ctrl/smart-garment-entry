@@ -55,6 +55,8 @@ export interface WholesaleGstA4TemplateProps {
   grandTotal: number;
   /** Sale Return printed in this invoice format: title shown instead of the invoice title. */
   creditNoteTitle?: string;
+  /** Sale Return print: CN no, against invoice, CN status (printed under the title). */
+  creditNoteReference?: string;
   termsConditions?: string[];
   customFooterText?: string;
   bankDetails?: {
@@ -210,6 +212,7 @@ export const WholesaleGstA4Template: React.FC<WholesaleGstA4TemplateProps> = ({
   roundOff,
   grandTotal,
   creditNoteTitle,
+  creditNoteReference,
   termsConditions,
   customFooterText,
   bankDetails,
@@ -539,6 +542,11 @@ export const WholesaleGstA4Template: React.FC<WholesaleGstA4TemplateProps> = ({
             }}
           >
             {titleText}
+            {creditNoteReference ? (
+              <div style={{ fontSize: "10px", fontWeight: 600, letterSpacing: "0", textTransform: "none", lineHeight: 1.3, marginTop: "2px" }}>
+                {creditNoteReference}
+              </div>
+            ) : null}
           </div>
           <div style={{ textAlign: "right" }}>
             <span

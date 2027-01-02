@@ -61,6 +61,8 @@ interface TaxInvoiceTemplateProps {
   grandTotal: number;
   /** Sale Return printed in this invoice format: title shown instead of the invoice title. */
   creditNoteTitle?: string;
+  /** Sale Return print: CN no, against invoice, CN status (printed under the title). */
+  creditNoteReference?: string;
   totalSavings?: number;
   showMRP?: boolean;
   showDiscountOnRate?: boolean;
@@ -115,6 +117,7 @@ export const TaxInvoiceTemplate: React.FC<TaxInvoiceTemplateProps> = ({
   roundOff,
   grandTotal,
   creditNoteTitle,
+  creditNoteReference,
   totalSavings = 0,
   showMRP = false,
   showDiscountOnRate = true,
@@ -323,7 +326,12 @@ export const TaxInvoiceTemplate: React.FC<TaxInvoiceTemplateProps> = ({
         borderRadius: '4px',
         color: 'white'
       }}>
-        <div style={{ fontSize: '20px', fontWeight: 'bold', marginBottom: '4px' }}>{creditNoteTitle || (grandTotal < 0 ? 'CREDIT NOTE' : 'TAX INVOICE')}</div>
+        <div style={{ fontSize: '20px', fontWeight: 'bold', marginBottom: '4px' }}>{creditNoteTitle || (grandTotal < 0 ? 'CREDIT NOTE' : 'TAX INVOICE')}
+            {creditNoteReference ? (
+              <div style={{ fontSize: "9px", fontWeight: 600, letterSpacing: "0", textTransform: "none", lineHeight: 1.3, marginTop: "2px" }}>
+                {creditNoteReference}
+              </div>
+            ) : null}</div>
         {logoUrl && (
           <img src={logoUrl} alt="Logo" style={{ maxWidth: '60px', maxHeight: '60px', marginBottom: '4px' }} />
         )}

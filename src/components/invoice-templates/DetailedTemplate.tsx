@@ -55,6 +55,8 @@ interface DetailedTemplateProps {
   grandTotal: number;
   /** Sale Return printed in this invoice format: title shown instead of the invoice title. */
   creditNoteTitle?: string;
+  /** Sale Return print: CN no, against invoice, CN status (printed under the title). */
+  creditNoteReference?: string;
   totalSavings?: number;
   showMRP?: boolean;
   paymentMethod?: string;
@@ -101,6 +103,7 @@ export const DetailedTemplate: React.FC<DetailedTemplateProps> = ({
   totalTax,
   grandTotal,
   creditNoteTitle,
+  creditNoteReference,
   totalSavings = 0,
   showMRP = false,
   paymentMethod,
@@ -255,7 +258,12 @@ export const DetailedTemplate: React.FC<DetailedTemplateProps> = ({
           </div>
         </div>
         <div style={{ textAlign: 'right' }}>
-          <div style={{ fontSize: '18px', fontWeight: 'bold' }}>{creditNoteTitle || (grandTotal < 0 ? 'CREDIT NOTE' : 'INVOICE')}</div>
+          <div style={{ fontSize: '18px', fontWeight: 'bold' }}>{creditNoteTitle || (grandTotal < 0 ? 'CREDIT NOTE' : 'INVOICE')}
+            {creditNoteReference ? (
+              <div style={{ fontSize: "9px", fontWeight: 600, letterSpacing: "0", textTransform: "none", lineHeight: 1.3, marginTop: "2px" }}>
+                {creditNoteReference}
+              </div>
+            ) : null}</div>
           <div style={{ fontSize: '10px', marginTop: '4px', opacity: 0.9 }}>
             <strong>No:</strong> {invoiceNumber}<br/>
             <strong>Date:</strong> {formatDate(invoiceDate)}<br/>
