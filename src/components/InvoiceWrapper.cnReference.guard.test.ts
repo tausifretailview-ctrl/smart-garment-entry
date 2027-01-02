@@ -11,6 +11,17 @@ describe("Sale Return print: credit note reference on full-page formats", () => 
   });
 
   it("does not draw the strip above the sheet when the Note holds it (blank first page)", () => {
-    expect(wrapper).toContain("!cnReferenceInNote && props.creditNoteReference?.trim()");
+    expect(wrapper).toContain("!cnReferenceInNote && !cnReferenceInTitle && props.creditNoteReference?.trim()");
+  });
+
+  it("prints the reference under the title on full-page formats with no Note box", () => {
+    expect(wrapper).toMatch(/TEMPLATES_CN_REFERENCE_IN_TITLE = new Set\(\[[^\]]*'klear-a4'/);
+    for (const f of [
+      "KlearA4Template", "DetailedTemplate", "TaxInvoiceTemplate", "A4ElectronicTemplate",
+      "GiftTallyInvoiceTemplate", "WholesaleGstA4Template", "KrishnaMobileA5Template",
+    ]) {
+      const src = readFileSync(resolve(process.cwd(), `src/components/invoice-templates/${f}.tsx`), "utf8");
+      expect(src, f).toContain("{creditNoteReference}");
+    }
   });
 });

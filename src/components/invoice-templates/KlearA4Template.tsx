@@ -55,6 +55,8 @@ export interface KlearA4TemplateProps {
   grandTotal: number;
   /** Sale Return printed in this invoice format: title shown instead of the invoice title. */
   creditNoteTitle?: string;
+  /** Sale Return print: CN no, against invoice, CN status (printed under the title). */
+  creditNoteReference?: string;
   termsConditions?: string[];
   customFooterText?: string;
   bankDetails?: {
@@ -142,6 +144,7 @@ export const KlearA4Template: React.FC<KlearA4TemplateProps> = ({
   roundOff,
   grandTotal,
   creditNoteTitle,
+  creditNoteReference,
   saleReturnAdjust = 0,
   termsConditions,
   customFooterText,
@@ -402,6 +405,11 @@ export const KlearA4Template: React.FC<KlearA4TemplateProps> = ({
           <div />
           <div style={{ fontSize: "16px", fontWeight: 800, letterSpacing: "3px", textTransform: "uppercase" }}>
             {creditNoteTitle || "Tax Invoice"}
+            {creditNoteReference ? (
+              <div style={{ fontSize: "9px", fontWeight: 600, letterSpacing: "0", textTransform: "none", lineHeight: 1.3, marginTop: "2px" }}>
+                {creditNoteReference}
+              </div>
+            ) : null}
           </div>
           <div style={{ textAlign: "right" }}>
             <span

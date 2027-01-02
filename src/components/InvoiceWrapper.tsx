@@ -283,6 +283,12 @@ const TEMPLATES_CN_REFERENCE_IN_NOTE = new Set([
   'retail-erp-preprinted', 'real-tast', 'retail-tax-ezzy', 'professional',
 ]);
 
+/** Own-title full-page formats with no Note box: the reference prints under their title. */
+const TEMPLATES_CN_REFERENCE_IN_TITLE = new Set([
+  'klear-a4', 'detailed', 'tax-invoice', 'a4-electronic', 'gift_tally', 'wholesale-gst-a4',
+  'krishna-mobile-a5',
+]);
+
 /** Invoice formats with a separate "Shipped To" box next to Billed To. */
 const SHIP_TO_BOX_TEMPLATES = new Set(['a4-gst-classic', 'a4-electronic', 'gift_tally', 'modern-wholesale', 'ark-wholesale', 'wholesale-size-a4', 'wholesale-size-a4-landscape', 'krunal-a4', 'soni-a4', 'rajhans-a4']);
 
@@ -767,6 +773,12 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
       format !== 'a5-horizontal' &&
       !!props.creditNoteReference?.trim() &&
       TEMPLATES_CN_REFERENCE_IN_NOTE.has(template);
+    const cnReferenceInTitle =
+      isCreditNote &&
+      !isThermalReceipt &&
+      (format !== 'a5-horizontal' || template === 'krishna-mobile-a5') &&
+      !!props.creditNoteReference?.trim() &&
+      TEMPLATES_CN_REFERENCE_IN_TITLE.has(template);
     const mergedNotes = mergeInvoiceNotesWithCnAdjust(
       cnReferenceInNote
         ? [props.creditNoteReference!.trim(), props.notes?.trim()].filter(Boolean).join(' | ')
@@ -943,6 +955,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
       customFooterText,
       documentTitle,
       creditNoteTitle,
+      creditNoteReference: cnReferenceInTitle ? props.creditNoteReference!.trim() : undefined,
       logoPlacement,
       fontFamily,
       
@@ -1526,7 +1539,7 @@ export const InvoiceWrapper = React.forwardRef<HTMLDivElement, InvoiceWrapperPro
             {creditNoteTitle}
           </div>
         ) : null}
-        {creditNoteTitle && !isThermalReceipt && !cnReferenceInNote && props.creditNoteReference?.trim() ? (
+        {creditNoteTitle && !isThermalReceipt && !cnReferenceInNote && !cnReferenceInTitle && props.creditNoteReference?.trim() ? (
           <div
             className="credit-note-reference-strip"
             style={{

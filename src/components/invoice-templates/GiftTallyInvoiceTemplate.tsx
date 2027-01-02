@@ -59,6 +59,8 @@ export interface GiftTallyInvoiceTemplateProps {
   grandTotal: number;
   /** Sale Return printed in this invoice format: title shown instead of the invoice title. */
   creditNoteTitle?: string;
+  /** Sale Return print: CN no, against invoice, CN status (printed under the title). */
+  creditNoteReference?: string;
   declarationText?: string;
   termsConditions?: string[];
   bankDetails?: {
@@ -200,6 +202,7 @@ export const GiftTallyInvoiceTemplate: React.FC<GiftTallyInvoiceTemplateProps> =
   roundOff,
   grandTotal,
   creditNoteTitle,
+  creditNoteReference,
   declarationText,
   termsConditions,
   bankDetails,
@@ -398,6 +401,11 @@ export const GiftTallyInvoiceTemplate: React.FC<GiftTallyInvoiceTemplateProps> =
             }}
           >
             {titleText}
+            {creditNoteReference ? (
+              <div style={{ fontSize: "9px", fontWeight: 600, letterSpacing: "0", textTransform: "none", lineHeight: 1.3, marginTop: "2px" }}>
+                {creditNoteReference}
+              </div>
+            ) : null}
           </div>
           <div style={{ textAlign: "right", fontWeight: "bold", fontSize: "13px" }}>ORIGINAL</div>
         </div>
