@@ -130,8 +130,15 @@ serve(async (req) => {
       return json({ error: 'Webhook not configured for this organization' }, 400);
     }
 
-    const expected = await sha256Hex(body.response + '/pg/v1/pay' + saltKey);
-    if (!timingSafeEqual(expected, hash)) {
+    // PhonePe signs its server-to-server callback as SHA256(base64 response + salt key) ### index
+    // (audit 2 Jan 2027: the old check put "/pg/v1/pay" in the middle, which is the formula for
+    // OUR request to PhonePe, so every real callback was refused). The old form is still accepted:
+    // both need the shop's salt key, so neither can be made by anyone else.
+    const got = hash.toLowerCase();
+    const expected = await sha256Hex(body.response + saltKey);
+    const expectedOld = await sha256Hex(body.response + '/pg/v1/pay' + saltKey);
+    const saltIndexOk = String(secrets?.phonepe_salt_index || '1') === receivedSaltIndex.trim();
+    if (!saltIndexOk || (!timingSafeEqual(expected, got) && !timingSafeEqual(expectedOld, got))) {
       console.error('PhonePe webhook: checksum mismatch');
       return json({ error: 'Invalid checksum' }, 401);
     }

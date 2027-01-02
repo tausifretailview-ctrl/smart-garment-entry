@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/check-schema-migrations-drift.mjs",
-  "generatedAt": "2027-01-01",
-  "count": 1107,
-  "fileCount": 1128,
+  "generatedAt": "2027-01-02",
+  "count": 1108,
+  "fileCount": 1129,
   "versions": [
     "20251106190718",
     "20251106190735",
@@ -1110,7 +1110,8 @@
     "20280126120000",
     "20280127120000",
     "20280128120000",
-    "20280129120000"
+    "20280129120000",
+    "20280130120000"
   ],
   "files": [
     "20251106190718_ff858ff9-7711-4517-9041-0985e2b8127a.sql",
@@ -2240,7 +2241,8 @@
     "20280126120000_barcode_letter_series.sql",
     "20280127120000_customer_state_pincode_group.sql",
     "20280128120000_size_group_parts.sql",
-    "20280129120000_phone_purchase_entry.sql"
+    "20280129120000_phone_purchase_entry.sql",
+    "20280130120000_website_payment_recheck.sql"
   ],
   "duplicateVersions": [
     {
