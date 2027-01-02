@@ -78,8 +78,15 @@ jobs:
     # 230+ browser tests take 14-20 minutes on a GitHub runner (speed varies); at 20 the job was
     # cut off just before the end (1 Dec 2026) although no test failed. By 7 Dec 2026 there were
     # 384 tests (one worker): 23 minutes on a quick runner, and at 30 a slow runner was cut off
-    # at test 379 with none failed (main after PR 1895, PR 1897).
+    # at test 379 with none failed (main after PR 1895, PR 1897). On 1 Jan 2027, with 570 tests,
+    # slow runners were cut off at 45 (PR 2350 at test 561, none failed), so the tests run as two
+    # halves side by side. When a half comes near the limit, add a third shard.
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    name: e2e (${{ matrix.shard }}/2)
     steps:
       - uses: actions/checkout@v4
 
@@ -95,13 +102,13 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Browser tests
-        run: npm run test:e2e
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/2
 
       - name: Upload failure details
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-test-results
+          name: e2e-test-results-${{ matrix.shard }}
           path: test-results/
           retention-days: 7
 

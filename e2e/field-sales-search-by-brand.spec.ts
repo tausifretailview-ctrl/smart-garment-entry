@@ -32,8 +32,13 @@ async function openSearch(page: import("@playwright/test").Page) {
   await page.getByTestId("fs-product-search").fill("SPUNK");
 }
 
+/** The sheet opens with the sizes the search found, then reads every size of the brand's products. */
+const fullSheetRead = (page: import("@playwright/test").Page) =>
+  page.waitForResponse((r) => r.url().includes("/rest/v1/product_variants") && r.url().includes("product_id=in."));
+
 function seed(backend: import("./support/mockBackend").MockBackend) {
   backend
+    .honourInFilters("product_variants") // the sheet asks for its own products' sizes only, as the database answers
     .addRows("employees", [{ id: "e1", organization_id: E2E_ORG_ID, user_id: E2E_USER_ID, employee_name: "JAVED BHAI", field_sales_access: true, status: "active", deleted_at: null }])
     .addRows("customers", [customer]).addRows("sale_orders", []).addRows("sale_order_items", [])
     .addRows("products", [gd, welcome]).addRows("product_variants", variants);
@@ -50,7 +55,9 @@ test("Field Sales search: a separate row for each brand when the setting is on",
   await expect(results).toHaveCount(2);
   const gdRow = results.filter({ hasText: "G&D" });
   await expect(gdRow).not.toContainText("WELCOME");
+  const gdRead = fullSheetRead(page);
   await gdRow.click();
+  expect(decodeURIComponent((await gdRead).url())).toContain("product_id=in.(p-gd)");
 
   // G&D's size sheet: GREY only, not WELCOME's NAVY.
   const sheet = page.getByTestId("size-qty-sheet");
@@ -62,7 +69,11 @@ test("Field Sales search: a separate row for each brand when the setting is on",
 
   // WELCOME too: its own row, sheet and lines.
   await page.getByTestId("fs-product-search").fill("SPUNK");
-  await page.getByTestId("fs-product-result").filter({ hasText: "WELCOME" }).click();
+  const welcomeRow = page.getByTestId("fs-product-result").filter({ hasText: "WELCOME" });
+  await expect(welcomeRow).toBeVisible();
+  const welcomeRead = fullSheetRead(page);
+  await welcomeRow.click();
+  expect(decodeURIComponent((await welcomeRead).url())).toContain("product_id=in.(p-wel)");
   await expect(sheet).toContainText("NAVY");
   await expect(sheet).not.toContainText("GREY");
   await sheet.getByRole("button", { name: "+1 each size" }).click();
