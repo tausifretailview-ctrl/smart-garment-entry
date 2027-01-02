@@ -1626,7 +1626,12 @@ export function SupplierPaymentTab({
                                   <TableCell>
                                     <div className="font-extrabold text-emerald-800 dark:text-emerald-300">{note.number}</div>
                                     <div className={cn("pay-sub", note.blockedReason ? "!overflow-visible !whitespace-normal leading-tight text-amber-700 dark:text-amber-400" : "text-slate-500 dark:text-slate-400")}>
-                                      {note.blockedReason ?? (note.originalBill ? `Return of ${note.originalBill}` : "Purchase return")}
+                                      {note.blockedReason ??
+                                        (note.status === "outstanding"
+                                          ? "Off balance, not on a bill yet · tick it"
+                                          : note.originalBill
+                                            ? `Return of ${note.originalBill}`
+                                            : "Purchase return")}
                                     </div>
                                   </TableCell>
                                   <TableCell className={cn("pay-col-date text-slate-600 dark:text-slate-300 whitespace-nowrap", payMoneyClass)}>
@@ -1736,6 +1741,16 @@ export function SupplierPaymentTab({
                         {cnDetails.notes.some((n) => n.returnId) && ". Tick a credit note under the bills to take it off Pay now."}
                       </p>
                     )}
+                    {selectedSupplierBillIds.length > 0 &&
+                      cnCreditPool > 0.005 &&
+                      cnAppliedTotal <= 0 &&
+                      paymentBreakdown.settlement > Math.max(0, lifetimePayable) + 1 && (
+                        <p data-testid="sp-overpay-cn" className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                          Net balance is only ₹{Math.max(0, Math.round(lifetimePayable)).toLocaleString("en-IN")}, but Pay now is{" "}
+                          {formatPayRupee(paymentBreakdown.settlement)}. The supplier's credit note is not on this bill yet: tick it
+                          under the bills first, or you will pay too much.
+                        </p>
+                      )}
                     {cnPlan.filter((p) => p.leftOver > 0.005).map((p) => (
                       <p key={p.noteKey} data-testid="sp-cn-leftover" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
                         {p.noteNumber}: only ₹{p.amount.toFixed(2)} fits on bill {creditTargetBills.find((b) => b.billId === p.billId)?.billRef}. The other ₹{p.leftOver.toFixed(2)} stays as supplier

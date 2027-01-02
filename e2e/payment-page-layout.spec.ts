@@ -290,6 +290,12 @@ test("Supplier Payment: tick a credit note, it comes off Pay now and saving puts
   await expect(notes.nth(1)).toContainText("Already in balance");
   await expect(notes.nth(1).getByRole("checkbox")).toHaveCount(0);
 
+  // Pay now above Net balance while a CN is waiting (ZEALOUS, 2 Jan 2027): say to tick the CN first.
+  await bills.nth(1).click();
+  await expect(page.getByTestId("sp-overpay-cn")).toContainText("Net balance is only ₹9,100, but Pay now is ₹12,300");
+  await bills.nth(1).click();
+  await expect(page.getByTestId("sp-overpay-cn")).toHaveCount(0);
+
   // Too small a bill: the screen says how much stays, then a bigger bill takes the whole CN.
   await bills.nth(0).click();
   await notes.nth(0).click();
