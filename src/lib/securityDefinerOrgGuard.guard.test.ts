@@ -17,6 +17,8 @@ import { describe, expect, it } from "vitest";
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const MIGRATIONS = join(root, "supabase/migrations");
 const GUARD_PASS = "20261231120100_security_org_guards_on_definer_functions.sql";
+/** SQL 249: closes the helpers in INTERNAL_ONLY again. */
+const CLOSED = "20280131120000_close_internal_stock_functions.sql";
 const REGUARD = "20270211120000_security_reguard_october_definer_functions.sql";
 
 /** Called by logged-out website / login pages on purpose; they scope by slug themselves. */
@@ -75,6 +77,17 @@ function latestDefinitions(files: string[]): Map<string, Def> {
   return defs;
 }
 
+/**
+ * Helpers other database functions call; they check nothing themselves, so no login may call them.
+ * Re-creating one (also through pg_get_functiondef + EXECUTE, which the regex above cannot see)
+ * gives it back to every login through the event trigger: revoke it again in the same file.
+ */
+const INTERNAL_ONLY = [
+  "_stock_transfer_return_to_sender",
+  "reconcile_variant_stock_qty",
+  "reconcile_variant_stock_qty_shop",
+];
+
 describe("SECURITY DEFINER functions keep their shop check", () => {
   const files = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();
   const defs = latestDefinitions(files);
@@ -88,7 +101,10 @@ describe("SECURITY DEFINER functions keep their shop check", () => {
       if (/returns\s+trigger/i.test(`returns${def.header}`)) continue;
       if (!ID_PARAM.test(def.args)) continue;
       if (MEMBERSHIP_CHECK.test(def.body) || PUBLIC_BY_DESIGN.has(name)) continue;
-      if (reguardSql.includes(`'${name}'`)) continue;
+      // The re-guard only covers what existed then: a later copy must check for itself
+      // (reconcile_variant_stock_qty was re-created by SQL 213 and open again until SQL 249).
+      if (def.file <= REGUARD && reguardSql.includes(`'${name}'`)) continue;
+      if (def.file <= CLOSED && INTERNAL_ONLY.includes(name)) continue;
       const revokedFromUsers = files
         .filter((f) => f >= def.file)
         .some((f) =>
@@ -112,6 +128,23 @@ describe("SECURITY DEFINER functions keep their shop check", () => {
       unscoped.push(`${name} (${def.file})`);
     }
     expect(unscoped).toEqual([]);
+  });
+
+  it("internal stock helpers stay closed to logins after every re-creation", () => {
+    const closedSql = readFileSync(join(MIGRATIONS, CLOSED), "utf8");
+    expect(closedSql).toContain("REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC, anon, authenticated");
+    for (const name of INTERNAL_ONLY) {
+      expect(closedSql).toContain(`'${name}'`);
+      const touched = new RegExp(`'${name}'|function\\s+(?:public\\.)?${name}\\s*\\(`, "i");
+      const revoked = new RegExp(`revoke[^;]*\\b${name}\\b[^;]*from[^;]*\\bauthenticated\\b`, "i");
+      const reopened = files
+        .filter((f) => f > CLOSED)
+        .filter((f) => {
+          const sql = readFileSync(join(MIGRATIONS, f), "utf8");
+          return touched.test(sql) && !revoked.test(sql);
+        });
+      expect(reopened, name).toEqual([]);
+    }
   });
 
   it("re-guard migration guards reset_stock_from_transactions by the caller's shop", () => {
