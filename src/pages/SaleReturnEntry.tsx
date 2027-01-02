@@ -81,6 +81,7 @@ import {
   emptyManualLine,
   isFilledManualLine,
   isMissingSaleReturnManualLinesColumnError,
+  manualLineSaleRate,
   manualLineProblem,
   parseManualLines,
   SALE_RETURN_MANUAL_LINES_SQL_MISSING_MESSAGE,
@@ -96,6 +97,11 @@ import {
   typedReturnNumberProblem,
   typedReturnNumberToSave,
 } from "@/lib/manualReturnNumber";
+
+/** This computer's MRP / Disc % column switches on the Sale Return page. */
+const SALE_RETURN_COLUMNS_KEY = "sale-return-columns-v1";
+/** Manual line boxes: black bold text so it reads well on the shop screens. */
+const MANUAL_INPUT_CLASS = "!text-[15px] font-bold text-black border-black/30 placeholder:text-black/35 placeholder:font-medium";
 
 interface Customer {
   id: string;
@@ -156,7 +162,6 @@ export default function SaleReturnEntry() {
   // MRP and Disc % columns follow the Sale Bill's (User Rights → columns).
   const { isColumnVisible } = useUserPermissions();
   const showMrpCol = isColumnVisible("sales_invoice", "mrp");
-  const showDiscCol = isColumnVisible("sales_invoice", "disc_percent");
   const queryClient = useQueryClient();
 
   const isEditMode = !!editId;
@@ -1626,8 +1631,34 @@ export default function SaleReturnEntry() {
   const removeManualLine = (id: string) => {
     setManualLines((prev) => prev.filter((l) => l.id !== id));
   };
-  // Disc % like the Sale Bill: when its column is on, or a line has a discount.
-  const showDiscColumn = showDiscCol || returnItems.some((i) => (i.discountPercent || 0) > 0);
+  // MRP and Disc % columns: switches on this page (kept on this computer). MRP starts as the
+  // Sale Bill's column, Disc % starts on. Disc % stays shown while any line has a discount.
+  const [srColumns, setSrColumns] = useState<{ mrp?: boolean; disc?: boolean }>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(SALE_RETURN_COLUMNS_KEY) || "{}");
+      return v && typeof v === "object" ? v : {};
+    } catch {
+      return {};
+    }
+  });
+  const toggleSrColumn = (key: "mrp" | "disc", on: boolean) => {
+    setSrColumns((prev) => {
+      const next = { ...prev, [key]: on };
+      try {
+        localStorage.setItem(SALE_RETURN_COLUMNS_KEY, JSON.stringify(next));
+      } catch {
+        /* private mode: keep for this visit only */
+      }
+      return next;
+    });
+  };
+  const mrpColumnOn = srColumns.mrp ?? showMrpCol;
+  const discColumnOn = srColumns.disc ?? true;
+  const showMrpColumn = mrpColumnOn;
+  const showDiscColumn =
+    discColumnOn ||
+    returnItems.some((i) => (i.discountPercent || 0) > 0) ||
+    manualLines.some((l) => (Number(l.disc_per) || 0) > 0);
 
   // MRP of lines that do not carry one (older returns, products added before SQL 170): read from
   // the barcode, a few ids at a time.
@@ -1637,7 +1668,7 @@ export default function SaleReturnEntry() {
   );
   const { data: mrpRows } = useQuery({
     queryKey: ["sale-return-line-mrp", currentOrganization?.id, mrpMissingIds],
-    enabled: showMrpCol && !!currentOrganization?.id && mrpMissingIds.length > 0,
+    enabled: showMrpColumn && !!currentOrganization?.id && mrpMissingIds.length > 0,
     staleTime: 5 * 60_000,
     queryFn: () =>
       fetchInIdBatches<{ id: string; mrp: number | null }>(mrpMissingIds, (batch) =>
@@ -1652,6 +1683,12 @@ export default function SaleReturnEntry() {
   const taxableAmount =
     taxType === "inclusive" ? totals.grossAmount - totals.gstAmount : totals.grossAmount;
   const displayNetAmount = totals.netAmount;
+  // Rupees given as line Disc % (product and manual lines), shown in the footer.
+  const lineDiscountAmount =
+    returnItems.reduce((sum, i) => sum + Math.max(0, ((i.basePrice ?? i.unitPrice) - i.unitPrice) * i.quantity), 0) +
+    manualLines
+      .filter(isFilledManualLine)
+      .reduce((sum, l) => sum + Math.max(0, (manualLineSaleRate(l) - l.rate) * (Number(l.qty) || 0)), 0);
   const returnDateAsDate = returnDate ? new Date(`${returnDate}T12:00:00`) : undefined;
 
   if (editLoading) {
@@ -2150,6 +2187,34 @@ export default function SaleReturnEntry() {
               <Plus className="h-4 w-4" />
               Manual line
             </Button>
+            <div className="flex items-center gap-1 shrink-0" role="group" aria-label="Columns">
+              {([
+                ["mrp", "MRP", showMrpColumn],
+                ["disc", "Disc %", discColumnOn],
+              ] as const).map(([key, label, on]) => (
+                <Button
+                  key={key}
+                  type="button"
+                  variant="outline"
+                  aria-pressed={on}
+                  onClick={() => toggleSrColumn(key, !on)}
+                  title={on ? `Hide the ${label} column` : `Show the ${label} column`}
+                  data-testid={`sale-return-toggle-${key}`}
+                  className={cn(
+                    "h-10 px-3 font-bold text-[13px] gap-1.5",
+                    on ? "bg-slate-900 text-white border-slate-900 hover:bg-slate-800 hover:text-white" : "text-black border-black/30",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "inline-block h-3 w-3 rounded-sm border",
+                      on ? "bg-emerald-400 border-emerald-300" : "bg-white border-black/40",
+                    )}
+                  />
+                  {label}
+                </Button>
+              ))}
+            </div>
             <div className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg ml-auto shrink-0">
               <span className="text-[12px] font-semibold text-white/80">Total Qty</span>
               <span className="font-black tabular-nums text-[16px]">{totalReturnQty}</span>
@@ -2169,10 +2234,10 @@ export default function SaleReturnEntry() {
                     <TableHead className="w-[80px] text-center !text-[15px] uppercase font-bold text-white h-11">Color</TableHead>
                     <TableHead className="w-[110px] text-center !text-[15px] uppercase font-bold text-white h-11">Barcode</TableHead>
                     <TableHead className="w-[80px] text-center text-[13px] uppercase font-bold text-white h-11">Qty</TableHead>
-                    {showMrpCol && (
+                    {showMrpColumn && (
                       <TableHead className="w-[90px] text-right text-[13px] uppercase font-bold text-white h-11" data-testid="sale-return-col-mrp">MRP</TableHead>
                     )}
-                    <TableHead className="w-[96px] text-right text-[13px] uppercase font-bold text-white h-11">Price</TableHead>
+                    <TableHead className="w-[104px] text-right text-[13px] uppercase font-bold text-white h-11">Sale Rate</TableHead>
                     {showDiscColumn && (
                       <TableHead className="w-[80px] text-center text-[13px] uppercase font-bold text-white h-11" data-testid="sale-return-col-disc">Disc %</TableHead>
                     )}
@@ -2188,7 +2253,7 @@ export default function SaleReturnEntry() {
                       <TableCell className="font-bold !text-[17px] text-black py-1.5 leading-snug">{item.productName}</TableCell>
                       <TableCell className="text-center !text-[16px] font-mono font-semibold text-black py-1.5">{item.size}</TableCell>
                       <TableCell className="text-center !text-[16px] font-medium text-black py-1.5">{item.color || "-"}</TableCell>
-                      <TableCell className="text-center !text-[15px] font-mono font-medium text-black/80 py-1.5">{item.barcode || "-"}</TableCell>
+                      <TableCell className="text-center !text-[15px] font-mono font-semibold text-black py-1.5">{item.barcode || "-"}</TableCell>
                       <TableCell className="py-1">
                         <div className="flex flex-col items-center gap-0.5">
                           <Input
@@ -2198,15 +2263,15 @@ export default function SaleReturnEntry() {
                             value={item.quantity}
                             onChange={(e) => updateQuantity(index, parseInt(e.target.value) || 1)}
                             onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                            className="w-[56px] h-8 text-center text-sm border-black/20 font-mono"
+                            className="w-[56px] h-8 text-center !text-[15px] font-bold text-black border-black/30 font-mono"
                           />
                           {item.maxReturnable && (
-                            <span className="text-[10px] text-black/50">Max: {item.maxReturnable}</span>
+                            <span className="text-[11px] font-semibold text-black/70">Max: {item.maxReturnable}</span>
                           )}
                         </div>
                       </TableCell>
-                      {showMrpCol && (
-                        <TableCell className="text-right !text-[15px] font-mono text-black/80 py-1.5" data-testid="sale-return-line-mrp">
+                      {showMrpColumn && (
+                        <TableCell className="text-right !text-[15px] font-mono font-semibold text-black py-1.5" data-testid="sale-return-line-mrp">
                           {(() => {
                             const mrp = item.mrp ?? mrpByVariant.get(item.variantId);
                             return mrp ? `₹${mrp.toFixed(2)}` : "-";
@@ -2221,7 +2286,7 @@ export default function SaleReturnEntry() {
                             <>
                               ₹{base.toFixed(2)}
                               {Math.abs(afterDisc - item.unitPrice) > 0.01 || (!showDiscColumn && Math.abs(base - item.unitPrice) > 0.01) ? (
-                                <span className="block text-[10px] text-black/50 font-normal">Net ₹{item.unitPrice.toFixed(2)}</span>
+                                <span className="block text-[12px] text-black/75 font-semibold">Net ₹{item.unitPrice.toFixed(2)}</span>
                               ) : null}
                             </>
                           );
@@ -2240,7 +2305,7 @@ export default function SaleReturnEntry() {
                             onWheel={(e) => (e.target as HTMLInputElement).blur()}
                             aria-label={`Disc % ${item.productName} ${item.size}`}
                             data-testid="sale-return-line-disc"
-                            className="w-[64px] h-8 mx-auto text-center text-sm border-black/20 font-mono"
+                            className="w-[64px] h-8 mx-auto text-center !text-[15px] font-bold text-black border-black/30 font-mono"
                           />
                         </TableCell>
                       )}
@@ -2323,25 +2388,34 @@ export default function SaleReturnEntry() {
                     Add
                   </Button>
                 </div>
-                <Table className="table-fixed w-full min-w-[820px] border-separate border-spacing-0 erp-desktop-table">
+                <Table className="table-fixed w-full min-w-[900px] border-separate border-spacing-0 erp-desktop-table sale-return-manual-table">
                   <TableHeader>
-                    <TableRow className="bg-slate-100 hover:bg-slate-100">
-                      <TableHead className="w-[40px] text-center uppercase font-bold text-slate-700 h-9">#</TableHead>
-                      <TableHead className="text-left uppercase font-bold text-slate-700 h-9">Product / description</TableHead>
-                      <TableHead className="w-[110px] text-center uppercase font-bold text-slate-700 h-9">HSN</TableHead>
-                      <TableHead className="w-[80px] text-center uppercase font-bold text-slate-700 h-9">Qty</TableHead>
-                      <TableHead className="w-[130px] text-right uppercase font-bold text-slate-700 h-9">
-                        {taxType === "inclusive" ? "Rate (incl. GST)" : "Rate"}
+                    <TableRow className="bg-slate-800 hover:bg-slate-800">
+                      <TableHead className="w-[40px] text-center !text-[13px] uppercase font-bold !text-white h-10">#</TableHead>
+                      <TableHead className="text-left !text-[13px] uppercase font-bold !text-white h-10">Product / description</TableHead>
+                      <TableHead className="w-[120px] text-center !text-[13px] uppercase font-bold !text-white h-10">HSN</TableHead>
+                      <TableHead className="w-[76px] text-center !text-[13px] uppercase font-bold !text-white h-10">Qty</TableHead>
+                      {showMrpColumn && (
+                        <TableHead className="w-[104px] text-right !text-[13px] uppercase font-bold !text-white h-10" data-testid="sale-return-manual-col-mrp">MRP</TableHead>
+                      )}
+                      <TableHead className="w-[130px] text-right !text-[13px] uppercase font-bold !text-white h-10">
+                        {taxType === "inclusive" ? "Sale Rate (incl. GST)" : "Sale Rate"}
                       </TableHead>
-                      <TableHead className="w-[80px] text-center uppercase font-bold text-slate-700 h-9">GST%</TableHead>
-                      <TableHead className="w-[110px] text-right uppercase font-bold text-slate-700 h-9">Total</TableHead>
-                      <TableHead className="w-[44px] h-9" />
+                      {showDiscColumn && (
+                        <TableHead className="w-[84px] text-center !text-[13px] uppercase font-bold !text-white h-10" data-testid="sale-return-manual-col-disc">Disc %</TableHead>
+                      )}
+                      <TableHead className="w-[76px] text-center !text-[13px] uppercase font-bold !text-white h-10">GST%</TableHead>
+                      <TableHead className="w-[116px] text-right !text-[13px] uppercase font-bold !text-white h-10 !bg-blue-700">Total</TableHead>
+                      <TableHead className="w-[44px] h-10" />
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {manualLines.map((ml, idx) => (
+                    {manualLines.map((ml, idx) => {
+                      const saleRate = manualLineSaleRate(ml);
+                      const disc = Number(ml.disc_per) || 0;
+                      return (
                       <TableRow key={ml.id} className="hover:bg-amber-50/40">
-                        <TableCell className="text-center text-slate-500 font-mono py-1">{idx + 1}</TableCell>
+                        <TableCell className="text-center text-black font-mono font-semibold !text-[14px] py-1">{idx + 1}</TableCell>
                         <TableCell className="py-1">
                           <Input
                             value={ml.description}
@@ -2349,7 +2423,7 @@ export default function SaleReturnEntry() {
                             onChange={(e) => updateManualLine(ml.id, { description: e.target.value })}
                             placeholder="e.g. SCHEME DISCOUNT, PAYMENT DISCOUNT, OLD ARTICLE 1234"
                             aria-label={`Manual line ${idx + 1} name`}
-                            className="h-9 uppercase font-semibold"
+                            className={cn("h-9 uppercase", MANUAL_INPUT_CLASS)}
                           />
                         </TableCell>
                         <TableCell className="py-1">
@@ -2357,7 +2431,8 @@ export default function SaleReturnEntry() {
                             value={ml.hsn_code}
                             onChange={(e) => updateManualLine(ml.id, { hsn_code: e.target.value })}
                             placeholder="HSN/SAC"
-                            className="h-9 text-center font-mono"
+                            aria-label={`Manual line ${idx + 1} HSN`}
+                            className={cn("h-9 text-center font-mono px-1", MANUAL_INPUT_CLASS)}
                           />
                         </TableCell>
                         <TableCell className="py-1">
@@ -2369,22 +2444,58 @@ export default function SaleReturnEntry() {
                             onChange={(e) => updateManualLine(ml.id, { qty: parseFloat(e.target.value) || 0 })}
                             onWheel={(e) => (e.target as HTMLInputElement).blur()}
                             aria-label={`Manual line ${idx + 1} qty`}
-                            className="h-9 text-center font-mono"
+                            className={cn("h-9 text-center font-mono", MANUAL_INPUT_CLASS)}
                           />
                         </TableCell>
+                        {showMrpColumn && (
+                          <TableCell className="py-1">
+                            <Input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={ml.mrp || ""}
+                              onChange={(e) => updateManualLine(ml.id, { mrp: parseFloat(e.target.value) || undefined })}
+                              onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                              placeholder="0"
+                              aria-label={`Manual line ${idx + 1} MRP`}
+                              data-testid="sale-return-manual-mrp"
+                              className={cn("h-9 text-right font-mono", MANUAL_INPUT_CLASS)}
+                            />
+                          </TableCell>
+                        )}
                         <TableCell className="py-1">
                           <Input
                             type="number"
                             min="0"
                             step="0.01"
-                            value={ml.rate || ""}
-                            onChange={(e) => updateManualLine(ml.id, { rate: parseFloat(e.target.value) || 0 })}
+                            value={saleRate || ""}
+                            onChange={(e) => updateManualLine(ml.id, { sale_rate: parseFloat(e.target.value) || 0 })}
                             onWheel={(e) => (e.target as HTMLInputElement).blur()}
                             placeholder="0"
-                            aria-label={`Manual line ${idx + 1} rate`}
-                            className="h-9 text-right font-mono"
+                            aria-label={`Manual line ${idx + 1} sale rate`}
+                            className={cn("h-9 text-right font-mono", MANUAL_INPUT_CLASS)}
                           />
+                          {disc > 0 && (
+                            <span className="block text-right text-[12px] font-semibold text-black/75 pr-1">Net ₹{ml.rate.toFixed(2)}</span>
+                          )}
                         </TableCell>
+                        {showDiscColumn && (
+                          <TableCell className="py-1">
+                            <Input
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="0.01"
+                              value={disc || ""}
+                              onChange={(e) => updateManualLine(ml.id, { disc_per: parseFloat(e.target.value) || 0 })}
+                              onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                              placeholder="0"
+                              aria-label={`Manual line ${idx + 1} Disc %`}
+                              data-testid="sale-return-manual-disc"
+                              className={cn("h-9 text-center font-mono", MANUAL_INPUT_CLASS)}
+                            />
+                          </TableCell>
+                        )}
                         <TableCell className="py-1">
                           <Input
                             type="number"
@@ -2395,10 +2506,10 @@ export default function SaleReturnEntry() {
                             onChange={(e) => updateManualLine(ml.id, { gst_per: parseFloat(e.target.value) || 0 })}
                             onWheel={(e) => (e.target as HTMLInputElement).blur()}
                             aria-label={`Manual line ${idx + 1} GST %`}
-                            className="h-9 text-center font-mono"
+                            className={cn("h-9 text-center font-mono", MANUAL_INPUT_CLASS)}
                           />
                         </TableCell>
-                        <TableCell className="text-right font-bold font-mono tabular-nums text-slate-900 py-1">
+                        <TableCell className="text-right font-bold font-mono tabular-nums !text-[15px] text-black py-1">
                           ₹{ml.line_total.toFixed(2)}
                         </TableCell>
                         <TableCell className="py-1 px-0 text-center">
@@ -2413,7 +2524,8 @@ export default function SaleReturnEntry() {
                           </Button>
                         </TableCell>
                       </TableRow>
-                    ))}
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>
@@ -2425,7 +2537,7 @@ export default function SaleReturnEntry() {
       <footer className="entry-page-footer shrink-0 relative z-40 shadow-[0_-10px_30px_rgba(0,0,0,0.4)]">
         <div className="bg-gradient-to-r from-slate-800 to-slate-900 text-white border-t-2 border-rose-500 w-full">
           <div className="flex items-center justify-between px-4 py-3 gap-4 w-full min-w-0 flex-wrap">
-            <div className="flex items-center gap-3 shrink-0 text-[14px] font-bold text-slate-300">
+            <div className="flex items-center gap-3 shrink-0 text-[14px] font-bold text-slate-100">
               {!hasAnyLine ? (
                 <span>No items added yet</span>
               ) : (
@@ -2438,21 +2550,21 @@ export default function SaleReturnEntry() {
             <div className="flex items-center gap-4 shrink-0 ml-auto">
               <div className="hidden md:flex flex-col gap-0.5 pl-4 border-l border-slate-600">
                 <div className="flex items-center justify-between gap-3 min-w-[120px]">
-                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-slate-300">Items</span>
+                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-slate-100">Items</span>
                   <span className="text-[16px] font-extrabold tabular-nums">{lineCount}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3 min-w-[120px]">
-                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-slate-300">Total Qty</span>
+                  <span className="text-[12px] uppercase tracking-wide font-extrabold text-slate-100">Total Qty</span>
                   <span className="text-[16px] font-extrabold tabular-nums">{totalReturnQty}</span>
                 </div>
               </div>
               <div className="hidden lg:flex flex-col gap-0.5 pl-4 border-l border-slate-600">
                 <div className="flex items-center justify-between gap-3 min-w-[140px]">
-                  <span className="text-[13px] uppercase tracking-wide font-extrabold text-slate-300">Gross</span>
+                  <span className="text-[13px] uppercase tracking-wide font-extrabold text-slate-100">Gross</span>
                   <span className="text-[18px] font-extrabold tabular-nums">₹{totals.grossAmount.toFixed(0)}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3 min-w-[140px]">
-                  <span className="text-[13px] uppercase tracking-wide font-extrabold text-slate-300">GST</span>
+                  <span className="text-[13px] uppercase tracking-wide font-extrabold text-slate-100">GST</span>
                   <span className="text-[18px] font-extrabold tabular-nums">₹{totals.gstAmount.toFixed(0)}</span>
                 </div>
               </div>
@@ -2468,7 +2580,15 @@ export default function SaleReturnEntry() {
           </div>
         </div>
         <div className="bg-slate-950 flex flex-wrap items-center px-4 py-2 gap-x-3 gap-y-1.5">
-          <div className="flex items-center gap-2.5 text-[15px] text-slate-300 font-mono flex-1 min-w-0 overflow-x-auto whitespace-nowrap">
+          <div className="flex items-center gap-2.5 text-[15px] text-slate-100 font-mono flex-1 min-w-0 overflow-x-auto whitespace-nowrap">
+            {lineDiscountAmount > 0.004 && (
+              <>
+                <span data-testid="sale-return-footer-disc">
+                  Disc <span className="text-amber-300 font-extrabold">₹{lineDiscountAmount.toFixed(2)}</span>
+                </span>
+                <span className="text-slate-500">·</span>
+              </>
+            )}
             <span>
               Gross <span className="text-white font-extrabold">₹{totals.grossAmount.toFixed(0)}</span>
             </span>
