@@ -495,10 +495,21 @@ export function SupplierPaymentTab({
     return { bills, notes, uses, countByBill };
   }, [supplierBills, billOutstandingMap, cnNotes, cnCreditPool]);
 
+  /** Pending on the listed bills after the open credit notes (what is left to pay in cash). */
   const listedBillPendingTotal = useMemo(
     () => sumSupplierBillNetPayable(billOutstandingMap),
     [billOutstandingMap],
   );
+  /** Pending on the listed bills before credit notes: the same total as the Pending column. */
+  const listedBillPendingBeforeCn = useMemo(() => {
+    let sum = 0;
+    billOutstandingMap.forEach((b) => {
+      sum += b.rawOutstanding;
+    });
+    return roundMoney(sum);
+  }, [billOutstandingMap]);
+  /** Ledger balance minus what the listed bills leave after CN (opening balance, advances, older bills). */
+  const balanceOutsideBills = roundMoney(lifetimePayable - listedBillPendingTotal);
 
   const payableBills = useMemo(
     () =>
@@ -1082,7 +1093,6 @@ export function SupplierPaymentTab({
         bill,
         netAmount,
         paidAmount,
-        cnOffset: breakdown?.creditAllocated ?? 0,
         netPayable: breakdown?.rawOutstanding ?? getSupplierBillRawOutstanding(bill, voucherPaidByBill),
         time: validDate ? validDate.getTime() : 0,
         dateText: validDate ? format(validDate, "dd/MM/yy") : "-",
@@ -1161,12 +1171,11 @@ export function SupplierPaymentTab({
 
   /** Bill / paid / CN / pending totals of the ticked bills (grid footer). */
   const selectedBillTotals = useMemo(() => {
-    const t = { bill: 0, paid: 0, cn: 0, pending: 0 };
+    const t = { bill: 0, paid: 0, pending: 0 };
     for (const r of allBillRows) {
       if (!selectedSupplierBillIds.includes(r.bill.id)) continue;
       t.bill += r.netAmount;
       t.paid += r.paidAmount;
-      t.cn += r.cnOffset;
       t.pending += r.netPayable;
     }
     return t;
@@ -1377,20 +1386,44 @@ export function SupplierPaymentTab({
                 </div>
                 {referenceId && (
                   <div className="flex flex-wrap gap-2">
-                    <PayKpi label="Bills pending" value={formatPayRupee(listedBillPendingTotal)} tone="red" />
-                    {advanceTotalAvailable > 0 && <PayKpi label="Advance" value={formatPayRupee(advanceTotalAvailable)} tone="green" />}
+                    {/* Bills pending = the Pending column total (before CN). Credit notes are taken off only in "To pay after CN". */}
+                    <PayKpi
+                      label="Bills pending"
+                      value={formatPayRupee(listedBillPendingBeforeCn)}
+                      tone="red"
+                      testId="sp-kpi-bills"
+                      title="Total of the Pending column, before credit notes"
+                    />
                     {cnCreditPool > 0 && (
                       <PayKpi
-                        label="CN / returns"
-                        value={formatPayRupee(cnCreditPool)}
+                        label="Credit notes"
+                        value={`− ${formatPayRupee(cnCreditPool)}`}
                         tone="green"
-                        title="See the credit notes"
+                        testId="sp-kpi-cn"
+                        title="Open credit notes / returns of this supplier. Tick them under the bills to adjust."
                         onClick={() => setCnDetailsFor("")}
                       />
                     )}
+                    {cnCreditPool > 0 && (
+                      <PayKpi
+                        label="To pay after CN"
+                        value={formatPayRupee(listedBillPendingTotal)}
+                        tone="indigo"
+                        testId="sp-kpi-after-cn"
+                        title="Bills pending minus credit notes"
+                      />
+                    )}
+                    {advanceTotalAvailable > 0 && <PayKpi label="Advance" value={formatPayRupee(advanceTotalAvailable)} tone="green" />}
                     <PayKpi
                       label="Net balance"
                       value={`₹${Math.abs(Math.round(lifetimePayable)).toLocaleString("en-IN")} ${lifetimePayable >= 0 ? "Cr" : "Dr"}`}
+                      testId="sp-kpi-net"
+                      title="Supplier ledger balance: opening balance + all bills − payments − credit notes − advances"
+                      sub={
+                        Math.abs(balanceOutsideBills) >= 1
+                          ? `${balanceOutsideBills > 0 ? "+" : "−"} ₹${Math.abs(Math.round(balanceOutsideBills)).toLocaleString("en-IN")} not in these bills`
+                          : undefined
+                      }
                     />
                   </div>
                 )}
@@ -1478,7 +1511,7 @@ export function SupplierPaymentTab({
                             : { minHeight: billGridMinHeight }
                         }
                       >
-                        <Table className={cn(payGridTableClass, cnCreditPool > 0 && "pay-grid--cn")}>
+                        <Table className={payGridTableClass}>
                           <TableHeader className="sticky top-0 z-10">
                             <TableRow className={payGridHeadRowClass}>
                               <TableHead className="w-10 text-center">✓</TableHead>
@@ -1488,14 +1521,13 @@ export function SupplierPaymentTab({
                               <TableHead className="text-center">Days</TableHead>
                               <TableHead className="pay-col-bill text-right">Bill amt</TableHead>
                               <TableHead className="pay-col-paid text-right">Paid</TableHead>
-                              {cnCreditPool > 0 && <TableHead className="text-right">CN offset</TableHead>}
                               <TableHead className="text-right">Pending</TableHead>
                               <TableHead className="w-[5.75rem] text-right">Pay now</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
                             {billGridRows.map((row, rowIndex) => {
-                              const { bill, netAmount, paidAmount, cnOffset, netPayable, dateText, pendingDays } = row;
+                              const { bill, netAmount, paidAmount, netPayable, dateText, pendingDays } = row;
                               const isSelected = selectedSupplierBillIds.includes(bill.id);
                               const payNow = payNowByBill.get(bill.id) ?? 0;
                               const fromAdvance = Number(advanceByBill.get(bill.id) || 0);
@@ -1523,28 +1555,6 @@ export function SupplierPaymentTab({
                                   <TableCell className="text-center"><PayAgeChip days={pendingDays} /></TableCell>
                                   <TableCell className={cn("pay-col-bill text-right whitespace-nowrap", payMoneyClass)}>{formatPayMoney(netAmount)}<PayPaidSub amount={paidAmount} /></TableCell>
                                   <TableCell className={cn("pay-col-paid text-right text-slate-600 dark:text-slate-300 whitespace-nowrap", payMoneyClass)}>{formatPayMoney(paidAmount)}</TableCell>
-                                  {cnCreditPool > 0 && (
-                                    <TableCell className={cn("text-right text-emerald-600 dark:text-emerald-400 whitespace-nowrap", payMoneyClass)}>
-                                      {cnOffset > 0 ? (
-                                        <button
-                                          type="button"
-                                          className="rounded text-right hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600"
-                                          aria-label={`CN offset details of ${bill.supplier_invoice_no || bill.software_bill_no || "bill"}`}
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            setCnDetailsFor(bill.id);
-                                          }}
-                                        >
-                                          −{formatPayMoney(cnOffset)}
-                                          <span className="pay-sub block underline underline-offset-2">
-                                            {cnNotesLoading ? "details" : `${cnDetails.countByBill.get(bill.id) || 1} CN · details`}
-                                          </span>
-                                        </button>
-                                      ) : (
-                                        "—"
-                                      )}
-                                    </TableCell>
-                                  )}
                                   <TableCell className={cn("text-right font-extrabold text-red-600 whitespace-nowrap", payMoneyClass)}>{formatPayMoney(netPayable)}</TableCell>
                                   <TableCell className={cn("text-right font-extrabold whitespace-nowrap", payMoneyClass)}>
                                     {isSelected ? (
@@ -1573,14 +1583,14 @@ export function SupplierPaymentTab({
                             })}
                             {billGridRows.length === 0 && payableBills.length > 0 && (
                               <TableRow className="hover:bg-transparent">
-                                <TableCell colSpan={cnCreditPool > 0 ? 10 : 9} className="py-6 text-center text-sm text-muted-foreground">
+                                <TableCell colSpan={9} className="py-6 text-center text-sm text-muted-foreground">
                                   No bill matches “{billSearch}”
                                 </TableCell>
                               </TableRow>
                             )}
                             {cnDetails.notes.length > 0 && (
                               <TableRow className="!bg-emerald-50 dark:!bg-emerald-950/30">
-                                <TableCell colSpan={cnCreditPool > 0 ? 10 : 9} className="pay-band py-1.5 font-extrabold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                                <TableCell colSpan={9} className="pay-band py-1.5 font-extrabold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
                                   Credit notes of this supplier ₹{cnCreditPool.toLocaleString("en-IN", { minimumFractionDigits: 2 })} —{" "}
                                   {selectedSupplierBillIds.length > 0
                                     ? "tick to take it off the selected bills"
@@ -1616,7 +1626,12 @@ export function SupplierPaymentTab({
                                   <TableCell>
                                     <div className="font-extrabold text-emerald-800 dark:text-emerald-300">{note.number}</div>
                                     <div className={cn("pay-sub", note.blockedReason ? "!overflow-visible !whitespace-normal leading-tight text-amber-700 dark:text-amber-400" : "text-slate-500 dark:text-slate-400")}>
-                                      {note.blockedReason ?? (note.originalBill ? `Return of ${note.originalBill}` : "Purchase return")}
+                                      {note.blockedReason ??
+                                        (note.status === "outstanding"
+                                          ? "Off balance, not on a bill yet · tick it"
+                                          : note.originalBill
+                                            ? `Return of ${note.originalBill}`
+                                            : "Purchase return")}
                                     </div>
                                   </TableCell>
                                   <TableCell className={cn("pay-col-date text-slate-600 dark:text-slate-300 whitespace-nowrap", payMoneyClass)}>
@@ -1625,7 +1640,6 @@ export function SupplierPaymentTab({
                                   <TableCell className="text-center"><PayAgeChip days={null} label="CN" /></TableCell>
                                   <TableCell className={cn("pay-col-bill text-right whitespace-nowrap", payMoneyClass)}>{formatPayMoney(note.noteAmount)}</TableCell>
                                   <TableCell className="pay-col-paid" />
-                                  {cnCreditPool > 0 && <TableCell />}
                                   <TableCell className={cn("text-right font-extrabold text-emerald-700 dark:text-emerald-400 whitespace-nowrap", payMoneyClass)}>
                                     −{formatPayMoney(note.available)}
                                   </TableCell>
@@ -1642,7 +1656,7 @@ export function SupplierPaymentTab({
                             })}
                             {advanceEntries.length > 0 && (
                               <TableRow className="!bg-emerald-50 dark:!bg-emerald-950/30">
-                                <TableCell colSpan={cnCreditPool > 0 ? 10 : 9} className="pay-band py-1.5 font-extrabold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                                <TableCell colSpan={9} className="pay-band py-1.5 font-extrabold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
                                   Advance paid to supplier ₹{advanceTotalAvailable.toLocaleString("en-IN", { minimumFractionDigits: 2 })} —{" "}
                                   {selectedSupplierBillIds.length > 0
                                     ? "tick to adjust against the selected bills (oldest bill first)"
@@ -1681,7 +1695,6 @@ export function SupplierPaymentTab({
                                   <TableCell className="text-center"><PayAgeChip days={null} label="ADV" /></TableCell>
                                   <TableCell className={cn("pay-col-bill text-right whitespace-nowrap", payMoneyClass)}>{formatPayMoney(adv.amount)}</TableCell>
                                   <TableCell className="pay-col-paid" />
-                                  {cnCreditPool > 0 && <TableCell />}
                                   <TableCell className={cn("text-right font-extrabold text-emerald-700 dark:text-emerald-400 whitespace-nowrap", payMoneyClass)}>
                                     −{formatPayMoney(adv.available)}
                                   </TableCell>
@@ -1704,7 +1717,6 @@ export function SupplierPaymentTab({
                                 <TableCell />
                                 <TableCell className={cn("pay-col-bill text-right", payMoneyClass)}>{formatPayMoney(selectedBillTotals.bill)}</TableCell>
                                 <TableCell className={cn("pay-col-paid text-right text-slate-600 dark:text-slate-300", payMoneyClass)}>{formatPayMoney(selectedBillTotals.paid)}</TableCell>
-                                {cnCreditPool > 0 && <TableCell className={cn("text-right text-emerald-600", payMoneyClass)}>{selectedBillTotals.cn > 0 ? `−${formatPayMoney(selectedBillTotals.cn)}` : "—"}</TableCell>}
                                 <TableCell className={cn("text-right text-red-600", payMoneyClass)}>{formatPayMoney(selectedBillTotals.pending)}</TableCell>
                                 <TableCell className={cn("text-right", payMoneyClass, PAY_TONE.indigo.text)}>
                                   {formatPayRupee(paymentBreakdown.settlement)}
@@ -1729,6 +1741,16 @@ export function SupplierPaymentTab({
                         {cnDetails.notes.some((n) => n.returnId) && ". Tick a credit note under the bills to take it off Pay now."}
                       </p>
                     )}
+                    {selectedSupplierBillIds.length > 0 &&
+                      cnCreditPool > 0.005 &&
+                      cnAppliedTotal <= 0 &&
+                      paymentBreakdown.settlement > Math.max(0, lifetimePayable) + 1 && (
+                        <p data-testid="sp-overpay-cn" className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                          Net balance is only ₹{Math.max(0, Math.round(lifetimePayable)).toLocaleString("en-IN")}, but Pay now is{" "}
+                          {formatPayRupee(paymentBreakdown.settlement)}. The supplier's credit note is not on this bill yet: tick it
+                          under the bills first, or you will pay too much.
+                        </p>
+                      )}
                     {cnPlan.filter((p) => p.leftOver > 0.005).map((p) => (
                       <p key={p.noteKey} data-testid="sp-cn-leftover" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
                         {p.noteNumber}: only ₹{p.amount.toFixed(2)} fits on bill {creditTargetBills.find((b) => b.billId === p.billId)?.billRef}. The other ₹{p.leftOver.toFixed(2)} stays as supplier
