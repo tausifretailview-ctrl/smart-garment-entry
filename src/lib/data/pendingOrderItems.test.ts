@@ -7,6 +7,7 @@ import {
   fetchPendingOrderLines,
   filterPendingLines,
   groupByCustomer,
+  groupByOrder,
   groupByProduct,
   moveToSupplier,
   needToBuy,
@@ -86,6 +87,24 @@ describe("pending order items", () => {
     expect(raj.oldestDate).toBe("2026-12-05");
     expect(raj.pendingQty).toBe(48);
     expect(raj.value).toBe(48 * 899);
+  });
+
+  it("groups pending items per sale order like a bill, newest order first", () => {
+    const rows = [
+      line({ order_id: "o1", order_number: "SO/26-27/9", order_date: "2026-12-19", pending_qty: 24, fulfilled_qty: 0, order_qty: 24 }),
+      line({ order_id: "o3", order_number: "SO/26-27/12", order_date: "2026-12-21", variant_id: "v9", size: "9", order_status: "partial", order_qty: 10, fulfilled_qty: 4, pending_qty: 6, stock_qty: 0 }),
+      line({ order_id: "o1", order_number: "SO/26-27/9", order_date: "2026-12-19", variant_id: "v10", size: "10", pending_qty: 2, order_qty: 2, stock_qty: 0, on_po_qty: 1 }),
+    ];
+    const g = groupByOrder(rows);
+    expect(g.map((x) => x.orderNumber)).toEqual(["SO/26-27/12", "SO/26-27/9"]);
+    const o1 = g[1];
+    expect(o1.lines.map((l) => l.size)).toEqual(["8", "10"]);
+    expect(o1.pendingQty).toBe(26);
+    expect(o1.shortQty).toBe(18 + 2);
+    expect(o1.onPoQty).toBe(1);
+    expect(o1.value).toBe(26 * 899);
+    expect(g[0].status).toBe("partial");
+    expect(g[0].billedQty).toBe(4);
   });
 
   it("only short uses the item's total pending against stock", () => {

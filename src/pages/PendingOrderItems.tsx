@@ -40,6 +40,7 @@ import {
   fetchPendingOrderLines,
   filterPendingLines,
   groupByCustomer,
+  groupByOrder,
   groupByProduct,
   lineShort,
   lineStatus,
@@ -63,6 +64,17 @@ type View = "order" | "customer" | "product";
 const db = supabase as unknown as PendingOrderDb;
 /** Rows drawn per view; search and filters narrow the rest. */
 const ROW_LIMIT = 500;
+/** Sale Orders drawn as bills in Order wise. */
+const ORDER_LIMIT = 150;
+const ORDER_LAYOUT_KEY = "pending_items_order_layout";
+type OrderLayout = "bill" | "lines";
+const readOrderLayout = (): OrderLayout => {
+  try {
+    return localStorage.getItem(ORDER_LAYOUT_KEY) === "lines" ? "lines" : "bill";
+  } catch {
+    return "bill";
+  }
+};
 
 const qtyText = (n: number) =>
   Number.isInteger(n) ? n.toLocaleString("en-IN") : n.toLocaleString("en-IN", { maximumFractionDigits: 3 });
@@ -112,6 +124,15 @@ const PendingOrderItems = () => {
   const canMakePo = isAdmin || hasMenuAccess("purchase_order_entry");
 
   const [view, setView] = useState<View>("order");
+  const [orderLayout, setOrderLayoutState] = useState<OrderLayout>(readOrderLayout);
+  const setOrderLayout = (v: OrderLayout) => {
+    setOrderLayoutState(v);
+    try {
+      localStorage.setItem(ORDER_LAYOUT_KEY, v);
+    } catch {
+      /* private mode */
+    }
+  };
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [filters, setFilters] = useState<PendingFilters>(EMPTY_PENDING_FILTERS);
@@ -178,6 +199,8 @@ const PendingOrderItems = () => {
   );
   const totals = useMemo(() => pendingTotals(filtered), [filtered]);
   const customers = useMemo(() => groupByCustomer(filtered, salesmanOf), [filtered, salesmanOf]);
+  const orders = useMemo(() => groupByOrder(filtered, salesmanOf), [filtered, salesmanOf]);
+  const orderBills = orderLayout === "bill";
   const products = useMemo(() => groupByProduct(filtered), [filtered]);
   const pickedItems = useMemo(() => products.filter((p) => picked.has(p.key)), [products, picked]);
   const pickedNeed = pickedItems.reduce((s, p) => s + (p.needQty > 0 ? p.needQty : p.pendingQty), 0);
@@ -217,6 +240,8 @@ const PendingOrderItems = () => {
     const name = currentOrganization?.name ?? "";
     try {
       if (view === "order") {
+        // Items of one Sale Order stay together, newest order first (as on screen).
+        const orderRows = orders.flatMap((g) => g.lines);
         const cols: TabularColumn<PendingOrderLine>[] = [
           { header: "Order No", value: (l) => l.order_number, width: 1.2 },
           { header: "Date", value: (l) => ddmmyyyy(l.order_date), width: 1 },
@@ -234,8 +259,8 @@ const PendingOrderItems = () => {
           { header: "Rate", value: (l) => l.unit_price, align: "right", width: 0.8 },
           { header: "Value", value: (l) => Math.round(l.pending_qty * l.unit_price * 100) / 100, align: "right", width: 1 },
         ];
-        if (kind === "excel") await downloadTabularExcel({ filename: `pending-order-items-${stamp}.xlsx`, sheetName: "Order wise", columns: cols, rows: filtered });
-        else await downloadTabularPdf({ filename: `pending-order-items-${stamp}.pdf`, title: "Pending Order Items – Order wise", subtitle: name, columns: cols, rows: filtered });
+        if (kind === "excel") await downloadTabularExcel({ filename: `pending-order-items-${stamp}.xlsx`, sheetName: "Order wise", columns: cols, rows: orderRows });
+        else await downloadTabularPdf({ filename: `pending-order-items-${stamp}.pdf`, title: "Pending Order Items – Order wise", subtitle: name, columns: cols, rows: orderRows });
       } else if (view === "customer") {
         const cols: TabularColumn<(typeof customers)[number]>[] = [
           { header: "Customer", value: (g) => g.customerName, width: 2.4 },
@@ -274,7 +299,7 @@ const PendingOrderItems = () => {
 
   // ---------------------------------------------------------------------- render
   const tabs: { key: View; label: string; count: number }[] = [
-    { key: "order", label: "Order wise", count: filtered.length },
+    { key: "order", label: "Order wise", count: orderBills ? orders.length : filtered.length },
     { key: "customer", label: "Customer wise", count: customers.length },
     { key: "product", label: "Product wise", count: products.length },
   ];
@@ -427,6 +452,28 @@ const PendingOrderItems = () => {
                 </span>
               </button>
             ))}
+            {view === "order" ? (
+              <div className="ml-auto flex items-center gap-0.5 pb-1.5" role="group" aria-label="Order wise layout">
+                {([
+                  ["bill", "Bill wise"],
+                  ["lines", "Item rows"],
+                ] as const).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setOrderLayout(k)}
+                    aria-pressed={orderLayout === k}
+                    data-testid={`pending-order-layout-${k}`}
+                    className={cn(
+                      "rounded-md border px-3 py-1 text-[13px] font-semibold",
+                      orderLayout === k ? "border-blue-600 bg-blue-600 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             {view === "product" && canMakePo && shortProducts.length > 0 ? (
               <label className="ml-auto flex cursor-pointer items-center gap-2 pb-2 text-[14px] text-slate-700">
                 <Tick on={allShortPicked} onClick={toggleAllShort} label="Select all short items" />
@@ -449,7 +496,123 @@ const PendingOrderItems = () => {
               </p>
             ) : null}
 
-            {filtered.length > 0 && view === "order" ? (
+            {filtered.length > 0 && view === "order" && orderBills ? (
+              <div className="flex flex-col gap-2.5 p-2.5" data-testid="pending-order-bills">
+                {orders.slice(0, ORDER_LIMIT).map((g) => {
+                  const days = daysOld(g.orderDate, today);
+                  return (
+                    <section
+                      key={g.orderId}
+                      className="overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm"
+                      data-testid="pending-order-bill"
+                    >
+                      <header className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-blue-200 bg-blue-50 px-3 py-2 text-[14px] text-slate-700">
+                        <button
+                          type="button"
+                          className="text-[16px] font-bold text-blue-800 hover:underline"
+                          onClick={() => setHistoryOrderId(g.orderId)}
+                          title="Open order history"
+                        >
+                          {g.orderNumber}
+                        </button>
+                        <span>
+                          <span className="text-slate-500">Date</span> <b className="text-slate-900">{ddmmyyyy(g.orderDate)}</b>
+                          {days != null ? (
+                            <span className={cn("ml-1.5", days > 14 ? "font-bold text-red-600" : "text-slate-500")}>({days} days)</span>
+                          ) : null}
+                        </span>
+                        <span className="min-w-0 max-w-[340px] truncate">
+                          <span className="text-slate-500">Customer</span>{" "}
+                          <button
+                            type="button"
+                            className="font-bold text-slate-900 hover:text-blue-700 hover:underline"
+                            onClick={() => setFilter("customer", g.customerKey)}
+                            title="Show only this customer"
+                          >
+                            {g.customerName}
+                          </button>
+                          {g.phone ? <span className="ml-1.5 text-slate-500">{g.phone}</span> : null}
+                        </span>
+                        <span>
+                          <span className="text-slate-500">Salesman</span> <b className="text-slate-900">{g.salesman || "—"}</b>
+                        </span>
+                        <StatusPill status={g.status} />
+                        <span className="ml-auto flex items-center gap-4 text-[14px]">
+                          <span>
+                            <span className="text-slate-500">Items</span> <b className="tabular-nums text-slate-900">{g.lines.length}</b>
+                          </span>
+                          <span>
+                            <span className="text-slate-500">Pending</span>{" "}
+                            <b className="tabular-nums text-amber-700">{qtyText(g.pendingQty)} pcs</b>
+                          </span>
+                          <span className="text-[15px] font-bold tabular-nums text-slate-900">{inr(g.value)}</span>
+                        </span>
+                      </header>
+                      <table className="w-full table-fixed border-collapse text-[14px]">
+                        <colgroup>
+                          {[3, 24, 10, 6, 7, 7, 7, 7, 7, 7, 7, 8].map((w, i) => (
+                            <col key={i} style={{ width: `${w}%` }} />
+                          ))}
+                        </colgroup>
+                        <thead>
+                          <tr className="bg-slate-700 text-left text-[12px] font-semibold uppercase tracking-wide [&>th]:text-white">
+                            <th className="px-2.5 py-1.5 text-center">#</th>
+                            <th className="px-2.5 py-1.5">Product</th>
+                            <th className="px-2.5 py-1.5">Colour</th>
+                            <th className="px-2.5 py-1.5 text-center">Size</th>
+                            <th className="px-2.5 py-1.5 text-right">Ordered</th>
+                            <th className="px-2.5 py-1.5 text-right">Billed</th>
+                            <th className="px-2.5 py-1.5 text-right">Pending</th>
+                            <th className="px-2.5 py-1.5 text-right">Stock</th>
+                            <th className="px-2.5 py-1.5 text-right">Short</th>
+                            <th className="px-2.5 py-1.5 text-right">On PO</th>
+                            <th className="px-2.5 py-1.5 text-right">Rate</th>
+                            <th className="px-2.5 py-1.5 text-right">Value</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {g.lines.map((l, i) => {
+                            const short = lineShort(l);
+                            return (
+                              <tr key={l.line_id} className="border-b border-slate-200 hover:bg-blue-50/50">
+                                <td className="px-2.5 py-1.5 text-center tabular-nums text-slate-500">{i + 1}</td>
+                                <td className="max-w-[320px] truncate px-2.5 py-1.5 font-semibold text-slate-900" title={l.barcode || undefined}>{l.product_name}</td>
+                                <td className="px-2.5 py-1.5">{l.color || "—"}</td>
+                                <td className="px-2.5 py-1.5 text-center">{l.size || "—"}</td>
+                                <td className="px-2.5 py-1.5 text-right tabular-nums">{qtyText(l.order_qty)}</td>
+                                <td className="px-2.5 py-1.5 text-right tabular-nums">{l.fulfilled_qty > 0 ? qtyText(l.fulfilled_qty) : "–"}</td>
+                                <td className="px-2.5 py-1.5 text-right font-bold tabular-nums text-amber-700">{qtyText(l.pending_qty)}</td>
+                                <td className="px-2.5 py-1.5 text-right tabular-nums">{qtyText(l.stock_qty)}</td>
+                                <td className={cn("px-2.5 py-1.5 text-right tabular-nums", short > 0 && "font-bold text-red-600")}>{short > 0 ? qtyText(short) : "–"}</td>
+                                <td className="px-2.5 py-1.5 text-right tabular-nums">{l.on_po_qty > 0 ? qtyText(l.on_po_qty) : "–"}</td>
+                                <td className="px-2.5 py-1.5 text-right tabular-nums">{inr(l.unit_price)}</td>
+                                <td className="px-2.5 py-1.5 text-right font-bold tabular-nums">{inr(Math.round(l.pending_qty * l.unit_price * 100) / 100)}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                        <tfoot>
+                          <tr className="bg-amber-50 font-bold text-slate-900">
+                            <td className="px-2.5 py-1.5" />
+                            <td className="px-2.5 py-1.5" colSpan={3}>Total pending</td>
+                            <td className="px-2.5 py-1.5 text-right tabular-nums">{qtyText(g.orderQty)}</td>
+                            <td className="px-2.5 py-1.5 text-right tabular-nums">{g.billedQty > 0 ? qtyText(g.billedQty) : "–"}</td>
+                            <td className="px-2.5 py-1.5 text-right tabular-nums text-amber-700">{qtyText(g.pendingQty)}</td>
+                            <td className="px-2.5 py-1.5" />
+                            <td className={cn("px-2.5 py-1.5 text-right tabular-nums", g.shortQty > 0 && "text-red-600")}>{g.shortQty > 0 ? qtyText(g.shortQty) : "–"}</td>
+                            <td className="px-2.5 py-1.5 text-right tabular-nums">{g.onPoQty > 0 ? qtyText(g.onPoQty) : "–"}</td>
+                            <td className="px-2.5 py-1.5" />
+                            <td className="px-2.5 py-1.5 text-right tabular-nums">{inr(g.value)}</td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </section>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            {filtered.length > 0 && view === "order" && !orderBills ? (
               <table className="w-full border-collapse text-[15px]" data-testid="pending-order-table">
                 <thead className="sticky top-0 z-10 bg-slate-800">
                   <tr>
@@ -710,7 +873,13 @@ const PendingOrderItems = () => {
               </table>
             ) : null}
 
-            {(view === "order" ? filtered.length : view === "customer" ? customers.length : products.length) > ROW_LIMIT ? (
+            {view === "order" && orderBills ? (
+              orders.length > ORDER_LIMIT ? (
+                <p className="px-3 py-2 text-[13px] text-slate-500">
+                  Showing the newest {ORDER_LIMIT} orders. Use search or filters to narrow the list; Excel has every item.
+                </p>
+              ) : null
+            ) : (view === "order" ? filtered.length : view === "customer" ? customers.length : products.length) > ROW_LIMIT ? (
               <p className="px-3 py-2 text-[13px] text-slate-500">
                 Showing the first {ROW_LIMIT}. Use search or filters to narrow the list; Excel has every row.
               </p>
